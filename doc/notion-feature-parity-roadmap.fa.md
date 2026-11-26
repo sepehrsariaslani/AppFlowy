@@ -13,9 +13,10 @@
 - شاخهٔ محلی `main` از commit رسمی `8fcee27` شروع می‌شود؛ release رسمی AppFlowy نسخهٔ 0.15.1 را روی همین commit منتشر کرده است.
 - تغییرهای محلی فارسی در commit `a91832c` ثبت شده‌اند؛ از جمله تقویم جلالی، ارقام فارسی، فونت Peyda و تنظیمات راست‌به‌چپ.
 - مخزن شخصی خصوصی `sepehrsariaslani/AppFlowy` ساخته شده و `main` محلی روی آن منتشر شده است.
-- ریموت `upstream` به `AppFlowy-IO/AppFlowy` وصل است. در دریافت تازهٔ ۲۶ نوامبر ۲۰۲۶، `upstream/main` همچنان روی `8fcee27` بود و commit رسمی تازه‌تری برای merge وجود نداشت؛ `main` شخصی شش commit جلوتر از upstream است و همهٔ commitهای محلی از نسخهٔ رسمی منشعب شده‌اند.
+- ریموت `upstream` به `AppFlowy-IO/AppFlowy` وصل است. در دریافت تازهٔ ۲۶ نوامبر ۲۰۲۶، `upstream/main` روی `8fcee27` بود و `main` شخصی هشت commit جلوتر از upstream قرار داشت؛ commitهای محلی از نسخهٔ رسمی منشعب شده‌اند.
 - نسخهٔ درج‌شده در `frontend/appflowy_flutter/pubspec.yaml` با برچسب Git مخزن هم‌خوان نیست. تا رفع این اختلاف، قابلیت‌های قابل استفاده را از کد همین checkout می‌سنجیم، نه فقط شمارهٔ نسخه.
-- register جزئی و وضعیت‌محور Notion در [فهرست شکاف قابلیت‌ها](notion-feature-gap-register.fa.md) ثبت شده است؛ مبنای بررسی آن کد `upstream/main` و تغییرهای شخصی موجود در `main` است.
+- ممیزی کامل کاتالوگ ۳۲۶ موردی Notion در [فهرست شکاف قابلیت‌ها](notion-feature-gap-register.fa.md) و [فایل CSV قابل فیلتر](notion-feature-inventory-326.fa.csv) ثبت شده است؛ مبنای مقایسه، کد همین checkout و تغییرهای شخصی موجود در `main` است.
+- یادداشت انتشار AppFlowy برای نسخهٔ توزیعی از Dashboard، chart، Feed، Gallery، List و Formula/Rollup نام می‌برد؛ مدل و UI موجود در checkout حاضر این موارد را نشان نمی‌دهند. پیش از backport باید نسخهٔ نصب‌شده با شاخهٔ Git محلی تطبیق داده شود.
 
 ## مواردی که همین کد پایه دارد
 

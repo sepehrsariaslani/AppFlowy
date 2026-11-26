@@ -1,121 +1,419 @@
-# فهرست شکاف قابلیت‌های Notion و AppFlowy
+# فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
-تاریخ ممیزی: ۲۶ نوامبر ۲۰۲۶
-مبنای کد: `upstream/main` در commit `8fcee27`، به‌علاوهٔ تغییرهای شخصی ثبت‌شده روی `main`.
+ممیزی ایستای کد در **۲۶ نوامبر ۲۰۲۶**؛ شاخهٔ `main` روی commit `06242e5`، بر پایهٔ `upstream/main` در `8fcee27` و همراه تغییرهای شخصی ثبت‌شده.
 
-این فهرست قابلیت‌های کاربرمحور Notion را بر اساس ماژول گروه‌بندی می‌کند. فهرست رسمی Notion اکنون ۳۲۶ ورودی ریز دارد؛ بعضی ورودی‌ها تنظیمات طرح تجاری، جزئیات رابط یا کنترل‌های مدیریتی‌اند. این register آن‌ها را به قابلیت‌های قابل‌ساخت در محصول دسته‌بندی می‌کند و بین «محصول رسمی AppFlowy» و «کد موجود در این checkout» فرق می‌گذارد.
+## نتیجهٔ کاتالوگ رسمی
 
-## وضعیت‌ها
+کاتالوگ رسمی Notion در زمان بررسی **۳۲۶ عنوان قابلیت** دارد. هر ۳۲۶ عنوان در فایل [موجودی کامل و قابل فیلتر](notion-feature-inventory-326.fa.csv) آمده است؛ عنوان رسمی انگلیسی را حفظ کرده‌ام تا با خود Notion قابل جست‌وجو باشد.
 
-- **موجود در کد پایه:** در checkout بررسی شد.
-- **اضافه‌شده به شاخهٔ شخصی:** در commitهای شخصی همین مخزن پیاده شده است.
-- **غایب از کد پایه:** در مدل یا مسیر اجرای همین checkout پشتیبانی نمی‌شود.
-- **ناقص/نیازمند ممیزی:** بخشی از جریان وجود دارد یا نبود کامل آن هنوز با بررسی کد اثبات نشده است.
-- **قابلیت محصول رسمی با کد مفقود:** در اطلاعیهٔ رسمی AppFlowy منتشر شده، اما پیاده‌سازی متناظر در checkout متن‌باز حاضر نیست؛ باید API، cloud و client با هم بررسی یا backport شوند.
+| وضعیت در شاخهٔ فعلی | تعداد |
+|---|---:|
+| غایب از این checkout | 157 |
+| ناتمام یا فقط بخشی | 88 |
+| موجود یا معادل | 74 |
+| خارج از دامنهٔ مستقیم اپ (راهنما، خدمات تجاری و موارد مشابه) | 7 |
+| **جمع** | **326** |
 
-## ۱. سند، دانش و همکاری
+«غایب» یعنی در کد همین شاخه مسیر اجرایی متناظر پیدا نشد؛ «ناتمام» یعنی بخشی از جریان هست اما هم‌ارز کامل Notion نیست یا به اجرای Cloud/runtime نیاز دارد. این ممیزی رفتار زندهٔ سرور، تمام planهای Cloud، و همهٔ سیستم‌عامل‌ها را آزمایش نمی‌کند.
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| سند بلوکی، قالب‌بندی متن، بلوک‌های پایه، زیرصفحه و ساختار سلسله‌مراتبی | موجود در کد پایه | پایهٔ اصلی editor و page tree در AppFlowy است. |
-| ذکر و پیوند صفحه، ویرایش هم‌زمان، حضور همکاران و نظرها | موجود در کد پایه | پیوند صفحه و نظر inline در checkout وجود دارد. |
-| جست‌وجوی صفحه و نمای اخیرها | موجود در کد پایه | جست‌وجوی داخلی و فهرست صفحه‌های اخیر در برنامه وجود دارد. |
-| وضعیت Verified و مشخصات بازبینی | اضافه‌شده به شاخهٔ شخصی | با ثبت‌کننده و زمان؛ کنترل صفحهٔ قفل‌شده و دسترسی را رعایت می‌کند. |
-| Backlinks: فهرست صفحه‌هایی که به صفحهٔ فعلی پیوند دارند | اضافه‌شده به شاخهٔ شخصی، نسخهٔ اولیه | پنل بسته در سربرگ، هنگام بازشدن سندهای Document قابل دسترس را بر اساس شناسهٔ mention اسکن می‌کند و به صفحهٔ ارجاع‌دهنده می‌رود. شاخص پایدار backend ندارد، پس در workspaceهای بزرگ ممکن است کند باشد؛ صفحه‌های غیرقابل‌خواندن هم به‌عنوان نتیجهٔ احتمالی ناقص گزارش می‌شوند. |
-| Synced blocks: یک محتوای مشترک در چند سند | غایب از کد پایه | مدل بلوک مشترک و همگام‌سازی ویرایش میان سندها در مسیرهای بررسی‌شده پیدا نشد. |
-| Suggested edits و تاریخچه/بازیابی نسخهٔ سند | ناقص/نیازمند ممیزی | نظرها و undo جایگزین پیشنهاد تغییر چندکاربره یا version history قابل‌بازیابی نیستند. |
-| اعلان منقضی‌شدن محتوای تأییدشده و مسئول بازبینی | ناقص | نشان Verified اضافه شده؛ سیاست انقضا، یادآوری و اعلان هنوز نیست. |
+## شکاف‌های مهم برای ساخت روی شاخهٔ خودمان
 
-## ۲. دیتابیس، فرم و گردش‌کار
+- **دیتابیس و گزارش‌گیری:** Formula و Rollup، نماهای Timeline/Gallery/List/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها.
+- **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، بارگذاری فایل در فرم، برندینگ و پیام پایان، اعلان پاسخ و میزبانی فرم روی سایت.
+- **AI و اتوماسیون:** agentهای سفارشی و همیشه‌فعال، triggerهای خودکار، مجوز و تاریخچهٔ اجرا، اتصال‌های جست‌وجو، ابزارهای متصل و مدیریت agent.
+- **دانش و همکاری:** synced blocks، suggested edits، version history با restore، wiki اختصاصی و link مستقیم بلوک.
+- **تقویم و بهره‌وری:** Notion Calendar مستقل، چند تقویم، رزرو جلسه و اشتراک availability، mobile widgets و share extension، web clipper.
+- **اتصال و مهاجرت:** API عمومی/webhooks/SDK کامل، همگام‌سازی GitHub/Jira/Salesforce، و importerهای Confluence/Google Docs/Word/Trello/Asana/Monday/Evernote/Quip.
+- **انتشار و سازمانی:** ساخت سایت با دامنه/SEO/analytics کامل، audit log، SSO/SCIM، MFA enforcement، IP/network controls، retention/legal hold، DLP و data residency.
 
-### آنچه مدل همین checkout پشتیبانی می‌کند
+## فهرست کامل قابلیت‌های غایب
 
-- layoutهای دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` هستند.
-- `ViewLayoutPB` برنامه در `frontend/appflowy_flutter/packages/appflowy_backend/lib/protobuf/flowy-folder/view.pbenum.dart` شامل Document، Grid، Board، Calendar و Chat است؛ Form، Timeline، Gallery، List، Feed، Chart و Map در این enum نیستند.
-- `FieldType` در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` انواع متنی، عددی، تاریخ، انتخاب، چک‌باکس، URL، Checklist، زمان‌های خودکار، Relation، Summary، Translate، Time و Media را دارد. در این enum نوع Formula یا Rollup وجود ندارد. Summary در مسیر `SummaryRowBloc` خلاصه‌سازی AI است و به معنی Rollup نیست.
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| Grid، Board و Calendar با فیلتر، sort، group و relation | موجود در کد پایه | هر view دادهٔ دیتابیس AppFlowy را مصرف می‌کند. |
-| فیلدهای پایه و محاسبات footer | موجود در کد پایه | محاسبات footer با فیلد Formula فرق دارد. |
-| Form داخلی متصل به دیتابیس | اضافه‌شده به شاخهٔ شخصی | تنظیم فیلدهای قابل‌نمایش و اجباری‌بودن؛ پاسخ به شکل ردیف واقعی ذخیره می‌شود. |
-| Conditional questions | اضافه‌شده به شاخهٔ شخصی | شرط نمایش بر اساس Single Select یا Checkbox؛ فقط سؤال‌های قابل‌نمایش اعتبارسنجی و ذخیره می‌شوند. |
-| قالب‌های ردیف دیتابیس با مقادیر پیش‌فرض | اضافه‌شده به شاخهٔ شخصی | ساخت/ویرایش/حذف قالب و ساخت ردیف از روی آن در Grid، Board، Calendar و موبایل؛ برای متن، عدد، تاریخ، انتخاب تکی/چندگانه، چک‌باکس و URL. قالب‌ها در فرادادهٔ view ذخیره می‌شوند. |
-| محتوای صفحهٔ قالب و قالب تکرارشونده با زمان‌بندی | غایب از پیاده‌سازی شخصی فعلی | قالب فعلی فقط مقدار propertyهای ردیف را اعمال می‌کند؛ بدنهٔ صفحه، بلوک‌های آماده، recurrence و زمان‌بندی ندارد. انتخاب‌گر تاریخ قالب هم در این مرحله Gregorian است. |
-| فرم عمومی با لینک، پاسخ بدون حساب، anonymity و هویت پاسخ‌دهنده | قابلیت محصول رسمی با کد مفقود | اطلاعیهٔ رسمی AppFlowy برای نسخهٔ 0.14.3 این موارد را اعلام می‌کند؛ پیاده‌سازی متن‌باز متناظر در checkout حاضر پیدا نشد. فرم شخصی فعلی عمومی نیست. |
-| پاسخ فایل/تصویر، پیام و branding فرم، و automation پس از پاسخ | ناقص/غایب | فرم داخلی فعلی سؤال‌های Text، Number، Date، Select، Checkbox و URL را پوشش می‌دهد. |
-| Timeline، Gallery، List، Feed، Chart، Dashboard، Map و Multi-source database | غایب از مدل view این checkout | برای افزودن این نماها فقط widget کافی نیست؛ مدل view، storage، فیلتر، sync و migration باید پشتیبانی شوند. |
-| Formula properties و Rollups | غایب از FieldType کد پایه | اطلاعیه‌های رسمی AppFlowy انتشار Formula/Rollup را می‌گویند، ولی enum و مسیرهای محلی همین checkout آن‌ها را ندارند. |
-| Database buttons و automationهای trigger/condition/action | غایب از مسیرهای بررسی‌شده | ساخت action امن، اجرا در cloud، مجوزها، history و retry لازم است. |
-| قالب‌های ردیف با مقدار پیش‌فرض property | اضافه‌شده به شاخهٔ شخصی | روی Grid/Board/Calendar و موبایل در دسترس است؛ برای فیلدهای متنی، عددی، تاریخ، انتخاب‌ها، چک‌باکس و URL. تنظیمات در `ViewPB.extra` نگهداری می‌شوند. |
-| قالب بدنهٔ صفحه، بلوک‌های از پیش‌ساخته و قالب تکرارشونده | غایب از پیاده‌سازی شخصی فعلی | قالب جدید هنوز محتوای سند یا schedule تولید نمی‌کند؛ تاریخ قالب نیز فعلاً با انتخاب‌گر Gregorian تنظیم می‌شود. |
-| Bulk edit، رنگ شرطی ردیف‌ها و قفل مستقل view | ناقص/نیازمند ممیزی | page lock موجود است، اما معادل قفل view که ویرایش داده را باز بگذارد در این ممیزی تأیید نشد. |
-| تاریخچه و restore دیتابیس | قابلیت محصول رسمی با کد مفقود/نیازمند بررسی Cloud | release note رسمی AppFlowy، database history را server-backed توصیف می‌کند؛ قابلیت checkout و Cloud متصل باید جداگانه بررسی شود. |
+### A
 
-## ۳. تقویم و زمان‌بندی
+- Action item extraction Beta
+- Agent connected-app actions
+- Agent instructions
+- Agent MCP tools
+- Agent Orchestration
+- Agent permissions
+- Agent run history
+- Agent sharing and templates
+- Agent templates
+- Agent triggers
+- AI Autofill
+- AI connectors
+- AI image generation/editing
+- AI memory and personalization
+- AI web search
+- API
+- API rate limits
+- API webhooks
+- Archive pages
+- Asana importer
+- Audit log
+- Automation conditions
+- Availability sharing
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| Calendar view برای فیلدهای تاریخ دیتابیس و یادآورها | موجود در کد پایه | این مورد با برنامهٔ تقویم مستقل یکی نیست. |
-| تاریخ شمسی، ارقام فارسی و RTL | موجود در تغییرهای محلی قبلی | باید در هر قابلیت تازه حفظ شود؛ فرم فعلی هنوز از انتخاب‌گر Gregorian Flutter استفاده می‌کند و نیازمند تکمیل شمسی است. |
-| تقویم مستقل با چند حساب Google/Outlook، چند تقویم و همگام‌سازی دوطرفه | غایب/نیازمند اتصال خارجی | صفحهٔ Calendar دیتابیس جایگزین اتصال تقویم بیرونی نیست. |
-| لینک رزرو جلسه، availability sharing و چند منطقهٔ زمانی | غایب از کد پایه | نیازمند OAuth، سرویس زمان‌بندی، مدیریت تعارض و timezone است. |
-| Calendar event چندروزه، نمای هفتگی و drag/drop | قابلیت محصول رسمی با کد مفقود/نیازمند بررسی | release note رسمی AppFlowy این توسعه‌ها را اعلام می‌کند؛ وضعیت این checkout باید از کد و Cloud verify شود. |
+### B
 
-## ۴. هوش مصنوعی و agentها
+- Bar charts
+- Booking links
+- Bulk Editor
+- Button actions
+- Button block
+- Button property
+- Button trigger
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| AI chat و استفاده از مدل محلی یا ابری | موجود در کد پایه | تنظیم و providerهای موجود AppFlowy حفظ می‌شوند. |
-| خلاصه‌سازی و ترجمهٔ AI در دیتابیس | موجود در کد پایه | این قابلیت‌ها به‌تنهایی Formula/Agent محسوب نمی‌شوند. |
-| پرسش مستند از منابع متصل مثل Slack، Drive و Jira | ناقص | sourceهای داخلی AppFlowy وجود دارند؛ enterprise search چندسرویسی در این checkout تأیید نشد. |
-| Custom agent با دستور، منابع و ابزارهای مجاز | غایب از کد پایه | نیازمند scope مجوز، اتصال امن و تاریخچهٔ اجرا است. |
-| Agent trigger، زمان‌بندی، action روی سرویس‌ها و توقف/بازبینی اجرا | غایب از کد پایه | هیچ automation runner پایدار و قابل‌بازیابی در client پیدا نشد. |
-| Meeting recording، transcription، participant detection و summary | غایب از کد پایه | قابلیت‌های Notion در این دسته باید با سیاست حریم خصوصی و ذخیره‌سازی صوت طراحی شوند. |
+### C
 
-## ۵. سایت و انتشار عمومی
+- Calendar command menu
+- Calendar mobile apps
+- Chart axes and colors
+- Chart view
+- Column-based permissions Beta
+- Confluence importer
+- Connection allowlist
+- Connections
+- Connections management
+- Content ownership transfer
+- Contrast support
+- Copy link to block
+- Creation controls
+- Custom Agents
+- Custom domains
+- Custom emoji uploads
+- Custom HTML block
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| انتشار صفحه و تنظیمات پایهٔ Sites/دامنه | موجود در کد پایه | جریان انتشار پایه وجود دارد. |
-| سایت چندصفحه‌ای با navigation، theme و branding | ناقص/نیازمند ممیزی | ساخت چند صفحه از محتوای منتشرشده و تنظیمات کامل ظاهر باید به‌صورت runtime بررسی شوند. |
-| SEO title/description/indexing، analytics و مدیریت دسترسی انتشار | ناقص/نیازمند ممیزی | وضعیت هر کنترل در backend و صفحهٔ public نیاز به بررسی جدا دارد. |
-| Embed و preview سرویس‌های بیرونی | موجود/ناقص | پشتیبانی هر provider باید در فهرست جداگانه ثبت شود. |
+### D
 
-## ۶. اتصال، API و وارد/خارج‌کردن داده
+- Dashboard view New
+- Dashboard widgets
+- Data loss prevention
+- Data residency
+- Data retention
+- Database automations
+- Database sync
+- Default enrollment
+- Define variables
+- Dependencies
+- Domain management
+- Donut charts
+- Duplicate public pages
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| Notion import و import دادهٔ CSV | موجود در کد پایه | ورودی Notion در workspace و واردسازی CSV در backend وجود دارند. |
-| اتصال‌های آمادهٔ Google Drive، Gmail، Slack، GitHub، Jira و Salesforce | ناقص/غایب | وجود login OAuth به معنی وجود connector داده نیست. |
-| API پایدار، webhooks، OAuth app directory و مدیریت secret | نیازمند ممیزی | باید client، Cloud API، مجوزها و مستندات توسعه‌دهنده با هم بررسی شوند. |
-| Confluence، Word/Google Docs، Trello/Monday/Asana import و export کامل workspace | ناقص/نیازمند بررسی | مسیرهای importer و حفظ ساختار هر قالب متفاوت است. |
-| Mobile share extension و home-screen widgets | نیازمند بررسی پلتفرم | صرف وجود اپ موبایل این قابلیت‌ها را ثابت نمی‌کند. |
+### E
 
-## ۷. سازمانی و امنیت
+- Edit property
+- Email notifications
+- Enterprise key management Beta
+- Equation block
+- Evernote importer
+- Export restrictions
 
-| قابلیت | وضعیت در شاخهٔ شخصی | جزئیات |
-|---|---|---|
-| workspace، نقش‌ها، اشتراک‌گذاری، page lock و self-host | موجود/ناقص در کد پایه | سطح دقیق کنترل هر plan یا Cloud نسخه باید جدا مشخص شود. |
-| page review / Verified | اضافه‌شده به شاخهٔ شخصی | هنوز چرخهٔ انقضا، audit trail و اعلان ندارد. |
-| audit log، retention policy، legal hold، export restrictions و DLP | غایب/نیازمند بررسی Cloud | عمدتاً کنترل server/admin هستند، نه widget دسکتاپ. |
-| SAML SSO، SCIM، MFA enforcement، IP/network restriction و customer-managed keys | غایب از کد client این checkout | پشتیبانی باید در identity، Cloud و deployment بررسی شود. |
-| permissionهای ستونی، data residency و restricted members | نیازمند بررسی عمیق Cloud | بدون مدل server-side نمی‌شود با UI محلی جایگزین کرد. |
+### F
 
-## ترتیب کار بر اساس وابستگی
+- Feed view
+- Form notifications
+- Forms on sites
+- Formula
+- Formula editor
 
-1. تکمیل register با بررسی Cloud/server و تعیین تفاوت editionهای desktop، web، self-host و hosted.
-2. طراحی و پیاده‌سازی API امن برای فرم عمومی/ناشناس؛ سپس صفحهٔ standalone فرم و پشتیبانی upload و notification.
-3. انتخاب یک مسیر دیتابیس کامل: Formula/Rollup یا Timeline؛ تغییر باید storage و sync را هم پوشش دهد.
-4. Backlinks با شاخص ارجاع ورودی در backend، نه اسکن تمام سندها هنگام بازکردن صفحه.
-5. Site builder و automation runner.
-6. Calendar connectors و agentهای چندمنبعی.
-7. ممیزی باقی قابلیت‌های سازمانی، import/export و موبایل.
+### G
 
-## منابع رسمی
+- Gallery view
+- Google Docs importer
 
-- [فهرست ۳۲۶ قابلیت Notion](https://www.notion.com/product/all-features)
-- [معرفی اصلی قابلیت‌های Notion](https://www.notion.com/product/features)
-- [ساخت و اشتراک فرم در Notion](https://www.notion.com/help/forms)
-- [یادداشت‌های انتشار AppFlowy](https://github.com/AppFlowy-IO/AppFlowy/releases)
-- [اعلام رسمی Database Forms در AppFlowy](https://appflowy.com/blog/appflowy-updates-database-forms-external-sharing-response-insights-and-more)
+### H
+
+- HIPAA compliance
+- HTML import
+
+### I
+
+- Inbox management with Notion Agent
+- Insert blocks
+- Internal integrations
+- IP address restrictions
+
+### L
+
+- Legal hold
+- Library
+- Line charts
+- List view
+- Loom embed
+
+### M
+
+- Map view
+- Meeting audio recording Beta
+- Meeting detection notifications Beta
+- Meeting transcription Beta
+- Mermaid
+- MFA enforcement
+- Miro embed
+- Mobile push notifications
+- Mobile share extension
+- Mobile widgets
+- Monday.com importer
+- Multi-source databases
+- Multiple calendars
+
+### N
+
+- Navigation
+- Network control
+- No training on your data
+- Notion Agent
+- Notion Agents app
+- Notion Calendar
+- Notion CLI
+- Notion Sites
+- Number charts
+
+### O
+
+- OAuth for public integrations
+
+### P
+
+- Page added trigger
+- Page analytics
+- Participant identification Beta
+- Presentation mode
+- Property edited trigger
+- Public integrations
+- Public sharing restrictions
+
+### Q
+
+- Quick capture
+- Quip importer
+
+### R
+
+- Recurring templates
+- Request access
+- Rollup
+
+### S
+
+- SAML SSO
+- Scheduled trigger
+- Scheduling
+- SCIM API
+- SDK
+- Searchable meeting notes Beta
+- Seat and billing management
+- Security and compliance
+- Send email
+- Send notification
+- Send Slack notification
+- SEO settings
+- Session and device management
+- Show confirmation
+- Site analytics
+- Skill templates
+- Skills
+- Sprints
+- Stacked and grouped charts
+- Sub-grouping
+- Sub-items
+- Suggested edits
+- Synced block updates
+- Synced blocks
+
+### T
+
+- Tabs Beta
+- Timeline view
+- Transcription summary Beta
+- Trello importer
+- Two-step verification
+
+### V
+
+- Version history
+- Video meeting join
+
+### W
+
+- Web Clipper
+- Webhook actions
+- Wiki
+- Word importer
+- Workers
+- Workspace analytics
+
+### Z
+
+- ZIP/universal importer
+
+## قابلیت‌های ناتمام یا دارای هم‌پوشانی جزئی
+
+
+### A
+
+- Advanced filters
+- Agent knowledge
+- AI chat history
+- AI custom instructions
+- AI editing
+- AI meeting summaries
+- AI model selection
+- AI properties
+- AI Q&A New
+- AI translation
+- AI writing
+- Anonymous and named responses
+
+### B
+
+- Backups
+- Block action
+- Breadcrumb
+
+### C
+
+- Closed access
+- Comment resolution
+- Conditional color
+
+### D
+
+- Database events
+- Database performance optimization
+- Database search
+- Database templates
+- Duplicate view
+
+### E
+
+- Edit pages
+- Emoji reactions
+- Enterprise search
+- Event notifications
+
+### F
+
+- Figma embed
+- File and image chat
+- Find in page
+- Form builder
+- Form customization
+- Form questions
+- Freeze columns
+- Full-width pages
+
+### G
+
+- Google Drive embed
+- Guest management controls
+
+### I
+
+- Image editing and captions
+- Inbox
+- Invite controls
+
+### L
+
+- Link previews
+- Linked view of data source
+- Live database data
+- Locked views
+- Login methods
+
+### M
+
+- Map embed
+- Markdown import
+- MCP
+- MCP connections
+
+### N
+
+- Notification settings
+
+### O
+
+- Offline access
+- Open access
+- Open page, form, or URL
+- Open pages in preview mode
+- Owners
+
+### P
+
+- Page font options
+- Page layout
+- Page management
+- Page permission defaults
+- Permissions
+- Presence indicators
+- Private access
+- Profile New
+- Property defaults
+- Property visibility
+- Public page publishing
+
+### Q
+
+- Quick filters
+- Quick find
+
+### R
+
+- Restricted member
+- Role-based access
+- Row page templates
+
+### S
+
+- Search engine indexing
+- Search filters
+- Share links
+- Shareable forms
+- Sharing permissions
+- Sidebar edit controls
+- Site themes and styling
+
+### T
+
+- Tabbed view
+- Teamspaces
+- Template buttons
+- Template gallery
+- Time zone support
+- Typeform embed
+
+### U
+
+- User Group
+
+### V
+
+- View controls
+
+### W
+
+- Web bookmark
+- Workspace directory
+
+## شواهد کلیدی از کد همین شاخه
+
+- مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
+- نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` شامل Formula و Rollup نیستند؛ `Summary` در این مدل فیلد AI است.
+- فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی را ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
+- کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
+
+## اختلاف با آنچه AppFlowy در سایت خودش اعلام می‌کند
+
+یادداشت انتشار رسمی AppFlowy برای v0.15.0 از Dashboard و Charts می‌گوید و یادداشت v0.15.1 به Feed، Gallery، List و Formula/Rollup اشاره می‌کند؛ با این حال مدل و UI همین checkout آن‌ها را در مسیرهای بررسی‌شده ندارد. بنابراین این گزارش دربارهٔ **شاخهٔ Git محلی ما** است، نه تضمین همهٔ نسخه‌های توزیعی/Cloud AppFlowy. این اختلاف باید پیش از backport قابلیت‌ها با نسخهٔ نصب‌شدهٔ برنامه تطبیق داده شود.
+
+## منابع
+
+- [کاتالوگ کامل ۳۲۶ قابلیت Notion](https://www.notion.com/product/all-features)
+- [نمای کلی قابلیت‌های Notion](https://www.notion.com/product/features)
+- [تغییرات و انتشارهای AppFlowy](https://appflowy.com/what-is-new)
+- [انتشارهای رسمی در GitHub](https://github.com/AppFlowy-IO/AppFlowy/releases)
