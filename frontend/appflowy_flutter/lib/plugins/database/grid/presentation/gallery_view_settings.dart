@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -64,7 +65,15 @@ class _GalleryViewSettingsPopoverState
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.databaseController.viewId,
         update: (extra) {
-          extra[appFlowyGalleryViewSettingsKey] = settings.toJson();
+          final storedSettings = extra[appFlowyGalleryViewSettingsKey];
+          final nextSettings = storedSettings is Map
+              ? Map<String, dynamic>.from(storedSettings)
+              : <String, dynamic>{};
+          nextSettings.addAll(settings.toJson());
+          if (settings.visiblePropertyIds == null) {
+            nextSettings.remove('visible_property_ids');
+          }
+          extra[appFlowyGalleryViewSettingsKey] = nextSettings;
         },
       );
       if (!mounted) return;
@@ -95,53 +104,127 @@ class _GalleryViewSettingsPopoverState
       );
     }
 
+    final availableProperties = widget
+        .databaseController.fieldController.fieldInfos
+        .where(
+          (field) =>
+              !field.isPrimary && (field.visibility?.isVisibleState() ?? false),
+        )
+        .toList();
+    final selectedPropertyIds = _settings.visiblePropertyIds ??
+        availableProperties.map((field) => field.id).toSet();
+
     return SizedBox(
-      width: widget.useFullWidth ? double.infinity : 240,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'databaseGallery.cardSize'.tr(),
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
+      width: widget.useFullWidth ? double.infinity : 280,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: widget.useFullWidth ? 480 : 400),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final size in GalleryCardSize.values)
-                  ChoiceChip(
-                    label: Text('databaseGallery.${size.name}'.tr()),
-                    selected: _settings.cardSize == size,
-                    onSelected: _isSaving
-                        ? null
-                        : (_) => _save(_settings.copyWith(cardSize: size)),
+                Text(
+                  'databaseGallery.cardSize'.tr(),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final size in GalleryCardSize.values)
+                      ChoiceChip(
+                        label: Text('databaseGallery.${size.name}'.tr()),
+                        selected: _settings.cardSize == size,
+                        onSelected: _isSaving
+                            ? null
+                            : (_) => _save(_settings.copyWith(cardSize: size)),
+                      ),
+                  ],
+                ),
+                const Divider(height: 20),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('databaseGallery.showPageCover'.tr()),
+                  value: _settings.showPageCover,
+                  onChanged: _isSaving
+                      ? null
+                      : (show) =>
+                          _save(_settings.copyWith(showPageCover: show)),
+                ),
+                const Divider(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'databaseGallery.propertiesOnCard'.tr(),
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed:
+                          _isSaving || _settings.visiblePropertyIds == null
+                              ? null
+                              : () => _save(
+                                    _settings.copyWith(
+                                      resetVisiblePropertyIds: true,
+                                    ),
+                                  ),
+                      child: Text('databaseGallery.resetProperties'.tr()),
+                    ),
+                  ],
+                ),
+                Text(
+                  'databaseGallery.titleAlwaysVisible'.tr(),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (availableProperties.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('databaseGallery.noVisibleProperties'.tr()),
+                  )
+                else
+                  for (final field in availableProperties)
+                    CheckboxListTile.adaptive(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        field.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      value: selectedPropertyIds.contains(field.id),
+                      onChanged: _isSaving
+                          ? null
+                          : (visible) {
+                              final next =
+                                  Set<String>.from(selectedPropertyIds);
+                              if (visible ?? false) {
+                                next.add(field.id);
+                              } else {
+                                next.remove(field.id);
+                              }
+                              _save(
+                                _settings.copyWith(visiblePropertyIds: next),
+                              );
+                            },
+                    ),
+                if (_isSaving) ...[
+                  const SizedBox(height: 4),
+                  const LinearProgressIndicator(minHeight: 2),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _error!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
+                ],
               ],
             ),
-            const Divider(height: 20),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text('databaseGallery.showPageCover'.tr()),
-              value: _settings.showPageCover,
-              onChanged: _isSaving
-                  ? null
-                  : (show) => _save(_settings.copyWith(showPageCover: show)),
-            ),
-            if (_isSaving) ...[
-              const SizedBox(height: 4),
-              const LinearProgressIndicator(minHeight: 2),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

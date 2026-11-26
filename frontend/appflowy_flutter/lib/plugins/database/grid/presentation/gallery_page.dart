@@ -127,7 +127,7 @@ class _GalleryPageState extends State<GalleryPage> {
             return _buildRowCard(
               context,
               rowMeta,
-              showPageCover: gallerySettings.showPageCover,
+              gallerySettings: gallerySettings,
             );
           }
 
@@ -159,7 +159,7 @@ class _GalleryPageState extends State<GalleryPage> {
           return _buildRowCard(
             context,
             rowMeta,
-            showPageCover: gallerySettings.showPageCover,
+            gallerySettings: gallerySettings,
           );
         }
 
@@ -176,7 +176,7 @@ class _GalleryPageState extends State<GalleryPage> {
   Widget _buildRowCard(
     BuildContext context,
     RowMetaPB rowMeta, {
-    required bool showPageCover,
+    required GalleryViewSettings gallerySettings,
   }) {
     final databaseController = _gridBloc.databaseController;
     final isLight = Theme.of(context).brightness == Brightness.light;
@@ -204,7 +204,8 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
       userProfile: _gridBloc.userProfile,
       isCompact: widget.isListView,
-      showCover: showPageCover,
+      showCover: gallerySettings.showPageCover,
+      visiblePropertyIds: gallerySettings.visiblePropertyIds,
     );
   }
 

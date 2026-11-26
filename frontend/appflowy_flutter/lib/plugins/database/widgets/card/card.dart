@@ -44,6 +44,7 @@ class RowCard extends StatefulWidget {
     required this.userProfile,
     this.isCompact = false,
     this.showCover = true,
+    this.visiblePropertyIds,
   });
 
   final FieldController fieldController;
@@ -80,6 +81,7 @@ class RowCard extends StatefulWidget {
   final bool isCompact;
 
   final bool showCover;
+  final Set<String>? visiblePropertyIds;
 
   @override
   State<RowCard> createState() => _RowCardState();
@@ -149,7 +151,7 @@ class _RowCardState extends State<RowCard> {
             rowMeta: state.rowMeta,
             cellBuilder: widget.cellBuilder,
             styleConfiguration: widget.styleConfiguration,
-            cells: state.cells,
+            cells: _visibleCells(state.cells),
             showCover: widget.showCover,
           ),
         );
@@ -189,7 +191,7 @@ class _RowCardState extends State<RowCard> {
                   rowMeta: state.rowMeta,
                   cellBuilder: widget.cellBuilder,
                   styleConfiguration: widget.styleConfiguration,
-                  cells: state.cells,
+                  cells: _visibleCells(state.cells),
                   userProfile: widget.userProfile,
                   isCompact: widget.isCompact,
                   showCover: widget.showCover,
@@ -211,6 +213,19 @@ class _RowCardState extends State<RowCard> {
         popoverController.show();
         break;
     }
+  }
+
+  List<CellMeta> _visibleCells(List<CellMeta> cells) {
+    final visiblePropertyIds = widget.visiblePropertyIds;
+    if (visiblePropertyIds == null) return cells;
+
+    // The first cell is the page title and remains visible in every card.
+    return cells
+        .whereIndexed(
+          (index, cell) =>
+              index == 0 || visiblePropertyIds.contains(cell.fieldId),
+        )
+        .toList();
   }
 }
 

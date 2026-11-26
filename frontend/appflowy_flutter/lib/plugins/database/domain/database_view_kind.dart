@@ -13,6 +13,7 @@ class GalleryViewSettings {
   const GalleryViewSettings({
     this.cardSize = GalleryCardSize.medium,
     this.showPageCover = true,
+    this.visiblePropertyIds,
   });
 
   factory GalleryViewSettings.fromExtra(String rawExtra) {
@@ -26,11 +27,15 @@ class GalleryViewSettings {
         (candidate) => candidate.name == sizeName,
         orElse: () => GalleryCardSize.medium,
       );
+      final rawVisiblePropertyIds = settings['visible_property_ids'];
       return GalleryViewSettings(
         cardSize: size,
         showPageCover: settings['show_page_cover'] is bool
             ? settings['show_page_cover'] as bool
             : true,
+        visiblePropertyIds: rawVisiblePropertyIds is List
+            ? rawVisiblePropertyIds.whereType<String>().toSet()
+            : null,
       );
     } on FormatException {
       return const GalleryViewSettings();
@@ -39,6 +44,7 @@ class GalleryViewSettings {
 
   final GalleryCardSize cardSize;
   final bool showPageCover;
+  final Set<String>? visiblePropertyIds;
 
   double get maxCardWidth => switch (cardSize) {
         GalleryCardSize.small => 280,
@@ -55,16 +61,27 @@ class GalleryViewSettings {
   GalleryViewSettings copyWith({
     GalleryCardSize? cardSize,
     bool? showPageCover,
+    Set<String>? visiblePropertyIds,
+    bool resetVisiblePropertyIds = false,
   }) =>
       GalleryViewSettings(
         cardSize: cardSize ?? this.cardSize,
         showPageCover: showPageCover ?? this.showPageCover,
+        visiblePropertyIds: resetVisiblePropertyIds
+            ? null
+            : visiblePropertyIds ?? this.visiblePropertyIds,
       );
 
-  Map<String, Object?> toJson() => {
-        'card_size': cardSize.name,
-        'show_page_cover': showPageCover,
-      };
+  Map<String, Object?> toJson() {
+    final json = <String, Object?>{
+      'card_size': cardSize.name,
+      'show_page_cover': showPageCover,
+    };
+    if (visiblePropertyIds != null) {
+      json['visible_property_ids'] = visiblePropertyIds!.toList();
+    }
+    return json;
+  }
 }
 
 String galleryDatabaseViewExtra() => jsonEncode({

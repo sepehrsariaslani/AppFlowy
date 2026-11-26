@@ -820,7 +820,11 @@
     "large": "بزرگ",
     "showPageCover": "نمایش جلد صفحه",
     "saveFailed": "تنظیمات گالری ذخیره نشد.",
-    "loadFailed": "تنظیمات گالری بارگذاری نشد."
+    "loadFailed": "تنظیمات گالری بارگذاری نشد.",
+    "propertiesOnCard": "ویژگی‌های روی کارت",
+    "titleAlwaysVisible": "عنوان صفحه همیشه نمایش داده می‌شود.",
+    "resetProperties": "بازنشانی",
+    "noVisibleProperties": "ویژگی قابل‌نمایشی وجود ندارد."
   },
   "databaseList": {
     "name": "فهرست",

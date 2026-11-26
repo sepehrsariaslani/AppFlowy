@@ -3581,7 +3581,11 @@
     "large": "Large",
     "showPageCover": "Show page cover",
     "saveFailed": "Gallery settings could not be saved.",
-    "loadFailed": "Gallery settings could not be loaded."
+    "loadFailed": "Gallery settings could not be loaded.",
+    "propertiesOnCard": "Properties on card",
+    "titleAlwaysVisible": "The page title is always shown.",
+    "resetProperties": "Reset",
+    "noVisibleProperties": "There are no visible properties."
   },
   "databaseList": {
     "name": "List",
