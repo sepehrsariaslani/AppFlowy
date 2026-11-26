@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -92,6 +93,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _checkboxAnswers = <String, bool>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
+  final _conditionByFieldId = <String, Map<String, String>>{};
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -107,6 +109,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   List<FieldInfo> get _visibleFields =>
       _fields.where((field) => _visibleByFieldId[field.id] ?? true).toList();
+
+  List<FieldInfo> get _activeFields =>
+      _visibleFields.where(_isConditionSatisfied).toList();
 
   @override
   void initState() {
@@ -163,8 +168,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               }
               _visibleByFieldId[id] = saved['visible'] != false;
               _requiredByFieldId[id] = saved['required'] == true;
+              final condition = saved['condition'];
+              if (condition is Map) {
+                final sourceId = condition['field_id']?.toString();
+                final value = condition['value']?.toString();
+                if (sourceId != null && value != null && value.isNotEmpty) {
+                  _conditionByFieldId[id] = {
+                    'field_id': sourceId,
+                    'value': value,
+                  };
+                }
+              }
             }
           }
+          _removeInvalidConditions();
           _isConfigured = true;
           _isEditing = false;
         }
@@ -332,44 +349,204 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 12, 2),
-          child: Row(
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 12, 8),
+          child: Column(
             children: [
-              Checkbox(
-                value: isVisible,
-                onChanged: (value) => setState(() {
-                  _visibleByFieldId[field.id] = value ?? false;
-                }),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(field.name),
-                    Text(
-                      _fieldTypeLabel(field.fieldType),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              if (canBeRequired)
-                Tooltip(
-                  message: 'databaseForm.required'.tr(),
-                  child: Switch.adaptive(
-                    value: _requiredByFieldId[field.id] ?? false,
-                    onChanged: isVisible
-                        ? (value) => setState(() {
-                              _requiredByFieldId[field.id] = value;
-                            })
-                        : null,
+              Row(
+                children: [
+                  Checkbox(
+                    value: isVisible,
+                    onChanged: (value) => setState(() {
+                      _visibleByFieldId[field.id] = value ?? false;
+                      if (value == false) {
+                        _conditionByFieldId.remove(field.id);
+                        _clearConditionsUsing(field.id);
+                      }
+                    }),
                   ),
-                ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(field.name),
+                        Text(
+                          _fieldTypeLabel(field.fieldType),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (canBeRequired)
+                    Tooltip(
+                      message: 'databaseForm.required'.tr(),
+                      child: Switch.adaptive(
+                        value: _requiredByFieldId[field.id] ?? false,
+                        onChanged: isVisible
+                            ? (value) => setState(() {
+                                  _requiredByFieldId[field.id] = value;
+                                })
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+              if (isVisible) _buildConditionEditor(context, field),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
+    final sources = _conditionSourcesFor(field);
+    if (sources.isEmpty) return const SizedBox.shrink();
+
+    final condition = _conditionByFieldId[field.id];
+    final savedSourceId = condition?['field_id'];
+    final sourceId = sources.any((source) => source.id == savedSourceId)
+        ? savedSourceId
+        : null;
+    final source = sourceId == null
+        ? null
+        : sources.firstWhere((candidate) => candidate.id == sourceId);
+    final choices = source == null
+        ? const <MapEntry<String, String>>[]
+        : _conditionChoices(source);
+    final savedValue = condition?['value'];
+    final conditionValue =
+        choices.any((choice) => choice.key == savedValue) ? savedValue : null;
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 48, bottom: 8),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Text('databaseForm.showWhen'.tr()),
+          DropdownButton<String?>(
+            value: sourceId,
+            hint: Text('databaseForm.alwaysShow'.tr()),
+            items: [
+              DropdownMenuItem<String?>(
+                child: Text('databaseForm.alwaysShow'.tr()),
+              ),
+              for (final candidate in sources)
+                DropdownMenuItem<String?>(
+                  value: candidate.id,
+                  child: Text(candidate.name),
+                ),
+            ],
+            onChanged: (value) => setState(() {
+              _setCondition(field.id, value);
+            }),
+          ),
+          if (source != null)
+            DropdownButton<String>(
+              value: conditionValue,
+              hint: Text('databaseForm.chooseConditionValue'.tr()),
+              items: [
+                for (final choice in choices)
+                  DropdownMenuItem<String>(
+                    value: choice.key,
+                    child: Text(choice.value),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _setCondition(field.id, source.id, value));
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<FieldInfo> _conditionSourcesFor(FieldInfo target) {
+    return _visibleFields.where((field) {
+      if (field.id == target.id || _conditionByFieldId.containsKey(field.id)) {
+        return false;
+      }
+      final isConditionType = field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.Checkbox;
+      return isConditionType && _conditionChoices(field).isNotEmpty;
+    }).toList();
+  }
+
+  List<MapEntry<String, String>> _conditionChoices(FieldInfo source) {
+    if (source.fieldType == FieldType.Checkbox) {
+      return const [MapEntry('Yes', 'Yes'), MapEntry('No', 'No')];
+    }
+    if (source.fieldType == FieldType.SingleSelect) {
+      return [
+        for (final option in _selectOptions(source))
+          MapEntry(option.id, option.name),
+      ];
+    }
+    return const [];
+  }
+
+  void _setCondition(String targetId, [String? sourceId, String? value]) {
+    if (sourceId == null) {
+      _conditionByFieldId.remove(targetId);
+      return;
+    }
+    _clearConditionsUsing(targetId);
+    _conditionByFieldId[targetId] = {
+      'field_id': sourceId,
+      'value': value ?? '',
+    };
+  }
+
+  void _clearConditionsUsing(String sourceId) {
+    final dependentFields = _conditionByFieldId.entries
+        .where((entry) => entry.value['field_id'] == sourceId)
+        .map((entry) => entry.key)
+        .toList();
+    for (final fieldId in dependentFields) {
+      _conditionByFieldId.remove(fieldId);
+    }
+  }
+
+  void _removeInvalidConditions() {
+    final invalidTargets = <String>[];
+    for (final entry in _conditionByFieldId.entries) {
+      final sourceId = entry.value['field_id'];
+      final source = _fields.where((field) => field.id == sourceId).firstOrNull;
+      final validChoice = source != null &&
+          _conditionChoices(source)
+              .any((choice) => choice.key == entry.value['value']);
+      if (source == null ||
+          entry.key == sourceId ||
+          !(_visibleByFieldId[sourceId] ?? true) ||
+          _conditionByFieldId.containsKey(sourceId) ||
+          !validChoice) {
+        invalidTargets.add(entry.key);
+      }
+    }
+    for (final target in invalidTargets) {
+      _conditionByFieldId.remove(target);
+    }
+  }
+
+  bool _isConditionSatisfied(FieldInfo field) {
+    final condition = _conditionByFieldId[field.id];
+    if (condition == null) return true;
+    final sourceId = condition['field_id'];
+    final expectedValue = condition['value'];
+    if (sourceId == null || expectedValue == null || expectedValue.isEmpty) {
+      return true;
+    }
+    final source =
+        _fields.where((candidate) => candidate.id == sourceId).firstOrNull;
+    if (source == null) return true;
+    return switch (source.fieldType) {
+      FieldType.SingleSelect => _singleSelectAnswers[sourceId] == expectedValue,
+      FieldType.Checkbox =>
+        ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') == expectedValue,
+      _ => true,
+    };
   }
 
   Widget _buildResponseForm(BuildContext context) {
@@ -387,7 +564,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             Text(_descriptionController.text.trim()),
           ],
           const SizedBox(height: 18),
-          for (final field in _visibleFields) ...[
+          for (final field in _activeFields) ...[
             _buildResponseField(context, field),
             const SizedBox(height: 16),
           ],
@@ -537,7 +714,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         for (final option in options)
           DropdownMenuItem(value: option.id, child: Text(option.name)),
       ],
-      onChanged: (value) => _singleSelectAnswers[field.id] = value,
+      onChanged: (value) => setState(() {
+        _singleSelectAnswers[field.id] = value;
+      }),
       validator: (value) =>
           required && value == null ? 'databaseForm.requiredError'.tr() : null,
     );
@@ -619,6 +798,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() => _error = 'databaseForm.chooseOneField'.tr());
       return;
     }
+    if (_visibleFields.any((field) {
+      final condition = _conditionByFieldId[field.id];
+      return condition != null && (condition['value']?.isEmpty ?? true);
+    })) {
+      setState(() => _error = 'databaseForm.chooseConditionValue'.tr());
+      return;
+    }
 
     setState(() {
       _isSaving = true;
@@ -640,6 +826,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 'visible': _visibleByFieldId[field.id] ?? true,
                 'required': field.fieldType != FieldType.Checkbox &&
                     (_requiredByFieldId[field.id] ?? false),
+                if (_conditionByFieldId[field.id] != null)
+                  'condition': _conditionByFieldId[field.id],
               },
           ],
         };
@@ -690,7 +878,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
 
     try {
-      for (final field in _visibleFields) {
+      for (final field in _activeFields) {
         final result = await _writeAnswer(field, row.id);
         if (result != null) throw result;
       }
