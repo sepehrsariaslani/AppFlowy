@@ -372,6 +372,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
       context,
       configuration,
     ),
+    TemplateButtonBlockKeys.type: TemplateButtonBlockComponentBuilder(
+      configuration: configuration,
+    ),
     CodeBlockKeys.type: _buildCodeBlockComponentBuilder(
       context,
       configuration,

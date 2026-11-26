@@ -833,5 +833,14 @@
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
     "empty": "هنوز صفحه‌ای در این فهرست نیست."
+  },
+  "notionTemplateButton": {
+    "menuName": "دکمهٔ قالب",
+    "defaultLabel": "افزودن از قالب",
+    "configure": "تنظیم دکمهٔ قالب",
+    "buttonLabel": "متن دکمه",
+    "templateContent": "محتوای قالب",
+    "markdownHint": "متن Markdown به بلوک‌های واقعی سند تبدیل می‌شود.",
+    "insertFailed": "درج محتوای قالب انجام نشد."
   }
 }

@@ -3594,5 +3594,14 @@
     "name": "List",
     "createView": "Create List view",
     "empty": "There are no pages in this list yet."
+  },
+  "notionTemplateButton": {
+    "menuName": "Template button",
+    "defaultLabel": "Insert template",
+    "configure": "Configure template button",
+    "buttonLabel": "Button label",
+    "templateContent": "Template content",
+    "markdownHint": "Markdown text is inserted as real document blocks.",
+    "insertFailed": "Could not insert the template content."
   }
 }

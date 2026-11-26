@@ -113,6 +113,9 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // callout
     calloutSlashMenuItem,
 
+    // template button
+    templateButtonSlashMenuItem,
+
     // outline
     outlineSlashMenuItem,
 

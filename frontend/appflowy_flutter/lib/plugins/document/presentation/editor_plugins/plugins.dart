@@ -72,6 +72,7 @@ export 'slash_menu/slash_menu_items_builder.dart';
 export 'sub_page/sub_page_block_component.dart';
 export 'table/table_menu.dart';
 export 'table/table_option_action.dart';
+export 'template_button/template_button_block_component.dart';
 export 'todo_list/todo_list_icon.dart';
 export 'toggle/toggle_block_component.dart';
 export 'toggle/toggle_block_shortcuts.dart';
