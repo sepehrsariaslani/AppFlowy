@@ -50,7 +50,6 @@ class TimelinePage extends StatefulWidget {
 }
 
 class _TimelinePageState extends State<TimelinePage> {
-  static const _visibleDays = 28;
   static const _dayWidth = 68.0;
   static const _laneHeight = 58.0;
 
@@ -61,17 +60,21 @@ class _TimelinePageState extends State<TimelinePage> {
   )..add(const GridEvent.initial());
   late TimelineViewSettings _settings;
   late DateTime _rangeStart;
+  final ScrollController _chartScrollController = ScrollController();
   final Map<String, _TimelineDateRange?> _dateByRowId = {};
   final Set<String> _loadingRows = {};
   bool _didOpenInitialRow = false;
   int _dateLoadGeneration = 0;
   DatabaseCallbacks? _databaseCallbacks;
 
+  DateTime get _rangeEndExclusive => _endExclusiveFor(_rangeStart);
+  int get _visibleDays => _calendarDaysBetween(_rangeStart, _rangeEndExclusive);
+
   @override
   void initState() {
     super.initState();
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
-    _rangeStart = _startOfWeek(DateTime.now());
+    _rangeStart = _startForScale(DateTime.now(), _settings.scale);
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
         final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
@@ -102,6 +105,7 @@ class _TimelinePageState extends State<TimelinePage> {
     widget.databaseController.removeListener(
       onDatabaseChanged: _databaseCallbacks,
     );
+    _chartScrollController.dispose();
     _gridBloc.close();
     super.dispose();
   }
@@ -221,26 +225,57 @@ class _TimelinePageState extends State<TimelinePage> {
         children: [
           IconButton(
             tooltip: 'databaseTimeline.previousRange'.tr(),
-            onPressed: () => _moveRange(-_visibleDays),
+            onPressed: () => _moveRange(-1),
             icon: Icon(
               isRtl ? Icons.chevron_right : Icons.chevron_left,
             ),
           ),
           IconButton(
             tooltip: 'databaseTimeline.nextRange'.tr(),
-            onPressed: () => _moveRange(_visibleDays),
+            onPressed: () => _moveRange(1),
             icon: Icon(
               isRtl ? Icons.chevron_left : Icons.chevron_right,
             ),
           ),
           OutlinedButton(
-            onPressed: () =>
-                setState(() => _rangeStart = _startOfWeek(DateTime.now())),
+            onPressed: () => setState(
+              () =>
+                  _rangeStart = _startForScale(DateTime.now(), _settings.scale),
+            ),
             child: Text('databaseTimeline.today'.tr()),
           ),
           Text(
             _formatRangeLabel(),
             style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<TimelineScale>(
+            enabled: editable,
+            tooltip: 'databaseTimeline.scale'.tr(),
+            onSelected: _saveScale,
+            itemBuilder: (_) => TimelineScale.values
+                .map(
+                  (scale) => PopupMenuItem<TimelineScale>(
+                    value: scale,
+                    child: Row(
+                      children: [
+                        if (scale == _settings.scale)
+                          const Icon(Icons.check, size: 18)
+                        else
+                          const SizedBox(width: 18),
+                        const SizedBox(width: 8),
+                        Text('databaseTimeline.scale_${scale.name}'.tr()),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+            child: OutlinedButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.date_range_outlined, size: 18),
+              label:
+                  Text('databaseTimeline.scale_${_settings.scale.name}'.tr()),
+            ),
           ),
           const SizedBox(width: 8),
           PopupMenuButton<String>(
@@ -339,6 +374,7 @@ class _TimelinePageState extends State<TimelinePage> {
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: SingleChildScrollView(
+            controller: _chartScrollController,
             scrollDirection: Axis.horizontal,
             child: SizedBox(
               width: math.max(totalWidth, 560),
@@ -402,7 +438,7 @@ class _TimelinePageState extends State<TimelinePage> {
       height: 54,
       child: Row(
         children: List.generate(_visibleDays, (index) {
-          final date = _rangeStart.add(Duration(days: index));
+          final date = _addCalendarDays(_rangeStart, index);
           return Container(
             width: _dayWidth,
             alignment: Alignment.center,
@@ -445,15 +481,15 @@ class _TimelinePageState extends State<TimelinePage> {
     double totalWidth,
   ) {
     final visibleStart = _startOfDay(_rangeStart);
-    final visibleEnd = visibleStart.add(const Duration(days: _visibleDays - 1));
+    final visibleEnd = _addCalendarDays(_rangeEndExclusive, -1);
     final rangeStart = range.start.isBefore(visibleStart)
         ? visibleStart
         : _startOfDay(range.start);
     final rangeEnd =
         range.end.isAfter(visibleEnd) ? visibleEnd : _startOfDay(range.end);
-    final daysFromStart = rangeStart.difference(visibleStart).inDays;
+    final daysFromStart = _calendarDaysBetween(visibleStart, rangeStart);
     final daysInRange =
-        math.max(1, rangeEnd.difference(rangeStart).inDays + 1).toDouble();
+        math.max(1, _calendarDaysBetween(rangeStart, rangeEnd) + 1).toDouble();
     final left = daysFromStart * _dayWidth;
     final width = math
         .min(totalWidth - left, math.max(160.0, daysInRange * _dayWidth))
@@ -642,7 +678,10 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _saveDateField(String fieldId) async {
     if (fieldId == _settings.dateFieldId) return;
     final previousSettings = _settings;
-    final newSettings = TimelineViewSettings(dateFieldId: fieldId);
+    final newSettings = TimelineViewSettings(
+      dateFieldId: fieldId,
+      scale: _settings.scale,
+    );
     _dateLoadGeneration++;
     setState(() {
       _settings = newSettings;
@@ -680,7 +719,8 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo dateField,
     DateTime date,
   ) async {
-    setState(() => _rangeStart = _startOfWeek(date));
+    setState(() => _rangeStart = _startForScale(date, _settings.scale));
+    _jumpChartToStart();
     final result = await RowBackendService.createRow(
       viewId: widget.view.id,
       withCells: (builder) => builder.insertDate(dateField, date),
@@ -723,8 +763,56 @@ class _TimelinePageState extends State<TimelinePage> {
     });
   }
 
-  void _moveRange(int days) {
-    setState(() => _rangeStart = _rangeStart.add(Duration(days: days)));
+  void _moveRange(int step) {
+    final nextRangeStart = switch (_settings.scale) {
+      TimelineScale.week => _addCalendarDays(_rangeStart, step * 7),
+      TimelineScale.month => _addCalendarMonths(_rangeStart, step),
+      TimelineScale.quarter => _addCalendarMonths(_rangeStart, step * 3),
+    };
+    setState(() => _rangeStart = nextRangeStart);
+    _jumpChartToStart();
+  }
+
+  Future<void> _saveScale(TimelineScale scale) async {
+    if (scale == _settings.scale) return;
+    final previousSettings = _settings;
+    final previousRangeStart = _rangeStart;
+    final newSettings = _settings.copyWith(scale: scale);
+    setState(() {
+      _settings = newSettings;
+      _rangeStart = _startForScale(_rangeStart, scale);
+    });
+    _jumpChartToStart();
+
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: widget.view.id,
+      update: (extra) {
+        extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
+        extra[appFlowyTimelineViewSettingsKey] = newSettings.toJson();
+      },
+    );
+    result.fold(
+      (_) {},
+      (_) {
+        if (!mounted) return;
+        setState(() {
+          _settings = previousSettings;
+          _rangeStart = previousRangeStart;
+        });
+        _jumpChartToStart();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
+        );
+      },
+    );
+  }
+
+  void _jumpChartToStart() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_chartScrollController.hasClients) {
+        _chartScrollController.jumpTo(0);
+      }
+    });
   }
 
   void _refreshDates() {
@@ -737,12 +825,12 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   bool _intersectsVisibleRange(_TimelineDateRange range) {
-    final end = _rangeStart.add(const Duration(days: _visibleDays));
-    return !range.end.isBefore(_rangeStart) && range.start.isBefore(end);
+    return !range.end.isBefore(_rangeStart) &&
+        range.start.isBefore(_rangeEndExclusive);
   }
 
   String _formatRangeLabel() {
-    final end = _rangeStart.add(const Duration(days: _visibleDays - 1));
+    final end = _addCalendarDays(_rangeEndExclusive, -1);
     if ((Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')) {
       final startJalali = Jalali.fromDateTime(_rangeStart).formatter;
       final endJalali = Jalali.fromDateTime(end).formatter;
@@ -772,6 +860,55 @@ class _TimelinePageState extends State<TimelinePage> {
     final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
     final daysFromStart = isPersian ? (date.weekday + 1) % 7 : date.weekday - 1;
     return _startOfDay(date).subtract(Duration(days: daysFromStart));
+  }
+
+  DateTime _startForScale(DateTime date, TimelineScale scale) {
+    if (scale == TimelineScale.week) return _startOfWeek(date);
+
+    final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+    if (isPersian) {
+      final jalaliDate = Jalali.fromDateTime(date);
+      final month = scale == TimelineScale.quarter
+          ? ((jalaliDate.month - 1) ~/ 3) * 3 + 1
+          : jalaliDate.month;
+      return Jalali(jalaliDate.year, month).toDateTime();
+    }
+
+    final month = scale == TimelineScale.quarter
+        ? ((date.month - 1) ~/ 3) * 3 + 1
+        : date.month;
+    return DateTime(date.year, month);
+  }
+
+  DateTime _endExclusiveFor(DateTime start) {
+    return switch (_settings.scale) {
+      TimelineScale.week => start.add(const Duration(days: 7)),
+      TimelineScale.month => _addCalendarMonths(start, 1),
+      TimelineScale.quarter => _addCalendarMonths(start, 3),
+    };
+  }
+
+  DateTime _addCalendarMonths(DateTime date, int months) {
+    final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+    if (isPersian) {
+      final jalaliDate = Jalali.fromDateTime(date);
+      final absoluteMonth =
+          jalaliDate.year * 12 + jalaliDate.month - 1 + months;
+      final year = absoluteMonth ~/ 12;
+      final month = absoluteMonth % 12 + 1;
+      return Jalali(year, month).toDateTime();
+    }
+    return DateTime(date.year, date.month + months);
+  }
+
+  DateTime _addCalendarDays(DateTime date, int days) {
+    return DateTime(date.year, date.month, date.day + days);
+  }
+
+  int _calendarDaysBetween(DateTime start, DateTime end) {
+    final startUtc = DateTime.utc(start.year, start.month, start.day);
+    final endUtc = DateTime.utc(end.year, end.month, end.day);
+    return endUtc.difference(startUtc).inDays;
   }
 
   DateTime _startOfDay(DateTime date) =>

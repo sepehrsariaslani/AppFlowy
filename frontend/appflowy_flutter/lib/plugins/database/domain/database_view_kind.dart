@@ -95,8 +95,13 @@ String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,
     });
 
+enum TimelineScale { week, month, quarter }
+
 class TimelineViewSettings {
-  const TimelineViewSettings({this.dateFieldId});
+  const TimelineViewSettings({
+    this.dateFieldId,
+    this.scale = TimelineScale.month,
+  });
 
   factory TimelineViewSettings.fromExtra(String rawExtra) {
     try {
@@ -105,8 +110,13 @@ class TimelineViewSettings {
       final settings = decoded[appFlowyTimelineViewSettingsKey];
       if (settings is! Map) return const TimelineViewSettings();
       final dateFieldId = settings['date_field_id'];
+      final scale = TimelineScale.values.firstWhere(
+        (candidate) => candidate.name == settings['scale'],
+        orElse: () => TimelineScale.month,
+      );
       return TimelineViewSettings(
         dateFieldId: dateFieldId is String ? dateFieldId : null,
+        scale: scale,
       );
     } on FormatException {
       return const TimelineViewSettings();
@@ -114,12 +124,20 @@ class TimelineViewSettings {
   }
 
   final String? dateFieldId;
+  final TimelineScale scale;
 
-  TimelineViewSettings copyWith({String? dateFieldId}) =>
-      TimelineViewSettings(dateFieldId: dateFieldId ?? this.dateFieldId);
+  TimelineViewSettings copyWith({
+    String? dateFieldId,
+    TimelineScale? scale,
+  }) =>
+      TimelineViewSettings(
+        dateFieldId: dateFieldId ?? this.dateFieldId,
+        scale: scale ?? this.scale,
+      );
 
   Map<String, Object?> toJson() => {
         if (dateFieldId != null) 'date_field_id': dateFieldId,
+        'scale': scale.name,
       };
 }
 
