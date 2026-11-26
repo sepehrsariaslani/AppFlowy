@@ -2857,6 +2857,9 @@
     "invalidNumber": "Enter a valid number.",
     "invalidUrl": "Enter a valid web address.",
     "noSupportedFields": "This database has no fields that can be used as template defaults.",
+    "searchRelatedPages": "Search related pages",
+    "noRelatedPages": "No related pages found.",
+    "relatedPagesLoadFailed": "Related database pages could not be loaded.",
     "applyHint": "Choose a template to create a row with these values.",
     "save": "Save template"
   },

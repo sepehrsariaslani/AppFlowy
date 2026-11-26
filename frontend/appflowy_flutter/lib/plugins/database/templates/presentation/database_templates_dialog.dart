@@ -13,6 +13,7 @@ import 'package:appflowy/plugins/document/application/document_data_pb_extension
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -401,6 +402,20 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           rowId: rowId,
         ).select(optionIds: optionIds);
         return result.isFailure ? result.getFailure() : null;
+      case FieldType.Relation:
+        if (value is! List) return null;
+        final rowIds = value.whereType<String>().toSet();
+        if (rowIds.isEmpty) return null;
+        final payload = RelationCellChangesetPB(
+          viewId: viewId,
+          cellId: CellIdPB(
+            viewId: viewId,
+            fieldId: field.id,
+            rowId: rowId,
+          ),
+        )..insertedRowIds.addAll(rowIds);
+        final result = await DatabaseEventUpdateRelationCell(payload).send();
+        return result.isFailure ? result.getFailure() : null;
       default:
         return null;
     }
@@ -597,6 +612,7 @@ class _DatabaseRowTemplateEditorState
     FieldType.MultiSelect,
     FieldType.Checkbox,
     FieldType.URL,
+    FieldType.Relation,
   };
 
   final _formKey = GlobalKey<FormState>();
@@ -608,9 +624,15 @@ class _DatabaseRowTemplateEditorState
   final _singleSelectValues = <String, String?>{};
   final _multiSelectValues = <String, Set<String>>{};
   final _checkboxValues = <String, bool>{};
+  final _relationValues = <String, Set<String>>{};
 
   List<FieldInfo> get _fields => widget.fields
-      .where((field) => _supportedTypes.contains(field.fieldType))
+      .where(
+        (field) =>
+            _supportedTypes.contains(field.fieldType) &&
+            (field.fieldType != FieldType.Relation ||
+                _relationDatabaseId(field).isNotEmpty),
+      )
       .toList();
 
   @override
@@ -645,6 +667,9 @@ class _DatabaseRowTemplateEditorState
                   .where(optionIds.contains)
                   .toSet()
               : <String>{};
+        case FieldType.Relation:
+          _relationValues[field.id] =
+              value is List ? value.whereType<String>().toSet() : <String>{};
         default:
           break;
       }
@@ -803,6 +828,16 @@ class _DatabaseRowTemplateEditorState
             ],
           ),
         );
+      case FieldType.Relation:
+        return _RelationTemplateFieldEditor(
+          key: ValueKey(field.id),
+          field: field,
+          databaseId: _relationDatabaseId(field),
+          initialSelectedRowIds: _relationValues[field.id] ?? const {},
+          onChanged: (rowIds) => setState(() {
+            _relationValues[field.id] = rowIds;
+          }),
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -829,6 +864,9 @@ class _DatabaseRowTemplateEditorState
           if (value != null) values[field.id] = value;
         case FieldType.MultiSelect:
           final value = _multiSelectValues[field.id] ?? const <String>{};
+          if (value.isNotEmpty) values[field.id] = value.toList();
+        case FieldType.Relation:
+          final value = _relationValues[field.id] ?? const <String>{};
           if (value.isNotEmpty) values[field.id] = value.toList();
         default:
           break;
@@ -959,6 +997,173 @@ class _DatabaseRowTemplateEditorState
         ),
       ),
     );
+  }
+}
+
+class _RelationTemplateFieldEditor extends StatefulWidget {
+  const _RelationTemplateFieldEditor({
+    super.key,
+    required this.field,
+    required this.databaseId,
+    required this.initialSelectedRowIds,
+    required this.onChanged,
+  });
+
+  final FieldInfo field;
+  final String databaseId;
+  final Set<String> initialSelectedRowIds;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  State<_RelationTemplateFieldEditor> createState() =>
+      _RelationTemplateFieldEditorState();
+}
+
+class _RelationTemplateFieldEditorState
+    extends State<_RelationTemplateFieldEditor> {
+  late Future<List<RelatedRowDataPB>> _rowsFuture;
+  late final Set<String> _selectedRowIds =
+      Set<String>.from(widget.initialSelectedRowIds);
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _rowsFuture = _loadRelatedRows();
+  }
+
+  Future<List<RelatedRowDataPB>> _loadRelatedRows() async {
+    final payload = DatabaseIdPB(value: widget.databaseId);
+    final result = await DatabaseEventGetRelatedDatabaseRows(payload).send();
+    return result.fold(
+      (data) => data.rows.toList(),
+      (_) => throw StateError('Could not load related database rows.'),
+    );
+  }
+
+  void _retryLoadRows() {
+    setState(() => _rowsFuture = _loadRelatedRows());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.field.name,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            decoration: InputDecoration(
+              hintText: 'databaseTemplates.searchRelatedPages'.tr(),
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (value) => setState(() => _query = value),
+          ),
+          const SizedBox(height: 4),
+          FutureBuilder<List<RelatedRowDataPB>>(
+            future: _rowsFuture,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const SizedBox(
+                  height: 72,
+                  child: Center(child: CircularProgressIndicator.adaptive()),
+                );
+              }
+              if (snapshot.hasError) {
+                return SizedBox(
+                  height: 76,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'databaseTemplates.relatedPagesLoadFailed'.tr(),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _retryLoadRows,
+                        child: Text('databaseTemplates.retry'.tr()),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final rows = snapshot.data ?? const <RelatedRowDataPB>[];
+              final filteredRows = rows.where((row) {
+                final name = row.name.isEmpty
+                    ? LocaleKeys.grid_row_titlePlaceholder.tr()
+                    : row.name;
+                return name.toLowerCase().contains(_query.toLowerCase());
+              }).toList();
+              if (filteredRows.isEmpty) {
+                return SizedBox(
+                  height: 56,
+                  child: Center(
+                    child: Text(
+                      'databaseTemplates.noRelatedPages'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                );
+              }
+
+              return SizedBox(
+                height: 180,
+                child: ListView.builder(
+                  itemCount: filteredRows.length,
+                  itemBuilder: (context, index) {
+                    final row = filteredRows[index];
+                    final selected = _selectedRowIds.contains(row.rowId);
+                    final name = row.name.isEmpty
+                        ? LocaleKeys.grid_row_titlePlaceholder.tr()
+                        : row.name;
+                    return CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      value: selected,
+                      onChanged: (value) {
+                        setState(() {
+                          if (value == true) {
+                            _selectedRowIds.add(row.rowId);
+                          } else {
+                            _selectedRowIds.remove(row.rowId);
+                          }
+                        });
+                        widget.onChanged(Set<String>.from(_selectedRowIds));
+                      },
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _relationDatabaseId(FieldInfo field) {
+  try {
+    return RelationTypeOptionPB.fromBuffer(field.field.typeOptionData)
+        .databaseId;
+  } catch (_) {
+    return '';
   }
 }
 

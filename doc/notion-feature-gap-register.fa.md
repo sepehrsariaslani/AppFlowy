@@ -21,7 +21,7 @@
 - **دیتابیس و گزارش‌گیری:** Formula و Rollup نسخهٔ اولیهٔ شخصی دارند و مقدار propertyهای مرتبط را محاسبه می‌کنند؛ مدل بومی backend، استفاده از خروجی در مرتب‌سازی/فیلتر و زنجیره‌کردن محاسبه‌ها هنوز نیست. نماهای Timeline/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها نیز شکاف دارند. Gallery اندازهٔ کارت، جلد و propertyهای روی کارت را تنظیم می‌کند، اما نوع view مستقل و پیش‌نمایش محتوای صفحه ندارد؛ List هم نمای پایه با metadata شخصی روی Grid است.
 - **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، برندینگ کامل، اعلان پاسخ و میزبانی فرم روی سایت. ورودی Media در فرم داخلی شخصی اکنون می‌تواند فایل انتخاب کند و آن را در سلول Media ردیف ذخیره کند.
 - **AI و اتوماسیون:** agentهای سفارشی و همیشه‌فعال، triggerهای خودکار، مجوز و تاریخچهٔ اجرا، اتصال‌های جست‌وجو، ابزارهای متصل و مدیریت agent.
-- **قالب‌های دیتابیس:** مقدارهای پیش‌فرض property و بدنهٔ صفحه با Markdown پیاده شده؛ تکرار زمان‌بندی‌شده، template button و پیش‌فرض‌های Media/Relation هنوز نیست.
+- **قالب‌های دیتابیس:** مقدارهای پیش‌فرض propertyهای متنی، عددی، تاریخ، انتخاب، چک‌باکس، URL و Relation و بدنهٔ صفحه با Markdown پیاده شده؛ تکرار زمان‌بندی‌شده، template button و پیش‌فرض Media هنوز نیست.
 - **دانش و همکاری:** synced blocks، suggested edits، version history با restore و wiki اختصاصی. پیوند بلوک در Cloud هست، اما در فضای Local در دسترس نیست.
 - **تقویم و بهره‌وری:** Notion Calendar مستقل، چند تقویم، رزرو جلسه و اشتراک availability، mobile widgets و share extension، web clipper.
 - **اتصال و مهاجرت:** API عمومی/webhooks/SDK کامل، همگام‌سازی GitHub/Jira/Salesforce، و importerهای Confluence/Google Docs/Word/Trello/Asana/Monday/Evernote/Quip.
