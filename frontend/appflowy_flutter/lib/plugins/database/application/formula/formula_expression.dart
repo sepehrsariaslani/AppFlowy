@@ -97,11 +97,23 @@ class FormulaDateRangeValue {
 }
 
 class _FormulaParser {
-  _FormulaParser(this.source, this.propertyValue) : _tokens = _tokenize(source);
+  _FormulaParser(
+    this.source,
+    this.propertyValue, {
+    Map<String, Object?> variables = const {},
+  })  : _tokens = _tokenize(source),
+        _variables = variables;
+
+  _FormulaParser._fromTokens(
+    this._tokens,
+    this.propertyValue,
+    this._variables,
+  ) : source = '';
 
   final String source;
   final Object? Function(String fieldId) propertyValue;
   final List<_Token> _tokens;
+  final Map<String, Object?> _variables;
   int _index = 0;
 
   Object? parse() {
@@ -155,6 +167,9 @@ class _FormulaParser {
         if (token.text.toLowerCase() == 'true') return true;
         if (token.text.toLowerCase() == 'false') return false;
         if (token.text.toLowerCase() == 'null') return null;
+        if (_variables.containsKey(token.text.toLowerCase())) {
+          return _variables[token.text.toLowerCase()];
+        }
         if (token.text.toLowerCase() == 'not') {
           return !_boolean(_parsePrefix());
         }
@@ -191,6 +206,10 @@ class _FormulaParser {
     }
     if (name == 'if') return _parseIf();
     if (name == 'ifs') return _parseIfs();
+    if ({'map', 'filter', 'find', 'findindex', 'some', 'every'}
+        .contains(name)) {
+      return _parseListLambdaFunction(name);
+    }
 
     final arguments = <Object?>[];
     if (!_check(')')) {
@@ -712,6 +731,67 @@ class _FormulaParser {
     throw const FormatException('تابع ifs دست‌کم یک شرط می‌خواهد.');
   }
 
+  Object? _parseListLambdaFunction(String name) {
+    final source = _parseExpression(0);
+    if (source is! Iterable || source is String) {
+      throw FormatException('ورودی اول $name باید فهرست باشد.');
+    }
+    _consume(',', 'تابع $name به یک عبارت برای هر عضو فهرست نیاز دارد.');
+    final bodyStart = _index;
+    _skipUntilTopLevel({',', ')'});
+    final bodyEnd = _index;
+    if (bodyStart == bodyEnd) {
+      throw FormatException('عبارت تابع $name خالی است.');
+    }
+    if (_check(',')) {
+      throw FormatException('تابع $name دقیقاً دو ورودی می‌گیرد.');
+    }
+    _consume(')', 'پرانتز تابع $name بسته نشده است.');
+
+    final body = _tokens.sublist(bodyStart, bodyEnd);
+    final items = source.toList(growable: false);
+    final result = <Object?>[];
+    for (var index = 0; index < items.length; index++) {
+      final variables = Map<String, Object?>.from(_variables)
+        ..['current'] = items[index]
+        ..['index'] = index;
+      final value = _FormulaParser._fromTokens(
+        body,
+        propertyValue,
+        variables,
+      ).parse();
+      switch (name) {
+        case 'map':
+          result.add(value);
+          break;
+        case 'filter':
+          if (_boolean(value)) result.add(items[index]);
+          break;
+        case 'find':
+          if (_boolean(value)) return items[index];
+          break;
+        case 'findindex':
+          if (_boolean(value)) return index;
+          break;
+        case 'some':
+          if (_boolean(value)) return true;
+          break;
+        case 'every':
+          if (!_boolean(value)) return false;
+          break;
+      }
+    }
+
+    return switch (name) {
+      'map' || 'filter' => result,
+      'find' => null,
+      'findindex' => -1,
+      'some' => false,
+      'every' => true,
+      _ => null,
+    };
+  }
+
   void _skipUntilTopLevel(
     Set<String> delimiters, {
     bool stopAtTernarySeparator = false,
@@ -720,14 +800,15 @@ class _FormulaParser {
     var brackets = 0;
     var nestedTernaries = 0;
     while (!_isAtEnd) {
-      final token = _peek.text;
+      final currentToken = _peek;
+      final token = currentToken.text;
       if (parentheses == 0 && brackets == 0) {
-        if (token == '?') {
+        if (currentToken.kind == _TokenKind.operator && token == '?') {
           nestedTernaries++;
           _advance();
           continue;
         }
-        if (token == ':') {
+        if (currentToken.kind == _TokenKind.operator && token == ':') {
           if (nestedTernaries > 0) {
             nestedTernaries--;
             _advance();
@@ -735,20 +816,27 @@ class _FormulaParser {
           }
           if (stopAtTernarySeparator) return;
         }
-        if (nestedTernaries == 0 && delimiters.contains(token)) return;
+        final isDelimiter = switch (currentToken.kind) {
+          _TokenKind.operator ||
+          _TokenKind.rightParen ||
+          _TokenKind.rightBracket =>
+            delimiters.contains(token),
+          _ => false,
+        };
+        if (nestedTernaries == 0 && isDelimiter) return;
       }
 
-      if (token == '(') {
+      if (currentToken.kind == _TokenKind.leftParen) {
         parentheses++;
-      } else if (token == ')') {
+      } else if (currentToken.kind == _TokenKind.rightParen) {
         if (parentheses > 0) {
           parentheses--;
         } else {
           return;
         }
-      } else if (token == '[') {
+      } else if (currentToken.kind == _TokenKind.leftBracket) {
         brackets++;
-      } else if (token == ']') {
+      } else if (currentToken.kind == _TokenKind.rightBracket) {
         if (brackets > 0) {
           brackets--;
         } else {
