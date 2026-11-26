@@ -298,7 +298,7 @@
 - Form builder
 - Form customization
 - Form questions
-- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
+- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
 - Formula editor (پنجرهٔ ساخت/ویرایش، درج ارجاع property و انتخاب property مقصد Relation دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
 - Freeze columns
 - Full-width pages

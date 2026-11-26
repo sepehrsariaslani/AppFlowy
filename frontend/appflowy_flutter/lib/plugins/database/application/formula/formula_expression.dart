@@ -55,19 +55,28 @@ class FormulaExpressionEvaluator {
     };
     final references = <String, Set<String>>{};
     for (var index = 0; index + 6 < tokens.length; index++) {
-      if (tokens[index].kind != _TokenKind.identifier ||
-          !listFunctions.contains(tokens[index].text.toLowerCase()) ||
-          tokens[index + 1].kind != _TokenKind.leftParen ||
-          tokens[index + 2].kind != _TokenKind.identifier ||
-          tokens[index + 2].text.toLowerCase() != 'prop' ||
-          tokens[index + 3].kind != _TokenKind.leftParen ||
-          tokens[index + 4].kind != _TokenKind.string ||
-          tokens[index + 5].kind != _TokenKind.rightParen ||
-          tokens[index + 6].text != ',') {
-        continue;
-      }
+      final isFunctionStyle = tokens[index].kind == _TokenKind.identifier &&
+          listFunctions.contains(tokens[index].text.toLowerCase()) &&
+          tokens[index + 1].kind == _TokenKind.leftParen &&
+          tokens[index + 2].kind == _TokenKind.identifier &&
+          tokens[index + 2].text.toLowerCase() == 'prop' &&
+          tokens[index + 3].kind == _TokenKind.leftParen &&
+          tokens[index + 4].kind == _TokenKind.string &&
+          tokens[index + 5].kind == _TokenKind.rightParen &&
+          tokens[index + 6].text == ',';
+      final isMethodStyle = tokens[index].kind == _TokenKind.identifier &&
+          tokens[index].text.toLowerCase() == 'prop' &&
+          tokens[index + 1].kind == _TokenKind.leftParen &&
+          tokens[index + 2].kind == _TokenKind.string &&
+          tokens[index + 3].kind == _TokenKind.rightParen &&
+          tokens[index + 4].text == '.' &&
+          tokens[index + 5].kind == _TokenKind.identifier &&
+          listFunctions.contains(tokens[index + 5].text.toLowerCase()) &&
+          tokens[index + 6].kind == _TokenKind.leftParen;
+      if (!isFunctionStyle && !isMethodStyle) continue;
 
-      final relationFieldId = tokens[index + 4].text;
+      final relationFieldId =
+          tokens[isFunctionStyle ? index + 4 : index + 2].text;
       var parentheses = 0;
       var brackets = 0;
       for (var cursor = index + 7; cursor < tokens.length; cursor++) {
@@ -220,23 +229,45 @@ class _FormulaParser {
     var left = _parsePrefix();
     while (!_isAtEnd) {
       if (_match('.')) {
-        if (left is! FormulaPageReference) {
-          throw const FormatException(
-            'فقط صفحهٔ داخل Relation می‌تواند property داشته باشد.',
-          );
-        }
         final method = _advance();
-        if (method.kind != _TokenKind.identifier ||
-            method.text.toLowerCase() != 'prop') {
-          throw const FormatException('بعد از نقطه فقط prop پشتیبانی می‌شود.');
+        if (method.kind != _TokenKind.identifier) {
+          throw const FormatException('نام تابع بعد از نقطه معتبر نیست.');
         }
-        _consume('(', 'پرانتز تابع prop باز نشده است.');
-        final fieldId = _advance();
-        if (fieldId.kind != _TokenKind.string) {
-          throw const FormatException('شناسهٔ ویژگی باید داخل کوتیشن باشد.');
+        final methodName = method.text.toLowerCase();
+        _consume('(', 'پرانتز تابع بعد از نقطه باز نشده است.');
+        if (methodName == 'prop') {
+          if (left is! FormulaPageReference) {
+            throw const FormatException(
+              'فقط صفحهٔ داخل Relation می‌تواند property داشته باشد.',
+            );
+          }
+          final fieldId = _advance();
+          if (fieldId.kind != _TokenKind.string) {
+            throw const FormatException('شناسهٔ ویژگی باید داخل کوتیشن باشد.');
+          }
+          _consume(')', 'پرانتز تابع prop بسته نشده است.');
+          left = left.property(fieldId.text);
+          continue;
         }
-        _consume(')', 'پرانتز تابع prop بسته نشده است.');
-        left = left.property(fieldId.text);
+
+        if ({'map', 'filter', 'find', 'findindex', 'some', 'every'}
+            .contains(methodName)) {
+          left = _parseListLambdaFunction(
+            methodName,
+            source: left,
+            sourceProvided: true,
+          );
+          continue;
+        }
+
+        final arguments = <Object?>[];
+        if (!_check(')')) {
+          do {
+            arguments.add(_parseExpression(0));
+          } while (_match(','));
+        }
+        _consume(')', 'پرانتز تابع بعد از نقطه بسته نشده است.');
+        left = _applyMethod(methodName, left, arguments);
         continue;
       }
       if (_check('?') && minimumPrecedence == 0) {
@@ -917,12 +948,18 @@ class _FormulaParser {
     throw const FormatException('تابع ifs دست‌کم یک شرط می‌خواهد.');
   }
 
-  Object? _parseListLambdaFunction(String name) {
-    final source = _parseExpression(0);
-    if (source is! Iterable || source is String) {
+  Object? _parseListLambdaFunction(
+    String name, {
+    Object? source,
+    bool sourceProvided = false,
+  }) {
+    final listSource = sourceProvided ? source : _parseExpression(0);
+    if (listSource is! Iterable || listSource is String) {
       throw FormatException('ورودی اول $name باید فهرست باشد.');
     }
-    _consume(',', 'تابع $name به یک عبارت برای هر عضو فهرست نیاز دارد.');
+    if (!sourceProvided) {
+      _consume(',', 'تابع $name به یک عبارت برای هر عضو فهرست نیاز دارد.');
+    }
     final bodyStart = _index;
     _skipUntilTopLevel({',', ')'});
     final bodyEnd = _index;
@@ -935,7 +972,7 @@ class _FormulaParser {
     _consume(')', 'پرانتز تابع $name بسته نشده است.');
 
     final body = _tokens.sublist(bodyStart, bodyEnd);
-    final items = source.toList(growable: false);
+    final items = listSource.toList(growable: false);
     final result = <Object?>[];
     for (var index = 0; index < items.length; index++) {
       final variables = Map<String, Object?>.from(_variables)
@@ -976,6 +1013,160 @@ class _FormulaParser {
       'every' => true,
       _ => null,
     };
+  }
+
+  Object? _applyMethod(
+    String name,
+    Object? receiver,
+    List<Object?> arguments,
+  ) {
+    final text = FormulaExpressionEvaluator.displayValue(receiver);
+    switch (name) {
+      case 'length':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is String) return receiver.runes.length;
+        if (receiver is Iterable) return receiver.length;
+        throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
+      case 'includes':
+      case 'contains':
+        _requireArgumentCount(name, arguments, 1);
+        if (receiver is Iterable && receiver is! String) {
+          return receiver.any((value) => _sameValue(value, arguments.single));
+        }
+        if (receiver is String) {
+          return receiver.contains(
+            FormulaExpressionEvaluator.displayValue(arguments.single),
+          );
+        }
+        throw FormatException('تابع $name روی متن یا فهرست اجرا می‌شود.');
+      case 'startsWith':
+      case 'endsWith':
+        _requireArgumentCount(name, arguments, 1);
+        final search =
+            FormulaExpressionEvaluator.displayValue(arguments.single);
+        return name == 'startsWith'
+            ? text.startsWith(search)
+            : text.endsWith(search);
+      case 'first':
+      case 'last':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is String) {
+          if (receiver.isEmpty) return '';
+          final characters = receiver.runes.map(String.fromCharCode);
+          return name == 'first' ? characters.first : characters.last;
+        }
+        if (receiver is Iterable) {
+          if (receiver.isEmpty) return null;
+          return name == 'first' ? receiver.first : receiver.last;
+        }
+        throw FormatException('تابع $name متن یا فهرست می‌خواهد.');
+      case 'at':
+        _requireArgumentCount(name, arguments, 1);
+        if (receiver is! Iterable || receiver is String) {
+          throw const FormatException('ورودی at باید فهرست باشد.');
+        }
+        final values = receiver.toList(growable: false);
+        final index = _number(arguments.single).toInt();
+        if (index < 0 || index >= values.length) return null;
+        return values[index];
+      case 'sort':
+      case 'reverse':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is! Iterable || receiver is String) {
+          throw FormatException('تابع $name به فهرست نیاز دارد.');
+        }
+        final values = receiver.toList();
+        if (name == 'reverse') return values.reversed.toList(growable: false);
+        values.sort(_compareValues);
+        return values;
+      case 'unique':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is! Iterable || receiver is String) {
+          throw const FormatException('تابع unique به فهرست نیاز دارد.');
+        }
+        final values = <Object?>[];
+        for (final value in receiver) {
+          if (!values.any((existing) => _sameValue(existing, value))) {
+            values.add(value);
+          }
+        }
+        return values;
+      case 'flat':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is! Iterable || receiver is String) {
+          throw const FormatException('تابع flat به فهرست نیاز دارد.');
+        }
+        return _flatten(receiver.cast<Object?>());
+      case 'join':
+        _requireArgumentCount(name, arguments, 1);
+        if (receiver is! Iterable || receiver is String) {
+          throw const FormatException('تابع join به فهرست نیاز دارد.');
+        }
+        final separator =
+            FormulaExpressionEvaluator.displayValue(arguments.single);
+        return receiver
+            .map(FormulaExpressionEvaluator.displayValue)
+            .join(separator);
+      case 'trim':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is! String) {
+          throw const FormatException('تابع trim به متن نیاز دارد.');
+        }
+        return receiver.trim();
+      case 'upper':
+      case 'lower':
+        _requireArgumentCount(name, arguments, 0);
+        if (receiver is! String) {
+          throw FormatException('تابع $name به متن نیاز دارد.');
+        }
+        return name == 'upper'
+            ? receiver.toUpperCase()
+            : receiver.toLowerCase();
+      case 'split':
+        _requireArgumentCount(name, arguments, 1);
+        if (receiver is! String) {
+          throw const FormatException('تابع split به متن نیاز دارد.');
+        }
+        final separator =
+            FormulaExpressionEvaluator.displayValue(arguments.single);
+        if (separator.isEmpty) {
+          return receiver.runes
+              .map(String.fromCharCode)
+              .toList(growable: false);
+        }
+        return receiver.split(separator);
+      case 'replace':
+      case 'replaceAll':
+        _requireArgumentCount(name, arguments, 2);
+        if (receiver is! String) {
+          throw FormatException('تابع $name به متن نیاز دارد.');
+        }
+        final pattern = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final replacement =
+            FormulaExpressionEvaluator.displayValue(arguments[1]);
+        try {
+          return name == 'replace'
+              ? receiver.replaceFirst(RegExp(pattern), replacement)
+              : receiver.replaceAll(RegExp(pattern), replacement);
+        } on FormatException {
+          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
+        }
+      case 'substring':
+        if (arguments.isEmpty || arguments.length > 2) {
+          throw const FormatException('تابع substring یک یا دو ورودی می‌گیرد.');
+        }
+        if (receiver is! String) {
+          throw const FormatException('تابع substring به متن نیاز دارد.');
+        }
+        final characters = receiver.runes.map(String.fromCharCode).toList();
+        return _sliceList(
+          characters,
+          _number(arguments[0]).toInt(),
+          arguments.length == 2 ? _number(arguments[1]).toInt() : null,
+        ).join();
+      default:
+        throw FormatException('تابع متد «$name» پشتیبانی نمی‌شود.');
+    }
   }
 
   void _skipUntilTopLevel(

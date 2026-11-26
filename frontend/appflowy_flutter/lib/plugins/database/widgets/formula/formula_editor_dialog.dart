@@ -261,7 +261,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   ),
                 const SizedBox(height: 12),
                 Text(
-                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. متغیر موقت: let(x, 2, x * 3) یا lets(x, 1, y, 2, x + y). برای property صفحه‌های مرتبط از map(prop("شناسهٔ Relation"), current.prop("شناسهٔ ویژگی مقصد")) استفاده کن. نمونه‌های دیگر: map([1, 2], current + index)، filter، ifs، replaceAll، formatNumber، dateAdd و formatDate.',
+                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. متغیر موقت: let(x, 2, x * 3) یا lets(x, 1, y, 2, x + y). برای propertyهای مرتبط: prop("شناسهٔ Relation").filter(current.prop("شناسهٔ ویژگی") != "انجام‌شده"). شکل تابعی map(prop(...), ...) هم پشتیبانی می‌شود. نمونه‌های دیگر: map([1, 2], current + index)، ifs، replaceAll، formatNumber، dateAdd و formatDate.',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
