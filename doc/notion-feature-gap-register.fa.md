@@ -8,9 +8,9 @@
 
 | وضعیت در شاخهٔ فعلی | تعداد |
 |---|---:|
-| غایب از این checkout | 151 |
+| غایب از این checkout | 150 |
 | ناتمام یا فقط بخشی | 94 |
-| موجود یا معادل | 74 |
+| موجود یا معادل | 75 |
 | خارج از دامنهٔ مستقیم اپ (راهنما، خدمات تجاری و موارد مشابه) | 7 |
 | **جمع** | **326** |
 
@@ -106,7 +106,6 @@
 - Edit property
 - Email notifications
 - Enterprise key management Beta
-- Equation block
 - Evernote importer
 - Export restrictions
 
@@ -298,7 +297,7 @@
 - Form builder
 - Form customization
 - Form questions
-- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
+- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و `id()`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
 - Formula editor (پنجرهٔ ساخت/ویرایش، درج ارجاع property و انتخاب property مقصد Relation دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
 - Freeze columns
 - Full-width pages

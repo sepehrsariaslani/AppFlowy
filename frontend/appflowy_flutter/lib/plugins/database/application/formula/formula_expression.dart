@@ -16,8 +16,13 @@ class FormulaExpressionEvaluator {
   Object? evaluate(
     String expression, {
     required Object? Function(String fieldId) propertyValue,
+    String? pageId,
   }) {
-    return _FormulaParser(expression, propertyValue).parse();
+    return _FormulaParser(
+      expression,
+      propertyValue,
+      pageId: pageId,
+    ).parse();
   }
 
   Set<String> referencedFieldIds(String expression) {
@@ -77,6 +82,7 @@ class FormulaExpressionEvaluator {
 
       final relationFieldId =
           tokens[isFunctionStyle ? index + 4 : index + 2].text;
+      references.putIfAbsent(relationFieldId, () => <String>{});
       var parentheses = 0;
       var brackets = 0;
       for (var cursor = index + 7; cursor < tokens.length; cursor++) {
@@ -201,6 +207,7 @@ class _FormulaParser {
     this.source,
     this.propertyValue, {
     Map<String, Object?> variables = const {},
+    this.pageId,
   })  : _tokens = _tokenize(source),
         _variables = variables;
 
@@ -208,12 +215,14 @@ class _FormulaParser {
     this._tokens,
     this.propertyValue,
     this._variables,
+    this.pageId,
   ) : source = '';
 
   final String source;
   final Object? Function(String fieldId) propertyValue;
   final List<_Token> _tokens;
   final Map<String, Object?> _variables;
+  final String? pageId;
   int _index = 0;
 
   Object? parse() {
@@ -247,6 +256,15 @@ class _FormulaParser {
           }
           _consume(')', 'پرانتز تابع prop بسته نشده است.');
           left = left.property(fieldId.text);
+          continue;
+        }
+
+        if (methodName == 'id' || methodName == 'name') {
+          if (left is! FormulaPageReference) {
+            throw FormatException('تابع $methodName فقط برای صفحهٔ مرتبط است.');
+          }
+          _consume(')', 'پرانتز تابع $methodName بسته نشده است.');
+          left = methodName == 'id' ? left.id : left.primaryValue;
           continue;
         }
 
@@ -376,6 +394,9 @@ class _FormulaParser {
       case 'not':
         _requireArgumentCount(name, arguments, 1);
         return !_boolean(arguments.single);
+      case 'id':
+        _requireArgumentCount(name, arguments, 0);
+        return pageId;
       case 'equal':
       case 'unequal':
         _requireArgumentCount(name, arguments, 2);
@@ -921,7 +942,8 @@ class _FormulaParser {
   }
 
   Object? _parseTokens(List<_Token> tokens, Map<String, Object?> variables) =>
-      _FormulaParser._fromTokens(tokens, propertyValue, variables).parse();
+      _FormulaParser._fromTokens(tokens, propertyValue, variables, pageId)
+          .parse();
 
   List<_Token> _takeUntilTopLevel(Set<String> delimiters) {
     final start = _index;
@@ -982,6 +1004,7 @@ class _FormulaParser {
         body,
         propertyValue,
         variables,
+        pageId,
       ).parse();
       switch (name) {
         case 'map':

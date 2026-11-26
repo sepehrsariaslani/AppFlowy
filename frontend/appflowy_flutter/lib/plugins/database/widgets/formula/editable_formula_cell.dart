@@ -154,6 +154,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
             .toList(growable: false);
         _loadingRelatedPages.remove(relationFieldId);
       });
+      _syncRelatedCellListeners();
     } catch (error) {
       if (!mounted || _relatedRequests[relationFieldId] != request) return;
       setState(() {
@@ -169,9 +170,16 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     for (final entry in relatedReferences.entries) {
       final rawRowIds = _values[entry.key];
       if (rawRowIds is! Iterable) continue;
+      final rowIds = rawRowIds.map((rowId) => '$rowId').toSet();
       for (final rowId in rawRowIds) {
         for (final targetFieldId in entry.value) {
           expectedKeys.add('$rowId:$targetFieldId');
+        }
+      }
+      for (final page in _relatedPages[entry.key] ?? const []) {
+        final primaryFieldId = page.primaryFieldId;
+        if (rowIds.contains(page.id) && primaryFieldId != null) {
+          expectedKeys.add('${page.id}:$primaryFieldId');
         }
       }
     }
@@ -291,6 +299,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       if (_loadingRelatedPages.isNotEmpty) return const _FormulaLoading();
       return _evaluator.evaluate(
         widget.expression,
+        pageId: widget.cellContext.rowId,
         propertyValue: (fieldId) =>
             _relatedPropertyReferences.containsKey(fieldId)
                 ? _relatedPages[fieldId] ?? const <FormulaPageReference>[]
