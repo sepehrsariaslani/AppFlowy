@@ -806,5 +806,12 @@
     "nextMonth": "ماه بعد",
     "cancel": "لغو",
     "select": "انتخاب"
+  },
+  "databaseGallery": {
+    "name": "گالری",
+    "createView": "ایجاد نمای گالری",
+    "empty": "هنوز صفحه‌ای در این گالری نیست.",
+    "newPage": "صفحهٔ جدید",
+    "loadMore": "نمایش موارد بیشتر"
   }
 }

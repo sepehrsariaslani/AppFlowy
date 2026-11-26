@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
@@ -110,6 +113,13 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                     context
                         .read<DatabaseTabBarBloc>()
                         .add(DatabaseTabBarEvent.createView(layoutType, null));
+                  },
+                  onGalleryTap: () {
+                    unawaited(
+                      context.read<DatabaseTabBarBloc>().createGalleryView(
+                            'databaseGallery.name'.tr(),
+                          ),
+                    );
                   },
                 )
               : DatabaseTabBarItem(
@@ -326,7 +336,13 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
   Widget _buildViewIcon() {
     final iconData = widget.view.icon.toEmojiIconData();
     Widget icon;
-    if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
+    if (isGalleryDatabaseView(widget.view)) {
+      icon = Icon(
+        Icons.photo_library_outlined,
+        size: 14,
+        color: Theme.of(context).iconTheme.color,
+      );
+    } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = widget.view.defaultIcon();
     } else {
       icon = RawEmojiIconWidget(

@@ -39,6 +39,7 @@ class ViewBackendService {
     /// the database id. For example: "database_id": "xxx"
     ///
     Map<String, String> ext = const {},
+    String? extra,
 
     /// The [index] is the index of the view in the parent view.
     /// If the index is null, the view will be added to the end of the list.
@@ -55,6 +56,10 @@ class ViewBackendService {
 
     if (ext.isNotEmpty) {
       payload.meta.addAll(ext);
+    }
+
+    if (extra != null) {
+      payload.extra = extra;
     }
 
     if (index != null) {
@@ -99,12 +104,14 @@ class ViewBackendService {
     required String databaseId,
     required ViewLayoutPB layoutType,
     required String name,
+    String? extra,
   }) {
     return createView(
       layoutType: layoutType,
       parentViewId: parentViewId,
       name: name,
       ext: {'database_id': databaseId},
+      extra: extra,
     );
   }
 

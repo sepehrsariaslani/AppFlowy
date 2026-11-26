@@ -5,6 +5,8 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
 import 'package:appflowy/plugins/database/domain/sort_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/calculations/calculations_row.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/grid_setting_bar.dart';
@@ -60,6 +62,16 @@ class DesktopGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
+    if (isGalleryDatabaseView(view)) {
+      return GalleryPage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        initialRowId: initialRowId,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
     return GridPage(
       key: _makeValueKey(controller),
       view: view,

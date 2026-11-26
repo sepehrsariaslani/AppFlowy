@@ -1,0 +1,252 @@
+import 'dart:async';
+
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/row/row_controller.dart';
+import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/widgets/card/card.dart';
+import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
+import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
+import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
+import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
+import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flowy_infra/theme_extension.dart';
+import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:flowy_infra_ui/style_widget/hover.dart';
+import 'package:flutter/material.dart' hide Card;
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+class GalleryPage extends StatefulWidget {
+  const GalleryPage({
+    super.key,
+    required this.view,
+    required this.databaseController,
+    this.initialRowId,
+    this.shrinkWrap = false,
+  });
+
+  final ViewPB view;
+  final DatabaseController databaseController;
+  final String? initialRowId;
+  final bool shrinkWrap;
+
+  @override
+  State<GalleryPage> createState() => _GalleryPageState();
+}
+
+class _GalleryPageState extends State<GalleryPage> {
+  late final GridBloc _gridBloc = GridBloc(
+    view: widget.view,
+    databaseController: widget.databaseController,
+    shrinkWrapped: widget.shrinkWrap,
+  )..add(const GridEvent.initial());
+  bool _didOpenInitialRow = false;
+
+  @override
+  void dispose() {
+    _gridBloc.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<GridBloc>.value(value: _gridBloc),
+        BlocProvider(
+          create: (_) => PageAccessLevelBloc(view: widget.view)
+            ..add(PageAccessLevelEvent.initial()),
+        ),
+      ],
+      child: BlocListener<ActionNavigationBloc, ActionNavigationState>(
+        listener: (context, state) {
+          final action = state.action;
+          if (action?.type == ActionType.openRow &&
+              action?.objectId == widget.view.id) {
+            final rowId = action!.arguments?[ActionArgumentKeys.rowId];
+            if (rowId != null) _openRow(context, rowId);
+          }
+        },
+        child: BlocConsumer<GridBloc, GridState>(
+          listener: _onGridStateChanged,
+          builder: (context, state) => state.loadingState.map(
+            idle: (_) => const SizedBox.shrink(),
+            loading: (_) => const Center(
+              child: CircularProgressIndicator.adaptive(),
+            ),
+            finish: (result) => result.successOrFail.fold(
+              (_) => _buildGallery(context, state),
+              (error) => Center(child: AppFlowyErrorPage(error: error)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGallery(BuildContext context, GridState state) {
+    final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
+    final rows = state.rowInfos.take(state.visibleRows).toList();
+    final showCreateCard = editable;
+    final showLoadMoreCard = state.visibleRows < state.rowInfos.length;
+    final itemCount =
+        rows.length + (showCreateCard ? 1 : 0) + (showLoadMoreCard ? 1 : 0);
+
+    if (itemCount == 0) {
+      return Center(
+        child: Text('databaseGallery.empty'.tr()),
+      );
+    }
+
+    return GridView.builder(
+      padding: const EdgeInsets.all(20),
+      shrinkWrap: widget.shrinkWrap,
+      physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 340,
+        mainAxisExtent: 340,
+        crossAxisSpacing: 16,
+        mainAxisSpacing: 16,
+      ),
+      itemCount: itemCount,
+      itemBuilder: (context, index) {
+        if (index < rows.length) {
+          final rowMeta = _gridBloc.rowCache.getRow(rows[index].rowId)?.rowMeta;
+          if (rowMeta == null) return const SizedBox.shrink();
+          return _buildRowCard(context, rowMeta);
+        }
+
+        final actionIndex = index - rows.length;
+        if (showCreateCard && actionIndex == 0) {
+          return _buildCreateCard(context);
+        }
+
+        return _buildLoadMoreCard(context);
+      },
+    );
+  }
+
+  Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta) {
+    final databaseController = _gridBloc.databaseController;
+    final isLight = Theme.of(context).brightness == Brightness.light;
+
+    return RowCard(
+      key: ValueKey('gallery_row_${rowMeta.id}'),
+      fieldController: databaseController.fieldController,
+      rowMeta: rowMeta,
+      viewId: widget.view.id,
+      rowCache: _gridBloc.rowCache,
+      isEditing: false,
+      cellBuilder: CardCellBuilder(databaseController: databaseController),
+      onTap: (_) => _openRow(context, rowMeta.id),
+      onStartEditing: () {},
+      onEndEditing: () {},
+      styleConfiguration: RowCardStyleConfiguration(
+        cellStyleMap: desktopBoardCardCellStyleMap(context),
+        showAccessory: false,
+        cardPadding: const EdgeInsets.all(8),
+        hoverStyle: HoverStyle(
+          hoverColor:
+              isLight ? const Color(0x0F1F2329) : const Color(0x0FEFF4FB),
+          foregroundColorOnHover: AFThemeExtension.of(context).onBackground,
+        ),
+      ),
+      userProfile: _gridBloc.userProfile,
+    );
+  }
+
+  Widget _buildCreateCard(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: AFThemeExtension.of(context).borderColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => context
+            .read<GridBloc>()
+            .add(const GridEvent.createRow(openRowDetail: true)),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add, color: colors.primary),
+              const SizedBox(height: 8),
+              Text('databaseGallery.newPage'.tr()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadMoreCard(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: FlowyButton(
+        text: FlowyText(
+          'databaseGallery.loadMore'.tr(),
+          color: colors.primary,
+        ),
+        leftIcon: Icon(Icons.expand_more, color: colors.primary),
+        onTap: () =>
+            context.read<GridBloc>().add(const GridEvent.loadMoreRows()),
+      ),
+    );
+  }
+
+  void _onGridStateChanged(BuildContext context, GridState state) {
+    state.loadingState.whenOrNull(
+      finish: (result) {
+        result.fold(
+          (_) {
+            if (widget.initialRowId != null && !_didOpenInitialRow) {
+              _didOpenInitialRow = true;
+              _openRow(context, widget.initialRowId!);
+            }
+
+            if (state.openRowDetail && state.createdRow != null) {
+              _openRow(context, state.createdRow!.id);
+              context.read<GridBloc>().add(const GridEvent.resetCreatedRow());
+            }
+          },
+          (_) {},
+        );
+      },
+    );
+  }
+
+  void _openRow(BuildContext context, String rowId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rowCache = context.read<GridBloc>().rowCache;
+      final rowMeta = rowCache.getRow(rowId)?.rowMeta;
+      if (rowMeta == null) return;
+
+      unawaited(
+        FlowyOverlay.show(
+          context: context,
+          builder: (_) => BlocProvider.value(
+            value: context.read<UserWorkspaceBloc>(),
+            child: RowDetailPage(
+              databaseController: context.read<GridBloc>().databaseController,
+              rowController: RowController(
+                viewId: widget.view.id,
+                rowMeta: rowMeta,
+                rowCache: rowCache,
+              ),
+              userProfile: context.read<GridBloc>().userProfile,
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}

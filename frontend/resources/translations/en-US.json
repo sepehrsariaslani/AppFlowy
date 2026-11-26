@@ -3567,5 +3567,12 @@
     "nextMonth": "Next month",
     "cancel": "Cancel",
     "select": "Select"
+  },
+  "databaseGallery": {
+    "name": "Gallery",
+    "createView": "Create Gallery view",
+    "empty": "There are no pages in this gallery yet.",
+    "newPage": "New page",
+    "loadMore": "Load more pages"
   }
 }

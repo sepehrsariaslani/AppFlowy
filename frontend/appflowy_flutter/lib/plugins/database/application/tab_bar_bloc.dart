@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/database_layout_ext.dart';
 import 'package:appflowy/plugins/document/presentation/compact_mode_event.dart';
@@ -58,8 +59,11 @@ class DatabaseTabBarBloc
               );
             }
           },
-          createView: (layout, name) {
-            _createLinkedView(layout.layoutType, name ?? layout.layoutName);
+          createView: (layout, name) async {
+            await _createLinkedView(
+              layout.layoutType,
+              name ?? layout.layoutName,
+            );
           },
           deleteView: (String viewId) async {
             final result = await ViewBackendService.deleteView(viewId: viewId);
@@ -177,11 +181,15 @@ class DatabaseTabBarBloc
     return tabBarControllerByViewId;
   }
 
-  Future<void> _createLinkedView(ViewLayoutPB layoutType, String name) async {
+  Future<void> _createLinkedView(
+    ViewLayoutPB layoutType,
+    String name, {
+    String? extra,
+  }) async {
     final viewId = state.parentView.id;
     final databaseIdOrError =
         await DatabaseViewBackendService(viewId: viewId).getDatabaseId();
-    databaseIdOrError.fold(
+    await databaseIdOrError.fold<Future<void>>(
       (databaseId) async {
         final linkedViewOrError =
             await ViewBackendService.createDatabaseLinkedView(
@@ -189,6 +197,7 @@ class DatabaseTabBarBloc
           databaseId: databaseId,
           layoutType: layoutType,
           name: name,
+          extra: extra,
         );
 
         linkedViewOrError.fold(
@@ -196,7 +205,15 @@ class DatabaseTabBarBloc
           (err) => Log.error(err),
         );
       },
-      (r) => Log.error(r),
+      (error) async => Log.error(error),
+    );
+  }
+
+  Future<void> createGalleryView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: galleryDatabaseViewExtra(),
     );
   }
 

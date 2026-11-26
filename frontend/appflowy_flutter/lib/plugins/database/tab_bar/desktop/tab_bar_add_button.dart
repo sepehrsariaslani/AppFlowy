@@ -11,9 +11,14 @@ import 'package:flowy_infra_ui/style_widget/extension.dart';
 import 'package:flutter/material.dart';
 
 class AddDatabaseViewButton extends StatefulWidget {
-  const AddDatabaseViewButton({super.key, required this.onTap});
+  const AddDatabaseViewButton({
+    super.key,
+    required this.onTap,
+    required this.onGalleryTap,
+  });
 
   final Function(DatabaseLayoutPB) onTap;
+  final VoidCallback onGalleryTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -55,6 +60,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onTap(action);
           },
+          onGalleryTap: () {
+            popoverController.close();
+            widget.onGalleryTap();
+          },
         );
       },
     );
@@ -62,9 +71,14 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
 }
 
 class TabBarAddButtonAction extends StatelessWidget {
-  const TabBarAddButtonAction({super.key, required this.onTap});
+  const TabBarAddButtonAction({
+    super.key,
+    required this.onTap,
+    required this.onGalleryTap,
+  });
 
   final Function(DatabaseLayoutPB) onTap;
+  final VoidCallback onGalleryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -77,8 +91,25 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length,
-      itemBuilder: (BuildContext context, int index) => cells[index],
+      itemCount: cells.length + 1,
+      itemBuilder: (BuildContext context, int index) => index < cells.length
+          ? cells[index]
+          : SizedBox(
+              height: GridSize.popoverItemHeight,
+              child: FlowyButton(
+                hoverColor: AFThemeExtension.of(context).lightGreyHover,
+                text: FlowyText(
+                  'databaseGallery.createView'.tr(),
+                  color: AFThemeExtension.of(context).textColor,
+                ),
+                leftIcon: Icon(
+                  Icons.photo_library_outlined,
+                  color: Theme.of(context).iconTheme.color,
+                  size: 18,
+                ),
+                onTap: onGalleryTap,
+              ).padding(horizontal: 6.0),
+            ),
       separatorBuilder: (BuildContext context, int index) =>
           VSpace(GridSize.typeOptionSeparatorHeight),
       padding: const EdgeInsets.symmetric(vertical: 4.0),

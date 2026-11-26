@@ -2,6 +2,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/database/view/database_view_list.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/mobile_database_controls.dart';
@@ -152,6 +153,13 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
 
   Widget _buildViewIconButton(BuildContext context, ViewPB view) {
     final iconData = view.icon.toEmojiIconData();
+    if (isGalleryDatabaseView(view)) {
+      return Icon(
+        Icons.photo_library_outlined,
+        size: 16,
+        color: Theme.of(context).iconTheme.color,
+      );
+    }
     if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       return SizedBox.square(
         dimension: 16.0,
