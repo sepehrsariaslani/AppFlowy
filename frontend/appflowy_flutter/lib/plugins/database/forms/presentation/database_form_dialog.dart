@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -668,7 +669,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final date = await showDatePicker(
+                    final date = await showAppFlowyDatePicker(
                       context: context,
                       initialDate: selected ?? DateTime.now(),
                       firstDate: DateTime(1900),
@@ -683,8 +684,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   label: Text(
                     selected == null
                         ? 'databaseForm.selectDate'.tr()
-                        : DateFormat.yMd(context.locale.toLanguageTag())
-                            .format(selected),
+                        : formatAppFlowyDate(context, selected),
                   ),
                 ),
                 if (fieldState.errorText != null) ...[

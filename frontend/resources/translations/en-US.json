@@ -3557,5 +3557,15 @@
   },
   "shareSection": {
     "shared": "Shared with me"
+  },
+  "jalaliDatePicker": {
+    "title": "Select date",
+    "today": "Today",
+    "month": "Month",
+    "year": "Year",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "cancel": "Cancel",
+    "select": "Select"
   }
 }

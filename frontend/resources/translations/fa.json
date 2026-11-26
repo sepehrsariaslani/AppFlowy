@@ -796,5 +796,15 @@
       "nature": "طبیعت",
       "frequentlyUsed": "استفاده‌شده"
     }
+  },
+  "jalaliDatePicker": {
+    "title": "تاریخ را انتخاب کنید",
+    "today": "امروز",
+    "month": "ماه",
+    "year": "سال",
+    "previousMonth": "ماه قبل",
+    "nextMonth": "ماه بعد",
+    "cancel": "لغو",
+    "select": "انتخاب"
   }
 }

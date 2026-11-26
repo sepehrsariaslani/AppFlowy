@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -722,7 +723,7 @@ class _DatabaseRowTemplateEditorState
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () async {
-                    final selected = await showDatePicker(
+                    final selected = await showAppFlowyDatePicker(
                       context: context,
                       initialDate: date ?? DateTime.now(),
                       firstDate: DateTime(1900),
@@ -736,7 +737,7 @@ class _DatabaseRowTemplateEditorState
                   label: Text(
                     date == null
                         ? field.name
-                        : '${field.name}: ${DateFormat.yMd(context.locale.toLanguageTag()).format(date)}',
+                        : '${field.name}: ${formatAppFlowyDate(context, date)}',
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
