@@ -626,15 +626,21 @@ impl FolderManager {
     // TODO(nathan): remove orphan view. Just use for create document in row
     let handler = self.get_handler(&view_layout)?;
     let user_id = self.user.user_id()?;
-    handler
-      .create_default_view(
-        user_id,
-        &params.parent_view_id,
-        &params.view_id,
-        &params.name,
-        view_layout.clone(),
-      )
-      .await?;
+    if params.initial_data.is_empty() {
+      handler
+        .create_default_view(
+          user_id,
+          &params.parent_view_id,
+          &params.view_id,
+          &params.name,
+          view_layout.clone(),
+        )
+        .await?;
+    } else {
+      handler
+        .create_view_with_view_data(user_id, params.clone())
+        .await?;
+    }
 
     let view = create_view(self.user.user_id()?, params, view_layout);
     if let Some(lock) = self.mutex_folder.load_full() {

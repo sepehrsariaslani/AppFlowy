@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -8,8 +9,11 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:nanoid/nanoid.dart';
@@ -286,6 +290,23 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           value: template.values[field.id],
         );
         if (error != null) throw error;
+      }
+
+      final bodyMarkdown = template.bodyMarkdown.trim();
+      if (bodyMarkdown.isNotEmpty) {
+        final document = customMarkdownToDocument(bodyMarkdown);
+        final initialData = DocumentDataPBFromTo.fromDocument(document);
+        if (initialData == null) {
+          throw StateError('Could not build the template page content.');
+        }
+
+        final documentView = await ViewBackendService.createOrphanView(
+          viewId: row.documentId,
+          name: LocaleKeys.menuAppHeader_defaultNewPageName.tr(),
+          layoutType: ViewLayoutPB.Document,
+          initialDataBytes: initialData.writeToBuffer(),
+        );
+        if (documentView.isFailure) throw documentView.getFailure();
       }
     } catch (_) {
       var rollbackFailed = false;
@@ -580,6 +601,7 @@ class _DatabaseRowTemplateEditorState
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _bodyController = TextEditingController();
   final _textControllers = <String, TextEditingController>{};
   final _dateValues = <String, DateTime?>{};
   final _singleSelectValues = <String, String?>{};
@@ -596,6 +618,7 @@ class _DatabaseRowTemplateEditorState
     final template = widget.template;
     _nameController.text = template?.name ?? '';
     _descriptionController.text = template?.description ?? '';
+    _bodyController.text = template?.bodyMarkdown ?? '';
     for (final field in _fields) {
       final value = template?.values[field.id];
       switch (field.fieldType) {
@@ -631,6 +654,7 @@ class _DatabaseRowTemplateEditorState
   void dispose() {
     _nameController.dispose();
     _descriptionController.dispose();
+    _bodyController.dispose();
     for (final controller in _textControllers.values) {
       controller.dispose();
     }
@@ -821,6 +845,7 @@ class _DatabaseRowTemplateEditorState
         id: widget.template?.id ?? nanoid(8),
         name: name,
         description: _descriptionController.text.trim(),
+        bodyMarkdown: _bodyController.text.trim(),
         values: _buildValues(),
       ),
     );
@@ -884,6 +909,19 @@ class _DatabaseRowTemplateEditorState
                       ),
                     ),
                     const SizedBox(height: 20),
+                    TextField(
+                      controller: _bodyController,
+                      minLines: 5,
+                      maxLines: 12,
+                      keyboardType: TextInputType.multiline,
+                      decoration: InputDecoration(
+                        labelText: 'databaseTemplates.pageContent'.tr(),
+                        helperText: 'databaseTemplates.markdownHint'.tr(),
+                        alignLabelWithHint: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     Text(
                       'databaseTemplates.defaults'.tr(),
                       style: Theme.of(context).textTheme.titleMedium,
@@ -928,6 +966,7 @@ class _DatabaseRowTemplate {
     required this.id,
     required this.name,
     required this.description,
+    required this.bodyMarkdown,
     required this.values,
   });
 
@@ -937,6 +976,7 @@ class _DatabaseRowTemplate {
       id: json['id']?.toString() ?? nanoid(8),
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
+      bodyMarkdown: json['body_markdown']?.toString() ?? '',
       values:
           rawValues is Map ? Map<String, dynamic>.from(rawValues) : const {},
     );
@@ -945,12 +985,14 @@ class _DatabaseRowTemplate {
   final String id;
   final String name;
   final String description;
+  final String bodyMarkdown;
   final Map<String, dynamic> values;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'description': description,
+        'body_markdown': bodyMarkdown,
         'values': values,
       };
 }

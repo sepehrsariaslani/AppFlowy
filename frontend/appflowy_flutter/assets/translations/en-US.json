@@ -2849,6 +2849,8 @@
     "name": "Template name",
     "nameRequired": "Enter a name for the template.",
     "description": "Description",
+    "pageContent": "Page content",
+    "markdownHint": "Supports Markdown headings, lists, quotes, and code.",
     "defaults": "Default property values",
     "noDefault": "No default",
     "clearDefault": "Clear default value",

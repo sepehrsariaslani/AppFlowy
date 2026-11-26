@@ -8,8 +8,8 @@
 
 | وضعیت در شاخهٔ فعلی | تعداد |
 |---|---:|
-| غایب از این checkout | 157 |
-| ناتمام یا فقط بخشی | 88 |
+| غایب از این checkout | 156 |
+| ناتمام یا فقط بخشی | 89 |
 | موجود یا معادل | 74 |
 | خارج از دامنهٔ مستقیم اپ (راهنما، خدمات تجاری و موارد مشابه) | 7 |
 | **جمع** | **326** |
@@ -21,7 +21,8 @@
 - **دیتابیس و گزارش‌گیری:** Formula و Rollup، نماهای Timeline/Gallery/List/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها.
 - **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، برندینگ کامل، اعلان پاسخ و میزبانی فرم روی سایت. ورودی Media در فرم داخلی شخصی اکنون می‌تواند فایل انتخاب کند و آن را در سلول Media ردیف ذخیره کند.
 - **AI و اتوماسیون:** agentهای سفارشی و همیشه‌فعال، triggerهای خودکار، مجوز و تاریخچهٔ اجرا، اتصال‌های جست‌وجو، ابزارهای متصل و مدیریت agent.
-- **دانش و همکاری:** synced blocks، suggested edits، version history با restore، wiki اختصاصی و link مستقیم بلوک.
+- **قالب‌های دیتابیس:** مقدارهای پیش‌فرض property و بدنهٔ صفحه با Markdown پیاده شده؛ تکرار زمان‌بندی‌شده، template button و پیش‌فرض‌های Media/Relation هنوز نیست.
+- **دانش و همکاری:** synced blocks، suggested edits، version history با restore و wiki اختصاصی. پیوند بلوک در Cloud هست، اما در فضای Local در دسترس نیست.
 - **تقویم و بهره‌وری:** Notion Calendar مستقل، چند تقویم، رزرو جلسه و اشتراک availability، mobile widgets و share extension، web clipper.
 - **اتصال و مهاجرت:** API عمومی/webhooks/SDK کامل، همگام‌سازی GitHub/Jira/Salesforce، و importerهای Confluence/Google Docs/Word/Trello/Asana/Monday/Evernote/Quip.
 - **انتشار و سازمانی:** ساخت سایت با دامنه/SEO/analytics کامل، audit log، SSO/SCIM، MFA enforcement، IP/network controls، retention/legal hold، DLP و data residency.
@@ -78,7 +79,6 @@
 - Connections management
 - Content ownership transfer
 - Contrast support
-- Copy link to block
 - Creation controls
 - Custom Agents
 - Custom domains
@@ -278,6 +278,7 @@
 - Closed access
 - Comment resolution
 - Conditional color
+- Copy link to block
 
 ### D
 
@@ -405,7 +406,9 @@
 - مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
 - نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` شامل Formula و Rollup نیستند؛ `Summary` در این مدل فیلد AI است.
 - فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
+- سازندهٔ قالب ردیف در `frontend/appflowy_flutter/lib/plugins/database/templates/presentation/database_templates_dialog.dart` بدنهٔ Markdown را به `DocumentDataPB` تبدیل می‌کند؛ `frontend/rust-lib/flowy-folder/src/manager.rs` حالا initial data را هنگام ساخت orphan document به handler سند می‌دهد.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
+- «Copy link to block» در `frontend/appflowy_flutter/lib/plugins/document/presentation/editor_configuration.dart` برای workspace محلی مخفی می‌شود؛ پیوند فعلی از دامنهٔ عمومی AppFlowy استفاده می‌کند.
 
 ## اختلاف با آنچه AppFlowy در سایت خودش اعلام می‌کند
 
