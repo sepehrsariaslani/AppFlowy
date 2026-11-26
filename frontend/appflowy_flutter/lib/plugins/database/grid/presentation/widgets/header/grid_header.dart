@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
+import 'package:appflowy/plugins/database/widgets/formula/rollup_field_actions.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -233,6 +234,12 @@ class CreateFieldButton extends StatelessWidget {
             viewId: viewId,
           ),
           icon: const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        FlowyIconButton(
+          tooltipText: 'افزودن Rollup',
+          hoverColor: AFThemeExtension.of(context).greyHover,
+          onPressed: () => createRollupField(context: context, viewId: viewId),
+          icon: const Text('Σ', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
       ],
     );

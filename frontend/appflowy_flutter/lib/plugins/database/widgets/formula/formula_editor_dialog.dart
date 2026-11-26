@@ -58,7 +58,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           .where(
             (field) =>
                 field.id != widget.initialFieldId &&
-                !widget.databaseController.isFormulaField(field.id),
+                !widget.databaseController.isFormulaField(field.id) &&
+                !widget.databaseController.isRollupField(field.id),
           )
           .toList(growable: false);
 

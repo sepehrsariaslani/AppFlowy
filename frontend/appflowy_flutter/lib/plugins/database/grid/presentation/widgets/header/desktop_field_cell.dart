@@ -53,7 +53,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
   void initState() {
     super.initState();
     _databaseController = context.read<GridBloc>().databaseController;
-    _databaseController.formulaFieldsRevision
+    _databaseController.computedFieldsRevision
         .addListener(_onFormulaFieldsChanged);
     _bloc = FieldCellBloc(viewId: widget.viewId, fieldInfo: widget.fieldInfo);
     if (widget.isEditing) {
@@ -115,6 +115,8 @@ class _GridFieldCellState extends State<GridFieldCell> {
                   onTap: widget.onTap,
                   isFormula:
                       _databaseController.isFormulaField(widget.fieldInfo.id),
+                  isRollup:
+                      _databaseController.isRollupField(widget.fieldInfo.id),
                   margin: const EdgeInsetsDirectional.fromSTEB(12, 9, 10, 9),
                 ),
               ),
@@ -142,7 +144,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
 
   @override
   void dispose() {
-    _databaseController.formulaFieldsRevision
+    _databaseController.computedFieldsRevision
         .removeListener(_onFormulaFieldsChanged);
     _bloc.close();
     super.dispose();
@@ -227,6 +229,7 @@ class FieldCellButton extends StatelessWidget {
     this.radius = BorderRadius.zero,
     this.margin,
     this.isFormula = false,
+    this.isRollup = false,
   });
 
   final FieldPB field;
@@ -235,6 +238,7 @@ class FieldCellButton extends StatelessWidget {
   final BorderRadius? radius;
   final EdgeInsetsGeometry? margin;
   final bool isFormula;
+  final bool isRollup;
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +247,9 @@ class FieldCellButton extends StatelessWidget {
       onTap: onTap,
       leftIcon: isFormula
           ? const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600))
-          : FieldIcon(fieldInfo: FieldInfo.initial(field)),
+          : isRollup
+              ? const Text('Σ', style: TextStyle(fontWeight: FontWeight.w600))
+              : FieldIcon(fieldInfo: FieldInfo.initial(field)),
       rightIcon: field.fieldType.rightIcon != null
           ? FlowySvg(
               field.fieldType.rightIcon!,

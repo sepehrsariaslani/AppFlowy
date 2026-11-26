@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/group_listener.dart';
@@ -77,7 +78,7 @@ class DatabaseController {
         _groupListener = DatabaseGroupListener(view.id),
         databaseLayout = databaseLayoutFromViewLayout(view.layout),
         _layoutListener = DatabaseLayoutSettingListener(view.id) {
-    _loadFormulaFields(view.extra);
+    _loadComputedFieldDefinitions(view.extra);
     _viewCache = DatabaseViewCache(
       viewId: viewId,
       fieldController: fieldController,
@@ -113,34 +114,52 @@ class DatabaseController {
 
   final ValueNotifier<bool> _isLoading = ValueNotifier(true);
   final ValueNotifier<bool> _compactMode = ValueNotifier(true);
-  final ValueNotifier<int> formulaFieldsRevision = ValueNotifier(0);
+  final ValueNotifier<int> computedFieldsRevision = ValueNotifier(0);
   final Map<String, String> _formulaFields = {};
+  final Map<String, RollupDefinition> _rollupFields = {};
 
   String? formulaForField(String fieldId) => _formulaFields[fieldId];
 
   bool isFormulaField(String fieldId) => _formulaFields.containsKey(fieldId);
 
-  void _loadFormulaFields(String rawExtra) {
+  RollupDefinition? rollupForField(String fieldId) => _rollupFields[fieldId];
+
+  bool isRollupField(String fieldId) => _rollupFields.containsKey(fieldId);
+
+  void _loadComputedFieldDefinitions(String rawExtra) {
     if (rawExtra.isEmpty) return;
     try {
       final decoded = jsonDecode(rawExtra);
-      if (decoded is! Map || decoded['databaseFormulaFields'] is! Map) return;
-      final formulas = Map<String, dynamic>.from(
-        decoded['databaseFormulaFields'] as Map,
-      );
-      _formulaFields
-        ..clear()
-        ..addAll(
-          formulas.map((fieldId, formula) => MapEntry(fieldId, '$formula')),
-        );
+      if (decoded is! Map) return;
+      final formulas = decoded['databaseFormulaFields'];
+      if (formulas is Map) {
+        _formulaFields
+          ..clear()
+          ..addAll(
+            Map<String, dynamic>.from(formulas)
+                .map((fieldId, formula) => MapEntry(fieldId, '$formula')),
+          );
+      }
+      final rollups = decoded['databaseRollupFields'];
+      if (rollups is Map) {
+        for (final entry in Map<String, dynamic>.from(rollups).entries) {
+          final definition = RollupDefinition.fromJson(entry.value);
+          if (definition != null) _rollupFields[entry.key] = definition;
+        }
+      }
     } catch (error) {
-      Log.error('Failed to read database formula metadata: $error');
+      Log.error('Failed to read calculated database property metadata: $error');
     }
   }
 
   void setFormulaField(String fieldId, String expression) {
     _formulaFields[fieldId] = expression;
-    formulaFieldsRevision.value++;
+    computedFieldsRevision.value++;
+  }
+
+  void setRollupField(String fieldId, RollupDefinition definition) {
+    _rollupFields[fieldId] = definition;
+    computedFieldsRevision.value++;
   }
 
   void setIsLoading(bool isLoading) => _isLoading.value = isLoading;
@@ -289,7 +308,7 @@ class DatabaseController {
   Future<void> dispose() async {
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
-    formulaFieldsRevision.dispose();
+    computedFieldsRevision.dispose();
     await _groupListener.stop();
     await _viewCache.dispose();
     _databaseCallbacks.clear();

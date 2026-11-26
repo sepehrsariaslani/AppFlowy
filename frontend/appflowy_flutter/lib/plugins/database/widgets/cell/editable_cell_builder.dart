@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/media.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/translate.dart';
 import 'package:appflowy/plugins/database/widgets/formula/editable_formula_cell.dart';
+import 'package:appflowy/plugins/database/widgets/formula/editable_rollup_cell.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 
 import '../row/accessory/cell_accessory.dart';
@@ -41,6 +42,17 @@ class EditableCellBuilder {
     CellContext cellContext,
     EditableCellStyle style,
   ) {
+    final rollup = databaseController.rollupForField(cellContext.fieldId);
+    if (rollup != null) {
+      return EditableRollupCell(
+        databaseController: databaseController,
+        cellContext: cellContext,
+        definition: rollup,
+        key: ValueKey(
+          '${databaseController.viewId}${cellContext.fieldId}${cellContext.rowId}',
+        ),
+      );
+    }
     final formula = databaseController.formulaForField(cellContext.fieldId);
     if (formula != null) {
       return EditableFormulaCell(
@@ -164,6 +176,17 @@ class EditableCellBuilder {
     required EditableCellSkinMap skinMap,
   }) {
     final DatabaseController(:fieldController) = databaseController;
+    final rollup = databaseController.rollupForField(cellContext.fieldId);
+    if (rollup != null) {
+      return EditableRollupCell(
+        databaseController: databaseController,
+        cellContext: cellContext,
+        definition: rollup,
+        key: ValueKey(
+          '${databaseController.viewId}${cellContext.fieldId}${cellContext.rowId}',
+        ),
+      );
+    }
     final formula = databaseController.formulaForField(cellContext.fieldId);
     if (formula != null) {
       return EditableFormulaCell(

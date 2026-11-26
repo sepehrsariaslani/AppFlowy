@@ -25,6 +25,15 @@ class FormulaExpressionEvaluator {
         .toSet();
   }
 
+  static double? parseNumber(Object? value) {
+    if (value is num) return value.toDouble();
+    if (value is bool) return value ? 1 : 0;
+    if (value == null) return 0;
+    final normalized = _FormulaParser._normalizeNumber(value.toString().trim());
+    if (normalized.isEmpty) return 0;
+    return double.tryParse(normalized);
+  }
+
   static String displayValue(Object? value) {
     if (value == null) return '';
     if (value is bool) return value ? 'بله' : 'خیر';
@@ -210,12 +219,7 @@ class _FormulaParser {
   }
 
   double _number(Object? value) {
-    if (value is num) return value.toDouble();
-    if (value is bool) return value ? 1 : 0;
-    if (value == null) return 0;
-    final normalized = _normalizeNumber(value.toString().trim());
-    if (normalized.isEmpty) return 0;
-    final parsed = double.tryParse(normalized);
+    final parsed = FormulaExpressionEvaluator.parseNumber(value);
     if (parsed == null) {
       throw FormatException('«$value» عدد نیست.');
     }

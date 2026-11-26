@@ -250,7 +250,7 @@ class RowContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
-      valueListenable: cellBuilder.databaseController.formulaFieldsRevision,
+      valueListenable: cellBuilder.databaseController.computedFieldsRevision,
       builder: (context, _, __) => BlocBuilder<RowBloc, RowState>(
         builder: (context, state) {
           return IntrinsicHeight(

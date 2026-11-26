@@ -63,9 +63,10 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         _values[fieldId] = const _FormulaError('ویژگی ارجاع‌شده پیدا نشد.');
         continue;
       }
-      if (widget.databaseController.isFormulaField(fieldId)) {
+      if (widget.databaseController.isFormulaField(fieldId) ||
+          widget.databaseController.isRollupField(fieldId)) {
         _values[fieldId] = const _FormulaError(
-          'فعلاً یک فرمول نمی‌تواند به فرمول دیگری وابسته باشد.',
+          'فرمول‌ها و Rollupها فعلاً نمی‌توانند ورودی فرمول دیگری باشند.',
         );
         continue;
       }
