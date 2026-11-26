@@ -1,0 +1,841 @@
+import 'dart:convert';
+
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
+import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+const _databaseFormExtraKey = 'database_form';
+
+class DatabaseFormActionButton extends StatelessWidget {
+  const DatabaseFormActionButton({
+    super.key,
+    required this.controller,
+  });
+
+  final DatabaseController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final canEdit = context.watch<PageAccessLevelBloc?>()?.state.isEditable ??
+        !controller.view.isLocked;
+    if (!canEdit) return const SizedBox.shrink();
+
+    return Tooltip(
+      message: 'databaseForm.open'.tr(),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => showDatabaseFormDialog(context, controller),
+          child: const SizedBox(
+            width: 24,
+            height: 24,
+            child: Icon(Icons.dynamic_form_outlined, size: 17),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showDatabaseFormDialog(
+  BuildContext context,
+  DatabaseController controller,
+) async {
+  await showDialog<void>(
+    context: context,
+    builder: (_) => DatabaseFormDialog(controller: controller),
+  );
+}
+
+class DatabaseFormDialog extends StatefulWidget {
+  const DatabaseFormDialog({
+    super.key,
+    required this.controller,
+  });
+
+  final DatabaseController controller;
+
+  @override
+  State<DatabaseFormDialog> createState() => _DatabaseFormDialogState();
+}
+
+class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
+  static const _supportedFieldTypes = {
+    FieldType.RichText,
+    FieldType.Number,
+    FieldType.DateTime,
+    FieldType.SingleSelect,
+    FieldType.MultiSelect,
+    FieldType.Checkbox,
+    FieldType.URL,
+  };
+
+  final _responseFormKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _successMessageController = TextEditingController();
+  final _answerControllers = <String, TextEditingController>{};
+  final _dateAnswers = <String, DateTime?>{};
+  final _singleSelectAnswers = <String, String?>{};
+  final _multiSelectAnswers = <String, Set<String>>{};
+  final _checkboxAnswers = <String, bool>{};
+  final _visibleByFieldId = <String, bool>{};
+  final _requiredByFieldId = <String, bool>{};
+
+  bool _isLoading = true;
+  bool _isSaving = false;
+  bool _isSubmitting = false;
+  bool _isConfigured = false;
+  bool _isEditing = true;
+  bool _isSubmitted = false;
+  String? _error;
+
+  List<FieldInfo> get _fields => widget.controller.fieldController.fieldInfos
+      .where((field) => _supportedFieldTypes.contains(field.fieldType))
+      .toList();
+
+  List<FieldInfo> get _visibleFields =>
+      _fields.where((field) => _visibleByFieldId[field.id] ?? true).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController.text = 'databaseForm.defaultTitle'.tr();
+    _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
+    _setDefaultFieldOptions();
+    _loadFormConfiguration();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _successMessageController.dispose();
+    for (final controller in _answerControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _setDefaultFieldOptions() {
+    for (final field in _fields) {
+      _visibleByFieldId[field.id] = true;
+      _requiredByFieldId[field.id] =
+          field.isPrimary && field.fieldType != FieldType.Checkbox;
+    }
+  }
+
+  Future<void> _loadFormConfiguration() async {
+    final view = (await ViewBackendService.getView(widget.controller.viewId))
+        .toNullable();
+    if (!mounted) return;
+
+    if (view != null && view.extra.isNotEmpty) {
+      try {
+        final root = jsonDecode(view.extra);
+        final form = root is Map ? root[_databaseFormExtraKey] : null;
+        if (form is Map) {
+          final config = Map<String, dynamic>.from(form);
+          _titleController.text =
+              config['title']?.toString() ?? _titleController.text;
+          _descriptionController.text = config['description']?.toString() ?? '';
+          _successMessageController.text =
+              config['success_message']?.toString() ??
+                  _successMessageController.text;
+          final savedFields = config['fields'];
+          if (savedFields is List) {
+            for (final item in savedFields.whereType<Map>()) {
+              final saved = Map<String, dynamic>.from(item);
+              final id = saved['id']?.toString();
+              if (id == null || !_fields.any((field) => field.id == id)) {
+                continue;
+              }
+              _visibleByFieldId[id] = saved['visible'] != false;
+              _requiredByFieldId[id] = saved['required'] == true;
+            }
+          }
+          _isConfigured = true;
+          _isEditing = false;
+        }
+      } catch (_) {
+        _error = 'databaseForm.loadFailed'.tr();
+      }
+    }
+
+    setState(() => _isLoading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height * 0.86;
+    return Dialog(
+      child: SizedBox(
+        width: 680,
+        height: height.clamp(440, 820).toDouble(),
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator.adaptive())
+            : _buildDialogContent(context),
+      ),
+    );
+  }
+
+  Widget _buildDialogContent(BuildContext context) {
+    if (_isSubmitted) return _buildSuccessPage(context);
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 12, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _isEditing
+                      ? 'databaseForm.configure'.tr()
+                      : _titleController.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (_isConfigured && !_isEditing)
+                IconButton(
+                  tooltip: 'databaseForm.edit'.tr(),
+                  onPressed: () => setState(() {
+                    _isEditing = true;
+                    _error = null;
+                  }),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              IconButton(
+                tooltip: 'databaseForm.close'.tr(),
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _isEditing
+              ? _buildFormEditor(context)
+              : _buildResponseForm(context),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text('cancel'.tr()),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _isSaving || _isSubmitting
+                    ? null
+                    : _isEditing
+                        ? _saveFormConfiguration
+                        : _submitResponse,
+                child: _isSaving || _isSubmitting
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        _isEditing
+                            ? 'databaseForm.saveForm'.tr()
+                            : 'databaseForm.submit'.tr(),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormEditor(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        TextField(
+          controller: _titleController,
+          decoration: InputDecoration(
+            labelText: 'databaseForm.title'.tr(),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _descriptionController,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: 'databaseForm.description'.tr(),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _successMessageController,
+          decoration: InputDecoration(
+            labelText: 'databaseForm.successMessage'.tr(),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text(
+          'databaseForm.chooseFields'.tr(),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        if (_fields.isEmpty)
+          Text('databaseForm.noSupportedFields'.tr())
+        else
+          for (final field in _fields) _buildFieldConfiguration(context, field),
+      ],
+    );
+  }
+
+  Widget _buildFieldConfiguration(BuildContext context, FieldInfo field) {
+    final isVisible = _visibleByFieldId[field.id] ?? true;
+    final canBeRequired = field.fieldType != FieldType.Checkbox;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 12, 2),
+          child: Row(
+            children: [
+              Checkbox(
+                value: isVisible,
+                onChanged: (value) => setState(() {
+                  _visibleByFieldId[field.id] = value ?? false;
+                }),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(field.name),
+                    Text(
+                      _fieldTypeLabel(field.fieldType),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              if (canBeRequired)
+                Tooltip(
+                  message: 'databaseForm.required'.tr(),
+                  child: Switch.adaptive(
+                    value: _requiredByFieldId[field.id] ?? false,
+                    onChanged: isVisible
+                        ? (value) => setState(() {
+                              _requiredByFieldId[field.id] = value;
+                            })
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResponseForm(BuildContext context) {
+    return Form(
+      key: _responseFormKey,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            _titleController.text,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          if (_descriptionController.text.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(_descriptionController.text.trim()),
+          ],
+          const SizedBox(height: 18),
+          for (final field in _visibleFields) ...[
+            _buildResponseField(context, field),
+            const SizedBox(height: 16),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResponseField(BuildContext context, FieldInfo field) {
+    final required = field.fieldType != FieldType.Checkbox &&
+        (_requiredByFieldId[field.id] ?? false);
+    final label = '${field.name}${required ? ' *' : ''}';
+
+    switch (field.fieldType) {
+      case FieldType.RichText:
+        return TextFormField(
+          controller: _answerController(field.id),
+          maxLines: field.isPrimary ? 1 : 3,
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          validator: (value) => required && (value?.trim().isEmpty ?? true)
+              ? 'databaseForm.requiredError'.tr()
+              : null,
+        );
+      case FieldType.Number:
+        return TextFormField(
+          controller: _answerController(field.id),
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (required && text.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (text.isNotEmpty &&
+                num.tryParse(_normalizeNumber(text)) == null) {
+              return 'databaseForm.invalidNumber'.tr();
+            }
+            return null;
+          },
+        );
+      case FieldType.URL:
+        return TextFormField(
+          controller: _answerController(field.id),
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (required && text.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (text.isNotEmpty && !_isValidUrl(text)) {
+              return 'databaseForm.invalidUrl'.tr();
+            }
+            return null;
+          },
+        );
+      case FieldType.Checkbox:
+        return SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(field.name),
+          value: _checkboxAnswers[field.id] ?? false,
+          onChanged: (value) => setState(() {
+            _checkboxAnswers[field.id] = value;
+          }),
+        );
+      case FieldType.DateTime:
+        return FormField<DateTime>(
+          initialValue: _dateAnswers[field.id],
+          validator: (value) => required && value == null
+              ? 'databaseForm.requiredError'.tr()
+              : null,
+          builder: (fieldState) {
+            final selected = fieldState.value;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: selected ?? DateTime.now(),
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime(2100),
+                    );
+                    if (date != null) {
+                      _dateAnswers[field.id] = date;
+                      fieldState.didChange(date);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    selected == null
+                        ? 'databaseForm.selectDate'.tr()
+                        : DateFormat.yMd(context.locale.toLanguageTag())
+                            .format(selected),
+                  ),
+                ),
+                if (fieldState.errorText != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    fieldState.errorText!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
+              ],
+            );
+          },
+        );
+      case FieldType.SingleSelect:
+        return _buildSingleSelectField(context, field, label, required);
+      case FieldType.MultiSelect:
+        return _buildMultiSelectField(context, field, label, required);
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _buildSingleSelectField(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    final options = _selectOptions(field);
+    return DropdownButtonFormField<String>(
+      value: _singleSelectAnswers[field.id],
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+      items: [
+        for (final option in options)
+          DropdownMenuItem(value: option.id, child: Text(option.name)),
+      ],
+      onChanged: (value) => _singleSelectAnswers[field.id] = value,
+      validator: (value) =>
+          required && value == null ? 'databaseForm.requiredError'.tr() : null,
+    );
+  }
+
+  Widget _buildMultiSelectField(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    final options = _selectOptions(field);
+    return FormField<Set<String>>(
+      initialValue: Set<String>.from(_multiSelectAnswers[field.id] ?? {}),
+      validator: (value) => required && (value?.isEmpty ?? true)
+          ? 'databaseForm.requiredError'.tr()
+          : null,
+      builder: (fieldState) {
+        final selectedIds = fieldState.value ?? <String>{};
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.titleSmall),
+            for (final option in options)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(option.name),
+                value: selectedIds.contains(option.id),
+                onChanged: (checked) {
+                  final updated = Set<String>.from(selectedIds);
+                  if (checked == true) {
+                    updated.add(option.id);
+                  } else {
+                    updated.remove(option.id);
+                  }
+                  _multiSelectAnswers[field.id] = updated;
+                  fieldState.didChange(updated);
+                },
+              ),
+            if (fieldState.errorText != null)
+              Text(
+                fieldState.errorText!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<SelectOptionPB> _selectOptions(FieldInfo field) {
+    try {
+      return switch (field.fieldType) {
+        FieldType.SingleSelect =>
+          SingleSelectTypeOptionPB.fromBuffer(field.field.typeOptionData)
+              .options,
+        FieldType.MultiSelect =>
+          MultiSelectTypeOptionPB.fromBuffer(field.field.typeOptionData)
+              .options,
+        _ => const <SelectOptionPB>[],
+      };
+    } catch (_) {
+      return const <SelectOptionPB>[];
+    }
+  }
+
+  TextEditingController _answerController(String fieldId) {
+    return _answerControllers.putIfAbsent(fieldId, TextEditingController.new);
+  }
+
+  Future<void> _saveFormConfiguration() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'databaseForm.titleRequired'.tr());
+      return;
+    }
+    if (_visibleFields.isEmpty) {
+      setState(() => _error = 'databaseForm.chooseOneField'.tr());
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: widget.controller.viewId,
+      update: (extra) {
+        extra[_databaseFormExtraKey] = {
+          'version': 1,
+          'title': title,
+          'description': _descriptionController.text.trim(),
+          'success_message': _successMessageController.text.trim(),
+          'fields': [
+            for (final field in _fields)
+              {
+                'id': field.id,
+                'visible': _visibleByFieldId[field.id] ?? true,
+                'required': field.fieldType != FieldType.Checkbox &&
+                    (_requiredByFieldId[field.id] ?? false),
+              },
+          ],
+        };
+      },
+    );
+
+    if (!mounted) return;
+    if (result.isFailure) {
+      setState(() {
+        _isSaving = false;
+        _error = 'databaseForm.saveFailed'.tr();
+      });
+      return;
+    }
+    setState(() {
+      _isSaving = false;
+      _isConfigured = true;
+      _isEditing = false;
+    });
+  }
+
+  Future<void> _submitResponse() async {
+    final formState = _responseFormKey.currentState;
+    if (formState == null || !formState.validate()) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    RowMetaPB? row;
+    try {
+      final rowResult = await RowBackendService.createRow(
+        viewId: widget.controller.viewId,
+      );
+      row = rowResult.toNullable();
+    } catch (_) {
+      row = null;
+    }
+    if (row == null) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _error = 'databaseForm.submitFailed'.tr();
+        });
+      }
+      return;
+    }
+
+    try {
+      for (final field in _visibleFields) {
+        final result = await _writeAnswer(field, row.id);
+        if (result != null) throw result;
+      }
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _isSubmitted = true;
+      });
+    } catch (_) {
+      var rollbackFailed = false;
+      try {
+        final rollback = await RowBackendService.deleteRows(
+          widget.controller.viewId,
+          [row.id],
+        );
+        rollbackFailed = rollback.isFailure;
+      } catch (_) {
+        rollbackFailed = true;
+      }
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = rollbackFailed
+            ? 'databaseForm.rollbackFailed'.tr()
+            : 'databaseForm.submitFailed'.tr();
+      });
+    }
+  }
+
+  Future<Object?> _writeAnswer(FieldInfo field, String rowId) async {
+    final cellContext = CellContext(fieldId: field.id, rowId: rowId);
+    final required = field.fieldType != FieldType.Checkbox &&
+        (_requiredByFieldId[field.id] ?? false);
+    switch (field.fieldType) {
+      case FieldType.RichText:
+      case FieldType.Number:
+      case FieldType.URL:
+        final rawValue = _answerController(field.id).text.trim();
+        final value = field.fieldType == FieldType.Number
+            ? _normalizeNumber(rawValue)
+            : rawValue;
+        if (value.isEmpty && !required) return null;
+        final result = await CellBackendService.updateCell(
+          viewId: widget.controller.viewId,
+          cellContext: cellContext,
+          data: value,
+        );
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.Checkbox:
+        final result = await CellBackendService.updateCell(
+          viewId: widget.controller.viewId,
+          cellContext: cellContext,
+          data: (_checkboxAnswers[field.id] ?? false) ? 'Yes' : 'No',
+        );
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.DateTime:
+        final date = _dateAnswers[field.id];
+        if (date == null) return null;
+        final result = await DateCellBackendService(
+          viewId: widget.controller.viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).update(date: date, includeTime: false);
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.SingleSelect:
+        final optionId = _singleSelectAnswers[field.id];
+        if (optionId == null) return null;
+        final result = await SelectOptionCellBackendService(
+          viewId: widget.controller.viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).select(optionIds: [optionId]);
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.MultiSelect:
+        final optionIds = _multiSelectAnswers[field.id] ?? const <String>{};
+        if (optionIds.isEmpty) return null;
+        final result = await SelectOptionCellBackendService(
+          viewId: widget.controller.viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).select(optionIds: optionIds);
+        return result.isFailure ? result.getFailure() : null;
+      default:
+        return null;
+    }
+  }
+
+  Widget _buildSuccessPage(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.check_circle_outline,
+            size: 56,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            _successMessageController.text.trim().isEmpty
+                ? 'databaseForm.defaultSuccess'.tr()
+                : _successMessageController.text.trim(),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('databaseForm.close'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _fieldTypeLabel(FieldType fieldType) => switch (fieldType) {
+        FieldType.RichText => 'databaseForm.textType'.tr(),
+        FieldType.Number => 'databaseForm.numberType'.tr(),
+        FieldType.DateTime => 'databaseForm.dateType'.tr(),
+        FieldType.SingleSelect => 'databaseForm.singleSelectType'.tr(),
+        FieldType.MultiSelect => 'databaseForm.multiSelectType'.tr(),
+        FieldType.Checkbox => 'databaseForm.checkboxType'.tr(),
+        FieldType.URL => 'databaseForm.urlType'.tr(),
+        _ => '',
+      };
+
+  bool _isValidUrl(String value) {
+    final normalized =
+        value.startsWith('http://') || value.startsWith('https://')
+            ? value
+            : 'https://$value';
+    final uri = Uri.tryParse(normalized);
+    return uri != null && uri.host.isNotEmpty;
+  }
+
+  String _normalizeNumber(String value) {
+    return value
+        .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
+          final code = match.group(0)!.runes.single;
+          final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
+          return String.fromCharCode(0x30 + asciiDigit);
+        })
+        .replaceAll('٫', '.')
+        .replaceAll('٬', '')
+        .replaceAll(',', '');
+  }
+}

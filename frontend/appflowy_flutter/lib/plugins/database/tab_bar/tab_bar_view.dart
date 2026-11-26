@@ -454,18 +454,21 @@ class DatabasePluginWidgetBuilder extends PluginWidgetBuilder {
         data?[kDatabasePluginWidgetBuilderShowActions] ?? false;
     final Node? node = data?[kDatabasePluginWidgetBuilderNode];
 
-    return Provider(
-      create: (context) => DatabasePluginWidgetBuilderSize(
-        horizontalPadding: horizontalPadding,
-      ),
-      child: DatabaseTabBarView(
-        key: ValueKey(notifier.view.id),
-        view: notifier.view,
-        shrinkWrap: shrinkWrap,
-        initialRowId: initialRowId,
-        actionBuilder: actionBuilder,
-        showActions: showActions,
-        node: node,
+    return BlocProvider<PageAccessLevelBloc>.value(
+      value: pageAccessLevelBloc,
+      child: Provider(
+        create: (context) => DatabasePluginWidgetBuilderSize(
+          horizontalPadding: horizontalPadding,
+        ),
+        child: DatabaseTabBarView(
+          key: ValueKey(notifier.view.id),
+          view: notifier.view,
+          shrinkWrap: shrinkWrap,
+          initialRowId: initialRowId,
+          actionBuilder: actionBuilder,
+          showActions: showActions,
+          node: node,
+        ),
       ),
     );
   }
