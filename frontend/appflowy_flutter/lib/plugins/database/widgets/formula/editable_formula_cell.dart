@@ -33,6 +33,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   final Map<String, CellController<dynamic, dynamic>> _controllers = {};
   final Map<String, VoidCallback> _listeners = {};
   final Map<String, Object?> _values = {};
+  Timer? _timeRefreshTimer;
 
   @override
   void initState() {
@@ -51,6 +52,11 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   }
 
   void _listenToDependencies() {
+    if (_evaluator.isTimeDependent(widget.expression)) {
+      _timeRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
     for (final fieldId in _evaluator.referencedFieldIds(widget.expression)) {
       if (fieldId == widget.cellContext.fieldId) {
         _values[fieldId] =
@@ -99,26 +105,52 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       FieldType.Translate =>
         data is String ? data : data.toString(),
       FieldType.Checkbox => (data as CheckboxCellDataPB).isChecked,
-      FieldType.SingleSelect ||
-      FieldType.MultiSelect =>
-        (data as SelectOptionCellDataPB)
-            .selectOptions
-            .map((option) => option.name)
-            .join(', '),
-      FieldType.DateTime =>
-        (data as DateCellDataPB).hasTimestamp() ? data.timestamp.toInt() : null,
+      FieldType.SingleSelect => _selectedOptions(data, single: true),
+      FieldType.MultiSelect => _selectedOptions(data),
+      FieldType.DateTime => _dateValue(data),
       FieldType.CreatedTime ||
       FieldType.LastEditedTime =>
-        (data as TimestampCellDataPB).dateTime,
+        DateTime.tryParse((data as TimestampCellDataPB).dateTime)?.toLocal() ??
+            (data.hasTimestamp()
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    data.timestamp.toInt() * 1000,
+                  )
+                : null),
       FieldType.Time => (data as TimeCellDataPB).time.toInt(),
       FieldType.Checklist => (data as ChecklistCellDataPB).percentage,
-      FieldType.Relation => (data as RelationCellDataPB).rowIds.length,
+      FieldType.Relation =>
+        (data as RelationCellDataPB).rowIds.toList(growable: false),
       FieldType.Media => (data as MediaCellDataPB).files.length,
       _ => data.toString(),
     };
   }
 
+  Object? _selectedOptions(Object data, {bool single = false}) {
+    final options = (data as SelectOptionCellDataPB)
+        .selectOptions
+        .map((option) => option.name)
+        .toList(growable: false);
+    return single ? (options.isEmpty ? '' : options.first) : options;
+  }
+
+  Object? _dateValue(Object data) {
+    final cell = data as DateCellDataPB;
+    if (!cell.hasTimestamp()) return null;
+    final start = DateTime.fromMillisecondsSinceEpoch(
+      cell.timestamp.toInt() * 1000,
+    );
+    if (!cell.isRange || !cell.hasEndTimestamp()) return start;
+    return FormulaDateRangeValue(
+      start: start,
+      end: DateTime.fromMillisecondsSinceEpoch(
+        cell.endTimestamp.toInt() * 1000,
+      ),
+    );
+  }
+
   void _disposeDependencies() {
+    _timeRefreshTimer?.cancel();
+    _timeRefreshTimer = null;
     for (final entry in _controllers.entries) {
       final listener = _listeners[entry.key];
       if (listener != null) {

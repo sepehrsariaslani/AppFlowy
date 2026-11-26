@@ -1,6 +1,12 @@
 import 'dart:math' as math;
 
-/// A small, side-effect-free expression evaluator for database formula cells.
+import 'package:intl/intl.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+
+/// A local expression evaluator for database formula cells.
+///
+/// Time functions read the device clock; all other functions operate on their
+/// arguments without changing app data.
 ///
 /// Property references use stable field IDs (`prop("field-id")`) so renaming a
 /// column does not silently change the meaning of a saved formula.
@@ -25,10 +31,16 @@ class FormulaExpressionEvaluator {
         .toSet();
   }
 
+  bool isTimeDependent(String expression) => RegExp(
+        r'\b(?:now|today)\s*\(',
+        caseSensitive: false,
+      ).hasMatch(expression);
+
   static double? parseNumber(Object? value) {
     if (value is num) return value.toDouble();
     if (value is bool) return value ? 1 : 0;
     if (value == null) return 0;
+    if (value is DateTime) return value.millisecondsSinceEpoch.toDouble();
     final normalized = _FormulaParser._normalizeNumber(value.toString().trim());
     if (normalized.isEmpty) return 0;
     return double.tryParse(normalized);
@@ -37,6 +49,21 @@ class FormulaExpressionEvaluator {
   static String displayValue(Object? value) {
     if (value == null) return '';
     if (value is bool) return value ? 'بله' : 'خیر';
+    if (value is DateTime) {
+      if (_isPersianLocale) {
+        final formatter = Jalali.fromDateTime(value).formatter;
+        final time = DateFormat.Hm(Intl.defaultLocale).format(value);
+        return _toPersianDigits(
+          '${formatter.d} ${formatter.mN} ${formatter.y}، $time',
+        );
+      }
+      return DateFormat.yMd(Intl.defaultLocale).add_jm().format(value);
+    }
+    if (value is FormulaDateRangeValue) {
+      final start = displayValue(value.start);
+      final end = value.end == null ? '' : displayValue(value.end);
+      return end.isEmpty ? start : '$start – $end';
+    }
     if (value is num) {
       if (!value.isFinite) return value.toString();
       if (value == value.roundToDouble()) return value.toInt().toString();
@@ -45,8 +72,28 @@ class FormulaExpressionEvaluator {
           .replaceFirst(RegExp(r'0+$'), '')
           .replaceFirst(RegExp(r'\.$'), '');
     }
+    if (value is Iterable) {
+      return value.map(displayValue).join('، ');
+    }
     return value.toString();
   }
+
+  static bool get _isPersianLocale =>
+      (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+
+  static String _toPersianDigits(String value) {
+    const digits = '۰۱۲۳۴۵۶۷۸۹';
+    return value.replaceAllMapped(RegExp(r'\d'), (match) {
+      return digits[int.parse(match.group(0)!)];
+    });
+  }
+}
+
+class FormulaDateRangeValue {
+  const FormulaDateRangeValue({required this.start, this.end});
+
+  final DateTime start;
+  final DateTime? end;
 }
 
 class _FormulaParser {
@@ -69,10 +116,24 @@ class _FormulaParser {
   Object? _parseExpression(int minimumPrecedence) {
     var left = _parsePrefix();
     while (!_isAtEnd) {
+      if (_check('?') && minimumPrecedence == 0) {
+        final condition = _boolean(left);
+        _advance();
+        if (condition) {
+          left = _parseExpression(0);
+          _consume(':', 'بخش دوم عملگر شرطی پیدا نشد.');
+          _skipUntilTopLevel({',', ')', ']'});
+        } else {
+          _skipUntilTopLevel({':'}, stopAtTernarySeparator: true);
+          _consume(':', 'بخش دوم عملگر شرطی پیدا نشد.');
+          left = _parseExpression(0);
+        }
+        continue;
+      }
       final precedence = _precedence(_peek.text);
       if (precedence < minimumPrecedence) break;
       final operator = _advance().text;
-      final right = _parseExpression(precedence + 1);
+      final right = _parseExpression(precedence + (operator == '^' ? 0 : 1));
       left = _apply(operator, left, right);
     }
     return left;
@@ -86,21 +147,34 @@ class _FormulaParser {
       case _TokenKind.string:
         return token.text;
       case _TokenKind.operator:
-        if (token.text == '-') return -_number(_parsePrefix());
-        if (token.text == '+') return _number(_parsePrefix());
+        if (token.text == '-') return -_number(_parseExpression(6));
+        if (token.text == '+') return _number(_parseExpression(6));
         if (token.text == '!') return !_boolean(_parsePrefix());
         throw FormatException('عملگر «${token.text}» در اینجا مجاز نیست.');
       case _TokenKind.identifier:
         if (token.text.toLowerCase() == 'true') return true;
         if (token.text.toLowerCase() == 'false') return false;
         if (token.text.toLowerCase() == 'null') return null;
+        if (token.text.toLowerCase() == 'not') {
+          return !_boolean(_parsePrefix());
+        }
         if (_match('(')) return _parseFunction(token.text);
         throw FormatException('نام «${token.text}» شناخته نشد.');
       case _TokenKind.leftParen:
         final value = _parseExpression(0);
         _consume(')', 'پرانتز بسته نشده است.');
         return value;
+      case _TokenKind.leftBracket:
+        final values = <Object?>[];
+        if (!_check(']')) {
+          do {
+            values.add(_parseExpression(0));
+          } while (_match(','));
+        }
+        _consume(']', 'کروشهٔ فهرست بسته نشده است.');
+        return values;
       case _TokenKind.rightParen:
+      case _TokenKind.rightBracket:
         throw const FormatException('عبارت ناقص است.');
     }
   }
@@ -115,6 +189,8 @@ class _FormulaParser {
       _consume(')', 'پرانتز تابع prop بسته نشده است.');
       return propertyValue(fieldId.text);
     }
+    if (name == 'if') return _parseIf();
+    if (name == 'ifs') return _parseIfs();
 
     final arguments = <Object?>[];
     if (!_check(')')) {
@@ -125,12 +201,309 @@ class _FormulaParser {
     _consume(')', 'پرانتز تابع بسته نشده است.');
 
     switch (name) {
-      case 'if':
+      case 'and':
+      case 'or':
+        if (arguments.isEmpty) {
+          throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
+        }
+        final values = arguments.map(_boolean);
+        return name == 'and'
+            ? values.every((value) => value)
+            : values.any((value) => value);
+      case 'not':
+        _requireArgumentCount(name, arguments, 1);
+        return !_boolean(arguments.single);
+      case 'equal':
+      case 'unequal':
+        _requireArgumentCount(name, arguments, 2);
+        final equal = _sameValue(arguments[0], arguments[1]);
+        return name == 'equal' ? equal : !equal;
+      case 'empty':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        return value == null ||
+            (value is num && value == 0) ||
+            (value is String && value.trim().isEmpty) ||
+            (value is Iterable && value.isEmpty);
+      case 'length':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is String) return value.runes.length;
+        if (value is Iterable) return value.length;
+        throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
+      case 'contains':
+      case 'includes':
+      case 'startsWith':
+      case 'endsWith':
+        _requireArgumentCount(name, arguments, 2);
+        final source = arguments[0];
+        if ((name == 'contains' || name == 'includes') &&
+            source is Iterable &&
+            source is! String) {
+          return source.any((value) => _sameValue(value, arguments[1]));
+        }
+        if (name == 'includes') {
+          throw const FormatException('ورودی اول includes باید فهرست باشد.');
+        }
+        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        return switch (name) {
+          'contains' => value.contains(search),
+          'startsWith' => value.startsWith(search),
+          'endsWith' => value.endsWith(search),
+          _ => false,
+        };
+      case 'replace':
+      case 'replaceAll':
         _requireArgumentCount(name, arguments, 3);
-        return _boolean(arguments[0]) ? arguments[1] : arguments[2];
+        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final replacement =
+            FormulaExpressionEvaluator.displayValue(arguments[2]);
+        try {
+          return name == 'replace'
+              ? value.replaceFirst(RegExp(search), replacement)
+              : value.replaceAll(RegExp(search), replacement);
+        } on FormatException {
+          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
+        }
+      case 'test':
+      case 'match':
+        _requireArgumentCount(name, arguments, 2);
+        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final pattern = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        try {
+          final expression = RegExp(pattern);
+          if (name == 'test') return expression.hasMatch(value);
+          return expression
+              .allMatches(value)
+              .map((match) => match.group(0)!)
+              .toList(growable: false);
+        } on FormatException {
+          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
+        }
+      case 'split':
+        _requireArgumentCount(name, arguments, 2);
+        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final separator = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        if (separator.isEmpty) {
+          return value.runes.map(String.fromCharCode).toList(growable: false);
+        }
+        return value.split(separator);
+      case 'repeat':
+        _requireArgumentCount(name, arguments, 2);
+        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final count = _number(arguments[1]).toInt();
+        if (count < 0 || count > 10000) {
+          throw const FormatException('تعداد تکرار باید بین ۰ تا ۱۰۰۰۰ باشد.');
+        }
+        return List<String>.filled(count, value).join();
+      case 'trim':
+        _requireArgumentCount(name, arguments, 1);
+        return FormulaExpressionEvaluator.displayValue(arguments.single).trim();
+      case 'join':
+        _requireArgumentCount(name, arguments, 2);
+        final value = arguments[0];
+        if (value is! Iterable || value is String) {
+          throw const FormatException('ورودی اول join باید فهرست باشد.');
+        }
+        final separator = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        return value
+            .map(FormulaExpressionEvaluator.displayValue)
+            .join(separator);
+      case 'first':
+      case 'last':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is String) {
+          if (value.isEmpty) return '';
+          final characters = value.runes.map(String.fromCharCode);
+          return name == 'first' ? characters.first : characters.last;
+        }
+        if (value is Iterable) {
+          if (value.isEmpty) return null;
+          return name == 'first' ? value.first : value.last;
+        }
+        throw FormatException('تابع $name متن یا فهرست می‌خواهد.');
+      case 'slice':
+      case 'substring':
+        if (arguments.length < 2 || arguments.length > 3) {
+          throw FormatException('تابع $name دو یا سه ورودی می‌گیرد.');
+        }
+        final source = arguments[0];
+        final start = _number(arguments[1]).toInt();
+        final end =
+            arguments.length == 3 ? _number(arguments[2]).toInt() : null;
+        if (source is String) {
+          final characters = source.runes.map(String.fromCharCode).toList();
+          return _sliceList(characters, start, end).join();
+        }
+        if (source is Iterable && name == 'slice') {
+          return _sliceList(source.toList(), start, end);
+        }
+        throw FormatException(
+          name == 'slice'
+              ? 'ورودی اول slice باید متن یا فهرست باشد.'
+              : 'ورودی اول substring باید متن باشد.',
+        );
+      case 'at':
+        _requireArgumentCount(name, arguments, 2);
+        final list = arguments[0];
+        if (list is! Iterable || list is String) {
+          throw const FormatException('ورودی اول at باید فهرست باشد.');
+        }
+        final index = _number(arguments[1]).toInt();
+        final values = list.toList(growable: false);
+        if (index < 0 || index >= values.length) return null;
+        return values[index];
+      case 'sort':
+      case 'reverse':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is! Iterable || value is String) {
+          throw FormatException('ورودی $name باید فهرست باشد.');
+        }
+        final values = value.toList();
+        if (name == 'sort') {
+          values.sort(_compareValues);
+        } else {
+          return values.reversed.toList(growable: false);
+        }
+        return values;
+      case 'unique':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is! Iterable || value is String) {
+          throw const FormatException('ورودی unique باید فهرست باشد.');
+        }
+        final values = <Object?>[];
+        for (final item in value) {
+          if (!values.any((existing) => _sameValue(existing, item))) {
+            values.add(item);
+          }
+        }
+        return values;
+      case 'flat':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is! Iterable || value is String) {
+          throw const FormatException('ورودی flat باید فهرست باشد.');
+        }
+        return _flatten(value);
+      case 'toNumber':
+        _requireArgumentCount(name, arguments, 1);
+        final number = FormulaExpressionEvaluator.parseNumber(arguments.single);
+        if (number == null) {
+          throw FormatException('«${arguments.single}» عدد نیست.');
+        }
+        return number;
+      case 'toString':
+      case 'format':
+        _requireArgumentCount(name, arguments, 1);
+        return FormulaExpressionEvaluator.displayValue(arguments.single);
+      case 'formatNumber':
+        if (arguments.isEmpty || arguments.length > 3) {
+          throw const FormatException(
+            'تابع formatNumber یک تا سه ورودی می‌گیرد.',
+          );
+        }
+        final number = _number(arguments[0]);
+        final style = arguments.length >= 2
+            ? FormulaExpressionEvaluator.displayValue(arguments[1])
+                .trim()
+                .toLowerCase()
+            : 'number';
+        final decimalPlaces =
+            arguments.length == 3 ? _number(arguments[2]).toInt() : null;
+        if (decimalPlaces != null &&
+            (decimalPlaces < 0 || decimalPlaces > 10)) {
+          throw const FormatException('تعداد رقم اعشار باید بین ۰ تا ۱۰ باشد.');
+        }
+        final NumberFormat numberFormat;
+        if (style == 'percent' || style == '%') {
+          numberFormat = NumberFormat.percentPattern(Intl.defaultLocale);
+        } else if (style == 'number' || style.isEmpty) {
+          numberFormat = NumberFormat.decimalPattern(Intl.defaultLocale);
+        } else {
+          numberFormat = NumberFormat.currency(
+            locale: Intl.defaultLocale,
+            name: style.toUpperCase(),
+          );
+        }
+        if (decimalPlaces != null) {
+          numberFormat
+            ..minimumFractionDigits = decimalPlaces
+            ..maximumFractionDigits = decimalPlaces;
+        }
+        return numberFormat.format(number);
+      case 'add':
+      case 'subtract':
+      case 'multiply':
+      case 'divide':
+      case 'mod':
+        _requireArgumentCount(name, arguments, 2);
+        final left = _number(arguments[0]);
+        final right = _number(arguments[1]);
+        if ((name == 'divide' || name == 'mod') && right == 0) {
+          throw const FormatException('تقسیم بر صفر ممکن نیست.');
+        }
+        return switch (name) {
+          'add' => left + right,
+          'subtract' => left - right,
+          'multiply' => left * right,
+          'divide' => left / right,
+          'mod' => left % right,
+          _ => null,
+        };
       case 'abs':
         _requireArgumentCount(name, arguments, 1);
         return _number(arguments[0]).abs();
+      case 'ceil':
+        _requireArgumentCount(name, arguments, 1);
+        return _number(arguments.single).ceil();
+      case 'floor':
+        _requireArgumentCount(name, arguments, 1);
+        return _number(arguments.single).floor();
+      case 'sqrt':
+        _requireArgumentCount(name, arguments, 1);
+        final value = _number(arguments.single);
+        if (value < 0) {
+          throw const FormatException('ریشهٔ عدد منفی تعریف نشده است.');
+        }
+        return math.sqrt(value);
+      case 'cbrt':
+        _requireArgumentCount(name, arguments, 1);
+        final value = _number(arguments.single);
+        return value < 0 ? -math.pow(-value, 1 / 3) : math.pow(value, 1 / 3);
+      case 'pow':
+        _requireArgumentCount(name, arguments, 2);
+        return math.pow(_number(arguments[0]), _number(arguments[1]));
+      case 'ln':
+      case 'log10':
+      case 'log2':
+        _requireArgumentCount(name, arguments, 1);
+        final value = _number(arguments.single);
+        if (value <= 0) {
+          throw const FormatException('لگاریتم باید عدد مثبت بگیرد.');
+        }
+        return switch (name) {
+          'ln' => math.log(value),
+          'log10' => math.log(value) / math.ln10,
+          'log2' => math.log(value) / math.ln2,
+          _ => null,
+        };
+      case 'exp':
+        _requireArgumentCount(name, arguments, 1);
+        return math.exp(_number(arguments.single));
+      case 'sign':
+        _requireArgumentCount(name, arguments, 1);
+        return _number(arguments.single).compareTo(0);
+      case 'pi':
+        _requireArgumentCount(name, arguments, 0);
+        return math.pi;
+      case 'e':
+        _requireArgumentCount(name, arguments, 0);
+        return math.e;
       case 'round':
         if (arguments.isEmpty || arguments.length > 2) {
           throw const FormatException('تابع round یک یا دو ورودی می‌گیرد.');
@@ -141,23 +514,508 @@ class _FormulaParser {
         return (_number(arguments[0]) * scale).round() / scale;
       case 'min':
       case 'max':
+      case 'sum':
+      case 'mean':
+      case 'average':
+      case 'median':
         if (arguments.isEmpty) {
           throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
         }
-        final numbers = arguments.map(_number);
-        return name == 'min'
-            ? numbers.reduce(math.min)
-            : numbers.reduce(math.max);
+        final numbers = _numericArguments(arguments)..sort();
+        if (numbers.isEmpty) {
+          throw FormatException('تابع $name دست‌کم یک عدد می‌گیرد.');
+        }
+        return switch (name) {
+          'min' => numbers.first,
+          'max' => numbers.last,
+          'sum' => numbers.reduce((left, right) => left + right),
+          'mean' ||
+          'average' =>
+            numbers.reduce((left, right) => left + right) / numbers.length,
+          'median' => numbers.length.isOdd
+              ? numbers[numbers.length ~/ 2]
+              : (numbers[(numbers.length ~/ 2) - 1] +
+                      numbers[numbers.length ~/ 2]) /
+                  2,
+          _ => null,
+        };
       case 'concat':
+        if (arguments.isNotEmpty && arguments.every((value) => value is List)) {
+          return arguments.expand((value) => value as List).toList();
+        }
         return arguments.map(FormulaExpressionEvaluator.displayValue).join();
       case 'upper':
       case 'lower':
         _requireArgumentCount(name, arguments, 1);
         final text = FormulaExpressionEvaluator.displayValue(arguments.single);
         return name == 'upper' ? text.toUpperCase() : text.toLowerCase();
+      case 'now':
+        _requireArgumentCount(name, arguments, 0);
+        return DateTime.now();
+      case 'today':
+        _requireArgumentCount(name, arguments, 0);
+        final now = DateTime.now();
+        return DateTime(now.year, now.month, now.day);
+      case 'parseDate':
+        _requireArgumentCount(name, arguments, 1);
+        final date = _date(arguments.single);
+        if (date == null) {
+          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
+        }
+        return date;
+      case 'dateAdd':
+      case 'dateSubtract':
+        _requireArgumentCount(name, arguments, 3);
+        final date = _date(arguments[0]);
+        if (date == null) {
+          throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
+        }
+        var amount = _number(arguments[1]).round();
+        if (name == 'dateSubtract') amount = -amount;
+        return _addToDate(date, amount, _unit(arguments[2]));
+      case 'dateBetween':
+        _requireArgumentCount(name, arguments, 3);
+        final start = _date(arguments[0]);
+        final end = _date(arguments[1]);
+        if (start == null || end == null) {
+          throw const FormatException(
+            'dateBetween به دو تاریخ معتبر نیاز دارد.',
+          );
+        }
+        return _dateDifference(end, start, _unit(arguments[2]));
+      case 'dateRange':
+        _requireArgumentCount(name, arguments, 2);
+        final start = _date(arguments[0]);
+        final end = _date(arguments[1]);
+        if (start == null || end == null) {
+          throw const FormatException('dateRange به دو تاریخ معتبر نیاز دارد.');
+        }
+        return FormulaDateRangeValue(start: start, end: end);
+      case 'dateStart':
+      case 'dateEnd':
+        _requireArgumentCount(name, arguments, 1);
+        final value = arguments.single;
+        if (value is FormulaDateRangeValue) {
+          return name == 'dateStart' ? value.start : value.end ?? value.start;
+        }
+        final date = _date(value);
+        if (date == null) {
+          throw FormatException('«$value» تاریخ معتبری نیست.');
+        }
+        return date;
+      case 'formatDate':
+        _requireArgumentCount(name, arguments, 2);
+        final date = _date(arguments[0]);
+        if (date == null) {
+          throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
+        }
+        return _formatDate(
+          date,
+          FormulaExpressionEvaluator.displayValue(arguments[1]),
+        );
+      case 'year':
+      case 'month':
+      case 'day':
+      case 'date':
+      case 'week':
+      case 'hour':
+      case 'minute':
+      case 'second':
+        _requireArgumentCount(name, arguments, 1);
+        final date = _date(arguments.single);
+        if (date == null) {
+          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
+        }
+        return switch (name) {
+          'year' => date.year,
+          'month' => date.month,
+          'day' => date.weekday,
+          'date' => date.day,
+          'week' => _isoWeek(date),
+          'hour' => date.hour,
+          'minute' => date.minute,
+          'second' => date.second,
+          _ => null,
+        };
+      case 'timestamp':
+        if (arguments.isEmpty) {
+          return DateTime.now().millisecondsSinceEpoch;
+        }
+        _requireArgumentCount(name, arguments, 1);
+        final date = _date(arguments.single);
+        if (date == null) {
+          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
+        }
+        return date.millisecondsSinceEpoch;
+      case 'fromTimestamp':
+        _requireArgumentCount(name, arguments, 1);
+        final timestamp = _number(arguments.single).toInt();
+        final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+        return DateTime(
+          date.year,
+          date.month,
+          date.day,
+          date.hour,
+          date.minute,
+        );
       default:
         throw FormatException('تابع «$functionName» پشتیبانی نمی‌شود.');
     }
+  }
+
+  List<T> _sliceList<T>(List<T> values, int start, int? end) {
+    int normalize(int value) {
+      final index = value < 0 ? values.length + value : value;
+      return index.clamp(0, values.length).toInt();
+    }
+
+    final normalizedStart = normalize(start);
+    final normalizedEnd = normalize(end ?? values.length);
+    if (normalizedEnd <= normalizedStart) return <T>[];
+    return values.sublist(normalizedStart, normalizedEnd);
+  }
+
+  Object? _parseIf() {
+    final condition = _parseExpression(0);
+    _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+    if (_boolean(condition)) {
+      final value = _parseExpression(0);
+      _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+      _skipUntilTopLevel({',', ')'});
+      _consume(')', 'تابع if دقیقاً سه ورودی می‌گیرد.');
+      return value;
+    }
+
+    _skipUntilTopLevel({','});
+    _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+    final value = _parseExpression(0);
+    _consume(')', 'تابع if دقیقاً سه ورودی می‌گیرد.');
+    return value;
+  }
+
+  Object? _parseIfs() {
+    while (!_isAtEnd && !_check(')')) {
+      final conditionOrDefault = _parseExpression(0);
+      if (_match(')')) return conditionOrDefault;
+      _consume(',', 'تابع ifs به جفت‌های شرط و مقدار نیاز دارد.');
+      if (_boolean(conditionOrDefault)) {
+        final value = _parseExpression(0);
+        _skipUntilTopLevel({')'});
+        _consume(')', 'پرانتز تابع ifs بسته نشده است.');
+        return value;
+      }
+
+      _skipUntilTopLevel({',', ')'});
+      if (_match(')')) return null;
+      _consume(',', 'تابع ifs به جفت‌های شرط و مقدار نیاز دارد.');
+    }
+    throw const FormatException('تابع ifs دست‌کم یک شرط می‌خواهد.');
+  }
+
+  void _skipUntilTopLevel(
+    Set<String> delimiters, {
+    bool stopAtTernarySeparator = false,
+  }) {
+    var parentheses = 0;
+    var brackets = 0;
+    var nestedTernaries = 0;
+    while (!_isAtEnd) {
+      final token = _peek.text;
+      if (parentheses == 0 && brackets == 0) {
+        if (token == '?') {
+          nestedTernaries++;
+          _advance();
+          continue;
+        }
+        if (token == ':') {
+          if (nestedTernaries > 0) {
+            nestedTernaries--;
+            _advance();
+            continue;
+          }
+          if (stopAtTernarySeparator) return;
+        }
+        if (nestedTernaries == 0 && delimiters.contains(token)) return;
+      }
+
+      if (token == '(') {
+        parentheses++;
+      } else if (token == ')') {
+        if (parentheses > 0) {
+          parentheses--;
+        } else {
+          return;
+        }
+      } else if (token == '[') {
+        brackets++;
+      } else if (token == ']') {
+        if (brackets > 0) {
+          brackets--;
+        } else {
+          return;
+        }
+      }
+      _advance();
+    }
+  }
+
+  List<double> _numericArguments(List<Object?> arguments) =>
+      _flatten(arguments).map(_number).toList(growable: false);
+
+  List<Object?> _flatten(Iterable<Object?> values) =>
+      values.expand(_flattenValue).toList(growable: false);
+
+  Iterable<Object?> _flattenValue(Object? value) sync* {
+    if (value is Iterable && value is! String) {
+      for (final child in value) {
+        yield* _flattenValue(child);
+      }
+    } else {
+      yield value;
+    }
+  }
+
+  bool _sameValue(Object? left, Object? right) {
+    if (left is num && right is num) return left == right;
+    if (left is DateTime && right is DateTime) return left == right;
+    return left == right;
+  }
+
+  int _compareValues(Object? left, Object? right) {
+    if (left is num && right is num) return left.compareTo(right);
+    if (left is DateTime && right is DateTime) return left.compareTo(right);
+    return FormulaExpressionEvaluator.displayValue(left)
+        .compareTo(FormulaExpressionEvaluator.displayValue(right));
+  }
+
+  DateTime? _date(Object? value) {
+    if (value is DateTime) return value;
+    if (value is num && value.isFinite) {
+      final timestamp = value.toInt();
+      final milliseconds =
+          timestamp.abs() >= 100000000000 ? timestamp : timestamp * 1000;
+      return DateTime.fromMillisecondsSinceEpoch(milliseconds);
+    }
+    if (value is String) return DateTime.tryParse(value.trim())?.toLocal();
+    return null;
+  }
+
+  String _unit(Object? value) {
+    final unit =
+        FormulaExpressionEvaluator.displayValue(value).trim().toLowerCase();
+    return switch (unit) {
+      'y' || 'yr' || 'year' || 'years' || 'سال' => 'year',
+      'q' || 'quarter' || 'quarters' || 'فصل' => 'quarter',
+      'mo' || 'month' || 'months' || 'ماه' => 'month',
+      'w' || 'week' || 'weeks' || 'هفته' => 'week',
+      'd' || 'day' || 'days' || 'روز' => 'day',
+      'h' || 'hour' || 'hours' || 'ساعت' => 'hour',
+      'm' || 'minute' || 'minutes' || 'دقیقه' => 'minute',
+      's' || 'second' || 'seconds' || 'ثانیه' => 'second',
+      _ => throw FormatException('واحد تاریخ «$value» پشتیبانی نمی‌شود.'),
+    };
+  }
+
+  DateTime _addToDate(DateTime date, int amount, String unit) {
+    if (unit == 'year' || unit == 'quarter' || unit == 'month') {
+      final monthDelta = switch (unit) {
+        'year' => amount * 12,
+        'quarter' => amount * 3,
+        'month' => amount,
+        _ => 0,
+      };
+      final monthIndex = date.year * 12 + date.month - 1 + monthDelta;
+      final year = monthIndex ~/ 12;
+      final month = monthIndex % 12 + 1;
+      final lastDay = DateTime(year, month + 1, 0).day;
+      return _dateWithParts(
+        date,
+        year: year,
+        month: month,
+        day: math.min(date.day, lastDay),
+      );
+    }
+
+    final (days, hours, minutes, seconds) = switch (unit) {
+      'week' => (amount * 7, 0, 0, 0),
+      'day' => (amount, 0, 0, 0),
+      'hour' => (0, amount, 0, 0),
+      'minute' => (0, 0, amount, 0),
+      'second' => (0, 0, 0, amount),
+      _ => throw FormatException('واحد تاریخ «$unit» پشتیبانی نمی‌شود.'),
+    };
+    return _dateWithParts(
+      date,
+      day: date.day + days,
+      hour: date.hour + hours,
+      minute: date.minute + minutes,
+      second: date.second + seconds,
+    );
+  }
+
+  DateTime _dateWithParts(
+    DateTime date, {
+    int? year,
+    int? month,
+    int? day,
+    int? hour,
+    int? minute,
+    int? second,
+  }) {
+    final parts = [
+      year ?? date.year,
+      month ?? date.month,
+      day ?? date.day,
+      hour ?? date.hour,
+      minute ?? date.minute,
+      second ?? date.second,
+      date.millisecond,
+      date.microsecond,
+    ];
+    return date.isUtc
+        ? DateTime.utc(
+            parts[0],
+            parts[1],
+            parts[2],
+            parts[3],
+            parts[4],
+            parts[5],
+            parts[6],
+            parts[7],
+          )
+        : DateTime(
+            parts[0],
+            parts[1],
+            parts[2],
+            parts[3],
+            parts[4],
+            parts[5],
+            parts[6],
+            parts[7],
+          );
+  }
+
+  int _dateDifference(DateTime start, DateTime end, String unit) {
+    final difference = end.difference(start);
+    return switch (unit) {
+      'second' => difference.inSeconds,
+      'minute' => difference.inMinutes,
+      'hour' => difference.inHours,
+      'day' => difference.inDays,
+      'week' => difference.inDays ~/ 7,
+      'month' => _calendarMonthsBetween(start, end),
+      'quarter' => _calendarMonthsBetween(start, end) ~/ 3,
+      'year' => _calendarMonthsBetween(start, end) ~/ 12,
+      _ => throw FormatException('واحد تاریخ «$unit» پشتیبانی نمی‌شود.'),
+    };
+  }
+
+  int _isoWeek(DateTime date) {
+    final utcDate = DateTime.utc(date.year, date.month, date.day);
+    final thursday = utcDate.add(Duration(days: 4 - utcDate.weekday));
+    final januaryFourth = DateTime.utc(thursday.year, 1, 4);
+    final firstThursday = januaryFourth.add(
+      Duration(days: 4 - januaryFourth.weekday),
+    );
+    return 1 + thursday.difference(firstThursday).inDays ~/ 7;
+  }
+
+  int _calendarMonthsBetween(DateTime start, DateTime end) {
+    final direction = end.isBefore(start) ? -1 : 1;
+    final first = direction == 1 ? start : end;
+    final last = direction == 1 ? end : start;
+    var months = (last.year - first.year) * 12 + last.month - first.month;
+    final firstTimeOfDay = Duration(
+      hours: first.hour,
+      minutes: first.minute,
+      seconds: first.second,
+      milliseconds: first.millisecond,
+      microseconds: first.microsecond,
+    );
+    final lastTimeOfDay = Duration(
+      hours: last.hour,
+      minutes: last.minute,
+      seconds: last.second,
+      milliseconds: last.millisecond,
+      microseconds: last.microsecond,
+    );
+    if (last.day < first.day ||
+        (last.day == first.day && lastTimeOfDay < firstTimeOfDay)) {
+      months--;
+    }
+    return months * direction;
+  }
+
+  String _formatDatePattern(String pattern) {
+    const tokens = <String, String>{
+      'YYYY': 'yyyy',
+      'YY': 'yy',
+      'Y': 'y',
+      'MMMM': 'MMMM',
+      'MMM': 'MMM',
+      'MM': 'MM',
+      'M': 'M',
+      'dddd': 'EEEE',
+      'ddd': 'EEE',
+      'DD': 'dd',
+      'D': 'd',
+      'HH': 'HH',
+      'H': 'H',
+      'hh': 'hh',
+      'h': 'h',
+      'mm': 'mm',
+      'm': 'm',
+      'ss': 'ss',
+      's': 's',
+      'A': 'a',
+      'a': 'a',
+    };
+    return pattern.replaceAllMapped(
+      RegExp('YYYY|YY|Y|MMMM|MMM|MM|M|dddd|ddd|DD|D|HH|H|hh|h|mm|m|ss|s|A|a'),
+      (match) => tokens[match.group(0)]!,
+    );
+  }
+
+  String _formatDate(DateTime date, String pattern) {
+    if (!FormulaExpressionEvaluator._isPersianLocale) {
+      return DateFormat(
+        _formatDatePattern(pattern),
+        Intl.defaultLocale,
+      ).format(date);
+    }
+
+    final jalali = Jalali.fromDateTime(date);
+    final formatter = jalali.formatter;
+    final tokens = <String, String>{
+      'YYYY': jalali.year.toString().padLeft(4, '0'),
+      'YY': (jalali.year % 100).toString().padLeft(2, '0'),
+      'Y': jalali.year.toString(),
+      'MMMM': formatter.mN,
+      'MMM': formatter.mN,
+      'MM': jalali.month.toString().padLeft(2, '0'),
+      'M': jalali.month.toString(),
+      'dddd': DateFormat('EEEE', Intl.defaultLocale).format(date),
+      'ddd': DateFormat('EEE', Intl.defaultLocale).format(date),
+      'DD': jalali.day.toString().padLeft(2, '0'),
+      'D': jalali.day.toString(),
+      'HH': date.hour.toString().padLeft(2, '0'),
+      'H': date.hour.toString(),
+      'hh': (date.hour % 12 == 0 ? 12 : date.hour % 12)
+          .toString()
+          .padLeft(2, '0'),
+      'h': '${date.hour % 12 == 0 ? 12 : date.hour % 12}',
+      'mm': date.minute.toString().padLeft(2, '0'),
+      'm': date.minute.toString(),
+      'ss': date.second.toString().padLeft(2, '0'),
+      's': date.second.toString(),
+      'A': date.hour < 12 ? 'ق.ظ' : 'ب.ظ',
+      'a': date.hour < 12 ? 'ق.ظ' : 'ب.ظ',
+    };
+    final formatted = pattern.replaceAllMapped(
+      RegExp('YYYY|YY|Y|MMMM|MMM|MM|M|dddd|ddd|DD|D|HH|H|hh|h|mm|m|ss|s|A|a'),
+      (match) => tokens[match.group(0)]!,
+    );
+    return FormulaExpressionEvaluator._toPersianDigits(formatted);
   }
 
   Object? _apply(String operator, Object? left, Object? right) {
@@ -184,9 +1042,13 @@ class _FormulaParser {
           throw const FormatException('باقی‌مانده بر صفر ممکن نیست.');
         }
         return _number(left) % divisor;
+      case '^':
+        return math.pow(_number(left), _number(right));
       case '==':
+      case '===':
         return left == right;
       case '!=':
+      case '!==':
         return left != right;
       case '>':
         return _compare(left, right) > 0;
@@ -197,15 +1059,22 @@ class _FormulaParser {
       case '<=':
         return _compare(left, right) <= 0;
       case '&&':
+      case 'and':
         return _boolean(left) && _boolean(right);
       case '||':
+      case 'or':
         return _boolean(left) || _boolean(right);
+      case 'equal':
+        return _sameValue(left, right);
+      case 'unequal':
+        return !_sameValue(left, right);
       default:
         throw FormatException('عملگر «$operator» پشتیبانی نمی‌شود.');
     }
   }
 
   int _compare(Object? left, Object? right) {
+    if (left is DateTime && right is DateTime) return left.compareTo(right);
     if (left is num && right is num) return left.compareTo(right);
     if (left is String && right is String) {
       final leftNumber = double.tryParse(_normalizeNumber(left.trim()));
@@ -239,11 +1108,12 @@ class _FormulaParser {
   }
 
   int _precedence(String operator) => switch (operator) {
-        '||' => 1,
-        '&&' => 2,
-        '==' || '!=' || '>' || '>=' || '<' || '<=' => 3,
+        '||' || 'or' => 1,
+        '&&' || 'and' => 2,
+        '==' || '===' || '!=' || '!==' || '>' || '>=' || '<' || '<=' => 3,
         '+' || '-' => 4,
         '*' || '/' || '%' => 5,
+        '^' => 6,
         _ => -1,
       };
 
@@ -305,7 +1175,7 @@ class _FormulaParser {
       }
 
       final numberMatch = RegExp(
-        '^[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]+)?',
+        '^[0-9۰-۹٠-٩]+(?:٬[0-9۰-۹٠-٩]{3})*(?:[.٫][0-9۰-۹٠-٩]+)?',
       ).firstMatch(input.substring(index));
       if (numberMatch != null) {
         tokens.add(_Token(_TokenKind.number, numberMatch.group(0)!));
@@ -331,9 +1201,20 @@ class _FormulaParser {
         index++;
         continue;
       }
+      if (character == '[') {
+        tokens.add(_Token(_TokenKind.leftBracket, character));
+        index++;
+        continue;
+      }
+      if (character == ']') {
+        tokens.add(_Token(_TokenKind.rightBracket, character));
+        index++;
+        continue;
+      }
 
-      final operatorMatch = RegExp(r'^(?:==|!=|>=|<=|&&|\|\||[+\-*/%!<>])')
-          .firstMatch(input.substring(index));
+      final operatorMatch =
+          RegExp(r'^(?:===|!==|==|!=|>=|<=|&&|\|\||[+\-*/%^!<>?:])')
+              .firstMatch(input.substring(index));
       if (operatorMatch != null) {
         tokens.add(_Token(_TokenKind.operator, operatorMatch.group(0)!));
         index += operatorMatch.group(0)!.length;
@@ -389,7 +1270,16 @@ class _FormulaParser {
   }
 }
 
-enum _TokenKind { number, string, identifier, operator, leftParen, rightParen }
+enum _TokenKind {
+  number,
+  string,
+  identifier,
+  operator,
+  leftParen,
+  rightParen,
+  leftBracket,
+  rightBracket,
+}
 
 class _Token {
   const _Token(this.kind, this.text);

@@ -179,7 +179,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   ),
                 const SizedBox(height: 12),
                 Text(
-                  'عملگرهای + - * / و مقایسه؛ توابع if، abs، round، min، max، concat، upper و lower پشتیبانی می‌شوند.',
+                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. نمونه‌ها: ifs، empty، contains، replaceAll، split، join، sum، formatNumber، dateAdd و formatDate.',
                   style: theme.textTheme.bodySmall,
                 ),
               ],
