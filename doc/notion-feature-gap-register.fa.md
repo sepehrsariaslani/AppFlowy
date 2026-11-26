@@ -1,6 +1,6 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
-ممیزی ایستای کد در **۲۶ نوامبر ۲۰۲۶**؛ شاخهٔ `main` روی commit `06242e5`، بر پایهٔ `upstream/main` در `8fcee27` و همراه تغییرهای شخصی ثبت‌شده.
+ممیزی ایستای کد در **۲۶ نوامبر ۲۰۲۶**؛ بر پایهٔ `upstream/main` در `8fcee27` و تغییرهای شاخهٔ شخصی `main`.
 
 ## نتیجهٔ کاتالوگ رسمی
 
@@ -19,7 +19,7 @@
 ## شکاف‌های مهم برای ساخت روی شاخهٔ خودمان
 
 - **دیتابیس و گزارش‌گیری:** Formula و Rollup، نماهای Timeline/Gallery/List/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها.
-- **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، بارگذاری فایل در فرم، برندینگ و پیام پایان، اعلان پاسخ و میزبانی فرم روی سایت.
+- **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، برندینگ کامل، اعلان پاسخ و میزبانی فرم روی سایت. ورودی Media در فرم داخلی شخصی اکنون می‌تواند فایل انتخاب کند و آن را در سلول Media ردیف ذخیره کند.
 - **AI و اتوماسیون:** agentهای سفارشی و همیشه‌فعال، triggerهای خودکار، مجوز و تاریخچهٔ اجرا، اتصال‌های جست‌وجو، ابزارهای متصل و مدیریت agent.
 - **دانش و همکاری:** synced blocks، suggested edits، version history با restore، wiki اختصاصی و link مستقیم بلوک.
 - **تقویم و بهره‌وری:** Notion Calendar مستقل، چند تقویم، رزرو جلسه و اشتراک availability، mobile widgets و share extension، web clipper.
@@ -404,7 +404,7 @@
 
 - مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
 - نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` شامل Formula و Rollup نیستند؛ `Summary` در این مدل فیلد AI است.
-- فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی را ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
+- فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
 
 ## اختلاف با آنچه AppFlowy در سایت خودش اعلام می‌کند

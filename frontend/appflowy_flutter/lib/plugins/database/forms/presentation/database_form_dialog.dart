@@ -8,10 +8,19 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/util/xfile_ext.dart';
+import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
 import 'package:collection/collection.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
+import 'package:flowy_infra/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -80,6 +89,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldType.MultiSelect,
     FieldType.Checkbox,
     FieldType.URL,
+    FieldType.Media,
   };
 
   final _responseFormKey = GlobalKey<FormState>();
@@ -91,6 +101,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _singleSelectAnswers = <String, String?>{};
   final _multiSelectAnswers = <String, Set<String>>{};
   final _checkboxAnswers = <String, bool>{};
+  final _fileAnswers = <String, List<XFile>>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
   final _conditionByFieldId = <String, Map<String, String>>{};
@@ -692,9 +703,92 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         return _buildSingleSelectField(context, field, label, required);
       case FieldType.MultiSelect:
         return _buildMultiSelectField(context, field, label, required);
+      case FieldType.Media:
+        return _buildMediaField(context, field, label, required);
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _buildMediaField(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    return FormField<List<XFile>>(
+      initialValue: List<XFile>.from(_fileAnswers[field.id] ?? const []),
+      validator: (files) => required && (files?.isEmpty ?? true)
+          ? 'databaseForm.requiredError'.tr()
+          : null,
+      builder: (fieldState) {
+        final files = _fileAnswers[field.id] ?? const <XFile>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _pickFormFiles(field, fieldState),
+              icon: const Icon(Icons.attach_file),
+              label: Text('databaseForm.addFiles'.tr()),
+            ),
+            for (final file in files)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: Text(
+                  file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  tooltip: 'databaseForm.removeFile'.tr(),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () {
+                          final updated = List<XFile>.from(files)..remove(file);
+                          setState(() => _fileAnswers[field.id] = updated);
+                          fieldState.didChange(updated);
+                        },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            if (fieldState.errorText != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                fieldState.errorText!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _pickFormFiles(
+    FieldInfo field,
+    FormFieldState<List<XFile>> fieldState,
+  ) async {
+    final result = await getIt<FilePickerService>().pickFiles(
+      dialogTitle: 'databaseForm.addFiles'.tr(),
+      allowMultiple: true,
+    );
+    if (!mounted ||
+        !fieldState.mounted ||
+        result == null ||
+        result.files.isEmpty) {
+      return;
+    }
+
+    final picked = result.files.map((file) => file.xFile).toList();
+    final updated = [...?_fileAnswers[field.id], ...picked];
+    setState(() => _fileAnswers[field.id] = updated);
+    fieldState.didChange(updated);
   }
 
   Widget _buildSingleSelectField(
@@ -961,6 +1055,69 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           rowId: rowId,
         ).select(optionIds: optionIds);
         return result.isFailure ? result.getFailure() : null;
+      case FieldType.Media:
+        final files = _fileAnswers[field.id] ?? const <XFile>[];
+        if (files.isEmpty) return null;
+
+        final profileResult = await UserBackendService.getCurrentUserProfile();
+        final profile = profileResult.toNullable();
+        if (profile == null) {
+          throw StateError('Could not load the active workspace profile.');
+        }
+
+        final isLocalMode = profile.workspaceType == WorkspaceTypePB.LocalW;
+        final uploadedFiles = <MediaFilePB>[];
+        for (final file in files) {
+          if (file.path.isEmpty) {
+            throw StateError('The selected file has no readable local path.');
+          }
+
+          final fileType = file.fileType.toMediaFileTypePB();
+          final String? url;
+          final String? uploadError;
+          if (isLocalMode) {
+            url = await saveFileToLocalStorage(file.path);
+            uploadError = null;
+          } else {
+            final uploadResult = await saveFileToCloudStorage(
+              file.path,
+              rowId,
+              fileType == MediaFileTypePB.Image,
+            );
+            url = uploadResult.$1;
+            uploadError = uploadResult.$2;
+          }
+
+          if (url == null || uploadError != null) {
+            throw StateError(uploadError ?? 'The file could not be saved.');
+          }
+
+          uploadedFiles.add(
+            MediaFilePB(
+              id: uuid(),
+              url: url,
+              name: file.name,
+              uploadType: isLocalMode
+                  ? FileUploadTypePB.LocalFile
+                  : FileUploadTypePB.CloudFile,
+              fileType: fileType,
+            ),
+          );
+        }
+
+        final result = await DatabaseEventUpdateMediaCell(
+          MediaCellChangesetPB(
+            viewId: widget.controller.viewId,
+            cellId: CellIdPB(
+              viewId: widget.controller.viewId,
+              fieldId: field.id,
+              rowId: rowId,
+            ),
+            insertedFiles: uploadedFiles,
+            removedIds: const [],
+          ),
+        ).send();
+        return result.isFailure ? result.getFailure() : null;
       default:
         return null;
     }
@@ -1003,6 +1160,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         FieldType.MultiSelect => 'databaseForm.multiSelectType'.tr(),
         FieldType.Checkbox => 'databaseForm.checkboxType'.tr(),
         FieldType.URL => 'databaseForm.urlType'.tr(),
+        FieldType.Media => 'databaseForm.mediaType'.tr(),
         _ => '',
       };
 
