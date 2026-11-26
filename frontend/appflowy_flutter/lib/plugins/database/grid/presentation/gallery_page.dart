@@ -28,12 +28,14 @@ class GalleryPage extends StatefulWidget {
     required this.databaseController,
     this.initialRowId,
     this.shrinkWrap = false,
+    this.isListView = false,
   });
 
   final ViewPB view;
   final DatabaseController databaseController;
   final String? initialRowId;
   final bool shrinkWrap;
+  final bool isListView;
 
   @override
   State<GalleryPage> createState() => _GalleryPageState();
@@ -99,7 +101,37 @@ class _GalleryPageState extends State<GalleryPage> {
 
     if (itemCount == 0) {
       return Center(
-        child: Text('databaseGallery.empty'.tr()),
+        child: Text(
+          widget.isListView
+              ? 'databaseList.empty'.tr()
+              : 'databaseGallery.empty'.tr(),
+        ),
+      );
+    }
+
+    if (widget.isListView) {
+      return ListView.separated(
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 16),
+        shrinkWrap: widget.shrinkWrap,
+        physics:
+            widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+        itemCount: itemCount,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          if (index < rows.length) {
+            final rowMeta =
+                _gridBloc.rowCache.getRow(rows[index].rowId)?.rowMeta;
+            if (rowMeta == null) return const SizedBox.shrink();
+            return _buildRowCard(context, rowMeta);
+          }
+
+          final actionIndex = index - rows.length;
+          if (showCreateCard && actionIndex == 0) {
+            return _buildCreateCard(context, compact: true);
+          }
+
+          return _buildLoadMoreCard(context);
+        },
       );
     }
 
@@ -149,7 +181,7 @@ class _GalleryPageState extends State<GalleryPage> {
       styleConfiguration: RowCardStyleConfiguration(
         cellStyleMap: desktopBoardCardCellStyleMap(context),
         showAccessory: false,
-        cardPadding: const EdgeInsets.all(8),
+        cardPadding: EdgeInsets.all(widget.isListView ? 6 : 8),
         hoverStyle: HoverStyle(
           hoverColor:
               isLight ? const Color(0x0F1F2329) : const Color(0x0FEFF4FB),
@@ -157,10 +189,11 @@ class _GalleryPageState extends State<GalleryPage> {
         ),
       ),
       userProfile: _gridBloc.userProfile,
+      isCompact: widget.isListView,
     );
   }
 
-  Widget _buildCreateCard(BuildContext context) {
+  Widget _buildCreateCard(BuildContext context, {bool compact = false}) {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: Theme.of(context).cardColor,
@@ -173,16 +206,28 @@ class _GalleryPageState extends State<GalleryPage> {
         onTap: () => context
             .read<GridBloc>()
             .add(const GridEvent.createRow(openRowDetail: true)),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add, color: colors.primary),
-              const SizedBox(height: 8),
-              Text('databaseGallery.newPage'.tr()),
-            ],
-          ),
-        ),
+        child: compact
+            ? SizedBox(
+                height: 44,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add, color: colors.primary, size: 18),
+                    const SizedBox(width: 8),
+                    Text('databaseGallery.newPage'.tr()),
+                  ],
+                ),
+              )
+            : Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, color: colors.primary),
+                    const SizedBox(height: 8),
+                    Text('databaseGallery.newPage'.tr()),
+                  ],
+                ),
+              ),
       ),
     );
   }

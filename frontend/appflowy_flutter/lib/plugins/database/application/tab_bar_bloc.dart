@@ -217,6 +217,14 @@ class DatabaseTabBarBloc
     );
   }
 
+  Future<void> createListView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: listDatabaseViewExtra(),
+    );
+  }
+
   void _loadChildView() async {
     final viewsOrFail =
         await ViewBackendService.getChildViews(viewId: state.parentView.id);

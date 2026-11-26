@@ -121,6 +121,13 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                           ),
                     );
                   },
+                  onListTap: () {
+                    unawaited(
+                      context.read<DatabaseTabBarBloc>().createListView(
+                            'databaseList.name'.tr(),
+                          ),
+                    );
+                  },
                 )
               : DatabaseTabBarItem(
                   key: ValueKey(state.tabBars[index].viewId),
@@ -336,9 +343,11 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
   Widget _buildViewIcon() {
     final iconData = widget.view.icon.toEmojiIconData();
     Widget icon;
-    if (isGalleryDatabaseView(widget.view)) {
+    if (isGalleryDatabaseView(widget.view) || isListDatabaseView(widget.view)) {
       icon = Icon(
-        Icons.photo_library_outlined,
+        isGalleryDatabaseView(widget.view)
+            ? Icons.photo_library_outlined
+            : Icons.view_list_outlined,
         size: 14,
         color: Theme.of(context).iconTheme.color,
       );

@@ -62,13 +62,14 @@ class DesktopGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
-    if (isGalleryDatabaseView(view)) {
+    if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return GalleryPage(
         key: _makeValueKey(controller),
         view: view,
         databaseController: controller,
         initialRowId: initialRowId,
         shrinkWrap: shrinkWrap,
+        isListView: isListDatabaseView(view),
       );
     }
 

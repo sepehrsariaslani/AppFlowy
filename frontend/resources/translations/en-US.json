@@ -3574,5 +3574,10 @@
     "empty": "There are no pages in this gallery yet.",
     "newPage": "New page",
     "loadMore": "Load more pages"
+  },
+  "databaseList": {
+    "name": "List",
+    "createView": "Create List view",
+    "empty": "There are no pages in this list yet."
   }
 }

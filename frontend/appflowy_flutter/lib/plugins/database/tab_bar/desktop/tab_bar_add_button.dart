@@ -15,10 +15,12 @@ class AddDatabaseViewButton extends StatefulWidget {
     super.key,
     required this.onTap,
     required this.onGalleryTap,
+    required this.onListTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
+  final VoidCallback onListTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -64,6 +66,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onGalleryTap();
           },
+          onListTap: () {
+            popoverController.close();
+            widget.onListTap();
+          },
         );
       },
     );
@@ -75,10 +81,12 @@ class TabBarAddButtonAction extends StatelessWidget {
     super.key,
     required this.onTap,
     required this.onGalleryTap,
+    required this.onListTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
+  final VoidCallback onListTap;
 
   @override
   Widget build(BuildContext context) {
@@ -91,28 +99,51 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + 1,
-      itemBuilder: (BuildContext context, int index) => index < cells.length
-          ? cells[index]
-          : SizedBox(
-              height: GridSize.popoverItemHeight,
-              child: FlowyButton(
-                hoverColor: AFThemeExtension.of(context).lightGreyHover,
-                text: FlowyText(
-                  'databaseGallery.createView'.tr(),
-                  color: AFThemeExtension.of(context).textColor,
-                ),
-                leftIcon: Icon(
-                  Icons.photo_library_outlined,
-                  color: Theme.of(context).iconTheme.color,
-                  size: 18,
-                ),
-                onTap: onGalleryTap,
-              ).padding(horizontal: 6.0),
-            ),
+      itemCount: cells.length + 2,
+      itemBuilder: (BuildContext context, int index) {
+        if (index < cells.length) return cells[index];
+        if (index == cells.length) {
+          return _customViewCell(
+            context,
+            label: 'databaseGallery.createView'.tr(),
+            icon: Icons.photo_library_outlined,
+            onTap: onGalleryTap,
+          );
+        }
+        return _customViewCell(
+          context,
+          label: 'databaseList.createView'.tr(),
+          icon: Icons.view_list_outlined,
+          onTap: onListTap,
+        );
+      },
       separatorBuilder: (BuildContext context, int index) =>
           VSpace(GridSize.typeOptionSeparatorHeight),
       padding: const EdgeInsets.symmetric(vertical: 4.0),
+    );
+  }
+
+  Widget _customViewCell(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      height: GridSize.popoverItemHeight,
+      child: FlowyButton(
+        hoverColor: AFThemeExtension.of(context).lightGreyHover,
+        text: FlowyText(
+          label,
+          color: AFThemeExtension.of(context).textColor,
+        ),
+        leftIcon: Icon(
+          icon,
+          color: Theme.of(context).iconTheme.color,
+          size: 18,
+        ),
+        onTap: onTap,
+      ).padding(horizontal: 6.0),
     );
   }
 }
