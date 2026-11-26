@@ -126,6 +126,69 @@ class RollupFieldService {
     );
   }
 
+  static Future<Map<String, FormulaPageReference>> loadRelatedPages({
+    required DatabaseController databaseController,
+    required String relationFieldId,
+    required Set<String> targetFieldIds,
+    required List<String> relatedRowIds,
+  }) async {
+    if (relatedRowIds.isEmpty) return const {};
+
+    final relationField =
+        databaseController.fieldController.getField(relationFieldId);
+    if (relationField == null ||
+        relationField.fieldType != FieldType.Relation) {
+      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
+    }
+    final relationOption =
+        RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
+    final targetViewId = await _targetViewId(relationOption.databaseId);
+    if (targetViewId == null) {
+      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+    }
+
+    final fields = await _targetFields(targetViewId);
+    final computedFieldIds = await _computedPropertyIds(targetViewId);
+    if (targetFieldIds.any(computedFieldIds.contains)) {
+      throw const FormatException(
+        'propertyهای فرمولی و Rollup مقصد فعلاً قابل‌خواندن نیستند.',
+      );
+    }
+    final primaryField = fields.where((field) => field.isPrimary).firstOrNull;
+    final fieldIds = <String>{
+      ...targetFieldIds,
+      if (primaryField != null && !computedFieldIds.contains(primaryField.id))
+        primaryField.id,
+    };
+
+    final valuesByField = <String, List<Object?>>{};
+    await Future.wait(
+      fieldIds.map((fieldId) async {
+        valuesByField[fieldId] = await loadRelatedValues(
+          databaseController: databaseController,
+          relationFieldId: relationFieldId,
+          targetFieldId: fieldId,
+          relatedRowIds: relatedRowIds,
+        );
+      }),
+    );
+
+    return {
+      for (var rowIndex = 0; rowIndex < relatedRowIds.length; rowIndex++)
+        relatedRowIds[rowIndex]: FormulaPageReference(
+          id: relatedRowIds[rowIndex],
+          primaryFieldId:
+              primaryField != null && fieldIds.contains(primaryField.id)
+                  ? primaryField.id
+                  : null,
+          properties: {
+            for (final entry in valuesByField.entries)
+              entry.key: entry.value[rowIndex],
+          },
+        ),
+    };
+  }
+
   static Object? aggregate({
     required RollupAggregation aggregation,
     required List<Object?> values,
@@ -215,19 +278,23 @@ class RollupFieldService {
         FieldType.Translate =>
           utf8.decode(data),
         FieldType.Checkbox => CheckboxCellDataPB.fromBuffer(data).isChecked,
-        FieldType.SingleSelect ||
-        FieldType.MultiSelect =>
-          SelectOptionCellDataPB.fromBuffer(data)
-              .selectOptions
-              .map((option) => option.name)
-              .join(', '),
+        FieldType.SingleSelect => SelectOptionCellDataPB.fromBuffer(data)
+                .selectOptions
+                .map((option) => option.name)
+                .firstOrNull ??
+            '',
+        FieldType.MultiSelect => SelectOptionCellDataPB.fromBuffer(data)
+            .selectOptions
+            .map((option) => option.name)
+            .toList(growable: false),
         FieldType.DateTime => _parseDateCell(data),
         FieldType.CreatedTime ||
         FieldType.LastEditedTime =>
           _parseTimestamp(TimestampCellDataPB.fromBuffer(data)),
         FieldType.Time => TimeCellDataPB.fromBuffer(data).time.toInt(),
         FieldType.Checklist => ChecklistCellDataPB.fromBuffer(data).percentage,
-        FieldType.Relation => RelationCellDataPB.fromBuffer(data).rowIds.length,
+        FieldType.Relation =>
+          RelationCellDataPB.fromBuffer(data).rowIds.toList(growable: false),
         FieldType.Media => MediaCellDataPB.fromBuffer(data).files.length,
         _ => utf8.decode(data),
       };
@@ -240,11 +307,16 @@ class RollupFieldService {
       ? null
       : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
 
-  static DateTime? _parseDateCell(List<int> data) {
+  static Object? _parseDateCell(List<int> data) {
     final cell = DateCellDataPB.fromBuffer(data);
-    return cell.hasTimestamp()
-        ? _dateFromSeconds(cell.timestamp.toInt())
-        : null;
+    if (!cell.hasTimestamp()) return null;
+    final start = _dateFromSeconds(cell.timestamp.toInt());
+    if (start == null) return null;
+    if (!cell.isRange || !cell.hasEndTimestamp()) return start;
+    return FormulaDateRangeValue(
+      start: start,
+      end: _dateFromSeconds(cell.endTimestamp.toInt()),
+    );
   }
 
   static DateTime? _parseTimestamp(TimestampCellDataPB data) {
@@ -256,13 +328,18 @@ class RollupFieldService {
 
   static DateTime? _dateValue(Object? value) {
     if (value is DateTime) return value;
+    if (value is FormulaDateRangeValue) return value.start;
     if (value is num) return _dateFromSeconds(value.toInt());
     if (value is String) return DateTime.tryParse(value);
     return null;
   }
 
-  static bool _hasValue(Object? value) =>
-      value != null && (value is! String || value.trim().isNotEmpty);
+  static bool _hasValue(Object? value) {
+    if (value == null) return false;
+    if (value is String) return value.trim().isNotEmpty;
+    if (value is Iterable) return value.isNotEmpty;
+    return true;
+  }
 
   static String _display(Object? value) {
     if (value is DateTime) return _formatDate(value);

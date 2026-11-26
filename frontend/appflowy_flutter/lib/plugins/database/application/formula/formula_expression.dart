@@ -21,14 +21,84 @@ class FormulaExpressionEvaluator {
   }
 
   Set<String> referencedFieldIds(String expression) {
-    final references = RegExp(
-      r'''prop\s*\(\s*(["'])(.*?)\1\s*\)''',
-      caseSensitive: false,
-    );
-    return references
-        .allMatches(expression)
-        .map((match) => match.group(2)!)
-        .toSet();
+    final tokens = _FormulaParser._tokenize(expression);
+    final fieldIds = <String>{};
+    for (var index = 0; index + 3 < tokens.length; index++) {
+      final token = tokens[index];
+      if (token.kind != _TokenKind.identifier ||
+          token.text.toLowerCase() != 'prop' ||
+          tokens[index + 1].kind != _TokenKind.leftParen ||
+          tokens[index + 2].kind != _TokenKind.string ||
+          tokens[index + 3].kind != _TokenKind.rightParen) {
+        continue;
+      }
+      final isCurrentPageProperty = index >= 2 &&
+          tokens[index - 1].text == '.' &&
+          tokens[index - 2].kind == _TokenKind.identifier &&
+          tokens[index - 2].text.toLowerCase() == 'current';
+      if (!isCurrentPageProperty) fieldIds.add(tokens[index + 2].text);
+    }
+    return fieldIds;
+  }
+
+  Map<String, Set<String>> relatedPropertyReferencesByRelation(
+    String expression,
+  ) {
+    final tokens = _FormulaParser._tokenize(expression);
+    const listFunctions = {
+      'map',
+      'filter',
+      'find',
+      'findindex',
+      'some',
+      'every',
+    };
+    final references = <String, Set<String>>{};
+    for (var index = 0; index + 6 < tokens.length; index++) {
+      if (tokens[index].kind != _TokenKind.identifier ||
+          !listFunctions.contains(tokens[index].text.toLowerCase()) ||
+          tokens[index + 1].kind != _TokenKind.leftParen ||
+          tokens[index + 2].kind != _TokenKind.identifier ||
+          tokens[index + 2].text.toLowerCase() != 'prop' ||
+          tokens[index + 3].kind != _TokenKind.leftParen ||
+          tokens[index + 4].kind != _TokenKind.string ||
+          tokens[index + 5].kind != _TokenKind.rightParen ||
+          tokens[index + 6].text != ',') {
+        continue;
+      }
+
+      final relationFieldId = tokens[index + 4].text;
+      var parentheses = 0;
+      var brackets = 0;
+      for (var cursor = index + 7; cursor < tokens.length; cursor++) {
+        final token = tokens[cursor];
+        if (token.kind == _TokenKind.identifier &&
+            token.text.toLowerCase() == 'current' &&
+            cursor + 5 < tokens.length &&
+            tokens[cursor + 1].text == '.' &&
+            tokens[cursor + 2].kind == _TokenKind.identifier &&
+            tokens[cursor + 2].text.toLowerCase() == 'prop' &&
+            tokens[cursor + 3].kind == _TokenKind.leftParen &&
+            tokens[cursor + 4].kind == _TokenKind.string &&
+            tokens[cursor + 5].kind == _TokenKind.rightParen) {
+          references
+              .putIfAbsent(relationFieldId, () => <String>{})
+              .add(tokens[cursor + 4].text);
+        }
+
+        if (token.kind == _TokenKind.leftParen) {
+          parentheses++;
+        } else if (token.kind == _TokenKind.rightParen) {
+          if (parentheses == 0 && brackets == 0) break;
+          parentheses--;
+        } else if (token.kind == _TokenKind.leftBracket) {
+          brackets++;
+        } else if (token.kind == _TokenKind.rightBracket) {
+          brackets--;
+        }
+      }
+    }
+    return references;
   }
 
   bool isTimeDependent(String expression) => RegExp(
@@ -64,6 +134,10 @@ class FormulaExpressionEvaluator {
       final end = value.end == null ? '' : displayValue(value.end);
       return end.isEmpty ? start : '$start – $end';
     }
+    if (value is FormulaPageReference) {
+      final primary = value.primaryValue;
+      return primary == null ? value.id : displayValue(primary);
+    }
     if (value is num) {
       if (!value.isFinite) return value.toString();
       if (value == value.roundToDouble()) return value.toInt().toString();
@@ -94,6 +168,23 @@ class FormulaDateRangeValue {
 
   final DateTime start;
   final DateTime? end;
+}
+
+class FormulaPageReference {
+  const FormulaPageReference({
+    required this.id,
+    required this.properties,
+    this.primaryFieldId,
+  });
+
+  final String id;
+  final Map<String, Object?> properties;
+  final String? primaryFieldId;
+
+  Object? property(String fieldId) => properties[fieldId];
+
+  Object? get primaryValue =>
+      primaryFieldId == null ? null : properties[primaryFieldId];
 }
 
 class _FormulaParser {
@@ -128,6 +219,26 @@ class _FormulaParser {
   Object? _parseExpression(int minimumPrecedence) {
     var left = _parsePrefix();
     while (!_isAtEnd) {
+      if (_match('.')) {
+        if (left is! FormulaPageReference) {
+          throw const FormatException(
+            'فقط صفحهٔ داخل Relation می‌تواند property داشته باشد.',
+          );
+        }
+        final method = _advance();
+        if (method.kind != _TokenKind.identifier ||
+            method.text.toLowerCase() != 'prop') {
+          throw const FormatException('بعد از نقطه فقط prop پشتیبانی می‌شود.');
+        }
+        _consume('(', 'پرانتز تابع prop باز نشده است.');
+        final fieldId = _advance();
+        if (fieldId.kind != _TokenKind.string) {
+          throw const FormatException('شناسهٔ ویژگی باید داخل کوتیشن باشد.');
+        }
+        _consume(')', 'پرانتز تابع prop بسته نشده است.');
+        left = left.property(fieldId.text);
+        continue;
+      }
       if (_check('?') && minimumPrecedence == 0) {
         final condition = _boolean(left);
         _advance();
@@ -1301,7 +1412,7 @@ class _FormulaParser {
       }
 
       final operatorMatch =
-          RegExp(r'^(?:===|!==|==|!=|>=|<=|&&|\|\||[+\-*/%^!<>?:])')
+          RegExp(r'^(?:===|!==|==|!=|>=|<=|&&|\|\||[+\-*/%^!<>?:.])')
               .firstMatch(input.substring(index));
       if (operatorMatch != null) {
         tokens.add(_Token(_TokenKind.operator, operatorMatch.group(0)!));

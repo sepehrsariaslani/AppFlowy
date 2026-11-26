@@ -1,6 +1,8 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
 
 class FormulaDraft {
@@ -71,17 +73,77 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   }
 
   void _insertProperty(FieldInfo field) {
+    _insertExpression('prop("${field.id}")');
+  }
+
+  void _insertExpression(String expression) {
     final editingValue = _expressionController.value;
     final selection = editingValue.selection;
     final start =
         selection.isValid ? selection.start : editingValue.text.length;
     final end = selection.isValid ? selection.end : editingValue.text.length;
-    final reference = 'prop("${field.id}")';
-    final text = editingValue.text.replaceRange(start, end, reference);
+    final text = editingValue.text.replaceRange(start, end, expression);
     _expressionController.value = TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: start + reference.length),
+      selection: TextSelection.collapsed(offset: start + expression.length),
     );
+  }
+
+  Future<void> _insertRelatedProperty(FieldInfo relationField) async {
+    try {
+      final targetFields = await RollupFieldService.targetFieldsForRelation(
+        databaseController: widget.databaseController,
+        relationFieldId: relationField.id,
+      );
+      if (!mounted) return;
+      if (targetFields.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ویژگی معمولی در دیتابیس مقصد پیدا نشد.'),
+          ),
+        );
+        return;
+      }
+      final targetField = await showDialog<FieldInfo>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('ویژگی‌های «${relationField.name}»'),
+          content: SizedBox(
+            width: 380,
+            height: 320,
+            child: ListView.builder(
+              itemCount: targetFields.length,
+              itemBuilder: (context, index) {
+                final field = targetFields[index];
+                return ListTile(
+                  title: Text(field.name),
+                  trailing: field.isPrimary
+                      ? const Icon(Icons.title_rounded, size: 18)
+                      : null,
+                  onTap: () => Navigator.of(dialogContext).pop(field),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('انصراف'),
+            ),
+          ],
+        ),
+      );
+      if (targetField == null || !mounted) return;
+      _insertExpression(
+        'map(prop("${relationField.id}"), '
+        'current.prop("${targetField.id}"))',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
+    }
   }
 
   void _save() {
@@ -146,7 +208,20 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     try {
                       const FormulaExpressionEvaluator().evaluate(
                         value,
-                        propertyValue: (_) => 0,
+                        propertyValue: (fieldId) {
+                          final field = widget
+                              .databaseController.fieldController
+                              .getField(fieldId);
+                          if (field?.fieldType == FieldType.Relation) {
+                            return [
+                              FormulaPageReference(
+                                id: 'preview',
+                                properties: const {},
+                              ),
+                            ];
+                          }
+                          return 0;
+                        },
                       );
                       return null;
                     } on FormatException catch (error) {
@@ -170,16 +245,23 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      for (final field in _availableFields)
+                      for (final field in _availableFields) ...[
                         ActionChip(
                           label: Text(field.name),
                           onPressed: () => _insertProperty(field),
                         ),
+                        if (field.fieldType == FieldType.Relation)
+                          ActionChip(
+                            avatar: const Icon(Icons.link_rounded, size: 16),
+                            label: Text('${field.name} · ویژگی مرتبط'),
+                            onPressed: () => _insertRelatedProperty(field),
+                          ),
+                      ],
                     ],
                   ),
                 const SizedBox(height: 12),
                 Text(
-                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. نمونه‌ها: map([1, 2], current + index)، filter، ifs، replaceAll، formatNumber، dateAdd و formatDate.',
+                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. برای خواندن ویژگی صفحه‌های مرتبط از map(prop("شناسهٔ Relation"), current.prop("شناسهٔ ویژگی مقصد")) استفاده کن. نمونه‌ها: map([1, 2], current + index)، filter، ifs، replaceAll، formatNumber، dateAdd و formatDate.',
                   style: theme.textTheme.bodySmall,
                 ),
               ],

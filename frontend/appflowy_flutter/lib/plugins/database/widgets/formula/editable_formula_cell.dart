@@ -5,6 +5,8 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller_build
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_field_service.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
+import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.dart';
@@ -33,7 +35,17 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   final Map<String, CellController<dynamic, dynamic>> _controllers = {};
   final Map<String, VoidCallback> _listeners = {};
   final Map<String, Object?> _values = {};
+  final Map<String, List<FormulaPageReference>> _relatedPages = {};
+  final Map<String, String> _relatedErrors = {};
+  final Set<String> _loadingRelatedPages = {};
+  final Map<String, int> _relatedRequests = {};
+  final Map<String, Timer> _relatedRefreshTimers = {};
+  final Map<String, CellListener> _relatedCellListeners = {};
   Timer? _timeRefreshTimer;
+  int _relatedRequestSequence = 0;
+
+  Map<String, Set<String>> get _relatedPropertyReferences =>
+      _evaluator.relatedPropertyReferencesByRelation(widget.expression);
 
   @override
   void initState() {
@@ -52,6 +64,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   }
 
   void _listenToDependencies() {
+    final relatedReferences = _relatedPropertyReferences;
     if (_evaluator.isTimeDependent(widget.expression)) {
       _timeRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         if (mounted) setState(() {});
@@ -87,11 +100,104 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       final listener = controller.addListener(
         onCellChanged: (data) {
           _values[fieldId] = _valueFor(fieldInfo.fieldType, data);
+          if (relatedReferences.containsKey(fieldId)) {
+            _scheduleRelatedRefresh(fieldId);
+          }
           if (mounted) setState(() {});
         },
       );
       if (listener != null) _listeners[fieldId] = listener;
       controller.getCellData();
+      if (relatedReferences.containsKey(fieldId)) {
+        _scheduleRelatedRefresh(fieldId);
+      }
+    }
+  }
+
+  void _scheduleRelatedRefresh(String relationFieldId) {
+    _relatedRefreshTimers.remove(relationFieldId)?.cancel();
+    _relatedRefreshTimers[relationFieldId] = Timer(
+      const Duration(milliseconds: 80),
+      () => _refreshRelatedPages(relationFieldId),
+    );
+  }
+
+  Future<void> _refreshRelatedPages(String relationFieldId) async {
+    if (!mounted) return;
+    final rawRowIds = _values[relationFieldId];
+    final rowIds = rawRowIds is Iterable
+        ? rawRowIds.map((id) => '$id').toList(growable: false)
+        : const <String>[];
+    _syncRelatedCellListeners();
+    final request = ++_relatedRequestSequence;
+    _relatedRequests[relationFieldId] = request;
+    setState(() {
+      _loadingRelatedPages.add(relationFieldId);
+      _relatedErrors.remove(relationFieldId);
+    });
+
+    try {
+      final pagesById = await RollupFieldService.loadRelatedPages(
+        databaseController: widget.databaseController,
+        relationFieldId: relationFieldId,
+        targetFieldIds: _relatedPropertyReferences[relationFieldId] ?? const {},
+        relatedRowIds: rowIds,
+      );
+      if (!mounted || _relatedRequests[relationFieldId] != request) return;
+      setState(() {
+        _relatedPages[relationFieldId] = rowIds
+            .map(
+              (rowId) =>
+                  pagesById[rowId] ??
+                  FormulaPageReference(id: rowId, properties: const {}),
+            )
+            .toList(growable: false);
+        _loadingRelatedPages.remove(relationFieldId);
+      });
+    } catch (error) {
+      if (!mounted || _relatedRequests[relationFieldId] != request) return;
+      setState(() {
+        _relatedErrors[relationFieldId] = error.toString();
+        _loadingRelatedPages.remove(relationFieldId);
+      });
+    }
+  }
+
+  void _syncRelatedCellListeners() {
+    final relatedReferences = _relatedPropertyReferences;
+    final expectedKeys = <String>{};
+    for (final entry in relatedReferences.entries) {
+      final rawRowIds = _values[entry.key];
+      if (rawRowIds is! Iterable) continue;
+      for (final rowId in rawRowIds) {
+        for (final targetFieldId in entry.value) {
+          expectedKeys.add('$rowId:$targetFieldId');
+        }
+      }
+    }
+
+    final removedKeys = _relatedCellListeners.keys
+        .where((key) => !expectedKeys.contains(key))
+        .toList(growable: false);
+    for (final key in removedKeys) {
+      final listener = _relatedCellListeners.remove(key);
+      if (listener != null) unawaited(listener.stop());
+    }
+
+    for (final key in expectedKeys) {
+      if (_relatedCellListeners.containsKey(key)) continue;
+      final separator = key.lastIndexOf(':');
+      final rowId = key.substring(0, separator);
+      final fieldId = key.substring(separator + 1);
+      final listener = CellListener(rowId: rowId, fieldId: fieldId)
+        ..start(
+          onCellChanged: (_) {
+            for (final relationFieldId in relatedReferences.keys) {
+              _scheduleRelatedRefresh(relationFieldId);
+            }
+          },
+        );
+      _relatedCellListeners[key] = listener;
     }
   }
 
@@ -151,6 +257,14 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   void _disposeDependencies() {
     _timeRefreshTimer?.cancel();
     _timeRefreshTimer = null;
+    for (final timer in _relatedRefreshTimers.values) {
+      timer.cancel();
+    }
+    _relatedRefreshTimers.clear();
+    for (final listener in _relatedCellListeners.values) {
+      unawaited(listener.stop());
+    }
+    _relatedCellListeners.clear();
     for (final entry in _controllers.entries) {
       final listener = _listeners[entry.key];
       if (listener != null) {
@@ -161,15 +275,26 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     _controllers.clear();
     _listeners.clear();
     _values.clear();
+    _relatedPages.clear();
+    _relatedErrors.clear();
+    _loadingRelatedPages.clear();
+    _relatedRequests.clear();
   }
 
   Object? get _result {
     try {
       final errors = _values.values.whereType<_FormulaError>().toList();
       if (errors.isNotEmpty) throw FormatException(errors.first.message);
+      if (_relatedErrors.isNotEmpty) {
+        throw FormatException(_relatedErrors.values.first);
+      }
+      if (_loadingRelatedPages.isNotEmpty) return const _FormulaLoading();
       return _evaluator.evaluate(
         widget.expression,
-        propertyValue: (fieldId) => _values[fieldId],
+        propertyValue: (fieldId) =>
+            _relatedPropertyReferences.containsKey(fieldId)
+                ? _relatedPages[fieldId] ?? const <FormulaPageReference>[]
+                : _values[fieldId],
       );
     } on FormatException catch (error) {
       return _FormulaError(error.message.toString());
@@ -217,8 +342,12 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   Widget build(BuildContext context) {
     final result = _result;
     final hasError = result is _FormulaError;
-    final text =
-        hasError ? 'خطا' : FormulaExpressionEvaluator.displayValue(result);
+    final isLoading = result is _FormulaLoading;
+    final text = isLoading
+        ? '…'
+        : hasError
+            ? 'خطا'
+            : FormulaExpressionEvaluator.displayValue(result);
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       child: Align(
@@ -248,6 +377,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   @override
   String? onCopy() {
     final result = _result;
+    if (result is _FormulaLoading) return null;
     return result is _FormulaError
         ? result.message
         : FormulaExpressionEvaluator.displayValue(result);
@@ -267,4 +397,8 @@ class _FormulaError {
   const _FormulaError(this.message);
 
   final String message;
+}
+
+class _FormulaLoading {
+  const _FormulaLoading();
 }
