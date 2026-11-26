@@ -6,7 +6,6 @@ import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
-import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -112,34 +111,24 @@ class DocumentPageStyleBloc
   final ViewBackendService viewBackendService = ViewBackendService();
 
   Future<void> updateLayoutObject() async {
-    final layoutObject = decodeLayoutObject();
-    if (layoutObject != null) {
-      await ViewBackendService.updateView(
-        viewId: view.id,
-        extra: layoutObject,
-      );
-    }
-  }
-
-  String? decodeLayoutObject() {
-    Map oldValue = {};
-    try {
-      final extra = view.extra;
-      oldValue = jsonDecode(extra);
-    } catch (e) {
-      Log.error('Failed to decode layout object: $e');
-    }
-    final newValue = {
-      ViewExtKeys.fontLayoutKey: state.fontLayout.toString(),
-      ViewExtKeys.lineHeightLayoutKey: state.lineHeightLayout.toString(),
-      ViewExtKeys.coverKey: {
-        ViewExtKeys.coverTypeKey: state.coverImage.type.toString(),
-        ViewExtKeys.coverValueKey: state.coverImage.value,
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: view.id,
+      update: (extra) {
+        extra.addAll({
+          ViewExtKeys.fontLayoutKey: state.fontLayout.toString(),
+          ViewExtKeys.lineHeightLayoutKey: state.lineHeightLayout.toString(),
+          ViewExtKeys.coverKey: {
+            ViewExtKeys.coverTypeKey: state.coverImage.type.toString(),
+            ViewExtKeys.coverValueKey: state.coverImage.value,
+          },
+          ViewExtKeys.fontKey: state.fontFamily,
+        });
       },
-      ViewExtKeys.fontKey: state.fontFamily,
-    };
-    final merged = mergeMaps(oldValue, newValue);
-    return jsonEncode(merged);
+    );
+    result.fold(
+      (_) {},
+      (error) => Log.error('Failed to update page style metadata: $error'),
+    );
   }
 
   // because the line height can not be calculated accurately,

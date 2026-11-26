@@ -2789,6 +2789,18 @@
       "noNetworkConnected": "No network connected"
     }
   },
+  "wikiVerification": {
+    "pageReview": "Page review",
+    "verified": "Verified",
+    "needsReview": "Needs review",
+    "markVerified": "Mark as verified",
+    "markNeedsReview": "Mark as needing review",
+    "clearStatus": "Clear review status",
+    "verifiedBy": "Verified by {}",
+    "requestedBy": "Requested by {}",
+    "verifiedOn": "Verified on {}",
+    "updateFailed": "Could not update the page review status. Try again."
+  },
   "pageStyle": {
     "title": "Page style",
     "layout": "Layout",

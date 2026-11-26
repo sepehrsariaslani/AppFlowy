@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_bloc.dart';
 import 'package:appflowy/plugins/trash/application/trash_service.dart';
@@ -195,6 +196,37 @@ class ViewBackendService {
     }
 
     return FolderEventUpdateView(payload).send();
+  }
+
+  /// Updates a JSON key in [ViewPB.extra] without overwriting unrelated
+  /// metadata written by another page feature.
+  static Future<FlowyResult<ViewPB, FlowyError>> updateViewExtra({
+    required String viewId,
+    required void Function(Map<String, dynamic> extra) update,
+  }) async {
+    final currentResult = await getView(viewId);
+    if (currentResult.isFailure) {
+      return FlowyResult.failure(currentResult.getFailure());
+    }
+    final currentView = currentResult.getOrThrow();
+
+    try {
+      final decoded = currentView.extra.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(currentView.extra);
+      if (decoded is! Map) {
+        throw const FormatException('Page metadata must be a JSON object');
+      }
+
+      final extra = Map<String, dynamic>.from(decoded);
+      update(extra);
+      return await updateView(viewId: viewId, extra: jsonEncode(extra));
+    } catch (error) {
+      Log.error('Failed to update page metadata: $error');
+      return FlowyResult.failure(
+        FlowyError(msg: 'Failed to update page metadata: $error'),
+      );
+    }
   }
 
   static Future<FlowyResult<void, FlowyError>> updateViewIcon({

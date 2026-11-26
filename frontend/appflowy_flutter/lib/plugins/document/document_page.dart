@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.da
 import 'package:appflowy/plugins/document/presentation/editor_plugins/shared_context/shared_context.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/transaction_handler/editor_transaction_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_verification_status.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -180,7 +181,7 @@ class _DocumentPageState extends State<DocumentPage>
             padding: EditorStyleCustomizer.documentPadding,
             editorState: editorState,
           ),
-          header: buildCoverAndIcon(context, state),
+          header: buildPageHeader(context, state),
           initialSelection: initialSelection,
         ),
       );
@@ -199,7 +200,7 @@ class _DocumentPageState extends State<DocumentPage>
             padding: EditorStyleCustomizer.documentPadding,
             editorState: editorState,
           ),
-          header: buildCoverAndIcon(context, state),
+          header: buildPageHeader(context, state),
           initialSelection: initialSelection,
           placeholderText: (node) =>
               node.type == ParagraphBlockKeys.type && !node.isInTable
@@ -274,6 +275,16 @@ class _DocumentPageState extends State<DocumentPage>
         view: widget.view,
         viewIcon: icon,
       ),
+    );
+  }
+
+  Widget buildPageHeader(BuildContext context, DocumentState state) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        buildCoverAndIcon(context, state),
+        const WikiVerificationStatus(),
+      ],
     );
   }
 

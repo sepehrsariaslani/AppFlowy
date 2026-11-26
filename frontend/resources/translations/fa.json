@@ -685,6 +685,18 @@
     "brown": "قهوه‌ای",
     "gray": "خاکستری"
   },
+  "wikiVerification": {
+    "pageReview": "بازبینی صفحه",
+    "verified": "تأییدشده",
+    "needsReview": "نیازمند بازبینی",
+    "markVerified": "علامت‌گذاری به‌عنوان تأییدشده",
+    "markNeedsReview": "علامت‌گذاری برای بازبینی",
+    "clearStatus": "پاک‌کردن وضعیت بازبینی",
+    "verifiedBy": "تأییدشده توسط {}",
+    "requestedBy": "درخواست بازبینی توسط {}",
+    "verifiedOn": "تأییدشده در {}",
+    "updateFailed": "وضعیت بازبینی صفحه تغییر نکرد. دوباره تلاش کنید."
+  },
   "emoji": {
     "filter": "فیلتر",
     "random": "تصادفی",
