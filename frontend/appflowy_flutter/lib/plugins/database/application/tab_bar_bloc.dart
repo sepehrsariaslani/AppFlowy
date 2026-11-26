@@ -225,6 +225,14 @@ class DatabaseTabBarBloc
     );
   }
 
+  Future<void> createTimelineView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: timelineDatabaseViewExtra(),
+    );
+  }
+
   void _loadChildView() async {
     final viewsOrFail =
         await ViewBackendService.getChildViews(viewId: state.parentView.id);

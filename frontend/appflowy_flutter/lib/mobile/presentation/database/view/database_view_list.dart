@@ -5,6 +5,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/widgets.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
@@ -167,7 +168,13 @@ class MobileDatabaseViewListButton extends StatelessWidget {
   Widget _buildViewIconButton(BuildContext context, ViewPB view) {
     final iconData = view.icon.toEmojiIconData();
     Widget icon;
-    if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
+    if (isTimelineDatabaseView(view)) {
+      icon = Icon(
+        Icons.view_timeline_outlined,
+        size: 18,
+        color: Theme.of(context).iconTheme.color,
+      );
+    } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = view.defaultIcon();
     } else {
       icon = RawEmojiIconWidget(
@@ -244,7 +251,8 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
         color: Theme.of(context).hintColor,
       ),
       onTap: () async {
-        final result = await showMobileBottomSheet<(DatabaseLayoutPB, String)>(
+        final result =
+            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool)>(
           context,
           showDragHandle: true,
           builder: (_) {
@@ -252,9 +260,15 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
           },
         );
         if (context.mounted && result != null) {
-          context
-              .read<DatabaseTabBarBloc>()
-              .add(DatabaseTabBarEvent.createView(result.$1, result.$2));
+          if (result.$3) {
+            await context
+                .read<DatabaseTabBarBloc>()
+                .createTimelineView(result.$2);
+          } else {
+            context
+                .read<DatabaseTabBarBloc>()
+                .add(DatabaseTabBarEvent.createView(result.$1, result.$2));
+          }
         }
       },
     );
@@ -272,6 +286,7 @@ class MobileCreateDatabaseView extends StatefulWidget {
 class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
   late final TextEditingController controller;
   DatabaseLayoutPB layoutType = DatabaseLayoutPB.Grid;
+  bool timelineMode = false;
 
   @override
   void initState() {
@@ -295,8 +310,9 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
           title: LocaleKeys.grid_settings_createView.tr(),
           showBackButton: true,
           useFilledDoneButton: true,
-          onDone: (context) =>
-              context.pop((layoutType, controller.text.trim())),
+          onDone: (context) => context.pop(
+            (layoutType, controller.text.trim(), timelineMode),
+          ),
         ),
         FlowyOptionTile.textField(
           autofocus: true,
@@ -306,8 +322,28 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
         DatabaseViewLayoutPicker(
           selectedLayout: layoutType,
           onSelect: (layout) {
-            setState(() => layoutType = layout);
+            setState(() {
+              layoutType = layout;
+              timelineMode = false;
+            });
           },
+        ),
+        const VSpace(12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() => timelineMode = !timelineMode),
+              icon: const Icon(Icons.view_timeline_outlined),
+              label: Text('databaseTimeline.createView'.tr()),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: timelineMode
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+              ),
+            ),
+          ),
         ),
       ],
     );

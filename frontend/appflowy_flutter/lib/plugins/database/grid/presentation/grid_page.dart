@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/domain/sort_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/calculations/calculations_row.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/grid_setting_bar.dart';
@@ -62,6 +63,16 @@ class DesktopGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
+    if (isTimelineDatabaseView(view)) {
+      return TimelinePage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        initialRowId: initialRowId,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
     if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return GalleryPage(
         key: _makeValueKey(controller),

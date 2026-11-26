@@ -174,6 +174,13 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
 
   Widget _buildViewIconButton(BuildContext context, ViewPB view) {
     final iconData = view.icon.toEmojiIconData();
+    if (isTimelineDatabaseView(view)) {
+      return Icon(
+        Icons.view_timeline_outlined,
+        size: 16,
+        color: Theme.of(context).iconTheme.color,
+      );
+    }
     if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return Icon(
         isGalleryDatabaseView(view)

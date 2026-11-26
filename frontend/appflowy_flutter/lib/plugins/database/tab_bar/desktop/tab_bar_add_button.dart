@@ -16,11 +16,13 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onTap,
     required this.onGalleryTap,
     required this.onListTap,
+    required this.onTimelineTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
+  final VoidCallback onTimelineTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -70,6 +72,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onListTap();
           },
+          onTimelineTap: () {
+            popoverController.close();
+            widget.onTimelineTap();
+          },
         );
       },
     );
@@ -82,11 +88,13 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onTap,
     required this.onGalleryTap,
     required this.onListTap,
+    required this.onTimelineTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
+  final VoidCallback onTimelineTap;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +107,7 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + 2,
+      itemCount: cells.length + 3,
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
         if (index == cells.length) {
@@ -110,11 +118,19 @@ class TabBarAddButtonAction extends StatelessWidget {
             onTap: onGalleryTap,
           );
         }
+        if (index == cells.length + 1) {
+          return _customViewCell(
+            context,
+            label: 'databaseList.createView'.tr(),
+            icon: Icons.view_list_outlined,
+            onTap: onListTap,
+          );
+        }
         return _customViewCell(
           context,
-          label: 'databaseList.createView'.tr(),
-          icon: Icons.view_list_outlined,
-          onTap: onListTap,
+          label: 'databaseTimeline.createView'.tr(),
+          icon: Icons.view_timeline_outlined,
+          onTap: onTimelineTap,
         );
       },
       separatorBuilder: (BuildContext context, int index) =>

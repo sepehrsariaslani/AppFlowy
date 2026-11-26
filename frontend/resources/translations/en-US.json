@@ -3595,6 +3595,25 @@
     "createView": "Create List view",
     "empty": "There are no pages in this list yet."
   },
+  "databaseTimeline": {
+    "name": "Timeline",
+    "createView": "Create Timeline view",
+    "previousRange": "Previous range",
+    "nextRange": "Next range",
+    "today": "Today",
+    "dateProperty": "Date property",
+    "selectDateField": "Select date property",
+    "chooseDateField": "Choose a date property to show items on the timeline.",
+    "addDateField": "Add a date property to the database before using this timeline.",
+    "dateRangeHint": "Rows with a date or date range appear on the timeline.",
+    "newPage": "New page today",
+    "refresh": "Refresh dates",
+    "noDate": "No date",
+    "empty": "There are no pages in this range.",
+    "loadMore": "Load more items",
+    "saveFailed": "Timeline settings could not be saved.",
+    "createFailed": "The page could not be created."
+  },
   "notionTemplateButton": {
     "menuName": "Template button",
     "defaultLabel": "Insert template",

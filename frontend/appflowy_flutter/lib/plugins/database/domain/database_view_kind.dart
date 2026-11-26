@@ -5,7 +5,9 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 const appFlowyDatabaseViewKindKey = 'appflowy_database_view_kind';
 const appFlowyGalleryViewKind = 'gallery';
 const appFlowyListViewKind = 'list';
+const appFlowyTimelineViewKind = 'timeline';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
+const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 
 enum GalleryCardSize { small, medium, large }
 
@@ -93,12 +95,49 @@ String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,
     });
 
+class TimelineViewSettings {
+  const TimelineViewSettings({this.dateFieldId});
+
+  factory TimelineViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const TimelineViewSettings();
+      final settings = decoded[appFlowyTimelineViewSettingsKey];
+      if (settings is! Map) return const TimelineViewSettings();
+      final dateFieldId = settings['date_field_id'];
+      return TimelineViewSettings(
+        dateFieldId: dateFieldId is String ? dateFieldId : null,
+      );
+    } on FormatException {
+      return const TimelineViewSettings();
+    }
+  }
+
+  final String? dateFieldId;
+
+  TimelineViewSettings copyWith({String? dateFieldId}) =>
+      TimelineViewSettings(dateFieldId: dateFieldId ?? this.dateFieldId);
+
+  Map<String, Object?> toJson() => {
+        if (dateFieldId != null) 'date_field_id': dateFieldId,
+      };
+}
+
+String timelineDatabaseViewExtra() => jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyTimelineViewKind,
+      appFlowyTimelineViewSettingsKey: const TimelineViewSettings().toJson(),
+    });
+
 bool isGalleryDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyGalleryViewKind);
 }
 
 bool isListDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyListViewKind);
+}
+
+bool isTimelineDatabaseView(ViewPB view) {
+  return _hasDatabaseViewKind(view, appFlowyTimelineViewKind);
 }
 
 bool _hasDatabaseViewKind(ViewPB view, String kind) {

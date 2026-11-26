@@ -128,6 +128,13 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                           ),
                     );
                   },
+                  onTimelineTap: () {
+                    unawaited(
+                      context.read<DatabaseTabBarBloc>().createTimelineView(
+                            'databaseTimeline.name'.tr(),
+                          ),
+                    );
+                  },
                 )
               : DatabaseTabBarItem(
                   key: ValueKey(state.tabBars[index].viewId),
@@ -343,7 +350,14 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
   Widget _buildViewIcon() {
     final iconData = widget.view.icon.toEmojiIconData();
     Widget icon;
-    if (isGalleryDatabaseView(widget.view) || isListDatabaseView(widget.view)) {
+    if (isTimelineDatabaseView(widget.view)) {
+      icon = Icon(
+        Icons.view_timeline_outlined,
+        size: 14,
+        color: Theme.of(context).iconTheme.color,
+      );
+    } else if (isGalleryDatabaseView(widget.view) ||
+        isListDatabaseView(widget.view)) {
       icon = Icon(
         isGalleryDatabaseView(widget.view)
             ? Icons.photo_library_outlined
