@@ -21,6 +21,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../cell/editable_cell_builder.dart';
+import '../cell_editor/extension.dart';
 import 'accessory/cell_accessory.dart';
 
 /// Display the row properties in a list. Only used in [RowDetailPage].
@@ -84,7 +85,7 @@ class RowPropertyList extends StatelessWidget {
             ),
           ),
           footer: Padding(
-            padding: const EdgeInsets.only(left: 20),
+            padding: const EdgeInsetsDirectional.only(start: 20),
             child: Column(
               children: [
                 if (context.watch<RowDetailBloc>().state.numHiddenFields != 0)
@@ -253,7 +254,7 @@ class _PropertyCellState extends State<_PropertyCell> {
               waitDuration: const Duration(seconds: 1),
               preferBelow: false,
               verticalOffset: 15,
-              message: fieldInfo.name,
+              message: localizedDatabaseLabel(fieldInfo.name),
               child: FieldCellButton(
                 field: fieldInfo.field,
                 onTap: () => context.read<RowDetailBloc>().add(

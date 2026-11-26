@@ -7,6 +7,25 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+/// Translates the common default database labels without changing their
+/// stored values. Custom names and option values are returned unchanged.
+String localizedDatabaseLabel(String value) {
+  return switch (value) {
+    'Status' => 'وضعیت',
+    'Text' => 'متن',
+    'Name' => 'نام',
+    'Date' => 'تاریخ',
+    'Select' => 'انتخاب',
+    'Multi-select' => 'چندانتخابی',
+    'To Do' => 'برای انجام',
+    'In Progress' => 'در حال انجام',
+    'Done' => 'انجام‌شده',
+    'Not started' => 'شروع‌نشده',
+    'Files & media' => 'فایل‌ها و رسانه',
+    _ => value,
+  };
+}
+
 extension SelectOptionColorExtension on SelectOptionColorPB {
   Color toColor(BuildContext context) {
     switch (this) {
@@ -88,9 +107,10 @@ class SelectOptionTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final optionName = option?.name ?? name!;
+    final displayName = localizedDatabaseLabel(optionName);
     final optionColor = option?.color.toColor(context) ?? color!;
     final text = FlowyText(
-      optionName,
+      displayName,
       fontSize: fontSize,
       overflow: TextOverflow.ellipsis,
       color: AFThemeExtension.of(context).textColor,

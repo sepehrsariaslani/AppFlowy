@@ -68,6 +68,7 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
             1.0,
           ),
         ) {
+    _applyPersianDefaults();
     readTextScaleFactor();
   }
 
@@ -138,19 +139,22 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
     );
   }
 
-  void setLayoutDirection(LayoutDirection layoutDirection) {
+  void setLayoutDirection(LayoutDirection _) {
+    const layoutDirection = LayoutDirection.rtlLayout;
     _appearanceSettings.layoutDirection = layoutDirection.toLayoutDirectionPB();
     _saveAppearanceSettings();
     emit(state.copyWith(layoutDirection: layoutDirection));
   }
 
-  void setTextDirection(AppFlowyTextDirection textDirection) {
+  void setTextDirection(AppFlowyTextDirection _) {
+    const textDirection = AppFlowyTextDirection.rtl;
     _appearanceSettings.textDirection = textDirection.toTextDirectionPB();
     _saveAppearanceSettings();
     emit(state.copyWith(textDirection: textDirection));
   }
 
-  void setEnableRTLToolbarItems(bool value) {
+  void setEnableRTLToolbarItems(bool _) {
+    const value = true;
     _appearanceSettings.enableRtlToolbarItems = value;
     _saveAppearanceSettings();
     emit(state.copyWith(enableRtlToolbarItems: value));
@@ -158,7 +162,8 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
 
   /// Update selected font in the user's settings and emit an updated state
   /// with the font name.
-  void setFontFamily(String fontFamilyName) {
+  void setFontFamily(String _) {
+    const fontFamilyName = defaultFontFamily;
     _appearanceSettings.font = fontFamilyName;
     _saveAppearanceSettings();
     emit(state.copyWith(font: fontFamilyName));
@@ -196,13 +201,9 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
     emit(state.copyWith(documentSelectionColor: null));
   }
 
-  /// Updates the current locale and notify the listeners the locale was
-  /// changed. Fallback to [en] locale if [newLocale] is not supported.
-  void setLocale(BuildContext context, Locale newLocale) {
-    if (!context.supportedLocales.contains(newLocale)) {
-      // Log.warn("Unsupported locale: $newLocale, Fallback to locale: en");
-      newLocale = const Locale('en', 'US');
-    }
+  /// Applies the Persian locale for this custom build.
+  void setLocale(BuildContext context, Locale _) {
+    const newLocale = Locale('fa');
 
     context.setLocale(newLocale).catchError((e) {
       Log.warn('Catch error in setLocale: $e}');
@@ -261,17 +262,32 @@ class AppearanceSettingsCubit extends Cubit<AppearanceSettingsState> {
     return _appearanceSettings.settingKeyValue[key];
   }
 
-  /// Called when the application launches.
-  /// Uses the device locale when the application is opened for the first time.
+  /// Called when the application launches to keep this custom build Persian.
   void readLocaleWhenAppLaunch(BuildContext context) {
-    if (_appearanceSettings.resetToDefault) {
-      _appearanceSettings.resetToDefault = false;
-      _saveAppearanceSettings();
-      setLocale(context, context.deviceLocale);
-      return;
-    }
+    setLocale(context, const Locale('fa'));
+  }
 
-    setLocale(context, state.locale);
+  void _applyPersianDefaults() {
+    _appearanceSettings
+      ..font = defaultFontFamily
+      ..layoutDirection = LayoutDirection.rtlLayout.toLayoutDirectionPB()
+      ..textDirection = AppFlowyTextDirection.rtl.toTextDirectionPB()
+      ..enableRtlToolbarItems = true
+      ..resetToDefault = false;
+    _appearanceSettings.locale
+      ..languageCode = 'fa'
+      ..countryCode = '';
+
+    emit(
+      state.copyWith(
+        font: defaultFontFamily,
+        layoutDirection: LayoutDirection.rtlLayout,
+        textDirection: AppFlowyTextDirection.rtl,
+        enableRtlToolbarItems: true,
+        locale: const Locale('fa'),
+      ),
+    );
+    unawaited(_saveAppearanceSettings());
   }
 
   void setDateFormat(UserDateFormatPB format) {

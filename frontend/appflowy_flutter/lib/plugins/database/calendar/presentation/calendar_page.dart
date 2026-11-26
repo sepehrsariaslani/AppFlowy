@@ -15,13 +15,14 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:calendar_view/calendar_view.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../../application/row/row_controller.dart';
@@ -101,12 +102,42 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   final _eventController = EventController<CalendarDayEvent>();
   late final CalendarBloc _calendarBloc;
-  GlobalKey<MonthViewState>? _calendarState;
+  late final PageController _jalaliPageController;
+  late int _currentPageIndex;
+
+  static const _jalaliMonthNames = [
+    'فروردین',
+    'اردیبهشت',
+    'خرداد',
+    'تیر',
+    'مرداد',
+    'شهریور',
+    'مهر',
+    'آبان',
+    'آذر',
+    'دی',
+    'بهمن',
+    'اسفند',
+  ];
+
+  static const _weekDayNames = [
+    'شنبه',
+    'یکشنبه',
+    'دوشنبه',
+    'سه‌شنبه',
+    'چهارشنبه',
+    'پنجشنبه',
+    'جمعه',
+  ];
+
+  static const _lastCalendarPage = (3177 - 1) * 12 + 9;
 
   @override
   void initState() {
     super.initState();
-    _calendarState = GlobalKey<MonthViewState>();
+    final now = Jalali.now();
+    _currentPageIndex = _pageIndexFor(now);
+    _jalaliPageController = PageController(initialPage: _currentPageIndex);
     _calendarBloc = CalendarBloc(
       databaseController: widget.databaseController,
     )..add(const CalendarEvent.initial());
@@ -114,6 +145,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   void dispose() {
+    _jalaliPageController.dispose();
     _calendarBloc.close();
     super.dispose();
   }
@@ -202,7 +234,6 @@ class _CalendarPageState extends State<CalendarPage> {
                   return _buildCalendar(
                     context,
                     _eventController,
-                    state.settings?.firstDayOfWeek ?? 0,
                   );
                 },
               );
@@ -215,54 +246,73 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Widget _buildCalendar(
     BuildContext context,
-    EventController eventController,
-    int firstDayOfWeek,
+    EventController<CalendarDayEvent> eventController,
   ) {
     return LayoutBuilder(
-      // must specify MonthView width for useAvailableVerticalSpace to work properly
       builder: (context, constraints) {
-        final paddingLeft =
+        final sidebarPadding =
             context.read<DatabasePluginWidgetBuilderSize>().paddingLeft;
         EdgeInsets padding = UniversalPlatform.isMobile
             ? CalendarSize.contentInsetsMobile
             : CalendarSize.contentInsets +
                 const EdgeInsets.symmetric(horizontal: 40);
-        final double horizontalPadding =
+        final horizontalPadding =
             context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding;
         if (horizontalPadding == 0) {
           padding = padding.copyWith(left: 0, right: 0);
         }
-        padding = padding.copyWith(left: paddingLeft + padding.left);
-        return Padding(
-          padding: padding,
-          child: ScrollConfiguration(
-            behavior:
-                ScrollConfiguration.of(context).copyWith(scrollbars: false),
-            child: MonthView(
-              key: _calendarState,
-              controller: _eventController,
-              width: constraints.maxWidth,
-              cellAspectRatio: UniversalPlatform.isMobile ? 0.9 : 0.6,
-              startDay: _weekdayFromInt(firstDayOfWeek),
-              showBorder: false,
-              headerBuilder: _headerNavigatorBuilder,
-              weekDayBuilder: _headerWeekDayBuilder,
-              cellBuilder: (
-                date,
-                calenderEvents,
-                isToday,
-                isInMonth,
-                position,
-              ) =>
-                  _calendarDayBuilder(
-                context,
-                date,
-                calenderEvents,
-                isToday,
-                isInMonth,
-                position,
-              ),
-              useAvailableVerticalSpace: widget.shrinkWrap,
+        padding = Directionality.of(context) == TextDirection.rtl
+            ? padding.copyWith(right: sidebarPadding + padding.right)
+            : padding.copyWith(left: sidebarPadding + padding.left);
+
+        final height = widget.shrinkWrap
+            ? 600.0
+            : (constraints.maxHeight.isFinite ? constraints.maxHeight : 600.0);
+        final month = _monthAtPage(_currentPageIndex);
+        return SizedBox(
+          height: height,
+          child: Padding(
+            padding: padding,
+            child: Column(
+              children: [
+                _headerNavigatorBuilder(month),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    for (final day in _weekDayNames)
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: CalendarSize.daysOfWeekInsets,
+                            child: FlowyText.regular(
+                              day,
+                              fontSize: 9,
+                              color: Theme.of(context).hintColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: eventController,
+                    builder: (context, _) => PageView.builder(
+                      controller: _jalaliPageController,
+                      itemCount: _lastCalendarPage + 1,
+                      onPageChanged: (index) => setState(
+                        () => _currentPageIndex = index,
+                      ),
+                      itemBuilder: (context, index) => _buildJalaliMonth(
+                        context,
+                        _monthAtPage(index),
+                        eventController,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -270,38 +320,166 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  Widget _headerNavigatorBuilder(DateTime currentMonth) {
+  Widget _buildJalaliMonth(
+    BuildContext context,
+    Jalali month,
+    EventController<CalendarDayEvent> eventController,
+  ) {
+    final firstDay = Jalali(month.year, month.month, 1).toDateTime();
+    final leadingDays = (firstDay.weekday + 1) % 7;
+    final gridStart = DateTime(
+      firstDay.year,
+      firstDay.month,
+      firstDay.day - leadingDays,
+    );
+
+    return Column(
+      children: List.generate(6, (row) {
+        return Expanded(
+          child: Row(
+            children: List.generate(7, (column) {
+              final cellIndex = row * 7 + column;
+              final date = gridStart.add(Duration(days: cellIndex));
+              final jalaliDate = Jalali.fromDateTime(date);
+              final dateOnly = DateTime(date.year, date.month, date.day);
+              final events = eventController.getEventsOnDay(dateOnly);
+              final isInMonth = jalaliDate.year == month.year &&
+                  jalaliDate.month == month.month;
+
+              return Expanded(
+                child: _calendarDayBuilder(
+                  context,
+                  dateOnly,
+                  events,
+                  _isSameDay(dateOnly, DateTime.now()),
+                  isInMonth,
+                  _cellPosition(row, column),
+                ),
+              );
+            }),
+          ),
+        );
+      }),
+    );
+  }
+
+  CellPosition _cellPosition(int row, int column) {
+    if (row == 0) {
+      if (column == 0) return CellPosition.topRight;
+      if (column == 6) return CellPosition.topLeft;
+      return CellPosition.top;
+    }
+    if (row == 5) {
+      if (column == 0) return CellPosition.bottomRight;
+      if (column == 6) return CellPosition.bottomLeft;
+      return CellPosition.bottom;
+    }
+    if (column == 0) return CellPosition.right;
+    if (column == 6) return CellPosition.left;
+    return CellPosition.middle;
+  }
+
+  bool _isSameDay(DateTime first, DateTime second) =>
+      first.year == second.year &&
+      first.month == second.month &&
+      first.day == second.day;
+
+  int _pageIndexFor(Jalali date) => (date.year - 1) * 12 + date.month - 1;
+
+  Jalali _monthAtPage(int page) => Jalali(page ~/ 12 + 1, page % 12 + 1);
+
+  void _goToMonth(int year, int month) {
+    final page = _pageIndexFor(Jalali(year, month));
+    _jalaliPageController.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Future<void> _showJalaliMonthPicker(Jalali currentMonth) async {
+    var selectedYear = currentMonth.year;
+    var selectedMonth = currentMonth.month;
+    final result = await showDialog<Jalali>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('انتخاب ماه و سال'),
+          content: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  value: selectedMonth,
+                  decoration: const InputDecoration(labelText: 'ماه'),
+                  items: List.generate(
+                    12,
+                    (index) => DropdownMenuItem(
+                      value: index + 1,
+                      child: Text(_jalaliMonthNames[index]),
+                    ),
+                  ),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedMonth = value);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  value: selectedYear,
+                  decoration: const InputDecoration(labelText: 'سال'),
+                  items: List.generate(201, (index) => 1300 + index)
+                      .map(
+                        (year) => DropdownMenuItem(
+                          value: year,
+                          child: Text(_persianDigits(year.toString())),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedYear = value);
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('لغو'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(
+                Jalali(selectedYear, selectedMonth),
+              ),
+              child: const Text('رفتن'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != null) _goToMonth(result.year, result.month);
+  }
+
+  Widget _headerNavigatorBuilder(Jalali currentMonth) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return SizedBox(
       height: 24,
       child: Row(
         children: [
           GestureDetector(
             onTap: UniversalPlatform.isMobile
-                ? () => showMobileBottomSheet(
-                      context,
-                      title: LocaleKeys.calendar_quickJumpYear.tr(),
-                      showHeader: true,
-                      showCloseButton: true,
-                      builder: (_) => SizedBox(
-                        height: 200,
-                        child: YearPicker(
-                          firstDate: CalendarConstants.epochDate.withoutTime,
-                          lastDate: CalendarConstants.maxDate.withoutTime,
-                          selectedDate: currentMonth,
-                          currentDate: DateTime.now(),
-                          onChanged: (newDate) {
-                            _calendarState?.currentState?.jumpToMonth(newDate);
-                            context.pop();
-                          },
-                        ),
-                      ),
-                    )
+                ? () => _showJalaliMonthPicker(currentMonth)
                 : null,
             child: Row(
               children: [
                 FlowyText.medium(
-                  DateFormat('MMMM y', context.locale.toLanguageTag())
-                      .format(currentMonth),
+                  '${_jalaliMonthNames[currentMonth.month - 1]} '
+                  '${_persianDigits(currentMonth.year.toString())}',
                 ),
                 if (UniversalPlatform.isMobile) ...[
                   const HSpace(6),
@@ -314,10 +492,15 @@ class _CalendarPageState extends State<CalendarPage> {
           FlowyIconButton(
             width: CalendarSize.navigatorButtonWidth,
             height: CalendarSize.navigatorButtonHeight,
-            icon: const FlowySvg(FlowySvgs.arrow_left_s),
+            icon: FlowySvg(
+              isRtl ? FlowySvgs.arrow_right_s : FlowySvgs.arrow_left_s,
+            ),
             tooltipText: LocaleKeys.calendar_navigation_previousMonth.tr(),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () => _calendarState?.currentState?.previousPage(),
+            onPressed: () => _jalaliPageController.previousPage(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+            ),
           ),
           FlowyTextButton(
             LocaleKeys.calendar_navigation_today.tr(),
@@ -328,16 +511,20 @@ class _CalendarPageState extends State<CalendarPage> {
             tooltip: LocaleKeys.calendar_navigation_jumpToday.tr(),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () =>
-                _calendarState?.currentState?.animateToMonth(DateTime.now()),
+            onPressed: () => _goToMonth(Jalali.now().year, Jalali.now().month),
           ),
           FlowyIconButton(
             width: CalendarSize.navigatorButtonWidth,
             height: CalendarSize.navigatorButtonHeight,
-            icon: const FlowySvg(FlowySvgs.arrow_right_s),
+            icon: FlowySvg(
+              isRtl ? FlowySvgs.arrow_left_s : FlowySvgs.arrow_right_s,
+            ),
             tooltipText: LocaleKeys.calendar_navigation_nextMonth.tr(),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () => _calendarState?.currentState?.nextPage(),
+            onPressed: () => _jalaliPageController.nextPage(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+            ),
           ),
           const HSpace(6.0),
           UnscheduledEventsButton(
@@ -348,34 +535,13 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  Widget _headerWeekDayBuilder(day) {
-    // incoming day starts from Monday, the symbols start from Sunday
-    final symbols = DateFormat.EEEE(context.locale.toLanguageTag()).dateSymbols;
-    String weekDayString = symbols.WEEKDAYS[(day + 1) % 7];
-
-    if (UniversalPlatform.isMobile) {
-      weekDayString = weekDayString.substring(0, 3);
-    }
-
-    return Center(
-      child: Padding(
-        padding: CalendarSize.daysOfWeekInsets,
-        child: FlowyText.regular(
-          weekDayString,
-          fontSize: 9,
-          color: Theme.of(context).hintColor,
-        ),
-      ),
-    );
-  }
-
   Widget _calendarDayBuilder(
     BuildContext context,
     DateTime date,
     List<CalendarEventData<CalendarDayEvent>> calenderEvents,
-    isToday,
-    isInMonth,
-    position,
+    bool isToday,
+    bool isInMonth,
+    CellPosition position,
   ) {
     // Sort the events by timestamp. Because the database view is not
     // reserving the order of the events. Reserving the order of the rows/events
@@ -399,11 +565,13 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
   }
+}
 
-  WeekDays _weekdayFromInt(int dayOfWeek) {
-    // dayOfWeek starts from Sunday, WeekDays starts from Monday
-    return WeekDays.values[(dayOfWeek - 1) % 7];
-  }
+String _persianDigits(String value) {
+  const digits = '۰۱۲۳۴۵۶۷۸۹';
+  return value.replaceAllMapped(RegExp(r'[0-9]'), (match) {
+    return digits[int.parse(match.group(0)!)];
+  });
 }
 
 void showEventDetails({

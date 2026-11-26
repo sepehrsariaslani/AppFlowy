@@ -67,6 +67,7 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
             fontSize: 16.0,
             fontFamily: defaultFontFamily,
             codeFontFamily: builtInCodeFontFamily,
+            defaultTextDirection: 'rtl',
             width: UniversalPlatform.isMobile
                 ? double.infinity
                 : EditorStyleCustomizer.maxDocumentWidth,
@@ -77,10 +78,13 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
     final prefs = await SharedPreferences.getInstance();
     final fontSize =
         prefs.getDouble(KVKeys.kDocumentAppearanceFontSize) ?? 16.0;
-    final fontFamily = prefs.getString(KVKeys.kDocumentAppearanceFontFamily) ??
-        defaultFontFamily;
-    final defaultTextDirection =
-        prefs.getString(KVKeys.kDocumentAppearanceDefaultTextDirection);
+    const fontFamily = defaultFontFamily;
+    const defaultTextDirection = 'rtl';
+    await prefs.setString(KVKeys.kDocumentAppearanceFontFamily, fontFamily);
+    await prefs.setString(
+      KVKeys.kDocumentAppearanceDefaultTextDirection,
+      defaultTextDirection,
+    );
 
     final cursorColorString =
         prefs.getString(KVKeys.kDocumentAppearanceCursorColor);
@@ -109,7 +113,7 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
         defaultTextDirection: defaultTextDirection,
         cursorColorIsNull: cursorColor == null,
         selectionColorIsNull: selectionColor == null,
-        textDirectionIsNull: defaultTextDirection == null,
+        textDirectionIsNull: false,
         width: width,
       ),
     );
@@ -124,7 +128,8 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
     }
   }
 
-  Future<void> syncFontFamily(String fontFamily) async {
+  Future<void> syncFontFamily(String _) async {
+    const fontFamily = defaultFontFamily;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(KVKeys.kDocumentAppearanceFontFamily, fontFamily);
 
@@ -133,22 +138,19 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
     }
   }
 
-  Future<void> syncDefaultTextDirection(String? direction) async {
+  Future<void> syncDefaultTextDirection(String? _) async {
+    const direction = 'rtl';
     final prefs = await SharedPreferences.getInstance();
-    if (direction == null) {
-      await prefs.remove(KVKeys.kDocumentAppearanceDefaultTextDirection);
-    } else {
-      await prefs.setString(
-        KVKeys.kDocumentAppearanceDefaultTextDirection,
-        direction,
-      );
-    }
+    await prefs.setString(
+      KVKeys.kDocumentAppearanceDefaultTextDirection,
+      direction,
+    );
 
     if (!isClosed) {
       emit(
         state.copyWith(
           defaultTextDirection: direction,
-          textDirectionIsNull: direction == null,
+          textDirectionIsNull: false,
         ),
       );
     }

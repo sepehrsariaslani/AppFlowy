@@ -261,6 +261,7 @@ class DesktopHomeScreen extends StatelessWidget {
     required Widget sliderHoverTrigger,
   }) {
     final isSliderbarShowing = layout.showMenu;
+    final isRtl = layout.isRtl;
     return Stack(
       children: [
         homeStack
@@ -274,44 +275,66 @@ class DesktopHomeScreen extends StatelessWidget {
             )
             .animate(layout.animDuration, Curves.easeOutQuad),
         bubble
-            .positioned(right: 20, bottom: 16, animate: true)
+            .positioned(
+              left: isRtl ? 20 : null,
+              right: isRtl ? null : 20,
+              bottom: 16,
+              animate: true,
+            )
             .animate(layout.animDuration, Curves.easeOut),
         editPanel
             .animatedPanelX(
               duration: layout.animDuration.inMilliseconds * 0.001,
-              closeX: layout.editPanelWidth,
+              closeX: isRtl ? -layout.editPanelWidth : layout.editPanelWidth,
               isClosed: !layout.showEditPanel,
               curve: Curves.easeOutQuad,
             )
             .positioned(
               top: 0,
-              right: 0,
+              left: isRtl ? 0 : null,
+              right: isRtl ? null : 0,
               bottom: 0,
               width: layout.editPanelWidth,
             ),
         notificationPanel
             .animatedPanelX(
-              closeX: -layout.notificationPanelWidth,
+              closeX: isRtl
+                  ? layout.notificationPanelWidth
+                  : -layout.notificationPanelWidth,
               isClosed: !layout.showNotificationPanel,
               curve: Curves.easeOutQuad,
               duration: layout.animDuration.inMilliseconds * 0.001,
             )
             .positioned(
-              left: isSliderbarShowing ? layout.menuWidth : 0,
+              left: isRtl
+                  ? null
+                  : (isSliderbarShowing ? layout.menuWidth : 0),
+              right: isRtl
+                  ? (isSliderbarShowing ? layout.menuWidth : 0)
+                  : null,
               top: isSliderbarShowing ? 0 : 52,
               width: layout.notificationPanelWidth,
               bottom: 0,
             ),
         sidebar
             .animatedPanelX(
-              closeX: -layout.menuWidth,
+              closeX: isRtl ? layout.menuWidth : -layout.menuWidth,
               isClosed: !isSliderbarShowing,
               curve: Curves.easeOutQuad,
               duration: layout.animDuration.inMilliseconds * 0.001,
             )
-            .positioned(left: 0, top: 0, width: layout.menuWidth, bottom: 0),
+            .positioned(
+              left: isRtl ? null : 0,
+              right: isRtl ? 0 : null,
+              top: 0,
+              width: layout.menuWidth,
+              bottom: 0,
+            ),
         homeMenuResizer
-            .positioned(left: layout.menuWidth)
+            .positioned(
+              left: isRtl ? null : layout.menuWidth,
+              right: isRtl ? layout.menuWidth : null,
+            )
             .animate(layout.animDuration, Curves.easeOutQuad),
       ],
     );

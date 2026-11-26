@@ -21,6 +21,8 @@ class HomeLayout {
     );
 
     final screenWidthPx = context.widthPx;
+    // This customized build always runs in Persian RTL mode.
+    isRtl = true;
     context
         .read<HomeSettingBloc>()
         .add(HomeSettingEvent.checkScreenSize(screenWidthPx));
@@ -32,17 +34,20 @@ class HomeLayout {
 
     showNotificationPanel = !homeSetting.isNotificationPanelCollapsed;
 
-    homePageLOffset = (showMenu && !menuIsDrawer) ? menuWidth : 0.0;
+    final menuOffset = (showMenu && !menuIsDrawer) ? menuWidth : 0.0;
 
     menuSpacing = !showMenu && Platform.isMacOS ? 80.0 : 0.0;
     animDuration = homeSetting.resizeType.duration();
     editPanelWidth = HomeSizes.editPanelWidth;
     notificationPanelWidth = MediaQuery.of(context).size.width -
         (showEditPanel ? editPanelWidth : 0);
-    homePageROffset = showEditPanel ? editPanelWidth : 0;
+    final editPanelOffset = showEditPanel ? editPanelWidth : 0.0;
+    homePageLOffset = isRtl ? editPanelOffset : menuOffset;
+    homePageROffset = isRtl ? menuOffset : editPanelOffset;
   }
 
   late bool showEditPanel;
+  late bool isRtl;
   late double menuWidth;
   late bool showMenu;
   late bool menuIsDrawer;

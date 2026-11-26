@@ -125,6 +125,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   share_plus: ^10.0.2
   shared_preferences: ^2.2.2
+  shamsi_date: ^1.1.1
   sheet:
   sized_context: ^1.0.0+4
   string_validator: ^1.0.0
@@ -259,6 +260,26 @@ flutter:
   uses-material-design: true
 
   fonts:
+    - family: Peyda
+      fonts:
+        - asset: assets/fonts/peyda/Peyda-Thin.ttf
+          weight: 100
+        - asset: assets/fonts/peyda/peyda-extralight.ttf
+          weight: 200
+        - asset: assets/fonts/peyda/peyda-light.ttf
+          weight: 300
+        - asset: assets/fonts/peyda/Peyda-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/peyda/Peyda-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/peyda/Peyda-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/peyda/Peyda-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/peyda/Peyda-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/peyda/Peyda-Black.ttf
+          weight: 900
     - family: Poppins
       fonts:
         - asset: assets/google_fonts/Poppins/Poppins-ExtraLight.ttf

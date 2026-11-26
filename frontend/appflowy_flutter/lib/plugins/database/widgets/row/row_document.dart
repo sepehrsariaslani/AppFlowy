@@ -14,7 +14,7 @@ import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view_info/view_info_bloc.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
@@ -142,7 +142,16 @@ class _RowEditor extends StatelessWidget {
                           editorState: editorState,
                           styleCustomizer: EditorStyleCustomizer(
                             context: context,
-                            padding: const EdgeInsets.only(left: 16, right: 54),
+                            padding:
+                                Directionality.of(context) == TextDirection.rtl
+                                    ? const EdgeInsets.only(
+                                        left: 54,
+                                        right: 16,
+                                      )
+                                    : const EdgeInsets.only(
+                                        left: 16,
+                                        right: 54,
+                                      ),
                           ),
                           showParagraphPlaceholder: (editorState, _) =>
                               editorState.document.isEmpty,

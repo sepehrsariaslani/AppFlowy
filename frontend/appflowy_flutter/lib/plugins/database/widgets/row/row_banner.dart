@@ -24,7 +24,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart' hide UploadImageMenu;
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/widget/rounded_button.dart';
@@ -146,7 +146,12 @@ class _RowBannerState extends State<RowBanner> {
                         ),
                       if (hasIcon)
                         Positioned(
-                          left: GridSize.horizontalHeaderPadding + 20,
+                          left: Directionality.of(context) == TextDirection.rtl
+                              ? null
+                              : GridSize.horizontalHeaderPadding + 20,
+                          right: Directionality.of(context) == TextDirection.rtl
+                              ? GridSize.horizontalHeaderPadding + 20
+                              : null,
                           bottom: hasCover
                               ? _toolbarHeight - _iconHeight / 2
                               : _toolbarHeight,
@@ -255,7 +260,8 @@ class _RowCoverState extends State<RowCover> {
   Widget _buildCoverOverlayButtons(BuildContext context) {
     return Positioned(
       bottom: 20,
-      right: 50,
+      left: Directionality.of(context) == TextDirection.rtl ? 50 : null,
+      right: Directionality.of(context) == TextDirection.rtl ? null : 50,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -462,7 +468,7 @@ class _RowHeaderToolbarState extends State<RowHeaderToolbar> {
       onEnter: (_) => setState(() => isHidden = false),
       onExit: isPopoverOpen ? null : (_) => setState(() => isHidden = true),
       child: Container(
-        alignment: Alignment.bottomLeft,
+        alignment: AlignmentDirectional.bottomStart,
         width: double.infinity,
         padding: EdgeInsets.symmetric(horizontal: widget.offset),
         child: SizedBox(
@@ -611,7 +617,7 @@ class _BannerTitle extends StatelessWidget {
         ];
 
         return Padding(
-          padding: const EdgeInsets.only(left: 60),
+          padding: const EdgeInsetsDirectional.only(start: 60),
           child: Row(children: children),
         );
       },

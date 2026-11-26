@@ -96,16 +96,28 @@ class BuildTool {
 
   Future<void> build() async {
     final cwd = Directory.current;
-    Directory.current = repositoryRoot;
+    try {
+      Directory.current = repositoryRoot;
 
-    final cmd = await _commandForOS;
-    // Run the command using the Process.run() function
-    // final build = await Process.run('echo', ['hello'], runInShell: true);
-    final build =
-        await Process.start(cmd.split(' ')[0], cmd.split(' ').sublist(1));
-    await stdout.addStream(build.stdout);
-    await stderr.addStream(build.stderr);
-    Directory.current = cwd;
+      final cmd = await _commandForOS;
+      final commandParts = cmd.split(' ');
+      final process = await Process.start(
+        commandParts.first,
+        commandParts.skip(1).toList(),
+      );
+
+      await Future.wait<void>([
+        stdout.addStream(process.stdout),
+        stderr.addStream(process.stderr),
+      ]);
+
+      final exitCode = await process.exitCode;
+      if (exitCode != 0) {
+        throw StateError('Release build failed with exit code $exitCode: $cmd');
+      }
+    } finally {
+      Directory.current = cwd;
+    }
   }
 
   Future<void> directives(ModifyMode mode) async {
@@ -113,10 +125,11 @@ class BuildTool {
   }
 
   Future<void> run() async {
-    final pubspec = this.pubspec;
-
     await process_directives(pubspec, mode: ModifyMode.exclude);
-    await build();
-    await process_directives(pubspec, mode: ModifyMode.include);
+    try {
+      await build();
+    } finally {
+      await process_directives(pubspec, mode: ModifyMode.include);
+    }
   }
 }

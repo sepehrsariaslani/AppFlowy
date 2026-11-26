@@ -11,6 +11,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../../grid/presentation/layout/sizes.dart';
@@ -53,7 +54,7 @@ class CalendarDayCard extends StatelessWidget {
           builder: (context, child) {
             final child = Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Header(
                   date: date,
@@ -87,7 +88,7 @@ class CalendarDayCard extends StatelessWidget {
                       : null,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: date.isWeekend
+                      color: _isPersianWeekend(date)
                           ? AFThemeExtension.of(context).calendarWeekendBGColor
                           : Colors.transparent,
                       border: _borderFromPosition(context, position),
@@ -152,6 +153,11 @@ class CalendarDayCard extends StatelessWidget {
 
   bool notifyEnter(BuildContext context, bool isEnter) =>
       Provider.of<_CardEnterNotifier>(context, listen: false).onEnter = isEnter;
+
+  bool _isPersianWeekend(DateTime date) {
+    final weekday = Jalali.fromDateTime(date).weekDay;
+    return weekday == 1 || weekday == 7;
+  }
 
   Border _borderFromPosition(BuildContext context, CellPosition position) {
     final BorderSide borderSide =
@@ -292,9 +298,9 @@ class _DayBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     Color dayTextColor = AFThemeExtension.of(context).onBackground;
     Color monthTextColor = AFThemeExtension.of(context).onBackground;
-    final String monthString =
-        DateFormat("MMM ", context.locale.toLanguageTag()).format(date);
-    final String dayString = date.day.toString();
+    final jalaliDate = Jalali.fromDateTime(date);
+    final monthString = '${_jalaliMonthNames[jalaliDate.month - 1]} ';
+    final dayString = _persianDigits(jalaliDate.day.toString());
 
     if (!isInMonth) {
       dayTextColor = Theme.of(context).disabledColor;
@@ -311,14 +317,8 @@ class _DayBadge extends StatelessWidget {
       child: Row(
         mainAxisAlignment: UniversalPlatform.isMobile
             ? MainAxisAlignment.center
-            : MainAxisAlignment.end,
+            : MainAxisAlignment.start,
         children: [
-          if (date.day == 1 && !UniversalPlatform.isMobile)
-            FlowyText.medium(
-              monthString,
-              fontSize: 11,
-              color: monthTextColor,
-            ),
           Container(
             decoration: BoxDecoration(
               color: isToday ? Theme.of(context).colorScheme.primary : null,
@@ -334,10 +334,38 @@ class _DayBadge extends StatelessWidget {
               ),
             ),
           ),
+          if (jalaliDate.day == 1 && !UniversalPlatform.isMobile)
+            FlowyText.medium(
+              monthString,
+              fontSize: 11,
+              color: monthTextColor,
+            ),
         ],
       ),
     );
   }
+}
+
+const _jalaliMonthNames = [
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
+];
+
+String _persianDigits(String value) {
+  const digits = '۰۱۲۳۴۵۶۷۸۹';
+  return value.replaceAllMapped(RegExp(r'[0-9]'), (match) {
+    return digits[int.parse(match.group(0)!)];
+  });
 }
 
 class _EventList extends StatelessWidget {

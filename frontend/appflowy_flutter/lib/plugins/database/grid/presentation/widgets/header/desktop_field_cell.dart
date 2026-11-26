@@ -3,6 +3,7 @@ import 'package:appflowy/plugins/database/application/field/field_cell_bloc.dart
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
+import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/shared/icon_emoji_picker/icon_picker.dart';
 import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy/util/theme_extension.dart';
@@ -95,7 +96,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
               );
             },
             child: FlowyTooltip(
-              message: widget.fieldInfo.name,
+              message: localizedDatabaseLabel(widget.fieldInfo.name),
               preferBelow: false,
               child: SizedBox(
                 height: GridSize.headerHeight,
@@ -236,7 +237,7 @@ class FieldCellButton extends StatelessWidget {
           : null,
       radius: radius,
       text: FlowyText(
-        field.name,
+        localizedDatabaseLabel(field.name),
         lineHeight: 1.0,
         maxLines: maxLines,
         overflow: TextOverflow.ellipsis,

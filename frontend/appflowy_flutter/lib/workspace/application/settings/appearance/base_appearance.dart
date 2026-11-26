@@ -3,12 +3,8 @@ import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme.dart';
 import 'package:flutter/material.dart';
 
-// the default font family is empty, so we can use the default font family of the platform
-// the system will choose the default font family of the platform
-// iOS: San Francisco
-// Android: Roboto
-// Desktop: Based on the OS
-const defaultFontFamily = '';
+// Use the bundled Persian font as the app-wide default.
+const defaultFontFamily = 'Peyda';
 
 const builtInCodeFontFamily = 'RobotoMono';
 
