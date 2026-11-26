@@ -2867,6 +2867,16 @@
     "verifiedOn": "Verified on {}",
     "updateFailed": "Could not update the page review status. Try again."
   },
+  "pageBacklinks": {
+    "title": "Backlinks",
+    "empty": "No pages link to this page yet.",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "loadFailed": "Could not load backlinks.",
+    "progress": "Checking page {} of {}",
+    "references": "{} linking blocks",
+    "unavailable": "Could not check {} pages; results may be incomplete."
+  },
   "pageStyle": {
     "title": "Page style",
     "layout": "Layout",

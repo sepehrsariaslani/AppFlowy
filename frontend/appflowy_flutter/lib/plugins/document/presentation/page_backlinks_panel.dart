@@ -1,0 +1,218 @@
+import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
+import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+class PageBacklinksPanel extends StatefulWidget {
+  const PageBacklinksPanel({
+    super.key,
+    required this.viewId,
+  });
+
+  final String viewId;
+
+  @override
+  State<PageBacklinksPanel> createState() => _PageBacklinksPanelState();
+}
+
+class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
+  List<BacklinkReference> _references = const [];
+  int _scannedCount = 0;
+  int _totalCount = 0;
+  int _unavailableCount = 0;
+  bool _isExpanded = false;
+  bool _isLoading = false;
+  bool _hasLoaded = false;
+  String? _error;
+
+  Future<void> _loadBacklinks() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _hasLoaded = false;
+      _error = null;
+      _scannedCount = 0;
+      _totalCount = 0;
+      _unavailableCount = 0;
+    });
+
+    try {
+      final result = await BacklinksService().findForPage(
+        targetViewId: widget.viewId,
+        shouldCancel: () => !mounted,
+        onProgress: (scanned, total) {
+          if (!mounted) return;
+          if (scanned == total || scanned % 5 == 0) {
+            setState(() {
+              _scannedCount = scanned;
+              _totalCount = total;
+            });
+          }
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _references = result.references;
+        _scannedCount = result.scannedCount;
+        _totalCount = result.scannedCount;
+        _unavailableCount = result.unavailableCount;
+        _isLoading = false;
+        _hasLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = 'pageBacklinks.loadFailed'.tr();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: 44,
+            end: 44,
+            bottom: 8,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                leading: const Icon(Icons.link_outlined),
+                title: Text('pageBacklinks.title'.tr()),
+                onExpansionChanged: (expanded) {
+                  setState(() => _isExpanded = expanded);
+                  if (expanded && !_hasLoaded && !_isLoading) {
+                    _loadBacklinks();
+                  }
+                },
+                children: [
+                  if (_isLoading) _buildProgress(context),
+                  if (_error != null) _buildError(context),
+                  if (_hasLoaded && !_isLoading) ..._buildResults(context),
+                  if (_isExpanded && !_isLoading && _error == null)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton.icon(
+                        onPressed: _loadBacklinks,
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: Text('pageBacklinks.refresh'.tr()),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProgress(BuildContext context) {
+    final progress =
+        _totalCount == 0 ? null : (_scannedCount / _totalCount).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LinearProgressIndicator(value: progress),
+          const SizedBox(height: 8),
+          Text(
+            'pageBacklinks.progress'.tr(
+              args: [_scannedCount.toString(), _totalCount.toString()],
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildError(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          TextButton(
+            onPressed: _loadBacklinks,
+            child: Text('pageBacklinks.retry'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildResults(BuildContext context) {
+    if (_references.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('pageBacklinks.empty'.tr()),
+          ),
+        ),
+        if (_unavailableCount > 0) _buildUnavailableHint(context),
+      ];
+    }
+
+    return [
+      for (final reference in _references)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.description_outlined, size: 20),
+          title: Text(
+            reference.view.nameOrDefault,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text(
+            'pageBacklinks.references'.tr(
+              args: [reference.blockCount.toString()],
+            ),
+          ),
+          onTap: () => context.read<ActionNavigationBloc>().add(
+                ActionNavigationEvent.performAction(
+                  action: NavigationAction(objectId: reference.view.id),
+                ),
+              ),
+        ),
+      if (_unavailableCount > 0) _buildUnavailableHint(context),
+    ];
+  }
+
+  Widget _buildUnavailableHint(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 8),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          'pageBacklinks.unavailable'.tr(
+            args: [_unavailableCount.toString()],
+          ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
