@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
@@ -76,6 +77,7 @@ class DatabaseController {
         _groupListener = DatabaseGroupListener(view.id),
         databaseLayout = databaseLayoutFromViewLayout(view.layout),
         _layoutListener = DatabaseLayoutSettingListener(view.id) {
+    _loadFormulaFields(view.extra);
     _viewCache = DatabaseViewCache(
       viewId: viewId,
       fieldController: fieldController,
@@ -111,6 +113,35 @@ class DatabaseController {
 
   final ValueNotifier<bool> _isLoading = ValueNotifier(true);
   final ValueNotifier<bool> _compactMode = ValueNotifier(true);
+  final ValueNotifier<int> formulaFieldsRevision = ValueNotifier(0);
+  final Map<String, String> _formulaFields = {};
+
+  String? formulaForField(String fieldId) => _formulaFields[fieldId];
+
+  bool isFormulaField(String fieldId) => _formulaFields.containsKey(fieldId);
+
+  void _loadFormulaFields(String rawExtra) {
+    if (rawExtra.isEmpty) return;
+    try {
+      final decoded = jsonDecode(rawExtra);
+      if (decoded is! Map || decoded['databaseFormulaFields'] is! Map) return;
+      final formulas = Map<String, dynamic>.from(
+        decoded['databaseFormulaFields'] as Map,
+      );
+      _formulaFields
+        ..clear()
+        ..addAll(
+          formulas.map((fieldId, formula) => MapEntry(fieldId, '$formula')),
+        );
+    } catch (error) {
+      Log.error('Failed to read database formula metadata: $error');
+    }
+  }
+
+  void setFormulaField(String fieldId, String expression) {
+    _formulaFields[fieldId] = expression;
+    formulaFieldsRevision.value++;
+  }
 
   void setIsLoading(bool isLoading) => _isLoading.value = isLoading;
 
@@ -258,6 +289,7 @@ class DatabaseController {
   Future<void> dispose() async {
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
+    formulaFieldsRevision.dispose();
     await _groupListener.stop();
     await _viewCache.dispose();
     _databaseCallbacks.clear();

@@ -1,6 +1,6 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
-ممیزی ایستای کد در **۲۶ نوامبر ۲۰۲۶**؛ بر پایهٔ `upstream/main` در `8fcee27` و تغییرهای شاخهٔ شخصی `main`.
+ممیزی ایستای کد در **۲۷ نوامبر ۲۰۲۶**؛ بر پایهٔ `upstream/main` در `8fcee27` و تغییرهای شاخهٔ شخصی `main`.
 
 ## نتیجهٔ کاتالوگ رسمی
 
@@ -8,8 +8,8 @@
 
 | وضعیت در شاخهٔ فعلی | تعداد |
 |---|---:|
-| غایب از این checkout | 154 |
-| ناتمام یا فقط بخشی | 91 |
+| غایب از این checkout | 152 |
+| ناتمام یا فقط بخشی | 93 |
 | موجود یا معادل | 74 |
 | خارج از دامنهٔ مستقیم اپ (راهنما، خدمات تجاری و موارد مشابه) | 7 |
 | **جمع** | **326** |
@@ -18,7 +18,7 @@
 
 ## شکاف‌های مهم برای ساخت روی شاخهٔ خودمان
 
-- **دیتابیس و گزارش‌گیری:** Formula و Rollup، نماهای Timeline/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها. Gallery و List نسخهٔ پایهٔ اپ شخصی دارند اما هنوز نوع view مستقل و تنظیمات کامل ندارند.
+- **دیتابیس و گزارش‌گیری:** Formula در نسخهٔ اولیهٔ شخصی فقط برای ردیف‌های همان view و با مجموعه‌ای محدود از عملگرها و توابع محاسبه می‌شود؛ مدل بومی Formula، مرتب‌سازی/فیلتر بر اساس نتیجه، وابستگی بین فرمول‌ها و Rollup هنوز نیست. نماهای Timeline/Feed/Map، نمودارها و Dashboard، دیتابیس چندمنبعی، فیلترهای پیشرفته و automation/buttonها نیز شکاف دارند. Gallery و List نسخهٔ پایهٔ اپ شخصی دارند اما هنوز نوع view مستقل و تنظیمات کامل ندارند.
 - **فرم‌ها:** انتشار عمومی، پاسخ ناشناس/نام‌دار، برندینگ کامل، اعلان پاسخ و میزبانی فرم روی سایت. ورودی Media در فرم داخلی شخصی اکنون می‌تواند فایل انتخاب کند و آن را در سلول Media ردیف ذخیره کند.
 - **AI و اتوماسیون:** agentهای سفارشی و همیشه‌فعال، triggerهای خودکار، مجوز و تاریخچهٔ اجرا، اتصال‌های جست‌وجو، ابزارهای متصل و مدیریت agent.
 - **قالب‌های دیتابیس:** مقدارهای پیش‌فرض property و بدنهٔ صفحه با Markdown پیاده شده؛ تکرار زمان‌بندی‌شده، template button و پیش‌فرض‌های Media/Relation هنوز نیست.
@@ -115,8 +115,6 @@
 - Feed view
 - Form notifications
 - Forms on sites
-- Formula
-- Formula editor
 
 ### G
 
@@ -301,6 +299,8 @@
 - Form builder
 - Form customization
 - Form questions
+- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property و ذخیره در metadata همان view؛ توابع و پشتیبانی backend هنوز محدود است)
+- Formula editor (پنجرهٔ ساخت/ویرایش و افزودن ارجاع property دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
 - Freeze columns
 - Full-width pages
 
@@ -404,7 +404,7 @@
 ## شواهد کلیدی از کد همین شاخه
 
 - مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
-- نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` شامل Formula و Rollup نیستند؛ `Summary` در این مدل فیلد AI است.
+- نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` هنوز Formula و Rollup نیستند؛ Formula شخصی فعلی روی property متنی و `ViewPB.extra` کار می‌کند، پس نتیجه در فیلتر/مرتب‌سازی backend، نماهای دیگر و sync فرمولی استفاده نمی‌شود. `Summary` در مدل بومی همچنان فیلد AI است.
 - فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
 - سازندهٔ قالب ردیف در `frontend/appflowy_flutter/lib/plugins/database/templates/presentation/database_templates_dialog.dart` بدنهٔ Markdown را به `DocumentDataPB` تبدیل می‌کند؛ `frontend/rust-lib/flowy-folder/src/manager.rs` حالا initial data را هنگام ساخت orphan document به handler سند می‌دهد.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
@@ -412,7 +412,7 @@
 
 ## اختلاف با آنچه AppFlowy در سایت خودش اعلام می‌کند
 
-یادداشت انتشار رسمی AppFlowy برای v0.15.0 از Dashboard و Charts می‌گوید و یادداشت v0.15.1 به Feed، Gallery، List و Formula/Rollup اشاره می‌کند؛ با این حال مدل و UI همین checkout آن‌ها را در مسیرهای بررسی‌شده ندارد. بنابراین این گزارش دربارهٔ **شاخهٔ Git محلی ما** است، نه تضمین همهٔ نسخه‌های توزیعی/Cloud AppFlowy. این اختلاف باید پیش از backport قابلیت‌ها با نسخهٔ نصب‌شدهٔ برنامه تطبیق داده شود.
+یادداشت انتشار رسمی AppFlowy برای v0.15.0 از Dashboard و Charts می‌گوید و یادداشت v0.15.1 به Feed، Gallery، List و Formula/Rollup اشاره می‌کند. شاخهٔ رسمی `upstream/main` پس از تازه‌سازی در ۲۷ نوامبر هنوز روی `8fcee27` بود؛ برای همین Formula اولیهٔ این شاخه به‌شکل سفارشی روی metadata ساخته شده است. Rollup و مدل بومی Formula همچنان پیاده نشده‌اند. این گزارش دربارهٔ **شاخهٔ Git محلی ما** است، نه تضمین همهٔ نسخه‌های توزیعی/Cloud AppFlowy.
 
 ## منابع
 

@@ -249,18 +249,21 @@ class RowContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<RowBloc, RowState>(
-      builder: (context, state) {
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ..._makeCells(context, state.cellContexts),
-              _finalCellDecoration(context),
-            ],
-          ),
-        );
-      },
+    return ValueListenableBuilder<int>(
+      valueListenable: cellBuilder.databaseController.formulaFieldsRevision,
+      builder: (context, _, __) => BlocBuilder<RowBloc, RowState>(
+        builder: (context, state) {
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ..._makeCells(context, state.cellContexts),
+                _finalCellDecoration(context),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 

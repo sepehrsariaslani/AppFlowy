@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/field/field_controller.dar
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
+import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -202,23 +203,41 @@ class CreateFieldButton extends StatelessWidget {
         minHeight: GridSize.headerHeight,
       ),
       decoration: _getDecoration(context),
-      child: FlowyButton(
-        margin: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-        radius: const BorderRadius.only(topRight: Radius.circular(24)),
-        text: FlowyText(
-          LocaleKeys.grid_field_newProperty.tr(),
-          fontSize: 15,
-          overflow: TextOverflow.ellipsis,
-          color: Theme.of(context).hintColor,
-        ),
-        hoverColor: AFThemeExtension.of(context).greyHover,
-        onTap: () => mobileCreateFieldWorkflow(context, viewId),
-        leftIconSize: const Size.square(18),
-        leftIcon: FlowySvg(
-          FlowySvgs.add_s,
-          size: const Size.square(18),
-          color: Theme.of(context).hintColor,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: FlowyButton(
+              margin: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              radius: const BorderRadius.only(topRight: Radius.circular(24)),
+              text: FlowyText(
+                LocaleKeys.grid_field_newProperty.tr(),
+                fontSize: 15,
+                overflow: TextOverflow.ellipsis,
+                color: Theme.of(context).hintColor,
+              ),
+              hoverColor: AFThemeExtension.of(context).greyHover,
+              onTap: () => mobileCreateFieldWorkflow(context, viewId),
+              leftIconSize: const Size.square(18),
+              leftIcon: FlowySvg(
+                FlowySvgs.add_s,
+                size: const Size.square(18),
+                color: Theme.of(context).hintColor,
+              ),
+            ),
+          ),
+          FlowyIconButton(
+            tooltipText: 'افزودن فرمول',
+            hoverColor: AFThemeExtension.of(context).greyHover,
+            width: 36,
+            height: 36,
+            onPressed: () => createFormulaField(
+              context: context,
+              viewId: viewId,
+            ),
+            icon:
+                const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600)),
+          ),
+        ],
       ),
     );
   }

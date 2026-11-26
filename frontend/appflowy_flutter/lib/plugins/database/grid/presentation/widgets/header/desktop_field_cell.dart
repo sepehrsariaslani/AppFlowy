@@ -2,6 +2,8 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
 import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/shared/icon_emoji_picker/icon_picker.dart';
@@ -45,16 +47,24 @@ class GridFieldCell extends StatefulWidget {
 class _GridFieldCellState extends State<GridFieldCell> {
   final PopoverController popoverController = PopoverController();
   late final FieldCellBloc _bloc;
+  late final DatabaseController _databaseController;
 
   @override
   void initState() {
     super.initState();
+    _databaseController = context.read<GridBloc>().databaseController;
+    _databaseController.formulaFieldsRevision
+        .addListener(_onFormulaFieldsChanged);
     _bloc = FieldCellBloc(viewId: widget.viewId, fieldInfo: widget.fieldInfo);
     if (widget.isEditing) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
         popoverController.show();
       });
     }
+  }
+
+  void _onFormulaFieldsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -103,6 +113,8 @@ class _GridFieldCellState extends State<GridFieldCell> {
                 child: FieldCellButton(
                   field: widget.fieldInfo.field,
                   onTap: widget.onTap,
+                  isFormula:
+                      _databaseController.isFormulaField(widget.fieldInfo.id),
                   margin: const EdgeInsetsDirectional.fromSTEB(12, 9, 10, 9),
                 ),
               ),
@@ -130,6 +142,8 @@ class _GridFieldCellState extends State<GridFieldCell> {
 
   @override
   void dispose() {
+    _databaseController.formulaFieldsRevision
+        .removeListener(_onFormulaFieldsChanged);
     _bloc.close();
     super.dispose();
   }
@@ -212,6 +226,7 @@ class FieldCellButton extends StatelessWidget {
     this.maxLines = 1,
     this.radius = BorderRadius.zero,
     this.margin,
+    this.isFormula = false,
   });
 
   final FieldPB field;
@@ -219,15 +234,16 @@ class FieldCellButton extends StatelessWidget {
   final int? maxLines;
   final BorderRadius? radius;
   final EdgeInsetsGeometry? margin;
+  final bool isFormula;
 
   @override
   Widget build(BuildContext context) {
     return FlowyButton(
       hoverColor: AFThemeExtension.of(context).lightGreyHover,
       onTap: onTap,
-      leftIcon: FieldIcon(
-        fieldInfo: FieldInfo.initial(field),
-      ),
+      leftIcon: isFormula
+          ? const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600))
+          : FieldIcon(fieldInfo: FieldInfo.initial(field)),
       rightIcon: field.fieldType.rightIcon != null
           ? FlowySvg(
               field.fieldType.rightIcon!,

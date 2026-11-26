@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
+import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -197,28 +198,43 @@ class CreateFieldButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FlowyButton(
-      margin: GridSize.cellContentInsets,
-      radius: BorderRadius.zero,
-      text: FlowyText(
-        lineHeight: 1.0,
-        LocaleKeys.grid_field_newProperty.tr(),
-        overflow: TextOverflow.ellipsis,
-      ),
-      hoverColor: AFThemeExtension.of(context).greyHover,
-      onTap: () async {
-        final result = await FieldBackendService.createField(
-          viewId: viewId,
-        );
-        result.fold(
-          (field) => onFieldCreated(field.id),
-          (err) => Log.error("Failed to create field type option: $err"),
-        );
-      },
-      leftIcon: const FlowySvg(
-        FlowySvgs.add_less_padding_s,
-        size: Size.square(16),
-      ),
+    return Row(
+      children: [
+        Expanded(
+          child: FlowyButton(
+            margin: GridSize.cellContentInsets,
+            radius: BorderRadius.zero,
+            text: FlowyText(
+              lineHeight: 1.0,
+              LocaleKeys.grid_field_newProperty.tr(),
+              overflow: TextOverflow.ellipsis,
+            ),
+            hoverColor: AFThemeExtension.of(context).greyHover,
+            onTap: () async {
+              final result = await FieldBackendService.createField(
+                viewId: viewId,
+              );
+              result.fold(
+                (field) => onFieldCreated(field.id),
+                (err) => Log.error("Failed to create field type option: $err"),
+              );
+            },
+            leftIcon: const FlowySvg(
+              FlowySvgs.add_less_padding_s,
+              size: Size.square(16),
+            ),
+          ),
+        ),
+        FlowyIconButton(
+          tooltipText: 'افزودن فرمول',
+          hoverColor: AFThemeExtension.of(context).greyHover,
+          onPressed: () => createFormulaField(
+            context: context,
+            viewId: viewId,
+          ),
+          icon: const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
+      ],
     );
   }
 }
