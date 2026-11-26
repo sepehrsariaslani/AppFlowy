@@ -15,6 +15,7 @@ class MobileCardContent extends StatelessWidget {
     required this.cells,
     required this.styleConfiguration,
     required this.userProfile,
+    this.showCover = true,
   });
 
   final RowMetaPB rowMeta;
@@ -22,13 +23,14 @@ class MobileCardContent extends StatelessWidget {
   final List<CellMeta> cells;
   final RowCardStyleConfiguration styleConfiguration;
   final UserProfilePB? userProfile;
+  final bool showCover;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (rowMeta.cover.data.isNotEmpty) ...[
+        if (showCover && rowMeta.cover.data.isNotEmpty) ...[
           CardCover(cover: rowMeta.cover, userProfile: userProfile),
         ],
         Padding(

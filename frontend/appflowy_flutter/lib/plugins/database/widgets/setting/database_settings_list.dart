@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/widgets/setting/database_setting_action.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/setting_entities.pbenum.dart';
@@ -31,16 +32,19 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
 
   @override
   Widget build(BuildContext context) {
-    final cells =
-        actionsForDatabaseLayout(widget.databaseController.databaseLayout)
-            .map(
-              (action) => action.build(
-                context,
-                widget.databaseController,
-                popoverMutex,
-              ),
-            )
-            .toList();
+    final cells = actionsForDatabaseLayout(
+      widget.databaseController.databaseLayout,
+      showGallerySettings:
+          isGalleryDatabaseView(widget.databaseController.view),
+    )
+        .map(
+          (action) => action.build(
+            context,
+            widget.databaseController,
+            popoverMutex,
+          ),
+        )
+        .toList();
 
     return ListView.separated(
       shrinkWrap: true,
@@ -55,7 +59,10 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
 }
 
 /// Returns the list of actions that should be shown for the given database layout.
-List<DatabaseSettingAction> actionsForDatabaseLayout(DatabaseLayoutPB? layout) {
+List<DatabaseSettingAction> actionsForDatabaseLayout(
+  DatabaseLayoutPB? layout, {
+  bool showGallerySettings = false,
+}) {
   switch (layout) {
     case DatabaseLayoutPB.Board:
       return [
@@ -73,6 +80,7 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(DatabaseLayoutPB? layout) {
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
+        if (showGallerySettings) DatabaseSettingAction.showGalleryLayout,
       ];
     default:
       return [];

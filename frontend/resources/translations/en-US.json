@@ -3573,7 +3573,15 @@
     "createView": "Create Gallery view",
     "empty": "There are no pages in this gallery yet.",
     "newPage": "New page",
-    "loadMore": "Load more pages"
+    "loadMore": "Load more pages",
+    "layout": "Gallery layout",
+    "cardSize": "Card size",
+    "small": "Small",
+    "medium": "Medium",
+    "large": "Large",
+    "showPageCover": "Show page cover",
+    "saveFailed": "Gallery settings could not be saved.",
+    "loadFailed": "Gallery settings could not be loaded."
   },
   "databaseList": {
     "name": "List",

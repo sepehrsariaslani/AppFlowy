@@ -43,6 +43,7 @@ class RowCard extends StatefulWidget {
     this.groupId,
     required this.userProfile,
     this.isCompact = false,
+    this.showCover = true,
   });
 
   final FieldController fieldController;
@@ -77,6 +78,8 @@ class RowCard extends StatefulWidget {
   /// Whether the card is in a narrow space.
   /// This is used to determine eg. the Cover height.
   final bool isCompact;
+
+  final bool showCover;
 
   @override
   State<RowCard> createState() => _RowCardState();
@@ -147,6 +150,7 @@ class _RowCardState extends State<RowCard> {
             cellBuilder: widget.cellBuilder,
             styleConfiguration: widget.styleConfiguration,
             cells: state.cells,
+            showCover: widget.showCover,
           ),
         );
       },
@@ -188,6 +192,7 @@ class _RowCardState extends State<RowCard> {
                   cells: state.cells,
                   userProfile: widget.userProfile,
                   isCompact: widget.isCompact,
+                  showCover: widget.showCover,
                 );
               },
             ),
@@ -217,6 +222,7 @@ class _CardContent extends StatelessWidget {
     required this.styleConfiguration,
     this.userProfile,
     this.isCompact = false,
+    required this.showCover,
   });
 
   final RowMetaPB rowMeta;
@@ -225,6 +231,7 @@ class _CardContent extends StatelessWidget {
   final RowCardStyleConfiguration styleConfiguration;
   final UserProfilePB? userProfile;
   final bool isCompact;
+  final bool showCover;
 
   @override
   Widget build(BuildContext context) {
@@ -232,11 +239,12 @@ class _CardContent extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        CardCover(
-          cover: rowMeta.cover,
-          userProfile: userProfile,
-          isCompact: isCompact,
-        ),
+        if (showCover)
+          CardCover(
+            cover: rowMeta.cover,
+            userProfile: userProfile,
+            isCompact: isCompact,
+          ),
         Padding(
           padding: styleConfiguration.cardPadding,
           child: Column(

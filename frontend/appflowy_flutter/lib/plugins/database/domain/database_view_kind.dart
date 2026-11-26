@@ -5,9 +5,71 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 const appFlowyDatabaseViewKindKey = 'appflowy_database_view_kind';
 const appFlowyGalleryViewKind = 'gallery';
 const appFlowyListViewKind = 'list';
+const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
+
+enum GalleryCardSize { small, medium, large }
+
+class GalleryViewSettings {
+  const GalleryViewSettings({
+    this.cardSize = GalleryCardSize.medium,
+    this.showPageCover = true,
+  });
+
+  factory GalleryViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const GalleryViewSettings();
+      final settings = decoded[appFlowyGalleryViewSettingsKey];
+      if (settings is! Map) return const GalleryViewSettings();
+      final sizeName = settings['card_size'];
+      final size = GalleryCardSize.values.firstWhere(
+        (candidate) => candidate.name == sizeName,
+        orElse: () => GalleryCardSize.medium,
+      );
+      return GalleryViewSettings(
+        cardSize: size,
+        showPageCover: settings['show_page_cover'] is bool
+            ? settings['show_page_cover'] as bool
+            : true,
+      );
+    } on FormatException {
+      return const GalleryViewSettings();
+    }
+  }
+
+  final GalleryCardSize cardSize;
+  final bool showPageCover;
+
+  double get maxCardWidth => switch (cardSize) {
+        GalleryCardSize.small => 280,
+        GalleryCardSize.medium => 340,
+        GalleryCardSize.large => 440,
+      };
+
+  double get cardHeight => switch (cardSize) {
+        GalleryCardSize.small => 280,
+        GalleryCardSize.medium => 340,
+        GalleryCardSize.large => 420,
+      };
+
+  GalleryViewSettings copyWith({
+    GalleryCardSize? cardSize,
+    bool? showPageCover,
+  }) =>
+      GalleryViewSettings(
+        cardSize: cardSize ?? this.cardSize,
+        showPageCover: showPageCover ?? this.showPageCover,
+      );
+
+  Map<String, Object?> toJson() => {
+        'card_size': cardSize.name,
+        'show_page_cover': showPageCover,
+      };
+}
 
 String galleryDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyGalleryViewKind,
+      appFlowyGalleryViewSettingsKey: const GalleryViewSettings().toJson(),
     });
 
 String listDatabaseViewExtra() => jsonEncode({

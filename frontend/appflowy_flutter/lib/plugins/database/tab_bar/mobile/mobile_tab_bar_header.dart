@@ -3,6 +3,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom
 import 'package:appflowy/mobile/presentation/database/view/database_view_list.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/mobile_database_controls.dart';
@@ -13,6 +14,7 @@ import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:collection/collection.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -47,6 +49,25 @@ class MobileTabBarHeader extends StatelessWidget {
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (isGalleryDatabaseView(currentView.view)) ...[
+                    FlowyIconButton(
+                      tooltipText: 'databaseGallery.layout'.tr(),
+                      width: 36,
+                      height: 36,
+                      icon: const Icon(Icons.tune, size: 20),
+                      onPressed: () => showTransitionMobileBottomSheet<void>(
+                        context,
+                        showHeader: true,
+                        showCloseButton: true,
+                        title: 'databaseGallery.layout'.tr(),
+                        builder: (_) => GalleryViewSettingsPopover(
+                          databaseController: controller,
+                          useFullWidth: true,
+                        ),
+                      ),
+                    ),
+                    const HSpace(4),
+                  ],
                   DatabaseTemplatesActionButton(controller: controller),
                   const HSpace(4),
                   MobileDatabaseControls(

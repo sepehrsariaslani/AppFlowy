@@ -4,6 +4,7 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
@@ -92,6 +93,7 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   Widget _buildGallery(BuildContext context, GridState state) {
+    final gallerySettings = GalleryViewSettings.fromExtra(widget.view.extra);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
     final rows = state.rowInfos.take(state.visibleRows).toList();
     final showCreateCard = editable;
@@ -122,7 +124,11 @@ class _GalleryPageState extends State<GalleryPage> {
             final rowMeta =
                 _gridBloc.rowCache.getRow(rows[index].rowId)?.rowMeta;
             if (rowMeta == null) return const SizedBox.shrink();
-            return _buildRowCard(context, rowMeta);
+            return _buildRowCard(
+              context,
+              rowMeta,
+              showPageCover: gallerySettings.showPageCover,
+            );
           }
 
           final actionIndex = index - rows.length;
@@ -139,9 +145,9 @@ class _GalleryPageState extends State<GalleryPage> {
       padding: const EdgeInsets.all(20),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 340,
-        mainAxisExtent: 340,
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: gallerySettings.maxCardWidth,
+        mainAxisExtent: gallerySettings.cardHeight,
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
       ),
@@ -150,7 +156,11 @@ class _GalleryPageState extends State<GalleryPage> {
         if (index < rows.length) {
           final rowMeta = _gridBloc.rowCache.getRow(rows[index].rowId)?.rowMeta;
           if (rowMeta == null) return const SizedBox.shrink();
-          return _buildRowCard(context, rowMeta);
+          return _buildRowCard(
+            context,
+            rowMeta,
+            showPageCover: gallerySettings.showPageCover,
+          );
         }
 
         final actionIndex = index - rows.length;
@@ -163,7 +173,11 @@ class _GalleryPageState extends State<GalleryPage> {
     );
   }
 
-  Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta) {
+  Widget _buildRowCard(
+    BuildContext context,
+    RowMetaPB rowMeta, {
+    required bool showPageCover,
+  }) {
     final databaseController = _gridBloc.databaseController;
     final isLight = Theme.of(context).brightness == Brightness.light;
 
@@ -190,6 +204,7 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
       userProfile: _gridBloc.userProfile,
       isCompact: widget.isListView,
+      showCover: showPageCover,
     );
   }
 

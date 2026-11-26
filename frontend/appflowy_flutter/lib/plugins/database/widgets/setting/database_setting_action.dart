@@ -2,6 +2,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/toolbar/calendar_layout_setting.dart';
+import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/widgets/group/database_group.dart';
 import 'package:appflowy/plugins/database/widgets/setting/database_layout_selector.dart';
@@ -16,6 +17,7 @@ enum DatabaseSettingAction {
   showLayout,
   showGroup,
   showCalendarLayout,
+  showGalleryLayout,
 }
 
 extension DatabaseSettingActionExtension on DatabaseSettingAction {
@@ -29,6 +31,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return FlowySvgs.group_s;
       case DatabaseSettingAction.showCalendarLayout:
         return FlowySvgs.calendar_layout_s;
+      case DatabaseSettingAction.showGalleryLayout:
+        return FlowySvgs.database_layout_s;
     }
   }
 
@@ -42,6 +46,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return LocaleKeys.grid_settings_group.tr();
       case DatabaseSettingAction.showCalendarLayout:
         return LocaleKeys.calendar_settings_name.tr();
+      case DatabaseSettingAction.showGalleryLayout:
+        return 'databaseGallery.layout'.tr();
     }
   }
 
@@ -65,6 +71,9 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
           fieldController: databaseController.fieldController,
         ),
       DatabaseSettingAction.showCalendarLayout => CalendarLayoutSetting(
+          databaseController: databaseController,
+        ),
+      DatabaseSettingAction.showGalleryLayout => GalleryViewSettingsPopover(
           databaseController: databaseController,
         ),
     };
