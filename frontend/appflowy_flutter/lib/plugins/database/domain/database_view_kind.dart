@@ -95,7 +95,7 @@ String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,
     });
 
-enum TimelineScale { week, month, quarter }
+enum TimelineScale { week, month, quarter, year }
 
 class TimelineViewSettings {
   const TimelineViewSettings({

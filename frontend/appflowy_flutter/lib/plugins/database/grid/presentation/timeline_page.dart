@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
@@ -17,9 +18,12 @@ import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
+import 'package:appflowy/workspace/presentation/widgets/date_picker/widgets/reminder_selector.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/util/int64_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
@@ -50,7 +54,8 @@ class TimelinePage extends StatefulWidget {
 }
 
 class _TimelinePageState extends State<TimelinePage> {
-  static const _dayWidth = 68.0;
+  static const _standardDayWidth = 68.0;
+  static const _yearDayWidth = 28.0;
   static const _laneHeight = 58.0;
 
   late final GridBloc _gridBloc = GridBloc(
@@ -66,7 +71,10 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _didOpenInitialRow = false;
   int _dateLoadGeneration = 0;
   DatabaseCallbacks? _databaseCallbacks;
+  _TimelineDateDrag? _activeDateDrag;
 
+  double get _dayWidth =>
+      _settings.scale == TimelineScale.year ? _yearDayWidth : _standardDayWidth;
   DateTime get _rangeEndExclusive => _endExclusiveFor(_rangeStart);
   int get _visibleDays => _calendarDaysBetween(_rangeStart, _rangeEndExclusive);
 
@@ -160,7 +168,9 @@ class _TimelinePageState extends State<TimelinePage> {
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
     final datedRows = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
-      return range != null && _intersectsVisibleRange(range);
+      return range != null &&
+          (_intersectsVisibleRange(range) ||
+              _activeDateDrag?.rowId == row.rowId);
     }).toList()
       ..sort(
         (left, right) => _dateByRowId[left.rowId]!
@@ -193,6 +203,7 @@ class _TimelinePageState extends State<TimelinePage> {
               datedRows,
               undatedRows,
               isLoadingDates,
+              editable,
             ),
           )
         else
@@ -203,6 +214,7 @@ class _TimelinePageState extends State<TimelinePage> {
               datedRows,
               undatedRows,
               isLoadingDates,
+              editable,
             ),
           ),
       ],
@@ -366,6 +378,7 @@ class _TimelinePageState extends State<TimelinePage> {
     List<RowInfo> datedRows,
     List<RowInfo> undatedRows,
     bool isLoadingDates,
+    bool editable,
   ) {
     final totalWidth = _visibleDays * _dayWidth;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
@@ -390,6 +403,7 @@ class _TimelinePageState extends State<TimelinePage> {
                       row,
                       _dateByRowId[row.rowId]!,
                       totalWidth,
+                      editable,
                     ),
                   if (undatedRows.isNotEmpty) ...[
                     Padding(
@@ -435,43 +449,104 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _buildDateHeader() {
     return SizedBox(
-      height: 54,
-      child: Row(
-        children: List.generate(_visibleDays, (index) {
-          final date = _addCalendarDays(_rangeStart, index);
-          return Container(
-            width: _dayWidth,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              border: BorderDirectional(
-                end:
-                    BorderSide(color: AFThemeExtension.of(context).borderColor),
-                bottom:
-                    BorderSide(color: AFThemeExtension.of(context).borderColor),
-              ),
-              color: _sameDay(date, DateTime.now())
-                  ? Theme.of(context).colorScheme.primary.withValues(alpha: .08)
-                  : Theme.of(context).colorScheme.surface,
+      height: _settings.scale == TimelineScale.year ? 80 : 54,
+      child: Column(
+        children: [
+          if (_settings.scale == TimelineScale.year)
+            SizedBox(
+              height: 26,
+              child: Row(children: _buildYearMonthHeader()),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(_weekdayLabel(date)),
-                const SizedBox(height: 3),
-                Text(
-                  _dayNumberLabel(date),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: _sameDay(date, DateTime.now())
-                            ? FontWeight.w700
+          SizedBox(
+            height: 54,
+            child: Row(
+              children: List.generate(_visibleDays, (index) {
+                final date = _addCalendarDays(_rangeStart, index);
+                return Container(
+                  width: _dayWidth,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    border: BorderDirectional(
+                      end: BorderSide(
+                        color: AFThemeExtension.of(context).borderColor,
+                      ),
+                      bottom: BorderSide(
+                        color: AFThemeExtension.of(context).borderColor,
+                      ),
+                    ),
+                    color: _sameDay(date, DateTime.now())
+                        ? Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: .08)
+                        : Theme.of(context).colorScheme.surface,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _weekdayLabel(date),
+                        style: _settings.scale == TimelineScale.year
+                            ? Theme.of(context).textTheme.labelSmall
                             : null,
                       ),
-                ),
-              ],
+                      const SizedBox(height: 3),
+                      Text(
+                        _dayNumberLabel(date),
+                        style: (_settings.scale == TimelineScale.year
+                                ? Theme.of(context).textTheme.labelSmall
+                                : Theme.of(context).textTheme.labelLarge)
+                            ?.copyWith(
+                          fontWeight: _sameDay(date, DateTime.now())
+                              ? FontWeight.w700
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
             ),
-          );
-        }),
+          ),
+        ],
       ),
     );
+  }
+
+  List<Widget> _buildYearMonthHeader() {
+    final headers = <Widget>[];
+    var monthStart = _rangeStart;
+    while (monthStart.isBefore(_rangeEndExclusive)) {
+      final nextMonth = _addCalendarMonths(monthStart, 1);
+      final daysInMonth = _calendarDaysBetween(monthStart, nextMonth);
+      final monthName =
+          (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')
+              ? Jalali.fromDateTime(monthStart).formatter.mN
+              : DateFormat.MMM().format(monthStart);
+      headers.add(
+        Container(
+          width: daysInMonth * _dayWidth,
+          alignment: AlignmentDirectional.centerStart,
+          padding: const EdgeInsetsDirectional.only(start: 6),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              end: BorderSide(color: AFThemeExtension.of(context).borderColor),
+              bottom:
+                  BorderSide(color: AFThemeExtension.of(context).borderColor),
+            ),
+            color: Theme.of(context).colorScheme.surface,
+          ),
+          child: Text(
+            monthName,
+            style: Theme.of(context).textTheme.labelMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+      monthStart = nextMonth;
+    }
+    return headers;
   }
 
   Widget _buildTimelineLane(
@@ -479,24 +554,37 @@ class _TimelinePageState extends State<TimelinePage> {
     RowInfo row,
     _TimelineDateRange range,
     double totalWidth,
+    bool editable,
   ) {
     final visibleStart = _startOfDay(_rangeStart);
     final visibleEnd = _addCalendarDays(_rangeEndExclusive, -1);
-    final rangeStart = range.start.isBefore(visibleStart)
+    final beforeWindow = range.end.isBefore(visibleStart);
+    final afterWindow = range.start.isAfter(visibleEnd);
+    final rangeStart = beforeWindow
         ? visibleStart
-        : _startOfDay(range.start);
-    final rangeEnd =
-        range.end.isAfter(visibleEnd) ? visibleEnd : _startOfDay(range.end);
+        : afterWindow
+            ? visibleEnd
+            : range.start.isBefore(visibleStart)
+                ? visibleStart
+                : _startOfDay(range.start);
+    final rangeEnd = beforeWindow
+        ? visibleStart
+        : afterWindow
+            ? visibleEnd
+            : range.end.isAfter(visibleEnd)
+                ? visibleEnd
+                : _startOfDay(range.end);
     final daysFromStart = _calendarDaysBetween(visibleStart, rangeStart);
     final daysInRange =
         math.max(1, _calendarDaysBetween(rangeStart, rangeEnd) + 1).toDouble();
     final left = daysFromStart * _dayWidth;
     final width = math
-        .min(totalWidth - left, math.max(160.0, daysInRange * _dayWidth))
+        .min(totalWidth - left, math.max(_dayWidth, daysInRange * _dayWidth))
         .toDouble();
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
     return SizedBox(
+      key: ValueKey('timeline_lane_${row.rowId}'),
       height: _laneHeight,
       child: Stack(
         children: [
@@ -529,12 +617,258 @@ class _TimelinePageState extends State<TimelinePage> {
             left: left + 4,
             width: math.max(1.0, width - 8),
             height: _laneHeight - 14,
-            child: _buildRowCard(context, rowMeta),
+            child: _buildTimelineCard(
+              context,
+              rowMeta: rowMeta,
+              range: range,
+              editable: editable,
+            ),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildTimelineCard(
+    BuildContext context, {
+    required RowMetaPB rowMeta,
+    required _TimelineDateRange range,
+    required bool editable,
+  }) {
+    final card = _buildRowCard(context, rowMeta);
+    if (!editable) return card;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onHorizontalDragStart: (_) => _startTimelineDateDrag(
+            rowMeta.id,
+            range,
+            _TimelineDateDragMode.move,
+          ),
+          onHorizontalDragUpdate: _updateTimelineDateDrag,
+          onHorizontalDragEnd: (_) => _finishTimelineDateDrag(context),
+          onHorizontalDragCancel: _cancelTimelineDateDrag,
+          child: card,
+        ),
+        if (range.isRange) ...[
+          _buildDateResizeHandle(
+            context,
+            rowMeta.id,
+            range,
+            _TimelineDateDragMode.resizeStart,
+            alignment: Alignment.centerLeft,
+          ),
+          _buildDateResizeHandle(
+            context,
+            rowMeta.id,
+            range,
+            _TimelineDateDragMode.resizeEnd,
+            alignment: Alignment.centerRight,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDateResizeHandle(
+    BuildContext context,
+    String rowId,
+    _TimelineDateRange range,
+    _TimelineDateDragMode mode, {
+    required Alignment alignment,
+  }) {
+    return Align(
+      alignment: alignment,
+      child: Tooltip(
+        message: (mode == _TimelineDateDragMode.resizeStart
+                ? 'databaseTimeline.resizeStart'
+                : 'databaseTimeline.resizeEnd')
+            .tr(),
+        child: SizedBox(
+          width: 20,
+          height: _laneHeight - 14,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.resizeLeftRight,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) => _startTimelineDateDrag(
+                rowId,
+                range,
+                mode,
+              ),
+              onHorizontalDragUpdate: _updateTimelineDateDrag,
+              onHorizontalDragEnd: (_) => _finishTimelineDateDrag(context),
+              onHorizontalDragCancel: _cancelTimelineDateDrag,
+              child: Center(
+                child: Container(
+                  width: 3,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary.withValues(
+                          alpha: .72,
+                        ),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _startTimelineDateDrag(
+    String rowId,
+    _TimelineDateRange range,
+    _TimelineDateDragMode mode,
+  ) {
+    _activeDateDrag = _TimelineDateDrag(
+      rowId: rowId,
+      original: range,
+      preview: range,
+      mode: mode,
+    );
+  }
+
+  void _updateTimelineDateDrag(DragUpdateDetails details) {
+    final drag = _activeDateDrag;
+    if (drag == null) return;
+
+    drag.draggedPixels += details.delta.dx;
+    final dayDelta = (drag.draggedPixels / _dayWidth).round();
+    if (dayDelta == drag.previewedDayDelta) return;
+    drag.previewedDayDelta = dayDelta;
+    final preview = _previewDateRange(drag.original, drag.mode, dayDelta);
+    if (_sameTimelineRange(preview, drag.preview)) return;
+
+    setState(() {
+      drag.preview = preview;
+      _dateByRowId[drag.rowId] = preview;
+    });
+  }
+
+  _TimelineDateRange _previewDateRange(
+    _TimelineDateRange range,
+    _TimelineDateDragMode mode,
+    int dayDelta,
+  ) {
+    switch (mode) {
+      case _TimelineDateDragMode.move:
+        return range.copyWith(
+          start: _shiftDateByDays(range.start, dayDelta),
+          end: _shiftDateByDays(range.end, dayDelta),
+        );
+      case _TimelineDateDragMode.resizeStart:
+        final candidate = _shiftDateByDays(range.start, dayDelta);
+        return range.copyWith(
+          start: candidate.isAfter(range.end) ? range.end : candidate,
+        );
+      case _TimelineDateDragMode.resizeEnd:
+        final candidate = _shiftDateByDays(range.end, dayDelta);
+        return range.copyWith(
+          end: candidate.isBefore(range.start) ? range.start : candidate,
+        );
+    }
+  }
+
+  Future<void> _finishTimelineDateDrag(BuildContext context) async {
+    final drag = _activeDateDrag;
+    if (drag == null) return;
+    _activeDateDrag = null;
+    if (_sameTimelineRange(drag.original, drag.preview)) return;
+
+    final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
+    if (fieldId == null) {
+      if (mounted) {
+        setState(() => _dateByRowId[drag.rowId] = drag.original);
+      }
+      return;
+    }
+    final reminderBloc =
+        drag.original.reminderId.isEmpty ? null : context.read<ReminderBloc>();
+    final result = await DateCellBackendService(
+      viewId: widget.view.id,
+      fieldId: fieldId,
+      rowId: drag.rowId,
+    ).update(
+      date: drag.preview.start,
+      endDate: drag.preview.isRange ? drag.preview.end : null,
+      includeTime: drag.preview.includeTime,
+      isRange: drag.preview.isRange,
+    );
+
+    result.fold(
+      (_) => _updateTimelineReminder(
+        reminderBloc,
+        drag.original,
+        drag.preview,
+      ),
+      (_) {
+        if (!mounted) return;
+        setState(() => _dateByRowId[drag.rowId] = drag.original);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('databaseTimeline.dateSaveFailed'.tr())),
+        );
+      },
+    );
+  }
+
+  void _updateTimelineReminder(
+    ReminderBloc? reminderBloc,
+    _TimelineDateRange previous,
+    _TimelineDateRange updated,
+  ) {
+    if (previous.reminderId.isEmpty || reminderBloc == null) return;
+    final reminder = reminderBloc.state.reminders.firstWhereOrNull(
+      (item) => item.id == previous.reminderId,
+    );
+    if (reminder == null) return;
+
+    final scheduledAt = reminder.scheduledAt.toDateTime();
+    final option =
+        ReminderOption.fromDateDifference(previous.start, scheduledAt);
+    final nextScheduledAt = option == ReminderOption.custom
+        ? updated.start.subtract(previous.start.difference(scheduledAt))
+        : option.getNotificationDateTime(updated.start);
+    reminderBloc.add(
+      ReminderEvent.update(
+        ReminderUpdate(
+          id: reminder.id,
+          scheduledAt: nextScheduledAt,
+          includeTime: updated.includeTime,
+        ),
+      ),
+    );
+  }
+
+  void _cancelTimelineDateDrag() {
+    final drag = _activeDateDrag;
+    _activeDateDrag = null;
+    if (drag == null || !mounted) return;
+    setState(() => _dateByRowId[drag.rowId] = drag.original);
+  }
+
+  DateTime _shiftDateByDays(DateTime date, int days) => DateTime(
+        date.year,
+        date.month,
+        date.day + days,
+        date.hour,
+        date.minute,
+        date.second,
+      );
+
+  bool _sameTimelineRange(
+    _TimelineDateRange first,
+    _TimelineDateRange second,
+  ) =>
+      first.start.isAtSameMomentAs(second.start) &&
+      first.end.isAtSameMomentAs(second.end) &&
+      first.isRange == second.isRange &&
+      first.includeTime == second.includeTime &&
+      first.reminderId == second.reminderId;
 
   Widget _buildUndatedRow(BuildContext context, RowInfo row) {
     final rowMeta =
@@ -661,7 +995,13 @@ class _TimelinePageState extends State<TimelinePage> {
       final end = cellData.isRange && cellData.hasEndTimestamp()
           ? _fromTimestamp(cellData.endTimestamp.toInt())
           : start;
-      range = _TimelineDateRange(start: start, end: end);
+      range = _TimelineDateRange(
+        start: start,
+        end: end,
+        isRange: cellData.isRange,
+        includeTime: cellData.includeTime,
+        reminderId: cellData.reminderId,
+      );
     }
 
     if (!mounted ||
@@ -768,6 +1108,7 @@ class _TimelinePageState extends State<TimelinePage> {
       TimelineScale.week => _addCalendarDays(_rangeStart, step * 7),
       TimelineScale.month => _addCalendarMonths(_rangeStart, step),
       TimelineScale.quarter => _addCalendarMonths(_rangeStart, step * 3),
+      TimelineScale.year => _addCalendarMonths(_rangeStart, step * 12),
     };
     setState(() => _rangeStart = nextRangeStart);
     _jumpChartToStart();
@@ -846,7 +1187,10 @@ class _TimelinePageState extends State<TimelinePage> {
     if ((Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')) {
       return const ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][date.weekday % 7];
     }
-    return DateFormat.E().format(date);
+    final label = DateFormat.E().format(date);
+    return _settings.scale == TimelineScale.year
+        ? label.substring(0, 1)
+        : label;
   }
 
   String _dayNumberLabel(DateTime date) {
@@ -859,13 +1203,20 @@ class _TimelinePageState extends State<TimelinePage> {
   DateTime _startOfWeek(DateTime date) {
     final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
     final daysFromStart = isPersian ? (date.weekday + 1) % 7 : date.weekday - 1;
-    return _startOfDay(date).subtract(Duration(days: daysFromStart));
+    return _addCalendarDays(_startOfDay(date), -daysFromStart);
   }
 
   DateTime _startForScale(DateTime date, TimelineScale scale) {
     if (scale == TimelineScale.week) return _startOfWeek(date);
 
     final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+    if (scale == TimelineScale.year) {
+      if (isPersian) {
+        final jalaliDate = Jalali.fromDateTime(date);
+        return Jalali(jalaliDate.year).toDateTime();
+      }
+      return DateTime(date.year);
+    }
     if (isPersian) {
       final jalaliDate = Jalali.fromDateTime(date);
       final month = scale == TimelineScale.quarter
@@ -882,9 +1233,10 @@ class _TimelinePageState extends State<TimelinePage> {
 
   DateTime _endExclusiveFor(DateTime start) {
     return switch (_settings.scale) {
-      TimelineScale.week => start.add(const Duration(days: 7)),
+      TimelineScale.week => _addCalendarDays(start, 7),
       TimelineScale.month => _addCalendarMonths(start, 1),
       TimelineScale.quarter => _addCalendarMonths(start, 3),
+      TimelineScale.year => _addCalendarMonths(start, 12),
     };
   }
 
@@ -934,8 +1286,47 @@ class _TimelinePageState extends State<TimelinePage> {
 }
 
 class _TimelineDateRange {
-  const _TimelineDateRange({required this.start, required this.end});
+  const _TimelineDateRange({
+    required this.start,
+    required this.end,
+    required this.isRange,
+    required this.includeTime,
+    required this.reminderId,
+  });
 
   final DateTime start;
   final DateTime end;
+  final bool isRange;
+  final bool includeTime;
+  final String reminderId;
+
+  _TimelineDateRange copyWith({
+    DateTime? start,
+    DateTime? end,
+  }) =>
+      _TimelineDateRange(
+        start: start ?? this.start,
+        end: end ?? this.end,
+        isRange: isRange,
+        includeTime: includeTime,
+        reminderId: reminderId,
+      );
+}
+
+enum _TimelineDateDragMode { move, resizeStart, resizeEnd }
+
+class _TimelineDateDrag {
+  _TimelineDateDrag({
+    required this.rowId,
+    required this.original,
+    required this.preview,
+    required this.mode,
+  });
+
+  final String rowId;
+  final _TimelineDateRange original;
+  _TimelineDateRange preview;
+  final _TimelineDateDragMode mode;
+  double draggedPixels = 0;
+  int previewedDayDelta = 0;
 }
