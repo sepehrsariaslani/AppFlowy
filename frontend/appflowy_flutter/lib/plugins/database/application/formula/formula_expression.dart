@@ -317,6 +317,8 @@ class _FormulaParser {
     }
     if (name == 'if') return _parseIf();
     if (name == 'ifs') return _parseIfs();
+    if (name == 'let') return _parseLet();
+    if (name == 'lets') return _parseLets();
     if ({'map', 'filter', 'find', 'findindex', 'some', 'every'}
         .contains(name)) {
       return _parseListLambdaFunction(name);
@@ -821,6 +823,79 @@ class _FormulaParser {
     final value = _parseExpression(0);
     _consume(')', 'تابع if دقیقاً سه ورودی می‌گیرد.');
     return value;
+  }
+
+  Object? _parseLet() {
+    final variableName = _readVariableName();
+    _consume(',', 'تابع let بعد از نام متغیر به مقدار نیاز دارد.');
+    final valueTokens = _takeUntilTopLevel({','});
+    if (valueTokens.isEmpty) {
+      throw const FormatException('مقدار متغیر let خالی است.');
+    }
+    _consume(',', 'تابع let به مقدار و عبارت پایانی نیاز دارد.');
+    final bodyTokens = _takeUntilTopLevel({')'});
+    if (bodyTokens.isEmpty) {
+      throw const FormatException('عبارت پایانی let خالی است.');
+    }
+    _consume(')', 'پرانتز تابع let بسته نشده است.');
+
+    final variables = Map<String, Object?>.from(_variables)
+      ..[variableName] = _parseTokens(valueTokens, _variables);
+    return _parseTokens(bodyTokens, variables);
+  }
+
+  Object? _parseLets() {
+    final variables = Map<String, Object?>.from(_variables);
+    var variableCount = 0;
+    while (!_isAtEnd) {
+      final nextIsComma =
+          _index + 1 < _tokens.length && _tokens[_index + 1].text == ',';
+      if (_peek.kind == _TokenKind.identifier && nextIsComma) {
+        final variableName = _readVariableName();
+        _consume(',', 'بعد از نام متغیر باید ویرگول بیاید.');
+        final valueTokens = _takeUntilTopLevel({',', ')'});
+        if (valueTokens.isEmpty) {
+          throw const FormatException('مقدار متغیر در تابع lets خالی است.');
+        }
+        variables[variableName] = _parseTokens(valueTokens, variables);
+        variableCount++;
+        if (_match(',')) continue;
+        throw const FormatException(
+          'تابع lets بعد از تعریف متغیرها به عبارت پایانی نیاز دارد.',
+        );
+      }
+
+      if (variableCount == 0) {
+        throw const FormatException(
+          'تابع lets دست‌کم یک جفت نام و مقدار می‌خواهد.',
+        );
+      }
+      final bodyTokens = _takeUntilTopLevel({')'});
+      if (bodyTokens.isEmpty) {
+        throw const FormatException('عبارت پایانی lets خالی است.');
+      }
+      _consume(')', 'پرانتز تابع lets بسته نشده است.');
+      return _parseTokens(bodyTokens, variables);
+    }
+    throw const FormatException('پرانتز تابع lets بسته نشده است.');
+  }
+
+  String _readVariableName() {
+    final token = _advance();
+    if (token.kind != _TokenKind.identifier ||
+        {'true', 'false', 'null'}.contains(token.text.toLowerCase())) {
+      throw const FormatException('نام متغیر باید یک شناسهٔ معتبر باشد.');
+    }
+    return token.text.toLowerCase();
+  }
+
+  Object? _parseTokens(List<_Token> tokens, Map<String, Object?> variables) =>
+      _FormulaParser._fromTokens(tokens, propertyValue, variables).parse();
+
+  List<_Token> _takeUntilTopLevel(Set<String> delimiters) {
+    final start = _index;
+    _skipUntilTopLevel(delimiters);
+    return _tokens.sublist(start, _index);
   }
 
   Object? _parseIfs() {

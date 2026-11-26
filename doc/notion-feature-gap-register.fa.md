@@ -298,8 +298,8 @@
 - Form builder
 - Form customization
 - Form questions
-- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property و ذخیره در metadata همان view؛ توابع و پشتیبانی backend هنوز محدود است)
-- Formula editor (پنجرهٔ ساخت/ویرایش و افزودن ارجاع property دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
+- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
+- Formula editor (پنجرهٔ ساخت/ویرایش، درج ارجاع property و انتخاب property مقصد Relation دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
 - Freeze columns
 - Full-width pages
 
@@ -404,7 +404,7 @@
 ## شواهد کلیدی از کد همین شاخه
 
 - مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
-- نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` هنوز Formula و Rollup نیستند؛ پیاده‌سازی شخصی هر دو روی property متنی و `ViewPB.extra` کار می‌کند. Formula وابسته به propertyهای همان ردیف است؛ Rollup از Relation برای خواندن propertyهای ردیف‌های دیتابیس مقصد استفاده می‌کند. خروجی محاسبه در فیلتر/مرتب‌سازی backend و زنجیرهٔ محاسبه‌ها استفاده نمی‌شود. `Summary` در مدل بومی همچنان فیلد AI است.
+- نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` هنوز Formula و Rollup نیستند؛ پیاده‌سازی شخصی هر دو روی property متنی و `ViewPB.extra` کار می‌کند. Formula از propertyهای همان ردیف و با `current.prop()` از propertyهای معمولی ردیف‌های Relation استفاده می‌کند؛ Rollup از Relation برای خواندن propertyهای مقصد استفاده می‌کند. خروجی محاسبه در فیلتر/مرتب‌سازی backend و زنجیرهٔ محاسبه‌ها استفاده نمی‌شود. `Summary` در مدل بومی همچنان فیلد AI است.
 - فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
 - سازندهٔ قالب ردیف در `frontend/appflowy_flutter/lib/plugins/database/templates/presentation/database_templates_dialog.dart` بدنهٔ Markdown را به `DocumentDataPB` تبدیل می‌کند؛ `frontend/rust-lib/flowy-folder/src/manager.rs` حالا initial data را هنگام ساخت orphan document به handler سند می‌دهد.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
