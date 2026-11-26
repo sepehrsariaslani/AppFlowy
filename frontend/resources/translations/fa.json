@@ -719,7 +719,10 @@
     "singleSelectType": "انتخاب تکی",
     "multiSelectType": "انتخاب چندگانه",
     "checkboxType": "چک‌باکس",
-    "urlType": "نشانی وب"
+    "urlType": "نشانی وب",
+    "mediaType": "فایل و تصویر",
+    "addFiles": "افزودن فایل",
+    "removeFile": "حذف فایل"
   },
   "databaseTemplates": {
     "open": "قالب‌های ردیف",
@@ -742,6 +745,8 @@
     "name": "نام قالب",
     "nameRequired": "برای قالب یک نام وارد کنید.",
     "description": "توضیحات",
+    "pageContent": "محتوای صفحه",
+    "markdownHint": "از Markdown برای عنوان‌ها، فهرست‌ها، نقل‌قول و کد پشتیبانی می‌شود.",
     "defaults": "مقادیر پیش‌فرض فیلدها",
     "noDefault": "بدون مقدار پیش‌فرض",
     "clearDefault": "پاک‌کردن مقدار پیش‌فرض",

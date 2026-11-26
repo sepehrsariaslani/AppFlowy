@@ -2823,7 +2823,10 @@
     "singleSelectType": "Single select",
     "multiSelectType": "Multi-select",
     "checkboxType": "Checkbox",
-    "urlType": "URL"
+    "urlType": "URL",
+    "mediaType": "Files and images",
+    "addFiles": "Add files",
+    "removeFile": "Remove file"
   },
   "databaseTemplates": {
     "open": "Row templates",
@@ -2846,6 +2849,8 @@
     "name": "Template name",
     "nameRequired": "Enter a name for the template.",
     "description": "Description",
+    "pageContent": "Page content",
+    "markdownHint": "Supports Markdown headings, lists, quotes, and code.",
     "defaults": "Default property values",
     "noDefault": "No default",
     "clearDefault": "Clear default value",
