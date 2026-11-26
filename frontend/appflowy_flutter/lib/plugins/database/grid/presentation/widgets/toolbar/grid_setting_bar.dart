@@ -3,6 +3,7 @@ import 'package:appflowy/plugins/database/forms/presentation/database_form_dialo
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/sort/sort_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
+import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/setting_button.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -55,6 +56,8 @@ class GridSettingBar extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 DatabaseFormActionButton(controller: controller),
+                const HSpace(2),
+                DatabaseTemplatesActionButton(controller: controller),
                 const HSpace(2),
                 FilterButton(toggleExtension: toggleExtension),
                 const HSpace(2),

@@ -3,6 +3,7 @@ import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/filter_button.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/view_database_button.dart';
+import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/setting_button.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:flowy_infra_ui/widget/spacing.dart';
@@ -40,6 +41,10 @@ class BoardSettingBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                DatabaseTemplatesActionButton(
+                  controller: databaseController,
+                ),
+                const HSpace(2),
                 FilterButton(
                   toggleExtension: toggleExtension,
                 ),

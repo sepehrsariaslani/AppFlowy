@@ -1,0 +1,990 @@
+import 'dart:convert';
+
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
+import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:nanoid/nanoid.dart';
+import 'package:provider/provider.dart';
+
+const _databaseTemplatesExtraKey = 'database_row_templates';
+
+class DatabaseTemplatesActionButton extends StatelessWidget {
+  const DatabaseTemplatesActionButton({
+    super.key,
+    required this.controller,
+  });
+
+  final DatabaseController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final canEdit = context.watch<PageAccessLevelBloc?>()?.state.isEditable ??
+        !controller.view.isLocked;
+    if (!canEdit) return const SizedBox.shrink();
+
+    return Tooltip(
+      message: 'databaseTemplates.open'.tr(),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => showDatabaseTemplatesDialog(context, controller),
+          child: const SizedBox(
+            width: 24,
+            height: 24,
+            child: Icon(Icons.copy_all_outlined, size: 17),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showDatabaseTemplatesDialog(
+  BuildContext context,
+  DatabaseController controller,
+) async {
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => DatabaseTemplatesDialog(controller: controller),
+  );
+}
+
+class DatabaseTemplatesDialog extends StatefulWidget {
+  const DatabaseTemplatesDialog({
+    super.key,
+    required this.controller,
+  });
+
+  final DatabaseController controller;
+
+  @override
+  State<DatabaseTemplatesDialog> createState() =>
+      _DatabaseTemplatesDialogState();
+}
+
+class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
+  List<_DatabaseRowTemplate> _templates = [];
+  List<_DatabaseRowTemplate>? _pendingTemplates;
+  bool _isLoading = true;
+  bool _isPersisting = false;
+  bool _isEditingTemplate = false;
+  bool _loadFailed = false;
+  String? _savingTemplateId;
+  String? _error;
+
+  List<FieldInfo> get _fields => widget.controller.fieldController.fieldInfos;
+  List<_DatabaseRowTemplate> get _displayedTemplates =>
+      _pendingTemplates ?? _templates;
+  bool get _isBusy =>
+      _savingTemplateId != null || _isPersisting || _isEditingTemplate;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTemplates();
+  }
+
+  Future<void> _loadTemplates() async {
+    dynamic view;
+    try {
+      view = (await ViewBackendService.getView(widget.controller.viewId))
+          .toNullable();
+    } catch (_) {
+      view = null;
+    }
+    if (!mounted) return;
+    if (view == null) {
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+        _error = 'databaseTemplates.loadFailed'.tr();
+      });
+      return;
+    }
+
+    try {
+      final root =
+          view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
+      final rawTemplates =
+          root is Map ? root[_databaseTemplatesExtraKey] : null;
+      final templates = rawTemplates is List
+          ? rawTemplates
+              .whereType<Map>()
+              .map(
+                (item) => _DatabaseRowTemplate.fromJson(
+                  Map<String, dynamic>.from(item),
+                ),
+              )
+              .toList()
+          : <_DatabaseRowTemplate>[];
+      setState(() {
+        _templates = templates;
+        _isLoading = false;
+        _loadFailed = false;
+        _error = null;
+      });
+    } catch (_) {
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+        _error = 'databaseTemplates.loadFailed'.tr();
+      });
+    }
+  }
+
+  void _retryLoadTemplates() {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    _loadTemplates();
+  }
+
+  Future<void> _persistTemplates(List<_DatabaseRowTemplate> templates) async {
+    if (_isBusy) return;
+    setState(() {
+      _isPersisting = true;
+      _pendingTemplates = templates;
+      _error = null;
+    });
+    try {
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.controller.viewId,
+        update: (extra) {
+          extra[_databaseTemplatesExtraKey] =
+              templates.map((template) => template.toJson()).toList();
+        },
+      );
+      if (!mounted) return;
+      if (result.isFailure) {
+        setState(() => _error = 'databaseTemplates.saveFailed'.tr());
+      } else {
+        setState(() {
+          _templates = templates;
+          _pendingTemplates = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.saveFailed'.tr());
+      }
+    } finally {
+      if (mounted) setState(() => _isPersisting = false);
+    }
+  }
+
+  Future<void> _retryPendingSave() async {
+    final pending = _pendingTemplates;
+    if (pending != null) await _persistTemplates(pending);
+  }
+
+  Future<void> _createOrEditTemplate([_DatabaseRowTemplate? template]) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
+    setState(() => _isEditingTemplate = true);
+    _DatabaseRowTemplate? edited;
+    try {
+      edited = await showDialog<_DatabaseRowTemplate>(
+        context: context,
+        builder: (_) => _DatabaseRowTemplateEditor(
+          fields: _fields,
+          template: template,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isEditingTemplate = false);
+    }
+    final updatedTemplate = edited;
+    if (updatedTemplate == null || !mounted) return;
+
+    final templates = [..._templates];
+    final index = templates.indexWhere((item) => item.id == updatedTemplate.id);
+    if (index < 0) {
+      templates.add(updatedTemplate);
+    } else {
+      templates[index] = updatedTemplate;
+    }
+    await _persistTemplates(templates);
+  }
+
+  Future<void> _deleteTemplate(_DatabaseRowTemplate template) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
+    setState(() => _isEditingTemplate = true);
+    var confirmed = false;
+    try {
+      confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text('databaseTemplates.deleteTitle'.tr()),
+              content: Text('databaseTemplates.deletePrompt'.tr()),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text('cancel'.tr()),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text('databaseTemplates.delete'.tr()),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    } finally {
+      if (mounted) setState(() => _isEditingTemplate = false);
+    }
+    if (!confirmed || !mounted) return;
+    await _persistTemplates(
+      _templates.where((item) => item.id != template.id).toList(),
+    );
+  }
+
+  Future<void> _createRowFromTemplate(_DatabaseRowTemplate template) async {
+    setState(() {
+      _savingTemplateId = template.id;
+      _error = null;
+    });
+
+    RowMetaPB? row;
+    try {
+      final result = await RowBackendService.createRow(
+        viewId: widget.controller.viewId,
+      );
+      row = result.toNullable();
+    } catch (_) {
+      row = null;
+    }
+    if (row == null) {
+      if (mounted) {
+        setState(() {
+          _savingTemplateId = null;
+          _error = 'databaseTemplates.createFailed'.tr();
+        });
+      }
+      return;
+    }
+
+    try {
+      for (final field in _fields) {
+        final error = await _writeTemplateValue(
+          field: field,
+          rowId: row.id,
+          value: template.values[field.id],
+        );
+        if (error != null) throw error;
+      }
+    } catch (_) {
+      var rollbackFailed = false;
+      try {
+        rollbackFailed = (await RowBackendService.deleteRows(
+          widget.controller.viewId,
+          [row.id],
+        ))
+            .isFailure;
+      } catch (_) {
+        rollbackFailed = true;
+      }
+      if (mounted) {
+        setState(() {
+          _savingTemplateId = null;
+          _error = rollbackFailed
+              ? 'databaseTemplates.rollbackFailed'.tr()
+              : 'databaseTemplates.createFailed'.tr();
+        });
+      }
+      return;
+    }
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<Object?> _writeTemplateValue({
+    required FieldInfo field,
+    required String rowId,
+    required dynamic value,
+  }) async {
+    if (value == null) return null;
+    final viewId = widget.controller.viewId;
+    final cellContext = CellContext(fieldId: field.id, rowId: rowId);
+
+    switch (field.fieldType) {
+      case FieldType.RichText:
+      case FieldType.Number:
+      case FieldType.URL:
+        final text = value.toString().trim();
+        if (text.isEmpty) return null;
+        final data =
+            field.fieldType == FieldType.Number ? _normalizeNumber(text) : text;
+        final result = await CellBackendService.updateCell(
+          viewId: viewId,
+          cellContext: cellContext,
+          data: data,
+        );
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.Checkbox:
+        if (value != true) return null;
+        final result = await CellBackendService.updateCell(
+          viewId: viewId,
+          cellContext: cellContext,
+          data: 'Yes',
+        );
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.DateTime:
+        final date = DateTime.tryParse(value.toString());
+        if (date == null) return null;
+        final result = await DateCellBackendService(
+          viewId: viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).update(date: date, includeTime: false);
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.SingleSelect:
+        final optionId = value.toString();
+        if (optionId.isEmpty) return null;
+        final availableOptionIds =
+            _selectOptionsForField(field).map((option) => option.id).toSet();
+        if (!availableOptionIds.contains(optionId)) return null;
+        final result = await SelectOptionCellBackendService(
+          viewId: viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).select(optionIds: [optionId]);
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.MultiSelect:
+        if (value is! List) return null;
+        final availableOptionIds =
+            _selectOptionsForField(field).map((option) => option.id).toSet();
+        final optionIds = value
+            .map((item) => item.toString())
+            .where(availableOptionIds.contains)
+            .toList();
+        if (optionIds.isEmpty) return null;
+        final result = await SelectOptionCellBackendService(
+          viewId: viewId,
+          fieldId: field.id,
+          rowId: rowId,
+        ).select(optionIds: optionIds);
+        return result.isFailure ? result.getFailure() : null;
+      default:
+        return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = (MediaQuery.sizeOf(context).height * 0.78)
+        .clamp(420.0, 760.0)
+        .toDouble();
+    return PopScope(
+      canPop: !_isBusy,
+      child: Dialog(
+        child: SizedBox(
+          width: 560,
+          height: height,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'databaseTemplates.title'.tr(),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'databaseTemplates.new'.tr(),
+                      onPressed: !_isBusy &&
+                              !_isLoading &&
+                              !_loadFailed &&
+                              _pendingTemplates == null
+                          ? () => _createOrEditTemplate()
+                          : null,
+                      icon: const Icon(Icons.add),
+                    ),
+                    IconButton(
+                      tooltip: 'databaseTemplates.close'.tr(),
+                      onPressed:
+                          _isBusy ? null : () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator.adaptive())
+                    : _loadFailed && _displayedTemplates.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: Text(
+                                    _error!,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: _retryLoadTemplates,
+                                  icon: const Icon(Icons.refresh),
+                                  label: Text('databaseTemplates.retry'.tr()),
+                                ),
+                              ],
+                            ),
+                          )
+                        : _displayedTemplates.isEmpty
+                            ? Center(
+                                child: Text('databaseTemplates.empty'.tr()),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(12),
+                                itemCount: _displayedTemplates.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final template = _displayedTemplates[index];
+                                  final isSaving =
+                                      _savingTemplateId == template.id;
+                                  return ListTile(
+                                    enabled: !_isBusy &&
+                                        _pendingTemplates == null &&
+                                        !_loadFailed,
+                                    leading: isSaving
+                                        ? const SizedBox.square(
+                                            dimension: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(Icons.article_outlined),
+                                    title: Text(template.name),
+                                    subtitle: template.description.isEmpty
+                                        ? null
+                                        : Text(template.description),
+                                    onTap: () =>
+                                        _createRowFromTemplate(template),
+                                    trailing: PopupMenuButton<String>(
+                                      enabled: !_isBusy &&
+                                          _pendingTemplates == null &&
+                                          !_loadFailed,
+                                      onSelected: (action) {
+                                        if (action == 'edit') {
+                                          _createOrEditTemplate(template);
+                                        } else if (action == 'delete') {
+                                          _deleteTemplate(template);
+                                        }
+                                      },
+                                      itemBuilder: (_) => [
+                                        PopupMenuItem(
+                                          value: 'edit',
+                                          child: Text(
+                                            'databaseTemplates.edit'.tr(),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text(
+                                            'databaseTemplates.delete'.tr(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+              ),
+              if (_error != null && !_loadFailed)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        if (_pendingTemplates != null)
+                          TextButton(
+                            onPressed: _isBusy ? null : _retryPendingSave,
+                            child: Text('databaseTemplates.retrySave'.tr()),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (!_isLoading && _displayedTemplates.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 12),
+                  child: Text(
+                    'databaseTemplates.applyHint'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DatabaseRowTemplateEditor extends StatefulWidget {
+  const _DatabaseRowTemplateEditor({
+    required this.fields,
+    this.template,
+  });
+
+  final List<FieldInfo> fields;
+  final _DatabaseRowTemplate? template;
+
+  @override
+  State<_DatabaseRowTemplateEditor> createState() =>
+      _DatabaseRowTemplateEditorState();
+}
+
+class _DatabaseRowTemplateEditorState
+    extends State<_DatabaseRowTemplateEditor> {
+  static const _supportedTypes = {
+    FieldType.RichText,
+    FieldType.Number,
+    FieldType.DateTime,
+    FieldType.SingleSelect,
+    FieldType.MultiSelect,
+    FieldType.Checkbox,
+    FieldType.URL,
+  };
+
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _textControllers = <String, TextEditingController>{};
+  final _dateValues = <String, DateTime?>{};
+  final _singleSelectValues = <String, String?>{};
+  final _multiSelectValues = <String, Set<String>>{};
+  final _checkboxValues = <String, bool>{};
+
+  List<FieldInfo> get _fields => widget.fields
+      .where((field) => _supportedTypes.contains(field.fieldType))
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    final template = widget.template;
+    _nameController.text = template?.name ?? '';
+    _descriptionController.text = template?.description ?? '';
+    for (final field in _fields) {
+      final value = template?.values[field.id];
+      switch (field.fieldType) {
+        case FieldType.RichText:
+        case FieldType.Number:
+        case FieldType.URL:
+          if (value != null) _textController(field.id).text = value.toString();
+        case FieldType.Checkbox:
+          _checkboxValues[field.id] = value == true;
+        case FieldType.DateTime:
+          _dateValues[field.id] =
+              value == null ? null : DateTime.tryParse(value.toString());
+        case FieldType.SingleSelect:
+          final optionId = value?.toString();
+          final optionIds = _options(field).map((option) => option.id).toSet();
+          _singleSelectValues[field.id] =
+              optionIds.contains(optionId) ? optionId : null;
+        case FieldType.MultiSelect:
+          final optionIds = _options(field).map((option) => option.id).toSet();
+          _multiSelectValues[field.id] = value is List
+              ? value
+                  .map((item) => item.toString())
+                  .where(optionIds.contains)
+                  .toSet()
+              : <String>{};
+        default:
+          break;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descriptionController.dispose();
+    for (final controller in _textControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  TextEditingController _textController(String fieldId) =>
+      _textControllers.putIfAbsent(fieldId, TextEditingController.new);
+
+  List<SelectOptionPB> _options(FieldInfo field) =>
+      _selectOptionsForField(field);
+
+  Widget _buildFieldEditor(BuildContext context, FieldInfo field) {
+    switch (field.fieldType) {
+      case FieldType.RichText:
+      case FieldType.Number:
+      case FieldType.URL:
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextFormField(
+            controller: _textController(field.id),
+            keyboardType: field.fieldType == FieldType.Number
+                ? const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  )
+                : field.fieldType == FieldType.URL
+                    ? TextInputType.url
+                    : TextInputType.text,
+            decoration: InputDecoration(
+              labelText: field.name,
+              border: const OutlineInputBorder(),
+            ),
+            validator: (value) {
+              final text = value?.trim() ?? '';
+              if (text.isEmpty || field.fieldType == FieldType.RichText) {
+                return null;
+              }
+              if (field.fieldType == FieldType.Number &&
+                  num.tryParse(_normalizeNumber(text)) == null) {
+                return 'databaseTemplates.invalidNumber'.tr();
+              }
+              if (field.fieldType == FieldType.URL && !_isValidUrl(text)) {
+                return 'databaseTemplates.invalidUrl'.tr();
+              }
+              return null;
+            },
+          ),
+        );
+      case FieldType.Checkbox:
+        return CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(field.name),
+          value: _checkboxValues[field.id] ?? false,
+          onChanged: (value) => setState(() {
+            _checkboxValues[field.id] = value ?? false;
+          }),
+        );
+      case FieldType.DateTime:
+        final date = _dateValues[field.id];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final selected = await showDatePicker(
+                      context: context,
+                      initialDate: date ?? DateTime.now(),
+                      firstDate: DateTime(1900),
+                      lastDate: DateTime(2100),
+                    );
+                    if (selected != null) {
+                      setState(() => _dateValues[field.id] = selected);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    date == null
+                        ? field.name
+                        : '${field.name}: ${DateFormat.yMd(context.locale.toLanguageTag()).format(date)}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (date != null)
+                IconButton(
+                  tooltip: 'databaseTemplates.clearDefault'.tr(),
+                  onPressed: () => setState(() => _dateValues[field.id] = null),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+        );
+      case FieldType.SingleSelect:
+        final options = _options(field);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DropdownButtonFormField<String>(
+            value: _singleSelectValues[field.id],
+            decoration: InputDecoration(
+              labelText: field.name,
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: '',
+                child: Text('databaseTemplates.noDefault'.tr()),
+              ),
+              for (final option in options)
+                DropdownMenuItem(value: option.id, child: Text(option.name)),
+            ],
+            onChanged: (value) => setState(() {
+              _singleSelectValues[field.id] =
+                  value?.isEmpty == true ? null : value;
+            }),
+          ),
+        );
+      case FieldType.MultiSelect:
+        final selected = _multiSelectValues.putIfAbsent(
+          field.id,
+          () => <String>{},
+        );
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(field.name, style: Theme.of(context).textTheme.titleSmall),
+              for (final option in _options(field))
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(option.name),
+                  value: selected.contains(option.id),
+                  onChanged: (checked) => setState(() {
+                    if (checked == true) {
+                      selected.add(option.id);
+                    } else {
+                      selected.remove(option.id);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Map<String, dynamic> _buildValues() {
+    final values = <String, dynamic>{};
+    for (final field in _fields) {
+      switch (field.fieldType) {
+        case FieldType.RichText:
+        case FieldType.Number:
+        case FieldType.URL:
+          final value = _textController(field.id).text.trim();
+          if (value.isNotEmpty) values[field.id] = value;
+        case FieldType.Checkbox:
+          if (_checkboxValues[field.id] == true) {
+            values[field.id] = true;
+          }
+        case FieldType.DateTime:
+          final date = _dateValues[field.id];
+          if (date != null) values[field.id] = date.toIso8601String();
+        case FieldType.SingleSelect:
+          final value = _singleSelectValues[field.id];
+          if (value != null) values[field.id] = value;
+        case FieldType.MultiSelect:
+          final value = _multiSelectValues[field.id] ?? const <String>{};
+          if (value.isNotEmpty) values[field.id] = value.toList();
+        default:
+          break;
+      }
+    }
+    return values;
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    final name = _nameController.text.trim();
+    if (name.isEmpty) return;
+    Navigator.of(context).pop(
+      _DatabaseRowTemplate(
+        id: widget.template?.id ?? nanoid(8),
+        name: name,
+        description: _descriptionController.text.trim(),
+        values: _buildValues(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      child: SizedBox(
+        width: 620,
+        height: (MediaQuery.sizeOf(context).height * 0.84)
+            .clamp(440.0, 820.0)
+            .toDouble(),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 16, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.template == null
+                          ? 'databaseTemplates.newTitle'.tr()
+                          : 'databaseTemplates.editTitle'.tr(),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'databaseTemplates.close'.tr(),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      decoration: InputDecoration(
+                        labelText: 'databaseTemplates.name'.tr(),
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (value) => value?.trim().isNotEmpty == true
+                          ? null
+                          : 'databaseTemplates.nameRequired'.tr(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _descriptionController,
+                      minLines: 1,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'databaseTemplates.description'.tr(),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'databaseTemplates.defaults'.tr(),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 10),
+                    if (_fields.isEmpty)
+                      Text('databaseTemplates.noSupportedFields'.tr())
+                    else
+                      for (final field in _fields)
+                        _buildFieldEditor(context, field),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text('cancel'.tr()),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _save,
+                    child: Text('databaseTemplates.save'.tr()),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DatabaseRowTemplate {
+  const _DatabaseRowTemplate({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.values,
+  });
+
+  factory _DatabaseRowTemplate.fromJson(Map<String, dynamic> json) {
+    final rawValues = json['values'];
+    return _DatabaseRowTemplate(
+      id: json['id']?.toString() ?? nanoid(8),
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      values:
+          rawValues is Map ? Map<String, dynamic>.from(rawValues) : const {},
+    );
+  }
+
+  final String id;
+  final String name;
+  final String description;
+  final Map<String, dynamic> values;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'values': values,
+      };
+}
+
+List<SelectOptionPB> _selectOptionsForField(FieldInfo field) {
+  try {
+    return switch (field.fieldType) {
+      FieldType.SingleSelect =>
+        SingleSelectTypeOptionPB.fromBuffer(field.field.typeOptionData).options,
+      FieldType.MultiSelect =>
+        MultiSelectTypeOptionPB.fromBuffer(field.field.typeOptionData).options,
+      _ => const <SelectOptionPB>[],
+    };
+  } catch (_) {
+    return const <SelectOptionPB>[];
+  }
+}
+
+String _normalizeNumber(String value) {
+  return value
+      .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
+        final code = match.group(0)!.runes.single;
+        final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
+        return String.fromCharCode(0x30 + asciiDigit);
+      })
+      .replaceAll('٫', '.')
+      .replaceAll('٬', '')
+      .replaceAll(',', '');
+}
+
+bool _isValidUrl(String value) {
+  final normalized = value.startsWith('http://') || value.startsWith('https://')
+      ? value
+      : 'https://$value';
+  final uri = Uri.tryParse(normalized);
+  return uri != null && uri.host.isNotEmpty;
+}

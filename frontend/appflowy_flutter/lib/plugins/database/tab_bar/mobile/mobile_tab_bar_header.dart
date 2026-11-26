@@ -3,6 +3,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom
 import 'package:appflowy/mobile/presentation/database/view/database_view_list.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
+import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/mobile_database_controls.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
@@ -40,19 +41,27 @@ class MobileTabBarHeader extends StatelessWidget {
                 return const SizedBox.shrink();
               }
 
-              return MobileDatabaseControls(
-                controller: state
-                    .tabBarControllerByViewId[currentView.viewId]!.controller,
-                features: switch (currentView.layout) {
-                  ViewLayoutPB.Board || ViewLayoutPB.Calendar => [
-                      MobileDatabaseControlFeatures.filter,
-                    ],
-                  ViewLayoutPB.Grid => [
-                      MobileDatabaseControlFeatures.sort,
-                      MobileDatabaseControlFeatures.filter,
-                    ],
-                  _ => [],
-                },
+              final controller = state
+                  .tabBarControllerByViewId[currentView.viewId]!.controller;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DatabaseTemplatesActionButton(controller: controller),
+                  const HSpace(4),
+                  MobileDatabaseControls(
+                    controller: controller,
+                    features: switch (currentView.layout) {
+                      ViewLayoutPB.Board || ViewLayoutPB.Calendar => [
+                          MobileDatabaseControlFeatures.filter,
+                        ],
+                      ViewLayoutPB.Grid => [
+                          MobileDatabaseControlFeatures.sort,
+                          MobileDatabaseControlFeatures.filter,
+                        ],
+                      _ => [],
+                    },
+                  ),
+                ],
               );
             },
           ),
