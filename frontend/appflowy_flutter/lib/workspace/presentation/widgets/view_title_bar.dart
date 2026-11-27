@@ -50,7 +50,8 @@ class ViewTitleBar extends StatelessWidget {
       ],
       child: BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
         buildWhen: (previous, current) =>
-            previous.isLoadingLockStatus != current.isLoadingLockStatus,
+            previous.isLoadingLockStatus != current.isLoadingLockStatus ||
+            previous.isEditable != current.isEditable || previous.isLocked != current.isLocked,
         builder: (context, pageAccessLevelState) {
           return BlocConsumer<ViewTitleBarBloc, ViewTitleBarState>(
             listener: (context, state) {
@@ -83,7 +84,7 @@ class ViewTitleBar extends StatelessWidget {
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
-                  height: 24,
+                  height: 30,
                   child: Row(
                     children: [
                       ..._buildViewTitles(
@@ -147,7 +148,6 @@ class ViewTitleBar extends StatelessWidget {
     // if the views are [root, view1, view2, view3, view4, view5], only show [root, view1, ..., view4, view5]
     // if the views are [root, view1, view2, view3], show [root, view1, view2, view3]
     const lowerBound = 2;
-    final upperBound = views.length - 2;
     bool hasAddedEllipsis = false;
     final children = <Widget>[];
 
@@ -162,6 +162,7 @@ class ViewTitleBar extends StatelessWidget {
       views = views.where((view) => !view.isSpace).toList();
     }
 
+    final upperBound = views.length - 2;
     // ignore the workspace name, use section name instead in the future
     // skip the workspace view
     for (var i = 1; i < views.length; i++) {
@@ -171,7 +172,21 @@ class ViewTitleBar extends StatelessWidget {
         if (!hasAddedEllipsis) {
           hasAddedEllipsis = true;
           children.addAll([
-            const FlowyText.regular(' ... '),
+            PopupMenuButton<ViewPB>(
+              tooltip: 'notionUi.parentPages'.tr(),
+              padding: EdgeInsets.zero,
+              icon: Icon(Icons.more_horiz, size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+              constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
+              onSelected: (parent) => context.read<TabsBloc>().openPlugin(parent),
+              itemBuilder: (_) => [
+                for (final parent in views.sublist(lowerBound, upperBound))
+                  PopupMenuItem(value: parent, height: 32,
+                    child: Text(parent.name.orDefault(
+                      LocaleKeys.menuAppHeader_defaultNewPageName.tr()),
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
             const FlowySvg(FlowySvgs.title_bar_divider_s),
           ]);
         }
@@ -308,7 +323,7 @@ class TrashBreadcrumb extends StatelessWidget {
       height: 32,
       child: FlowyButton(
         useIntrinsicWidth: true,
-        margin: const EdgeInsets.symmetric(horizontal: 6.0),
+        margin: const EdgeInsets.symmetric(horizontal: 4.0),
         onTap: () {
           getIt<MenuSharedState>().latestOpenView = null;
           getIt<TabsBloc>().add(
@@ -412,7 +427,7 @@ class _ViewTitleState extends State<ViewTitle> {
   Widget _buildSpaceTitle(BuildContext context, ViewTitleState state) {
     return Container(
       alignment: Alignment.center,
-      margin: const EdgeInsets.symmetric(horizontal: 6.0),
+      margin: const EdgeInsets.symmetric(horizontal: 4.0),
       child: _buildIconAndName(context, state, false),
     );
   }
@@ -421,10 +436,10 @@ class _ViewTitleState extends State<ViewTitle> {
     return Listener(
       onPointerDown: (_) => context.read<TabsBloc>().openPlugin(widget.view),
       child: SizedBox(
-        height: 32.0,
+        height: 28.0,
         child: FlowyButton(
           useIntrinsicWidth: true,
-          margin: const EdgeInsets.symmetric(horizontal: 6.0),
+          margin: const EdgeInsets.symmetric(horizontal: 4.0),
           text: _buildIconAndName(context, state, false),
         ),
       ),
@@ -457,10 +472,10 @@ class _ViewTitleState extends State<ViewTitle> {
         );
       },
       child: SizedBox(
-        height: 32.0,
+        height: 28.0,
         child: FlowyButton(
           useIntrinsicWidth: true,
-          margin: const EdgeInsets.symmetric(horizontal: 6.0),
+          margin: const EdgeInsets.symmetric(horizontal: 4.0),
           text: _buildIconAndName(context, state, true),
         ),
       ),
@@ -493,13 +508,16 @@ class _ViewTitleState extends State<ViewTitle> {
             ),
             const HSpace(6.0),
           ],
-          Opacity(
-            opacity: isEditable ? 1.0 : 0.5,
-            child: FlowyText.regular(
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: FlowyText(
               name.orDefault(LocaleKeys.menuAppHeader_defaultNewPageName.tr()),
-              fontSize: 14.0,
+              fontSize: 13,
+              color: isEditable ? Theme.of(context).colorScheme.onSurface :
+                Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: isEditable ? FontWeight.w500 : FontWeight.w400,
               overflow: TextOverflow.ellipsis,
-              figmaLineHeight: 18.0,
+              figmaLineHeight: 18,
             ),
           ),
         ],

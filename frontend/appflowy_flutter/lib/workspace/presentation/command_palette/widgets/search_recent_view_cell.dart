@@ -43,7 +43,6 @@ class _SearchRecentViewCellState extends State<SearchRecentViewCell> {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
-    final spaceL = theme.spacing.l;
     final bloc = context.read<RecentViewsBloc>(), state = bloc.state;
     final hoveredView = state.hoveredView, hasHovered = hoveredView != null;
     final hovering = hoveredView == view;
@@ -68,17 +67,17 @@ class _SearchRecentViewCellState extends State<SearchRecentViewCell> {
         },
         child: FlowyHover(
           onHover: (value) {
-            if (hoveredView == view) return;
+            if (!value || hoveredView == view) return;
             bloc.add(RecentViewsEvent.hoverView(view));
           },
           style: HoverStyle(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
             hoverColor: theme.fillColorScheme.contentHover,
             foregroundColorOnHover: AFThemeExtension.of(context).textColor,
           ),
           isSelected: () => hovering,
           child: Padding(
-            padding: EdgeInsets.all(spaceL),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
               children: [
                 widget.icon,

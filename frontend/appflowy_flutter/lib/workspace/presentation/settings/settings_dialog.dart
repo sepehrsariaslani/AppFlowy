@@ -60,7 +60,9 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width * 0.6;
+    final size = MediaQuery.sizeOf(context);
+    final width = (size.width - 48).clamp(0.0, 900.0).toDouble();
+    final height = (size.height - 64).clamp(0.0, 700.0).toDouble();
     final theme = AppFlowyTheme.of(context);
     final currentWorkspaceMemberRole =
         context.read<UserWorkspaceBloc>().state.currentWorkspace?.role;
@@ -73,7 +75,8 @@ class SettingsDialog extends StatelessWidget {
       child: BlocBuilder<SettingsDialogBloc, SettingsDialogState>(
         builder: (context, state) => FlowyDialog(
           width: width,
-          constraints: const BoxConstraints(minWidth: 564),
+          height: height,
+          insetPadding: const EdgeInsets.all(16),
           child: ScaffoldMessenger(
             child: Scaffold(
               backgroundColor: theme.backgroundColorScheme.primary,
@@ -81,7 +84,7 @@ class SettingsDialog extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 204,
+                    width: width < 600 ? 166 : 220,
                     child: SettingsMenu(
                       userProfile: user,
                       changeSelectedPage: (index) => context
@@ -99,9 +102,12 @@ class SettingsDialog extends StatelessWidget {
                   ),
                   BlocBuilder<UserWorkspaceBloc, UserWorkspaceState>(
                     builder: (context, state) {
+                      final workspace = state.currentWorkspace;
+                      if (workspace == null) return const Expanded(
+                        child: Center(child: CircularProgressIndicator.adaptive()));
                       return Expanded(
                         child: getSettingsView(
-                          state.currentWorkspace!,
+                          workspace,
                           context.read<SettingsDialogBloc>().state.page,
                           state.userProfile,
                           state.currentWorkspace?.role,

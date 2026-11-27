@@ -53,11 +53,11 @@ class RecentViewsList extends StatelessWidget {
         workspaceState?.userProfile.workspaceType == WorkspaceTypePB.ServerW;
     return Flexible(
       child: Align(
-        alignment: Alignment.topLeft,
+        alignment: AlignmentDirectional.topStart,
         child: ScrollControllerBuilder(
           builder: (context, controller) {
             return Padding(
-              padding: EdgeInsets.only(right: hidePreview ? 0 : 6),
+              padding: EdgeInsetsDirectional.only(end: hidePreview ? 0 : 6),
               child: FlowyScrollbar(
                 controller: controller,
                 thumbVisibility: false,
@@ -65,8 +65,8 @@ class RecentViewsList extends StatelessWidget {
                   controller: controller,
                   physics: const ClampingScrollPhysics(),
                   child: Padding(
-                    padding: EdgeInsets.only(
-                      right: hidePreview ? 0 : 6,
+                    padding: EdgeInsetsDirectional.only(
+                      end: hidePreview ? 0 : 6,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -144,7 +144,7 @@ class RecentViewsList extends StatelessWidget {
       return SizedBox.shrink();
     }
     return Align(
-      alignment: Alignment.topLeft,
+      alignment: AlignmentDirectional.topStart,
       child: PagePreview(
         key: ValueKey(hoveredView.id),
         view: hoveredView,

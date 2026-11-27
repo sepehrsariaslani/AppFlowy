@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "parentPages": "صفحات والد",
+    "searchSettings": "جست‌وجوی تنظیمات",
+    "noMatchingSettings": "تنظیمات مطابق جست‌وجو پیدا نشد",
     "propertyVisibility": "{} از {} ویژگی قابل نمایش",
     "noMatchingProperties": "ویژگی مطابق جست‌وجو پیدا نشد",
     "showProperty": "نمایش ویژگی",

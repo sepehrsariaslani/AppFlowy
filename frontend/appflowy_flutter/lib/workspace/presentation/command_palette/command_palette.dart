@@ -202,26 +202,24 @@ class CommandPaletteModal extends StatelessWidget {
       },
       child: BlocBuilder<CommandPaletteBloc, CommandPaletteState>(
         builder: (context, state) {
-          final theme = AppFlowyTheme.of(context);
           final noQuery = state.query?.isEmpty ?? true, hasQuery = !noQuery;
           final hasResult = state.combinedResponseItems.isNotEmpty,
               searching = state.searching;
-          final spaceXl = theme.spacing.xl;
+          final window = MediaQuery.sizeOf(context);
+          final width = (window.width - 32).clamp(0.0, 960.0).toDouble();
+          final height = (window.height - 96).clamp(0.0, 600.0).toDouble();
           return FlowyDialog(
-            backgroundColor: theme.surfaceColorScheme.layer01,
+            backgroundColor: Theme.of(context).colorScheme.surface,
             alignment: Alignment.topCenter,
-            insetPadding: const EdgeInsets.only(top: 100),
-            constraints: const BoxConstraints(
-              maxHeight: 640,
-              maxWidth: 960,
-              minWidth: 572,
-              minHeight: 640,
-            ),
+            insetPadding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
+            width: width,
+            height: height,
+            constraints: BoxConstraints(maxWidth: width, maxHeight: height),
             expandHeight: false,
             child: shortcutBuilder(
               // Change mainAxisSize to max so Expanded works correctly.
               Padding(
-                padding: EdgeInsets.fromLTRB(spaceXl, spaceXl, spaceXl, 0),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                 child: Column(
                   children: [
                     SearchField(query: state.query, isLoading: searching),

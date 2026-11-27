@@ -10,7 +10,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-class SettingsMenu extends StatelessWidget {
+class SettingsMenu extends StatefulWidget {
   const SettingsMenu({
     super.key,
     required this.changeSelectedPage,
@@ -27,129 +27,151 @@ class SettingsMenu extends StatelessWidget {
   final AFRolePB? currentUserRole;
 
   @override
+  State<SettingsMenu> createState() => _SettingsMenuState();
+}
+
+class _SettingsMenuState extends State<SettingsMenu> {
+  String _query = '';
+
+  @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.surfaceContainerColorScheme.layer01,
-        borderRadius: BorderRadiusDirectional.horizontal(
-          start: Radius.circular(theme.spacing.m),
-        ),
-      ),
-      height: double.infinity,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          vertical: 24,
-          horizontal: theme.spacing.l,
-        ),
-        physics: const ClampingScrollPhysics(),
-        child: Column(
-          spacing: theme.spacing.xs,
-          children: [
+    final entries = <SettingsMenuElement>[
             SettingsMenuElement(
               page: SettingsPage.account,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_accountPage_menuLabel.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_user_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             SettingsMenuElement(
               page: SettingsPage.workspace,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_workspacePage_menuLabel.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_workspace_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             if (FeatureFlag.membersSettings.isOn &&
-                userProfile.workspaceType == WorkspaceTypePB.ServerW &&
-                currentUserRole != null &&
-                currentUserRole != AFRolePB.Guest)
+                widget.userProfile.workspaceType == WorkspaceTypePB.ServerW &&
+                widget.currentUserRole != null &&
+                widget.currentUserRole != AFRolePB.Guest)
               SettingsMenuElement(
                 page: SettingsPage.member,
-                selectedPage: currentPage,
+                selectedPage: widget.currentPage,
                 label: LocaleKeys.settings_appearance_members_label.tr(),
                 icon: const FlowySvg(FlowySvgs.settings_page_users_m),
-                changeSelectedPage: changeSelectedPage,
+                changeSelectedPage: widget.changeSelectedPage,
               ),
             SettingsMenuElement(
               page: SettingsPage.manageData,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_manageDataPage_menuLabel.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_database_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             SettingsMenuElement(
               page: SettingsPage.notifications,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_menu_notifications.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_bell_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             SettingsMenuElement(
               page: SettingsPage.cloud,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_menu_cloudSettings.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_cloud_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             SettingsMenuElement(
               page: SettingsPage.shortcuts,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_shortcutsPage_menuLabel.tr(),
               icon: const FlowySvg(FlowySvgs.settings_page_keyboard_m),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
             SettingsMenuElement(
               page: SettingsPage.ai,
-              selectedPage: currentPage,
+              selectedPage: widget.currentPage,
               label: LocaleKeys.settings_aiPage_menuLabel.tr(),
               icon: const FlowySvg(
                 FlowySvgs.settings_page_ai_m,
               ),
-              changeSelectedPage: changeSelectedPage,
+              changeSelectedPage: widget.changeSelectedPage,
             ),
-            if (userProfile.workspaceType == WorkspaceTypePB.ServerW &&
-                currentUserRole != null &&
-                currentUserRole != AFRolePB.Guest)
+            if (widget.userProfile.workspaceType == WorkspaceTypePB.ServerW &&
+                widget.currentUserRole != null &&
+                widget.currentUserRole != AFRolePB.Guest)
               SettingsMenuElement(
                 page: SettingsPage.sites,
-                selectedPage: currentPage,
+                selectedPage: widget.currentPage,
                 label: LocaleKeys.settings_sites_title.tr(),
                 icon: const FlowySvg(FlowySvgs.settings_page_earth_m),
-                changeSelectedPage: changeSelectedPage,
+                changeSelectedPage: widget.changeSelectedPage,
               ),
-            if (FeatureFlag.planBilling.isOn && isBillingEnabled) ...[
+            if (FeatureFlag.planBilling.isOn && widget.isBillingEnabled) ...[
               SettingsMenuElement(
                 page: SettingsPage.plan,
-                selectedPage: currentPage,
+                selectedPage: widget.currentPage,
                 label: LocaleKeys.settings_planPage_menuLabel.tr(),
                 icon: const FlowySvg(FlowySvgs.settings_page_plan_m),
-                changeSelectedPage: changeSelectedPage,
+                changeSelectedPage: widget.changeSelectedPage,
               ),
               SettingsMenuElement(
                 page: SettingsPage.billing,
-                selectedPage: currentPage,
+                selectedPage: widget.currentPage,
                 label: LocaleKeys.settings_billingPage_menuLabel.tr(),
                 icon: const FlowySvg(FlowySvgs.settings_page_credit_card_m),
-                changeSelectedPage: changeSelectedPage,
+                changeSelectedPage: widget.changeSelectedPage,
               ),
             ],
             if (kDebugMode)
               SettingsMenuElement(
                 // no need to translate this page
                 page: SettingsPage.featureFlags,
-                selectedPage: currentPage,
+                selectedPage: widget.currentPage,
                 label: 'Feature Flags',
                 icon: const Icon(
                   Icons.flag,
                   size: 20,
                 ),
-                changeSelectedPage: changeSelectedPage,
+                changeSelectedPage: widget.changeSelectedPage,
               ),
-          ],
+    ];
+    final query = _query.trim().toLowerCase();
+    final filtered = entries.where((entry) => entry.label.toLowerCase().contains(query)).toList();
+    return Container(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 14, 10, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(LocaleKeys.settings_title.tr(), style: theme.textStyle.body.enhanced(
+              color: theme.textColorScheme.secondary)),
+            const SizedBox(height: 8),
+            TextField(
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search, size: 16),
+                hintText: 'notionUi.searchSettings'.tr(),
+              ),
+            ),
+          ]),
         ),
-      ),
+        Expanded(child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          children: [
+            for (final entry in filtered)
+              Padding(padding: const EdgeInsets.only(bottom: 2), child: entry),
+            if (filtered.isEmpty)
+              Padding(padding: const EdgeInsets.all(8),
+                child: Text('notionUi.noMatchingSettings'.tr(),
+                  style: Theme.of(context).textTheme.bodySmall)),
+          ],
+        )),
+      ]),
     );
   }
 }

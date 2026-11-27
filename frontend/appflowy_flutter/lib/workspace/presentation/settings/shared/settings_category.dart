@@ -32,14 +32,14 @@ class SettingsCategory extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text(
+            Flexible(child: Text(
               title,
               style: theme.textStyle.heading4.enhanced(
                 color: theme.textColorScheme.primary,
-              ),
+              ).copyWith(fontSize: 16),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-            ),
+            )),
             if (tooltip != null) ...[
               const HSpace(4),
               FlowyTooltip(
@@ -51,7 +51,7 @@ class SettingsCategory extends StatelessWidget {
             if (actions != null) ...actions!,
           ],
         ),
-        const VSpace(16),
+        const VSpace(12),
         if (description?.isNotEmpty ?? false) ...[
           FlowyText.regular(
             description!,
@@ -66,7 +66,7 @@ class SettingsCategory extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           separatorBuilder: () =>
-              children.length > 1 ? const VSpace(16) : const SizedBox.shrink(),
+              children.length > 1 ? const VSpace(12) : const SizedBox.shrink(),
           children: children,
         ),
       ],

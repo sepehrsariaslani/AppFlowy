@@ -95,6 +95,7 @@ class _SearchResultCellState extends State<SearchResultCell> {
         },
         child: FlowyHover(
           onHover: (value) {
+            if (!value) return;
             context.read<SearchResultListBloc>().add(
                   SearchResultListEvent.onHoverResult(
                     item: item,
@@ -104,12 +105,12 @@ class _SearchResultCellState extends State<SearchResultCell> {
           },
           isSelected: () => _hasFocus || widget.isHovered,
           style: HoverStyle(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(4),
             hoverColor: theme.fillColorScheme.contentHover,
             foregroundColorOnHover: AFThemeExtension.of(context).textColor,
           ),
           child: Padding(
-            padding: EdgeInsets.all(theme.spacing.l),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +202,7 @@ class _SearchResultCellState extends State<SearchResultCell> {
     return [
       VSpace(4),
       Padding(
-        padding: const EdgeInsets.only(left: 28),
+        padding: const EdgeInsetsDirectional.only(start: 28),
         child: RichText(
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

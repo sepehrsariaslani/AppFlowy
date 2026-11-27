@@ -32,6 +32,7 @@ class _SearchFieldState extends State<SearchField> {
     focusNode.requestFocus();
     // Update the text selection after the first frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       controller.selection = TextSelection(
         baseOffset: 0,
         extentOffset: controller.text.length,
@@ -59,7 +60,7 @@ class _SearchFieldState extends State<SearchField> {
   Widget _buildSuffixIcon(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Padding(
-      padding: EdgeInsets.only(left: theme.spacing.m, right: theme.spacing.l),
+      padding: EdgeInsetsDirectional.only(start: theme.spacing.m, end: theme.spacing.l),
       child: FlowyTooltip(
         message: LocaleKeys.commandPalette_clearSearchTooltip.tr(),
         child: MouseRegion(
@@ -86,12 +87,12 @@ class _SearchFieldState extends State<SearchField> {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
-    final radius = BorderRadius.circular(theme.spacing.l);
+    final radius = BorderRadius.circular(6);
     final workspace =
         context.read<UserWorkspaceBloc?>()?.state.currentWorkspace;
 
     return Container(
-      height: 44,
+      height: 42,
       margin: EdgeInsets.only(bottom: theme.spacing.m),
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
@@ -99,10 +100,10 @@ class _SearchFieldState extends State<SearchField> {
           final hasText = value.text.trim().isNotEmpty;
           return FlowyTextField(
             focusNode: focusNode,
-            cursorHeight: 22,
+            cursorHeight: 19,
             controller: controller,
-            textStyle: theme.textStyle.heading4
-                .standard(color: theme.textColorScheme.primary),
+            textStyle: theme.textStyle.body
+                .standard(color: theme.textColorScheme.primary).copyWith(fontSize: 16),
             decoration: InputDecoration(
               contentPadding:
                   EdgeInsets.symmetric(vertical: 11, horizontal: 12),
@@ -112,9 +113,9 @@ class _SearchFieldState extends State<SearchField> {
               ),
               isDense: false,
               hintText: LocaleKeys.search_searchFieldHint
-                  .tr(args: ['${workspace?.name}']),
-              hintStyle: theme.textStyle.heading4
-                  .standard(color: theme.textColorScheme.tertiary),
+                  .tr(args: [workspace?.name ?? '']),
+              hintStyle: theme.textStyle.body
+                  .standard(color: theme.textColorScheme.tertiary).copyWith(fontSize: 16),
               hintMaxLines: 1,
               counterText: "",
               focusedBorder: OutlineInputBorder(
@@ -123,7 +124,7 @@ class _SearchFieldState extends State<SearchField> {
                     BorderSide(color: theme.borderColorScheme.themeThick),
               ),
               prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 12, right: 8),
+                padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
                 child: FlowySvg(
                   FlowySvgs.search_icon_m,
                   color: theme.iconColorScheme.secondary,

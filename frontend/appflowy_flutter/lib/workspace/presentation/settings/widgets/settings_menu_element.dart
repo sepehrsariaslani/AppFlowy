@@ -24,28 +24,32 @@ class SettingsMenuElement extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
     return AFBaseButton(
       onTap: () => changeSelectedPage(page),
-      padding: EdgeInsets.all(theme.spacing.m),
-      borderRadius: theme.borderRadius.m,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      borderRadius: 4,
       borderColor: (_, __, ___, ____) => Colors.transparent,
       backgroundColor: (_, isHovering, __) {
         if (isHovering) {
           return theme.fillColorScheme.contentHover;
         } else if (page == selectedPage) {
-          return theme.fillColorScheme.themeSelect;
+          return theme.fillColorScheme.contentHover;
         }
         return Colors.transparent;
       },
       builder: (_, __, ___) {
         return Row(
           children: [
-            icon,
-            HSpace(theme.spacing.m),
-            Text(
+            SizedBox.square(dimension: 18, child: FittedBox(child: icon)),
+            const HSpace(8),
+            Expanded(child: Text(
               label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: theme.textStyle.body.standard(
-                color: theme.textColorScheme.primary,
-              ),
-            ),
+                color: page == selectedPage ? theme.textColorScheme.primary :
+                  theme.textColorScheme.secondary,
+              ).copyWith(fontSize: 13, fontWeight: page == selectedPage
+                ? FontWeight.w600 : FontWeight.w400),
+            )),
           ],
         );
       },

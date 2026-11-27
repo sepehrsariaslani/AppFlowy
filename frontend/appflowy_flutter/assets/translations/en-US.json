@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "parentPages": "Parent pages",
+    "searchSettings": "Search settings",
+    "noMatchingSettings": "No matching settings",
     "propertyVisibility": "{} of {} properties visible",
     "noMatchingProperties": "No matching properties",
     "showProperty": "Show property",

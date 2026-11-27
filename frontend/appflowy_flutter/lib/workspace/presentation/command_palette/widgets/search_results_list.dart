@@ -117,7 +117,7 @@ class _SearchResultListState extends State<SearchResultList> {
       builder: (context, controller) {
         final hoveredId = bloc.state.hoveredResult?.id;
         return Padding(
-          padding: EdgeInsets.only(right: hidePreview ? 0 : 6),
+          padding: EdgeInsetsDirectional.only(end: hidePreview ? 0 : 6),
           child: FlowyScrollbar(
             controller: controller,
             thumbVisibility: false,
