@@ -2800,6 +2800,8 @@
     "description": "Description",
     "questionTitle": "Question title (optional)",
     "questionDescription": "Question description (optional)",
+    "reorderHint": "Drag the handles to change question order.",
+    "reorderQuestion": "Reorder question",
     "successMessage": "After-submission message",
     "chooseFields": "Choose fields to include",
     "showWhen": "Show when",

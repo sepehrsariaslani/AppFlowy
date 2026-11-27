@@ -108,6 +108,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _questionTitleByFieldId = <String, String>{};
   final _questionDescriptionByFieldId = <String, String>{};
   final _conditionByFieldId = <String, Map<String, String>>{};
+  final _fieldOrder = <String>[];
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -117,9 +118,18 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isSubmitted = false;
   String? _error;
 
-  List<FieldInfo> get _fields => widget.controller.fieldController.fieldInfos
-      .where((field) => _supportedFieldTypes.contains(field.fieldType))
-      .toList();
+  List<FieldInfo> get _fields {
+    final remaining = {
+      for (final field in widget.controller.fieldController.fieldInfos)
+        if (_supportedFieldTypes.contains(field.fieldType)) field.id: field,
+    };
+    final ordered = <FieldInfo>[];
+    for (final id in _fieldOrder) {
+      final field = remaining.remove(id);
+      if (field != null) ordered.add(field);
+    }
+    return [...ordered, ...remaining.values];
+  }
 
   List<FieldInfo> get _visibleFields =>
       _fields.where((field) => _visibleByFieldId[field.id] ?? true).toList();
@@ -180,6 +190,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               if (id == null || !_fields.any((field) => field.id == id)) {
                 continue;
               }
+              if (!_fieldOrder.contains(id)) _fieldOrder.add(id);
               _visibleByFieldId[id] = saved['visible'] != false;
               _requiredByFieldId[id] = saved['required'] == true;
               _questionTitleByFieldId[id] =
@@ -316,52 +327,83 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Widget _buildFormEditor(BuildContext context) {
-    return ListView(
+    final fields = _fields;
+    return ReorderableListView.builder(
       padding: const EdgeInsets.all(20),
-      children: [
-        TextField(
-          controller: _titleController,
-          decoration: InputDecoration(
-            labelText: 'databaseForm.title'.tr(),
-            border: const OutlineInputBorder(),
+      buildDefaultDragHandles: false,
+      itemCount: fields.length,
+      onReorder: (oldIndex, newIndex) {
+        if (_isSaving) return;
+        setState(() {
+          final ids = fields.map((field) => field.id).toList();
+          if (newIndex > oldIndex) newIndex--;
+          final id = ids.removeAt(oldIndex);
+          ids.insert(newIndex, id);
+          _fieldOrder
+            ..clear()
+            ..addAll(ids);
+        });
+      },
+      itemBuilder: (context, index) {
+        final field = fields[index];
+        return _buildFieldConfiguration(context, field, index);
+      },
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _titleController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.title'.tr(),
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _descriptionController,
-          minLines: 2,
-          maxLines: 4,
-          decoration: InputDecoration(
-            labelText: 'databaseForm.description'.tr(),
-            border: const OutlineInputBorder(),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _descriptionController,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.description'.tr(),
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _successMessageController,
-          decoration: InputDecoration(
-            labelText: 'databaseForm.successMessage'.tr(),
-            border: const OutlineInputBorder(),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _successMessageController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.successMessage'.tr(),
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ),
-        const SizedBox(height: 22),
-        Text(
-          'databaseForm.chooseFields'.tr(),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        if (_fields.isEmpty)
-          Text('databaseForm.noSupportedFields'.tr())
-        else
-          for (final field in _fields) _buildFieldConfiguration(context, field),
-      ],
+          const SizedBox(height: 22),
+          Text(
+            'databaseForm.chooseFields'.tr(),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (fields.isEmpty)
+            Text('databaseForm.noSupportedFields'.tr())
+          else
+            Text(
+              'databaseForm.reorderHint'.tr(),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
     );
   }
 
-  Widget _buildFieldConfiguration(BuildContext context, FieldInfo field) {
+  Widget _buildFieldConfiguration(
+    BuildContext context,
+    FieldInfo field,
+    int index,
+  ) {
     final isVisible = _visibleByFieldId[field.id] ?? true;
     final canBeRequired = field.fieldType != FieldType.Checkbox;
     return Padding(
+      key: ValueKey(field.id),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -394,6 +436,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
+                    ),
+                  ),
+                  ReorderableDragStartListener(
+                    index: index,
+                    enabled: !_isSaving,
+                    child: Tooltip(
+                      message: 'databaseForm.reorderQuestion'.tr(),
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(Icons.drag_handle),
+                      ),
                     ),
                   ),
                   if (canBeRequired)

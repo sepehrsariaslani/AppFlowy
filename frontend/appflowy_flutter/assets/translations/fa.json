@@ -696,6 +696,8 @@
     "description": "توضیحات",
     "questionTitle": "عنوان سؤال (اختیاری)",
     "questionDescription": "توضیح سؤال (اختیاری)",
+    "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
+    "reorderQuestion": "تغییر ترتیب سؤال",
     "successMessage": "پیام پس از ثبت پاسخ",
     "chooseFields": "فیلدهای فرم را انتخاب کنید",
     "showWhen": "نمایش وقتی که",
