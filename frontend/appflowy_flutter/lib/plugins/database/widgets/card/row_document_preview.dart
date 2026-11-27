@@ -162,7 +162,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       if (target == null) throw StateError('reference unavailable');
       if (UniversalPlatform.isDesktop) {
         final tabs = getIt<TabsBloc>();
-        Navigator.of(context).pop();
+        // Only dismiss an actual reader dialog; a docked Feed pane is not
+        // a route and must never pop the containing workspace.
+        if (ModalRoute.of(context) is PopupRoute) Navigator.of(context).pop();
         tabs.add(TabsEvent.openPlugin(plugin: target.plugin(), view: target));
       } else if (UniversalPlatform.isMobile) {
         await context.pushView(target);

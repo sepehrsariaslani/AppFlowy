@@ -3629,6 +3629,8 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "postPreview": "Page preview",
+    "editPost": "Edit",
     "openPost": "Open page",
     "newPost": "New",
     "readPost": "Read post",

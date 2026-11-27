@@ -868,6 +868,8 @@
     "restore": "اندازهٔ معمول"
   },
   "databaseFeed": {
+    "postPreview": "پیش‌نمایش صفحه",
+    "editPost": "ویرایش",
     "openPost": "بازکردن صفحه",
     "newPost": "جدید",
     "readPost": "خواندن پست",

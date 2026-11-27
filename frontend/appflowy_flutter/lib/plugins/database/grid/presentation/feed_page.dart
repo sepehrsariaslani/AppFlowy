@@ -100,6 +100,9 @@ class _FeedPageState extends State<FeedPage> {
   int _revision = 0;
   int _accessGeneration = 0;
   String? _discussionRowId;
+  RowMetaPB? _sideRow;
+  double _sideWidth = 480;
+  final ScrollController _feedScroll = ScrollController();
 
   @override
   void initState() {
@@ -136,6 +139,7 @@ class _FeedPageState extends State<FeedPage> {
       _checking = false;
       _grid = null;
       _discussionRowId = null;
+      _sideRow = null;
     });
     if (old != null) unawaited(old.close());
   }
@@ -158,6 +162,9 @@ class _FeedPageState extends State<FeedPage> {
       setState(() {
         _access = access;
         _checking = false;
+        if (FeedViewSettings.fromExtra(access.view.extra).openMode != FeedOpenMode.side) {
+          _sideRow = null;
+        }
         if (_grid == null) {
           _requestedVisibleRows = 0;
           _grid = _newGrid();
@@ -212,6 +219,7 @@ class _FeedPageState extends State<FeedPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _feedScroll.dispose();
     unawaited(_listener.stop());
     final grid = _grid;
     if (grid != null) unawaited(grid.close());
@@ -260,7 +268,7 @@ class _FeedPageState extends State<FeedPage> {
               final id = state.createdRow!.id;
               grid.add(const GridEvent.resetCreatedRow());
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && context.mounted) unawaited(_openRow(context, id));
+                if (mounted && context.mounted) unawaited(_openRow(context, id, forceCenter: true));
               });
             }
           },
@@ -298,6 +306,8 @@ class _FeedPageState extends State<FeedPage> {
     final rows = state.rowInfos.take(state.visibleRows).toList();
     final more = rows.length < state.rowInfos.length;
     final list = ListView.separated(
+      key: PageStorageKey('feed-scroll-${widget.view.id}'),
+      controller: widget.shrinkWrap ? null : _feedScroll,
       padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 32),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
@@ -351,7 +361,8 @@ class _FeedPageState extends State<FeedPage> {
       },
       child: list,
     );
-    return Column(
+    final side = _sideRow;
+    final feed = Column(
       mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
       children: [
         Padding(
@@ -387,6 +398,60 @@ class _FeedPageState extends State<FeedPage> {
         if (widget.shrinkWrap) scrollList else Expanded(child: scrollList),
       ],
     );
+    if (widget.shrinkWrap || UniversalPlatform.isMobile || side == null ||
+        settings.openMode != FeedOpenMode.side) return feed;
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final split = width.isFinite && width >= 760;
+      final panel = _FeedReadOnlyDialog(
+        key: ValueKey((widget.view.id, side.id, side.documentId)),
+        viewId: widget.view.id,
+        rowId: side.id,
+        documentId: side.documentId,
+        openMode: FeedOpenMode.side,
+        embedded: true,
+        onClose: () => setState(() => _sideRow = null),
+        onEdit: access.editable ? () => unawaited(
+          _openRow(context, side.id, forceCenter: true),
+        ) : null,
+        childBuilder: (context, latestRow) => grid.isClosed
+          ? Center(child: Text('databaseFeed.unavailable'.tr()))
+          : _card(context, latestRow, settings, grid, expanded: true),
+      );
+      // Keep the list mounted at a narrow width, preserving scroll and
+      // discussion state. The pane occupies the available view until closed.
+      final actualWidth = split
+        ? _sideWidth.clamp(340.0, (width - 360).clamp(340.0, 800.0)).toDouble()
+        : width;
+      if (!split) {
+        return Stack(fit: StackFit.expand, children: [
+          Offstage(offstage: true, child: TickerMode(enabled: false, child: feed)),
+          Material(color: Theme.of(context).colorScheme.surface, child: panel),
+        ]);
+      }
+      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: feed),
+        if (split)
+          MouseRegion(
+            cursor: SystemMouseCursors.resizeColumn,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: (event) {
+                final rtl = Directionality.of(context) == TextDirection.rtl;
+                final next = actualWidth + (rtl ? event.delta.dx : -event.delta.dx);
+                setState(() => _sideWidth = next.clamp(340.0, 800.0).toDouble());
+              },
+              child: SizedBox(width: 8, child: Center(child: Container(
+                width: 1, color: Theme.of(context).dividerColor,
+              ))),
+            ),
+          ),
+        SizedBox(width: actualWidth, child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          child: panel,
+        )),
+      ]);
+    });
   }
 
   Widget _card(BuildContext context, RowMetaPB row, FeedViewSettings settings,
@@ -437,7 +502,9 @@ class _FeedPageState extends State<FeedPage> {
     _grid?.add(const GridEvent.createRow(openRowDetail: true));
   }
 
-  Future<void> _openRow(BuildContext cardContext, String rowId, {bool readOnly = false}) async {
+  Future<void> _openRow(BuildContext cardContext, String rowId, {
+    bool readOnly = false, bool forceCenter = false,
+  }) async {
     if (_opening) return;
     _opening = true;
     try {
@@ -457,7 +524,12 @@ class _FeedPageState extends State<FeedPage> {
       }
       // Native row editors may create missing documents and edit fields.
       // Do not open those editors for read-only/comment-only users.
-      final mode = FeedViewSettings.fromExtra(access.view.extra).openMode;
+      final mode = forceCenter ? FeedOpenMode.center :
+          FeedViewSettings.fromExtra(access.view.extra).openMode;
+      if (mode == FeedOpenMode.side && !UniversalPlatform.isMobile && !widget.shrinkWrap) {
+        setState(() => _sideRow = row);
+        return;
+      }
       var canEdit = access.editable && !readOnly;
       if (canEdit && row.documentId.isNotEmpty) {
         final document = await ViewBackendService.getView(row.documentId);
@@ -544,8 +616,16 @@ class _FeedPageState extends State<FeedPage> {
         );
       }
       if (mounted) {
-        setState(() => _revision++);
-        unawaited(_refreshAccess());
+        if (_sideRow?.id == row.id) {
+          final latest = await RowBackendService(viewId: widget.view.id).getRowMeta(row.id);
+          if (mounted && _sideRow?.id == row.id) {
+            setState(() => _sideRow = latest.fold((value) => value, (_) => null));
+          }
+        }
+        if (mounted) {
+          setState(() => _revision++);
+          unawaited(_refreshAccess());
+        }
       }
     } catch (_) {
       if (mounted) _message('databaseFeed.unavailable');
@@ -582,6 +662,10 @@ class _FeedReadOnlyDialog extends StatefulWidget {
     required this.documentId,
     required this.childBuilder,
     required this.openMode,
+    super.key,
+    this.embedded = false,
+    this.onClose,
+    this.onEdit,
   });
 
   final String viewId;
@@ -589,6 +673,8 @@ class _FeedReadOnlyDialog extends StatefulWidget {
   final String documentId;
   final Widget Function(BuildContext, RowMetaPB) childBuilder;
   final FeedOpenMode openMode;
+  final bool embedded;
+  final VoidCallback? onClose, onEdit;
 
   @override
   State<_FeedReadOnlyDialog> createState() => _FeedReadOnlyDialogState();
@@ -602,6 +688,7 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
   bool _checking = true;
   bool _running = false;
   bool _invalidated = false;
+  bool _editable = false;
 
   @override
   void initState() {
@@ -625,13 +712,14 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
   void _invalidate() {
     if (!mounted) return;
     _invalidated = true;
-    setState(() { _row = null; _checking = false; });
+    setState(() { _row = null; _checking = false; _editable = false; });
   }
 
   Future<void> _check() async {
     if (_running || _invalidated || !mounted) return;
     _running = true;
     RowMetaPB? row;
+    var editable = false;
     try {
       final access = await _FeedAccess.read(widget.viewId);
       if (access != null) {
@@ -642,9 +730,23 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
           // document must be opened again with a fresh access check.
           row = null;
         }
-        if (row != null && !row.isDocumentEmpty && row.documentId.isNotEmpty) {
-          final document = await ViewBackendService.getView(row.documentId);
-          if (document.isFailure) row = null;
+        if (row != null) {
+          editable = access.editable;
+          if (row.documentId.isNotEmpty) {
+            final document = await ViewBackendService.getView(row.documentId);
+            if (document.isFailure) {
+              if (!row.isDocumentEmpty) row = null;
+              editable = editable && row != null && document.fold(
+                (_) => false, (error) => error.code == ErrorCode.RecordNotFound,
+              );
+            } else if (editable) {
+              final level = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+                row.documentId, failOnLookupError: true);
+              editable = !document.fold((view) => view.isLocked, (_) => true) &&
+                level.fold((value) => value == ShareAccessLevel.fullAccess ||
+                  value == ShareAccessLevel.readAndWrite, (_) => false);
+            }
+          }
         }
       }
     } catch (_) {
@@ -653,7 +755,7 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
       _running = false;
     }
     if (mounted && !_invalidated) {
-      setState(() { _row = row; _checking = false; });
+      setState(() { _row = row; _checking = false; _editable = row != null && editable; });
     }
   }
 
@@ -671,6 +773,29 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
     final size = MediaQuery.sizeOf(context);
     final side = !UniversalPlatform.isMobile && widget.openMode == FeedOpenMode.side;
     final full = UniversalPlatform.isMobile || widget.openMode == FeedOpenMode.fullPage;
+    final content = Column(children: [
+          Padding(padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 8),
+            child: Row(children: [
+              Expanded(child: Text((widget.embedded ? 'databaseFeed.postPreview' :
+                  'databaseFeed.readOnly').tr(),
+                style: Theme.of(context).textTheme.titleSmall)),
+              if (_editable && widget.onEdit != null)
+                TextButton.icon(
+                  onPressed: widget.onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text('databaseFeed.editPost'.tr()),
+                ),
+              IconButton(tooltip: 'databaseFeed.close'.tr(),
+                onPressed: widget.onClose ?? () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ])),
+          const Divider(height: 1),
+          Expanded(child: _checking
+            ? const Center(child: CircularProgressIndicator.adaptive())
+            : _row == null
+              ? Center(child: Text('databaseFeed.unavailable'.tr()))
+              : SingleChildScrollView(child: widget.childBuilder(context, _row!))),
+        ]);
+    if (widget.embedded) return content;
     return Dialog(
       alignment: side ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
       insetPadding: side || full ? EdgeInsets.zero : const EdgeInsets.all(24),
@@ -679,21 +804,7 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
       child: SizedBox(
         width: full ? size.width : side ? (size.width * 0.55).clamp(360.0, 760.0).toDouble() : 720,
         height: side || full ? size.height * 0.94 : size.height * 0.78,
-        child: Column(children: [
-          Padding(padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 8),
-            child: Row(children: [
-              Expanded(child: Text('databaseFeed.readOnly'.tr(),
-                style: Theme.of(context).textTheme.titleSmall)),
-              IconButton(tooltip: 'databaseFeed.close'.tr(),
-                onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
-            ])),
-          const Divider(height: 1),
-          Expanded(child: _checking
-            ? const Center(child: CircularProgressIndicator.adaptive())
-            : _row == null
-              ? Center(child: Text('databaseFeed.unavailable'.tr()))
-              : SingleChildScrollView(child: widget.childBuilder(context, _row!))),
-        ]),
+        child: content,
       ),
     );
   }
