@@ -63,6 +63,7 @@ class _FeedAccess {
       if (view == null || !isFeedDatabaseView(view)) return null;
       final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(viewId);
       final level = access.fold((value) => value, (_) => null);
+      if (level == null) return null;
       // Comment-only is not write permission; fail closed for write actions.
       final editable = !view.isLocked &&
           (level == ShareAccessLevel.fullAccess ||
@@ -86,6 +87,7 @@ class _FeedPageState extends State<FeedPage> {
   bool _opening = false;
   bool _didOpenInitial = false;
   bool _reloading = false;
+  int _requestedVisibleRows = 0;
   int _revision = 0;
   int _accessGeneration = 0;
 
@@ -145,7 +147,10 @@ class _FeedPageState extends State<FeedPage> {
       setState(() {
         _access = access;
         _checking = false;
-        _grid ??= _newGrid();
+        if (_grid == null) {
+          _requestedVisibleRows = 0;
+          _grid = _newGrid();
+        }
       });
     } finally {
       _refreshing = false;
@@ -326,6 +331,17 @@ class _FeedPageState extends State<FeedPage> {
         );
       },
     );
+    final scrollList = widget.shrinkWrap ? list : NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth == 0 && notification.metrics.extentAfter < 480 &&
+            more && state.visibleRows > _requestedVisibleRows && !grid.isClosed) {
+          _requestedVisibleRows = state.visibleRows;
+          grid.add(const GridEvent.loadMoreRows());
+        }
+        return false;
+      },
+      child: list,
+    );
     return Column(
       mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
       children: [
@@ -353,7 +369,7 @@ class _FeedPageState extends State<FeedPage> {
           ]),
         ),
         if (_reloading) const LinearProgressIndicator(minHeight: 2),
-        if (widget.shrinkWrap) list else Expanded(child: list),
+        if (widget.shrinkWrap) scrollList else Expanded(child: scrollList),
       ],
     );
   }
@@ -378,7 +394,8 @@ class _FeedPageState extends State<FeedPage> {
         cardPadding: const EdgeInsets.all(12),
       ),
       userProfile: grid.userProfile,
-      showCover: settings.showCover,
+      showCover: settings.showCover || expanded,
+      showFeedMedia: settings.showMedia || expanded,
       showDocumentPreview: settings.showContent || expanded,
       documentPreviewRevision: _revision,
       feedMode: true,
@@ -416,25 +433,27 @@ class _FeedPageState extends State<FeedPage> {
       }
       // Native row editors may create missing documents and edit fields.
       // Do not open those editors for read-only/comment-only users.
-      if (!access.editable) {
+      var canEdit = access.editable;
+      if (canEdit && row.documentId.isNotEmpty && !row.isDocumentEmpty) {
+        final document = await ViewBackendService.getView(row.documentId);
+        canEdit = document.fold((view) => !view.isLocked, (_) => false);
+      }
+      if (!mounted || !cardContext.mounted || _trashed || _grid != grid) return;
+      if (!canEdit) {
         await showDialog<void>(
           context: cardContext,
-          builder: (dialogContext) => AlertDialog(
-            title: Text('databaseFeed.readOnly'.tr()),
-            content: SizedBox(
-              width: 640,
-              child: SingleChildScrollView(child: _card(
-                dialogContext, row, FeedViewSettings.fromExtra(access.view.extra),
-                grid, expanded: true,
-              )),
+          builder: (dialogContext) => _FeedReadOnlyDialog(
+            viewId: widget.view.id,
+            rowId: row.id,
+            documentId: row.documentId,
+            childBuilder: (context, latestRow) => _card(
+              context, latestRow, FeedViewSettings.fromExtra(access.view.extra),
+              grid, expanded: true,
             ),
-            actions: [TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text('databaseFeed.close'.tr()),
-            )],
           ),
         );
       } else if (UniversalPlatform.isMobile) {
+
         await cardContext.push(
           MobileRowDetailPage.routeName,
           extra: {
@@ -486,6 +505,108 @@ class _FeedPageState extends State<FeedPage> {
     );
     if (mounted) unawaited(_refreshAccess());
   }
+}
+
+/// A read-only reader is revalidated while it is open. It never creates a
+/// document or mounts a writable editor or row action menu.
+class _FeedReadOnlyDialog extends StatefulWidget {
+  const _FeedReadOnlyDialog({
+    required this.viewId,
+    required this.rowId,
+    required this.documentId,
+    required this.childBuilder,
+  });
+
+  final String viewId;
+  final String rowId;
+  final String documentId;
+  final Widget Function(BuildContext, RowMetaPB) childBuilder;
+
+  @override
+  State<_FeedReadOnlyDialog> createState() => _FeedReadOnlyDialogState();
+}
+
+class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
+  late final ViewListener _listener = ViewListener(viewId: widget.viewId);
+  ViewListener? _documentListener;
+  Timer? _timer;
+  RowMetaPB? _row;
+  bool _checking = true;
+  bool _running = false;
+  bool _invalidated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _listener.start(
+      onViewUpdated: (_) => unawaited(_check()),
+      onViewDeleted: (_) => _invalidate(),
+      onViewMoveToTrash: (_) => _invalidate(),
+    );
+    if (widget.documentId.isNotEmpty) {
+      _documentListener = ViewListener(viewId: widget.documentId)
+        ..start(
+          onViewDeleted: (_) => _invalidate(),
+          onViewMoveToTrash: (_) => _invalidate(),
+        );
+    }
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(_check()));
+    unawaited(_check());
+  }
+
+  void _invalidate() {
+    if (!mounted) return;
+    _invalidated = true;
+    setState(() { _row = null; _checking = false; });
+  }
+
+  Future<void> _check() async {
+    if (_running || _invalidated || !mounted) return;
+    _running = true;
+    RowMetaPB? row;
+    try {
+      final access = await _FeedAccess.read(widget.viewId);
+      if (access != null) {
+        final result = await RowBackendService(viewId: widget.viewId).getRowMeta(widget.rowId);
+        row = result.fold((value) => value, (_) => null);
+        if (row != null && !row.isDocumentEmpty && row.documentId.isNotEmpty) {
+          final document = await ViewBackendService.getView(row.documentId);
+          if (document.isFailure) row = null;
+        }
+      }
+    } catch (_) {
+      row = null;
+    } finally {
+      _running = false;
+    }
+    if (mounted && !_invalidated) {
+      setState(() { _row = row; _checking = false; });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    unawaited(_listener.stop());
+    final doc = _documentListener;
+    if (doc != null) unawaited(doc.stop());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('databaseFeed.readOnly'.tr()),
+    content: SizedBox(
+      width: 720,
+      child: _checking
+          ? const Center(child: CircularProgressIndicator.adaptive())
+          : _row == null
+              ? Text('databaseFeed.unavailable'.tr())
+              : SingleChildScrollView(child: widget.childBuilder(context, _row!)),
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context),
+      child: Text('databaseFeed.close'.tr()))],
+  );
 }
 
 /// Uses native field visibility per view (not a device-local copy).
@@ -592,6 +713,12 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
               title: Text('databaseGallery.showDocumentPreview'.tr()),
               value: _settings.showContent,
               onChanged: _saving ? null : (value) => _setPresentation('show_content', value),
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text('databaseFeed.showMedia'.tr()),
+              value: _settings.showMedia,
+              onChanged: _saving ? null : (value) => _setPresentation('show_media', value),
             ),
             const Divider(),
             Text('databaseGallery.propertiesOnCard'.tr(),

@@ -324,7 +324,7 @@ String galleryDatabaseViewExtra() => jsonEncode({
 
 /// Feed uses Grid's native row, visibility, filter and sort settings.
 class FeedViewSettings {
-  const FeedViewSettings({this.showCover = true, this.showContent = true});
+  const FeedViewSettings({this.showCover = true, this.showContent = true, this.showMedia = true});
 
   factory FeedViewSettings.fromExtra(String raw) {
     try {
@@ -335,6 +335,7 @@ class FeedViewSettings {
       return FeedViewSettings(
         showCover: settings['show_cover'] != false,
         showContent: settings['show_content'] != false,
+        showMedia: settings['show_media'] != false,
       );
     } on FormatException {
       return const FeedViewSettings();
@@ -343,10 +344,12 @@ class FeedViewSettings {
 
   final bool showCover;
   final bool showContent;
+  final bool showMedia;
 
   Map<String, Object?> toJson() => {
     'show_cover': showCover,
     'show_content': showContent,
+    'show_media': showMedia,
   };
 }
 

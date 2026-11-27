@@ -10,6 +10,9 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart' as launcher;
+import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
+import 'feed_media_image.dart';
 
 /// Read-only preview; never creates a row document or opens an editor.
 class RowDocumentPreview extends StatefulWidget {
@@ -19,12 +22,16 @@ class RowDocumentPreview extends StatefulWidget {
     required this.rowMeta,
     this.feedMode = false,
     this.expanded = false,
+    this.userProfile,
+    this.showMedia = true,
   });
 
   final String viewId;
   final RowMetaPB rowMeta;
   final bool feedMode;
   final bool expanded;
+  final UserProfilePB? userProfile;
+  final bool showMedia;
 
   @override
   State<RowDocumentPreview> createState() => _RowDocumentPreviewState();
@@ -38,7 +45,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   int _generation = 0;
   _PreviewStatus _status = _PreviewStatus.loading;
   String _text = '';
-  List<String> _imageUrls = const [];
+  List<_FeedBlock> _blocks = const [];
+  bool _truncated = false;
 
   @override
   void initState() {
@@ -55,7 +63,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       _listen();
       _load();
     } else if (oldWidget.rowMeta.isDocumentEmpty !=
-        widget.rowMeta.isDocumentEmpty) {
+        widget.rowMeta.isDocumentEmpty || oldWidget.expanded != widget.expanded ||
+        oldWidget.showMedia != widget.showMedia) {
       _load();
     }
   }
@@ -80,12 +89,13 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     final row = widget.rowMeta;
     final viewId = widget.viewId;
     bool current() => mounted && generation == _generation;
-    void finish(_PreviewStatus status, [String text = '', List<String> images = const []]) {
+    void finish(_PreviewStatus status, [String text = '', List<_FeedBlock> blocks = const [], bool truncated = false]) {
       if (!current()) return;
       setState(() {
         _status = status;
         _text = text;
-        _imageUrls = images;
+        _blocks = blocks;
+        _truncated = truncated;
       });
     }
 
@@ -129,17 +139,14 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           finish(_PreviewStatus.unavailable);
           return;
         }
-        final text = _extractPreview(
-          document,
-          maxLength: widget.expanded ? 20000 : (widget.feedMode ? 900 : 360),
-          maxBlocks: widget.expanded ? 1000 : 200,
-        );
-        final images = widget.feedMode ? _extractFeedImages(document) : <String>[];
-        finish(
-          text.isEmpty && images.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
-          text,
-          images,
-        );
+        if (widget.feedMode) {
+          final (blocks, truncated) = _extractFeedBlocks(document, widget.expanded, widget.showMedia);
+          finish(blocks.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
+            '', blocks, truncated);
+        } else {
+          final text = _extractPreview(document);
+          finish(text.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text, text);
+        }
       } catch (_) {
         finish(_PreviewStatus.unavailable);
       }
@@ -215,6 +222,68 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       },
     );
   }
+  Widget _renderBlock(BuildContext context, _FeedBlock block) {
+    final theme = Theme.of(context);
+    if (block.uploadType != null) {
+      return FeedMediaImage(
+        key: ValueKey(block.url),
+        url: block.url!,
+        uploadType: block.uploadType!,
+        userProfile: widget.userProfile,
+        height: widget.expanded ? 260 : 180,
+      );
+    }
+    if (block.type == 'divider') return const Divider();
+    if (block.type == 'file' || block.type == 'video' || block.type == 'audio') {
+      return Row(children: [
+        Icon(block.type == 'video' ? Icons.play_circle_outline :
+          block.type == 'audio' ? Icons.audio_file_outlined : Icons.attach_file),
+        const SizedBox(width: 8),
+        Expanded(child: Text(block.text.isEmpty
+            ? 'databaseFeed.attachment'.tr() : block.text,
+          maxLines: 2, overflow: TextOverflow.ellipsis)),
+        if (widget.expanded && block.type == 'video' && block.url != null)
+          IconButton(
+            tooltip: 'databaseFeed.openVideo'.tr(),
+            icon: const Icon(Icons.open_in_new),
+            onPressed: () async {
+              try {
+                await launcher.launchUrl(Uri.parse(block.url!),
+                  mode: launcher.LaunchMode.externalApplication);
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+                    content: Text('databaseFeed.mediaUnavailable'.tr()),
+                  ));
+                }
+              }
+            },
+          ),
+      ]);
+    }
+    final prefix = switch (block.type) {
+      'bulleted_list' => '• ',
+      'numbered_list' => '– ',
+      'todo_list' => block.checked ? '☑ ' : '☐ ',
+      'quote' => '❝ ',
+      _ => '',
+    };
+    final style = switch (block.type) {
+      'heading' => theme.textTheme.titleMedium,
+      'code' => theme.textTheme.bodySmall,
+      'quote' => theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),
+      _ => theme.textTheme.bodyMedium,
+    };
+    final text = widget.expanded
+        ? SelectableText(prefix + block.text, style: style)
+        : Text(prefix + block.text, style: style, maxLines: 4,
+            overflow: TextOverflow.ellipsis);
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: block.depth.clamp(0, 4).toDouble() * 12),
+      child: text,
+    );
+  }
+
   Widget _buildFeedPreview(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
@@ -230,27 +299,15 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         children: [
           if (_status == _PreviewStatus.loading)
             const Center(child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
-          if (_status == _PreviewStatus.text && _text.isNotEmpty)
-            Text(_text,
-              maxLines: widget.expanded ? null : 8,
-              overflow: widget.expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-              textAlign: TextAlign.start,
-              style: theme.textTheme.bodyMedium,
-            ),
-          // Never send a cloud token to a URL read from an arbitrary document.
-          // Internal/local block images require a trusted file resolver.
-          for (final url in _imageUrls)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Image.network(
-                url,
-                height: 180,
-                width: double.infinity,
-                fit: BoxFit.contain,
-                cacheWidth: 720,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          if (_status == _PreviewStatus.text) ...[
+            for (final block in _blocks)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _renderBlock(context, block),
               ),
-            ),
+            if (_truncated)
+              Text('databaseFeed.moreContent'.tr(), style: theme.textTheme.labelSmall),
+          ],
           if (_status == _PreviewStatus.unavailable)
             Row(children: [
               Expanded(child: Text('databaseGallery.previewUnavailable'.tr(),
@@ -320,31 +377,121 @@ String _extractPreview(DocumentDataPB document, {
   return snippets.join('\n');
 }
 
-/// First external HTTP(S) image in persisted child order. Never read arbitrary
-/// local paths, embedded HTML, or use authentication headers on these URLs.
-List<String> _extractFeedImages(DocumentDataPB document) {
+class _FeedBlock {
+  const _FeedBlock(this.type, this.text, this.depth, {
+    this.url, this.uploadType, this.checked = false,
+  });
+  final String type;
+  final String text;
+  final int depth;
+  final String? url;
+  final FileUploadTypePB? uploadType;
+  final bool checked;
+}
+
+/// Preserve persisted block order and nesting; limit materialized text and
+/// images per card. Expanded mode has a larger, still bounded budget.
+(List<_FeedBlock>, bool) _extractFeedBlocks(DocumentDataPB document, bool expanded, bool showMedia) {
   final visited = <String>{};
-  final pending = <String>[document.pageId];
-  while (pending.isNotEmpty && visited.length < 200) {
-    final id = pending.removeLast();
+  final pending = <(String, int)>[(document.pageId, -1)];
+  final blocks = <_FeedBlock>[];
+  final maxBlocks = expanded ? 1000 : 200;
+  final maxItems = expanded ? 300 : 12;
+  final maxImages = expanded ? 20 : 2;
+  final maxText = expanded ? 40000 : 1400;
+  var imageCount = 0;
+  var textCount = 0;
+  var truncated = false;
+
+  void image(dynamic url, dynamic type, int depth) {
+    if (!showMedia || url is! String || url.isEmpty || url.length > 8192) return;
+    if (imageCount >= maxImages || blocks.length >= maxItems) {
+      truncated = true;
+      return;
+    }
+    final uploadType = switch (type) {
+      0 => FileUploadTypePB.LocalFile,
+      1 => FileUploadTypePB.CloudFile,
+      2 => FileUploadTypePB.NetworkFile,
+      _ => null,
+    };
+    if (uploadType == null) return;
+    blocks.add(_FeedBlock('image', '', depth, url: url, uploadType: uploadType));
+    imageCount++;
+  }
+
+  while (pending.isNotEmpty && visited.length < maxBlocks &&
+      blocks.length < maxItems && textCount < maxText) {
+    final (id, depth) = pending.removeLast();
     if (!visited.add(id)) continue;
     final block = document.blocks[id];
     if (block == null) continue;
     final children = document.meta.childrenMap[block.childrenId]?.children;
-    if (children != null) pending.addAll(children.reversed);
-    if (block.ty != 'image') continue;
+    if (children != null) {
+      pending.addAll(children.reversed.map((id) => (id, depth + 1)));
+    }
+    if (id == document.pageId) continue;
     try {
-      final data = jsonDecode(block.data);
-      if (data is! Map || data['image_type'] != 2 || data['url'] is! String) continue;
-      final url = data['url'] as String;
-      final uri = Uri.tryParse(url);
-      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
-          uri.host.isNotEmpty && uri.userInfo.isEmpty) return [url];
+      final raw = jsonDecode(block.data);
+      final data = raw is Map ? raw : const {};
+      if (block.ty == 'image') {
+        image(data['url'], data['image_type'], depth);
+        continue;
+      }
+      if (block.ty == 'multi_image') {
+        final images = data['images'];
+        if (images is List) {
+          for (final item in images.take(maxImages + 1).whereType<Map>()) {
+            image(item['url'], item['type'], depth);
+          }
+          if (images.length > maxImages) truncated = true;
+        }
+        continue;
+      }
+      if (['file', 'video', 'audio', 'divider'].contains(block.ty)) {
+        if (!showMedia && block.ty != 'divider') continue;
+        final name = data['name'];
+        final url = data['url'];
+        final uri = url is String && url.length <= 8192 ? Uri.tryParse(url) : null;
+        final externalVideo = block.ty == 'video' && uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty &&
+            uri.userInfo.isEmpty;
+        blocks.add(_FeedBlock(block.ty,
+          name is String ? String.fromCharCodes(name.runes.take(200)) : '', depth,
+          url: externalVideo ? url as String : null));
+        continue;
+      }
+      dynamic delta = data['delta'];
+      if (block.externalType == 'text') {
+        final external = document.meta.textMap[block.externalId];
+        if (external != null) delta = jsonDecode(external);
+      }
+      if (delta is String) delta = jsonDecode(delta);
+      if (delta is! List) continue;
+      final buffer = StringBuffer();
+      final remaining = maxText - textCount;
+      var count = 0;
+      for (final operation in delta.whereType<Map>()) {
+        final insert = operation['insert'];
+        if (insert is! String) continue;
+        final runes = insert.runes;
+        final part = runes.take(remaining - count).toList();
+        buffer.write(String.fromCharCodes(part));
+        count += part.length;
+        if (count >= remaining) {
+          truncated = true;
+          break;
+        }
+      }
+      final text = buffer.toString().trim();
+      if (text.isEmpty) continue;
+      textCount += count;
+      blocks.add(_FeedBlock(block.ty, text, depth, checked: data['checked'] == true));
     } catch (_) {
-      // Ignore malformed image blocks.
+      // Ignore malformed blocks without rendering raw data.
     }
   }
-  return const [];
+  return (blocks, truncated || pending.isNotEmpty);
 }
 
 /// Bound concurrent reads even for a large gallery or feed.

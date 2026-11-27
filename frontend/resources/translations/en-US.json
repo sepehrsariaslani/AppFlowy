@@ -3572,6 +3572,11 @@
     "select": "Select"
   },
   "databaseFeed": {
+    "showMedia": "Show media previews",
+    "mediaUnavailable": "Media is unavailable or too large.",
+    "moreContent": "More content is available; open the page for details.",
+    "attachment": "Attachment",
+    "openVideo": "Open video",
     "name": "Feed",
     "createView": "Create Feed view",
     "empty": "No pages match this feed's filters.",

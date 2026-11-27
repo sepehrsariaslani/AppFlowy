@@ -22,6 +22,10 @@ import '../cell/card_cell_builder.dart';
 import '../cell/card_cell_style_maps/mobile_board_card_cell_style.dart';
 import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
+import 'feed_media_image.dart';
+import 'package:appflowy/plugins/database/application/cell/bloc/media_cell_bloc.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'row_document_preview.dart';
 import 'container/accessory.dart';
 import 'container/card_container.dart';
@@ -51,6 +55,7 @@ class RowCard extends StatefulWidget {
     this.visiblePropertyIds,
     this.feedMode = false,
     this.expandedFeedPreview = false,
+    this.showFeedMedia = true,
   });
 
   final FieldController fieldController;
@@ -92,6 +97,7 @@ class RowCard extends StatefulWidget {
   final Set<String>? visiblePropertyIds;
   final bool feedMode;
   final bool expandedFeedPreview;
+  final bool showFeedMedia;
 
   @override
   State<RowCard> createState() => _RowCardState();
@@ -164,7 +170,7 @@ class _RowCardState extends State<RowCard> {
         Widget cell(CellMeta meta, {bool title = false}) {
           final field = widget.fieldController.getField(meta.fieldId);
           if (field == null) return const SizedBox.shrink();
-          return IgnorePointer(
+          return ExcludeFocus(child: IgnorePointer(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -174,14 +180,51 @@ class _RowCardState extends State<RowCard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall),
-                widget.cellBuilder.build(
-                  cellContext: meta.cellContext(),
-                  styleMap: styles,
-                  hasNotes: title && !state.rowMeta.isDocumentEmpty,
-                ),
+                if (field.fieldType == FieldType.Media && widget.showFeedMedia)
+                  BlocProvider<MediaCellBloc>(
+                    key: ValueKey(meta.fieldId),
+                    create: (_) => MediaCellBloc(
+                      cellController: makeCellController(
+                        widget.cellBuilder.databaseController, meta.cellContext(),
+                      ).as(),
+                    )..add(const MediaCellEvent.initial()),
+                    child: BlocBuilder<MediaCellBloc, MediaCellState>(
+                      builder: (context, media) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final file in media.files.take(widget.expandedFeedPreview ? 20 : 2))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: file.fileType == MediaFileTypePB.Image
+                                  ? FeedMediaImage(
+                                      key: ValueKey(file.id),
+                                      url: file.url,
+                                      uploadType: file.uploadType,
+                                      userProfile: media.userProfile ?? widget.userProfile,
+                                      height: widget.expandedFeedPreview ? 220 : 120,
+                                    )
+                                  : Row(children: [
+                                      const Icon(Icons.attach_file, size: 16),
+                                      const SizedBox(width: 6),
+                                      Expanded(child: Text(file.name,
+                                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                    ]),
+                            ),
+                          if (media.files.length > (widget.expandedFeedPreview ? 20 : 2))
+                            Text('databaseFeed.moreContent'.tr()),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  widget.cellBuilder.build(
+                    cellContext: meta.cellContext(),
+                    styleMap: styles,
+                    hasNotes: title && !state.rowMeta.isDocumentEmpty,
+                  ),
               ],
             ),
-          );
+          ));
         }
         final preview = _documentPreview(state.rowMeta);
         return Padding(
@@ -193,7 +236,15 @@ class _RowCardState extends State<RowCard> {
               if (cells.isNotEmpty) cell(cells.first, title: true),
               if (widget.showCover && state.rowMeta.cover.data.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                CardCover(cover: state.rowMeta.cover, userProfile: widget.userProfile),
+                if (state.rowMeta.cover.coverType == CoverTypePB.FileCover)
+                  FeedMediaImage(
+                    url: state.rowMeta.cover.data,
+                    uploadType: state.rowMeta.cover.uploadType,
+                    userProfile: widget.userProfile,
+                    height: 180,
+                  )
+                else
+                  CardCover(cover: state.rowMeta.cover, userProfile: widget.userProfile),
               ],
               if (preview != null) ...[
                 const SizedBox(height: 8),
@@ -284,6 +335,8 @@ class _RowCardState extends State<RowCard> {
       rowMeta: rowMeta,
       feedMode: widget.feedMode,
       expanded: widget.expandedFeedPreview,
+      userProfile: widget.userProfile,
+      showMedia: widget.showFeedMedia,
     );
   }
 
