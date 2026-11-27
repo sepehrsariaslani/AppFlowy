@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
@@ -19,6 +20,17 @@ class FormulaFieldService {
             ? Map<String, dynamic>.from(rawDefinitions)
             : <String, dynamic>{};
         definitions[fieldId] = expression;
+        final rawRollups = extra['databaseRollupFields'];
+        // Validate against the freshest available view metadata, not just
+        // the open editor snapshot. Preserve the previous definition on error.
+        FormulaDependencyPlan.forController(
+          controller: databaseController,
+          rootId: fieldId,
+          expression: expression,
+          formulaForField: (id) =>
+              definitions.containsKey(id) ? '${definitions[id]}' : null,
+          isRollup: (id) => rawRollups is Map && rawRollups.containsKey(id),
+        );
         extra[_metadataKey] = definitions;
       },
     );

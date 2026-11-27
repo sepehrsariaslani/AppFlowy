@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_field_service.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
@@ -31,7 +33,9 @@ class EditableFormulaCell extends EditableCellWidget {
 }
 
 class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
-  final _evaluator = const FormulaExpressionEvaluator();
+  FormulaDependencyPlan? _plan;
+  String? _dependencyError;
+  String? _schemaSignature;
   final Map<String, CellController<dynamic, dynamic>> _controllers = {};
   final Map<String, VoidCallback> _listeners = {};
   final Map<String, Object?> _values = {};
@@ -45,51 +49,86 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   int _relatedRequestSequence = 0;
 
   Map<String, Set<String>> get _relatedPropertyReferences =>
-      _evaluator.relatedPropertyReferencesByRelation(widget.expression);
+      _plan?.relatedReferences ?? const {};
 
   @override
   void initState() {
     super.initState();
+    _subscribe(widget.databaseController);
     _listenToDependencies();
   }
 
   @override
   void didUpdateWidget(covariant EditableFormulaCell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.expression != widget.expression ||
+    if (oldWidget.databaseController != widget.databaseController) {
+      _unsubscribe(oldWidget.databaseController);
+      _subscribe(widget.databaseController);
+    }
+    if (oldWidget.databaseController != widget.databaseController ||
+        oldWidget.expression != widget.expression ||
         oldWidget.cellContext != widget.cellContext) {
       _disposeDependencies();
       _listenToDependencies();
     }
   }
 
+  void _subscribe(DatabaseController controller) {
+    controller.computedFieldsRevision.addListener(_refreshDependencies);
+    controller.fieldController.addListener(onReceiveFields: _onFields);
+  }
+
+  void _unsubscribe(DatabaseController controller) {
+    controller.computedFieldsRevision.removeListener(_refreshDependencies);
+    controller.fieldController.removeListener(onFieldsListener: _onFields);
+  }
+
+  String _fieldSignature(List<FieldInfo> fields) => fields
+      .map((field) => '${field.id}:${field.fieldType.value}')
+      .join('|');
+
+  void _onFields(List<FieldInfo> fields) {
+    final signature = _fieldSignature(fields);
+    if (signature == _schemaSignature) return;
+    _refreshDependencies();
+  }
+
+  void _refreshDependencies() {
+    if (!mounted) return;
+    _disposeDependencies();
+    _listenToDependencies();
+    setState(() {});
+  }
+
   void _listenToDependencies() {
+    _schemaSignature = _fieldSignature(
+      widget.databaseController.fieldController.fieldInfos,
+    );
+    try {
+      _plan = FormulaDependencyPlan.forController(
+        controller: widget.databaseController,
+        rootId: widget.cellContext.fieldId,
+        expression: widget.databaseController.formulaForField(
+              widget.cellContext.fieldId,
+            ) ?? widget.expression,
+      );
+    } catch (error) {
+      _dependencyError = error is FormatException
+          ? error.message.toString()
+          : error.toString();
+      return;
+    }
+    final plan = _plan!;
     final relatedReferences = _relatedPropertyReferences;
-    if (_evaluator.isTimeDependent(widget.expression)) {
+    if (plan.timeDependent) {
       _timeRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         if (mounted) setState(() {});
       });
     }
-    for (final fieldId in _evaluator.referencedFieldIds(widget.expression)) {
-      if (fieldId == widget.cellContext.fieldId) {
-        _values[fieldId] =
-            const _FormulaError('فرمول نمی‌تواند به خودش وابسته باشد.');
-        continue;
-      }
+    for (final fieldId in plan.leafIds) {
       final fieldInfo =
           widget.databaseController.fieldController.getField(fieldId);
-      if (fieldInfo == null) {
-        _values[fieldId] = const _FormulaError('ویژگی ارجاع‌شده پیدا نشد.');
-        continue;
-      }
-      if (widget.databaseController.isFormulaField(fieldId) ||
-          widget.databaseController.isRollupField(fieldId)) {
-        _values[fieldId] = const _FormulaError(
-          'فرمول‌ها و Rollupها فعلاً نمی‌توانند ورودی فرمول دیگری باشند.',
-        );
-        continue;
-      }
-
+      if (fieldInfo == null) continue;
       final CellController<dynamic, dynamic> controller = makeCellController(
         widget.databaseController,
         CellContext(fieldId: fieldId, rowId: widget.cellContext.rowId),
@@ -116,21 +155,23 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
 
   void _scheduleRelatedRefresh(String relationFieldId) {
     _relatedRefreshTimers.remove(relationFieldId)?.cancel();
+    final request = ++_relatedRequestSequence;
+    _relatedRequests[relationFieldId] = request;
+    _loadingRelatedPages.add(relationFieldId);
+    _relatedErrors.remove(relationFieldId);
     _relatedRefreshTimers[relationFieldId] = Timer(
       const Duration(milliseconds: 80),
-      () => _refreshRelatedPages(relationFieldId),
+      () => _refreshRelatedPages(relationFieldId, request),
     );
   }
 
-  Future<void> _refreshRelatedPages(String relationFieldId) async {
-    if (!mounted) return;
+  Future<void> _refreshRelatedPages(String relationFieldId, int request) async {
+    if (!mounted || _relatedRequests[relationFieldId] != request) return;
     final rawRowIds = _values[relationFieldId];
     final rowIds = rawRowIds is Iterable
         ? rawRowIds.map((id) => '$id').toList(growable: false)
         : const <String>[];
     _syncRelatedCellListeners();
-    final request = ++_relatedRequestSequence;
-    _relatedRequests[relationFieldId] = request;
     setState(() {
       _loadingRelatedPages.add(relationFieldId);
       _relatedErrors.remove(relationFieldId);
@@ -287,23 +328,27 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     _relatedErrors.clear();
     _loadingRelatedPages.clear();
     _relatedRequests.clear();
+    _plan = null;
+    _dependencyError = null;
   }
 
   Object? get _result {
     try {
+      if (_dependencyError != null) {
+        throw FormatException(_dependencyError!);
+      }
+      final plan = _plan;
+      if (plan == null) return const _FormulaLoading();
       final errors = _values.values.whereType<_FormulaError>().toList();
       if (errors.isNotEmpty) throw FormatException(errors.first.message);
       if (_relatedErrors.isNotEmpty) {
         throw FormatException(_relatedErrors.values.first);
       }
       if (_loadingRelatedPages.isNotEmpty) return const _FormulaLoading();
-      return _evaluator.evaluate(
-        widget.expression,
-        pageId: widget.cellContext.rowId,
-        propertyValue: (fieldId) =>
-            _relatedPropertyReferences.containsKey(fieldId)
-                ? _relatedPages[fieldId] ?? const <FormulaPageReference>[]
-                : _values[fieldId],
+      return plan.evaluate(
+        rowId: widget.cellContext.rowId,
+        values: _values,
+        relatedPages: _relatedPages,
       );
     } on FormatException catch (error) {
       return _FormulaError(error.message.toString());
@@ -397,6 +442,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
 
   @override
   void dispose() {
+    _unsubscribe(widget.databaseController);
     _disposeDependencies();
     super.dispose();
   }

@@ -1,0 +1,138 @@
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
+
+/// Builds a bounded same-row formula dependency graph using stable field IDs.
+/// The existing evaluator is shared by every node; nothing is written to cells.
+class FormulaDependencyPlan {
+  FormulaDependencyPlan._({
+    required this.rootId,
+    required this.expressions,
+    required this.leafIds,
+    required this.relatedReferences,
+    required this.relatedByFormula,
+    required this.timeDependent,
+  });
+
+  final String rootId;
+  final Map<String, String> expressions;
+  final Set<String> leafIds;
+  final Map<String, Set<String>> relatedReferences;
+  final Map<String, Set<String>> relatedByFormula;
+  final bool timeDependent;
+  static const _evaluator = FormulaExpressionEvaluator();
+
+  factory FormulaDependencyPlan.forController({
+    required DatabaseController controller,
+    required String rootId,
+    required String expression,
+    String? Function(String)? formulaForField,
+    bool Function(String)? isRollup,
+  }) {
+    return FormulaDependencyPlan.build(
+      rootId: rootId,
+      expression: expression,
+      formulaForField: formulaForField ?? controller.formulaForField,
+      isRollup: isRollup ?? controller.isRollupField,
+      fieldType: (id) => controller.fieldController.getField(id)?.fieldType,
+    );
+  }
+
+  factory FormulaDependencyPlan.build({
+    required String rootId,
+    required String expression,
+    required String? Function(String) formulaForField,
+    required bool Function(String) isRollup,
+    required FieldType? Function(String) fieldType,
+  }) {
+    final active = <String>{};
+    final expressions = <String, String>{};
+    final leaves = <String>{};
+    final related = <String, Set<String>>{};
+    final relatedByFormula = <String, Set<String>>{};
+    var timeDependent = false;
+
+    Never fail(String key) => throw FormatException('databaseFormulaGraph.$key'.tr());
+
+    void visit(String id, String source, int depth) {
+      if (active.contains(id)) fail('cycle');
+      if (expressions.containsKey(id)) return;
+      if (depth > 32 || expressions.length >= 256) fail('limit');
+      active.add(id);
+      // Mark the current expression before walking children, but check active
+      // before consulting the visited map so a back edge cannot be hidden.
+      expressions[id] = source;
+      timeDependent |= _evaluator.isTimeDependent(source);
+      final references = _evaluator.relatedPropertyReferencesByRelation(source);
+      for (final entry in references.entries) {
+        if (fieldType(entry.key) != FieldType.Relation) continue;
+        related.putIfAbsent(entry.key, () => <String>{}).addAll(entry.value);
+        relatedByFormula.putIfAbsent(id, () => <String>{}).add(entry.key);
+      }
+      for (final dependency in _evaluator.referencedFieldIds(source)) {
+        if (active.contains(dependency)) fail('cycle');
+        if (fieldType(dependency) == null) fail('missingField');
+        if (isRollup(dependency)) fail('rollupUnsupported');
+        final definition = dependency == rootId
+            ? expression
+            : formulaForField(dependency);
+        if (definition != null) {
+          visit(dependency, definition, depth + 1);
+        } else {
+          leaves.add(dependency);
+          if (leaves.length > 256) fail('limit');
+        }
+      }
+      active.remove(id);
+    }
+
+    visit(rootId, expression, 0);
+    return FormulaDependencyPlan._(
+      rootId: rootId,
+      expressions: expressions,
+      leafIds: leaves,
+      relatedReferences: related,
+      relatedByFormula: relatedByFormula,
+      timeDependent: timeDependent,
+    );
+  }
+
+  Object? evaluate({
+    required String rowId,
+    required Map<String, Object?> values,
+    required Map<String, List<FormulaPageReference>> relatedPages,
+  }) {
+    final memo = <String, Object?>{};
+    final active = <String>{};
+    Object? resolve(String id) {
+      if (memo.containsKey(id)) return memo[id];
+      if (!active.add(id)) {
+        throw FormatException('databaseFormulaGraph.cycle'.tr());
+      }
+      final expression = expressions[id];
+      if (expression == null) {
+        throw FormatException('databaseFormulaGraph.missingField'.tr());
+      }
+      final result = _evaluator.evaluate(
+        expression,
+        pageId: rowId,
+        propertyValue: (dependency) {
+          if (expressions.containsKey(dependency)) return resolve(dependency);
+          if (!leafIds.contains(dependency)) {
+            throw FormatException('databaseFormulaGraph.missingField'.tr());
+          }
+          if (relatedByFormula[id]?.contains(dependency) ?? false) {
+            return relatedPages[dependency] ?? const <FormulaPageReference>[];
+          }
+          return values[dependency];
+        },
+      );
+      active.remove(id);
+      memo[id] = result;
+      return result;
+    }
+
+    return resolve(rootId);
+  }
+}

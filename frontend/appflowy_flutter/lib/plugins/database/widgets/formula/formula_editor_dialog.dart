@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
@@ -60,7 +61,6 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           .where(
             (field) =>
                 field.id != widget.initialFieldId &&
-                !widget.databaseController.isFormulaField(field.id) &&
                 !widget.databaseController.isRollupField(field.id),
           )
           .toList(growable: false);
@@ -206,6 +206,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       return 'فرمول را وارد کن.';
                     }
                     try {
+                      FormulaDependencyPlan.forController(
+                        controller: widget.databaseController,
+                        rootId: widget.initialFieldId ?? '',
+                        expression: value,
+                      );
                       const FormulaExpressionEvaluator().evaluate(
                         value,
                         pageId: 'preview',
