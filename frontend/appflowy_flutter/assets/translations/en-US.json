@@ -3629,6 +3629,13 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "referenceBoardPreview": "Board preview — visible groups",
+    "referenceAgendaPreview": "Calendar agenda — dated rows",
+    "referenceUntitledRow": "Untitled",
+    "referenceGroupLimit": "Some groups are omitted from this limited preview.",
+    "referenceAnonymousGroup": "Group {}",
+    "referenceUngrouped": "Ungrouped",
+    "referenceUnscheduled": "Unscheduled",
     "outlineTitle": "Table of contents",
     "outlineEmpty": "No headings in the loaded document.",
     "templateReadOnly": "Read-only template button",

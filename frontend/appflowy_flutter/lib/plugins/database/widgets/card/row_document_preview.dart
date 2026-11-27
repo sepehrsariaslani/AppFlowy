@@ -68,6 +68,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   int _readerBudget = 300;
   bool _openingReference = false;
   final Map<String, bool> _toggleOverrides = {};
+  final Map<String, GlobalKey> _headingKeys = {};
 
   /// Resolve an explicit, still-present reference through the existing
   /// folder permission and row APIs. Used for preview and navigation.
@@ -194,6 +195,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       _page = 0;
       _readerBudget = 300;
       _toggleOverrides.clear();
+      _headingKeys.clear();
       _listen();
       _load();
     } else if (oldWidget.rowMeta.isDocumentEmpty !=
@@ -230,9 +232,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         _text = text;
         _blocks = blocks;
         _truncated = truncated;
-        final visible = _visibleBlocks;
-        if (_page * _pageSize >= visible.length) {
-          _page = visible.isEmpty ? 0 : (visible.length - 1) ~/ _pageSize;
+        if (status != _PreviewStatus.loading) {
+          final visible = _visibleBlocks;
+          if (_page * _pageSize >= visible.length) {
+            _page = visible.isEmpty ? 0 : (visible.length - 1) ~/ _pageSize;
+          }
         }
       });
     }
@@ -407,6 +411,17 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       final index = _visibleBlocks.indexOf(heading);
       if (index >= 0) _page = index ~/ _pageSize;
     });
+    final id = heading.blockId;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final target = _headingKeys[id]?.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 220),
+            alignment: 0.1);
+        }
+      });
+    }
   }
 
   Widget _outline(BuildContext context) {
@@ -678,6 +693,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
             for (final block in (widget.expanded
                 ? visible.skip(_page * _pageSize).take(_pageSize) : visible))
               Padding(
+                key: widget.expanded && block.blockId != null &&
+                    (block.type == 'heading' ||
+                      (block.type == 'toggle_list' && block.isToggleHeading))
+                    ? _headingKeys.putIfAbsent(block.blockId!, () => GlobalKey())
+                    : null,
                 padding: const EdgeInsets.only(bottom: 6),
                 child: _renderBlock(context, block),
               ),
@@ -700,6 +720,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
                           ? () {
                               setState(() {
                                 _readerBudget = (_readerBudget + 300).clamp(300, 3000).toInt();
+                                _page++;
                               });
                               _load();
                             }

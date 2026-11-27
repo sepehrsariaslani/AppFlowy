@@ -868,6 +868,13 @@
     "restore": "اندازهٔ معمول"
   },
   "databaseFeed": {
+    "referenceBoardPreview": "پیش‌نمایش برد — گروه‌های قابل نمایش",
+    "referenceAgendaPreview": "برنامهٔ زمانی تقویم — ردیف‌های تاریخ‌دار",
+    "referenceUntitledRow": "بدون عنوان",
+    "referenceGroupLimit": "بعضی گروه‌ها از این پیش‌نمایش محدود حذف شده‌اند.",
+    "referenceAnonymousGroup": "گروه {}",
+    "referenceUngrouped": "بدون گروه",
+    "referenceUnscheduled": "بدون تاریخ",
     "outlineTitle": "فهرست مطالب",
     "outlineEmpty": "عنوانی در محتوای بارگذاری‌شده وجود ندارد.",
     "templateReadOnly": "دکمهٔ قالب فقط‌خواندنی",

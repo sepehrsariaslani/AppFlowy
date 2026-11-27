@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:appflowy/plugins/document/application/document_listener.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'feed_document_snapshot.dart';
+import 'feed_reference_layout.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
@@ -56,6 +58,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
   DocumentListener? _documentListener;
   List<String> _columns = const [];
   List<List<String>> _rows = const [];
+  FeedReferenceLayout _layout = FeedReferenceLayout.table;
+  List<FeedReferenceSection> _sections = const [];
+  bool _limitedGroups = false;
   (String, String)? _session;
   ViewListener? _listener;
   DatabaseNotificationListener? _databaseListener;
@@ -78,6 +83,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     _document = null;
     _columns = const [];
     _rows = const [];
+    _layout = FeedReferenceLayout.table;
+    _sections = const [];
+    _limitedGroups = false;
     _total = 0;
   }
 
@@ -191,6 +199,48 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     return formatAppFlowyDate(context, start);
   }
 
+  String _groupLabel(GroupPB group, FieldPB? field, int index) {
+    if (field == null) {
+      return 'databaseFeed.referenceAnonymousGroup'.tr(args: ['${index + 1}']);
+    }
+    if (group.isDefault) return 'databaseFeed.referenceUngrouped'.tr();
+    try {
+      final options = switch (field.fieldType) {
+        FieldType.SingleSelect => SingleSelectTypeOptionPB.fromBuffer(field.typeOptionData).options,
+        FieldType.MultiSelect => MultiSelectTypeOptionPB.fromBuffer(field.typeOptionData).options,
+        _ => null,
+      };
+      if (options != null) {
+        for (final option in options) {
+          if (option.id == group.groupId) {
+            return String.fromCharCodes(option.name.runes.take(100));
+          }
+        }
+      }
+      if (field.fieldType == FieldType.Checkbox) {
+        if (group.groupId.toLowerCase() == 'yes' ||
+            group.groupId.toLowerCase() == 'true') return 'databaseChart.checked'.tr();
+        if (group.groupId.toLowerCase() == 'no' ||
+            group.groupId.toLowerCase() == 'false') return 'databaseChart.unchecked'.tr();
+      }
+      if (field.fieldType == FieldType.DateTime) {
+        final parts = group.groupId.split('/');
+        if (parts.length == 3) {
+          final y = int.tryParse(parts[0]), m = int.tryParse(parts[1]), d = int.tryParse(parts[2]);
+          if (y != null && m != null && d != null) {
+            final date = DateTime(y, m, d);
+            if (date.year == y && date.month == m && date.day == d) {
+              return formatAppFlowyDate(context, date);
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Unknown or malformed grouping data receives an anonymous label.
+    }
+    return 'databaseFeed.referenceAnonymousGroup'.tr(args: ['${index + 1}']);
+  }
+
   Future<void> _load() async {
     if (!mounted || !_expanded || _loading) return;
     final revision = ++_revision;
@@ -221,6 +271,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       var total = 0;
       var page = _page;
       FeedDocumentSnapshot? document;
+      var previewLayout = FeedReferenceLayout.table;
+      final sections = <FeedReferenceSection>[];
+      var limitedGroups = false;
       if (view.layout == ViewLayoutPB.Document) {
         _documentListener ??= DocumentListener(id: view.id)
           ..start(onDocEventUpdate: (_) => _changed());
@@ -271,12 +324,105 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
         final result = await backend.getReportRows();
         if (!current()) return;
         if (result.isFailure) throw StateError('rows unavailable');
-        final all = result.getOrThrow().items;
+        final rawRows = result.getOrThrow().items;
+        var all = rawRows.toList();
+        List<GroupPB> visibleGroups = const [];
+        final dates = <String, int>{};
+        String? calendarFieldId;
+        String? groupingFieldId;
+        bool? hideUngrouped;
+        if (view.layout == ViewLayoutPB.Board) {
+          final layoutResult = await backend.getLayoutSetting(DatabaseLayoutPB.Board);
+          final groupResult = await backend.loadGroups();
+          if (!current()) return;
+          if (layoutResult.isFailure || groupResult.isFailure) {
+            throw StateError('board unavailable');
+          }
+          final settings = layoutResult.getOrThrow();
+          hideUngrouped = settings.hasBoard() && settings.board.hideUngroupedColumn;
+          final groups = groupResult.getOrThrow().items;
+          final fieldById = {for (final field in fieldsResult.getOrThrow()) field.id: field};
+          visibleGroups = groups.where((group) {
+            final field = fieldById[group.fieldId];
+            if (field == null) return false;
+            return group.isDefault
+              ? !hideUngrouped! && field.fieldType != FieldType.Checkbox
+              : group.isVisible;
+          }).toList();
+          groupingFieldId = visibleGroups.isEmpty ? null : visibleGroups.first.fieldId;
+          final visibleIds = <String>{};
+          for (final group in visibleGroups) {
+            visibleIds.addAll(group.rows.map((row) => row.id));
+          }
+          all = all.where((row) => visibleIds.contains(row.id)).toList();
+          previewLayout = FeedReferenceLayout.board;
+        } else if (view.layout == ViewLayoutPB.Calendar) {
+          final settingsResult = await backend.getLayoutSetting(DatabaseLayoutPB.Calendar);
+          if (!current()) return;
+          if (settingsResult.isFailure) throw StateError('calendar settings unavailable');
+          final settings = settingsResult.getOrThrow();
+          if (settings.hasCalendar() &&
+              visibility[settings.calendar.fieldId] == FieldVisibility.AlwaysShown &&
+              !computed.contains(settings.calendar.fieldId)) {
+            calendarFieldId = settings.calendar.fieldId;
+            final eventResult = await DatabaseEventGetAllCalendarEvents(
+              CalendarEventRequestPB(viewId: view.id),
+            ).send();
+            if (!current()) return;
+            if (eventResult.isFailure) throw StateError('calendar unavailable');
+            final allowedIds = all.map((row) => row.id).toSet();
+            for (final event in eventResult.getOrThrow().items) {
+              if (event.dateFieldId == calendarFieldId && event.hasTimestamp() &&
+                  allowedIds.contains(event.rowMeta.id)) {
+                dates[event.rowMeta.id] = event.timestamp.toInt();
+              }
+            }
+            final order = {for (var i = 0; i < all.length; i++) all[i].id: i};
+            all.sort((a, b) {
+              final aDate = dates[a.id], bDate = dates[b.id];
+              if (aDate == null && bDate != null) return 1;
+              if (bDate == null && aDate != null) return -1;
+              final comparison = aDate == null ? 0 : aDate.compareTo(bDate!);
+              return comparison != 0 ? comparison : order[a.id]!.compareTo(order[b.id]!);
+            });
+            previewLayout = FeedReferenceLayout.agenda;
+          }
+        }
         total = all.length;
         final bounded = all.take(_maxRows).toList();
         final lastPage = bounded.isEmpty ? 0 : (bounded.length - 1) ~/ _pageSize;
         page = page.clamp(0, lastPage).toInt();
-        for (final row in bounded.skip(page * _pageSize).take(_pageSize)) {
+        final pageRows = bounded.skip(page * _pageSize).take(_pageSize).toList();
+        final rowIndexes = {for (var i = 0; i < pageRows.length; i++) pageRows[i].id: i};
+        if (previewLayout == FeedReferenceLayout.board) {
+          for (var i = 0; i < visibleGroups.length; i++) {
+            final group = visibleGroups[i];
+            final indexes = group.rows.map((row) => rowIndexes[row.id])
+              .whereType<int>().toSet().toList();
+            if (indexes.isEmpty) continue;
+            if (sections.length >= 24) { limitedGroups = true; break; }
+            FieldPB? groupField;
+            if (visibility[group.fieldId] == FieldVisibility.AlwaysShown &&
+                !computed.contains(group.fieldId)) {
+              for (final field in fieldsResult.getOrThrow()) {
+                if (field.id == group.fieldId) { groupField = field; break; }
+              }
+            }
+            sections.add(FeedReferenceSection(_groupLabel(group, groupField, i), indexes));
+          }
+        } else if (previewLayout == FeedReferenceLayout.agenda) {
+          final byDay = <String, List<int>>{};
+          for (var i = 0; i < pageRows.length; i++) {
+            final timestamp = dates[pageRows[i].id];
+            final label = timestamp == null ? 'databaseFeed.referenceUnscheduled'.tr() :
+                formatAppFlowyDate(context, DateTime.fromMillisecondsSinceEpoch(timestamp * 1000));
+            (byDay[label] ??= []).add(i);
+          }
+          for (final entry in byDay.entries) {
+            sections.add(FeedReferenceSection(entry.key, entry.value));
+          }
+        }
+        for (final row in pageRows) {
           if (!current()) return;
           final values = <String>[];
           for (final field in selected) {
@@ -302,8 +448,39 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
             setting.fieldId: setting.visibility,
         };
         if (selected.any((field) =>
-            freshVisibility[field.id] != FieldVisibility.AlwaysShown)) {
+            freshVisibility[field.id] != FieldVisibility.AlwaysShown) ||
+            (calendarFieldId != null &&
+              freshVisibility[calendarFieldId] != FieldVisibility.AlwaysShown) ||
+            (groupingFieldId != null &&
+              freshVisibility[groupingFieldId] != visibility[groupingFieldId])) {
           throw StateError('visibility changed');
+        }
+        if (previewLayout == FeedReferenceLayout.board) {
+          final latest = await backend.getLayoutSetting(DatabaseLayoutPB.Board);
+          final latestGroups = await backend.loadGroups();
+          if (!current()) return;
+          if (latest.isFailure || latestGroups.isFailure) throw StateError('board changed');
+          final newSettings = latest.getOrThrow();
+          if ((newSettings.hasBoard() && newSettings.board.hideUngroupedColumn) != hideUngrouped) {
+            throw StateError('board settings changed');
+          }
+          // Verify membership/visibility for the page before showing cards.
+          String signature(Iterable<GroupPB> groups) => jsonEncode([
+            for (final g in groups)
+              [g.groupId, g.fieldId, g.isVisible, g.isDefault,
+                g.rows.where((row) => rowIndexes.containsKey(row.id)).map((row) => row.id).toList()],
+          ]);
+          final latestAll = latestGroups.getOrThrow().items;
+          final visibleGroupIds = visibleGroups.map((g) => g.groupId).toSet();
+          if (signature(latestAll.where((g) => visibleGroupIds.contains(g.groupId))) !=
+              signature(visibleGroups)) throw StateError('groups changed');
+        } else if (calendarFieldId != null) {
+          final latest = await backend.getLayoutSetting(DatabaseLayoutPB.Calendar);
+          if (!current()) return;
+          if (latest.isFailure || !latest.getOrThrow().hasCalendar() ||
+              latest.getOrThrow().calendar.fieldId != calendarFieldId) {
+            throw StateError('calendar settings changed');
+          }
         }
       }
       // Discard the whole snapshot if the source reference or target access
@@ -320,6 +497,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
         _document = document;
         _columns = columns;
         _rows = rows;
+        _layout = previewLayout;
+        _sections = sections;
+        _limitedGroups = limitedGroups;
         _page = page;
         _total = total;
       });
@@ -414,7 +594,12 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                   if (_document!.truncated)
                     Text('databaseFeed.childContentLimit'.tr()),
                 ],
-                if (_columns.isNotEmpty && _rows.isNotEmpty)
+                if (_columns.isNotEmpty && _rows.isNotEmpty &&
+                    _layout != FeedReferenceLayout.table)
+                  FeedReferenceLayoutPreview(layout: _layout, sections: _sections,
+                    columns: _columns, rows: _rows, limited: _limitedGroups),
+                if (_columns.isNotEmpty && _rows.isNotEmpty &&
+                    _layout == FeedReferenceLayout.table)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: DataTable(
