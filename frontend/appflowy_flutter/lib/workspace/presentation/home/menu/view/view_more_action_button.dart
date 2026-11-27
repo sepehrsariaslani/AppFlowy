@@ -41,10 +41,11 @@ class ViewMoreActionPopover extends StatelessWidget {
     final wrappers = _buildActionTypeWrappers();
     return PopoverActionList<ViewMoreActionTypeWrapper>(
       controller: controller,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+        ? PopoverDirection.bottomWithRightAligned : PopoverDirection.bottomWithLeftAligned,
       offset: const Offset(0, 8),
       actions: wrappers,
-      constraints: const BoxConstraints(minWidth: 260),
+      constraints: const BoxConstraints(minWidth: 240, maxWidth: 320, maxHeight: 460),
       onPopupBuilder: () => onEditing(true),
       buildChild: buildChild,
       onSelected: (_, __) {},
@@ -230,7 +231,8 @@ class ViewMoreActionTypeWrapper extends CustomActionCell {
             ),
             clickHandler: PopoverClickHandler.gestureDetector,
             direction:
-                moveActionDirection ?? PopoverDirection.rightWithTopAligned,
+                moveActionDirection ?? (Directionality.of(context) == TextDirection.rtl
+                  ? PopoverDirection.leftWithTopAligned : PopoverDirection.rightWithTopAligned),
             offset: moveActionOffset,
             popupBuilder: (_) {
               return BlocProvider.value(
@@ -252,7 +254,7 @@ class ViewMoreActionTypeWrapper extends CustomActionCell {
 
   Widget _buildDivider() {
     return const Padding(
-      padding: EdgeInsets.all(8.0),
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: FlowyDivider(),
     );
   }
@@ -284,8 +286,8 @@ class ViewMoreActionTypeWrapper extends CustomActionCell {
     VoidCallback? onTap,
   ) {
     return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      height: 30,
+      padding: const EdgeInsets.symmetric(vertical: 1),
       child: FlowyIconTextButton(
         margin: const EdgeInsets.symmetric(horizontal: 6),
         onTap: onTap,
@@ -297,10 +299,10 @@ class ViewMoreActionTypeWrapper extends CustomActionCell {
               : null,
         ),
         rightIconBuilder: (_) => inner.rightIcon,
-        iconPadding: 10.0,
+        iconPadding: 8.0,
         textBuilder: (onHover) => FlowyText.regular(
           inner.name,
-          fontSize: 14.0,
+          fontSize: 13.0,
           lineHeight: 1.0,
           figmaLineHeight: 18.0,
           color: inner == ViewMoreActionType.delete && onHover

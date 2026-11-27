@@ -83,9 +83,8 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
               builder: (context, state) {
                 final filtered = state.commandShortcutEvents
                     .where(
-                      (e) => e.afLabel
-                          .toLowerCase()
-                          .contains(_query.toLowerCase()),
+                      (e) => e.afLabel.toLowerCase().contains(_query.trim().toLowerCase()) ||
+                          e.command.toLowerCase().contains(_query.trim().toLowerCase()),
                     )
                     .toList();
 
@@ -108,6 +107,7 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
                         shrinkWrap: true,
                         itemCount: filtered.length,
                         itemBuilder: (context, index) => ShortcutSettingTile(
+                          key: ObjectKey(filtered[index]),
                           command: filtered[index],
                           canStartEditing: () => !_isEditing,
                           onStartEditing: () =>
@@ -318,7 +318,7 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
       child: FlowyHover(
         cursor: MouseCursor.defer,
         style: HoverStyle(
-          hoverColor: Theme.of(context).colorScheme.secondaryContainer,
+          hoverColor: Theme.of(context).hoverColor,
           borderRadius: BorderRadius.zero,
         ),
         resetHoverOnRebuild: false,
@@ -329,11 +329,11 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
               const HSpace(8),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsetsDirectional.only(end: 10),
                   child: FlowyText.regular(
                     widget.command.afLabel,
-                    fontSize: 14,
-                    lineHeight: 1,
+                    fontSize: 13,
+                    lineHeight: 1.3,
                     maxLines: 2,
                     color: AFThemeExtension.of(context).strongText,
                   ),
@@ -442,7 +442,7 @@ class KeyBadge extends StatelessWidget {
 
     return Container(
       height: 24,
-      margin: const EdgeInsets.only(right: 4),
+      margin: const EdgeInsetsDirectional.only(end: 4),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: AFThemeExtension.of(context).greySelect,

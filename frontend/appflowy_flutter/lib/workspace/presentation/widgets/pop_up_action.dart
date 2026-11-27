@@ -1,5 +1,4 @@
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
-import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/material.dart';
 import 'package:styled_widget/styled_widget.dart';
 
@@ -18,15 +17,15 @@ class PopoverActionList<T extends PopoverAction> extends StatefulWidget {
     this.asBarrier = false,
     this.offset = Offset.zero,
     this.animationDuration = const Duration(),
-    this.slideDistance = 20,
-    this.beginScaleFactor = 0.9,
+    this.slideDistance = 4,
+    this.beginScaleFactor = 1.0,
     this.endScaleFactor = 1.0,
-    this.beginOpacity = 0.0,
+    this.beginOpacity = 0.85,
     this.endOpacity = 1.0,
     this.constraints = const BoxConstraints(
       minWidth: 120,
       maxWidth: 460,
-      maxHeight: 300,
+      maxHeight: 400,
     ),
     this.showAtCursor = false,
   });
@@ -124,9 +123,9 @@ class _PopoverActionListState<T extends PopoverAction>
           }
         }).toList();
 
-        return IntrinsicHeight(
+        return SingleChildScrollView(
           child: IntrinsicWidth(
-            child: Column(children: children),
+            child: Column(mainAxisSize: MainAxisSize.min, children: children),
           ),
         );
       },
@@ -169,10 +168,10 @@ abstract class CustomActionCell extends PopoverAction {
 abstract class PopoverAction {}
 
 class ActionListSizes {
-  static double itemHPadding = 10;
-  static double itemHeight = 20;
-  static double vPadding = 6;
-  static double hPadding = 10;
+  static double itemHPadding = 8;
+  static double itemHeight = 24;
+  static double vPadding = 3;
+  static double hPadding = 8;
 }
 
 class ActionCellWidget<T extends PopoverAction> extends StatelessWidget {
@@ -277,9 +276,10 @@ class HoverButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FlowyHover(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+    return InkWell(
+        borderRadius: BorderRadius.circular(4),
+        hoverColor: Theme.of(context).hoverColor,
+        focusColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
         onTap: onTap,
         child: SizedBox(
           height: itemHeight,
@@ -292,8 +292,9 @@ class HoverButton extends StatelessWidget {
               Expanded(
                 child: FlowyText.regular(
                   name,
-                  overflow: TextOverflow.visible,
-                  lineHeight: 1.15,
+                  overflow: TextOverflow.ellipsis,
+                  fontSize: 13,
+                  lineHeight: 1.3,
                   color: textColor,
                 ),
               ),
@@ -307,7 +308,6 @@ class HoverButton extends StatelessWidget {
           horizontal: ActionListSizes.hPadding,
           vertical: ActionListSizes.vPadding,
         ),
-      ),
     );
   }
 }
