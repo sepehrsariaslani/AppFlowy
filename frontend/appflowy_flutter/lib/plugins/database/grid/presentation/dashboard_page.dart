@@ -48,6 +48,10 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _reloadAfterSave = false;
   final Object _dragOwner = Object();
   bool _dragging = false;
+  final _dashboardScroll = ScrollController();
+  final _scrollViewport = GlobalKey();
+  Timer? _autoScroll;
+  double _scrollSpeed = 0;
 
   bool get _editable => mounted && !_saving && !_loading &&
       _settings != null && _access.state.isEditable &&
@@ -106,6 +110,7 @@ class _DashboardPageState extends State<DashboardPage> {
     if (!_editable) return false;
     final previous = _settings!;
     final expected = jsonEncode(previous.toJson());
+    _stopDrag();
     setState(() {
       _saving = true;
       _reloadAfterSave = false;
@@ -312,6 +317,45 @@ class _DashboardPageState extends State<DashboardPage> {
         },
       );
 
+  void _updateDrag(DragUpdateDetails details) {
+    if (widget.shrinkWrap || !_dashboardScroll.hasClients || !_dragging) return;
+    final render = _scrollViewport.currentContext?.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) return;
+    final y = render.globalToLocal(details.globalPosition).dy;
+    const edge = 64.0;
+    final height = render.size.height;
+    if (y < edge) {
+      _scrollSpeed = -18 * ((edge - y) / edge).clamp(0.0, 1.0).toDouble();
+    } else if (y > height - edge) {
+      _scrollSpeed = 18 * ((y - height + edge) / edge).clamp(0.0, 1.0).toDouble();
+    } else {
+      _scrollSpeed = 0;
+    }
+    if (_scrollSpeed == 0) {
+      _autoScroll?.cancel();
+      _autoScroll = null;
+      return;
+    }
+    _autoScroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted || !_dragging || !_dashboardScroll.hasClients) {
+        _autoScroll?.cancel();
+        _autoScroll = null;
+        return;
+      }
+      final position = _dashboardScroll.position;
+      final offset = (position.pixels + _scrollSpeed)
+          .clamp(position.minScrollExtent, position.maxScrollExtent).toDouble();
+      if (offset != position.pixels) _dashboardScroll.jumpTo(offset);
+    });
+  }
+
+  void _stopDrag() {
+    _autoScroll?.cancel();
+    _autoScroll = null;
+    _scrollSpeed = 0;
+    if (mounted && _dragging) setState(() => _dragging = false);
+  }
+
   Widget _dragHandle(DashboardCardSettings card) {
     final data = _DashboardDrag(_dragOwner, card.id, _order(_settings!.cards));
     final handle = Tooltip(message: 'databaseDashboard.drag'.tr(),
@@ -322,7 +366,10 @@ class _DashboardPageState extends State<DashboardPage> {
       maxSimultaneousDrags: 1,
       delay: const Duration(milliseconds: 250),
       onDragStarted: () { if (mounted) setState(() => _dragging = true); },
-      onDragEnd: (_) { if (mounted) setState(() => _dragging = false); },
+      onDragUpdate: _updateDrag,
+      onDragEnd: (_) => _stopDrag(),
+      onDragCompleted: _stopDrag,
+      onDraggableCanceled: (_, __) => _stopDrag(),
       feedback: Material(elevation: 5, borderRadius: BorderRadius.circular(8),
         child: SizedBox(width: 200, child: ListTile(
           leading: const Icon(Icons.drag_indicator),
@@ -334,6 +381,8 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   void dispose() {
+    _autoScroll?.cancel();
+    _dashboardScroll.dispose();
     unawaited(_listener.stop());
     unawaited(_grid.close());
     unawaited(_access.close());
@@ -346,7 +395,9 @@ class _DashboardPageState extends State<DashboardPage> {
     child: BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
       builder: (context, state) {
         final body = _buildDashboard(context);
-        return widget.shrinkWrap ? body : SingleChildScrollView(child: body);
+        return widget.shrinkWrap ? body : SingleChildScrollView(
+          key: _scrollViewport, controller: _dashboardScroll, child: body,
+        );
       },
     ),
   );

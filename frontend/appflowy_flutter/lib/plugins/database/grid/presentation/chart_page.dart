@@ -111,6 +111,7 @@ class _ChartPageState extends State<ChartPage> {
   void initState() {
     super.initState();
     _settings = widget.cardSettings ?? ChartViewSettings.fromExtra(widget.view.extra);
+    widget.databaseController.computedFieldsRevision.addListener(_onComputedFieldsChanged);
     if (widget.sharedGridBloc != null) {
       _isLoadingChartData = true;
       // BlocConsumer does not deliver the already-current state to its listener.
@@ -139,6 +140,7 @@ class _ChartPageState extends State<ChartPage> {
 
   @override
   void dispose() {
+    widget.databaseController.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
     _chartRefreshTimer?.cancel();
     for (final listener in _cellListeners.values) {
       unawaited(listener.stop());
@@ -175,6 +177,18 @@ class _ChartPageState extends State<ChartPage> {
     );
   }
 
+  List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) =>
+      !widget.databaseController.isFormulaField(field.id) &&
+      !widget.databaseController.isRollupField(field.id)).toList();
+
+  void _onComputedFieldsChanged() {
+    if (!mounted) return;
+    final state = _latestState;
+    if (state == null) return;
+    _loadSignature = null;
+    _onGridStateChanged(context, state);
+  }
+
   Widget _buildChartView(BuildContext context, GridState state) {
     final groupFields = _groupFields(state.fields);
     final numberFields = state.fields
@@ -188,7 +202,7 @@ class _ChartPageState extends State<ChartPage> {
     final editable = _canEdit && !_isSavingSettings;
     final metrics = _effectiveMetrics(numberFields);
     final series = _seriesDefinitions(valueField, metrics, numberFields);
-    final validFilters = _settings.filters.isValidFor(state.fields);
+    final validFilters = _settings.filters.isValidFor(_filterFields(state.fields));
     final points = groupField == null || _isLoadingChartData ||
         _isSavingSettings || _chartDataFailed || !validFilters
         ? const <_ChartPoint>[]
@@ -208,7 +222,7 @@ class _ChartPageState extends State<ChartPage> {
           padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
           child: Align(alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(
-              onPressed: editable ? () => unawaited(_editFilters(state.fields)) : null,
+              onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
               icon: const Icon(Icons.filter_list, size: 18),
               label: Text('${'databaseChartFilter.title'.tr()} (${_settings.filters.rules.length})'),
             ),
@@ -514,7 +528,7 @@ class _ChartPageState extends State<ChartPage> {
       builder: (_) => ChartFilterDialog(fields: fields, initial: _settings.filters));
     if (!_canEdit || result == null || _isSavingSettings ||
         before != jsonEncode(_settings.filters.toJson())) return;
-    if (!result.isValidFor(_gridBloc.state.fields)) return;
+    if (!result.isValidFor(_filterFields(_gridBloc.state.fields))) return;
     await _saveSettings(_settings.copyWith(filters: result));
   }
 
@@ -920,7 +934,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   void _loadChartData(GridState state) {
-    if (!_settings.filters.isValidFor(state.fields)) {
+    if (!_settings.filters.isValidFor(_filterFields(state.fields))) {
       _loadGeneration++;
       _loadSignature = null;
       _cellValuesByRowId.clear();
@@ -986,6 +1000,9 @@ class _ChartPageState extends State<ChartPage> {
   ) async {
     final loaded = <String, Map<String, Object?>>{};
     final filters = _settings.filters;
+    final conditionIds = filters.rules.map((rule) => rule.fieldId).toSet();
+    final conditionFields = fields.where((field) => conditionIds.contains(field.id)).toList();
+    final metricFields = fields.where((field) => !conditionIds.contains(field.id)).toList();
     final matching = <String>{};
     final rows = state.rowInfos;
     try {
@@ -994,21 +1011,26 @@ class _ChartPageState extends State<ChartPage> {
         final batch = rows.sublist(start, math.min(start + 16, rows.length));
         final results = await Future.wait(batch.map((row) async {
           final values = <String, Object?>{};
-          for (final field in fields) {
-            if (!mounted || generation != _loadGeneration) break;
-            final pool = widget.readPool;
-            values[field.id] = pool == null
-                ? await _loadCell(row, field)
-                : await pool.run(() async {
-                    if (!mounted || generation != _loadGeneration) return null;
-                    return await _loadCell(row, field);
-                  });
+          Future<void> readFields(List<FieldInfo> selected) async {
+            for (final field in selected) {
+              if (!mounted || generation != _loadGeneration) return;
+              final pool = widget.readPool;
+              values[field.id] = pool == null
+                  ? await _loadCell(row, field)
+                  : await pool.run(() async {
+                      if (!mounted || generation != _loadGeneration) return null;
+                      return await _loadCell(row, field);
+                    });
+            }
           }
-          return (rowId: row.rowId, values: values);
+          await readFields(conditionFields);
+          final matches = filters.matches(values);
+          if (matches) await readFields(metricFields);
+          return (rowId: row.rowId, values: values, matches: matches);
         }));
         if (!mounted || generation != _loadGeneration) return;
         for (final result in results) {
-          if (filters.matches(result.values)) {
+          if (result.matches) {
             matching.add(result.rowId);
             loaded[result.rowId] = result.values;
           }
