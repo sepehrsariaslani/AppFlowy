@@ -3605,6 +3605,26 @@
     "resolved": "Resolved discussion",
     "showResolved": "Show resolved discussions"
   },
+  "feedPlayback": {
+    "title": "Media player",
+    "play": "Play",
+    "pause": "Pause",
+    "backTen": "Back 10 seconds",
+    "forwardTen": "Forward 10 seconds",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "speed": "Playback speed",
+    "close": "Close player",
+    "preparing": "Preparing media for playback…",
+    "received": "{} MB received",
+    "forbidden": "Media access could not be verified or has changed.",
+    "tooLarge": "The file exceeds the 256 MB playback limit.",
+    "unsupported": "This media or format is not supported for direct playback.",
+    "cancelled": "Preparation cancelled.",
+    "failed": "Could not prepare or play media. Check the connection, file format and native player installation.",
+    "expand": "Expand player",
+    "restore": "Restore player size"
+  },
   "databaseFeed": {
     "download": "Download attachment",
     "downloaded": "Attachment saved.",

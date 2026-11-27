@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'feed_attachment.dart';
 import 'feed_media_source.dart';
+import 'feed_playback_source.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
 import 'feed_media_image.dart';
 
@@ -306,7 +307,14 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           uploadType: block.uploadType!,
           userProfile: widget.userProfile,
           interactive: widget.expanded,
-          allowDownload: block.type == 'file' || block.type == 'audio',
+          playbackBlockId: block.blockId,
+          playbackKind: block.type == 'link_preview' ? null :
+            FeedPlaybackRequest.infer(block.text, block.url!) ??
+              (block.uploadType != FileUploadTypePB.NetworkFile && block.type == 'video'
+                ? FeedPlaybackKind.video : block.type == 'audio'
+                ? FeedPlaybackKind.audio : null),
+          allowDownload: block.type == 'file' || block.type == 'audio' ||
+            (block.type == 'video' && block.uploadType != FileUploadTypePB.NetworkFile),
           icon: block.type == 'video' ? Icons.play_circle_outline :
             block.type == 'audio' ? Icons.audio_file_outlined :
             block.type == 'link_preview' ? Icons.link : Icons.attach_file,
@@ -490,7 +498,7 @@ String _extractPreview(DocumentDataPB document, {
 
 class _FeedBlock {
   const _FeedBlock(this.type, this.text, this.depth, {
-    this.url, this.uploadType, this.checked = false,
+    this.url, this.uploadType, this.checked = false, this.blockId,
     this.runs = const [], this.headingLevel = 2, this.listNumber,
     this.table = const [], this.headerRow = false, this.headerColumn = false,
   });
@@ -498,6 +506,7 @@ class _FeedBlock {
   final String text;
   final int depth;
   final String? url;
+  final String? blockId;
   final FileUploadTypePB? uploadType;
   final bool checked;
   final List<_FeedTextRun> runs;
@@ -650,7 +659,11 @@ class _FeedTextRun {
         final name = data['name'];
         final url = data['url'];
         final uri = url is String ? FeedMediaSource.webUri(url) : null;
-        final uploadType = block.ty == 'file' ? switch (data['url_type']) {
+        // File blocks use the persisted FileUrlType enum. The current native
+        // video block stores a web URL only; honor an explicit url_type if a
+        // newer audio/video block supplies it, but never guess a private path.
+        final type = data['url_type'];
+        final uploadType = block.ty == 'file' || type != null ? switch (type ?? 0) {
           0 => FileUploadTypePB.LocalFile,
           1 => FileUploadTypePB.NetworkFile,
           2 => FileUploadTypePB.CloudFile,
@@ -658,9 +671,10 @@ class _FeedTextRun {
         } : uri != null ? FileUploadTypePB.NetworkFile : null;
         blocks.add(_FeedBlock(block.ty,
           name is String ? String.fromCharCodes(name.runes.take(200)) :
-            uri?.host ?? '', depth,
+            (uri?.pathSegments.isNotEmpty == true
+              ? uri!.pathSegments.last : uri?.host ?? ''), depth,
           url: url is String && url.length <= 8192 ? url : null,
-          uploadType: uploadType));
+          uploadType: uploadType, blockId: id));
         continue;
       }
       dynamic delta = data['delta'];

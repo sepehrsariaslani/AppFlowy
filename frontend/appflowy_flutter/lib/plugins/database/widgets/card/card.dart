@@ -24,6 +24,7 @@ import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
 import 'feed_media_image.dart';
 import 'feed_attachment.dart';
+import 'feed_playback_source.dart';
 import '../row/row_comments.dart';
 import 'package:appflowy/plugins/database/application/cell/bloc/media_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
@@ -172,8 +173,10 @@ class _RowCardState extends State<RowCard> {
         Widget cell(CellMeta meta, {bool title = false}) {
           final field = widget.fieldController.getField(meta.fieldId);
           if (field == null) return const SizedBox.shrink();
+          // Feed media previews contain only our read-only widgets and explicit
+          // play buttons; native cell editors remain non-interactive.
           final interactiveMedia = field.fieldType == FieldType.Media &&
-              widget.showFeedMedia && widget.expandedFeedPreview;
+              widget.showFeedMedia;
           return ExcludeFocus(excluding: !interactiveMedia,
             child: IgnorePointer(ignoring: !interactiveMedia,
             child: Column(
@@ -198,6 +201,7 @@ class _RowCardState extends State<RowCard> {
                         key: ValueKey(meta.fieldId),
                         viewId: widget.viewId,
                         rowId: state.rowMeta.id,
+                        fieldId: meta.fieldId,
                         files: media.files,
                         profile: media.userProfile ?? widget.userProfile,
                         expanded: widget.expandedFeedPreview,
@@ -632,6 +636,7 @@ class _FeedMediaField extends StatefulWidget {
     super.key,
     required this.viewId,
     required this.rowId,
+    required this.fieldId,
     required this.files,
     required this.profile,
     required this.expanded,
@@ -639,6 +644,7 @@ class _FeedMediaField extends StatefulWidget {
 
   final String viewId;
   final String rowId;
+  final String fieldId;
   final List<MediaFilePB> files;
   final UserProfilePB? profile;
   final bool expanded;
@@ -654,7 +660,7 @@ class _FeedMediaFieldState extends State<_FeedMediaField> {
   @override
   void didUpdateWidget(covariant _FeedMediaField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.rowId != oldWidget.rowId) _page = 0;
+    if (widget.rowId != oldWidget.rowId || widget.fieldId != oldWidget.fieldId) _page = 0;
     final last = widget.files.isEmpty ? 0 : (widget.files.length - 1) ~/ _pageSize;
     if (_page > last) _page = last;
   }
@@ -690,9 +696,20 @@ class _FeedMediaFieldState extends State<_FeedMediaField> {
                     uploadType: file.uploadType,
                     userProfile: widget.profile,
                     interactive: widget.expanded,
-                    icon: file.fileType == MediaFileTypePB.Image
-                        ? Icons.image_outlined
-                        : Icons.attach_file,
+                    playbackFieldId: widget.fieldId,
+                    playbackFileId: file.id,
+                    playbackKind: switch (file.fileType) {
+                      MediaFileTypePB.Video => FeedPlaybackKind.video,
+                      MediaFileTypePB.Audio => FeedPlaybackKind.audio,
+                      MediaFileTypePB.Other || MediaFileTypePB.Link => FeedPlaybackRequest.infer(file.name, file.url),
+                      _ => null,
+                    },
+                    icon: switch (file.fileType) {
+                      MediaFileTypePB.Image => Icons.image_outlined,
+                      MediaFileTypePB.Video => Icons.video_file_outlined,
+                      MediaFileTypePB.Audio => Icons.audio_file_outlined,
+                      _ => Icons.attach_file,
+                    },
                   ),
               ],
             ),

@@ -13,6 +13,8 @@ import 'package:universal_platform/universal_platform.dart';
 import 'package:url_launcher/url_launcher.dart' as launcher;
 
 import 'feed_media_source.dart';
+import 'feed_playback_dialog.dart';
+import 'feed_playback_source.dart';
 
 /// Explicitly initiated attachment actions for the expanded Feed reader.
 /// No automatic download, no executable launch of a managed local file.
@@ -30,6 +32,10 @@ class FeedAttachment extends StatefulWidget {
     this.interactive = false,
     this.allowDownload = true,
     this.useUrlFileName = false,
+    this.playbackKind,
+    this.playbackBlockId,
+    this.playbackFieldId,
+    this.playbackFileId,
   });
 
   final String viewId;
@@ -43,6 +49,8 @@ class FeedAttachment extends StatefulWidget {
   final bool interactive;
   final bool allowDownload;
   final bool useUrlFileName;
+  final FeedPlaybackKind? playbackKind;
+  final String? playbackBlockId, playbackFieldId, playbackFileId;
 
   @override
   State<FeedAttachment> createState() => _FeedAttachmentState();
@@ -154,6 +162,18 @@ class _FeedAttachmentState extends State<FeedAttachment> {
     }
   }
 
+  Future<void> _play() async {
+    final kind = widget.playbackKind;
+    if (_busy || kind == null || widget.url.isEmpty) return;
+    await FeedPlaybackDialog.show(context, FeedPlaybackRequest(
+      viewId: widget.viewId, rowId: widget.rowId,
+      documentId: widget.documentId, name: widget.name, url: widget.url,
+      blockId: widget.playbackBlockId, fieldId: widget.playbackFieldId,
+      fileId: widget.playbackFileId,
+      uploadType: widget.uploadType, kind: kind, profile: widget.userProfile,
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => Row(
     children: [
@@ -162,6 +182,12 @@ class _FeedAttachmentState extends State<FeedAttachment> {
       Expanded(child: Text(widget.name.isEmpty
           ? 'databaseFeed.attachment'.tr() : widget.name,
         maxLines: 2, overflow: TextOverflow.ellipsis)),
+      if (widget.playbackKind != null && widget.url.isNotEmpty)
+        IconButton(
+          tooltip: 'feedPlayback.play'.tr(),
+          icon: const Icon(Icons.play_circle_outline),
+          onPressed: _busy ? null : _play,
+        ),
       if (widget.interactive && widget.url.isNotEmpty) ...[
         if (_busy)
           const SizedBox.square(dimension: 20,
