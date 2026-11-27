@@ -16,9 +16,6 @@ import 'package:intl/intl.dart';
 
 class RollupFieldService {
   static const _metadataKey = 'databaseRollupFields';
-  static final Map<String, Future<String?>> _viewIdsByDatabase = {};
-  static final Map<String, Future<List<FieldPB>>> _fieldsByView = {};
-  static final Map<String, Future<Set<String>>> _computedFieldsByView = {};
 
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
@@ -108,22 +105,36 @@ class RollupFieldService {
       orElse: () => throw const FormatException('ویژگی مقصد پیدا نشد.'),
     );
 
-    return Future.wait(
-      relatedRowIds.map(
-        (rowId) async {
-          final result = await CellBackendService.getCell(
-            viewId: targetViewId,
-            cellContext: CellContext(fieldId: targetFieldId, rowId: rowId),
-          );
-          return result.fold(
-            (cell) => _parseCellValue(targetField.fieldType, cell.data),
-            (error) => throw StateError(
-              'خواندن مقدار «${targetField.name}» از ردیف مرتبط انجام نشد: $error',
-            ),
-          );
-        },
-      ),
+    return _loadValues(
+      viewId: targetViewId,
+      field: targetField,
+      rowIds: relatedRowIds,
     );
+  }
+
+  static Future<List<Object?>> _loadValues({
+    required String viewId,
+    required FieldPB field,
+    required List<String> rowIds,
+  }) async {
+    final values = <Object?>[];
+    const batchSize = 12;
+    for (var offset = 0; offset < rowIds.length; offset += batchSize) {
+      final batch = rowIds.skip(offset).take(batchSize);
+      values.addAll(await Future.wait(batch.map((rowId) async {
+        final result = await CellBackendService.getCell(
+          viewId: viewId,
+          cellContext: CellContext(fieldId: field.id, rowId: rowId),
+        );
+        return result.fold(
+          (cell) => _parseCellValue(field.fieldType, cell.data),
+          (error) => throw StateError(
+            'Unable to read related field "${field.name}": $error',
+          ),
+        );
+      })));
+    }
+    return values;
   }
 
   static Future<Map<String, FormulaPageReference>> loadRelatedPages({
@@ -162,16 +173,17 @@ class RollupFieldService {
     };
 
     final valuesByField = <String, List<Object?>>{};
-    await Future.wait(
-      fieldIds.map((fieldId) async {
-        valuesByField[fieldId] = await loadRelatedValues(
-          databaseController: databaseController,
-          relationFieldId: relationFieldId,
-          targetFieldId: fieldId,
-          relatedRowIds: relatedRowIds,
-        );
-      }),
-    );
+    for (final fieldId in fieldIds) {
+      final field = fields.firstWhere(
+        (field) => field.id == fieldId,
+        orElse: () => throw const FormatException('ویژگی مقصد پیدا نشد.'),
+      );
+      valuesByField[fieldId] = await _loadValues(
+        viewId: targetViewId,
+        field: field,
+        rowIds: relatedRowIds,
+      );
+    }
 
     return {
       for (var rowIndex = 0; rowIndex < relatedRowIds.length; rowIndex++)
@@ -193,6 +205,7 @@ class RollupFieldService {
     required RollupAggregation aggregation,
     required List<Object?> values,
     required int totalRelatedRows,
+    bool typed = false,
   }) {
     final nonEmpty = values.where(_hasValue).toList(growable: false);
     final uniqueValues = <Object?>[];
@@ -204,9 +217,9 @@ class RollupFieldService {
 
     switch (aggregation) {
       case RollupAggregation.showOriginal:
-        return values.where(_hasValue).map(_display).join('، ');
+        return typed ? List<Object?>.of(nonEmpty) : nonEmpty.map(_display).join('، ');
       case RollupAggregation.showUnique:
-        return uniqueValues.map(_display).join('، ');
+        return typed ? uniqueValues : uniqueValues.map(_display).join('، ');
       case RollupAggregation.countAll:
         return totalRelatedRows;
       case RollupAggregation.countValues:
@@ -215,11 +228,12 @@ class RollupFieldService {
         return uniqueValues.length;
       case RollupAggregation.percentEmpty:
       case RollupAggregation.percentNotEmpty:
-        if (totalRelatedRows == 0) return '0%';
+        if (totalRelatedRows == 0) return typed ? 0.0 : '0%';
         final count = aggregation == RollupAggregation.percentEmpty
             ? totalRelatedRows - nonEmpty.length
             : nonEmpty.length;
-        return '${((count / totalRelatedRows) * 100).round()}%';
+        final fraction = count / totalRelatedRows;
+        return typed ? fraction : '${(fraction * 100).round()}%';
       case RollupAggregation.sum:
       case RollupAggregation.average:
       case RollupAggregation.median:
@@ -229,7 +243,7 @@ class RollupFieldService {
         final numbers = <double>[];
         for (final value in nonEmpty) {
           final number = FormulaExpressionEvaluator.parseNumber(value);
-          if (number != null) numbers.add(number);
+          if (number != null && number.isFinite) numbers.add(number);
         }
         if (numbers.isEmpty) return null;
         numbers.sort();
@@ -258,10 +272,11 @@ class RollupFieldService {
         final first = dates.first;
         final last = dates.last;
         return switch (aggregation) {
-          RollupAggregation.earliestDate => _formatDate(first),
-          RollupAggregation.latestDate => _formatDate(last),
-          RollupAggregation.dateRange =>
-            '${_formatDate(first)} – ${_formatDate(last)}',
+          RollupAggregation.earliestDate => typed ? first : _formatDate(first),
+          RollupAggregation.latestDate => typed ? last : _formatDate(last),
+          RollupAggregation.dateRange => typed
+              ? FormulaDateRangeValue(start: first, end: last)
+              : '${_formatDate(first)} – ${_formatDate(last)}',
           _ => null,
         };
     }
@@ -298,8 +313,8 @@ class RollupFieldService {
         FieldType.Media => MediaCellDataPB.fromBuffer(data).files.length,
         _ => utf8.decode(data),
       };
-    } catch (_) {
-      return null;
+    } catch (error) {
+      throw FormatException('Unable to decode related cell: $error');
     }
   }
 
@@ -348,68 +363,39 @@ class RollupFieldService {
 
   static String _formatDate(DateTime value) => DateFormat.yMd().format(value);
 
-  static Future<String?> _targetViewId(String databaseId) {
-    final cached = _viewIdsByDatabase[databaseId];
-    if (cached != null) {
-      return cached.then((viewId) {
-        if (viewId == null) _viewIdsByDatabase.remove(databaseId);
-        return viewId;
-      });
-    }
-    final request = () async {
-      try {
-        final result = await DatabaseEventGetDefaultDatabaseViewId(
-          DatabaseIdPB(value: databaseId),
-        ).send();
-        return result.fold((view) => view.value, (_) => null);
-      } catch (_) {
-        return null;
-      }
-    }();
-    _viewIdsByDatabase[databaseId] = request;
-    return request;
+  static Future<String?> _targetViewId(String databaseId) async {
+    final result = await DatabaseEventGetDefaultDatabaseViewId(
+      DatabaseIdPB(value: databaseId),
+    ).send();
+    return result.fold((view) => view.value, (_) => null);
   }
 
   static Future<List<FieldPB>> _targetFields(String viewId) async {
-    final cached = _fieldsByView[viewId];
-    if (cached != null) {
-      final fields = await cached;
-      if (fields.isNotEmpty) return fields;
-      if (identical(_fieldsByView[viewId], cached)) {
-        await _fieldsByView.remove(viewId);
-      }
-    }
-    final request = () async {
-      try {
-        final result = await FieldBackendService.getFields(viewId: viewId);
-        return result.fold((fields) => fields, (_) => const <FieldPB>[]);
-      } catch (_) {
-        return const <FieldPB>[];
-      }
-    }();
-    _fieldsByView[viewId] = request;
-    return request;
+    final result = await FieldBackendService.getFields(viewId: viewId);
+    return result.fold(
+      (fields) => fields,
+      (error) => throw StateError('Unable to read related fields: $error'),
+    );
   }
 
-  static Future<Set<String>> _computedPropertyIds(String viewId) {
-    return _computedFieldsByView.putIfAbsent(viewId, () async {
-      try {
-        final result = await ViewBackendService.getView(viewId);
-        final view = result.fold((value) => value, (_) => null);
-        if (view == null || view.extra.isEmpty) return <String>{};
-        final decoded = jsonDecode(view.extra);
-        if (decoded is! Map) return <String>{};
-        final fieldIds = <String>{};
-        for (final key in ['databaseFormulaFields', _metadataKey]) {
-          final fields = decoded[key];
-          if (fields is Map) {
-            fieldIds.addAll(fields.keys.map((id) => '$id'));
-          }
-        }
-        return fieldIds;
-      } catch (_) {
-        return <String>{};
+  static Future<Set<String>> _computedPropertyIds(String viewId) async {
+    final result = await ViewBackendService.getView(viewId);
+    final view = result.fold(
+      (value) => value,
+      (error) => throw StateError('Unable to read related view: $error'),
+    );
+    if (view.extra.isEmpty) return <String>{};
+    final decoded = jsonDecode(view.extra);
+    if (decoded is! Map) {
+      throw const FormatException('Invalid related view metadata');
+    }
+    final fieldIds = <String>{};
+    for (final key in ['databaseFormulaFields', _metadataKey]) {
+      final fields = decoded[key];
+      if (fields is Map) {
+        fieldIds.addAll(fields.keys.map((id) => '$id'));
       }
-    });
+    }
+    return fieldIds;
   }
 }

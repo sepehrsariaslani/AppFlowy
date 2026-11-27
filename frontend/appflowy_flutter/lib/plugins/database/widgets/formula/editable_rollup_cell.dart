@@ -80,18 +80,23 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
 
   void _scheduleRefresh() {
     _refreshTimer?.cancel();
-    _refreshTimer = Timer(const Duration(milliseconds: 80), _refresh);
+    final requestNumber = ++_requestNumber;
+    _isLoading = true;
+    _error = null;
+    _refreshTimer = Timer(
+      const Duration(milliseconds: 80),
+      () => _refresh(requestNumber),
+    );
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh(int requestNumber) async {
     final controller = _relationController;
-    if (!mounted || controller == null) return;
+    if (!mounted || controller == null || requestNumber != _requestNumber) return;
     final relationData = controller.getCellData(loadIfNotExist: false);
     if (relationData == null) return;
 
     final rowIds = relationData.rowIds.toSet().toList(growable: false);
     _syncRelatedCellListeners(rowIds);
-    final requestNumber = ++_requestNumber;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -230,7 +235,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   }
 
   @override
-  String? onCopy() => _error ?? FormulaExpressionEvaluator.displayValue(_value);
+  String? onCopy() => _isLoading ? null : _error ?? FormulaExpressionEvaluator.displayValue(_value);
 
   @override
   void onRequestFocus() {}

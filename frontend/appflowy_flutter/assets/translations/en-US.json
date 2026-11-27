@@ -3655,6 +3655,7 @@
     "cycle": "Circular formula dependency.",
     "missingField": "A referenced property no longer exists or cannot be resolved.",
     "limit": "The formula dependency graph is too large.",
-    "rollupUnsupported": "A Rollup cannot yet be used as a formula input."
+    "rollupUnsupported": "A Rollup cannot yet be used as a formula input.",
+    "invalidRollup": "The Rollup relation or target is invalid or could not be resolved."
   }
 }

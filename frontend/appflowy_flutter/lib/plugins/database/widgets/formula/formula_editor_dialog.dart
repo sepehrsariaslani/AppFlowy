@@ -59,9 +59,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   late final List<FieldInfo> _availableFields =
       widget.databaseController.fieldController.fieldInfos
           .where(
-            (field) =>
-                field.id != widget.initialFieldId &&
-                !widget.databaseController.isRollupField(field.id),
+            (field) => field.id != widget.initialFieldId,
           )
           .toList(growable: false);
 

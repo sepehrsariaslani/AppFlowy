@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
@@ -29,7 +30,9 @@ class FormulaFieldService {
           expression: expression,
           formulaForField: (id) =>
               definitions.containsKey(id) ? '${definitions[id]}' : null,
-          isRollup: (id) => rawRollups is Map && rawRollups.containsKey(id),
+          rollupForField: (id) => rawRollups is Map
+              ? RollupDefinition.fromJson(rawRollups[id])
+              : null,
         );
         extra[_metadataKey] = definitions;
       },

@@ -169,7 +169,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     if (!mounted || _relatedRequests[relationFieldId] != request) return;
     final rawRowIds = _values[relationFieldId];
     final rowIds = rawRowIds is Iterable
-        ? rawRowIds.map((id) => '$id').toList(growable: false)
+        ? rawRowIds.map((id) => '$id').toSet().toList(growable: false)
         : const <String>[];
     _syncRelatedCellListeners();
     setState(() {
@@ -185,14 +185,12 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         relatedRowIds: rowIds,
       );
       if (!mounted || _relatedRequests[relationFieldId] != request) return;
+      final pages = rowIds.map((rowId) =>
+          pagesById[rowId] ??
+          (throw StateError('Related row could not be resolved: $rowId')),
+      ).toList(growable: false);
       setState(() {
-        _relatedPages[relationFieldId] = rowIds
-            .map(
-              (rowId) =>
-                  pagesById[rowId] ??
-                  FormulaPageReference(id: rowId, properties: const {}),
-            )
-            .toList(growable: false);
+        _relatedPages[relationFieldId] = pages;
         _loadingRelatedPages.remove(relationFieldId);
       });
       _syncRelatedCellListeners();

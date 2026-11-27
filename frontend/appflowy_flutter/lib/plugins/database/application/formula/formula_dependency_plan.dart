@@ -1,5 +1,7 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -9,6 +11,7 @@ class FormulaDependencyPlan {
   FormulaDependencyPlan._({
     required this.rootId,
     required this.expressions,
+    required this.rollups,
     required this.leafIds,
     required this.relatedReferences,
     required this.relatedByFormula,
@@ -17,6 +20,7 @@ class FormulaDependencyPlan {
 
   final String rootId;
   final Map<String, String> expressions;
+  final Map<String, RollupDefinition> rollups;
   final Set<String> leafIds;
   final Map<String, Set<String>> relatedReferences;
   final Map<String, Set<String>> relatedByFormula;
@@ -28,13 +32,13 @@ class FormulaDependencyPlan {
     required String rootId,
     required String expression,
     String? Function(String)? formulaForField,
-    bool Function(String)? isRollup,
+    RollupDefinition? Function(String)? rollupForField,
   }) {
     return FormulaDependencyPlan.build(
       rootId: rootId,
       expression: expression,
       formulaForField: formulaForField ?? controller.formulaForField,
-      isRollup: isRollup ?? controller.isRollupField,
+      rollupForField: rollupForField ?? controller.rollupForField,
       fieldType: (id) => controller.fieldController.getField(id)?.fieldType,
     );
   }
@@ -43,11 +47,12 @@ class FormulaDependencyPlan {
     required String rootId,
     required String expression,
     required String? Function(String) formulaForField,
-    required bool Function(String) isRollup,
+    required RollupDefinition? Function(String) rollupForField,
     required FieldType? Function(String) fieldType,
   }) {
     final active = <String>{};
     final expressions = <String, String>{};
+    final rollups = <String, RollupDefinition>{};
     final leaves = <String>{};
     final related = <String, Set<String>>{};
     final relatedByFormula = <String, Set<String>>{};
@@ -58,7 +63,7 @@ class FormulaDependencyPlan {
     void visit(String id, String source, int depth) {
       if (active.contains(id)) fail('cycle');
       if (expressions.containsKey(id)) return;
-      if (depth > 32 || expressions.length >= 256) fail('limit');
+      if (depth > 32 || expressions.length + rollups.length >= 256) fail('limit');
       active.add(id);
       // Mark the current expression before walking children, but check active
       // before consulting the visited map so a back edge cannot be hidden.
@@ -73,7 +78,24 @@ class FormulaDependencyPlan {
       for (final dependency in _evaluator.referencedFieldIds(source)) {
         if (active.contains(dependency)) fail('cycle');
         if (fieldType(dependency) == null) fail('missingField');
-        if (isRollup(dependency)) fail('rollupUnsupported');
+        final rollup = rollupForField(dependency);
+        if (rollup != null) {
+          if (rollups.containsKey(dependency)) continue;
+          if (expressions.length + rollups.length >= 256) fail('limit');
+          final relationId = rollup.relationFieldId;
+          if (fieldType(relationId) != FieldType.Relation ||
+              formulaForField(relationId) != null ||
+              rollupForField(relationId) != null ||
+              rollup.targetFieldId.isEmpty) {
+            fail('invalidRollup');
+          }
+          rollups[dependency] = rollup;
+          leaves.add(relationId);
+          if (leaves.length > 256) fail('limit');
+          related.putIfAbsent(relationId, () => <String>{})
+              .add(rollup.targetFieldId);
+          continue;
+        }
         final definition = dependency == rootId
             ? expression
             : formulaForField(dependency);
@@ -91,6 +113,7 @@ class FormulaDependencyPlan {
     return FormulaDependencyPlan._(
       rootId: rootId,
       expressions: expressions,
+      rollups: rollups,
       leafIds: leaves,
       relatedReferences: related,
       relatedByFormula: relatedByFormula,
@@ -110,6 +133,22 @@ class FormulaDependencyPlan {
       if (!active.add(id)) {
         throw FormatException('databaseFormulaGraph.cycle'.tr());
       }
+      final rollup = rollups[id];
+      if (rollup != null) {
+        final pages = relatedPages[rollup.relationFieldId];
+        if (pages == null) {
+          throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
+        }
+        final result = RollupFieldService.aggregate(
+          aggregation: rollup.aggregation,
+          values: pages.map((page) => page.property(rollup.targetFieldId)).toList(),
+          totalRelatedRows: pages.length,
+          typed: true,
+        );
+        active.remove(id);
+        memo[id] = result;
+        return result;
+      }
       final expression = expressions[id];
       if (expression == null) {
         throw FormatException('databaseFormulaGraph.missingField'.tr());
@@ -118,7 +157,9 @@ class FormulaDependencyPlan {
         expression,
         pageId: rowId,
         propertyValue: (dependency) {
-          if (expressions.containsKey(dependency)) return resolve(dependency);
+          if (expressions.containsKey(dependency) || rollups.containsKey(dependency)) {
+            return resolve(dependency);
+          }
           if (!leafIds.contains(dependency)) {
             throw FormatException('databaseFormulaGraph.missingField'.tr());
           }
