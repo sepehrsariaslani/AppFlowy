@@ -1,0 +1,326 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+
+class DashboardPage extends StatefulWidget {
+  const DashboardPage({
+    super.key,
+    required this.view,
+    required this.databaseController,
+    this.shrinkWrap = false,
+  });
+  final ViewPB view;
+  final DatabaseController databaseController;
+  final bool shrinkWrap;
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  late final _grid = GridBloc(
+    view: widget.view, databaseController: widget.databaseController,
+    shrinkWrapped: widget.shrinkWrap,
+  )..add(const GridEvent.initial());
+  late final _access = PageAccessLevelBloc(view: widget.view)
+    ..add(PageAccessLevelEvent.initial());
+  late final _listener = ViewListener(viewId: widget.view.id);
+  DashboardViewSettings? _settings;
+  bool _saving = false;
+  bool _loading = false;
+
+  bool get _editable => mounted && !_saving && !_loading &&
+      _settings != null && _access.state.isEditable &&
+      !_access.state.isLoadingLockStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    _read(widget.view.extra);
+    _listener.start(onViewUpdated: (view) {
+      if (!mounted || _saving) return;
+      setState(() => _read(view.extra));
+    });
+    unawaited(_reload());
+  }
+
+  void _read(String raw) {
+    try {
+      _settings = DashboardViewSettings.fromExtra(raw);
+    } catch (_) {
+      // Corrupt metadata is not an empty dashboard and must not be overwritten.
+      _settings = null;
+    }
+  }
+
+  Future<void> _reload() async {
+    if (_loading || _saving) return;
+    setState(() => _loading = true);
+    final result = await ViewBackendService.getView(widget.view.id);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      result.fold((view) => _read(view.extra), (_) => _settings = null);
+    });
+  }
+
+  Future<bool> _save(List<DashboardCardSettings> cards) async {
+    if (!_editable) return false;
+    final previous = _settings!;
+    final next = DashboardViewSettings(cards: List.unmodifiable(cards));
+    final expected = jsonEncode(previous.toJson());
+    setState(() => _saving = true);
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: widget.view.id,
+      update: (extra) {
+        if (extra[appFlowyDatabaseViewKindKey] != appFlowyDashboardViewKind) {
+          throw const FormatException('Dashboard view changed');
+        }
+        final raw = extra[appFlowyDashboardViewSettingsKey];
+        final current = DashboardViewSettings.fromJson(raw);
+        if (jsonEncode(current.toJson()) != expected) {
+          throw const FormatException('Dashboard changed elsewhere');
+        }
+        // Keep unknown top-level dashboard settings, and preserve other view metadata.
+        final merged = raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+        final previousCards = <String, Map<String, dynamic>>{};
+        if (raw is Map && raw['cards'] is List) {
+          for (final item in raw['cards'] as List) {
+            if (item is Map && item['id'] is String) {
+              previousCards[item['id'] as String] = Map<String, dynamic>.from(item);
+            }
+          }
+        }
+        merged['cards'] = [
+          for (final card in cards) _mergeCard(previousCards[card.id], card),
+        ];
+        extra[appFlowyDashboardViewSettingsKey] = merged;
+      },
+    );
+    if (!mounted) return false;
+    final success = result.fold((view) {
+      _read(view.extra);
+      return _settings != null;
+    }, (_) => false);
+    setState(() => _saving = false);
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('databaseDashboard.saveFailed'.tr())),
+      );
+      await _reload();
+    }
+    return success;
+  }
+
+  Map<String, dynamic> _mergeCard(Map<String, dynamic>? stored, DashboardCardSettings card) {
+    final merged = <String, dynamic>{...?stored, ...card.toJson()};
+    final rawChart = stored?['chart'];
+    final chart = <String, dynamic>{
+      if (rawChart is Map) ...Map<String, dynamic>.from(rawChart),
+      ...card.chart.toJson(),
+    };
+    if (card.chart.groupByFieldId == null) chart.remove('group_by_field_id');
+    if (card.chart.valueFieldId == null) chart.remove('value_field_id');
+    merged['chart'] = chart;
+    return merged;
+  }
+
+  Future<bool> _replaceCard(String id, DashboardCardSettings Function(DashboardCardSettings) update) {
+    final cards = _settings?.cards;
+    if (!_editable || cards == null || !cards.any((card) => card.id == id)) {
+      return Future.value(false);
+    }
+    return _save([for (final card in cards) if (card.id == id) update(card) else card]);
+  }
+
+  String _typeName(DatabaseChartType type) => 'databaseChart.${type.name}'.tr();
+
+  Future<void> _add(DatabaseChartType type) async {
+    if (!_editable || _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+    await _save([..._settings!.cards,
+      DashboardCardSettings(id: const Uuid().v4(), title: _typeName(type),
+        chart: ChartViewSettings(chartType: type)),
+    ]);
+  }
+
+  Future<void> _rename(DashboardCardSettings card) async {
+    if (!_editable) return;
+    final controller = TextEditingController(text: card.title);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('databaseDashboard.editName'.tr()),
+        content: TextField(controller: controller, autofocus: true, maxLength: 80),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context),
+            child: Text('databaseDashboard.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: Text('databaseDashboard.save'.tr())),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || title == null || title.isEmpty || !_editable) return;
+    await _replaceCard(card.id, (current) => current.copyWith(title: title));
+  }
+
+  Future<void> _remove(DashboardCardSettings card) async {
+    if (!_editable) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('databaseDashboard.delete'.tr()),
+        content: Text('databaseDashboard.deleteConfirm'.tr()),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+            child: Text('databaseDashboard.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(context, true),
+            child: Text('databaseDashboard.delete'.tr())),
+        ],
+      ),
+    );
+    if (confirmed == true && _editable) {
+      await _save(_settings!.cards.where((item) => item.id != card.id).toList());
+    }
+  }
+
+  Future<void> _action(String action, DashboardCardSettings card) async {
+    if (!_editable) return;
+    final cards = [..._settings!.cards];
+    final index = cards.indexWhere((item) => item.id == card.id);
+    if (index < 0) return;
+    switch (action) {
+      case 'rename': await _rename(cards[index]);
+      case 'delete': await _remove(cards[index]);
+      case 'width': await _replaceCard(card.id, (current) => current.copyWith(wide: !current.wide));
+      case 'up':
+      case 'down':
+        final target = index + (action == 'up' ? -1 : 1);
+        if (target < 0 || target >= cards.length) return;
+        cards.insert(target, cards.removeAt(index));
+        await _save(cards);
+      case 'duplicate':
+        if (cards.length >= DashboardViewSettings.maxCards) return;
+        final current = cards[index];
+        cards.insert(index + 1, DashboardCardSettings(
+          id: const Uuid().v4(), title: current.title,
+          chart: current.chart, wide: current.wide,
+        ));
+        await _save(cards);
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_listener.stop());
+    unawaited(_grid.close());
+    unawaited(_access.close());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocProvider.value(
+    value: _access,
+    child: BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
+      builder: (context, state) {
+        final body = _buildDashboard(context);
+        return widget.shrinkWrap ? body : SingleChildScrollView(child: body);
+      },
+    ),
+  );
+
+  Widget _buildDashboard(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator.adaptive());
+    final settings = _settings;
+    if (settings == null) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('databaseDashboard.invalid'.tr()),
+        TextButton(onPressed: _reload, child: Text('databaseDashboard.retry'.tr())),
+      ]));
+    }
+    final editable = _editable;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('databaseDashboard.sharedRows'.tr(), style: Theme.of(context).textTheme.bodySmall),
+            if (editable && settings.cards.length < DashboardViewSettings.maxCards)
+              PopupMenuButton<DatabaseChartType>(
+                onSelected: (type) => unawaited(_add(type)),
+                tooltip: 'databaseDashboard.addCard'.tr(),
+                itemBuilder: (_) => [
+                  for (final type in DatabaseChartType.values)
+                    PopupMenuItem(value: type, child: Text(_typeName(type))),
+                ],
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.add), Text('databaseDashboard.addCard'.tr()),
+                ]),
+              ),
+            if (settings.cards.length >= DashboardViewSettings.maxCards)
+              Text('databaseDashboard.limit'.tr()),
+          ]),
+        if (_saving) const LinearProgressIndicator(minHeight: 2),
+        const SizedBox(height: 12),
+        if (settings.cards.isEmpty)
+          Padding(padding: const EdgeInsets.all(24),
+            child: Text('databaseDashboard.empty'.tr(), textAlign: TextAlign.center)),
+        LayoutBuilder(builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final twoColumns = width >= 820;
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (var index = 0; index < settings.cards.length; index++)
+              SizedBox(key: ValueKey(settings.cards[index].id),
+                width: twoColumns && !settings.cards[index].wide ? (width - 12) / 2 : width,
+                child: _buildCard(settings.cards[index], index, settings.cards.length, editable)),
+          ]);
+        }),
+      ]),
+    );
+  }
+
+  Widget _buildCard(DashboardCardSettings card, int index, int count, bool editable) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(
+        dense: true,
+        title: Text(card.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: editable ? PopupMenuButton<String>(
+          onSelected: (action) => unawaited(_action(action, card)),
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'rename', child: Text('databaseDashboard.editName'.tr())),
+            PopupMenuItem(value: 'width', child: Text((card.wide ? 'databaseDashboard.narrow' : 'databaseDashboard.wide').tr())),
+            PopupMenuItem(value: 'up', enabled: index > 0, child: Text('databaseDashboard.up'.tr())),
+            PopupMenuItem(value: 'down', enabled: index + 1 < count, child: Text('databaseDashboard.down'.tr())),
+            PopupMenuItem(value: 'duplicate', enabled: count < DashboardViewSettings.maxCards, child: Text('databaseDashboard.duplicate'.tr())),
+            PopupMenuItem(value: 'delete', child: Text('databaseDashboard.delete'.tr())),
+          ],
+        ) : null,
+      ),
+      const Divider(height: 1),
+      ChartPage(
+        key: ValueKey(card.id),
+        view: widget.view,
+        databaseController: widget.databaseController,
+        sharedGridBloc: _grid,
+        cardSettings: card.chart,
+        allowCardEdits: editable,
+        onSaveCardSettings: (settings) => _replaceCard(card.id, (current) => current.copyWith(chart: settings)),
+        shrinkWrap: true,
+      ),
+    ]),
+  );
+}

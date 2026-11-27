@@ -3706,5 +3706,27 @@
     "limit": "The formula dependency graph is too large.",
     "rollupUnsupported": "A Rollup cannot yet be used as a formula input.",
     "invalidRollup": "The Rollup relation or target is invalid or could not be resolved."
+  },
+  "databaseDashboard": {
+    "name": "Dashboard",
+    "createView": "Dashboard",
+    "addCard": "Add widget",
+    "empty": "Add a chart or KPI to this dashboard.",
+    "sharedRows": "All widgets use this view's database rows and filters.",
+    "cardName": "Widget name",
+    "editName": "Rename widget",
+    "delete": "Remove widget",
+    "deleteConfirm": "Remove this widget? Database rows will not be deleted.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "wide": "Full width",
+    "narrow": "Half width",
+    "up": "Move earlier",
+    "down": "Move later",
+    "duplicate": "Duplicate widget",
+    "limit": "Maximum 8 widgets",
+    "saveFailed": "Dashboard could not be saved. It may have changed elsewhere. Reload and retry.",
+    "invalid": "Dashboard settings could not be read.",
+    "retry": "Reload"
   }
 }

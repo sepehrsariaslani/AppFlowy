@@ -82,8 +82,8 @@
 
 ### D
 
-- Dashboard view New
-- Dashboard widgets
+- Dashboard view New (نمای مستقل روی Grid و چیدمان واکنش‌گرا اضافه شد؛ چندمنبعی و فیلتر مستقل هنوز نیست)
+- Dashboard widgets (کارت نمودار/KPI مستقل با تنظیم عرض و ترتیب، افزودن، حذف، تکثیر و نام؛ انواع دیگر و Drag & Drop هنوز نیست)
 - Data loss prevention
 - Data residency
 - Data retention
@@ -331,7 +331,7 @@
 ### N
 
 - Notification settings
-- Number charts (کارت KPI بدون گروه‌بندی و محاسبه از ردیف‌های واقعی نما هست؛ Dashboard چندکارت هنوز نیست)
+- Number charts (کارت KPI بدون گروه‌بندی و محاسبه از ردیف‌های واقعی نما هست؛ Dashboard چندکارت از همان داده‌های نما اضافه شد؛ چندمنبعی هنوز نیست)
 
 ### O
 

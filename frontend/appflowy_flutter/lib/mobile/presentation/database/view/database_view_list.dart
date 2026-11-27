@@ -252,7 +252,7 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
       ),
       onTap: () async {
         final result =
-            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool)>(
+            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool, bool)>(
           context,
           showDragHandle: true,
           builder: (_) {
@@ -260,7 +260,9 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
           },
         );
         if (context.mounted && result != null) {
-          if (result.$4) {
+          if (result.$5) {
+            await context.read<DatabaseTabBarBloc>().createDashboardView(result.$2);
+          } else if (result.$4) {
             await context.read<DatabaseTabBarBloc>().createChartView(result.$2);
           } else if (result.$3) {
             await context
@@ -290,6 +292,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
   DatabaseLayoutPB layoutType = DatabaseLayoutPB.Grid;
   bool timelineMode = false;
   bool chartMode = false;
+  bool dashboardMode = false;
 
   @override
   void initState() {
@@ -319,6 +322,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
               controller.text.trim(),
               timelineMode,
               chartMode,
+              dashboardMode,
             ),
           ),
         ),
@@ -334,6 +338,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
               layoutType = layout;
               timelineMode = false;
               chartMode = false;
+              dashboardMode = false;
             });
           },
         ),
@@ -345,7 +350,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             child: OutlinedButton.icon(
               onPressed: () => setState(() {
                 timelineMode = !timelineMode;
-                if (timelineMode) chartMode = false;
+                if (timelineMode) { chartMode = false; dashboardMode = false; }
               }),
               icon: const Icon(Icons.view_timeline_outlined),
               label: Text('databaseTimeline.createView'.tr()),
@@ -365,7 +370,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             child: OutlinedButton.icon(
               onPressed: () => setState(() {
                 chartMode = !chartMode;
-                if (chartMode) timelineMode = false;
+                if (chartMode) { timelineMode = false; dashboardMode = false; }
               }),
               icon: const Icon(Icons.insert_chart_outlined),
               label: Text('databaseChart.createView'.tr()),
@@ -373,6 +378,24 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                 backgroundColor: chartMode
                     ? Theme.of(context).colorScheme.secondaryContainer
                     : null,
+              ),
+            ),
+          ),
+        ),
+        const VSpace(8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() {
+                dashboardMode = !dashboardMode;
+                if (dashboardMode) { timelineMode = false; chartMode = false; }
+              }),
+              icon: const Icon(Icons.dashboard_outlined),
+              label: Text('databaseDashboard.createView'.tr()),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: dashboardMode ? Theme.of(context).colorScheme.secondaryContainer : null,
               ),
             ),
           ),

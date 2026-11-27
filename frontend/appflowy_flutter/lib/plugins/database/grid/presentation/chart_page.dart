@@ -29,22 +29,30 @@ class ChartPage extends StatefulWidget {
     required this.view,
     required this.databaseController,
     this.shrinkWrap = false,
+    this.sharedGridBloc,
+    this.cardSettings,
+    this.onSaveCardSettings,
+    this.allowCardEdits = true,
   });
 
   final ViewPB view;
   final DatabaseController databaseController;
   final bool shrinkWrap;
+  final GridBloc? sharedGridBloc;
+  final ChartViewSettings? cardSettings;
+  final Future<bool> Function(ChartViewSettings)? onSaveCardSettings;
+  final bool allowCardEdits;
 
   @override
   State<ChartPage> createState() => _ChartPageState();
 }
 
 class _ChartPageState extends State<ChartPage> {
-  late final GridBloc _gridBloc = GridBloc(
+  late final GridBloc _gridBloc = widget.sharedGridBloc ?? (GridBloc(
     view: widget.view,
     databaseController: widget.databaseController,
     shrinkWrapped: widget.shrinkWrap,
-  )..add(const GridEvent.initial());
+  )..add(const GridEvent.initial()));
 
   late ChartViewSettings _settings;
   final Map<String, Map<String, Object?>> _cellValuesByRowId = {};
@@ -60,7 +68,29 @@ class _ChartPageState extends State<ChartPage> {
   @override
   void initState() {
     super.initState();
-    _settings = ChartViewSettings.fromExtra(widget.view.extra);
+    _settings = widget.cardSettings ?? ChartViewSettings.fromExtra(widget.view.extra);
+    if (widget.sharedGridBloc != null) {
+      // BlocConsumer does not deliver the already-current state to its listener.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onGridStateChanged(context, _gridBloc.state);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ChartPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.cardSettings;
+    if (next != null && jsonEncode(next.toJson()) != jsonEncode(_settings.toJson()) &&
+        !_isSavingSettings) {
+      _settings = next;
+      _loadGeneration++;
+      _loadSignature = null;
+      _isLoadingChartData = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onGridStateChanged(context, _gridBloc.state);
+      });
+    }
   }
 
   @override
@@ -70,7 +100,7 @@ class _ChartPageState extends State<ChartPage> {
       unawaited(listener.stop());
     }
     _cellListeners.clear();
-    _gridBloc.close();
+    if (widget.sharedGridBloc == null) _gridBloc.close();
     super.dispose();
   }
 
@@ -79,10 +109,11 @@ class _ChartPageState extends State<ChartPage> {
     return MultiBlocProvider(
       providers: [
         BlocProvider<GridBloc>.value(value: _gridBloc),
-        BlocProvider(
-          create: (_) => PageAccessLevelBloc(view: widget.view)
-            ..add(PageAccessLevelEvent.initial()),
-        ),
+        if (widget.sharedGridBloc == null)
+          BlocProvider(
+            create: (_) => PageAccessLevelBloc(view: widget.view)
+              ..add(PageAccessLevelEvent.initial()),
+          ),
       ],
       child: BlocConsumer<GridBloc, GridState>(
         listener: _onGridStateChanged,
@@ -109,7 +140,7 @@ class _ChartPageState extends State<ChartPage> {
     final groupField = isNumber ? null : _effectiveGroupField(groupFields);
     final valueField = _effectiveValueField(numberFields);
     final access = context.watch<PageAccessLevelBloc>().state;
-    final editable = access.isEditable && !access.isLoadingLockStatus &&
+    final editable = widget.allowCardEdits && access.isEditable && !access.isLoadingLockStatus &&
         !_isSavingSettings;
     final metrics = _effectiveMetrics(numberFields);
     final series = _seriesDefinitions(valueField, metrics, numberFields);
@@ -996,6 +1027,33 @@ class _ChartPageState extends State<ChartPage> {
       _settings = nextSettings;
       _loadSignature = null;
     });
+    final saveCard = widget.onSaveCardSettings;
+    if (saveCard != null) {
+      var success = false;
+      try {
+        success = await saveCard(nextSettings);
+      } catch (error) {
+        Log.error(error);
+      }
+      if (!mounted) return;
+      setState(() {
+        _isSavingSettings = false;
+        // The dashboard owns the authoritative settings.
+        _settings = widget.cardSettings ?? (success ? nextSettings : previousSettings);
+        _loadSignature = null;
+      });
+      _loadChartData(_gridBloc.state);
+      return;
+    }
+    // A card must never change the kind or standalone chart settings of its view.
+    if (widget.sharedGridBloc != null) {
+      setState(() {
+        _isSavingSettings = false;
+        _settings = previousSettings;
+      });
+      _loadChartData(_gridBloc.state);
+      return;
+    }
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.view.id,
       update: (extra) {

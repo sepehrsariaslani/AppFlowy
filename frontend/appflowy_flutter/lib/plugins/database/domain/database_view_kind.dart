@@ -7,6 +7,8 @@ const appFlowyGalleryViewKind = 'gallery';
 const appFlowyListViewKind = 'list';
 const appFlowyTimelineViewKind = 'timeline';
 const appFlowyChartViewKind = 'chart';
+const appFlowyDashboardViewKind = 'dashboard';
+const appFlowyDashboardViewSettingsKey = 'appflowy_dashboard_view_settings';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
@@ -54,6 +56,13 @@ class ChartViewSettings {
       final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
       if (decoded is! Map) return const ChartViewSettings();
       final settings = decoded[appFlowyChartViewSettingsKey];
+      return ChartViewSettings.fromJson(settings);
+    } on FormatException {
+      return const ChartViewSettings();
+    }
+  }
+
+  factory ChartViewSettings.fromJson(Object? settings) {
       if (settings is! Map) return const ChartViewSettings();
       final groupByFieldId = settings['group_by_field_id'];
       final valueFieldId = settings['value_field_id'];
@@ -85,9 +94,6 @@ class ChartViewSettings {
           orElse: () => DatabaseChartDateBucket.month,
         ),
       );
-    } on FormatException {
-      return const ChartViewSettings();
-    }
   }
 
   final String? groupByFieldId;
@@ -132,6 +138,83 @@ String chartDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyChartViewKind,
       appFlowyChartViewSettingsKey: const ChartViewSettings().toJson(),
     });
+
+/// Each widget has its own persistent identity, chart settings and width.
+class DashboardCardSettings {
+  const DashboardCardSettings({
+    required this.id,
+    required this.title,
+    required this.chart,
+    this.wide = false,
+  });
+  final String id;
+  final String title;
+  final ChartViewSettings chart;
+  final bool wide;
+
+  static DashboardCardSettings? fromJson(Object? raw) {
+    if (raw is! Map || raw['id'] is! String || raw['title'] is! String) return null;
+    final id = raw['id'] as String;
+    if (id.isEmpty) return null;
+    return DashboardCardSettings(
+      id: id,
+      title: raw['title'] as String,
+      chart: ChartViewSettings.fromJson(raw['chart']),
+      wide: raw['wide'] == true,
+    );
+  }
+
+  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide}) =>
+    DashboardCardSettings(id: id, title: title ?? this.title,
+      chart: chart ?? this.chart, wide: wide ?? this.wide);
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide,
+  };
+}
+
+class DashboardViewSettings {
+  const DashboardViewSettings({this.cards = const []});
+  static const maxCards = 8;
+  final List<DashboardCardSettings> cards;
+
+  factory DashboardViewSettings.fromExtra(String raw) {
+    if (raw.isEmpty) return const DashboardViewSettings();
+    final extra = jsonDecode(raw);
+    if (extra is! Map) throw const FormatException('Invalid view metadata');
+    return DashboardViewSettings.fromJson(extra[appFlowyDashboardViewSettingsKey]);
+  }
+
+  factory DashboardViewSettings.fromJson(Object? raw) {
+    if (raw == null) return const DashboardViewSettings();
+    if (raw is! Map || raw['cards'] is! List) {
+      throw const FormatException('Invalid dashboard metadata');
+    }
+    final cards = <DashboardCardSettings>[];
+    final seen = <String>{};
+    for (final item in raw['cards'] as List) {
+      final card = DashboardCardSettings.fromJson(item);
+      if (card == null || !seen.add(card.id)) {
+        throw const FormatException('Invalid dashboard card');
+      }
+      cards.add(card);
+    }
+    // Never truncate saved data. The limit applies only to new cards.
+    return DashboardViewSettings(cards: List.unmodifiable(cards));
+  }
+
+  Map<String, Object?> toJson() => {
+    'cards': cards.map((card) => card.toJson()).toList(),
+  };
+}
+
+String dashboardDatabaseViewExtra() => jsonEncode({
+  appFlowyDatabaseViewKindKey: appFlowyDashboardViewKind,
+  appFlowyDashboardViewSettingsKey: const DashboardViewSettings().toJson(),
+});
+
+bool isDashboardDatabaseView(ViewPB view) =>
+    _hasDatabaseViewKind(view, appFlowyDashboardViewKind);
 
 enum GalleryCardSize { small, medium, large }
 

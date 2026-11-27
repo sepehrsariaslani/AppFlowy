@@ -18,6 +18,7 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onListTap,
     required this.onTimelineTap,
     required this.onChartTap,
+    this.onDashboardTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -25,6 +26,7 @@ class AddDatabaseViewButton extends StatefulWidget {
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
   final VoidCallback onChartTap;
+  final VoidCallback? onDashboardTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -82,6 +84,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onChartTap();
           },
+          onDashboardTap: widget.onDashboardTap == null ? null : () {
+            popoverController.close();
+            widget.onDashboardTap!();
+          },
         );
       },
     );
@@ -96,6 +102,7 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onListTap,
     required this.onTimelineTap,
     required this.onChartTap,
+    this.onDashboardTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -103,6 +110,7 @@ class TabBarAddButtonAction extends StatelessWidget {
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
   final VoidCallback onChartTap;
+  final VoidCallback? onDashboardTap;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +123,7 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + 4,
+      itemCount: cells.length + (onDashboardTap == null ? 4 : 5),
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
         if (index == cells.length) {
@@ -140,6 +148,13 @@ class TabBarAddButtonAction extends StatelessWidget {
             label: 'databaseTimeline.createView'.tr(),
             icon: Icons.view_timeline_outlined,
             onTap: onTimelineTap,
+          );
+        }
+        if (index == cells.length + 4 && onDashboardTap != null) {
+          return _customViewCell(context,
+            label: 'databaseDashboard.createView'.tr(),
+            icon: Icons.dashboard_outlined,
+            onTap: onDashboardTap!,
           );
         }
         return _customViewCell(

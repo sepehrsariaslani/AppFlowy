@@ -233,6 +233,14 @@ class DatabaseTabBarBloc
     );
   }
 
+  Future<void> createDashboardView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: dashboardDatabaseViewExtra(),
+    );
+  }
+
   Future<void> createChartView(String name) {
     return _createLinkedView(
       ViewLayoutPB.Grid,
