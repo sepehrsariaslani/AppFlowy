@@ -1077,11 +1077,19 @@ class _ChartPageState extends State<ChartPage> {
       if (!mounted) return;
       setState(() {
         _isSavingSettings = false;
-        // The dashboard owns the authoritative settings.
         _settings = success ? nextSettings : (widget.cardSettings ?? previousSettings);
+        _loadGeneration++;
         _loadSignature = null;
+        _isLoadingChartData = true;
       });
-      _loadChartData(_gridBloc.state);
+      // The parent may have received newer metadata while this card saved.
+      // Reconcile after its scheduled rebuild, then read the current rows.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _settings = widget.cardSettings ?? _settings;
+        _loadSignature = null;
+        _onGridStateChanged(context, _gridBloc.state);
+      });
       return;
     }
     // A card must never change the kind or standalone chart settings of its view.

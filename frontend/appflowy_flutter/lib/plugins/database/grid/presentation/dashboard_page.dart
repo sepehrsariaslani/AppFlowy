@@ -102,9 +102,14 @@ class _DashboardPageState extends State<DashboardPage> {
       _saving = true;
       _reloadAfterSave = false;
     });
-    final result = await ViewBackendService.updateViewExtra(
+    var success = false;
+    try {
+      final result = await ViewBackendService.updateViewExtra(
       viewId: widget.view.id,
       update: (extra) {
+        if (!_access.state.isEditable || _access.state.isLoadingLockStatus) {
+          throw const FormatException('Dashboard is read-only');
+        }
         if (extra[appFlowyDatabaseViewKindKey] != appFlowyDashboardViewKind) {
           throw const FormatException('Dashboard view changed');
         }
@@ -129,11 +134,16 @@ class _DashboardPageState extends State<DashboardPage> {
         extra[appFlowyDashboardViewSettingsKey] = merged;
       },
     );
+      if (!mounted) return false;
+      success = result.fold((view) {
+        _read(view.extra);
+        return _settings != null;
+      }, (_) => false);
+    } catch (_) {
+      // Dispatch or metadata reading can fail before the result is returned.
+      success = false;
+    }
     if (!mounted) return false;
-    final success = result.fold((view) {
-      _read(view.extra);
-      return _settings != null;
-    }, (_) => false);
     setState(() => _saving = false);
     if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
