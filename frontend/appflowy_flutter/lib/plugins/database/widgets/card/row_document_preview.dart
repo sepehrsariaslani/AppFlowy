@@ -12,6 +12,7 @@ import 'package:universal_platform/universal_platform.dart';
 
 import 'feed_page_reference.dart';
 import 'feed_reference_preview.dart';
+import 'feed_ui.dart';
 import 'feed_embed_preview.dart';
 import 'package:flutter/services.dart';
 
@@ -602,18 +603,18 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       'toggle_list' => widget.expanded ? '' : (_collapsed(block) ? '▸ ' : '▾ '),
       'callout' => '◆ ',
       'todo_list' => block.checked ? '☑ ' : '☐ ',
-      'quote' => '❝ ',
+      'quote' => '',
       _ => '',
     };
     final style = switch (block.type) {
       'heading' => switch (block.headingLevel) {
-        1 => theme.textTheme.titleLarge,
-        2 => theme.textTheme.titleMedium,
-        _ => theme.textTheme.titleSmall,
+        1 => FeedUi.title(context)?.copyWith(fontSize: 22),
+        2 => FeedUi.title(context)?.copyWith(fontSize: 18),
+        _ => FeedUi.body(context)?.copyWith(fontWeight: FontWeight.w600),
       },
       'code' || 'code_block' => theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-      'quote' => theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),
-      _ => theme.textTheme.bodyMedium,
+      'quote' => FeedUi.body(context),
+      _ => FeedUi.body(context),
     };
     final spans = TextSpan(style: style, children: [
       if (prefix.isNotEmpty) TextSpan(text: prefix),
@@ -636,14 +637,16 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     Widget content = text;
     if (block.type == 'toggle_list' && widget.expanded) {
       content = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        IconButton(
+        FeedIconButton(
           tooltip: (_collapsed(block) ? 'databaseFeed.expandToggle' :
             'databaseFeed.collapseToggle').tr(),
           onPressed: () => _toggleBlock(block),
-          icon: Icon(_collapsed(block) ? Icons.chevron_right : Icons.expand_more,
-            textDirection: Directionality.of(context)),
+          icon: _collapsed(block)
+            ? (Directionality.of(context) == TextDirection.rtl
+                ? Icons.chevron_left : Icons.chevron_right)
+            : Icons.expand_more,
         ),
-        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
           child: text)),
       ]);
     } else if (block.type == 'code' || block.type == 'code_block') {
@@ -661,8 +664,15 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           text,
         ]),
       );
-    } else if (block.type == 'callout' || block.type == 'quote') {
-      content = Container(padding: const EdgeInsets.all(10),
+    } else if (block.type == 'quote') {
+      content = Container(
+        decoration: BoxDecoration(border: BorderDirectional(
+          start: BorderSide(color: theme.colorScheme.onSurface, width: 3))),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 3, 0, 3),
+        child: text,
+      );
+    } else if (block.type == 'callout') {
+      content = Container(padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(6),
@@ -696,7 +706,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
                       (block.type == 'toggle_list' && block.isToggleHeading))
                     ? _headingKeys.putIfAbsent(block.blockId!, () => GlobalKey())
                     : null,
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: EdgeInsets.only(bottom: block.type == 'heading' ? 8 : FeedUi.blockGap),
                 child: _renderBlock(context, block),
               ),
             if (widget.expanded && (visible.length > _pageSize || _truncated))

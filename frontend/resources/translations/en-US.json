@@ -3626,6 +3626,9 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "postCount": "{} posts",
+    "previousPost": "Previous post",
+    "nextPost": "Next post",
     "postPreview": "Page preview",
     "editPost": "Edit",
     "openPost": "Open page",

@@ -868,6 +868,9 @@
     "restore": "اندازهٔ معمول"
   },
   "databaseFeed": {
+    "postCount": "{} پست",
+    "previousPost": "پست قبلی",
+    "nextPost": "پست بعدی",
     "postPreview": "پیش‌نمایش صفحه",
     "editPost": "ویرایش",
     "openPost": "بازکردن صفحه",

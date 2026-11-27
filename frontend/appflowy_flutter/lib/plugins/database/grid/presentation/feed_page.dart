@@ -394,6 +394,11 @@ class _FeedPageState extends State<FeedPage> {
                   ? 'databaseFeed.name'.tr() : access.view.name,
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall)),
+              if (!narrow) ...[
+                Text('databaseFeed.postCount'.tr(args: ['${state.rowInfos.length}']),
+                  style: FeedUi.meta(context)),
+                const SizedBox(width: 8),
+              ],
               FeedIconButton(tooltip: 'databaseFeed.refresh'.tr(),
                 icon: Icons.refresh, onPressed: _reloading ? null : _reload),
               FeedIconButton(tooltip: 'databaseFeed.settings'.tr(),
@@ -415,58 +420,73 @@ class _FeedPageState extends State<FeedPage> {
         if (widget.shrinkWrap) scrollList else Expanded(child: scrollList),
       ],
     );
-    if (widget.shrinkWrap || UniversalPlatform.isMobile || side == null ||
-        settings.openMode != FeedOpenMode.side) return feed;
+    if (widget.shrinkWrap || UniversalPlatform.isMobile) return feed;
+    // A stable list subtree preserves scrolling and mounted card state
+    // across opening, resizing and closing the nonmodal reader.
     return LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final split = width.isFinite && width >= 760;
-      final panel = _FeedReadOnlyDialog(
-        key: ValueKey((widget.view.id, side.id, side.documentId)),
-        viewId: widget.view.id,
-        rowId: side.id,
-        documentId: side.documentId,
-        openMode: FeedOpenMode.side,
-        embedded: true,
-        onClose: () => setState(() => _sideRow = null),
-        onEdit: access.editable ? () => unawaited(
-          _openRow(context, side.id, forceCenter: true),
-        ) : null,
-        childBuilder: (context, latestRow) => grid.isClosed
-          ? Center(child: Text('databaseFeed.unavailable'.tr()))
-          : _card(context, latestRow, settings, grid, expanded: true),
-      );
-      // Keep the list mounted at a narrow width, preserving scroll and
-      // discussion state. The pane occupies the available view until closed.
-      final actualWidth = split
-        ? _sideWidth.clamp(340.0, (width - 360).clamp(340.0, 800.0)).toDouble()
+      final open = side != null && settings.openMode == FeedOpenMode.side;
+      final split = open && width.isFinite && width >= 760;
+      final actualWidth = !open ? 0.0 : split
+        ? _sideWidth.clamp(340.0, (width - 368).clamp(340.0, 800.0)).toDouble()
         : width;
-      if (!split) {
-        return Stack(fit: StackFit.expand, children: [
-          Offstage(offstage: true, child: TickerMode(enabled: false, child: feed)),
-          Material(color: Theme.of(context).colorScheme.surface, child: panel),
-        ]);
+      final selectedIndex = side == null ? -1 :
+        state.rowInfos.indexWhere((info) => info.rowId == side.id);
+      void move(int delta) {
+        final index = selectedIndex + delta;
+        if (selectedIndex < 0 || index < 0 || index >= state.rowInfos.length) return;
+        unawaited(_openRow(context, state.rowInfos[index].rowId));
       }
-      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: feed),
+      return Stack(fit: StackFit.expand, children: [
+        PositionedDirectional(
+          key: const ValueKey('feed-list-pane'),
+          start: 0, end: split ? actualWidth + 8 : 0, top: 0, bottom: 0,
+          child: Offstage(offstage: open && !split,
+            child: TickerMode(enabled: !open || split, child: feed)),
+        ),
         if (split)
-          MouseRegion(
-            cursor: SystemMouseCursors.resizeColumn,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: (event) {
-                final rtl = Directionality.of(context) == TextDirection.rtl;
-                final next = actualWidth + (rtl ? event.delta.dx : -event.delta.dx);
-                setState(() => _sideWidth = next.clamp(340.0, 800.0).toDouble());
-              },
-              child: SizedBox(width: 8, child: Center(child: Container(
-                width: 1, color: Theme.of(context).dividerColor,
-              ))),
+          PositionedDirectional(
+            end: actualWidth, top: 0, bottom: 0, width: 8,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.resizeColumn,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (event) {
+                  final rtl = Directionality.of(context) == TextDirection.rtl;
+                  final next = actualWidth + (rtl ? event.delta.dx : -event.delta.dx);
+                  setState(() => _sideWidth = next.clamp(340.0, 800.0).toDouble());
+                },
+                child: Center(child: Container(
+                  width: 1, color: Theme.of(context).dividerColor,
+                )),
+              ),
             ),
           ),
-        SizedBox(width: actualWidth, child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: panel,
-        )),
+        if (open && side != null)
+          PositionedDirectional(
+            end: 0, top: 0, bottom: 0, width: actualWidth,
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: _FeedReadOnlyDialog(
+                key: ValueKey((widget.view.id, side.id, side.documentId)),
+                viewId: widget.view.id,
+                rowId: side.id,
+                documentId: side.documentId,
+                openMode: FeedOpenMode.side,
+                embedded: true,
+                onClose: () => setState(() => _sideRow = null),
+                onPrevious: selectedIndex > 0 ? () => move(-1) : null,
+                onNext: selectedIndex >= 0 && selectedIndex + 1 < state.rowInfos.length
+                  ? () => move(1) : null,
+                onEdit: access.editable ? () => unawaited(
+                  _openRow(context, side.id, forceCenter: true),
+                ) : null,
+                childBuilder: (context, latestRow) => grid.isClosed
+                  ? Center(child: Text('databaseFeed.unavailable'.tr()))
+                  : _card(context, latestRow, settings, grid, expanded: true),
+              ),
+            ),
+          ),
       ]);
     });
   }
@@ -683,6 +703,8 @@ class _FeedReadOnlyDialog extends StatefulWidget {
     this.embedded = false,
     this.onClose,
     this.onEdit,
+    this.onPrevious,
+    this.onNext,
   });
 
   final String viewId;
@@ -691,7 +713,7 @@ class _FeedReadOnlyDialog extends StatefulWidget {
   final Widget Function(BuildContext, RowMetaPB) childBuilder;
   final FeedOpenMode openMode;
   final bool embedded;
-  final VoidCallback? onClose, onEdit;
+  final VoidCallback? onClose, onEdit, onPrevious, onNext;
 
   @override
   State<_FeedReadOnlyDialog> createState() => _FeedReadOnlyDialogState();
@@ -791,19 +813,24 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
     final side = !UniversalPlatform.isMobile && widget.openMode == FeedOpenMode.side;
     final full = UniversalPlatform.isMobile || widget.openMode == FeedOpenMode.fullPage;
     final content = Column(children: [
-          Padding(padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 8, 8),
+          Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
             child: Row(children: [
+              if (widget.embedded) ...[
+                FeedIconButton(tooltip: 'databaseFeed.previousPost'.tr(),
+                  icon: Icons.arrow_upward, onPressed: widget.onPrevious),
+                FeedIconButton(tooltip: 'databaseFeed.nextPost'.tr(),
+                  icon: Icons.arrow_downward, onPressed: widget.onNext),
+                const SizedBox(width: 4),
+              ],
               Expanded(child: Text((widget.embedded ? 'databaseFeed.postPreview' :
                   'databaseFeed.readOnly').tr(),
-                style: Theme.of(context).textTheme.titleSmall)),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: FeedUi.meta(context))),
               if (_editable && widget.onEdit != null)
-                TextButton.icon(
-                  onPressed: widget.onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text('databaseFeed.editPost'.tr()),
-                ),
-              IconButton(tooltip: 'databaseFeed.close'.tr(),
-                onPressed: widget.onClose ?? () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                FeedAction(label: 'databaseFeed.editPost'.tr(),
+                  icon: Icons.edit_outlined, onPressed: widget.onEdit),
+              FeedIconButton(tooltip: 'databaseFeed.close'.tr(),
+                onPressed: widget.onClose ?? () => Navigator.pop(context), icon: Icons.close),
             ])),
           const Divider(height: 1),
           Expanded(child: _checking
@@ -816,7 +843,8 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
     return Dialog(
       alignment: side ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
       insetPadding: side || full ? EdgeInsets.zero : const EdgeInsets.all(24),
-      shape: side || full ? const RoundedRectangleBorder() : null,
+      shape: side || full ? const RoundedRectangleBorder() :
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(FeedUi.radius)),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: full ? size.width : side ? (size.width * 0.55).clamp(360.0, 760.0).toDouble() : 720,
@@ -917,9 +945,13 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     final fields = widget.controller.fieldController.fieldInfos.where((field) =>
       !field.isPrimary && field.name.toLowerCase().contains(_fieldQuery.toLowerCase()));
     return AlertDialog(
-      title: Text('databaseFeed.settings'.tr()),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FeedUi.radius)),
+      titlePadding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+      actionsPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
+      title: Text('databaseFeed.settings'.tr(), style: Theme.of(context).textTheme.titleMedium),
       content: SizedBox(
-        width: 420,
+        width: 380,
         child: SingleChildScrollView(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

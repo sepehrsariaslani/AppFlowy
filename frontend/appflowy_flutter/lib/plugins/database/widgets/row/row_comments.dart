@@ -5,6 +5,7 @@ import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import '../card/feed_ui.dart';
 
 /// Shared entry point for Feed and the native database row detail screens.
 /// No per-card network request is made until the user opens a discussion.
@@ -317,18 +318,24 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
     final canEdit = page.canComment && !comment.deleted && own;
     final canDelete = page.canComment && !comment.deleted && (own || page.canModerate);
     final canResolve = page.canComment && comment.id == comment.threadId && (own || page.canModerate);
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [
               CircleAvatar(
-                radius: 15,
-                child: Icon(Icons.person_outline, size: 18,
-                  color: theme.colorScheme.onPrimaryContainer),
+                radius: 14,
+                backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                foregroundColor: theme.colorScheme.onSurfaceVariant,
+                child: Text(comment.authorName.trim().isEmpty ? '?' :
+                  String.fromCharCodes(comment.authorName.trim().runes.take(1)),
+                  style: FeedUi.meta(context)?.copyWith(fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 8),
               Expanded(child: Column(
@@ -341,7 +348,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                   Text(_date(comment.createdAt) +
                     (comment.updatedAt.isAfter(comment.createdAt) && !comment.deleted
                       ? ' · ' + 'rowComments.edited'.tr() : ''),
-                    style: theme.textTheme.bodySmall),
+                    style: FeedUi.meta(context)),
                 ],
               )),
               if (canEdit || canDelete || canResolve)
@@ -378,14 +385,14 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
             const SizedBox(height: 8),
             if (comment.deleted)
               Text('rowComments.deleted'.tr(), style: theme.textTheme.bodySmall)
-            else SelectableText(comment.body),
+            else SelectableText(comment.body, style: FeedUi.body(context)),
             if (canReply)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
+                child: FeedAction(
                   onPressed: _saving ? null : () => _beginReply(comment),
-                  icon: const Icon(Icons.reply, size: 18),
-                  label: Text('rowComments.reply'.tr()),
+                  icon: Icons.reply,
+                  label: 'rowComments.reply'.tr(),
                 ),
               ),
           ],
@@ -540,7 +547,10 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
           ],
         ),
       );
-    if (widget.inline) return panel;
-    return Dialog(insetPadding: const EdgeInsets.all(12), child: panel);
+    final themed = Theme(data: FeedUi.theme(context), child: panel);
+    if (widget.inline) return themed;
+    return Dialog(insetPadding: const EdgeInsets.all(12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FeedUi.radius)),
+      child: themed);
   }
 }
