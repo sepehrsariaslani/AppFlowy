@@ -24,6 +24,7 @@ import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
 import 'feed_media_image.dart';
 import 'feed_attachment.dart';
+import '../row/row_comments.dart';
 import 'package:appflowy/plugins/database/application/cell/bloc/media_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -241,6 +242,12 @@ class _RowCardState extends State<RowCard> {
                 const SizedBox(height: 8),
                 cell(meta),
               ],
+              const SizedBox(height: 8),
+              const Divider(height: 1),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: RowCommentButton(viewId: widget.viewId, rowId: state.rowMeta.id),
+              ),
             ],
           ),
         );

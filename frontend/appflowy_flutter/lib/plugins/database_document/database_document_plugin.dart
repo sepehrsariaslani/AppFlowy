@@ -3,6 +3,7 @@ library;
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
+import 'package:appflowy/plugins/database/widgets/row/row_comments.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
@@ -131,7 +132,7 @@ class DatabaseDocumentPluginWidgetBuilder extends PluginWidgetBuilder
       const SizedBox.shrink();
 
   @override
-  Widget? get rightBarItem => const SizedBox.shrink();
+  Widget? get rightBarItem => RowCommentButton(viewId: view.id, rowId: rowId, compact: true);
 
   @override
   List<NavigationItem> get navigationItems => [this];

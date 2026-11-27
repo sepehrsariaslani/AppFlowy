@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 
 import '../cell/editable_cell_builder.dart';
 import 'row_banner.dart';
+import 'row_comments.dart';
 import 'row_property.dart';
 
 class RowDetailPage extends StatefulWidget with FlowyOverlayDelegate {
@@ -114,6 +115,16 @@ class _RowDetailPageState extends State<RowDetailPage> {
                                   viewId: widget.databaseController.viewId,
                                   fieldController:
                                       widget.databaseController.fieldController,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(start: 40, end: 60),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: RowCommentButton(
+                                    viewId: widget.rowController.viewId,
+                                    rowId: widget.rowController.rowId,
+                                  ),
                                 ),
                               ),
                               const VSpace(20),

@@ -19,6 +19,7 @@ import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dar
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/text.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_property.dart';
+import 'package:appflowy/plugins/database/widgets/row/row_comments.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_upload_menu.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
 import 'package:appflowy/shared/af_image.dart';
@@ -507,6 +508,7 @@ class MobileRowDetailPageContentState
                           const ToggleHiddenFieldsVisibilityButton(),
                         ],
                         const VSpace(8.0),
+                        RowCommentButton(viewId: viewId, rowId: rowController.rowId),
                         ValueListenableBuilder(
                           valueListenable: primaryFieldId,
                           builder: (context, primaryFieldId, child) {
