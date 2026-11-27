@@ -7,6 +7,7 @@ import 'choicechip/date.dart';
 import 'choicechip/number.dart';
 import 'choicechip/select_option/select_option.dart';
 import 'choicechip/text.dart';
+import 'choicechip/time.dart';
 import 'choicechip/url.dart';
 
 class FilterMenuItem extends StatelessWidget {
@@ -34,8 +35,7 @@ class FilterMenuItem extends StatelessWidget {
       FieldType.SingleSelect ||
       FieldType.MultiSelect =>
         SelectOptionFilterChoicechip(filterId: filterId),
-      // FieldType.Time =>
-      //   TimeFilterChoiceChip(filterInfo: filterInfo),
+      FieldType.Time => TimeFilterChoiceChip(filterId: filterId),
       _ => const SizedBox.shrink(),
     };
   }

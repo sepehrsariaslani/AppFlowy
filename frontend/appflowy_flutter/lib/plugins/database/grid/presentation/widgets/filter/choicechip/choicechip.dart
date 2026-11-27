@@ -91,8 +91,8 @@ class SingleFilterBlocSelector<T extends DatabaseFilter>
     return BlocSelector<FilterEditorBloc, FilterEditorState, (T, FieldInfo)?>(
       selector: (state) {
         final filter = state.filters
-            .firstWhereOrNull((filter) => filter.filterId == filterId) as T?;
-        if (filter == null) {
+            .firstWhereOrNull((filter) => filter.filterId == filterId);
+        if (filter is! T) {
           return null;
         }
         final field = state.fields

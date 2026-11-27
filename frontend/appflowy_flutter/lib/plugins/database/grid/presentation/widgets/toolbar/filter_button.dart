@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
@@ -41,8 +42,14 @@ class _FilterButtonState extends State<FilterButton> {
               icon: const FlowySvg(FlowySvgs.database_filter_s),
               onPressed: () {
                 final bloc = context.read<FilterEditorBloc>();
-                if (bloc.state.filters.isEmpty) {
-                  _popoverController.show();
+                if (bloc.fieldController.filterTree.isEmpty) {
+                  final access = context.read<PageAccessLevelBloc?>()?.state;
+                  if (access != null &&
+                      access.view.id == bloc.viewId &&
+                      !access.isLoadingLockStatus &&
+                      access.isEditable) {
+                    _popoverController.show();
+                  }
                 } else {
                   widget.toggleExtension.toggle();
                 }

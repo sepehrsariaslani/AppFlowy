@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -179,8 +180,14 @@ void _showEditFilterPanelFromToolbar(
     useSafeArea: false,
     backgroundColor: AFThemeExtension.of(context).background,
     builder: (_) {
-      return BlocProvider.value(
-        value: context.read<FilterEditorBloc>(),
+      return MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<FilterEditorBloc>()),
+          BlocProvider(
+            create: (_) => PageAccessLevelBloc(view: databaseController.view)
+              ..add(const PageAccessLevelEvent.initial()),
+          ),
+        ],
         child: const MobileFilterEditor(),
       );
     },

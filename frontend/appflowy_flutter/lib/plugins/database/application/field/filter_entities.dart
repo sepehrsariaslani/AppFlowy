@@ -39,6 +39,15 @@ abstract class DatabaseFilter extends Equatable {
           condition: data.condition,
           content: data.content,
         );
+      case FieldType.Time:
+        final data = TimeFilterPB.fromBuffer(filterPB.data.data);
+        return TimeFilter(
+          filterId: filterPB.id,
+          fieldId: fieldId,
+          fieldType: fieldType,
+          condition: data.condition,
+          content: data.content,
+        );
       case FieldType.Number:
         final data = NumberFilterPB.fromBuffer(filterPB.data.data);
         return NumberFilter(
@@ -727,7 +736,7 @@ final class TimeFilter extends DatabaseFilter {
 
   @override
   Uint8List writeToBuffer() {
-    return (NumberFilterPB()
+    return (TimeFilterPB()
           ..condition = condition
           ..content = content)
         .writeToBuffer();

@@ -14,12 +14,14 @@ class FilterTreeEditor extends StatefulWidget {
   const FilterTreeEditor({
     super.key,
     required this.compact,
+    required this.editable,
     required this.leafBuilder,
     this.trailing,
     this.empty,
   });
 
   final bool compact;
+  final bool editable;
   final Widget Function(DatabaseFilter, FieldInfo) leafBuilder;
   final Widget? trailing;
   final Widget? empty;
@@ -54,7 +56,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
   }
 
   Future<void> _mutate(Future<bool> Function() action) async {
-    if (_busy) return;
+    if (_busy || !widget.editable) return;
     setState(() => _busy = true);
     var success = false;
     try {
@@ -81,7 +83,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
       });
 
   Future<void> _delete(FilterPB filter) async {
-    if (_busy) return;
+    if (_busy || !widget.editable) return;
     if (filter.filterType != FilterType.Data) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -109,7 +111,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
   }
 
   Future<void> _addCondition(FilterPB parent) async {
-    if (_busy) return;
+    if (_busy || !widget.editable) return;
     final fields = _bloc.state.fields;
     final field = await showDialog<FieldInfo>(
       context: context,
@@ -142,7 +144,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
         ),
       for (final root in roots) _buildNode(root, 0),
       if (roots.isEmpty && widget.empty != null) widget.empty!,
-      if (widget.trailing != null) widget.trailing!,
+      if (widget.editable && widget.trailing != null) widget.trailing!,
     ];
     if (widget.compact) {
       return Wrap(spacing: 6, runSpacing: 4, children: children);
@@ -168,7 +170,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
             Flexible(child: _leaf(node, filter, field))
           else
             Expanded(child: _leaf(node, filter, field)),
-          if (depth < 5)
+          if (widget.editable && depth < 5)
             PopupMenuButton<FilterType>(
               enabled: !_busy,
               tooltip: 'databaseFilterTree.groupAs'.tr(),
@@ -216,7 +218,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
                     child: Text('databaseFilterTree.any'.tr()),
                   ),
                 ],
-                onChanged: _busy
+                onChanged: _busy || !widget.editable
                     ? null
                     : (type) {
                         if (type != null && type != node.filterType) {
@@ -226,7 +228,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
               ),
               IconButton(
                 tooltip: 'databaseFilterTree.deleteGroup'.tr(),
-                onPressed: _busy ? null : () => _delete(node),
+                onPressed: _busy || !widget.editable ? null : () => _delete(node),
                 icon: const Icon(Icons.delete_outline, size: 18),
               ),
             ],
@@ -236,7 +238,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
             _buildNode(child, depth + 1),
           ],
           TextButton.icon(
-            onPressed: _busy || _bloc.state.fields.isEmpty
+            onPressed: _busy || !widget.editable || _bloc.state.fields.isEmpty
                 ? null
                 : () => _addCondition(node),
             icon: const Icon(Icons.add, size: 16),
@@ -248,7 +250,15 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
   }
 
   Widget _leaf(FilterPB node, DatabaseFilter? filter, FieldInfo? field) {
-    if (filter != null && field != null) {
+    if (filter != null && field != null &&
+        _bloc.state.fields.any((candidate) => candidate.id == field.id)) {
+      if (!widget.editable) {
+        return Text(
+          '${field.name}: ${filter.getContentDescription(field)}',
+          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
+        );
+      }
       return widget.leafBuilder(filter, field);
     }
     return Wrap(
@@ -257,7 +267,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
         Text('databaseFilterTree.unsupported'.tr()),
         IconButton(
           tooltip: 'databaseFilterTree.deleteCondition'.tr(),
-          onPressed: _busy ? null : () => _delete(node),
+          onPressed: _busy || !widget.editable ? null : () => _delete(node),
           icon: const Icon(Icons.delete_outline, size: 18),
         ),
       ],

@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/app_bar/app_bar_actions.dart';
@@ -48,13 +49,18 @@ class _MobileFilterEditorState extends State<MobileFilterEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    final editable = access != null &&
+        access.view.id == context.read<FilterEditorBloc>().viewId &&
+        !access.isLoadingLockStatus &&
+        access.isEditable;
     return BlocProvider(
       create: (context) => MobileFilterEditorCubit(
         pageController: pageController,
       ),
       child: Column(
         children: [
-          const _Header(),
+          IgnorePointer(ignoring: !editable, child: const _Header()),
           SizedBox(
             height: 400,
             child: PageView.builder(
@@ -63,8 +69,8 @@ class _MobileFilterEditorState extends State<MobileFilterEditor> {
               physics: const NeverScrollableScrollPhysics(),
               itemBuilder: (context, index) {
                 return switch (index) {
-                  0 => _ActiveFilters(scrollController: scrollController),
-                  1 => const _FilterDetail(),
+                  0 => _ActiveFilters(scrollController: scrollController, editable: editable),
+                  1 => IgnorePointer(ignoring: !editable, child: const _FilterDetail()),
                   _ => const SizedBox.shrink(),
                 };
               },
@@ -169,9 +175,11 @@ class _Header extends StatelessWidget {
 class _ActiveFilters extends StatelessWidget {
   const _ActiveFilters({
     required this.scrollController,
+    required this.editable,
   });
 
   final ScrollController scrollController;
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +193,7 @@ class _ActiveFilters extends StatelessWidget {
             children: [
               Expanded(child: _filterList(context, state)),
               const VSpace(12),
-              const _CreateFilterButton(),
+              if (editable) const _CreateFilterButton(),
             ],
           ),
         );
@@ -214,6 +222,7 @@ class _ActiveFilters extends StatelessWidget {
 
   Widget _filterList(BuildContext context, FilterEditorState state) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
       context.read<MobileFilterEditorCubit>().state.maybeWhen(
             overview: (scrollToBottom) {
               if (scrollToBottom && scrollController.hasClients) {
@@ -232,6 +241,7 @@ class _ActiveFilters extends StatelessWidget {
       children: [
         FilterTreeEditor(
           compact: false,
+          editable: editable,
           empty: _emptyBackground(context),
           leafBuilder: (filter, field) =>
               _FilterItem(filter: filter, field: field),

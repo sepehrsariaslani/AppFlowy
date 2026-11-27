@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
@@ -29,8 +30,13 @@ class FilterMenu extends StatelessWidget {
       ),
       child: BlocBuilder<FilterEditorBloc, FilterEditorState>(
         builder: (context, state) {
+          final access = context.watch<PageAccessLevelBloc?>()?.state;
           return FilterTreeEditor(
             compact: true,
+            editable: access != null &&
+                access.view.id == state.viewId &&
+                !access.isLoadingLockStatus &&
+                access.isEditable,
             leafBuilder: (filter, field) => FilterMenuItem(
               key: ValueKey(filter.filterId),
               filterId: filter.filterId,
