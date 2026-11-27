@@ -916,5 +916,19 @@
     "markdownHint": "متن Markdown به بلوک‌های واقعی سند تبدیل می‌شود.",
     "insertFailed": "درج محتوای قالب انجام نشد.",
     "createPageFailed": "ساخت صفحهٔ زیرمجموعه انجام نشد."
+  },
+  "databaseFilterTree": {
+    "rootAnd": "همهٔ شرط‌های سطح اصلی باید برقرار باشند",
+    "all": "همه (AND)",
+    "any": "حداقل یکی (OR)",
+    "groupAs": "تبدیل به گروه",
+    "addCondition": "افزودن شرط",
+    "deleteGroup": "حذف گروه",
+    "deleteGroupConfirm": "این گروه و همهٔ شرط‌های آن حذف شوند؟",
+    "unsupported": "این شرط در این نسخه قابل ویرایش نیست.",
+    "deleteCondition": "حذف شرط",
+    "failed": "به‌روزرسانی فیلتر انجام نشد.",
+    "cancel": "انصراف",
+    "remove": "حذف"
   }
 }

@@ -5,12 +5,12 @@ import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'create_filter_list.dart';
 import 'filter_menu_item.dart';
+import 'filter_tree_editor.dart';
 
 class FilterMenu extends StatelessWidget {
   const FilterMenu({
@@ -28,41 +28,17 @@ class FilterMenu extends StatelessWidget {
         fieldController: fieldController,
       ),
       child: BlocBuilder<FilterEditorBloc, FilterEditorState>(
-        buildWhen: (previous, current) {
-          final previousIds = previous.filters.map((e) => e.filterId).toList();
-          final currentIds = current.filters.map((e) => e.filterId).toList();
-          return !listEquals(previousIds, currentIds);
-        },
         builder: (context, state) {
-          final List<Widget> children = [];
-          children.addAll(
-            state.filters
-                .map(
-                  (filter) => FilterMenuItem(
-                    key: ValueKey(filter.filterId),
-                    filterId: filter.filterId,
-                    fieldType: state.fields
-                        .firstWhere(
-                          (element) => element.id == filter.fieldId,
-                        )
-                        .fieldType,
-                  ),
-                )
-                .toList(),
-          );
-
-          if (state.fields.isNotEmpty) {
-            children.add(
-              AddFilterButton(
-                viewId: state.viewId,
-              ),
-            );
-          }
-
-          return Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: children,
+          return FilterTreeEditor(
+            compact: true,
+            leafBuilder: (filter, field) => FilterMenuItem(
+              key: ValueKey(filter.filterId),
+              filterId: filter.filterId,
+              fieldType: field.fieldType,
+            ),
+            trailing: state.fields.isEmpty
+                ? null
+                : AddFilterButton(viewId: state.viewId),
           );
         },
       ),

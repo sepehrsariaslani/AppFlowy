@@ -184,9 +184,19 @@ impl FilterController {
         for filter in filters.iter_mut() {
           let filter = filter.find_filter(&filter_id);
           if let Some(filter) = filter {
-            let result = filter.convert_to_and_or_filter_type(filter_type);
-            if result.is_ok() {
-              break;
+            match filter.convert_to_and_or_filter_type(filter_type) {
+              Ok(Some(old_inner)) => {
+                // A leaf becoming a group must retain its original condition.
+                if let Err(err) = filter.insert_filter(Filter {
+                  id: gen_database_filter_id(),
+                  inner: old_inner,
+                }) {
+                  error!("error while preserving filter: {}", err);
+                }
+                break;
+              },
+              Ok(None) => break,
+              Err(err) => error!("error while changing filter type: {}", err),
             }
           }
         }
@@ -480,26 +490,26 @@ fn apply_filter(
 ) -> Option<bool> {
   match &filter.inner {
     FilterInner::And { children } => {
-      if children.is_empty() {
-        return None;
-      }
+      let mut has_condition = false;
       for child_filter in children.iter() {
-        if let Some(false) = apply_filter(row, field_by_field_id, cell_data_cache, child_filter) {
-          return Some(false);
+        match apply_filter(row, field_by_field_id, cell_data_cache, child_filter) {
+          Some(false) => return Some(false),
+          Some(true) => has_condition = true,
+          None => {},
         }
       }
-      Some(true)
+      has_condition.then_some(true)
     },
     FilterInner::Or { children } => {
-      if children.is_empty() {
-        return None;
-      }
+      let mut has_condition = false;
       for child_filter in children.iter() {
-        if let Some(true) = apply_filter(row, field_by_field_id, cell_data_cache, child_filter) {
-          return Some(true);
+        match apply_filter(row, field_by_field_id, cell_data_cache, child_filter) {
+          Some(true) => return Some(true),
+          Some(false) => has_condition = true,
+          None => {},
         }
       }
-      Some(false)
+      has_condition.then_some(false)
     },
     FilterInner::Data {
       field_id,

@@ -3677,5 +3677,19 @@
     "markdownHint": "Markdown text is inserted as real document blocks.",
     "insertFailed": "Could not insert the template content.",
     "createPageFailed": "Could not create the child page."
+  },
+  "databaseFilterTree": {
+    "rootAnd": "All top-level conditions must match",
+    "all": "All (AND)",
+    "any": "Any (OR)",
+    "groupAs": "Group condition",
+    "addCondition": "Add condition",
+    "deleteGroup": "Delete group",
+    "deleteGroupConfirm": "Delete this group and all its conditions?",
+    "unsupported": "This condition cannot be edited in this version.",
+    "deleteCondition": "Delete condition",
+    "failed": "Filter update failed.",
+    "cancel": "Cancel",
+    "remove": "Delete"
   }
 }

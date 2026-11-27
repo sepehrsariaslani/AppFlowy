@@ -77,12 +77,18 @@ class FilterListener {
   }
 
   void handleChangeset(FilterChangesetNotificationPB changeset) {
-    final filters = changeset.filters.items;
-    final updatedIndex = filters.indexWhere(
-      (filter) => filter.id == filterId,
-    );
-    if (updatedIndex != -1) {
-      _onUpdateNotifier?.value = filters[updatedIndex];
+    FilterPB? find(List<FilterPB> filters) {
+      for (final filter in filters) {
+        if (filter.id == filterId) return filter;
+        final child = find(filter.children);
+        if (child != null) return child;
+      }
+      return null;
+    }
+
+    final filter = find(changeset.filters.items);
+    if (filter != null && filter.filterType == FilterType.Data) {
+      _onUpdateNotifier?.value = filter;
     }
   }
 

@@ -98,15 +98,23 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
     return super.close();
   }
 
+  Future<FlowyResult<void, FlowyError>> createChildFilter(
+    String parentFilterId,
+    FieldInfo field,
+  ) =>
+      _createDefaultFilter(null, field, parentFilterId: parentFilterId);
+
   Future<FlowyResult<void, FlowyError>> _createDefaultFilter(
     String? filterId,
-    FieldInfo field,
-  ) async {
+    FieldInfo field, {
+    String? parentFilterId,
+  }) async {
     final fieldId = field.id;
     switch (field.fieldType) {
       case FieldType.Checkbox:
         return _filterBackendSvc.insertCheckboxFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: CheckboxFilterConditionPB.IsChecked,
         );
@@ -119,6 +127,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
                 1000;
         return _filterBackendSvc.insertDateFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           fieldType: field.fieldType,
           condition: DateFilterConditionPB.DateStartsOn,
@@ -127,6 +136,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       case FieldType.MultiSelect:
         return _filterBackendSvc.insertSelectOptionFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: SelectOptionFilterConditionPB.OptionContains,
           fieldType: FieldType.MultiSelect,
@@ -134,24 +144,28 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       case FieldType.Checklist:
         return _filterBackendSvc.insertChecklistFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: ChecklistFilterConditionPB.IsIncomplete,
         );
       case FieldType.Number:
         return _filterBackendSvc.insertNumberFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: NumberFilterConditionPB.Equal,
         );
       case FieldType.Time:
         return _filterBackendSvc.insertTimeFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: NumberFilterConditionPB.Equal,
         );
       case FieldType.RichText:
         return _filterBackendSvc.insertTextFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: TextFilterConditionPB.TextContains,
           content: '',
@@ -159,6 +173,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       case FieldType.SingleSelect:
         return _filterBackendSvc.insertSelectOptionFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: SelectOptionFilterConditionPB.OptionIs,
           fieldType: FieldType.SingleSelect,
@@ -166,12 +181,14 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       case FieldType.URL:
         return _filterBackendSvc.insertURLFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: TextFilterConditionPB.TextContains,
         );
       case FieldType.Media:
         return _filterBackendSvc.insertMediaFilter(
           filterId: filterId,
+          parentFilterId: parentFilterId,
           fieldId: fieldId,
           condition: MediaFilterConditionPB.MediaIsNotEmpty,
         );

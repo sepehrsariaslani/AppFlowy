@@ -2,7 +2,7 @@
 Account settings,A,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Action item extraction Beta,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Add page,A,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
-Advanced filters,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌های تو در توی AND/OR روی درخت واقعی Rust و ذخیرهٔ فیلتر همان view در desktop/mobile اضافه شد؛ جابه‌جایی آزاد شرط‌ها و فیلتر propertyهای محاسبه‌ای و تأیید runtime/Cloud هنوز نیست.
 Agent connected-app actions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent instructions,A,غایب از این checkout,در مسیرهای AI همین checkout، تنظیم agent با دستورهای دائمی مستقل پیدا نشد.
 Agent knowledge,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

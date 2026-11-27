@@ -133,6 +133,8 @@ class FieldController {
   // Getters
   List<FieldInfo> get fieldInfos => [..._fieldNotifier.fieldInfos];
   List<DatabaseFilter> get filters => [..._filterNotifier?.filters ?? []];
+  List<FilterPB> _filterTree = [];
+  List<FilterPB> get filterTree => List.unmodifiable(_filterTree);
   List<DatabaseSort> get sorts => [..._sortNotifier?.sorts ?? []];
   List<GroupSettingPB> get groupSettings =>
       _groupConfigurationByFieldId.entries.map((e) => e.value).toList();
@@ -577,7 +579,28 @@ class FieldController {
 
   /// Attach corresponding `FieldInfo`s to the `FilterPB`s
   List<DatabaseFilter> _filterListFromPBs(List<FilterPB> filterPBs) {
-    return filterPBs.map(DatabaseFilter.fromPB).toList();
+    _filterTree = List.of(filterPBs);
+    final leaves = <DatabaseFilter>[];
+    void collect(FilterPB filter) {
+      if (filter.filterType != FilterType.Data) {
+        for (final child in filter.children) {
+          collect(child);
+        }
+        return;
+      }
+      if (!filter.hasData()) return;
+      try {
+        leaves.add(DatabaseFilter.fromPB(filter));
+      } catch (error) {
+        // Preserve unrecognized rules in filterTree so the UI can show them.
+        Log.error('Unable to decode filter ${filter.id}: $error');
+      }
+    }
+
+    for (final filter in filterPBs) {
+      collect(filter);
+    }
+    return leaves;
   }
 
   /// Attach corresponding `FieldInfo`s to the `SortPB`s

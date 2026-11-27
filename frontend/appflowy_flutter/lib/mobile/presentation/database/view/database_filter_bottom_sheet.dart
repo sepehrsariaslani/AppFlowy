@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/database/application/field/filter_entities.dart
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/select_option_loader.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/filter/choicechip/date.dart';
+import 'package:appflowy/plugins/database/grid/presentation/widgets/filter/filter_tree_editor.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/header/desktop_field_cell.dart';
 import 'package:appflowy/plugins/database/widgets/cell_editor/mobile_select_option_editor.dart';
 import 'package:appflowy/util/debounce.dart';
@@ -182,11 +183,7 @@ class _ActiveFilters extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Expanded(
-                child: state.filters.isEmpty
-                    ? _emptyBackground(context)
-                    : _filterList(context, state),
-              ),
+              Expanded(child: _filterList(context, state)),
               const VSpace(12),
               const _CreateFilterButton(),
             ],
@@ -229,24 +226,17 @@ class _ActiveFilters extends StatelessWidget {
           );
     });
 
-    return ListView.separated(
+    return ListView(
       controller: scrollController,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-      ),
-      itemCount: state.filters.length,
-      itemBuilder: (context, index) {
-        final filter = state.filters[index];
-        final field = context
-            .read<FilterEditorBloc>()
-            .state
-            .fields
-            .firstWhereOrNull((field) => field.id == filter.fieldId);
-        return field == null
-            ? const SizedBox.shrink()
-            : _FilterItem(filter: filter, field: field);
-      },
-      separatorBuilder: (context, index) => const VSpace(12.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      children: [
+        FilterTreeEditor(
+          compact: false,
+          empty: _emptyBackground(context),
+          leafBuilder: (filter, field) =>
+              _FilterItem(filter: filter, field: field),
+        ),
+      ],
     );
   }
 }

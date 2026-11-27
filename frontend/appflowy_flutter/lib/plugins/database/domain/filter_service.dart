@@ -24,6 +24,7 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertTextFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required TextFilterConditionPB condition,
     required String content,
   }) {
@@ -33,6 +34,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.RichText,
             data: filter.writeToBuffer(),
@@ -48,12 +50,14 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertCheckboxFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required CheckboxFilterConditionPB condition,
   }) {
     final filter = CheckboxFilterPB()..condition = condition;
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.Checkbox,
             data: filter.writeToBuffer(),
@@ -69,6 +73,7 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertNumberFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required NumberFilterConditionPB condition,
     String content = "",
   }) {
@@ -78,6 +83,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.Number,
             data: filter.writeToBuffer(),
@@ -94,6 +100,7 @@ class FilterBackendService {
     required String fieldId,
     required FieldType fieldType,
     String? filterId,
+    String? parentFilterId,
     required DateFilterConditionPB condition,
     int? start,
     int? end,
@@ -113,6 +120,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: fieldType,
             data: filter.writeToBuffer(),
@@ -128,6 +136,7 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertURLFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required TextFilterConditionPB condition,
     String content = "",
   }) {
@@ -137,6 +146,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.URL,
             data: filter.writeToBuffer(),
@@ -154,6 +164,7 @@ class FilterBackendService {
     required FieldType fieldType,
     required SelectOptionFilterConditionPB condition,
     String? filterId,
+    String? parentFilterId,
     List<String> optionIds = const [],
   }) {
     final filter = SelectOptionFilterPB()
@@ -162,6 +173,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: fieldType,
             data: filter.writeToBuffer(),
@@ -178,12 +190,14 @@ class FilterBackendService {
     required String fieldId,
     required ChecklistFilterConditionPB condition,
     String? filterId,
+    String? parentFilterId,
     List<String> optionIds = const [],
   }) {
     final filter = ChecklistFilterPB()..condition = condition;
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.Checklist,
             data: filter.writeToBuffer(),
@@ -199,6 +213,7 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertTimeFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required NumberFilterConditionPB condition,
     String content = "",
   }) {
@@ -208,6 +223,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.Time,
             data: filter.writeToBuffer(),
@@ -221,6 +237,7 @@ class FilterBackendService {
   }
 
   Future<FlowyResult<void, FlowyError>> insertFilter({
+    String? parentFilterId,
     required String fieldId,
     required FieldType fieldType,
     required List<int> data,
@@ -231,6 +248,9 @@ class FilterBackendService {
       ..data = data;
 
     final insertFilterPayload = InsertFilterPB()..data = filterData;
+    if (parentFilterId != null) {
+      insertFilterPayload.parentFilterId = parentFilterId;
+    }
 
     final payload = DatabaseSettingChangesetPB()
       ..viewId = viewId
@@ -278,6 +298,7 @@ class FilterBackendService {
   Future<FlowyResult<void, FlowyError>> insertMediaFilter({
     required String fieldId,
     String? filterId,
+    String? parentFilterId,
     required MediaFilterConditionPB condition,
     String content = "",
   }) {
@@ -287,6 +308,7 @@ class FilterBackendService {
 
     return filterId == null
         ? insertFilter(
+            parentFilterId: parentFilterId,
             fieldId: fieldId,
             fieldType: FieldType.Media,
             data: filter.writeToBuffer(),
@@ -297,6 +319,18 @@ class FilterBackendService {
             fieldType: FieldType.Media,
             data: filter.writeToBuffer(),
           );
+  }
+
+  Future<FlowyResult<void, FlowyError>> updateFilterType({
+    required String filterId,
+    required FilterType type,
+  }) async {
+    final payload = DatabaseSettingChangesetPB()
+      ..viewId = viewId
+      ..updateFilterType = (UpdateFilterTypePB()
+        ..filterId = filterId
+        ..filterType = type);
+    return DatabaseEventUpdateDatabaseSetting(payload).send();
   }
 
   Future<FlowyResult<void, FlowyError>> deleteFilter({
