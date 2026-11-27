@@ -41,6 +41,9 @@ class EditorStyleCustomizer {
   final double? width;
   final EditorState? editorState;
 
+  // Default reading width leaves room for the editor gutter. The maximum
+  // remains available for explicitly selected wide pages.
+  static const double readingDocumentWidth = 800;
   static const double maxDocumentWidth = 480 * 4;
   static const double minDocumentWidth = 480;
 
@@ -98,7 +101,7 @@ class EditorStyleCustomizer {
           DefaultAppearanceSettings.getDefaultSelectionColor(context),
       defaultTextDirection: appearance.defaultTextDirection,
       textStyleConfiguration: TextStyleConfiguration(
-        lineHeight: 1.4,
+        lineHeight: 1.55,
         // on Windows, if applyHeightToFirstAscent is true, the first line will be too high.
         // it will cause the first line not aligned with the prefix icon.
         applyHeightToFirstAscent: UniversalPlatform.isWindows ? false : true,
@@ -125,9 +128,8 @@ class EditorStyleCustomizer {
           textStyle: baseTextStyle(fontFamily).copyWith(
             fontSize: fontSize,
             fontWeight: FontWeight.normal,
-            color: Colors.red,
-            backgroundColor:
-                theme.colorScheme.inverseSurface.withValues(alpha: 0.8),
+            color: theme.colorScheme.error,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
           ),
         ),
       ),
@@ -175,8 +177,8 @@ class EditorStyleCustomizer {
           textStyle: baseTextStyle.copyWith(
             fontSize: fontSize,
             fontWeight: FontWeight.normal,
-            color: Colors.red,
-            backgroundColor: Colors.grey.withValues(alpha: 0.3),
+            color: theme.colorScheme.error,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
           ),
         ),
         applyHeightToFirstAscent: true,
@@ -208,16 +210,17 @@ class EditorStyleCustomizer {
           .orDefault(context.read<AppearanceSettingsCubit>().state.font);
       fontSize = context.read<DocumentAppearanceCubit>().state.fontSize;
       fontSizes = [
-        fontSize + 16,
-        fontSize + 12,
+        fontSize + 14,
         fontSize + 8,
         fontSize + 4,
+        fontSize + 3,
         fontSize + 2,
         fontSize,
       ];
     }
     return baseTextStyle(fontFamily, fontWeight: FontWeight.w600).copyWith(
       fontSize: fontSizes.elementAtOrNull(level - 1) ?? fontSize,
+      height: 1.35,
     );
   }
 
@@ -289,16 +292,16 @@ class EditorStyleCustomizer {
     final theme = Theme.of(context);
     final afThemeExtension = AFThemeExtension.of(context);
     return SelectionMenuStyle(
-      selectionMenuBackgroundColor: theme.cardColor,
+      selectionMenuBackgroundColor: theme.colorScheme.surface,
       selectionMenuItemTextColor: afThemeExtension.onBackground,
       selectionMenuItemIconColor: afThemeExtension.onBackground,
       selectionMenuItemSelectedIconColor: theme.colorScheme.onSurface,
       selectionMenuItemSelectedTextColor: theme.colorScheme.onSurface,
       selectionMenuItemSelectedColor: afThemeExtension.greyHover,
-      selectionMenuUnselectedLabelColor: afThemeExtension.onBackground,
-      selectionMenuDividerColor: afThemeExtension.greyHover,
-      selectionMenuLinkBorderColor: afThemeExtension.greyHover,
-      selectionMenuInvalidLinkColor: afThemeExtension.onBackground,
+      selectionMenuUnselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+      selectionMenuDividerColor: theme.dividerColor,
+      selectionMenuLinkBorderColor: theme.dividerColor,
+      selectionMenuInvalidLinkColor: theme.colorScheme.error,
       selectionMenuButtonColor: afThemeExtension.greyHover,
       selectionMenuButtonTextColor: afThemeExtension.onBackground,
       selectionMenuButtonIconColor: afThemeExtension.onBackground,
@@ -473,10 +476,11 @@ class EditorStyleCustomizer {
 
     if (!toolbarItemsWithoutHover.contains(id)) {
       child = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: FlowyHover(
           style: HoverStyle(
-            hoverColor: Colors.grey.withValues(alpha: 0.3),
+            borderRadius: BorderRadius.circular(4),
+            hoverColor: Theme.of(context).hoverColor,
           ),
           child: child,
         ),

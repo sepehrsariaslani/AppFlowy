@@ -127,7 +127,7 @@ BlockComponentConfiguration _buildDefaultConfiguration(
         return padding?.call(node) ?? edgeInsets;
       }
 
-      return const EdgeInsets.symmetric(vertical: 5.0);
+      return padding?.call(node) ?? const EdgeInsets.symmetric(vertical: 3.0);
     },
     indentPadding: (node, textDirection) {
       double padding = 26.0;
@@ -238,9 +238,9 @@ void _customBlockOptionActions(
         final level = context.node.attributes[HeadingBlockKeys.level] ?? 0;
         if ((type == HeadingBlockKeys.type ||
                 type == ToggleListBlockKeys.type) &&
-            level > 0) {
-          final offset = [13.0, 11.0, 8.0, 6.0, 4.0, 2.0];
-          top += offset[level - 1];
+            level is int && level > 0) {
+          final offset = [10.0, 8.0, 5.0, 4.0, 3.0, 2.0];
+          top += offset[level.clamp(1, 6).toInt() - 1];
         } else if (type == SimpleTableBlockKeys.type) {
           top += 8.0;
         } else {
@@ -813,7 +813,7 @@ DatabaseViewBlockComponentBuilder _buildDatabaseViewBlockComponentBuilder(
         if (UniversalPlatform.isMobile) {
           return configuration.padding(node);
         }
-        return const EdgeInsets.symmetric(vertical: 10);
+        return const EdgeInsets.symmetric(vertical: 8);
       },
     ),
   );
@@ -830,7 +830,7 @@ CalloutBlockComponentBuilder _buildCalloutBlockComponentBuilder(
         if (UniversalPlatform.isMobile) {
           return configuration.padding(node);
         }
-        return const EdgeInsets.symmetric(vertical: 10);
+        return const EdgeInsets.symmetric(vertical: 8);
       },
       textAlign: (node) => _buildTextAlignInTableCell(
         context,
@@ -926,7 +926,10 @@ ToggleListBlockComponentBuilder _buildToggleListBlockComponentBuilder(
           return configuration.padding(node).copyWith(top: top);
         }
 
-        return const EdgeInsets.only(top: 12.0, bottom: 4.0);
+        final level = node.attributes[ToggleListBlockKeys.level];
+        return level is int && level > 0
+          ? const EdgeInsets.only(top: 12, bottom: 4)
+          : configuration.padding(node);
       },
       textStyle: (node, {TextSpan? textSpan}) {
         final textStyle = _buildTextStyleInTableCell(
@@ -990,7 +993,7 @@ CustomLinkPreviewBlockComponentBuilder _buildLinkPreviewBlockComponentBuilder(
         if (UniversalPlatform.isMobile) {
           return configuration.padding(node);
         }
-        return const EdgeInsets.symmetric(vertical: 10);
+        return const EdgeInsets.symmetric(vertical: 8);
       },
     ),
   );

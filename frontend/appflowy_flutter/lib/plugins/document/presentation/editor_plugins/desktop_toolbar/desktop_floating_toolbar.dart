@@ -68,7 +68,7 @@ class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
   _Position calculateSelectionMenuOffset(
     Rect rect,
   ) {
-    const toolbarHeight = 40, topLimit = toolbarHeight + 8;
+    const toolbarHeight = 36, topLimit = toolbarHeight + 8;
     final bool isLongMenu = onlyShowInSingleSelectionAndTextType(editorState);
     final editorOffset =
         editorState.renderBox?.localToGlobal(Offset.zero) ?? Offset.zero;
@@ -81,7 +81,7 @@ class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
         rect.top < topLimit ? rect.bottom + topLimit : rect.top - topLimit;
     if (left + menuWidth > editorRect.right) {
       return _Position(
-        editorRect.right - menuWidth,
+        (editorRect.right - menuWidth).clamp(editorRect.left, editorRect.right).toDouble(),
         top,
         null,
       );

@@ -435,16 +435,17 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       child: BlocProvider.value(
         value: context.read<DocumentBloc>(),
         child: FloatingToolbar(
-          floatingToolbarHeight: 40,
-          padding: EdgeInsets.symmetric(horizontal: 6),
+          floatingToolbarHeight: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           style: FloatingToolbarStyle(
-            backgroundColor: Theme.of(context).cardColor,
-            toolbarActiveColor: Color(0xffe0f8fd),
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            toolbarActiveColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
           ),
           items: toolbarItems,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(appTheme.borderRadius.l),
-            color: appTheme.surfaceColorScheme.primary,
+            borderRadius: BorderRadius.circular(6),
+            color: Theme.of(context).colorScheme.surface,
+            border: Border.all(color: Theme.of(context).dividerColor),
             boxShadow: appTheme.shadow.small,
           ),
           toolbarBuilder: (_, child, onDismiss, isMetricsChanged) =>

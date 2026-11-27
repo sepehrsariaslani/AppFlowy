@@ -85,7 +85,8 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
     final fontStyle = Theme.of(context)
         .textTheme
         .bodyMedium!
-        .copyWith(fontSize: 40.0, fontWeight: FontWeight.w700);
+        .copyWith(fontSize: UniversalPlatform.isMobile ? 32.0 : 40.0,
+          height: 1.3, fontWeight: FontWeight.w700);
     final width = context.read<DocumentAppearanceCubit>().state.width;
     return BlocConsumer<ViewBloc, ViewState>(
       listenWhen: (previous, current) =>
@@ -98,7 +99,8 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
           child: Theme(
             data: Theme.of(context).copyWith(
               textSelectionTheme: TextSelectionThemeData(
-                cursorColor: appearance.selectionColor,
+                cursorColor: appearance.cursorColor ??
+                    DefaultAppearanceSettings.getDefaultCursorColor(context),
                 selectionColor: appearance.selectionColor ??
                     DefaultAppearanceSettings.getDefaultSelectionColor(context),
               ),
@@ -111,6 +113,11 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
               onLineCountChange: (count) => lineCount = count,
               decoration: InputDecoration(
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                isDense: true,
                 hintText: LocaleKeys.menuAppHeader_defaultNewPageName.tr(),
                 hintStyle: fontStyle.copyWith(
                   color: Theme.of(context).hintColor,
@@ -211,12 +218,13 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
     updatingViewName = true;
 
     Debounce.debounce(
-      'update view name',
+      'update view name-${widget.view.id}',
       const Duration(milliseconds: 250),
       () {
         if (!mounted) {
           return;
         }
+        if (!editorState.editable) return;
         if (context.read<ViewBloc>().state.view.name !=
             titleTextController.text) {
           context
@@ -264,10 +272,11 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
 
     final selection = titleTextController.selection;
     final text = titleTextController.text;
+    final offset = selection.baseOffset.clamp(0, text.length).toInt();
     // split the text into two lines based on the cursor position
     final parts = [
-      text.substring(0, selection.baseOffset),
-      text.substring(selection.baseOffset),
+      text.substring(0, offset),
+      text.substring(offset),
     ];
     titleTextController.text = parts[0];
 

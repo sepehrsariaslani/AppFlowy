@@ -26,8 +26,9 @@ class BlockActionButton extends StatelessWidget {
       richMessage: showTooltip ? richMessage : null,
       child: FlowyIconButton(
         width: 18.0,
-        hoverColor: Colors.transparent,
-        iconColorOnHover: Theme.of(context).iconTheme.color,
+        hoverColor: Theme.of(context).hoverColor,
+        iconColorOnHover: Theme.of(context).colorScheme.onSurface,
+        radius: BorderRadius.circular(4),
         onPressed: onTap,
         icon: MouseRegion(
           cursor: Platform.isWindows
@@ -35,8 +36,8 @@ class BlockActionButton extends StatelessWidget {
               : SystemMouseCursors.grab,
           child: FlowySvg(
             svg,
-            size: const Size.square(18.0),
-            color: Theme.of(context).iconTheme.color,
+            size: const Size.square(16),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
       ),

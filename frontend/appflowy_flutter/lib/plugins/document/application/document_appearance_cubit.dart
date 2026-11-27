@@ -70,7 +70,7 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
             defaultTextDirection: 'rtl',
             width: UniversalPlatform.isMobile
                 ? double.infinity
-                : EditorStyleCustomizer.maxDocumentWidth,
+                : EditorStyleCustomizer.readingDocumentWidth,
           ),
         );
 
