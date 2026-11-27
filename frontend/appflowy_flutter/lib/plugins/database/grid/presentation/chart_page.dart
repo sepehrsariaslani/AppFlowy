@@ -11,6 +11,8 @@ import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/domain/chart_filter.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_filter_dialog.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
@@ -92,6 +94,7 @@ class _ChartPageState extends State<ChartPage> {
   int _loadGeneration = 0;
   bool _isLoadingChartData = false;
   bool _chartDataFailed = false;
+  Set<String> _matchingRowIds = {};
   bool _isSavingSettings = false;
   GridState? _latestState;
   Timer? _chartRefreshTimer;
@@ -116,6 +119,7 @@ class _ChartPageState extends State<ChartPage> {
     if (next != null && jsonEncode(next.toJson()) != jsonEncode(_settings.toJson()) &&
         !_isSavingSettings) {
       _settings = next;
+      _chartDataFailed = false;
       _loadGeneration++;
       _loadSignature = null;
       _isLoadingChartData = true;
@@ -176,8 +180,9 @@ class _ChartPageState extends State<ChartPage> {
         !_isSavingSettings;
     final metrics = _effectiveMetrics(numberFields);
     final series = _seriesDefinitions(valueField, metrics, numberFields);
+    final validFilters = _settings.filters.isValidFor(state.fields);
     final points = groupField == null || _isLoadingChartData ||
-        _isSavingSettings || _chartDataFailed
+        _isSavingSettings || _chartDataFailed || !validFilters
         ? const <_ChartPoint>[]
         : _buildPoints(context, state, groupField, series);
 
@@ -191,6 +196,16 @@ class _ChartPageState extends State<ChartPage> {
           valueField,
           editable: editable,
         ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
+          child: Align(alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: editable ? () => unawaited(_editFilters(state.fields)) : null,
+              icon: const Icon(Icons.filter_list, size: 18),
+              label: Text('${'databaseChartFilter.title'.tr()} (${_settings.filters.rules.length})'),
+            ),
+          ),
+        ),
         if (_supportsMultipleSeries)
           _buildMetricControls(numberFields, valueField, metrics, editable),
         if (groupField?.fieldType == FieldType.DateTime)
@@ -201,7 +216,11 @@ class _ChartPageState extends State<ChartPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        if (_chartDataFailed)
+        if (!validFilters)
+          widget.shrinkWrap
+              ? SizedBox(height: 220, child: Center(child: Text('databaseChartFilter.invalid'.tr())))
+              : Expanded(child: Center(child: Text('databaseChartFilter.invalid'.tr())))
+        else if (_chartDataFailed)
           widget.shrinkWrap
               ? SizedBox(height: 220, child: _buildLoadError())
               : Expanded(child: _buildLoadError())
@@ -481,6 +500,19 @@ class _ChartPageState extends State<ChartPage> {
     ],
   ));
 
+  Future<void> _editFilters(List<FieldInfo> fields) async {
+    final before = jsonEncode(_settings.filters.toJson());
+    final result = await showDialog<ChartFilterSettings>(context: context,
+      builder: (_) => ChartFilterDialog(fields: fields, initial: _settings.filters));
+    if (!mounted || result == null || !widget.allowCardEdits || _isSavingSettings ||
+        before != jsonEncode(_settings.filters.toJson())) return;
+    if (!result.isValidFor(_gridBloc.state.fields)) return;
+    await _saveSettings(_settings.copyWith(filters: result));
+  }
+
+  Iterable<RowInfo> _includedRows(GridState state) => _settings.filters.rules.isEmpty
+      ? state.rowInfos : state.rowInfos.where((row) => _matchingRowIds.contains(row.rowId));
+
   Widget _buildNumber(
     BuildContext context,
     GridState state,
@@ -488,11 +520,11 @@ class _ChartPageState extends State<ChartPage> {
   ) {
     final accumulator = _ChartAccumulator();
     if (valueField == null) {
-      for (final _ in state.rowInfos) {
+      for (final _ in _includedRows(state)) {
         accumulator.add(1);
       }
     } else {
-      for (final row in state.rowInfos) {
+      for (final row in _includedRows(state)) {
         final metric = _parseNumber(
           _cellValuesByRowId[row.rowId]?[valueField.id],
         );
@@ -517,7 +549,7 @@ class _ChartPageState extends State<ChartPage> {
           children: [
             Text(label, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            if (valueField != null && (_isLoadingChartData || _isSavingSettings))
+            if (_isLoadingChartData || _isSavingSettings)
               const CircularProgressIndicator.adaptive()
             else
               FittedBox(
@@ -718,7 +750,7 @@ class _ChartPageState extends State<ChartPage> {
     final totals = <String, List<_ChartAccumulator>>{};
     final dateOrder = <String, int>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
-    for (final row in state.rowInfos) {
+    for (final row in _includedRows(state)) {
       final values = _cellValuesByRowId[row.rowId];
       if (values == null) continue;
       final category = values[groupField.id];
@@ -837,26 +869,7 @@ class _ChartPageState extends State<ChartPage> {
     return ['databaseChart.emptyValue'.tr()];
   }
 
-  double? _parseNumber(Object? value) {
-    if (value is num) {
-      return value.isFinite ? value.toDouble() : null;
-    }
-    if (value is! String) return null;
-    var normalized = value.trim()
-        .replaceAll(',', '')
-        .replaceAll('٬', '')
-        .replaceAll('٫', '.')
-        .replaceAll('−', '-');
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    const arabic = '٠١٢٣٤٥٦٧٨٩';
-    for (var index = 0; index < 10; index++) {
-      normalized = normalized.replaceAll(persian[index], '$index')
-          .replaceAll(arabic[index], '$index');
-    }
-    if (normalized.isEmpty) return null;
-    final number = double.tryParse(normalized);
-    return number != null && number.isFinite ? number : null;
-  }
+  double? _parseNumber(Object? value) => parseChartNumber(value);
 
   Future<Object?> _loadCell(RowInfo row, FieldInfo field) async {
     final cellContext = CellContext(fieldId: field.id, rowId: row.rowId);
@@ -898,6 +911,15 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   void _loadChartData(GridState state) {
+    if (!_settings.filters.isValidFor(state.fields)) {
+      _loadGeneration++;
+      _loadSignature = null;
+      _cellValuesByRowId.clear();
+      _matchingRowIds = {};
+      _clearCellListeners();
+      if (mounted) setState(() { _isLoadingChartData = false; _chartDataFailed = false; });
+      return;
+    }
     final groupFields = _groupFields(state.fields);
     final isNumber = _settings.chartType == DatabaseChartType.number;
     final groupField = isNumber ? null : _effectiveGroupField(groupFields);
@@ -919,10 +941,13 @@ class _ChartPageState extends State<ChartPage> {
       if (groupField != null) groupField.id: groupField,
       if (valueField != null) valueField.id: valueField,
       for (final metric in metrics) metric.fieldId: numberFields.firstWhere((field) => field.id == metric.fieldId),
+      for (final rule in _settings.filters.rules)
+        rule.fieldId: state.fields.firstWhere((field) => field.id == rule.fieldId),
     }.values.toList();
     _syncCellListeners(state, readFields);
     final signature = [
       _settings.chartType.name,
+      jsonEncode(_settings.filters.toJson()),
       groupField?.id ?? '',
       readFields.map((field) => '${field.id}:${field.fieldType.value}').join(','),
       state.fields.map((field) => field.id).join(','),
@@ -935,6 +960,7 @@ class _ChartPageState extends State<ChartPage> {
     _loadSignature = signature;
     final generation = ++_loadGeneration;
     _cellValuesByRowId.clear();
+    _matchingRowIds = {};
     _chartDataFailed = false;
     if (readFields.isEmpty) {
       if (mounted) setState(() => _isLoadingChartData = false);
@@ -950,6 +976,8 @@ class _ChartPageState extends State<ChartPage> {
     GridState state, List<FieldInfo> fields, int generation,
   ) async {
     final loaded = <String, Map<String, Object?>>{};
+    final filters = _settings.filters;
+    final matching = <String>{};
     final rows = state.rowInfos;
     try {
       for (var start = 0; start < rows.length; start += 16) {
@@ -971,12 +999,16 @@ class _ChartPageState extends State<ChartPage> {
         }));
         if (!mounted || generation != _loadGeneration) return;
         for (final result in results) {
-          loaded[result.rowId] = result.values;
+          if (filters.matches(result.values)) {
+            matching.add(result.rowId);
+            loaded[result.rowId] = result.values;
+          }
         }
       }
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _cellValuesByRowId.addAll(loaded);
+        _matchingRowIds = matching;
         _isLoadingChartData = false;
       });
     } catch (error) {
@@ -1049,13 +1081,7 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
     if (_isSavingSettings || !widget.allowCardEdits) return;
-    if (nextSettings.chartType == _settings.chartType &&
-        nextSettings.aggregation == _settings.aggregation &&
-        nextSettings.dateBucket == _settings.dateBucket &&
-        nextSettings.groupByFieldId == _settings.groupByFieldId &&
-        nextSettings.valueFieldId == _settings.valueFieldId &&
-        jsonEncode(nextSettings.additionalMetrics.map((metric) => metric.toJson()).toList()) ==
-            jsonEncode(_settings.additionalMetrics.map((metric) => metric.toJson()).toList())) {
+    if (jsonEncode(nextSettings.toJson()) == jsonEncode(_settings.toJson())) {
       return;
     }
     final previousSettings = _settings;

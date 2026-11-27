@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:appflowy/plugins/database/domain/chart_filter.dart';
+
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 
 const appFlowyDatabaseViewKindKey = 'appflowy_database_view_kind';
@@ -49,6 +51,7 @@ class ChartViewSettings {
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
     this.additionalMetrics = const [],
+    this.filters = const ChartFilterSettings(),
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -82,6 +85,7 @@ class ChartViewSettings {
       }
       return ChartViewSettings(
         additionalMetrics: List.unmodifiable(metrics),
+        filters: ChartFilterSettings.fromJson(settings['filters']),
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
@@ -102,6 +106,7 @@ class ChartViewSettings {
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
   final List<ChartMetric> additionalMetrics;
+  final ChartFilterSettings filters;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -112,6 +117,7 @@ class ChartViewSettings {
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
     List<ChartMetric>? additionalMetrics,
+    ChartFilterSettings? filters,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -122,6 +128,7 @@ class ChartViewSettings {
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
+        filters: filters ?? this.filters,
       );
 
   Map<String, Object?> toJson() => {
@@ -131,6 +138,7 @@ class ChartViewSettings {
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
+        'filters': filters.toJson(),
       };
 }
 
