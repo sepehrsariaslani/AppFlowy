@@ -677,12 +677,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     final theme = Theme.of(context);
     final visible = _visibleBlocks;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       width: double.infinity,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withOpacity(0.04),
-        borderRadius: BorderRadius.circular(8),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

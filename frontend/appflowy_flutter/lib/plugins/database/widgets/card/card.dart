@@ -59,6 +59,11 @@ class RowCard extends StatefulWidget {
     this.feedMode = false,
     this.expandedFeedPreview = false,
     this.showFeedMedia = true,
+    this.feedOnOpen,
+    this.feedOnRead,
+    this.feedDiscussionExpanded = false,
+    this.feedToggleDiscussion,
+    this.feedCompactProperties = true,
   });
 
   final FieldController fieldController;
@@ -101,6 +106,8 @@ class RowCard extends StatefulWidget {
   final bool feedMode;
   final bool expandedFeedPreview;
   final bool showFeedMedia;
+  final VoidCallback? feedOnOpen, feedOnRead, feedToggleDiscussion;
+  final bool feedDiscussionExpanded, feedCompactProperties;
 
   @override
   State<RowCard> createState() => _RowCardState();
@@ -219,13 +226,50 @@ class _RowCardState extends State<RowCard> {
           ));
         }
         final preview = _documentPreview(state.rowMeta);
+        final theme = Theme.of(context);
+        final ordinaryProperties = cells.skip(1).where((meta) =>
+          widget.fieldController.getField(meta.fieldId)?.fieldType != FieldType.Media).toList();
+        final mediaProperties = cells.skip(1).where((meta) =>
+          widget.fieldController.getField(meta.fieldId)?.fieldType == FieldType.Media).toList();
         return Padding(
           padding: widget.styleConfiguration.cardPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (cells.isNotEmpty) cell(cells.first, title: true),
+              if (cells.isNotEmpty)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: widget.feedOnOpen == null
+                    ? cell(cells.first, title: true)
+                    : InkWell(
+                        borderRadius: BorderRadius.circular(4),
+                        onTap: widget.feedOnOpen,
+                        child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: cell(cells.first, title: true)),
+                      )),
+                  if (widget.feedOnOpen != null)
+                    IconButton(
+                      tooltip: 'databaseFeed.openPost'.tr(),
+                      onPressed: widget.feedOnOpen,
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                    ),
+                ]),
+              if (ordinaryProperties.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                if (widget.feedCompactProperties)
+                  LayoutBuilder(builder: (context, constraints) {
+                    final available = constraints.maxWidth;
+                    final width = available < 340 ? available :
+                      ((available - 12) / 2).clamp(150.0, 320.0).toDouble();
+                    return Wrap(spacing: 12, runSpacing: 8, children: [
+                      for (final meta in ordinaryProperties)
+                        SizedBox(width: width, child: cell(meta)),
+                    ]);
+                  })
+                else
+                  for (final meta in ordinaryProperties)
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: cell(meta)),
+              ],
               if (widget.showCover && state.rowMeta.cover.data.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 if (state.rowMeta.cover.coverType == CoverTypePB.FileCover)
@@ -242,16 +286,36 @@ class _RowCardState extends State<RowCard> {
                 const SizedBox(height: 8),
                 preview,
               ],
-              for (final meta in cells.skip(1)) ...[
-                const SizedBox(height: 8),
+              for (final meta in mediaProperties) ...[
+                const SizedBox(height: 12),
                 cell(meta),
               ],
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: RowCommentButton(viewId: widget.viewId, rowId: state.rowMeta.id),
-              ),
+              const SizedBox(height: 12),
+              Divider(height: 1, color: theme.dividerColor),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                if (widget.feedToggleDiscussion != null)
+                  TextButton.icon(
+                    onPressed: widget.feedToggleDiscussion,
+                    icon: Icon(widget.feedDiscussionExpanded
+                      ? Icons.chat_bubble : Icons.chat_bubble_outline, size: 18),
+                    label: Text((widget.feedDiscussionExpanded
+                      ? 'databaseFeed.hideDiscussion' : 'rowComments.title').tr()),
+                  )
+                else
+                  RowCommentButton(viewId: widget.viewId, rowId: state.rowMeta.id),
+                if (widget.feedOnRead != null && !state.rowMeta.isDocumentEmpty)
+                  TextButton.icon(
+                    onPressed: widget.feedOnRead,
+                    icon: const Icon(Icons.article_outlined, size: 18),
+                    label: Text('databaseFeed.readPost'.tr()),
+                  ),
+              ]),
+              if (widget.feedDiscussionExpanded && widget.feedToggleDiscussion != null)
+                RowCommentsPanel(
+                  key: ValueKey((widget.viewId, state.rowMeta.id)),
+                  viewId: widget.viewId, rowId: state.rowMeta.id,
+                  inline: true, onClose: widget.feedToggleDiscussion,
+                ),
             ],
           ),
         );

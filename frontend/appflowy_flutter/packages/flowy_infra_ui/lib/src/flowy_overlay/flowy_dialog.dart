@@ -19,6 +19,7 @@ class FlowyDialog extends StatelessWidget {
     this.alignment,
     this.insetPadding,
     this.width,
+    this.height,
   });
 
   final Widget? title;
@@ -36,6 +37,7 @@ class FlowyDialog extends StatelessWidget {
   final EdgeInsets? insetPadding;
 
   final double? width;
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +57,7 @@ class FlowyDialog extends StatelessWidget {
         Material(
           type: MaterialType.transparency,
           child: Container(
-            height: expandHeight ? size.height : null,
+            height: height ?? (expandHeight ? size.height : null),
             width: width ?? size.width,
             constraints: constraints,
             child: child,

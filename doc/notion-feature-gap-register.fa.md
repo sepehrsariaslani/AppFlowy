@@ -421,3 +421,5 @@
 - [نمای کلی قابلیت‌های Notion](https://www.notion.com/product/features)
 - [تغییرات و انتشارهای AppFlowy](https://appflowy.com/what-is-new)
 - [انتشارهای رسمی در GitHub](https://github.com/AppFlowy-IO/AppFlowy/releases)
+
+- بهبود UX نمای Feed: کارت‌های مطالعه، تعامل مستقل عنوان/خواننده/گفتگو، نظرگذاری درون کارت، تنظیمات عرض و چیدمان property و نحوهٔ بازکردن صفحه با metadata مستقل view افزوده شدند؛ شمارش بازدید واقعی و پنل کناری غیرمدال هنوز باقی‌اند.

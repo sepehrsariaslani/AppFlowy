@@ -20,7 +20,7 @@ class RowCommentButton extends StatelessWidget {
     final label = 'rowComments.title'.tr();
     void open() => unawaited(showDialog<void>(
       context: context,
-      builder: (_) => _RowCommentsDialog(viewId: viewId, rowId: rowId),
+      builder: (_) => RowCommentsPanel(viewId: viewId, rowId: rowId),
     ));
     return compact
         ? IconButton(
@@ -36,15 +36,22 @@ class RowCommentButton extends StatelessWidget {
   }
 }
 
-class _RowCommentsDialog extends StatefulWidget {
-  const _RowCommentsDialog({required this.viewId, required this.rowId});
+/// Reuses the same private repository and permission-checked composer in
+/// both a dialog and an explicitly expanded Feed discussion.
+class RowCommentsPanel extends StatefulWidget {
+  const RowCommentsPanel({
+    super.key, required this.viewId, required this.rowId,
+    this.inline = false, this.onClose,
+  });
   final String viewId, rowId;
+  final bool inline;
+  final VoidCallback? onClose;
 
   @override
-  State<_RowCommentsDialog> createState() => _RowCommentsDialogState();
+  State<RowCommentsPanel> createState() => _RowCommentsPanelState();
 }
 
-class _RowCommentsDialogState extends State<_RowCommentsDialog> {
+class _RowCommentsPanelState extends State<RowCommentsPanel> {
   late final RowCommentRepository _repository = RowCommentRepository(
     viewId: widget.viewId, rowId: widget.rowId,
   );
@@ -448,11 +455,11 @@ class _RowCommentsDialogState extends State<_RowCommentsDialog> {
     final page = _page;
     final theme = Theme.of(context);
     final media = MediaQuery.of(context);
-    return Dialog(
-      insetPadding: const EdgeInsets.all(12),
-      child: SizedBox(
-        width: 680,
-        height: (media.size.height * 0.85).clamp(280.0, 780.0).toDouble(),
+    final panel = SizedBox(
+        width: widget.inline ? double.infinity : 680,
+        height: widget.inline
+            ? (media.size.height * 0.65).clamp(360.0, 580.0).toDouble()
+            : (media.size.height * 0.85).clamp(280.0, 780.0).toDouble(),
         child: Column(
           children: [
             Padding(
@@ -468,7 +475,7 @@ class _RowCommentsDialogState extends State<_RowCommentsDialog> {
                 ),
                 IconButton(
                   tooltip: 'rowComments.close'.tr(),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: widget.inline ? widget.onClose : () => Navigator.pop(context),
                   icon: const Icon(Icons.close),
                 ),
               ]),
@@ -532,7 +539,8 @@ class _RowCommentsDialogState extends State<_RowCommentsDialog> {
             ],
           ],
         ),
-      ),
-    );
+      );
+    if (widget.inline) return panel;
+    return Dialog(insetPadding: const EdgeInsets.all(12), child: panel);
   }
 }

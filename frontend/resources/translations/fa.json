@@ -865,6 +865,18 @@
     "restore": "اندازهٔ معمول"
   },
   "databaseFeed": {
+    "openPost": "بازکردن صفحه",
+    "newPost": "جدید",
+    "readPost": "خواندن پست",
+    "hideDiscussion": "بستن گفتگو",
+    "layoutSettings": "چیدمان",
+    "openPagesIn": "نحوهٔ باز شدن صفحه",
+    "cardWidth": "عرض فید",
+    "propertyLayout": "چیدمان ویژگی‌ها",
+    "searchProperties": "جست‌وجوی ویژگی‌ها",
+    "openMode": {"center":"پنجرهٔ مرکزی","side":"پنل کناری","fullPage":"صفحهٔ کامل"},
+    "width": {"reading":"عرض مطالعه","wide":"عریض"},
+    "properties": {"compact":"فشرده","stacked":"ستونی"},
     "referenceBoardPreview": "پیش‌نمایش برد — گروه‌های قابل نمایش",
     "referenceAgendaPreview": "برنامهٔ زمانی تقویم — ردیف‌های تاریخ‌دار",
     "referenceUntitledRow": "بدون عنوان",

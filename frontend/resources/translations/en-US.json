@@ -3626,6 +3626,18 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "openPost": "Open page",
+    "newPost": "New",
+    "readPost": "Read post",
+    "hideDiscussion": "Hide discussion",
+    "layoutSettings": "Layout",
+    "openPagesIn": "Open pages in",
+    "cardWidth": "Feed width",
+    "propertyLayout": "Property layout",
+    "searchProperties": "Search properties",
+    "openMode": {"center":"Center peek","side":"Side panel","fullPage":"Full page"},
+    "width": {"reading":"Reading width","wide":"Wide"},
+    "properties": {"compact":"Compact","stacked":"Stacked"},
     "referenceBoardPreview": "Board preview — visible groups",
     "referenceAgendaPreview": "Calendar agenda — dated rows",
     "referenceUntitledRow": "Untitled",

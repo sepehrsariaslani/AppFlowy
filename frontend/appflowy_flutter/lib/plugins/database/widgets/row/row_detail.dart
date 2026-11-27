@@ -31,11 +31,13 @@ class RowDetailPage extends StatefulWidget with FlowyOverlayDelegate {
     required this.databaseController,
     this.allowOpenAsFullPage = true,
     this.userProfile,
+    this.sidePeek = false,
   });
 
   final RowController rowController;
   final DatabaseController databaseController;
   final bool allowOpenAsFullPage;
+  final bool sidePeek;
   final UserProfilePB? userProfile;
 
   @override
@@ -71,7 +73,13 @@ class _RowDetailPageState extends State<RowDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
     return FlowyDialog(
+      alignment: widget.sidePeek ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
+      insetPadding: widget.sidePeek ? EdgeInsets.zero : null,
+      width: widget.sidePeek ? (size.width * 0.55).clamp(360.0, 760.0).toDouble() : null,
+      height: widget.sidePeek ? size.height * 0.94 : null,
+      shape: widget.sidePeek ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero) : null,
       child: ChangeNotifierProvider.value(
         value: dropManagerState,
         child: MultiBlocProvider(
@@ -154,7 +162,14 @@ class _RowDetailPageState extends State<RowDetailPage> {
                   right: Directionality.of(context) == TextDirection.rtl
                       ? null
                       : 12,
-                  child: Row(children: actions(context)),
+                  child: Row(children: [
+                    ...actions(context),
+                    if (widget.sidePeek) IconButton(
+                      tooltip: 'databaseFeed.close'.tr(),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ]),
                 ),
               ],
             ),

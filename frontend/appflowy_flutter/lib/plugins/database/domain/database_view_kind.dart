@@ -323,8 +323,17 @@ String galleryDatabaseViewExtra() => jsonEncode({
     });
 
 /// Feed uses Grid's native row, visibility, filter and sort settings.
+enum FeedOpenMode { center, side, fullPage }
+enum FeedCardWidth { reading, wide }
+enum FeedPropertyLayout { compact, stacked }
+
 class FeedViewSettings {
-  const FeedViewSettings({this.showCover = true, this.showContent = true, this.showMedia = true});
+  const FeedViewSettings({
+    this.showCover = true, this.showContent = true, this.showMedia = true,
+    this.openMode = FeedOpenMode.center,
+    this.cardWidth = FeedCardWidth.reading,
+    this.propertyLayout = FeedPropertyLayout.compact,
+  });
 
   factory FeedViewSettings.fromExtra(String raw) {
     try {
@@ -336,6 +345,18 @@ class FeedViewSettings {
         showCover: settings['show_cover'] != false,
         showContent: settings['show_content'] != false,
         showMedia: settings['show_media'] != false,
+        openMode: FeedOpenMode.values.firstWhere(
+          (mode) => mode.name == settings['open_mode'],
+          orElse: () => FeedOpenMode.center,
+        ),
+        cardWidth: FeedCardWidth.values.firstWhere(
+          (width) => width.name == settings['card_width'],
+          orElse: () => FeedCardWidth.reading,
+        ),
+        propertyLayout: FeedPropertyLayout.values.firstWhere(
+          (layout) => layout.name == settings['property_layout'],
+          orElse: () => FeedPropertyLayout.compact,
+        ),
       );
     } on FormatException {
       return const FeedViewSettings();
@@ -345,11 +366,17 @@ class FeedViewSettings {
   final bool showCover;
   final bool showContent;
   final bool showMedia;
+  final FeedOpenMode openMode;
+  final FeedCardWidth cardWidth;
+  final FeedPropertyLayout propertyLayout;
 
   Map<String, Object?> toJson() => {
     'show_cover': showCover,
     'show_content': showContent,
     'show_media': showMedia,
+    'open_mode': openMode.name,
+    'card_width': cardWidth.name,
+    'property_layout': propertyLayout.name,
   };
 }
 
