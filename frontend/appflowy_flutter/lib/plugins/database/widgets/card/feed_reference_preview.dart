@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:appflowy/core/notification/grid_notification.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
+
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -47,6 +52,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
   List<List<String>> _rows = const [];
   (String, String)? _session;
   ViewListener? _listener;
+  DatabaseNotificationListener? _databaseListener;
   Timer? _timer;
   bool _pending = false;
 
@@ -85,6 +91,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       final listener = _listener;
       if (listener != null) unawaited(listener.stop());
       _listener = null;
+      final database = _databaseListener;
+      if (database != null) unawaited(database.stop());
+      _databaseListener = null;
       setState(() {
         _revision++;
         _expanded = false;
@@ -105,6 +114,30 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
         onViewMoveToTrash: (_) => _invalidate(),
         onViewRestored: (_) => _changed(),
       );
+    _databaseListener = DatabaseNotificationListener(
+      objectId: widget.targetId,
+      handler: (type, _) {
+        switch (type) {
+          case DatabaseNotification.DidDeleteDatabaseView:
+          case DatabaseNotification.DidMoveDatabaseViewToTrash:
+            _invalidate();
+            break;
+          case DatabaseNotification.DidUpdateRow:
+          case DatabaseNotification.DidUpdateViewRowsVisibility:
+          case DatabaseNotification.DidUpdateFields:
+          case DatabaseNotification.DidUpdateFilter:
+          case DatabaseNotification.DidUpdateSort:
+          case DatabaseNotification.DidReorderRows:
+          case DatabaseNotification.DidReorderSingleRow:
+          case DatabaseNotification.DidUpdateSettings:
+          case DatabaseNotification.DidUpdateDatabaseLayout:
+            _changed();
+            break;
+          default:
+            break;
+        }
+      },
+    );
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!_loading) unawaited(_load());
     });
@@ -118,6 +151,34 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     } else {
       unawaited(_load());
     }
+  }
+
+  static bool _supports(FieldType type) => [
+    FieldType.RichText, FieldType.Number, FieldType.SingleSelect,
+    FieldType.MultiSelect, FieldType.Checkbox, FieldType.DateTime, FieldType.URL,
+  ].contains(type);
+
+  String _formatCell(FieldType type, List<int> data) {
+    if (data.isEmpty) return '';
+    if (data.length > 65536) return '…';
+    final value = switch (type) {
+      FieldType.SingleSelect || FieldType.MultiSelect =>
+        SelectOptionCellDataPB.fromBuffer(data).selectOptions
+          .map((option) => option.name).join('، '),
+      FieldType.Checkbox => CheckboxCellDataPB.fromBuffer(data).isChecked
+          ? 'databaseChart.checked'.tr() : 'databaseChart.unchecked'.tr(),
+      FieldType.DateTime => _formatDate(DateCellDataPB.fromBuffer(data)),
+      FieldType.URL => URLCellDataPB.fromBuffer(data).content,
+      FieldType.RichText || FieldType.Number => utf8.decode(data),
+      _ => '',
+    };
+    return String.fromCharCodes(value.runes.take(250));
+  }
+
+  String _formatDate(DateCellDataPB date) {
+    if (!date.hasTimestamp()) return '';
+    final start = DateTime.fromMillisecondsSinceEpoch(date.timestamp.toInt() * 1000);
+    return formatAppFlowyDate(context, start);
   }
 
   Future<void> _load() async {
@@ -177,7 +238,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
         final fields = fieldsResult.getOrThrow().where((field) =>
           !computed.contains(field.id) &&
           visibility[field.id] == FieldVisibility.AlwaysShown &&
-          (field.fieldType == FieldType.RichText || field.fieldType == FieldType.Number)
+          _supports(field.fieldType)
         ).toList();
         // Keep the primary field first, then the native field order.
         final selected = [
@@ -204,16 +265,24 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
               cellContext: CellContext(fieldId: field.id, rowId: row.id),
             );
             if (cell.isFailure) throw StateError('cell unavailable');
-            final data = cell.getOrThrow().data;
-            if (data.length > 65536) {
-              values.add('…');
-            } else {
-              values.add(String.fromCharCodes(
-                utf8.decode(data).runes.take(250),
-              ));
-            }
+            if (!current()) return;
+            values.add(_formatCell(field.fieldType, cell.getOrThrow().data));
           }
           rows.add(values);
+        }
+        // Confirm visible field settings did not change while cells were read.
+        // Never publish a previously visible field after it becomes hidden.
+        final freshSettings = await FieldSettingsBackendService(viewId: view.id)
+            .getAllFieldSettings();
+        if (!current()) return;
+        if (freshSettings.isFailure) throw StateError('settings unavailable');
+        final freshVisibility = {
+          for (final setting in freshSettings.getOrThrow())
+            setting.fieldId: setting.visibility,
+        };
+        if (selected.any((field) =>
+            freshVisibility[field.id] != FieldVisibility.AlwaysShown)) {
+          throw StateError('visibility changed');
         }
       }
       // Discard the whole snapshot if the source reference or target access
@@ -252,6 +321,8 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     _timer?.cancel();
     final listener = _listener;
     if (listener != null) unawaited(listener.stop());
+    final database = _databaseListener;
+    if (database != null) unawaited(database.stop());
     super.dispose();
   }
 

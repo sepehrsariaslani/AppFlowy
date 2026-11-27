@@ -867,7 +867,7 @@
   "databaseFeed": {
     "showReferencePreview": "نمایش پیش‌نمایش",
     "hideReferencePreview": "بستن پیش‌نمایش",
-    "referenceNoSupportedFields": "ویژگی متنی یا عددی قابل‌نمایش برای این پیش‌نمایش وجود ندارد.",
+    "referenceNoSupportedFields": "ویژگی قابل‌نمایش و پشتیبانی‌شده‌ای برای پیش‌نمایش وجود ندارد.",
     "referenceEmpty": "ردیفی مطابق این نما وجود ندارد.",
     "referenceLimit": "پیش‌نمایش محدود به ۱۰۰ ردیف نخست است.",
     "childPage": "بازکردن صفحهٔ فرزند",
