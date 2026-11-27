@@ -68,7 +68,6 @@ class ChartPage extends StatefulWidget {
     this.allowCardEdits = true,
     this.sourceComputedFieldIds = const {},
     this.authorizeRead,
-    this.onSourceDenied,
   }) : assert(databaseController != null || sharedGridBloc != null);
 
   final ViewPB view;
@@ -81,7 +80,6 @@ class ChartPage extends StatefulWidget {
   final bool allowCardEdits;
   final Set<String> sourceComputedFieldIds;
   final Future<bool> Function()? authorizeRead;
-  final VoidCallback? onSourceDenied;
 
   @override
   State<ChartPage> createState() => _ChartPageState();
@@ -164,9 +162,9 @@ class _ChartPageState extends State<ChartPage> {
         listener: _onGridStateChanged,
         builder: (context, state) => state.loadingState.map(
           idle: (_) => const SizedBox.shrink(),
-          loading: (_) => const Center(
-            child: CircularProgressIndicator.adaptive(),
-          ),
+          loading: (_) => widget.shrinkWrap
+              ? const SizedBox(height: 180, child: Center(child: CircularProgressIndicator.adaptive()))
+              : const Center(child: CircularProgressIndicator.adaptive()),
           finish: (result) => result.successOrFail.fold(
             (_) => _buildChartView(context, state),
             (error) => Center(child: AppFlowyErrorPage(error: error)),
@@ -207,8 +205,9 @@ class _ChartPageState extends State<ChartPage> {
     final metrics = _effectiveMetrics(numberFields);
     final series = _seriesDefinitions(valueField, metrics, numberFields);
     final validFilters = _settings.filters.isValidFor(_filterFields(state.fields));
+    final validFields = _hasConfiguredFields(groupFields, numberFields);
     final points = groupField == null || _isLoadingChartData ||
-        _isSavingSettings || _chartDataFailed || !validFilters
+        _isSavingSettings || _chartDataFailed || !validFilters || !validFields
         ? const <_ChartPoint>[]
         : _buildPoints(context, state, groupField, series);
 
@@ -242,7 +241,11 @@ class _ChartPageState extends State<ChartPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        if (!validFilters)
+        if (!validFields)
+          widget.shrinkWrap
+              ? SizedBox(height: 220, child: _buildInvalidFields(editable))
+              : Expanded(child: _buildInvalidFields(editable))
+        else if (!validFilters)
           widget.shrinkWrap
               ? SizedBox(height: 220, child: Center(child: Text('databaseChartFilter.invalid'.tr())))
               : Expanded(child: Center(child: Text('databaseChartFilter.invalid'.tr())))
@@ -263,6 +266,26 @@ class _ChartPageState extends State<ChartPage> {
       ],
     );
   }
+
+  bool _hasConfiguredFields(List<FieldInfo> groups, List<FieldInfo> numbers) {
+    final group = _settings.groupByFieldId;
+    final value = _settings.valueFieldId;
+    return (_settings.chartType == DatabaseChartType.number || group == null ||
+            groups.any((field) => field.id == group)) &&
+        (value == null || numbers.any((field) => field.id == value)) &&
+        (!_supportsMultipleSeries || _settings.additionalMetrics.every(
+          (metric) => numbers.any((field) => field.id == metric.fieldId)));
+  }
+
+  Widget _buildInvalidFields(bool editable) => Center(child: Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text('databaseChartFilter.invalidFields'.tr(), textAlign: TextAlign.center),
+      if (editable) TextButton(onPressed: () => unawaited(_saveSettings(_settings.copyWith(
+        clearGroupByFieldId: true, clearValueFieldId: true, additionalMetrics: [],
+      ))), child: Text('databaseChartFilter.resetFields'.tr())),
+    ],
+  ));
 
   Widget _buildToolbar(
     List<FieldInfo> groupFields,
@@ -977,6 +1000,10 @@ class _ChartPageState extends State<ChartPage> {
     final numberFields = state.fields
         .where((field) => field.fieldType == FieldType.Number)
         .toList();
+    if (!_hasConfiguredFields(groupFields, numberFields)) {
+      _invalidateSourceRead();
+      return;
+    }
     final valueField = _effectiveValueField(numberFields);
     final metrics = _effectiveMetrics(numberFields);
     final readFields = <String, FieldInfo>{
@@ -1027,7 +1054,6 @@ class _ChartPageState extends State<ChartPage> {
     try {
       final authorize = widget.authorizeRead;
       if (authorize != null && !await authorize()) {
-        if (mounted && generation == _loadGeneration) widget.onSourceDenied?.call();
         return;
       }
       for (var start = 0; start < rows.length; start += 16) {
@@ -1062,7 +1088,6 @@ class _ChartPageState extends State<ChartPage> {
       }
       if (!mounted || generation != _loadGeneration) return;
       if (authorize != null && !await authorize()) {
-        if (mounted && generation == _loadGeneration) widget.onSourceDenied?.call();
         return;
       }
       if (!mounted || generation != _loadGeneration) return;

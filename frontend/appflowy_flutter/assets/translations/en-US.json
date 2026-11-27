@@ -3711,6 +3711,8 @@
     "save": "Save",
     "invalid": "A filter is invalid. Edit or remove it to see results.",
     "missingField": "Missing field",
+    "invalidFields": "A selected chart field was deleted or changed. Select valid fields or reset the field choices.",
+    "resetFields": "Reset field choices",
     "condition": "Condition",
     "field": "Property",
     "operator": "Operator",

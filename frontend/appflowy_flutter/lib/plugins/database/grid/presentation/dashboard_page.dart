@@ -67,7 +67,10 @@ class _DashboardPageState extends State<DashboardPage> {
     _sourceAccess = DashboardSourceAccess(dashboardViewId: widget.view.id);
     _access = PageAccessLevelBloc(view: widget.view)..add(PageAccessLevelEvent.initial());
     _read(widget.view.extra);
-    _listener.start(onViewUpdated: (view) {
+    _listener.start(
+      onViewDeleted: (_) => _invalidateHost(),
+      onViewMoveToTrash: (_) => _invalidateHost(),
+      onViewUpdated: (view) {
       if (!mounted) return;
       if (_saving) {
         _reloadAfterSave = true;
@@ -77,6 +80,16 @@ class _DashboardPageState extends State<DashboardPage> {
       setState(() => _read(view.extra));
     });
     unawaited(_reload());
+  }
+
+  void _invalidateHost() {
+    if (!mounted) return;
+    _readRevision++;
+    for (final source in _sources.values) { source.invalidate(); }
+    setState(() {
+      _settings = null;
+      _reconcileSources();
+    });
   }
 
   void _read(String raw) {
@@ -226,8 +239,16 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _add(DatabaseChartType type) async {
     if (!_editable || _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+    final selected = await showDialog<String>(context: context,
+      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id));
+    if (!_editable || selected == null ||
+        _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+    final source = await _sourceAccess.getAuthorizedView(selected);
+    if (!_editable || source == null ||
+        _settings!.cards.length >= DashboardViewSettings.maxCards) return;
     await _save([..._settings!.cards,
       DashboardCardSettings(id: const Uuid().v4(), title: _typeName(type),
+        sourceViewId: selected == widget.view.id ? null : selected,
         chart: ChartViewSettings(chartType: type)),
     ]);
   }
@@ -542,7 +563,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     child: Text('databaseDashboard.retry'.tr())),
                 ]));
         }
-        final ready = !state.loadingState.isLoading();
+        final ready = source.isReady && !state.loadingState.isLoading();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 0),
             child: Row(children: [
@@ -560,7 +581,6 @@ class _DashboardPageState extends State<DashboardPage> {
             sharedGridBloc: source,
             sourceComputedFieldIds: source.computedFieldIds,
             authorizeRead: source.authorize,
-            onSourceDenied: source.invalidate,
             readPool: _readPool,
             cardSettings: card.chart,
             allowCardEdits: editable && ready,

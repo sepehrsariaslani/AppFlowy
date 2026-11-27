@@ -5,7 +5,8 @@ import 'dart:convert';
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
-import 'package:appflowy/plugins/database/application/view/view_listener.dart' as database;
+import 'package:appflowy/core/notification/grid_notification.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
@@ -57,23 +58,43 @@ class DashboardSourceAccess {
     } catch (_) { return null; }
   }
 
-  Future<List<ViewPB>> listSources() async {
+  Future<List<DashboardSourceChoice>> listSources() async {
     final host = await getAuthorizedView(dashboardViewId);
     if (host == null) throw StateError('Dashboard not available');
     final result = await ViewBackendService.getAllViews();
     if (result.isFailure) throw StateError('Unable to list database views');
-    final views = <String, ViewPB>{host.id: host};
-    for (final view in result.getOrThrow().items) {
-      if (view.id != host.id && isDashboardSourceView(view) && !isDashboardDatabaseView(view)) {
-        views[view.id] = view;
+    final views = <String, ViewPB>{for (final view in result.getOrThrow().items) view.id: view, host.id: host};
+    final candidates = views.values.where((view) =>
+        view.id == host.id || (isDashboardSourceView(view) && !isDashboardDatabaseView(view)));
+    String breadcrumb(ViewPB view) {
+      final names = <String>[];
+      final seen = <String>{view.id};
+      var parent = views[view.parentViewId];
+      while (parent != null && seen.add(parent.id) && names.length < 20) {
+        if (parent.name.isNotEmpty) names.add(parent.name);
+        parent = views[parent.parentViewId];
       }
+      return names.reversed.join(' / ');
     }
     final expected = await _workspace;
     if (expected == null || await _workspaceId() != expected) {
       throw StateError('Workspace changed');
     }
-    return views.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final choices = candidates.map((view) => DashboardSourceChoice(view, breadcrumb(view))).toList();
+    choices.sort((a, b) {
+      if (a.view.id == host.id) return b.view.id == host.id ? 0 : -1;
+      if (b.view.id == host.id) return 1;
+      final order = a.view.name.toLowerCase().compareTo(b.view.name.toLowerCase());
+      return order != 0 ? order : a.path.compareTo(b.path);
+    });
+    return choices;
   }
+}
+
+class DashboardSourceChoice {
+  const DashboardSourceChoice(this.view, this.path);
+  final ViewPB view;
+  final String path;
 }
 
 /// One read-only snapshot stream per source view. It does not open or close
@@ -87,7 +108,7 @@ class DashboardSourceSession extends Cubit<GridState> {
   Set<String> computedFieldIds = const {};
   final List<RowInfo> _ownedRows = [];
   late final _folderListener = ViewListener(viewId: viewId);
-  late final _databaseListener = database.DatabaseViewListener(viewId: viewId);
+  DatabaseNotificationListener? _databaseListener;
   Timer? _timer;
   Timer? _debounce;
   bool _running = false;
@@ -99,17 +120,34 @@ class DashboardSourceSession extends Cubit<GridState> {
 
   void start() {
     _folderListener.start(
-      onViewUpdated: (_) => _schedule(),
+      onViewUpdated: (updated) {
+        if (view == null || updated.name != view!.name || updated.extra != view!.extra ||
+            updated.layout != view!.layout) _schedule();
+      },
       onViewDeleted: (_) => invalidate(),
       onViewMoveToTrash: (_) => invalidate(),
       onViewRestored: (_) => _schedule(),
     );
-    _databaseListener.start(
-      onRowsChanged: (_) => _schedule(),
-      onRowsVisibilityChanged: (_) => _schedule(),
-      onReorderAllRows: (_) => _schedule(),
-      onReorderSingleRow: (_) => _schedule(),
-    );
+    _databaseListener = DatabaseNotificationListener(objectId: viewId,
+      handler: (type, _) {
+        switch (type) {
+          case DatabaseNotification.DidDeleteDatabaseView:
+          case DatabaseNotification.DidMoveDatabaseViewToTrash:
+            invalidate();
+          case DatabaseNotification.DidUpdateRow:
+          case DatabaseNotification.DidUpdateViewRowsVisibility:
+          case DatabaseNotification.DidUpdateFields:
+          case DatabaseNotification.DidUpdateFilter:
+          case DatabaseNotification.DidUpdateSort:
+          case DatabaseNotification.DidReorderRows:
+          case DatabaseNotification.DidReorderSingleRow:
+          case DatabaseNotification.DidUpdateSettings:
+          case DatabaseNotification.DidUpdateDatabaseLayout:
+            _schedule();
+          default:
+            break;
+        }
+      });
     // Also covers missed notifications, field changes and changed access.
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _schedule());
     unawaited(refresh());
@@ -140,7 +178,12 @@ class DashboardSourceSession extends Cubit<GridState> {
     final revision = _revision;
     if (_closed || view == null) return false;
     final fresh = await access.getAuthorizedView(viewId);
-    return !_closed && revision == _revision && fresh != null;
+    if (_closed || revision != _revision) return false;
+    if (fresh == null) {
+      invalidate();
+      return false;
+    }
+    return true;
   }
 
   void invalidate() {
@@ -188,7 +231,7 @@ class DashboardSourceSession extends Cubit<GridState> {
       if (fresh == null) { invalidate(); return; }
       final fields = fieldsResult.getOrThrow().map(FieldInfo.initial).toList();
       final computed = _computed(fresh);
-      final fieldList = UnmodifiableListView(fields);
+      final fieldList = UnmodifiableListView<FieldInfo>(fields);
       for (final row in rowsResult.getOrThrow().items) {
         _ownedRows.add(RowInfo(fields: fieldList, rowMeta: row));
       }
@@ -214,7 +257,7 @@ class DashboardSourceSession extends Cubit<GridState> {
     _timer?.cancel();
     _debounce?.cancel();
     await _folderListener.stop();
-    await _databaseListener.stop();
+    await _databaseListener?.stop();
     _disposeRows();
     await super.close();
   }
@@ -229,7 +272,7 @@ class DashboardSourcePicker extends StatefulWidget {
 }
 
 class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
-  late Future<List<ViewPB>> _sources = widget.access.listSources();
+  late Future<List<DashboardSourceChoice>> _sources = widget.access.listSources();
   String _search = '';
   bool _checking = false;
   bool _failed = false;
@@ -252,7 +295,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
           hintText: 'databaseDashboard.searchSource'.tr())),
       if (_checking) const LinearProgressIndicator(),
       if (_failed) Text('databaseDashboard.sourceUnavailable'.tr()),
-      Expanded(child: FutureBuilder<List<ViewPB>>(
+      Expanded(child: FutureBuilder<List<DashboardSourceChoice>>(
         future: _sources,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -263,17 +306,20 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
               onPressed: () => setState(() => _sources = widget.access.listSources()),
               child: Text('databaseDashboard.retry'.tr())));
           }
-          final visible = (snapshot.data ?? []).where((view) =>
-              view.name.toLowerCase().contains(_search)).toList();
+          final visible = (snapshot.data ?? []).where((choice) =>
+              choice.view.name.toLowerCase().contains(_search) ||
+              choice.path.toLowerCase().contains(_search)).toList();
           if (visible.isEmpty) return Center(child: Text('databaseDashboard.noSources'.tr()));
           return ListView.builder(itemCount: visible.length, itemBuilder: (_, index) {
-            final view = visible[index];
+            final choice = visible[index];
+            final view = choice.view;
             final current = view.id == widget.access.dashboardViewId;
             return ListTile(
               leading: Icon(current ? Icons.dashboard_outlined : Icons.storage_outlined),
               title: Text(view.name.isEmpty ? 'databaseDashboard.unnamedSource'.tr() : view.name),
               subtitle: current ? Text('databaseDashboard.thisSource'.tr()) :
-                Text(view.id, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(choice.path.isEmpty ? view.id : choice.path,
+                  maxLines: 2, overflow: TextOverflow.ellipsis),
               trailing: view.id == widget.selectedId ? const Icon(Icons.check) : null,
               enabled: !_checking, onTap: () => unawaited(_choose(view.id)),
             );
