@@ -52,6 +52,7 @@ class _ChartPageState extends State<ChartPage> {
   String? _loadSignature;
   int _loadGeneration = 0;
   bool _isLoadingChartData = false;
+  bool _chartDataFailed = false;
   bool _isSavingSettings = false;
   GridState? _latestState;
   Timer? _chartRefreshTimer;
@@ -107,16 +108,15 @@ class _ChartPageState extends State<ChartPage> {
     final isNumber = _settings.chartType == DatabaseChartType.number;
     final groupField = isNumber ? null : _effectiveGroupField(groupFields);
     final valueField = _effectiveValueField(numberFields);
-    final editable = context.watch<PageAccessLevelBloc>().state.isEditable &&
+    final access = context.watch<PageAccessLevelBloc>().state;
+    final editable = access.isEditable && !access.isLoadingLockStatus &&
         !_isSavingSettings;
-    final points = groupField == null
+    final metrics = _effectiveMetrics(numberFields);
+    final series = _seriesDefinitions(valueField, metrics, numberFields);
+    final points = groupField == null || _isLoadingChartData ||
+        _isSavingSettings || _chartDataFailed
         ? const <_ChartPoint>[]
-        : _buildPoints(
-            context,
-            state,
-            groupField,
-            valueField,
-          );
+        : _buildPoints(context, state, groupField, series);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -128,6 +128,8 @@ class _ChartPageState extends State<ChartPage> {
           valueField,
           editable: editable,
         ),
+        if (_supportsMultipleSeries)
+          _buildMetricControls(numberFields, valueField, metrics, editable),
         if (groupField?.fieldType == FieldType.DateTime)
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
@@ -136,16 +138,20 @@ class _ChartPageState extends State<ChartPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        if (isNumber)
+        if (_chartDataFailed)
+          widget.shrinkWrap
+              ? SizedBox(height: 220, child: _buildLoadError())
+              : Expanded(child: _buildLoadError())
+        else if (isNumber)
           widget.shrinkWrap
               ? SizedBox(height: 220, child: _buildNumber(context, state, valueField))
               : Expanded(child: _buildNumber(context, state, valueField))
         else if (groupField == null)
           _buildEmptyConfiguration(context, groupFields.isEmpty)
         else if (widget.shrinkWrap)
-          SizedBox(height: 380, child: _buildPlot(context, points))
+          SizedBox(height: 380, child: _buildPlot(context, points, series))
         else
-          Expanded(child: _buildPlot(context, points)),
+          Expanded(child: _buildPlot(context, points, series)),
       ],
     );
   }
@@ -259,8 +265,8 @@ class _ChartPageState extends State<ChartPage> {
           const SizedBox(width: 10),
           SizedBox(
             width: 190,
-            child: DropdownButtonFormField<String?>(
-              value: valueField?.id,
+            child: DropdownButtonFormField<String>(
+              value: valueField?.id ?? '',
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'databaseChart.value'.tr(),
@@ -268,11 +274,12 @@ class _ChartPageState extends State<ChartPage> {
                 border: const OutlineInputBorder(),
               ),
               items: [
-                DropdownMenuItem<String?>(
+                DropdownMenuItem<String>(
+                  value: '',
                   child: Text('databaseChart.countRecords'.tr()),
                 ),
                 ...numberFields.map(
-                  (field) => DropdownMenuItem<String?>(
+                  (field) => DropdownMenuItem<String>(
                     value: field.id,
                     child: Text(
                       field.name,
@@ -283,13 +290,14 @@ class _ChartPageState extends State<ChartPage> {
               ],
               onChanged: editable
                   ? (fieldId) {
-                      unawaited(
-                        _saveSettings(
-                          fieldId == null
-                              ? _settings.copyWith(clearValueFieldId: true)
-                              : _settings.copyWith(valueFieldId: fieldId),
-                        ),
-                      );
+                      if (fieldId == null) return;
+                      unawaited(_saveSettings(_settings.copyWith(
+                        clearValueFieldId: fieldId.isEmpty,
+                        valueFieldId: fieldId.isEmpty ? null : fieldId,
+                        additionalMetrics: _settings.additionalMetrics
+                            .where((metric) => metric.fieldId != fieldId)
+                            .toList(),
+                      )));
                     }
                   : null,
             ),
@@ -332,6 +340,83 @@ class _ChartPageState extends State<ChartPage> {
       ),
     );
   }
+
+  bool get _supportsMultipleSeries =>
+      _settings.chartType == DatabaseChartType.bar ||
+      _settings.chartType == DatabaseChartType.line;
+
+  List<ChartMetric> _effectiveMetrics(List<FieldInfo> fields) =>
+      !_supportsMultipleSeries ? const [] : _settings.additionalMetrics
+          .where((metric) => metric.fieldId != _settings.valueFieldId &&
+              fields.any((field) => field.id == metric.fieldId))
+          .take(3).toList();
+
+  List<_ChartSeries> _seriesDefinitions(FieldInfo? primary, List<ChartMetric> metrics, List<FieldInfo> fields) => [
+    _ChartSeries(primary?.id, primary == null
+        ? 'databaseChart.countRecords'.tr() : primary.name,
+        primary == null ? DatabaseChartAggregation.countValues : _settings.aggregation),
+    for (final metric in metrics)
+      _ChartSeries(metric.fieldId, fields.firstWhere((field) => field.id == metric.fieldId).name,
+        metric.aggregation),
+  ];
+
+  Widget _buildMetricControls(List<FieldInfo> fields, FieldInfo? primary,
+      List<ChartMetric> metrics, bool editable) {
+    final available = fields.where((field) => field.id != primary?.id &&
+        !metrics.any((metric) => metric.fieldId == field.id)).toList();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+      child: Row(children: [
+        for (final metric in metrics) ...[
+          InputChip(
+            label: Text(fields.firstWhere((field) => field.id == metric.fieldId).name),
+            onDeleted: editable ? () => unawaited(_saveSettings(_settings.copyWith(
+              additionalMetrics: metrics.where((item) => item.fieldId != metric.fieldId).toList(),
+            ))) : null,
+          ),
+          const SizedBox(width: 4),
+          DropdownButton<DatabaseChartAggregation>(
+            value: metric.aggregation,
+            items: [for (final aggregation in DatabaseChartAggregation.values)
+              DropdownMenuItem(value: aggregation,
+                child: Text('databaseChart.aggregation_${aggregation.name}'.tr())),
+            ],
+            onChanged: editable ? (aggregation) {
+              if (aggregation == null) return;
+              unawaited(_saveSettings(_settings.copyWith(additionalMetrics: [
+                for (final item in metrics)
+                  if (item.fieldId == metric.fieldId) ChartMetric(item.fieldId, aggregation) else item,
+              ])));
+            } : null,
+          ),
+          const SizedBox(width: 12),
+        ],
+        if (metrics.length < 3 && available.isNotEmpty && editable)
+          PopupMenuButton<String>(
+            tooltip: 'databaseChart.addMetric'.tr(),
+            onSelected: (id) => unawaited(_saveSettings(_settings.copyWith(
+              additionalMetrics: [...metrics, ChartMetric(id, DatabaseChartAggregation.sum)],
+            ))),
+            itemBuilder: (_) => [for (final field in available)
+              PopupMenuItem(value: field.id, child: Text(field.name)),
+            ],
+            child: Row(children: [const Icon(Icons.add, size: 18),
+              Text('databaseChart.addMetric'.tr())]),
+          ),
+      ]),
+    );
+  }
+
+  Widget _buildLoadError() => Center(child: Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [Text('databaseChart.loadFailed'.tr()),
+      TextButton(onPressed: () {
+        final state = _latestState;
+        if (state != null) { _loadSignature = null; _loadChartData(state); }
+      }, child: Text('databaseChart.retry'.tr())),
+    ],
+  ));
 
   Widget _buildNumber(
     BuildContext context,
@@ -412,14 +497,19 @@ class _ChartPageState extends State<ChartPage> {
     return Expanded(child: child);
   }
 
-  Widget _buildPlot(BuildContext context, List<_ChartPoint> points) {
-    if (points.isEmpty && !_isLoadingChartData) {
+  Widget _buildPlot(BuildContext context, List<_ChartPoint> points, List<_ChartSeries> series) {
+    if (_isLoadingChartData || _isSavingSettings) {
+      return const Center(child: CircularProgressIndicator.adaptive());
+    }
+    if (points.isEmpty) {
       return Center(child: Text('databaseChart.empty'.tr()));
     }
 
     final donutIncompatible = _settings.chartType == DatabaseChartType.donut &&
-        (points.any((point) => point.value < 0) ||
-            !points.any((point) => point.value > 0));
+        (series.first.aggregation != DatabaseChartAggregation.sum &&
+            series.first.aggregation != DatabaseChartAggregation.countValues ||
+            points.any((point) => (point.values.first ?? 0) < 0) ||
+            !points.any((point) => (point.values.first ?? 0) > 0));
     final chartType =
         donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
     final colors = _chartColors(Theme.of(context).colorScheme);
@@ -443,6 +533,7 @@ class _ChartPageState extends State<ChartPage> {
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _DatabaseChartPainter(
                   points: points,
+                  seriesCount: series.length,
                   chartType: chartType,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
@@ -454,7 +545,10 @@ class _ChartPageState extends State<ChartPage> {
             ),
           ),
           const SizedBox(height: 12),
-          _buildLegend(context, points, colors),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 125),
+            child: SingleChildScrollView(child: _buildLegend(context, points, colors, series)),
+          ),
         ],
       ),
     );
@@ -464,10 +558,27 @@ class _ChartPageState extends State<ChartPage> {
     BuildContext context,
     List<_ChartPoint> points,
     List<Color> colors,
+    List<_ChartSeries> series,
   ) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
+    if (series.length > 1) {
+      return Column(children: [
+        Wrap(spacing: 16, runSpacing: 8, children: [
+          for (var index = 0; index < series.length; index++)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.square_rounded, size: 12, color: colors[index]),
+              const SizedBox(width: 4),
+              Text('${series[index].label} · ${'databaseChart.aggregation_${series[index].aggregation.name}'.tr()}'),
+            ]),
+        ]),
+        const SizedBox(height: 6),
+        for (final point in points)
+          Text('${point.label}: ${point.values.map((value) => value == null ? '—' : numberFormat.format(value)).join('  |  ')}',
+            style: Theme.of(context).textTheme.labelSmall),
+      ]);
+    }
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -490,7 +601,7 @@ class _ChartPageState extends State<ChartPage> {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '${points[index].label}: ${numberFormat.format(points[index].value)}',
+                    '${points[index].label}: ${points[index].values.first == null ? '—' : numberFormat.format(points[index].values.first!)}',
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
@@ -534,14 +645,11 @@ class _ChartPageState extends State<ChartPage> {
     BuildContext context,
     GridState state,
     FieldInfo groupField,
-    FieldInfo? valueField,
+    List<_ChartSeries> series,
   ) {
-    final totals = <String, _ChartAccumulator>{};
+    final totals = <String, List<_ChartAccumulator>>{};
     final dateOrder = <String, int>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
-    final aggregation = valueField == null
-        ? DatabaseChartAggregation.countValues
-        : _settings.aggregation;
     for (final row in state.rowInfos) {
       final values = _cellValuesByRowId[row.rowId];
       if (values == null) continue;
@@ -555,41 +663,40 @@ class _ChartPageState extends State<ChartPage> {
       } else {
         labels = _categoryLabels(category, groupField.fieldType);
       }
-      final metric =
-          valueField == null ? 1.0 : _parseNumber(values[valueField.id]);
       for (final label in labels) {
-        final accumulator = totals.putIfAbsent(label, _ChartAccumulator.new);
-        if (metric != null) accumulator.add(metric);
+        final accumulators = totals.putIfAbsent(label,
+            () => List.generate(series.length, (_) => _ChartAccumulator()));
+        for (var index = 0; index < series.length; index++) {
+          final id = series[index].fieldId;
+          final value = id == null ? 1.0 : _parseNumber(values[id]);
+          if (value != null) accumulators[index].add(value);
+        }
       }
     }
-
-    final sorted = totals.entries
-        .where((entry) => entry.value.value(aggregation) != null)
-        .toList();
-    if (isDate) {
-      sorted.sort((left, right) =>
-          dateOrder[left.key]!.compareTo(dateOrder[right.key]!));
-    } else if (_settings.chartType != DatabaseChartType.line) {
-      sorted.sort((left, right) => right.value.value(aggregation)!
-          .compareTo(left.value.value(aggregation)!));
-    }
-    _ChartPoint point(MapEntry<String, _ChartAccumulator> entry) =>
-        _ChartPoint(entry.key, entry.value.value(aggregation)!);
-    if (sorted.length <= 10) return sorted.map(point).toList();
-    // Time charts must not combine unrelated periods into a synthetic point.
-    if (isDate) return sorted.skip(sorted.length - 10).map(point).toList();
-
-    // Merge raw statistics, not displayed averages or extrema.
-    final other = _ChartAccumulator();
-    for (final entry in sorted.skip(9)) {
-      other.merge(entry.value);
-    }
-    final otherValue = other.value(aggregation);
-    return [
-      ...sorted.take(9).map(point),
-      if (otherValue != null)
-        _ChartPoint('databaseChart.other'.tr(), otherValue),
+    List<double?> values(List<_ChartAccumulator> accumulators) => [
+      for (var index = 0; index < series.length; index++)
+        accumulators[index].value(series[index].aggregation),
     ];
+    final sorted = totals.entries.where((entry) =>
+        values(entry.value).any((value) => value != null)).toList();
+    if (isDate) {
+      sorted.sort((a, b) => dateOrder[a.key]!.compareTo(dateOrder[b.key]!));
+    } else if (_settings.chartType != DatabaseChartType.line) {
+      sorted.sort((a, b) => (values(b.value).first ?? double.negativeInfinity)
+          .compareTo(values(a.value).first ?? double.negativeInfinity));
+    }
+    _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
+        _ChartPoint(entry.key, values(entry.value));
+    if (sorted.length <= 10) return sorted.map(point).toList();
+    if (isDate) return sorted.skip(sorted.length - 10).map(point).toList();
+    final other = List.generate(series.length, (_) => _ChartAccumulator());
+    for (final entry in sorted.skip(9)) {
+      for (var index = 0; index < series.length; index++) {
+        other[index].merge(entry.value[index]);
+      }
+    }
+    return [...sorted.take(9).map(point),
+      _ChartPoint('databaseChart.other'.tr(), values(other))];
   }
 
   ({String label, int order})? _dateCategory(
@@ -597,13 +704,11 @@ class _ChartPageState extends State<ChartPage> {
     Object? value,
   ) {
     if (value is! DateCellDataPB || !value.hasTimestamp()) return null;
-    final date = DateTime.fromMillisecondsSinceEpoch(
-      value.timestamp.toInt() * 1000,
-    );
     final isPersian = context.locale.languageCode == 'fa';
     final locale = context.locale.toLanguageTag();
     final numbers = NumberFormat('0', locale);
     try {
+      final date = DateTime.fromMillisecondsSinceEpoch(value.timestamp.toInt() * 1000);
       if (isPersian) {
         final jalali = Jalali.fromDateTime(date);
         final year = numbers.format(jalali.year);
@@ -699,11 +804,11 @@ class _ChartPageState extends State<ChartPage> {
           };
           _gridBloc.rowCache.cellCache.insert(cellContext, parsed);
           return parsed;
-        } catch (_) {
-          return null;
+        } catch (error) {
+          throw FormatException('Unable to decode chart cell: $error');
         }
       },
-      (_) => null,
+      (error) => throw StateError('Unable to read chart cell: $error'),
     );
   }
 
@@ -725,6 +830,7 @@ class _ChartPageState extends State<ChartPage> {
       _cellValuesByRowId.clear();
       _loadSignature = null;
       _clearCellListeners();
+      _chartDataFailed = false;
       if (mounted) setState(() => _isLoadingChartData = false);
       return;
     }
@@ -732,11 +838,17 @@ class _ChartPageState extends State<ChartPage> {
         .where((field) => field.fieldType == FieldType.Number)
         .toList();
     final valueField = _effectiveValueField(numberFields);
-    _syncCellListeners(state, groupField, valueField);
+    final metrics = _effectiveMetrics(numberFields);
+    final readFields = <String, FieldInfo>{
+      if (groupField != null) groupField.id: groupField,
+      if (valueField != null) valueField.id: valueField,
+      for (final metric in metrics) metric.fieldId: numberFields.firstWhere((field) => field.id == metric.fieldId),
+    }.values.toList();
+    _syncCellListeners(state, readFields);
     final signature = [
       _settings.chartType.name,
       groupField?.id ?? '',
-      valueField?.id ?? '',
+      readFields.map((field) => '${field.id}:${field.fieldType.value}').join(','),
       state.fields.map((field) => field.id).join(','),
       state.reason.runtimeType.toString(),
       identityHashCode(state.reason).toString(),
@@ -747,63 +859,56 @@ class _ChartPageState extends State<ChartPage> {
     _loadSignature = signature;
     final generation = ++_loadGeneration;
     _cellValuesByRowId.clear();
-    if (groupField == null && valueField == null) {
+    _chartDataFailed = false;
+    if (readFields.isEmpty) {
       if (mounted) setState(() => _isLoadingChartData = false);
       return;
     }
     if (mounted) {
       setState(() => _isLoadingChartData = true);
     }
-    unawaited(_loadChartRows(state, groupField, valueField, generation));
+    unawaited(_loadChartRows(state, readFields, generation));
   }
 
   Future<void> _loadChartRows(
-    GridState state,
-    FieldInfo? groupField,
-    FieldInfo? valueField,
-    int generation,
+    GridState state, List<FieldInfo> fields, int generation,
   ) async {
+    final loaded = <String, Map<String, Object?>>{};
     final rows = state.rowInfos;
-    for (var start = 0; start < rows.length; start += 16) {
-      final end = math.min(start + 16, rows.length);
-      final batch = rows.sublist(start, end);
-      final results = await Future.wait(
-        batch.map((row) async {
-          final groupValue =
-              groupField == null ? null : await _loadCell(row, groupField);
-          final metricValue =
-              valueField == null ? null : await _loadCell(row, valueField);
-          return (
-            rowId: row.rowId,
-            values: <String, Object?>{
-              if (groupField != null) groupField.id: groupValue,
-              if (valueField != null) valueField.id: metricValue,
-            },
-          );
-        }),
-      );
+    try {
+      for (var start = 0; start < rows.length; start += 16) {
+        if (!mounted || generation != _loadGeneration) return;
+        final batch = rows.sublist(start, math.min(start + 16, rows.length));
+        final results = await Future.wait(batch.map((row) async {
+          final values = <String, Object?>{};
+          for (final field in fields) {
+            values[field.id] = await _loadCell(row, field);
+          }
+          return (rowId: row.rowId, values: values);
+        }));
+        if (!mounted || generation != _loadGeneration) return;
+        for (final result in results) {
+          loaded[result.rowId] = result.values;
+        }
+      }
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        for (final result in results) {
-          _cellValuesByRowId[result.rowId] = result.values;
-        }
+        _cellValuesByRowId.addAll(loaded);
+        _isLoadingChartData = false;
       });
-    }
-    if (mounted && generation == _loadGeneration) {
-      setState(() => _isLoadingChartData = false);
+    } catch (error) {
+      if (!mounted || generation != _loadGeneration) return;
+      Log.error(error);
+      setState(() {
+        _chartDataFailed = true;
+        _isLoadingChartData = false;
+        _cellValuesByRowId.clear();
+      });
     }
   }
 
-  void _syncCellListeners(
-    GridState state,
-    FieldInfo? groupField,
-    FieldInfo? valueField,
-  ) {
+  void _syncCellListeners(GridState state, List<FieldInfo> fields) {
     final expected = <String, CellContext>{};
-    final fields = [
-      if (groupField != null) groupField,
-      if (valueField != null) valueField,
-    ];
     for (final row in state.rowInfos) {
       for (final field in fields) {
         final cellContext = CellContext(fieldId: field.id, rowId: row.rowId);
@@ -845,6 +950,9 @@ class _ChartPageState extends State<ChartPage> {
   void _scheduleCellRefresh(CellContext cellContext) {
     if (!mounted) return;
     _gridBloc.rowCache.cellCache.remove(cellContext);
+    _loadGeneration++;
+    _loadSignature = null;
+    setState(() => _isLoadingChartData = true);
     _chartRefreshTimer?.cancel();
     _chartRefreshTimer = Timer(const Duration(milliseconds: 120), () {
       final state = _latestState;
@@ -860,12 +968,15 @@ class _ChartPageState extends State<ChartPage> {
         nextSettings.aggregation == _settings.aggregation &&
         nextSettings.dateBucket == _settings.dateBucket &&
         nextSettings.groupByFieldId == _settings.groupByFieldId &&
-        nextSettings.valueFieldId == _settings.valueFieldId) {
+        nextSettings.valueFieldId == _settings.valueFieldId &&
+        jsonEncode(nextSettings.additionalMetrics.map((metric) => metric.toJson()).toList()) ==
+            jsonEncode(_settings.additionalMetrics.map((metric) => metric.toJson()).toList())) {
       return;
     }
     final previousSettings = _settings;
     setState(() {
       _isSavingSettings = true;
+      _loadGeneration++;
       _settings = nextSettings;
       _loadSignature = null;
     });
@@ -969,16 +1080,23 @@ class _ChartAccumulator {
   }
 }
 
-class _ChartPoint {
-  const _ChartPoint(this.label, this.value);
-
+class _ChartSeries {
+  const _ChartSeries(this.fieldId, this.label, this.aggregation);
+  final String? fieldId;
   final String label;
-  final double value;
+  final DatabaseChartAggregation aggregation;
+}
+
+class _ChartPoint {
+  const _ChartPoint(this.label, this.values);
+  final String label;
+  final List<double?> values;
 }
 
 class _DatabaseChartPainter extends CustomPainter {
   const _DatabaseChartPainter({
     required this.points,
+    required this.seriesCount,
     required this.chartType,
     required this.colors,
     required this.gridColor,
@@ -988,6 +1106,7 @@ class _DatabaseChartPainter extends CustomPainter {
   });
 
   final List<_ChartPoint> points;
+  final int seriesCount;
   final DatabaseChartType chartType;
   final List<Color> colors;
   final Color gridColor;
@@ -1011,7 +1130,8 @@ class _DatabaseChartPainter extends CustomPainter {
   }
 
   (double, double) _valueRange() {
-    final values = points.map((point) => point.value);
+    final values = points.expand((point) => point.values).whereType<double>().toList();
+    if (values.isEmpty) return (0.0, 1.0);
     final minimum = math.min(0.0, values.reduce(math.min)).toDouble();
     var maximum = math.max(0.0, values.reduce(math.max)).toDouble();
     if (minimum == maximum) maximum = minimum + 1;
@@ -1063,7 +1183,7 @@ class _DatabaseChartPainter extends CustomPainter {
     final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
     final right = textDirection == TextDirection.rtl ? 44.0 : 12.0;
     const top = 16.0;
-    const bottom = 16.0;
+    const bottom = 28.0;
     final plotRect = Rect.fromLTRB(
       left,
       top,
@@ -1073,71 +1193,66 @@ class _DatabaseChartPainter extends CustomPainter {
     final (minimum, maximum) = _valueRange();
     _paintGrid(canvas, plotRect, minimum, maximum);
     final slotWidth = plotRect.width / points.length;
-    final barWidth = math.min(42.0, slotWidth * .58);
+    final barWidth = math.min(42.0, slotWidth * .76 / seriesCount);
     final zeroY = _valueY(plotRect, 0, minimum, maximum);
     for (var index = 0; index < points.length; index++) {
-      final valueY = _valueY(plotRect, points[index].value, minimum, maximum);
-      final centerX = textDirection == TextDirection.rtl
-          ? plotRect.right - slotWidth * (index + .5)
-          : plotRect.left + slotWidth * (index + .5);
-      final rect = Rect.fromLTWH(
-        centerX - barWidth / 2,
-        math.min(zeroY, valueY),
-        barWidth,
-        (zeroY - valueY).abs(),
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(6)),
-        Paint()..color = colors[index % colors.length],
-      );
+      final centerX = _categoryX(plotRect, index);
+      for (var series = 0; series < seriesCount; series++) {
+        final value = points[index].values[series];
+        if (value == null) continue;
+        final valueY = _valueY(plotRect, value, minimum, maximum);
+        final offset = (series - (seriesCount - 1) / 2) * barWidth *
+            (textDirection == TextDirection.rtl ? -1 : 1);
+        final rect = Rect.fromLTWH(centerX + offset - barWidth * .44,
+          math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)),
+          Paint()..color = colors[seriesCount == 1 ? index % colors.length : series]);
+      }
+    }
+    _paintCategoryLabels(canvas, plotRect);
+  }
+
+  double _categoryX(Rect plot, int index) {
+    final fraction = (index + .5) / points.length;
+    return textDirection == TextDirection.rtl
+        ? plot.right - plot.width * fraction : plot.left + plot.width * fraction;
+  }
+
+  void _paintCategoryLabels(Canvas canvas, Rect plot) {
+    final width = plot.width / points.length;
+    for (var index = 0; index < points.length; index++) {
+      final label = TextPainter(
+        text: TextSpan(text: points[index].label, style: TextStyle(color: labelColor, fontSize: 10)),
+        textDirection: textDirection, maxLines: 1, ellipsis: '…',
+      )..layout(maxWidth: math.max(1.0, width - 4));
+      label.paint(canvas, Offset(_categoryX(plot, index) - label.width / 2, plot.bottom + 5));
     }
   }
 
   void _paintLine(Canvas canvas, Size size) {
     final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
     final right = textDirection == TextDirection.rtl ? 44.0 : 12.0;
-    const top = 20.0;
-    const bottom = 20.0;
-    final plotRect = Rect.fromLTRB(
-      left,
-      top,
-      math.max(left + 1, size.width - right),
-      math.max(top + 1, size.height - bottom),
-    );
+    final plotRect = Rect.fromLTRB(left, 20,
+      math.max(left + 1, size.width - right), math.max(21.0, size.height - 28));
     final (minimum, maximum) = _valueRange();
     _paintGrid(canvas, plotRect, minimum, maximum);
-    final pointsOnChart = <Offset>[];
-    for (var index = 0; index < points.length; index++) {
-      final progress = points.length == 1 ? .5 : index / (points.length - 1);
-      final x = textDirection == TextDirection.rtl
-          ? plotRect.right - plotRect.width * progress
-          : plotRect.left + plotRect.width * progress;
-      final y = _valueY(plotRect, points[index].value, minimum, maximum);
-      pointsOnChart.add(Offset(x, y));
-    }
-    if (pointsOnChart.length > 1) {
-      final path = Path()
-        ..moveTo(pointsOnChart.first.dx, pointsOnChart.first.dy);
-      for (final point in pointsOnChart.skip(1)) {
-        path.lineTo(point.dx, point.dy);
+    for (var series = 0; series < seriesCount; series++) {
+      final path = Path();
+      final dots = <Offset>[];
+      var connected = false;
+      for (var index = 0; index < points.length; index++) {
+        final value = points[index].values[series];
+        if (value == null) { connected = false; continue; }
+        final point = Offset(_categoryX(plotRect, index), _valueY(plotRect, value, minimum, maximum));
+        if (connected) { path.lineTo(point.dx, point.dy); }
+        else { path.moveTo(point.dx, point.dy); connected = true; }
+        dots.add(point);
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = colors.first
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      canvas.drawPath(path, Paint()..color = colors[series]..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+      for (final dot in dots) { canvas.drawCircle(dot, 3.5, Paint()..color = colors[series]); }
     }
-    for (var index = 0; index < pointsOnChart.length; index++) {
-      canvas.drawCircle(
-        pointsOnChart[index],
-        5,
-        Paint()..color = colors[index % colors.length],
-      );
-    }
+    _paintCategoryLabels(canvas, plotRect);
   }
 
   void _paintDonut(Canvas canvas, Size size) {
@@ -1149,12 +1264,12 @@ class _DatabaseChartPainter extends CustomPainter {
     );
     final total = points.fold<double>(
       0,
-      (sum, point) => sum + math.max(point.value, 0),
+      (sum, point) => sum + math.max(point.values.first ?? 0.0, 0.0),
     );
     if (total <= 0) return;
     var startAngle = -math.pi / 2;
     for (var index = 0; index < points.length; index++) {
-      final sweep = math.pi * 2 * math.max(points[index].value, 0) / total;
+      final sweep = math.pi * 2 * math.max(points[index].values.first ?? 0.0, 0.0) / total;
       canvas.drawArc(
         rect,
         startAngle,
@@ -1173,6 +1288,8 @@ class _DatabaseChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _DatabaseChartPainter oldDelegate) =>
       oldDelegate.points != points ||
+      oldDelegate.seriesCount != seriesCount ||
+      oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||

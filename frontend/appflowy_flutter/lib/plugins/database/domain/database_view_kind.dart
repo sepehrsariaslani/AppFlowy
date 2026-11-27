@@ -17,6 +17,28 @@ enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
 
 enum DatabaseChartDateBucket { day, month, year }
 
+class ChartMetric {
+  const ChartMetric(this.fieldId, this.aggregation);
+
+  final String fieldId;
+  final DatabaseChartAggregation aggregation;
+
+  Map<String, Object?> toJson() => {
+    'field_id': fieldId,
+    'aggregation': aggregation.name,
+  };
+
+  static ChartMetric? fromJson(Object? value) {
+    if (value is! Map || value['field_id'] is! String) return null;
+    final fieldId = value['field_id'] as String;
+    if (fieldId.isEmpty) return null;
+    return ChartMetric(fieldId, DatabaseChartAggregation.values.firstWhere(
+      (candidate) => candidate.name == value['aggregation'],
+      orElse: () => DatabaseChartAggregation.sum,
+    ));
+  }
+}
+
 class ChartViewSettings {
   const ChartViewSettings({
     this.groupByFieldId,
@@ -24,6 +46,7 @@ class ChartViewSettings {
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
+    this.additionalMetrics = const [],
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -38,7 +61,18 @@ class ChartViewSettings {
         (candidate) => candidate.name == settings['chart_type'],
         orElse: () => DatabaseChartType.bar,
       );
+      final rawMetrics = settings['additional_metrics'];
+      final metrics = <ChartMetric>[];
+      if (rawMetrics is List) {
+        final seen = <String>{if (valueFieldId is String) valueFieldId};
+        for (final item in rawMetrics) {
+          final metric = ChartMetric.fromJson(item);
+          if (metric != null && seen.add(metric.fieldId)) metrics.add(metric);
+          if (metrics.length == 3) break;
+        }
+      }
       return ChartViewSettings(
+        additionalMetrics: List.unmodifiable(metrics),
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
@@ -61,6 +95,7 @@ class ChartViewSettings {
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
+  final List<ChartMetric> additionalMetrics;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -70,6 +105,7 @@ class ChartViewSettings {
     DatabaseChartType? chartType,
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
+    List<ChartMetric>? additionalMetrics,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -79,6 +115,7 @@ class ChartViewSettings {
         chartType: chartType ?? this.chartType,
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
+        additionalMetrics: additionalMetrics ?? this.additionalMetrics,
       );
 
   Map<String, Object?> toJson() => {
@@ -87,6 +124,7 @@ class ChartViewSettings {
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
+        'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
       };
 }
 
