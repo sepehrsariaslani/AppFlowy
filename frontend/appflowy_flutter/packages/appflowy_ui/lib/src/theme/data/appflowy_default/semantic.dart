@@ -25,9 +25,9 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
     final shadow = AppFlowySharedTokens.buildShadow(Brightness.light);
 
     final textColorScheme = AppFlowyTextColorScheme(
-      primary: AppFlowyPrimitiveTokens.neutral1000,
+      primary: AppFlowyPrimitiveTokens.neutral800,
       secondary: AppFlowyPrimitiveTokens.neutral600,
-      tertiary: AppFlowyPrimitiveTokens.neutral500,
+      tertiary: AppFlowyPrimitiveTokens.neutral600,
       quaternary: AppFlowyPrimitiveTokens.neutral200,
       onFill: AppFlowyPrimitiveTokens.neutralWhite,
       action: AppFlowyPrimitiveTokens.blue600,
@@ -45,7 +45,7 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
     );
 
     final iconColorScheme = AppFlowyIconColorScheme(
-      primary: AppFlowyPrimitiveTokens.neutral1000,
+      primary: AppFlowyPrimitiveTokens.neutral800,
       secondary: AppFlowyPrimitiveTokens.neutral600,
       tertiary: AppFlowyPrimitiveTokens.neutral400,
       quaternary: AppFlowyPrimitiveTokens.neutral200,
@@ -313,45 +313,45 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
 
     final textColorScheme = AppFlowyTextColorScheme(
       primary: AppFlowyPrimitiveTokens.neutral200,
-      secondary: AppFlowyPrimitiveTokens.neutral500,
-      tertiary: AppFlowyPrimitiveTokens.neutral600,
+      secondary: AppFlowyPrimitiveTokens.neutral400,
+      tertiary: AppFlowyPrimitiveTokens.neutral500,
       quaternary: AppFlowyPrimitiveTokens.neutral1000,
       onFill: AppFlowyPrimitiveTokens.neutralWhite,
-      action: AppFlowyPrimitiveTokens.blue500,
-      actionHover: AppFlowyPrimitiveTokens.blue400,
-      info: AppFlowyPrimitiveTokens.blue500,
-      infoHover: AppFlowyPrimitiveTokens.blue400,
-      success: AppFlowyPrimitiveTokens.green600,
-      successHover: AppFlowyPrimitiveTokens.green500,
-      warning: AppFlowyPrimitiveTokens.orange600,
-      warningHover: AppFlowyPrimitiveTokens.orange500,
-      error: AppFlowyPrimitiveTokens.red500,
-      errorHover: AppFlowyPrimitiveTokens.red400,
-      featured: AppFlowyPrimitiveTokens.purple500,
-      featuredHover: AppFlowyPrimitiveTokens.purple400,
+      action: AppFlowyPrimitiveTokens.blue400,
+      actionHover: AppFlowyPrimitiveTokens.blue300,
+      info: AppFlowyPrimitiveTokens.blue400,
+      infoHover: AppFlowyPrimitiveTokens.blue300,
+      success: AppFlowyPrimitiveTokens.green400,
+      successHover: AppFlowyPrimitiveTokens.green300,
+      warning: AppFlowyPrimitiveTokens.orange400,
+      warningHover: AppFlowyPrimitiveTokens.orange300,
+      error: AppFlowyPrimitiveTokens.red400,
+      errorHover: AppFlowyPrimitiveTokens.red300,
+      featured: AppFlowyPrimitiveTokens.purple400,
+      featuredHover: AppFlowyPrimitiveTokens.purple300,
     );
 
     final iconColorScheme = AppFlowyIconColorScheme(
       primary: AppFlowyPrimitiveTokens.neutral200,
       secondary: AppFlowyPrimitiveTokens.neutral400,
-      tertiary: AppFlowyPrimitiveTokens.neutral600,
+      tertiary: AppFlowyPrimitiveTokens.neutral500,
       quaternary: AppFlowyPrimitiveTokens.neutral1000,
-      infoThick: AppFlowyPrimitiveTokens.blue500,
-      infoThickHover: AppFlowyPrimitiveTokens.blue400,
-      successThick: AppFlowyPrimitiveTokens.green600,
-      successThickHover: AppFlowyPrimitiveTokens.green500,
-      warningThick: AppFlowyPrimitiveTokens.orange600,
-      warningThickHover: AppFlowyPrimitiveTokens.orange500,
-      errorThick: AppFlowyPrimitiveTokens.red500,
-      errorThickHover: AppFlowyPrimitiveTokens.red400,
-      featuredThick: AppFlowyPrimitiveTokens.purple500,
-      featuredThickHover: AppFlowyPrimitiveTokens.purple400,
+      infoThick: AppFlowyPrimitiveTokens.blue400,
+      infoThickHover: AppFlowyPrimitiveTokens.blue300,
+      successThick: AppFlowyPrimitiveTokens.green400,
+      successThickHover: AppFlowyPrimitiveTokens.green300,
+      warningThick: AppFlowyPrimitiveTokens.orange400,
+      warningThickHover: AppFlowyPrimitiveTokens.orange300,
+      errorThick: AppFlowyPrimitiveTokens.red400,
+      errorThickHover: AppFlowyPrimitiveTokens.red300,
+      featuredThick: AppFlowyPrimitiveTokens.purple400,
+      featuredThickHover: AppFlowyPrimitiveTokens.purple300,
       onFill: AppFlowyPrimitiveTokens.neutralWhite,
     );
 
     final borderColorScheme = AppFlowyBorderColorScheme(
-      primary: AppFlowyPrimitiveTokens.neutral800,
-      primaryHover: AppFlowyPrimitiveTokens.neutral700,
+      primary: AppFlowyPrimitiveTokens.neutral830,
+      primaryHover: AppFlowyPrimitiveTokens.neutral800,
       secondary: AppFlowyPrimitiveTokens.neutral300,
       secondaryHover: AppFlowyPrimitiveTokens.neutral200,
       tertiary: AppFlowyPrimitiveTokens.neutral100,
@@ -372,7 +372,7 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
 
     final fillColorScheme = AppFlowyFillColorScheme(
       primary: AppFlowyPrimitiveTokens.neutral900,
-      primaryHover: AppFlowyPrimitiveTokens.neutral800,
+      primaryHover: AppFlowyPrimitiveTokens.neutral830,
       secondary: AppFlowyPrimitiveTokens.neutral600,
       secondaryHover: AppFlowyPrimitiveTokens.neutral500,
       tertiary: AppFlowyPrimitiveTokens.neutral300,
@@ -407,16 +407,16 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
     );
 
     final surfaceColorScheme = AppFlowySurfaceColorScheme(
-      primary: AppFlowyPrimitiveTokens.neutral900,
-      primaryHover: AppFlowyPrimitiveTokens.neutral800,
+      primary: AppFlowyPrimitiveTokens.neutral1000,
+      primaryHover: AppFlowyPrimitiveTokens.neutral830,
       layer01: AppFlowyPrimitiveTokens.neutral900,
-      layer01Hover: AppFlowyPrimitiveTokens.neutral800,
+      layer01Hover: AppFlowyPrimitiveTokens.neutral830,
       layer02: AppFlowyPrimitiveTokens.neutral850,
-      layer02Hover: AppFlowyPrimitiveTokens.neutral800,
+      layer02Hover: AppFlowyPrimitiveTokens.neutral830,
       layer03: AppFlowyPrimitiveTokens.neutral850,
-      layer03Hover: AppFlowyPrimitiveTokens.neutral800,
-      layer04: AppFlowyPrimitiveTokens.neutral830,
-      layer04Hover: AppFlowyPrimitiveTokens.neutral800,
+      layer03Hover: AppFlowyPrimitiveTokens.neutral830,
+      layer04: AppFlowyPrimitiveTokens.neutral850,
+      layer04Hover: AppFlowyPrimitiveTokens.neutral830,
       inverse: AppFlowyPrimitiveTokens.neutral800,
       secondary: AppFlowyPrimitiveTokens.neutral800,
       overlay: AppFlowyPrimitiveTokens.neutralAlphaBlack60,
@@ -424,8 +424,8 @@ class AppFlowyDefaultTheme implements AppFlowyThemeBuilder {
 
     final surfaceContainerColorScheme = AppFlowySurfaceContainerColorScheme(
       layer01: AppFlowyPrimitiveTokens.neutral900,
-      layer02: AppFlowyPrimitiveTokens.neutral800,
-      layer03: AppFlowyPrimitiveTokens.neutral700,
+      layer02: AppFlowyPrimitiveTokens.neutral850,
+      layer03: AppFlowyPrimitiveTokens.neutral830,
     );
 
     final backgroundColorScheme = AppFlowyBackgroundColorScheme(

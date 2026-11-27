@@ -24,7 +24,7 @@ class DesktopAppearance extends BaseAppearance {
       primary: theme.primary,
       onPrimary: theme.onPrimary,
       primaryContainer: theme.main2,
-      onPrimaryContainer: white,
+      onPrimaryContainer: theme.onPrimary,
       // page title hover color
       secondary: theme.hoverBG1,
       onSecondary: theme.shader1,
@@ -37,12 +37,14 @@ class DesktopAppearance extends BaseAppearance {
       tertiaryContainer: theme.questionBubbleBG,
       surface: theme.surface,
       // text&icon color when it is hovered
-      onSurface: theme.hoverFG,
+      onSurface: theme.text,
+      onSurfaceVariant: theme.secondaryText,
       // grey hover color
       inverseSurface: theme.hoverBG3,
       onError: theme.onPrimary,
       error: theme.red,
-      outline: theme.shader4,
+      outline: theme.borderColor,
+      outlineVariant: theme.divider,
       surfaceContainerHighest: theme.sidebarBg,
       shadow: theme.shadow,
     );
@@ -65,6 +67,7 @@ class DesktopAppearance extends BaseAppearance {
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: theme.main2,
         selectionHandleColor: theme.main2,
+        selectionColor: theme.main2.withValues(alpha: 0.22),
       ),
       iconTheme: IconThemeData(color: theme.icon),
       tooltipTheme: TooltipThemeData(
@@ -78,7 +81,7 @@ class DesktopAppearance extends BaseAppearance {
       scaffoldBackgroundColor: theme.surface,
       snackBarTheme: SnackBarThemeData(
         backgroundColor: colorScheme.primary,
-        contentTextStyle: TextStyle(color: colorScheme.onSurface),
+        contentTextStyle: TextStyle(color: colorScheme.onPrimary),
       ),
       scrollbarTheme: ScrollbarThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
@@ -130,12 +133,12 @@ class DesktopAppearance extends BaseAppearance {
           gridRowCountColor: theme.gridRowCountColor,
           code: getFontStyle(
             fontFamily: codeFontFamily,
-            fontColor: theme.shader3,
+            fontColor: theme.text,
           ),
           callout: getFontStyle(
             fontFamily: fontFamily,
             fontSize: FontSizes.s11,
-            fontColor: theme.shader3,
+            fontColor: theme.text,
           ),
           calloutBGColor: theme.hoverBG3,
           tableCellBGColor: theme.surface,

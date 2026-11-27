@@ -7,12 +7,6 @@ import 'package:flowy_infra/theme_extension.dart';
 import 'package:flutter/material.dart';
 
 class MobileAppearance extends BaseAppearance {
-  static const _primaryColor = Color(0xFF00BCF0); //primary 100
-  static const _onBackgroundColor = Color(0xff2F3030); // text/title color
-  static const _onSurfaceColor = Color(0xff676666); // text/body color
-  static const _onSecondaryColor = Color(0xFFC5C7CB); // text/body2 color
-  static const _hintColorInDarkMode = Color(0xff626262); // hint color
-
   @override
   ThemeData getThemeData(
     AppTheme appTheme,
@@ -33,51 +27,34 @@ class MobileAppearance extends BaseAppearance {
 
     final theme = isLight ? appTheme.lightTheme : appTheme.darkTheme;
 
-    final colorTheme = isLight
-        ? ColorScheme(
-            brightness: brightness,
-            primary: _primaryColor,
-            onPrimary: Colors.white,
-            // group card header background color
-            primaryContainer: const Color(0xffF1F1F4), // primary 20
-            // group card & property edit background color
-            secondary: const Color(0xfff7f8fc), // shade 10
-            onSecondary: _onSecondaryColor,
-            // hidden group title & card text color
-            tertiary: const Color(0xff858585), // for light text
-            error: const Color(0xffFB006D),
-            onError: const Color(0xffFB006D),
-            outline: const Color(0xffe3e3e3),
-            outlineVariant: const Color(0xffCBD5E0).withValues(alpha: 0.24),
-            //Snack bar
-            surface: Colors.white,
-            onSurface: _onSurfaceColor, // text/body color
-            surfaceContainerHighest: theme.sidebarBg,
-          )
-        : ColorScheme(
-            brightness: brightness,
-            primary: _primaryColor,
-            onPrimary: Colors.black,
-            secondary: const Color(0xff2d2d2d), //temp
-            onSecondary: Colors.white,
-            tertiary: const Color(0xff858585), // temp
-            error: const Color(0xffFB006D),
-            onError: const Color(0xffFB006D),
-            outline: _hintColorInDarkMode,
-            outlineVariant: Colors.black,
-            //Snack bar
-            surface: const Color(0xFF171A1F),
-            onSurface: const Color(0xffC5C6C7), // text/body color
-            surfaceContainerHighest: theme.sidebarBg,
-          );
-    final hintColor = isLight ? const Color(0x991F2329) : _hintColorInDarkMode;
-    final onBackground = isLight ? _onBackgroundColor : Colors.white;
-    final background = isLight ? Colors.white : const Color(0xff121212);
+    final colorTheme = ColorScheme(
+      brightness: brightness,
+      primary: theme.primary,
+      onPrimary: theme.onPrimary,
+      primaryContainer: theme.selector,
+      onPrimaryContainer: theme.text,
+      secondary: theme.sidebarBg,
+      onSecondary: theme.text,
+      secondaryContainer: theme.hoverBG3,
+      onSecondaryContainer: theme.text,
+      tertiary: theme.secondaryText,
+      error: theme.red,
+      onError: isLight ? Colors.white : const Color(0xFF191919),
+      outline: theme.borderColor,
+      outlineVariant: theme.divider,
+      surface: theme.surface,
+      onSurface: theme.text,
+      onSurfaceVariant: theme.secondaryText,
+      surfaceContainerHighest: theme.sidebarBg,
+    );
+    final hintColor = theme.hint;
+    final onBackground = theme.text;
+    final background = theme.surface;
 
     return ThemeData(
       useMaterial3: false,
       primaryColor: colorTheme.primary, //primary 100
-      primaryColorLight: const Color(0xFF57B5F8), //primary 80
+      primaryColorLight: theme.tint9, //primary 80
       dividerColor: colorTheme.outline, //caption
       hintColor: hintColor,
       disabledColor: colorTheme.outline,
@@ -116,11 +93,11 @@ class MobileAppearance extends BaseAppearance {
             ),
           ),
           shadowColor: WidgetStateProperty.all(null),
-          foregroundColor: WidgetStateProperty.all(Colors.white),
+          foregroundColor: WidgetStateProperty.all(colorTheme.onPrimary),
           backgroundColor: WidgetStateProperty.resolveWith<Color>(
             (Set<WidgetState> states) {
               if (states.contains(WidgetState.disabled)) {
-                return _primaryColor;
+                return colorTheme.primary.withValues(alpha: 0.4);
               }
               return colorTheme.primary;
             },
@@ -157,8 +134,8 @@ class MobileAppearance extends BaseAppearance {
       // text
       fontFamily: fontStyle.fontFamily,
       textTheme: TextTheme(
-        displayLarge: const TextStyle(
-          color: _primaryColor,
+        displayLarge: TextStyle(
+          color: colorTheme.primary,
           fontSize: 32,
           fontWeight: FontWeight.w700,
           height: 1.20,
@@ -207,10 +184,10 @@ class MobileAppearance extends BaseAppearance {
       ),
       inputDecorationTheme: InputDecorationTheme(
         contentPadding: const EdgeInsets.all(8),
-        focusedBorder: const OutlineInputBorder(
+        focusedBorder: OutlineInputBorder(
           borderSide: BorderSide(
             width: 2,
-            color: _primaryColor,
+            color: colorTheme.primary,
           ),
           borderRadius: BorderRadius.all(Radius.circular(6)),
         ),
@@ -230,7 +207,13 @@ class MobileAppearance extends BaseAppearance {
         ),
       ),
       colorScheme: colorTheme,
-      indicatorColor: Colors.blue,
+      indicatorColor: theme.primary,
+      cardColor: theme.input,
+      canvasColor: theme.surface,
+      hoverColor: theme.hoverBG2,
+      iconTheme: IconThemeData(color: theme.icon),
+      textSelectionTheme: TextSelectionThemeData(cursorColor: theme.primary,
+        selectionHandleColor: theme.primary, selectionColor: theme.primary.withValues(alpha: 0.22)),
       extensions: [
         AFThemeExtension(
           warning: theme.yellow,
@@ -256,11 +239,11 @@ class MobileAppearance extends BaseAppearance {
           calendarWeekendBGColor: theme.calendarWeekendBGColor,
           gridRowCountColor: theme.gridRowCountColor,
           code: codeFontStyle.copyWith(
-            color: theme.shader3,
+            color: theme.text,
           ),
           callout: fontStyle.copyWith(
             fontSize: FontSizes.s11,
-            color: theme.shader3,
+            color: theme.text,
           ),
           calloutBGColor: theme.hoverBG3,
           tableCellBGColor: theme.surface,

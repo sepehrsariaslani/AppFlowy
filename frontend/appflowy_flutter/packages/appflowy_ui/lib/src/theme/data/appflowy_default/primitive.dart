@@ -14,41 +14,41 @@ import 'package:flutter/material.dart';
 class AppFlowyPrimitiveTokens {
   AppFlowyPrimitiveTokens._();
 
-  /// #f8faff
-  static Color get neutral100 => Color(0xFFF8FAFF);
+  /// #f7f7f5
+  static Color get neutral100 => Color(0xFFF7F7F5);
 
-  /// #e4e8f5
-  static Color get neutral200 => Color(0xFFE4E8F5);
+  /// #e9e9e7
+  static Color get neutral200 => Color(0xFFE9E9E7);
 
-  /// #ced3e6
-  static Color get neutral300 => Color(0xFFCED3E6);
+  /// #dad9d6
+  static Color get neutral300 => Color(0xFFDAD9D6);
 
-  /// #b5bbd3
-  static Color get neutral400 => Color(0xFFB5BBD3);
+  /// #b9b7b3
+  static Color get neutral400 => Color(0xFFB9B7B3);
 
-  /// #989eb7
-  static Color get neutral500 => Color(0xFF989EB7);
+  /// #9d9a95
+  static Color get neutral500 => Color(0xFF9D9A95);
 
-  /// #6f748c
-  static Color get neutral600 => Color(0xFF6F748C);
+  /// #706d68
+  static Color get neutral600 => Color(0xFF706D68);
 
-  /// #54596e
-  static Color get neutral700 => Color(0xFF54596E);
+  /// #575550
+  static Color get neutral700 => Color(0xFF575550);
 
-  /// #3d404f
-  static Color get neutral800 => Color(0xFF3D404F);
+  /// #37352f
+  static Color get neutral800 => Color(0xFF37352F);
 
-  /// #363845
-  static Color get neutral830 => Color(0xFF363845);
+  /// #303030
+  static Color get neutral830 => Color(0xFF303030);
 
-  /// #32343f
-  static Color get neutral850 => Color(0xFF32343F);
+  /// #252525
+  static Color get neutral850 => Color(0xFF252525);
 
-  /// #272930
-  static Color get neutral900 => Color(0xFF272930);
+  /// #202020
+  static Color get neutral900 => Color(0xFF202020);
 
-  /// #21232a
-  static Color get neutral1000 => Color(0xFF21232A);
+  /// #191919
+  static Color get neutral1000 => Color(0xFF191919);
 
   /// #000000
   static Color get neutralBlack => Color(0xFF000000);
@@ -62,236 +62,236 @@ class AppFlowyPrimitiveTokens {
   /// #ffffff00
   static Color get neutralAlphaWhite0 => Color(0x00FFFFFF);
 
-  /// #f9fafd0d
-  static Color get neutralAlphaGrey10005 => Color(0x0DF9FAFD);
+  /// #ffffff0d
+  static Color get neutralAlphaGrey10005 => Color(0x0DFFFFFF);
 
-  /// #f9fafd1a
-  static Color get neutralAlphaGrey10010 => Color(0x1AF9FAFD);
+  /// #ffffff1a
+  static Color get neutralAlphaGrey10010 => Color(0x1AFFFFFF);
 
-  /// #1f23290d
-  static Color get neutralAlphaGrey100005 => Color(0x0D1F2329);
+  /// #37352f0d
+  static Color get neutralAlphaGrey100005 => Color(0x0D37352F);
 
-  /// #1f23291a
-  static Color get neutralAlphaGrey100010 => Color(0x1A1F2329);
+  /// #37352f1a
+  static Color get neutralAlphaGrey100010 => Color(0x1A37352F);
 
-  /// #e3f6ff
-  static Color get blue100 => Color(0xFFE3F6FF);
+  /// #e7f3f8
+  static Color get blue100 => Color(0xFFE7F3F8);
 
-  /// #a9e2ff
-  static Color get blue200 => Color(0xFFA9E2FF);
+  /// #cce5f9
+  static Color get blue200 => Color(0xFFCCE5F9);
 
-  /// #80d2ff
-  static Color get blue300 => Color(0xFF80D2FF);
+  /// #95c9f3
+  static Color get blue300 => Color(0xFF95C9F3);
 
-  /// #4ec1ff
-  static Color get blue400 => Color(0xFF4EC1FF);
+  /// #65aaf0
+  static Color get blue400 => Color(0xFF65AAF0);
 
-  /// #00b5ff
-  static Color get blue500 => Color(0xFF00B5FF);
+  /// #1b6dc2
+  static Color get blue500 => Color(0xFF1B6DC2);
 
-  /// #0092d6
-  static Color get blue600 => Color(0xFF0092D6);
+  /// #1764ae
+  static Color get blue600 => Color(0xFF1764AE);
 
-  /// #0078c0
-  static Color get blue700 => Color(0xFF0078C0);
+  /// #14558f
+  static Color get blue700 => Color(0xFF14558F);
 
-  /// #0065a9
-  static Color get blue800 => Color(0xFF0065A9);
+  /// #164675
+  static Color get blue800 => Color(0xFF164675);
 
-  /// #00508f
-  static Color get blue900 => Color(0xFF00508F);
+  /// #143958
+  static Color get blue900 => Color(0xFF143958);
 
-  /// #003c77
-  static Color get blue1000 => Color(0xFF003C77);
+  /// #112b43
+  static Color get blue1000 => Color(0xFF112B43);
 
-  /// #00b5ff26
-  static Color get blueAlphaBlue50015 => Color(0x2600B5FF);
+  /// #2383e226
+  static Color get blueAlphaBlue50015 => Color(0x262383E2);
 
-  /// #00b5ff33
-  static Color get blueAlphaBlue50020 => Color(0x3300B5FF);
+  /// #2383e233
+  static Color get blueAlphaBlue50020 => Color(0x332383E2);
 
-  /// #ecf9f5
-  static Color get green100 => Color(0xFFECF9F5);
+  /// #edf3ec
+  static Color get green100 => Color(0xFFEDF3EC);
 
-  /// #c3e5d8
-  static Color get green200 => Color(0xFFC3E5D8);
+  /// #d4e5d8
+  static Color get green200 => Color(0xFFD4E5D8);
 
-  /// #9ad1bc
-  static Color get green300 => Color(0xFF9AD1BC);
+  /// #afcbb5
+  static Color get green300 => Color(0xFFAFCBB5);
 
-  /// #71bd9f
-  static Color get green400 => Color(0xFF71BD9F);
+  /// #83bd96
+  static Color get green400 => Color(0xFF83BD96);
 
-  /// #48a982
-  static Color get green500 => Color(0xFF48A982);
+  /// #5d9b74
+  static Color get green500 => Color(0xFF5D9B74);
 
-  /// #248569
-  static Color get green600 => Color(0xFF248569);
+  /// #397653
+  static Color get green600 => Color(0xFF397653);
 
-  /// #29725d
-  static Color get green700 => Color(0xFF29725D);
+  /// #2e6447
+  static Color get green700 => Color(0xFF2E6447);
 
-  /// #2e6050
-  static Color get green800 => Color(0xFF2E6050);
+  /// #28543c
+  static Color get green800 => Color(0xFF28543C);
 
-  /// #305548
-  static Color get green900 => Color(0xFF305548);
+  /// #214733
+  static Color get green900 => Color(0xFF214733);
 
-  /// #305244
-  static Color get green1000 => Color(0xFF305244);
+  /// #1b3929
+  static Color get green1000 => Color(0xFF1B3929);
 
-  /// #f1e0ff
-  static Color get purple100 => Color(0xFFF1E0FF);
+  /// #f2e7fa
+  static Color get purple100 => Color(0xFFF2E7FA);
 
-  /// #e1b3ff
-  static Color get purple200 => Color(0xFFE1B3FF);
+  /// #e4d3ee
+  static Color get purple200 => Color(0xFFE4D3EE);
 
-  /// #d185ff
-  static Color get purple300 => Color(0xFFD185FF);
+  /// #cdb1df
+  static Color get purple300 => Color(0xFFCDB1DF);
 
-  /// #bc58ff
-  static Color get purple400 => Color(0xFFBC58FF);
+  /// #bd98d7
+  static Color get purple400 => Color(0xFFBD98D7);
 
-  /// #9327ff
-  static Color get purple500 => Color(0xFF9327FF);
+  /// #8e63b4
+  static Color get purple500 => Color(0xFF8E63B4);
 
-  /// #7a1dcc
-  static Color get purple600 => Color(0xFF7A1DCC);
+  /// #79529f
+  static Color get purple600 => Color(0xFF79529F);
 
-  /// #6617b3
-  static Color get purple700 => Color(0xFF6617B3);
+  /// #664486
+  static Color get purple700 => Color(0xFF664486);
 
-  /// #55138f
-  static Color get purple800 => Color(0xFF55138F);
+  /// #54376e
+  static Color get purple800 => Color(0xFF54376E);
 
-  /// #470c72
-  static Color get purple900 => Color(0xFF470C72);
+  /// #432c58
+  static Color get purple900 => Color(0xFF432C58);
 
-  /// #380758
-  static Color get purple1000 => Color(0xFF380758);
+  /// #352346
+  static Color get purple1000 => Color(0xFF352346);
 
-  /// #ffe5ef
-  static Color get magenta100 => Color(0xFFFFE5EF);
+  /// #f8e6ee
+  static Color get magenta100 => Color(0xFFF8E6EE);
 
-  /// #ffb8d1
-  static Color get magenta200 => Color(0xFFFFB8D1);
+  /// #f0cadc
+  static Color get magenta200 => Color(0xFFF0CADC);
 
-  /// #ff8ab2
-  static Color get magenta300 => Color(0xFFFF8AB2);
+  /// #e4a8c6
+  static Color get magenta300 => Color(0xFFE4A8C6);
 
-  /// #ff5c93
-  static Color get magenta400 => Color(0xFFFF5C93);
+  /// #db8ab2
+  static Color get magenta400 => Color(0xFFDB8AB2);
 
-  /// #fb006d
-  static Color get magenta500 => Color(0xFFFB006D);
+  /// #be6794
+  static Color get magenta500 => Color(0xFFBE6794);
 
-  /// #d2005f
-  static Color get magenta600 => Color(0xFFD2005F);
+  /// #a54b7b
+  static Color get magenta600 => Color(0xFFA54B7B);
 
-  /// #d2005f
-  static Color get magenta700 => Color(0xFFD2005F);
+  /// #903f69
+  static Color get magenta700 => Color(0xFF903F69);
 
-  /// #850040
-  static Color get magenta800 => Color(0xFF850040);
+  /// #743452
+  static Color get magenta800 => Color(0xFF743452);
 
-  /// #610031
-  static Color get magenta900 => Color(0xFF610031);
+  /// #5b2943
+  static Color get magenta900 => Color(0xFF5B2943);
 
-  /// #400022
-  static Color get magenta1000 => Color(0xFF400022);
+  /// #422032
+  static Color get magenta1000 => Color(0xFF422032);
 
-  /// #ffd2dd
-  static Color get red100 => Color(0xFFFFD2DD);
+  /// #fbe4e4
+  static Color get red100 => Color(0xFFFBE4E4);
 
-  /// #ffa5b4
-  static Color get red200 => Color(0xFFFFA5B4);
+  /// #f4c9c7
+  static Color get red200 => Color(0xFFF4C9C7);
 
-  /// #ff7d87
-  static Color get red300 => Color(0xFFFF7D87);
+  /// #efa39f
+  static Color get red300 => Color(0xFFEFA39F);
 
-  /// #ff5050
-  static Color get red400 => Color(0xFFFF5050);
+  /// #ee8b85
+  static Color get red400 => Color(0xFFEE8B85);
 
-  /// #f33641
-  static Color get red500 => Color(0xFFF33641);
+  /// #d95d54
+  static Color get red500 => Color(0xFFD95D54);
 
-  /// #e71d32
-  static Color get red600 => Color(0xFFE71D32);
+  /// #b4453d
+  static Color get red600 => Color(0xFFB4453D);
 
-  /// #ad1625
-  static Color get red700 => Color(0xFFAD1625);
+  /// #963b35
+  static Color get red700 => Color(0xFF963B35);
 
-  /// #8c101c
-  static Color get red800 => Color(0xFF8C101C);
+  /// #7b312d
+  static Color get red800 => Color(0xFF7B312D);
 
-  /// #6e0a1e
-  static Color get red900 => Color(0xFF6E0A1E);
+  /// #622824
+  static Color get red900 => Color(0xFF622824);
 
-  /// #4c0a17
-  static Color get red1000 => Color(0xFF4C0A17);
+  /// #48201e
+  static Color get red1000 => Color(0xFF48201E);
 
-  /// #f336411a
-  static Color get redAlphaRed50010 => Color(0x1AF33641);
+  /// #d95d541a
+  static Color get redAlphaRed50010 => Color(0x1AD95D54);
 
-  /// #fff3d5
-  static Color get orange100 => Color(0xFFFFF3D5);
+  /// #faebdd
+  static Color get orange100 => Color(0xFFFAEBDD);
 
-  /// #ffe4ab
-  static Color get orange200 => Color(0xFFFFE4AB);
+  /// #f2d5b9
+  static Color get orange200 => Color(0xFFF2D5B9);
 
-  /// #ffd181
-  static Color get orange300 => Color(0xFFFFD181);
+  /// #e9bd94
+  static Color get orange300 => Color(0xFFE9BD94);
 
-  /// #ffbe62
-  static Color get orange400 => Color(0xFFFFBE62);
+  /// #e7a86c
+  static Color get orange400 => Color(0xFFE7A86C);
 
-  /// #ffa02e
-  static Color get orange500 => Color(0xFFFFA02E);
+  /// #ce8b48
+  static Color get orange500 => Color(0xFFCE8B48);
 
-  /// #db7e21
-  static Color get orange600 => Color(0xFFDB7E21);
+  /// #9c591e
+  static Color get orange600 => Color(0xFF9C591E);
 
-  /// #b75f17
-  static Color get orange700 => Color(0xFFB75F17);
+  /// #81491b
+  static Color get orange700 => Color(0xFF81491B);
 
-  /// #93450e
-  static Color get orange800 => Color(0xFF93450E);
+  /// #6c3e1a
+  static Color get orange800 => Color(0xFF6C3E1A);
 
-  /// #7a3108
-  static Color get orange900 => Color(0xFF7A3108);
+  /// #563419
+  static Color get orange900 => Color(0xFF563419);
 
-  /// #602706
-  static Color get orange1000 => Color(0xFF602706);
+  /// #402817
+  static Color get orange1000 => Color(0xFF402817);
 
-  /// #fff9b2
-  static Color get yellow100 => Color(0xFFFFF9B2);
+  /// #fbf3db
+  static Color get yellow100 => Color(0xFFFBF3DB);
 
-  /// #ffec66
-  static Color get yellow200 => Color(0xFFFFEC66);
+  /// #f4e4b7
+  static Color get yellow200 => Color(0xFFF4E4B7);
 
-  /// #ffdf1a
-  static Color get yellow300 => Color(0xFFFFDF1A);
+  /// #ead390
+  static Color get yellow300 => Color(0xFFEAD390);
 
-  /// #ffcc00
-  static Color get yellow400 => Color(0xFFFFCC00);
+  /// #e1c46d
+  static Color get yellow400 => Color(0xFFE1C46D);
 
-  /// #ffce00
-  static Color get yellow500 => Color(0xFFFFCE00);
+  /// #c8a644
+  static Color get yellow500 => Color(0xFFC8A644);
 
-  /// #e6b800
-  static Color get yellow600 => Color(0xFFE6B800);
+  /// #a1812b
+  static Color get yellow600 => Color(0xFFA1812B);
 
-  /// #cc9f00
-  static Color get yellow700 => Color(0xFFCC9F00);
+  /// #866a24
+  static Color get yellow700 => Color(0xFF866A24);
 
-  /// #b38a00
-  static Color get yellow800 => Color(0xFFB38A00);
+  /// #6f581e
+  static Color get yellow800 => Color(0xFF6F581E);
 
-  /// #9a7500
-  static Color get yellow900 => Color(0xFF9A7500);
+  /// #594719
+  static Color get yellow900 => Color(0xFF594719);
 
-  /// #7f6200
-  static Color get yellow1000 => Color(0xFF7F6200);
+  /// #433613
+  static Color get yellow1000 => Color(0xFF433613);
 
   /// #fcf2f2
   static Color get subtleColorRose100 => Color(0xFFFCF2F2);
