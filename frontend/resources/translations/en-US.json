@@ -3626,6 +3626,11 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "showReferencePreview": "Show preview",
+    "hideReferencePreview": "Hide preview",
+    "referenceNoSupportedFields": "No visible text or number fields are supported in this preview.",
+    "referenceEmpty": "No rows match this view.",
+    "referenceLimit": "Preview limited to the first 100 rows.",
     "childPage": "Open child page",
     "linkedDatabase": "Open linked database",
     "referenceUnavailable": "The referenced page or database is unavailable or the reference has changed.",

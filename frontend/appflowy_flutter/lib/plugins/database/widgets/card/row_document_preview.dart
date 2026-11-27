@@ -11,6 +11,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import 'feed_page_reference.dart';
+import 'feed_reference_preview.dart';
 
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/document/application/document_listener.dart';
@@ -65,63 +66,65 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   int _readerBudget = 300;
   bool _openingReference = false;
 
-  /// Re-read the parent row, its document and the destination before navigating.
-  /// Never mount a writable database/editor inside the read-only reader.
-  Future<void> _openReference(_FeedBlock block) async {
-    if (_openingReference || !widget.expanded) return;
+  /// Resolve an explicit, still-present reference through the existing
+  /// folder permission and row APIs. Used for preview and navigation.
+  Future<ViewPB?> _authorizedReference(_FeedBlock block) async {
     final targetId = block.referenceViewId;
     final blockId = block.blockId;
-    if (targetId == null || blockId == null) return;
+    if (targetId == null || blockId == null || !widget.expanded) return null;
     final sourceViewId = widget.viewId;
     final rowId = widget.rowMeta.id;
     final documentId = widget.rowMeta.documentId;
+    final generation = _generation;
     bool current() => mounted && widget.expanded &&
-        widget.viewId == sourceViewId && widget.rowMeta.id == rowId &&
-        widget.rowMeta.documentId == documentId;
-    setState(() => _openingReference = true);
+        generation == _generation && widget.viewId == sourceViewId &&
+        widget.rowMeta.id == rowId && widget.rowMeta.documentId == documentId;
     try {
       final access = RustPageAccessLevelRepositoryImpl();
       Future<bool> canRead(String id) async {
         final result = await access.getAccessLevel(id, failOnLookupError: true);
         return result.fold((value) => true, (_) => false);
       }
-
-      if (!await canRead(sourceViewId)) throw StateError('source access');
-      final rowResult = await RowBackendService(viewId: sourceViewId)
-          .getRowMeta(rowId);
+      final sourceView = await ViewBackendService.getView(sourceViewId);
+      if (sourceView.isFailure || !await canRead(sourceViewId)) return null;
+      final rowResult = await RowBackendService(viewId: sourceViewId).getRowMeta(rowId);
       final row = rowResult.fold((value) => value, (_) => null);
       if (!current() || row == null || row.documentId != documentId ||
-          documentId.isEmpty || row.isDocumentEmpty) {
-        throw StateError('source row');
-      }
+          documentId.isEmpty || row.isDocumentEmpty) return null;
       final source = await ViewBackendService.getView(documentId);
-      if (source.isFailure) throw StateError('source document');
+      if (source.isFailure) return null;
       final result = await DocumentService().getDocument(documentId: documentId);
       final document = result.fold((value) => value, (_) => null);
       final persisted = document?.blocks[blockId];
-      if (!current() || persisted == null || persisted.ty != block.type) {
-        throw StateError('reference missing');
-      }
+      if (!current() || persisted == null || persisted.ty != block.type) return null;
       final data = jsonDecode(persisted.data);
       if (data is! Map ||
-          feedReferencedViewId(persisted.ty, data) != targetId) {
-        throw StateError('reference changed');
-      }
-
+          feedReferencedViewId(persisted.ty, data) != targetId) return null;
       final targetResult = await ViewBackendService.getView(targetId);
       final target = targetResult.fold((value) => value, (_) => null);
       if (target == null || !await canRead(targetId) || !current() ||
-          !await canRead(sourceViewId) || !current()) {
-        throw StateError('target access');
-      }
+          !await canRead(sourceViewId) || !current()) return null;
       final supported = [
         ViewLayoutPB.Document, ViewLayoutPB.Grid,
         ViewLayoutPB.Board, ViewLayoutPB.Calendar,
       ];
       if (!supported.contains(target.layout) ||
           (block.type != 'sub_page' && target.layout == ViewLayoutPB.Document)) {
-        throw StateError('unsupported layout');
+        return null;
       }
+      return target;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _openReference(_FeedBlock block) async {
+    if (_openingReference || !widget.expanded) return;
+    setState(() => _openingReference = true);
+    try {
+      final target = await _authorizedReference(block);
+      if (!mounted) return;
+      if (target == null) throw StateError('reference unavailable');
       if (UniversalPlatform.isDesktop) {
         final tabs = getIt<TabsBloc>();
         Navigator.of(context).pop();
@@ -132,7 +135,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         throw StateError('unsupported platform');
       }
     } catch (_) {
-      if (current()) {
+      if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())),
         );
@@ -361,10 +364,14 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           start: block.depth.clamp(0, 4).toDouble() * 12,
         ),
         child: widget.expanded
-            ? OutlinedButton.icon(
-                onPressed: _openingReference ? null : () => _openReference(block),
-                icon: Icon(icon, size: 18),
-                label: Text(label),
+            ? FeedReferencePreview(
+                key: ValueKey((block.blockId, block.referenceViewId)),
+                targetId: block.referenceViewId!,
+                expectedUserId: widget.userProfile?.id.toString(),
+                label: label,
+                icon: icon,
+                authorize: () => _authorizedReference(block),
+                onOpen: _openingReference ? null : () => _openReference(block),
               )
             : Row(
                 children: [
