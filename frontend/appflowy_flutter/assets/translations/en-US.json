@@ -1,4 +1,11 @@
 {
+  "notionUi": {
+    "propertyVisibility": "{} of {} properties visible",
+    "noMatchingProperties": "No matching properties",
+    "showProperty": "Show property",
+    "hideProperty": "Hide property",
+    "viewSettings": "View settings"
+  },
   "appName": "AppFlowy",
   "defaultUsername": "Me",
   "welcomeText": "Welcome to @:appName",

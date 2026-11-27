@@ -23,7 +23,7 @@ class _SettingButtonState extends State<SettingButton> {
   Widget build(BuildContext context) {
     return AppFlowyPopover(
       controller: _popoverController,
-      constraints: BoxConstraints.loose(const Size(200, 400)),
+      constraints: BoxConstraints.loose(const Size(250, 400)),
       direction: PopoverDirection.bottomWithCenterAligned,
       offset: const Offset(0, 8),
       triggerActions: PopoverTriggerFlags.none,
@@ -31,8 +31,8 @@ class _SettingButtonState extends State<SettingButton> {
         cursor: SystemMouseCursors.click,
         child: FlowyIconButton(
           tooltipText: LocaleKeys.settings_title.tr(),
-          width: 24,
-          height: 24,
+          width: 28,
+          height: 28,
           iconPadding: const EdgeInsets.all(3),
           hoverColor: AFThemeExtension.of(context).lightGreyHover,
           icon: const FlowySvg(FlowySvgs.settings_s),

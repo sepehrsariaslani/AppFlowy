@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:async';
+import 'package:easy_localization/easy_localization.dart';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
@@ -32,6 +34,7 @@ class DatabasePropertyList extends StatefulWidget {
 class _DatabasePropertyListState extends State<DatabasePropertyList> {
   final PopoverMutex _popoverMutex = PopoverMutex();
   late final DatabasePropertyBloc _bloc;
+  String _query = '';
 
   @override
   void initState() {
@@ -45,6 +48,7 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
   @override
   void dispose() {
     _popoverMutex.dispose();
+    unawaited(_bloc.close());
     super.dispose();
   }
 
@@ -54,6 +58,8 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
       value: _bloc,
       child: BlocBuilder<DatabasePropertyBloc, DatabasePropertyState>(
         builder: (context, state) {
+          final searching = _query.trim().isNotEmpty;
+          final query = _query.trim().toLowerCase();
           final cells = state.fieldContexts
               .mapIndexed(
                 (index, field) => DatabasePropertyCell(
@@ -63,11 +69,37 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
                   fieldInfo: field,
                   popoverMutex: _popoverMutex,
                   index: index,
+                  canReorder: !searching,
                 ),
               )
+              .where((cell) => cell.fieldInfo.name.toLowerCase().contains(query))
               .toList();
+          final visibleCount = state.fieldContexts.where((field) =>
+            field.visibility != FieldVisibility.AlwaysHidden).length;
 
           return ReorderableListView(
+            header: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('notionUi.propertyVisibility'.tr(args: [
+                  '$visibleCount', '${state.fieldContexts.length}']),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                const SizedBox(height: 8),
+                TextField(
+                  onChanged: (value) => setState(() => _query = value),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 16),
+                    hintText: 'databaseFeed.searchProperties'.tr(),
+                  ),
+                ),
+                if (searching && cells.isEmpty)
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text('notionUi.noMatchingProperties'.tr())),
+              ]),
+            ),
             proxyDecorator: (child, index, _) => Material(
               color: Colors.transparent,
               child: Stack(
@@ -85,6 +117,7 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
             buildDefaultDragHandles: false,
             shrinkWrap: true,
             onReorder: (from, to) {
+              if (searching) return;
               context
                   .read<DatabasePropertyBloc>()
                   .add(DatabasePropertyEvent.moveField(from, to));
@@ -108,8 +141,10 @@ class DatabasePropertyCell extends StatefulWidget {
     required this.popoverMutex,
     required this.index,
     required this.fieldController,
+    this.canReorder = true,
   });
 
+  final bool canReorder;
   final FieldInfo fieldInfo;
   final String viewId;
   final PopoverMutex popoverMutex;
@@ -127,7 +162,7 @@ class _DatabasePropertyCellState extends State<DatabasePropertyCell> {
   Widget build(BuildContext context) {
     final visiblity = widget.fieldInfo.visibility;
     final visibleIcon = FlowySvg(
-      visiblity != null && visiblity != FieldVisibility.AlwaysHidden
+      visiblity != FieldVisibility.AlwaysHidden
           ? FlowySvgs.show_m
           : FlowySvgs.hide_m,
       size: const Size.square(16),
@@ -137,16 +172,18 @@ class _DatabasePropertyCellState extends State<DatabasePropertyCell> {
     return AppFlowyPopover(
       mutex: widget.popoverMutex,
       controller: _popoverController,
-      offset: const Offset(-8, 0),
-      direction: PopoverDirection.leftWithTopAligned,
+      offset: Offset(Directionality.of(context) == TextDirection.rtl ? 8 : -8, 0),
+      direction: Directionality.of(context) == TextDirection.rtl
+        ? PopoverDirection.rightWithTopAligned : PopoverDirection.leftWithTopAligned,
       constraints: BoxConstraints.loose(const Size(240, 400)),
       triggerActions: PopoverTriggerFlags.none,
       margin: EdgeInsets.zero,
       child: Container(
         height: GridSize.popoverItemHeight,
-        margin: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+        margin: const EdgeInsets.symmetric(vertical: 1, horizontal: 6),
         child: FlowyButton(
-          hoverColor: AFThemeExtension.of(context).lightGreyHover,
+          hoverColor: Theme.of(context).hoverColor,
+          radius: BorderRadius.circular(4),
           text: FlowyText(
             lineHeight: 1.0,
             widget.fieldInfo.name,
@@ -155,7 +192,7 @@ class _DatabasePropertyCellState extends State<DatabasePropertyCell> {
           leftIconSize: const Size(36, 18),
           leftIcon: Row(
             children: [
-              ReorderableDragStartListener(
+              if (widget.canReorder) ReorderableDragStartListener(
                 index: widget.index,
                 child: MouseRegion(
                   cursor: Platform.isWindows
@@ -171,15 +208,17 @@ class _DatabasePropertyCellState extends State<DatabasePropertyCell> {
                   ),
                 ),
               ),
-              const HSpace(6.0),
+              if (widget.canReorder) const HSpace(6.0),
               FieldIcon(
                 fieldInfo: widget.fieldInfo,
               ),
             ],
           ),
           rightIcon: FlowyIconButton(
-            hoverColor: Colors.transparent,
-            onPressed: () {
+            width: 26,
+            tooltipText: (visiblity == FieldVisibility.AlwaysHidden
+              ? 'notionUi.showProperty' : 'notionUi.hideProperty').tr(),
+            onPressed: widget.fieldInfo.isPrimary || visiblity == null ? null : () {
               if (widget.fieldInfo.fieldSettings == null) {
                 return;
               }

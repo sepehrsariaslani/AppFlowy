@@ -60,9 +60,15 @@ class CreateDatabaseViewFilterList extends StatelessWidget {
                 pinned: true,
                 delegate: _FilterTextFieldDelegate(),
               ),
+              if (cells.isEmpty) SliverToBoxAdapter(
+                child: Padding(padding: const EdgeInsets.all(12),
+                  child: Text('notionUi.noMatchingProperties'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall)),
+              ),
               SliverToBoxAdapter(
                 child: ListView.separated(
                   shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
                   itemCount: cells.length,
                   itemBuilder: (_, int index) => cells[index],
                   separatorBuilder: (_, __) =>
@@ -85,7 +91,7 @@ class CreateDatabaseViewFilterList extends StatelessWidget {
 class _FilterTextFieldDelegate extends SliverPersistentHeaderDelegate {
   _FilterTextFieldDelegate();
 
-  double fixHeight = 36;
+  double fixHeight = 40;
 
   @override
   Widget build(
@@ -94,8 +100,8 @@ class _FilterTextFieldDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return Container(
-      padding: const EdgeInsets.only(bottom: 4),
-      color: Theme.of(context).cardColor,
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
+      color: Theme.of(context).colorScheme.surface,
       height: fixHeight,
       child: FlowyTextField(
         hintText: LocaleKeys.grid_settings_filterBy.tr(),
@@ -133,7 +139,8 @@ class FilterableFieldButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FlowyButton(
-      hoverColor: AFThemeExtension.of(context).lightGreyHover,
+      hoverColor: Theme.of(context).hoverColor,
+        radius: BorderRadius.circular(4),
       text: FlowyText(
         lineHeight: 1.0,
         fieldInfo.field.name,

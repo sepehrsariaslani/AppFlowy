@@ -63,7 +63,7 @@ class _DatabaseViewSettingContent extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8.0),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
             child: Row(
               children: [
                 SortMenu(fieldController: fieldController),

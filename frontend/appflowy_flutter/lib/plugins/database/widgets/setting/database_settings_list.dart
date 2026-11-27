@@ -6,7 +6,8 @@ import 'package:appflowy_backend/protobuf/flowy-database2/setting_entities.pbenu
 import 'package:appflowy_popover/appflowy_popover.dart';
 import 'package:flowy_infra_ui/style_widget/scrolling/styled_list.dart';
 import 'package:flowy_infra_ui/widget/spacing.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 class DatabaseSettingsList extends StatefulWidget {
@@ -50,12 +51,16 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
 
     return ListView.separated(
       shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      itemCount: cells.length,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      itemCount: cells.length + 1,
       separatorBuilder: (context, index) =>
           VSpace(GridSize.typeOptionSeparatorHeight),
       physics: StyledScrollPhysics(),
-      itemBuilder: (BuildContext context, int index) => cells[index],
+      itemBuilder: (BuildContext context, int index) => index == 0
+        ? Padding(padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+            child: Text('notionUi.viewSettings'.tr(), style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant)))
+        : cells[index - 1],
     );
   }
 }

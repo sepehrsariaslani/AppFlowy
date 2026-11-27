@@ -1,4 +1,11 @@
 {
+  "notionUi": {
+    "propertyVisibility": "{} از {} ویژگی قابل نمایش",
+    "noMatchingProperties": "ویژگی مطابق جست‌وجو پیدا نشد",
+    "showProperty": "نمایش ویژگی",
+    "hideProperty": "پنهان کردن ویژگی",
+    "viewSettings": "تنظیمات نما"
+  },
   "appName": "AppFlowy",
   "defaultUsername": "من",
   "welcomeText": "به @:appName خوش آمدید",

@@ -79,15 +79,17 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
     };
 
     return AppFlowyPopover(
-      triggerActions: PopoverTriggerFlags.hover | PopoverTriggerFlags.click,
-      direction: PopoverDirection.leftWithTopAligned,
+      triggerActions: PopoverTriggerFlags.click,
+      direction: Directionality.of(context) == TextDirection.rtl
+        ? PopoverDirection.rightWithTopAligned : PopoverDirection.leftWithTopAligned,
       mutex: popoverMutex,
       margin: EdgeInsets.zero,
-      offset: const Offset(-14, 0),
+      offset: Offset(Directionality.of(context) == TextDirection.rtl ? 8 : -8, 0),
       child: SizedBox(
         height: GridSize.popoverItemHeight,
         child: FlowyButton(
-          hoverColor: AFThemeExtension.of(context).lightGreyHover,
+          hoverColor: Theme.of(context).hoverColor,
+          radius: BorderRadius.circular(4),
           text: FlowyText(
             title(),
             lineHeight: 1.0,
@@ -97,7 +99,9 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
             iconData(),
             color: Theme.of(context).iconTheme.color,
           ),
-          rightIcon: FlowySvg(FlowySvgs.database_settings_arrow_right_s),
+          rightIcon: Icon(Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_left : Icons.chevron_right, size: 16,
+            color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ),
       popupBuilder: (context) => popover,

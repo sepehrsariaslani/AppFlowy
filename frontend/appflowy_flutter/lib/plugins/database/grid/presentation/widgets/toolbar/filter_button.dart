@@ -4,7 +4,6 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -35,10 +34,11 @@ class _FilterButtonState extends State<FilterButton> {
             cursor: SystemMouseCursors.click,
             child: FlowyIconButton(
               tooltipText: LocaleKeys.grid_settings_filter.tr(),
-              width: 24,
-              height: 24,
+              width: 28,
+              height: 28,
+              isSelected: !context.read<FilterEditorBloc>().fieldController.filterTree.isEmpty,
               iconPadding: const EdgeInsets.all(3),
-              hoverColor: AFThemeExtension.of(context).lightGreyHover,
+              hoverColor: !context.read<FilterEditorBloc>().fieldController.filterTree.isEmpty ? Theme.of(context).colorScheme.primary.withValues(alpha: .12) : Theme.of(context).hoverColor,
               icon: const FlowySvg(FlowySvgs.database_filter_s),
               onPressed: () {
                 final bloc = context.read<FilterEditorBloc>();
@@ -64,8 +64,9 @@ class _FilterButtonState extends State<FilterButton> {
   Widget _wrapPopover(Widget child) {
     return AppFlowyPopover(
       controller: _popoverController,
-      direction: PopoverDirection.bottomWithLeftAligned,
-      constraints: BoxConstraints.loose(const Size(200, 300)),
+      direction: Directionality.of(context) == TextDirection.rtl
+        ? PopoverDirection.bottomWithRightAligned : PopoverDirection.bottomWithLeftAligned,
+      constraints: BoxConstraints.loose(const Size(260, 360)),
       offset: const Offset(0, 8),
       triggerActions: PopoverTriggerFlags.none,
       child: child,

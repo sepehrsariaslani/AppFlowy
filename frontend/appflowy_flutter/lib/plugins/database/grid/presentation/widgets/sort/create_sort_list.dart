@@ -58,9 +58,15 @@ class CreateDatabaseViewSortList extends StatelessWidget {
                 pinned: true,
                 delegate: _SortTextFieldDelegate(),
               ),
+              if (cells.isEmpty) SliverToBoxAdapter(
+                child: Padding(padding: const EdgeInsets.all(12),
+                  child: Text('notionUi.noMatchingProperties'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall)),
+              ),
               SliverToBoxAdapter(
                 child: ListView.separated(
                   shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
                   itemCount: cells.length,
                   itemBuilder: (_, index) => cells[index],
                   separatorBuilder: (_, __) =>
@@ -83,7 +89,7 @@ class CreateDatabaseViewSortList extends StatelessWidget {
 class _SortTextFieldDelegate extends SliverPersistentHeaderDelegate {
   _SortTextFieldDelegate();
 
-  double fixHeight = 36;
+  double fixHeight = 40;
 
   @override
   Widget build(
@@ -92,8 +98,8 @@ class _SortTextFieldDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return Container(
-      padding: const EdgeInsets.only(bottom: 4),
-      color: Theme.of(context).cardColor,
+      padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
+      color: Theme.of(context).colorScheme.surface,
       height: fixHeight,
       child: FlowyTextField(
         hintText: LocaleKeys.grid_settings_sortBy.tr(),
@@ -131,7 +137,8 @@ class GridSortPropertyCell extends StatelessWidget {
     return SizedBox(
       height: GridSize.popoverItemHeight,
       child: FlowyButton(
-        hoverColor: AFThemeExtension.of(context).lightGreyHover,
+        hoverColor: Theme.of(context).hoverColor,
+        radius: BorderRadius.circular(4),
         text: FlowyText(
           fieldInfo.name,
           lineHeight: 1.0,

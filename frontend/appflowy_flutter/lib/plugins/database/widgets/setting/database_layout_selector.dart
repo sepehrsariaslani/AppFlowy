@@ -119,7 +119,8 @@ class DatabaseViewLayoutCell extends StatelessWidget {
       child: SizedBox(
         height: 30,
         child: FlowyButton(
-          hoverColor: AFThemeExtension.of(context).lightGreyHover,
+          hoverColor: Theme.of(context).hoverColor,
+          radius: BorderRadius.circular(4),
           text: FlowyText(
             lineHeight: 1.0,
             databaseLayout.layoutName,
