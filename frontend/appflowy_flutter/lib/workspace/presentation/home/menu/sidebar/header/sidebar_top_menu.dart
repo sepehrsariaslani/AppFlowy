@@ -55,7 +55,7 @@ class SidebarTopMenu extends StatelessWidget {
         : FlowySvgs.app_logo_with_text_light_xl;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 12.0, left: 8),
+      padding: const EdgeInsetsDirectional.only(top: 12, start: 8),
       child: FlowySvg(
         svgData,
         size: const Size(92, 17),
@@ -91,7 +91,7 @@ class SidebarTopMenu extends StatelessWidget {
       builder: (_, value, ___) => Opacity(
         opacity: value ? 1 : 0,
         child: Padding(
-          padding: const EdgeInsets.only(top: 12.0, right: 6.0),
+          padding: const EdgeInsetsDirectional.only(top: 12, end: 6),
           child: FlowyTooltip(
             richMessage: textSpan,
             child: Listener(

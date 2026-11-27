@@ -26,14 +26,17 @@ class SidebarFooterButton extends StatelessWidget {
       child: FlowyButton(
         leftIcon: leftIcon,
         leftIconSize: leftIconSize,
-        margin: const EdgeInsets.all(4.0),
+        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        radius: BorderRadius.circular(4),
         expandText: false,
         text: Padding(
-          padding: const EdgeInsets.only(right: 6.0),
+          padding: const EdgeInsetsDirectional.only(end: 6),
           child: FlowyText(
             text,
             fontWeight: FontWeight.w400,
             figmaLineHeight: 18.0,
+            fontSize: 13,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         onTap: onTap,

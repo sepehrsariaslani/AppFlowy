@@ -74,7 +74,7 @@ class _SidebarSpaceHeaderState extends State<SidebarSpaceHeader> {
     return Container(
       height: HomeSizes.workspaceSectionHeight,
       decoration: BoxDecoration(
-        borderRadius: const BorderRadius.all(Radius.circular(6)),
+        borderRadius: const BorderRadius.all(Radius.circular(4)),
         color: isHovered ? Theme.of(context).colorScheme.secondary : null,
       ),
       child: Stack(

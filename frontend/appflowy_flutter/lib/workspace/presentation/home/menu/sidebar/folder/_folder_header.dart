@@ -44,7 +44,8 @@ class _FolderHeaderState extends State<FolderHeader> {
         onExit: (_) => isHovered.value = false,
         child: FlowyButton(
           onTap: widget.onPressed,
-          margin: const EdgeInsets.only(left: 6.0, right: 4.0),
+          margin: const EdgeInsetsDirectional.only(start: 6, end: 4),
+          radius: BorderRadius.circular(4),
           rightIcon: ValueListenableBuilder(
             valueListenable: isHovered,
             builder: (context, onHover, child) =>
@@ -57,12 +58,15 @@ class _FolderHeaderState extends State<FolderHeader> {
               onPressed: widget.onAdded,
             ),
           ),
-          iconPadding: 10.0,
+          iconPadding: 4.0,
           text: Row(
             children: [
               FlowyText(
                 widget.title,
                 lineHeight: 1.15,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
               const HSpace(4.0),
               FlowySvg(

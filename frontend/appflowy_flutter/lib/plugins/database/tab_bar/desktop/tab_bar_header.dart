@@ -34,7 +34,7 @@ class TabBarHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 35,
+      height: 36,
       child: Stack(
         children: [
           Positioned(
@@ -216,7 +216,7 @@ class DatabaseTabBarItem extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: SizedBox(
-              height: 26,
+              height: 28,
               child: TabBarItemButton(
                 view: view,
                 isSelected: isSelected,
@@ -232,7 +232,7 @@ class DatabaseTabBarItem extends StatelessWidget {
               child: Divider(
                 height: 2,
                 thickness: 2,
-                color: Theme.of(context).colorScheme.primary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
         ],
@@ -263,13 +263,8 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
 
   @override
   Widget build(BuildContext context) {
-    Color? color;
-    if (!widget.isSelected) {
-      color = Theme.of(context).hintColor;
-    }
-    if (Theme.of(context).brightness == Brightness.dark) {
-      color = null;
-    }
+    final colors = Theme.of(context).colorScheme;
+    final color = widget.isSelected ? colors.onSurface : colors.onSurfaceVariant;
     return AppFlowyPopover(
       controller: menuController,
       constraints: const BoxConstraints(
@@ -358,20 +353,22 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
           message: widget.view.nameOrDefault,
           preferBelow: false,
           child: FlowyButton(
-            radius: Corners.s6Border,
+            radius: Corners.s4Border,
             hoverColor: AFThemeExtension.of(context).greyHover,
             onTap: () {
               if (widget.isSelected) menuController.show();
               widget.onTap.call();
             },
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            iconPadding: 6,
             onSecondaryTap: () {
               menuController.show();
             },
             leftIcon: _buildViewIcon(),
             text: FlowyText(
               widget.view.nameOrDefault,
-              lineHeight: 1.0,
+              lineHeight: 1.2,
+              fontSize: 13,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
               color: color,

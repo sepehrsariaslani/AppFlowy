@@ -53,8 +53,8 @@ class SlashMenuItemNameBuilder extends StatelessWidget {
     final isMobile = UniversalPlatform.isMobile;
     return FlowyText.regular(
       name,
-      fontSize: isMobile ? 16.0 : 12.0,
-      figmaLineHeight: 15.0,
+      fontSize: isMobile ? 16.0 : 14.0,
+      figmaLineHeight: isMobile ? 22.0 : 20.0,
       color: isSelected
           ? style.selectionMenuItemSelectedTextColor
           : style.selectionMenuItemTextColor,

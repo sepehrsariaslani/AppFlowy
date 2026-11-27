@@ -534,7 +534,11 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     }
 
     return FlowyHover(
-      style: HoverStyle(hoverColor: Theme.of(context).colorScheme.secondary),
+      style: HoverStyle(
+        borderRadius: BorderRadius.circular(4),
+        hoverColor: Theme.of(context).hoverColor,
+        backgroundColor: isSelected ? Theme.of(context).hoverColor : Colors.transparent,
+      ),
       resetHoverOnRebuild: widget.showActions || !isIconPickerOpened,
       buildWhenOnHover: () =>
           !widget.showActions && !_isDragging && !isIconPickerOpened,
@@ -547,8 +551,11 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     final name = FlowyText.regular(
       widget.view.nameOrDefault,
       overflow: TextOverflow.ellipsis,
-      fontSize: 14.0,
+      fontSize: 13.0,
       figmaLineHeight: 18.0,
+      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+      color: isSelected ? Theme.of(context).colorScheme.onSurface :
+          Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final children = [
       const HSpace(2),
@@ -594,7 +601,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
         // only support add button for document layout
         if (widget.view.layout == ViewLayoutPB.Document) {
           // + button
-          children.add(const HSpace(8.0));
+          children.add(const HSpace(2.0));
           children.add(_buildViewAddButton(context));
         }
         children.add(const HSpace(4.0));
@@ -609,7 +616,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       child: SizedBox(
         height: widget.height,
         child: Padding(
-          padding: EdgeInsets.only(left: widget.level * widget.leftPadding),
+          padding: EdgeInsetsDirectional.only(start: widget.level * widget.leftPadding),
           child: Listener(
             onPointerDown: (event) {
               if (event.buttons == kSecondaryMouseButton &&

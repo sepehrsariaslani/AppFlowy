@@ -49,11 +49,11 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
       child: Padding(
         padding: const EdgeInsetsDirectional.only(
           top: 2.0,
-          bottom: 7.0,
-          start: 6.0,
+          bottom: 4.0,
+          start: 4.0,
         ),
         child: FlowyIconButton(
-          width: 26,
+          width: 28,
           hoverColor: AFThemeExtension.of(context).greyHover,
           onPressed: () => popoverController.show(),
           radius: Corners.s4Border,

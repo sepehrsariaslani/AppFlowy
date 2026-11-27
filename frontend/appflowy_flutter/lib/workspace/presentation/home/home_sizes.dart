@@ -6,7 +6,7 @@ class HomeSizes {
   static const double notificationPanelWidth = 380;
   static const double tabBarHeight = 40;
   static const double tabBarWidth = 200;
-  static const double workspaceSectionHeight = 32;
+  static const double workspaceSectionHeight = 30;
   static const double searchSectionHeight = 30;
   static const double newPageSectionHeight = 30;
   static const double minimumSidebarWidth = 268;
@@ -19,7 +19,7 @@ class HomeInsets {
 
 class HomeSpaceViewSizes {
   static const double leftPadding = 16.0;
-  static const double viewHeight = 30.0;
+  static const double viewHeight = 28.0;
 
   // mobile, m represents mobile
   static const double mViewHeight = 48.0;
