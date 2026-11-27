@@ -240,6 +240,22 @@ pub struct UpdateFilterDataPB {
   pub data: FilterDataPB,
 }
 
+/// Move an existing condition or complete group without changing its ID.
+#[derive(ProtoBuf, Debug, Default, Clone, Validate)]
+pub struct MoveFilterPB {
+  #[pb(index = 1)]
+  #[validate(custom(function = "crate::entities::utils::validate_filter_id"))]
+  pub filter_id: String,
+
+  /// None means the implicit AND root. Position is the final sibling index.
+  #[pb(index = 2, one_of)]
+  #[validate(custom(function = "crate::entities::utils::validate_filter_id"))]
+  pub target_parent_id: Option<String>,
+
+  #[pb(index = 3)]
+  pub position: u32,
+}
+
 #[derive(ProtoBuf, Debug, Default, Clone, Validate)]
 pub struct DeleteFilterPB {
   #[pb(index = 1)]

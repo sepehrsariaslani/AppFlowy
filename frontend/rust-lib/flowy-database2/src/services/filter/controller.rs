@@ -9,7 +9,7 @@ use collab_database::fields::Field;
 use collab_database::rows::{Cell, Cells, Row, RowDetail, RowId};
 use collab_database::template::timestamp_parse::TimestampCellData;
 use dashmap::DashMap;
-use flowy_error::FlowyResult;
+use flowy_error::{FlowyError, FlowyResult};
 use lib_infra::priority_task::{QualityOfService, Task, TaskContent, TaskDispatcher};
 use rayon::prelude::*;
 
@@ -233,6 +233,19 @@ impl FilterController {
     FilterChangesetNotificationPB::from_filters(&self.view_id, &filters)
   }
 
+  /// Validate the complete move before removing anything, then persist exactly
+  /// once under the same write lock as all other filter mutations.
+  pub async fn move_filter(
+    &self,
+    params: MoveFilterPB,
+  ) -> FlowyResult<FilterChangesetNotificationPB> {
+    let mut filters = self.filters.write().await;
+    move_filter_in_tree(&mut filters, &params)?;
+    self.delegate.save_filters(&self.view_id, &filters).await;
+    self.gen_task(FilterEvent::FilterDidChanged, QualityOfService::Background).await;
+    Ok(FilterChangesetNotificationPB::from_filters(&self.view_id, &filters))
+  }
+
   pub async fn fill_cells(&self, cells: &mut Cells) {
     let filters = self.filters.read().await;
 
@@ -450,6 +463,107 @@ impl FilterController {
         tracing::error!("error while deleting filter: {}", err);
       }
     }
+  }
+}
+
+// Paths are sibling indices from the root to a node. Empty path means the root list.
+fn filter_path(filters: &[Filter], id: &str) -> Option<Vec<usize>> {
+  for (index, filter) in filters.iter().enumerate() {
+    if filter.id == id {
+      return Some(vec![index]);
+    }
+    if let FilterInner::And { children } | FilterInner::Or { children } = &filter.inner {
+      if let Some(mut path) = filter_path(children, id) {
+        path.insert(0, index);
+        return Some(path);
+      }
+    }
+  }
+  None
+}
+
+fn children_at_path<'a>(filters: &'a [Filter], path: &[usize]) -> Option<&'a [Filter]> {
+  match path.split_first() {
+    None => Some(filters),
+    Some((index, rest)) => match &filters.get(*index)?.inner {
+      FilterInner::And { children } | FilterInner::Or { children } =>
+        children_at_path(children, rest),
+      FilterInner::Data { .. } => None,
+    },
+  }
+}
+
+fn children_at_path_mut<'a>(
+  filters: &'a mut Vec<Filter>,
+  path: &[usize],
+) -> Option<&'a mut Vec<Filter>> {
+  match path.split_first() {
+    None => Some(filters),
+    Some((index, rest)) => match &mut filters.get_mut(*index)?.inner {
+      FilterInner::And { children } | FilterInner::Or { children } =>
+        children_at_path_mut(children, rest),
+      FilterInner::Data { .. } => None,
+    },
+  }
+}
+
+fn filter_height(filter: &Filter) -> usize {
+  match &filter.inner {
+    FilterInner::Data { .. } => 1,
+    FilterInner::And { children } | FilterInner::Or { children } =>
+      1 + children.iter().map(filter_height).max().unwrap_or(0),
+  }
+}
+
+fn move_filter_in_tree(filters: &mut Vec<Filter>, params: &MoveFilterPB) -> FlowyResult<()> {
+  let invalid = |message: &str| FlowyError::internal().with_context(message.to_string());
+  let source = filter_path(filters, &params.filter_id)
+    .ok_or_else(|| invalid("Filter not found"))?;
+  let (&source_index, source_parent) = source.split_last()
+    .ok_or_else(|| invalid("Invalid source"))?;
+  let mut destination = match &params.target_parent_id {
+    Some(id) => filter_path(filters, id)
+      .ok_or_else(|| invalid("Destination group not found"))?,
+    None => vec![],
+  };
+  if destination.starts_with(&source) {
+    return Err(invalid("Cannot move a group into itself or a descendant"));
+  }
+  let source_siblings = children_at_path(filters, source_parent)
+    .ok_or_else(|| invalid("Source parent not found"))?;
+  if destination.len() + filter_height(&source_siblings[source_index]) > 32 {
+    return Err(invalid("Filter nesting limit exceeded"));
+  }
+  let destination_len = children_at_path(filters, &destination)
+    .ok_or_else(|| invalid("Destination must be a group"))?.len();
+  let same_parent = destination.as_slice() == source_parent;
+  let final_len = destination_len - if same_parent { 1 } else { 0 };
+  let position = params.position as usize;
+  if position > final_len {
+    return Err(invalid("Destination position is out of range"));
+  }
+  if same_parent && position == source_index {
+    return Ok(());
+  }
+  // Removing the source shifts later siblings on the destination path by one.
+  if destination.starts_with(source_parent) &&
+    destination.len() > source_parent.len() &&
+    destination[source_parent.len()] > source_index
+  {
+    destination[source_parent.len()] -= 1;
+  }
+  let node = children_at_path_mut(filters, source_parent)
+    .ok_or_else(|| invalid("Source parent changed"))?.remove(source_index);
+  if let Some(siblings) = children_at_path_mut(filters, &destination) {
+    siblings.insert(position, node);
+    Ok(())
+  } else {
+    // All paths were checked under the write lock; restore if an invariant
+    // is nevertheless violated instead of silently losing the original node.
+    if let Some(siblings) = children_at_path_mut(filters, source_parent) {
+      siblings.insert(source_index, node);
+    }
+    Err(invalid("Destination changed"))
   }
 }
 

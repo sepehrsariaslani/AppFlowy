@@ -133,6 +133,94 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
     });
   }
 
+  Future<void> _move(FilterPB node, String? parentId, int position) =>
+      _mutate(() async {
+        final result = await _service.moveFilter(
+          filterId: node.id,
+          targetParentId: parentId,
+          position: position,
+        );
+        return !result.isFailure;
+      });
+
+  Future<void> _chooseDestination(FilterPB node, String? currentParentId) async {
+    if (_busy || !widget.editable) return;
+    final roots = _controller.filterTree;
+    final destinations = <({String? id, String label, int count})>[
+      if (currentParentId != null)
+        (id: null, label: 'databaseFilterTree.moveRoot'.tr(), count: roots.length),
+    ];
+    void visit(List<FilterPB> nodes, String prefix) {
+      for (var index = 0; index < nodes.length; index++) {
+        final group = nodes[index];
+        // Skip the entire subtree of the node being moved.
+        if (group.id == node.id || group.filterType == FilterType.Data) continue;
+        final name = group.filterType == FilterType.And
+            ? 'databaseFilterTree.all'.tr()
+            : 'databaseFilterTree.any'.tr();
+        final path = '$prefix${index + 1}';
+        if (group.id != currentParentId) {
+          destinations.add((id: group.id, label: '$path · $name', count: group.children.length));
+        }
+        visit(group.children, '$path.');
+      }
+    }
+    visit(roots, '');
+    if (destinations.isEmpty) return;
+    final target = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('databaseFilterTree.moveTo'.tr()),
+        children: [
+          for (var index = 0; index < destinations.length; index++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, index),
+              child: Text(destinations[index].label),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || target == null || !widget.editable) return;
+    final selected = destinations[target];
+    await _move(node, selected.id, selected.count);
+  }
+
+  Widget _moveMenu(FilterPB node, String? parentId, int index, int count) =>
+      PopupMenuButton<String>(
+        enabled: !_busy && widget.editable,
+        tooltip: 'databaseFilterTree.move'.tr(),
+        icon: const Icon(Icons.swap_vert, size: 18),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'up',
+            enabled: index > 0,
+            child: Text('databaseFilterTree.moveUp'.tr()),
+          ),
+          PopupMenuItem(
+            value: 'down',
+            enabled: index + 1 < count,
+            child: Text('databaseFilterTree.moveDown'.tr()),
+          ),
+          PopupMenuItem(
+            value: 'group',
+            enabled: parentId != null || _controller.filterTree.any(
+              (root) => root.id != node.id && root.filterType != FilterType.Data,
+            ),
+            child: Text('databaseFilterTree.moveTo'.tr()),
+          ),
+        ],
+        onSelected: (action) {
+          switch (action) {
+            case 'up':
+              _move(node, parentId, index - 1);
+            case 'down':
+              _move(node, parentId, index + 1);
+            case 'group':
+              _chooseDestination(node, parentId);
+          }
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final roots = _controller.filterTree;
@@ -142,7 +230,8 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
           'databaseFilterTree.rootAnd'.tr(),
           style: Theme.of(context).textTheme.bodySmall,
         ),
-      for (final root in roots) _buildNode(root, 0),
+      for (var index = 0; index < roots.length; index++)
+        _buildNode(roots[index], 0, null, index, roots.length),
       if (roots.isEmpty && widget.empty != null) widget.empty!,
       if (widget.editable && widget.trailing != null) widget.trailing!,
     ];
@@ -158,7 +247,7 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
     );
   }
 
-  Widget _buildNode(FilterPB node, int depth) {
+  Widget _buildNode(FilterPB node, int depth, String? parentId, int index, int count) {
     if (node.filterType == FilterType.Data) {
       final filter = _controller.getFilterByFilterId(node.id);
       final field = filter == null ? null : _controller.getField(filter.fieldId);
@@ -170,6 +259,8 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
             Flexible(child: _leaf(node, filter, field))
           else
             Expanded(child: _leaf(node, filter, field)),
+          if (widget.editable)
+            _moveMenu(node, parentId, index, count),
           if (widget.editable && depth < 5)
             PopupMenuButton<FilterType>(
               enabled: !_busy,
@@ -226,6 +317,8 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
                         }
                       },
               ),
+              if (widget.editable)
+                _moveMenu(node, parentId, index, count),
               IconButton(
                 tooltip: 'databaseFilterTree.deleteGroup'.tr(),
                 onPressed: _busy || !widget.editable ? null : () => _delete(node),
@@ -233,9 +326,15 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
               ),
             ],
           ),
-          for (final child in node.children) ...[
+          for (var childIndex = 0; childIndex < node.children.length; childIndex++) ...[
             const SizedBox(height: 4),
-            _buildNode(child, depth + 1),
+            _buildNode(
+              node.children[childIndex],
+              depth + 1,
+              node.id,
+              childIndex,
+              node.children.length,
+            ),
           ],
           TextButton.icon(
             onPressed: _busy || !widget.editable || _bloc.state.fields.isEmpty

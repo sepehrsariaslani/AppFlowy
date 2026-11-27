@@ -6,7 +6,7 @@ use super::{DatabaseViewChanged, notify_did_update_calculation};
 use crate::entities::{
   CalculationChangesetNotificationPB, CalendarEventPB, CreateRowPayloadPB, DatabaseLayoutMetaPB,
   DatabaseLayoutSettingPB, DeleteSortPayloadPB, FieldSettingsChangesetPB, FieldType,
-  GroupChangesPB, GroupPB, InsertedRowPB, LayoutSettingChangeset, LayoutSettingParams,
+  GroupChangesPB, GroupPB, InsertedRowPB, LayoutSettingChangeset, LayoutSettingParams, MoveFilterPB,
   RemoveCalculationChangesetPB, ReorderSortPayloadPB, RowMetaPB, RowsChangePB,
   SortChangesetNotificationPB, SortPB, UpdateCalculationChangesetPB, UpdateSortPayloadPB,
 };
@@ -868,7 +868,16 @@ impl DatabaseViewEditor {
   pub async fn v_modify_filters(&self, changeset: FilterChangeset) -> FlowyResult<()> {
     let notification = self.filter_controller.apply_changeset(changeset).await;
     notify_did_update_filter(notification).await;
+    self.refresh_after_filter_change().await
+  }
 
+  pub async fn v_move_filter(&self, params: MoveFilterPB) -> FlowyResult<()> {
+    let notification = self.filter_controller.move_filter(params).await?;
+    notify_did_update_filter(notification).await;
+    self.refresh_after_filter_change().await
+  }
+
+  async fn refresh_after_filter_change(&self) -> FlowyResult<()> {
     let group_controller_read_guard = self.group_controller.read().await;
     let grouping_field_id = group_controller_read_guard
       .as_ref()

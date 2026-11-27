@@ -9,7 +9,7 @@ use validator::Validate;
 
 use crate::entities::parser::NotEmptyStr;
 use crate::entities::{
-  CalendarLayoutSettingPB, DeleteFilterPB, DeleteSortPayloadPB, InsertFilterPB,
+  CalendarLayoutSettingPB, DeleteFilterPB, DeleteSortPayloadPB, InsertFilterPB, MoveFilterPB,
   RepeatedFieldSettingsPB, RepeatedFilterPB, RepeatedGroupSettingPB, RepeatedSortPB,
   UpdateFilterDataPB, UpdateFilterTypePB, UpdateGroupPB, UpdateSortPayloadPB,
 };
@@ -108,6 +108,10 @@ pub struct DatabaseSettingChangesetPB {
   #[pb(index = 10, one_of)]
   #[validate(nested)]
   pub delete_sort: Option<DeleteSortPayloadPB>,
+
+  #[pb(index = 11, one_of)]
+  #[validate(nested)]
+  pub move_filter: Option<MoveFilterPB>,
 }
 
 #[derive(Debug, Eq, PartialEq, Default, ProtoBuf, Clone)]

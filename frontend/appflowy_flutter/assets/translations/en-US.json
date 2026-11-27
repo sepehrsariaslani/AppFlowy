@@ -3649,7 +3649,12 @@
     "deleteCondition": "Delete condition",
     "failed": "Filter update failed.",
     "cancel": "Cancel",
-    "remove": "Delete"
+    "remove": "Delete",
+    "move": "Move filter",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveTo": "Move to group",
+    "moveRoot": "Top level (AND)"
   },
   "databaseFormulaGraph": {
     "cycle": "Circular formula dependency.",

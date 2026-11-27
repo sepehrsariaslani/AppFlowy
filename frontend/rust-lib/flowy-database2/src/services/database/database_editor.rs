@@ -299,6 +299,11 @@ impl DatabaseEditor {
     Ok(())
   }
 
+  pub async fn move_view_filter(&self, view_id: &str, params: MoveFilterPB) -> FlowyResult<()> {
+    let view_editor = self.database_views.get_or_init_view_editor(view_id).await?;
+    view_editor.v_move_filter(params).await
+  }
+
   pub async fn create_or_update_sort(&self, params: UpdateSortPayloadPB) -> FlowyResult<Sort> {
     let view_editor = self
       .database_views

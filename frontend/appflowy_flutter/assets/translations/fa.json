@@ -888,7 +888,12 @@
     "deleteCondition": "حذف شرط",
     "failed": "به‌روزرسانی فیلتر انجام نشد.",
     "cancel": "انصراف",
-    "remove": "حذف"
+    "remove": "حذف",
+    "move": "جابه‌جایی فیلتر",
+    "moveUp": "انتقال به بالا",
+    "moveDown": "انتقال به پایین",
+    "moveTo": "انتقال به گروه",
+    "moveRoot": "سطح اصلی (AND)"
   },
   "databaseFormulaGraph": {
     "cycle": "وابستگی چرخشی بین فرمول‌ها وجود دارد.",

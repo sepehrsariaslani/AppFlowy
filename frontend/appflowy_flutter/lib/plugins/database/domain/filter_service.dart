@@ -321,6 +321,21 @@ class FilterBackendService {
           );
   }
 
+  Future<FlowyResult<void, FlowyError>> moveFilter({
+    required String filterId,
+    String? targetParentId,
+    required int position,
+  }) async {
+    final move = MoveFilterPB()
+      ..filterId = filterId
+      ..position = position;
+    if (targetParentId != null) move.targetParentId = targetParentId;
+    final payload = DatabaseSettingChangesetPB()
+      ..viewId = viewId
+      ..moveFilter = move;
+    return DatabaseEventUpdateDatabaseSetting(payload).send();
+  }
+
   Future<FlowyResult<void, FlowyError>> updateFilterType({
     required String filterId,
     required FilterType type,

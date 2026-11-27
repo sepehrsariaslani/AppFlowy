@@ -149,6 +149,10 @@ pub(crate) async fn update_database_setting_handler(
       .await?;
   }
 
+  if let Some(payload) = params.move_filter {
+    database_editor.move_view_filter(&params.view_id, payload).await?;
+  }
+
   if let Some(update_sort) = params.update_sort {
     let _ = database_editor.create_or_update_sort(update_sort).await?;
   }
