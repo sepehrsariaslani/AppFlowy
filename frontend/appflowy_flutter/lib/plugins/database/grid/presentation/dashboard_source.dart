@@ -171,7 +171,11 @@ class DashboardSourceSession extends Cubit<GridState> {
         }
       });
     // Also covers missed notifications, field changes and changed access.
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _schedule());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      // A periodic tick is not a data change. A slow snapshot must be able to
+      // complete even when it takes longer than the refresh interval.
+      if (!_running) _schedule();
+    });
     unawaited(refresh());
   }
 
