@@ -51,8 +51,8 @@ class FlowyDialog extends StatelessWidget {
       backgroundColor: backgroundColor ?? Theme.of(context).cardColor,
       title: title,
       shape: shape ??
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      clipBehavior: Clip.antiAliasWithSaveLayer,
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      clipBehavior: Clip.antiAlias,
       children: [
         Material(
           type: MaterialType.transparency,

@@ -91,7 +91,7 @@ class HoverStyle {
 
   const HoverStyle({
     this.border,
-    this.borderRadius = const BorderRadius.all(Radius.circular(6)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(4)),
     this.contentMargin = EdgeInsets.zero,
     this.backgroundColor = Colors.transparent,
     this.hoverColor,
@@ -99,7 +99,7 @@ class HoverStyle {
   });
 
   const HoverStyle.transparent({
-    this.borderRadius = const BorderRadius.all(Radius.circular(6)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(4)),
     this.contentMargin = EdgeInsets.zero,
     this.backgroundColor = Colors.transparent,
     this.foregroundColorOnHover,

@@ -548,7 +548,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
   }
 
   Widget _buildViewItem(bool onHover, [bool isSelected = false]) {
-    final name = FlowyText.regular(
+    final name = FlowyText(
       widget.view.nameOrDefault,
       overflow: TextOverflow.ellipsis,
       fontSize: 13.0,

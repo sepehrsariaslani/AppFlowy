@@ -35,7 +35,7 @@ abstract class BaseAppearance {
       color: fontColor,
       fontWeight: fontWeight,
       letterSpacing: letterSpacing,
-      height: lineHeight,
+      height: lineHeight == null ? null : lineHeight > 4 ? lineHeight / fontSize : lineHeight,
     );
 
     if (fontFamily == defaultFontFamily) {
@@ -49,7 +49,7 @@ abstract class BaseAppearance {
         fontColor: fontColor,
         fontWeight: fontWeight,
         letterSpacing: letterSpacing,
-        lineHeight: lineHeight,
+        lineHeight: lineHeight == null ? null : lineHeight > 4 ? lineHeight / fontSize : lineHeight,
       );
     } catch (e) {
       return textStyle;

@@ -70,7 +70,7 @@ class FlowyIconTextButton extends StatelessWidget {
         cursor:
             disable ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
         style: HoverStyle(
-          borderRadius: radius ?? Corners.s6Border,
+          borderRadius: radius ?? Corners.s4Border,
           hoverColor: color,
           border: borderColor == null ? null : Border.all(color: borderColor!),
         ),
@@ -196,15 +196,14 @@ class FlowyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = hoverColor ?? Theme.of(context).colorScheme.secondary;
-    final alpha = (255 * disableOpacity).toInt();
-    color.withAlpha(alpha);
+
 
     if (Platform.isIOS || Platform.isAndroid) {
       return InkWell(
         splashFactory: Platform.isIOS ? NoSplash.splashFactory : null,
         onTap: disable ? null : onTap,
         onSecondaryTap: disable ? null : onSecondaryTap,
-        borderRadius: radius ?? Corners.s6Border,
+        borderRadius: radius ?? Corners.s4Border,
         child: _render(context),
       );
     }
@@ -218,7 +217,7 @@ class FlowyButton extends StatelessWidget {
         cursor:
             disable ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
         style: HoverStyle(
-          borderRadius: radius ?? Corners.s6Border,
+          borderRadius: radius ?? Corners.s4Border,
           hoverColor: color,
           border: borderColor == null ? null : Border.all(color: borderColor!),
           backgroundColor: backgroundColor ?? Colors.transparent,
@@ -341,9 +340,10 @@ class FlowyTextButton extends StatelessWidget {
         text,
         constraints: const BoxConstraints(minHeight: 32),
         fillColor: Theme.of(context).colorScheme.primary,
-        hoverColor: const Color(0xFF005483),
+        hoverColor: Color.alphaBlend(Colors.black.withValues(alpha: 0.12),
+          Theme.of(context).colorScheme.primary),
         fontColor: Theme.of(context).colorScheme.onPrimary,
-        fontHoverColor: Colors.white,
+        fontHoverColor: Theme.of(context).colorScheme.onPrimary,
         onPressed: onPressed,
       );
 
@@ -359,7 +359,7 @@ class FlowyTextButton extends StatelessWidget {
         hoverColor: Theme.of(context).colorScheme.primary,
         fontColor: Theme.of(context).colorScheme.primary,
         borderColor: Theme.of(context).colorScheme.primary,
-        fontHoverColor: Colors.white,
+        fontHoverColor: Theme.of(context).colorScheme.onPrimary,
         onPressed: onPressed,
       );
 
@@ -410,9 +410,11 @@ class FlowyTextButton extends StatelessWidget {
       constraints: constraints,
       child: TextButton(
         onPressed: onPressed,
-        focusNode: FocusNode(skipTraversal: onPressed == null),
         style: ButtonStyle(
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          overlayColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.focused) || states.contains(WidgetState.pressed)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: .12)
+              : Colors.transparent),
           splashFactory: NoSplash.splashFactory,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           padding: WidgetStateProperty.all(padding),
@@ -425,7 +427,7 @@ class FlowyTextButton extends StatelessWidget {
                         ? Theme.of(context).colorScheme.error
                         : Colors.transparent),
               ),
-              borderRadius: radius ?? Corners.s6Border,
+              borderRadius: radius ?? Corners.s4Border,
             ),
           ),
           textStyle: WidgetStateProperty.all(
@@ -440,6 +442,7 @@ class FlowyTextButton extends StatelessWidget {
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) {
+              if (states.contains(WidgetState.disabled)) return Colors.transparent;
               if (states.contains(WidgetState.hovered)) {
                 return hoverColor ??
                     (isDangerous
@@ -455,6 +458,7 @@ class FlowyTextButton extends StatelessWidget {
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) {
+              if (states.contains(WidgetState.disabled)) return Theme.of(context).disabledColor;
               if (states.contains(WidgetState.hovered)) {
                 return fontHoverColor ??
                     (fontColor ?? Theme.of(context).colorScheme.onSurface);
@@ -535,7 +539,7 @@ class FlowyRichTextButton extends StatelessWidget {
     child = RawMaterialButton(
       hoverElevation: 0,
       highlightElevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: radius ?? Corners.s6Border),
+      shape: RoundedRectangleBorder(borderRadius: radius ?? Corners.s4Border),
       fillColor: fillColor ?? Theme.of(context).colorScheme.secondaryContainer,
       hoverColor: hoverColor ?? Theme.of(context).colorScheme.secondary,
       focusColor: Colors.transparent,

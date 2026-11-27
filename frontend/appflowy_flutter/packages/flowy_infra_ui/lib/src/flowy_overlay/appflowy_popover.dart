@@ -8,13 +8,14 @@ class ShadowConstants {
   ShadowConstants._();
 
   static const List<BoxShadow> lightSmall = [
-    BoxShadow(offset: Offset(0, 4), blurRadius: 20, color: Color(0x1A1F2329)),
+    BoxShadow(offset: Offset(0, 2), blurRadius: 8, color: Color(0x1437352F)),
+    BoxShadow(offset: Offset(0, 6), blurRadius: 18, color: Color(0x1037352F)),
   ];
   static const List<BoxShadow> lightMedium = [
     BoxShadow(offset: Offset(0, 4), blurRadius: 32, color: Color(0x121F2225)),
   ];
   static const List<BoxShadow> darkSmall = [
-    BoxShadow(offset: Offset(0, 2), blurRadius: 16, color: Color(0x7A000000)),
+    BoxShadow(offset: Offset(0, 2), blurRadius: 8, color: Color(0x40000000)),
   ];
   static const List<BoxShadow> darkMedium = [
     BoxShadow(offset: Offset(0, 4), blurRadius: 32, color: Color(0x7A000000)),
@@ -190,7 +191,7 @@ extension PopoverDecoration on BuildContext {
           strokeAlign: BorderSide.strokeAlignOutside,
           color: color != Colors.transparent ? borderColor : color!,
         ),
-        borderRadius: borderRadius ?? BorderRadius.circular(10),
+        borderRadius: borderRadius ?? BorderRadius.circular(6),
       ),
       shadows: shadows,
     );

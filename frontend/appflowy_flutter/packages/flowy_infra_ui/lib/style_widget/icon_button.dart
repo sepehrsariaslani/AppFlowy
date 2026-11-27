@@ -63,10 +63,10 @@ class FlowyIconButton extends StatelessWidget {
       child = FlowyHover(
         isSelected: isSelected != null ? () => isSelected! : null,
         style: HoverStyle(
-            hoverColor: hoverColor,
+            hoverColor: onPressed == null ? Colors.transparent : hoverColor ?? Theme.of(context).hoverColor,
             foregroundColorOnHover:
                 iconColorOnHover ?? Theme.of(context).iconTheme.color,
-            borderRadius: radius ?? Corners.s6Border
+            borderRadius: radius ?? Corners.s4Border
             //Do not set background here. Use [fillColor] instead.
             ),
         resetHoverOnRebuild: false,
@@ -89,12 +89,12 @@ class FlowyIconButton extends StatelessWidget {
           hoverElevation: 0,
           highlightElevation: 0,
           shape:
-              RoundedRectangleBorder(borderRadius: radius ?? Corners.s6Border),
+              RoundedRectangleBorder(borderRadius: radius ?? Corners.s4Border),
           fillColor: fillColor,
           hoverColor: Colors.transparent,
-          focusColor: Colors.transparent,
+          focusColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
           splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
+          highlightColor: Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
           elevation: 0,
           onPressed: onPressed,
           child: child,
