@@ -18,6 +18,7 @@ import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:collection/collection.dart';
@@ -97,6 +98,13 @@ class _ChartPageState extends State<ChartPage> {
   Set<String> _matchingRowIds = {};
   bool _isSavingSettings = false;
   GridState? _latestState;
+  PageAccessLevelBloc? _accessBloc;
+
+  bool get _canEdit {
+    final access = _accessBloc;
+    return mounted && widget.allowCardEdits && access != null && !access.isClosed &&
+        access.state.isEditable && !access.state.isLoadingLockStatus;
+  }
   Timer? _chartRefreshTimer;
 
   @override
@@ -175,9 +183,9 @@ class _ChartPageState extends State<ChartPage> {
     final isNumber = _settings.chartType == DatabaseChartType.number;
     final groupField = isNumber ? null : _effectiveGroupField(groupFields);
     final valueField = _effectiveValueField(numberFields);
-    final access = context.watch<PageAccessLevelBloc>().state;
-    final editable = widget.allowCardEdits && access.isEditable && !access.isLoadingLockStatus &&
-        !_isSavingSettings;
+    final access = context.watch<PageAccessLevelBloc>();
+    _accessBloc = access;
+    final editable = _canEdit && !_isSavingSettings;
     final metrics = _effectiveMetrics(numberFields);
     final series = _seriesDefinitions(valueField, metrics, numberFields);
     final validFilters = _settings.filters.isValidFor(state.fields);
@@ -504,7 +512,7 @@ class _ChartPageState extends State<ChartPage> {
     final before = jsonEncode(_settings.filters.toJson());
     final result = await showDialog<ChartFilterSettings>(context: context,
       builder: (_) => ChartFilterDialog(fields: fields, initial: _settings.filters));
-    if (!mounted || result == null || !widget.allowCardEdits || _isSavingSettings ||
+    if (!_canEdit || result == null || _isSavingSettings ||
         before != jsonEncode(_settings.filters.toJson())) return;
     if (!result.isValidFor(_gridBloc.state.fields)) return;
     await _saveSettings(_settings.copyWith(filters: result));
@@ -889,6 +897,7 @@ class _ChartPageState extends State<ChartPage> {
               SelectOptionCellDataPB.fromBuffer(cell.data),
             FieldType.Checkbox => CheckboxCellDataPB.fromBuffer(cell.data),
             FieldType.DateTime => DateCellDataPB.fromBuffer(cell.data),
+            FieldType.URL => URLCellDataPB.fromBuffer(cell.data).content,
             FieldType.RichText || FieldType.Number => utf8.decode(cell.data),
             _ => utf8.decode(cell.data),
           };
@@ -1080,7 +1089,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
-    if (_isSavingSettings || !widget.allowCardEdits) return;
+    if (_isSavingSettings || !_canEdit) return;
     if (jsonEncode(nextSettings.toJson()) == jsonEncode(_settings.toJson())) {
       return;
     }
@@ -1130,6 +1139,13 @@ class _ChartPageState extends State<ChartPage> {
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.view.id,
       update: (extra) {
+        if (!_canEdit || extra[appFlowyDatabaseViewKindKey] != appFlowyChartViewKind) {
+          throw const FormatException('Chart is read-only or changed');
+        }
+        final current = ChartViewSettings.fromJson(extra[appFlowyChartViewSettingsKey]);
+        if (jsonEncode(current.toJson()) != jsonEncode(previousSettings.toJson())) {
+          throw const FormatException('Chart settings changed elsewhere');
+        }
         extra[appFlowyDatabaseViewKindKey] = appFlowyChartViewKind;
         final stored = extra[appFlowyChartViewSettingsKey];
         final merged = stored is Map
@@ -1159,11 +1175,28 @@ class _ChartPageState extends State<ChartPage> {
         });
         final state = _latestState;
         if (state != null) _loadChartData(state);
+        unawaited(_reloadStandaloneSettings());
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('databaseChart.saveFailed'.tr())),
         );
       },
     );
+  }
+
+  Future<void> _reloadStandaloneSettings() async {
+    if (widget.sharedGridBloc != null || _isSavingSettings) return;
+    final before = jsonEncode(_settings.toJson());
+    final result = await ViewBackendService.getView(widget.view.id);
+    if (!mounted || _isSavingSettings || before != jsonEncode(_settings.toJson())) return;
+    result.fold((view) {
+      if (!isChartDatabaseView(view)) return;
+      setState(() {
+        _settings = ChartViewSettings.fromExtra(view.extra);
+        _loadSignature = null;
+        _isLoadingChartData = true;
+      });
+      _onGridStateChanged(context, _gridBloc.state);
+    }, Log.error);
   }
 
   String _chartTypeLabel(DatabaseChartType type) => switch (type) {

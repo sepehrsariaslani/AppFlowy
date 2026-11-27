@@ -29,6 +29,13 @@ class DashboardPage extends StatefulWidget {
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
+class _DashboardDrag {
+  const _DashboardDrag(this.owner, this.cardId, this.order);
+  final Object owner;
+  final String cardId;
+  final String order;
+}
+
 class _DashboardPageState extends State<DashboardPage> {
   late final GridBloc _grid;
   late final PageAccessLevelBloc _access;
@@ -39,6 +46,8 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = false;
   int _readRevision = 0;
   bool _reloadAfterSave = false;
+  final Object _dragOwner = Object();
+  bool _dragging = false;
 
   bool get _editable => mounted && !_saving && !_loading &&
       _settings != null && _access.state.isEditable &&
@@ -96,7 +105,6 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<bool> _save(List<DashboardCardSettings> cards) async {
     if (!_editable) return false;
     final previous = _settings!;
-    final next = DashboardViewSettings(cards: List.unmodifiable(cards));
     final expected = jsonEncode(previous.toJson());
     setState(() {
       _saving = true;
@@ -255,6 +263,75 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  String _order(List<DashboardCardSettings> cards) =>
+      jsonEncode(cards.map((card) => card.id).toList());
+
+  bool _canDrop(_DashboardDrag data, String? beforeId) {
+    final cards = _settings?.cards;
+    if (!_editable || cards == null || !identical(data.owner, _dragOwner) ||
+        data.order != _order(cards) || data.cardId == beforeId) return false;
+    final from = cards.indexWhere((card) => card.id == data.cardId);
+    final target = beforeId == null ? cards.length :
+        cards.indexWhere((card) => card.id == beforeId);
+    return from >= 0 && target >= 0 && from + 1 != target;
+  }
+
+  Future<void> _drop(_DashboardDrag data, String? beforeId) async {
+    if (!_canDrop(data, beforeId)) return;
+    final cards = [..._settings!.cards];
+    final moving = cards.removeAt(cards.indexWhere((card) => card.id == data.cardId));
+    final target = beforeId == null ? cards.length :
+        cards.indexWhere((card) => card.id == beforeId);
+    if (target < 0) return;
+    cards.insert(target, moving);
+    await _save(cards);
+  }
+
+  Widget _dropTarget(String? beforeId, {required Widget child}) =>
+      DragTarget<_DashboardDrag>(
+        onWillAcceptWithDetails: (details) => _canDrop(details.data, beforeId),
+        onAcceptWithDetails: (details) => unawaited(_drop(details.data, beforeId)),
+        builder: (context, candidates, rejected) {
+          final active = candidates.isNotEmpty;
+          final color = Theme.of(context).colorScheme.primary;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_dragging || active)
+              AnimatedContainer(duration: const Duration(milliseconds: 100),
+                height: 18,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: active ? color.withValues(alpha: .18) : Colors.transparent,
+                  border: Border(top: BorderSide(color: active ? color : Theme.of(context).dividerColor,
+                    width: active ? 3 : 1)),
+                ),
+                child: Text('databaseDashboard.dropHere'.tr(),
+                  style: Theme.of(context).textTheme.labelSmall),
+              ),
+            child,
+          ]);
+        },
+      );
+
+  Widget _dragHandle(DashboardCardSettings card) {
+    final data = _DashboardDrag(_dragOwner, card.id, _order(_settings!.cards));
+    final handle = Tooltip(message: 'databaseDashboard.drag'.tr(),
+      child: const MouseRegion(cursor: SystemMouseCursors.grab,
+        child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator))));
+    return LongPressDraggable<_DashboardDrag>(
+      data: data,
+      maxSimultaneousDrags: 1,
+      delay: const Duration(milliseconds: 250),
+      onDragStarted: () { if (mounted) setState(() => _dragging = true); },
+      onDragEnd: (_) { if (mounted) setState(() => _dragging = false); },
+      feedback: Material(elevation: 5, borderRadius: BorderRadius.circular(8),
+        child: SizedBox(width: 200, child: ListTile(
+          leading: const Icon(Icons.drag_indicator),
+          title: Text(card.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ))),
+      child: handle,
+    );
+  }
+
   @override
   void dispose() {
     unawaited(_listener.stop());
@@ -317,7 +394,11 @@ class _DashboardPageState extends State<DashboardPage> {
             for (var index = 0; index < settings.cards.length; index++)
               SizedBox(key: ValueKey(settings.cards[index].id),
                 width: twoColumns && !settings.cards[index].wide ? (width - 12) / 2 : width,
-                child: _buildCard(settings.cards[index], index, settings.cards.length, editable)),
+                child: _dropTarget(settings.cards[index].id,
+                  child: _buildCard(settings.cards[index], index, settings.cards.length, editable))),
+            if (_dragging && settings.cards.isNotEmpty)
+              SizedBox(width: width,
+                child: _dropTarget(null, child: const SizedBox(height: 12))),
           ]);
         }),
       ]),
@@ -330,6 +411,7 @@ class _DashboardPageState extends State<DashboardPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
         dense: true,
+        leading: editable ? _dragHandle(card) : null,
         title: Text(card.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: editable ? PopupMenuButton<String>(
           onSelected: (action) => unawaited(_action(action, card)),

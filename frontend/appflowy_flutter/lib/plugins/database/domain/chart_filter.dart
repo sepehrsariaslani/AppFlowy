@@ -63,7 +63,7 @@ double? parseChartNumber(Object? value) {
   return result != null && result.isFinite ? result : null;
 }
 
-int? chartDateKey(DateTime date) => date.year * 10000 + date.month * 100 + date.day;
+int chartDateKey(DateTime date) => date.year * 10000 + date.month * 100 + date.day;
 
 DateTime? chartFilterDate(String value) {
   if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return null;
@@ -149,8 +149,8 @@ class ChartFilterRule {
       final target = chartFilterDate(value);
       if (target == null) return false;
       try {
-        final left = chartDateKey(DateTime.fromMillisecondsSinceEpoch(cell.timestamp.toInt() * 1000))!;
-        final right = chartDateKey(target)!;
+        final left = chartDateKey(DateTime.fromMillisecondsSinceEpoch(cell.timestamp.toInt() * 1000));
+        final right = chartDateKey(target);
         return switch (operator) {
           ChartFilterOperator.onDate => left == right,
           ChartFilterOperator.before => left < right,
