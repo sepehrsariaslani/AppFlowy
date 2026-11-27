@@ -6,6 +6,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/domain/sort_service.dart';
@@ -63,6 +64,15 @@ class DesktopGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
+    if (isChartDatabaseView(view)) {
+      return ChartPage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
     if (isTimelineDatabaseView(view)) {
       return TimelinePage(
         key: _makeValueKey(controller),

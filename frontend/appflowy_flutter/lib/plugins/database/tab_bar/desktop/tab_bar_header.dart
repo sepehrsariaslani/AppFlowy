@@ -135,6 +135,13 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                           ),
                     );
                   },
+                  onChartTap: () {
+                    unawaited(
+                      context.read<DatabaseTabBarBloc>().createChartView(
+                            'databaseChart.name'.tr(),
+                          ),
+                    );
+                  },
                 )
               : DatabaseTabBarItem(
                   key: ValueKey(state.tabBars[index].viewId),
@@ -362,6 +369,12 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         isGalleryDatabaseView(widget.view)
             ? Icons.photo_library_outlined
             : Icons.view_list_outlined,
+        size: 14,
+        color: Theme.of(context).iconTheme.color,
+      );
+    } else if (isChartDatabaseView(widget.view)) {
+      icon = Icon(
+        Icons.insert_chart_outlined,
         size: 14,
         color: Theme.of(context).iconTheme.color,
       );

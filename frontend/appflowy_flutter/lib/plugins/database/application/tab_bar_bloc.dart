@@ -233,6 +233,14 @@ class DatabaseTabBarBloc
     );
   }
 
+  Future<void> createChartView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: chartDatabaseViewExtra(),
+    );
+  }
+
   void _loadChildView() async {
     final viewsOrFail =
         await ViewBackendService.getChildViews(viewId: state.parentView.id);

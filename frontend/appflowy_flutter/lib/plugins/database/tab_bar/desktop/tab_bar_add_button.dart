@@ -17,12 +17,14 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onGalleryTap,
     required this.onListTap,
     required this.onTimelineTap,
+    required this.onChartTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
+  final VoidCallback onChartTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -76,6 +78,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onTimelineTap();
           },
+          onChartTap: () {
+            popoverController.close();
+            widget.onChartTap();
+          },
         );
       },
     );
@@ -89,12 +95,14 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onGalleryTap,
     required this.onListTap,
     required this.onTimelineTap,
+    required this.onChartTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
+  final VoidCallback onChartTap;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +115,7 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + 3,
+      itemCount: cells.length + 4,
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
         if (index == cells.length) {
@@ -126,11 +134,19 @@ class TabBarAddButtonAction extends StatelessWidget {
             onTap: onListTap,
           );
         }
+        if (index == cells.length + 2) {
+          return _customViewCell(
+            context,
+            label: 'databaseTimeline.createView'.tr(),
+            icon: Icons.view_timeline_outlined,
+            onTap: onTimelineTap,
+          );
+        }
         return _customViewCell(
           context,
-          label: 'databaseTimeline.createView'.tr(),
-          icon: Icons.view_timeline_outlined,
-          onTap: onTimelineTap,
+          label: 'databaseChart.createView'.tr(),
+          icon: Icons.insert_chart_outlined,
+          onTap: onChartTap,
         );
       },
       separatorBuilder: (BuildContext context, int index) =>

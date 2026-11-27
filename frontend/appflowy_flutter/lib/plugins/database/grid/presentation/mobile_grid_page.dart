@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
@@ -40,6 +41,15 @@ class MobileGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
+    if (isChartDatabaseView(view)) {
+      return ChartPage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
     if (isTimelineDatabaseView(view)) {
       return TimelinePage(
         key: _makeValueKey(controller),

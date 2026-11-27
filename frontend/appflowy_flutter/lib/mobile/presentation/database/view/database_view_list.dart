@@ -252,7 +252,7 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
       ),
       onTap: () async {
         final result =
-            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool)>(
+            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool)>(
           context,
           showDragHandle: true,
           builder: (_) {
@@ -260,7 +260,9 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
           },
         );
         if (context.mounted && result != null) {
-          if (result.$3) {
+          if (result.$4) {
+            await context.read<DatabaseTabBarBloc>().createChartView(result.$2);
+          } else if (result.$3) {
             await context
                 .read<DatabaseTabBarBloc>()
                 .createTimelineView(result.$2);
@@ -287,6 +289,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
   late final TextEditingController controller;
   DatabaseLayoutPB layoutType = DatabaseLayoutPB.Grid;
   bool timelineMode = false;
+  bool chartMode = false;
 
   @override
   void initState() {
@@ -311,7 +314,12 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
           showBackButton: true,
           useFilledDoneButton: true,
           onDone: (context) => context.pop(
-            (layoutType, controller.text.trim(), timelineMode),
+            (
+              layoutType,
+              controller.text.trim(),
+              timelineMode,
+              chartMode,
+            ),
           ),
         ),
         FlowyOptionTile.textField(
@@ -325,6 +333,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             setState(() {
               layoutType = layout;
               timelineMode = false;
+              chartMode = false;
             });
           },
         ),
@@ -334,11 +343,34 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
           child: SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => setState(() => timelineMode = !timelineMode),
+              onPressed: () => setState(() {
+                timelineMode = !timelineMode;
+                if (timelineMode) chartMode = false;
+              }),
               icon: const Icon(Icons.view_timeline_outlined),
               label: Text('databaseTimeline.createView'.tr()),
               style: OutlinedButton.styleFrom(
                 backgroundColor: timelineMode
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+              ),
+            ),
+          ),
+        ),
+        const VSpace(8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() {
+                chartMode = !chartMode;
+                if (chartMode) timelineMode = false;
+              }),
+              icon: const Icon(Icons.insert_chart_outlined),
+              label: Text('databaseChart.createView'.tr()),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: chartMode
                     ? Theme.of(context).colorScheme.secondaryContainer
                     : null,
               ),

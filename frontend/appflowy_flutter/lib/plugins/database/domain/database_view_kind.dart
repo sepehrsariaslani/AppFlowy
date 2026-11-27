@@ -6,8 +6,72 @@ const appFlowyDatabaseViewKindKey = 'appflowy_database_view_kind';
 const appFlowyGalleryViewKind = 'gallery';
 const appFlowyListViewKind = 'list';
 const appFlowyTimelineViewKind = 'timeline';
+const appFlowyChartViewKind = 'chart';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
+const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
+
+enum DatabaseChartType { bar, line, donut }
+
+class ChartViewSettings {
+  const ChartViewSettings({
+    this.groupByFieldId,
+    this.valueFieldId,
+    this.chartType = DatabaseChartType.bar,
+  });
+
+  factory ChartViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const ChartViewSettings();
+      final settings = decoded[appFlowyChartViewSettingsKey];
+      if (settings is! Map) return const ChartViewSettings();
+      final groupByFieldId = settings['group_by_field_id'];
+      final valueFieldId = settings['value_field_id'];
+      final chartType = DatabaseChartType.values.firstWhere(
+        (candidate) => candidate.name == settings['chart_type'],
+        orElse: () => DatabaseChartType.bar,
+      );
+      return ChartViewSettings(
+        groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
+        valueFieldId: valueFieldId is String ? valueFieldId : null,
+        chartType: chartType,
+      );
+    } on FormatException {
+      return const ChartViewSettings();
+    }
+  }
+
+  final String? groupByFieldId;
+  final String? valueFieldId;
+  final DatabaseChartType chartType;
+
+  ChartViewSettings copyWith({
+    String? groupByFieldId,
+    bool clearGroupByFieldId = false,
+    String? valueFieldId,
+    bool clearValueFieldId = false,
+    DatabaseChartType? chartType,
+  }) =>
+      ChartViewSettings(
+        groupByFieldId:
+            clearGroupByFieldId ? null : groupByFieldId ?? this.groupByFieldId,
+        valueFieldId:
+            clearValueFieldId ? null : valueFieldId ?? this.valueFieldId,
+        chartType: chartType ?? this.chartType,
+      );
+
+  Map<String, Object?> toJson() => {
+        if (groupByFieldId != null) 'group_by_field_id': groupByFieldId,
+        if (valueFieldId != null) 'value_field_id': valueFieldId,
+        'chart_type': chartType.name,
+      };
+}
+
+String chartDatabaseViewExtra() => jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyChartViewKind,
+      appFlowyChartViewSettingsKey: const ChartViewSettings().toJson(),
+    });
 
 enum GalleryCardSize { small, medium, large }
 
@@ -165,6 +229,10 @@ bool isListDatabaseView(ViewPB view) {
 
 bool isTimelineDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyTimelineViewKind);
+}
+
+bool isChartDatabaseView(ViewPB view) {
+  return _hasDatabaseViewKind(view, appFlowyChartViewKind);
 }
 
 bool _hasDatabaseViewKind(ViewPB view, String kind) {

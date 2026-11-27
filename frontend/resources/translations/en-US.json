@@ -3624,6 +3624,26 @@
     "dateSaveFailed": "The date could not be saved. Values were reloaded from the database.",
     "createFailed": "The page could not be created."
   },
+  "databaseChart": {
+    "name": "Chart",
+    "createView": "Create Chart view",
+    "chartType": "Chart type",
+    "bar": "Bar",
+    "line": "Line",
+    "donut": "Donut",
+    "groupBy": "Group by",
+    "value": "Metric",
+    "countRecords": "Count records",
+    "sumOf": "Sum of {field}",
+    "empty": "There is no data to display in this chart.",
+    "addGroupField": "Add a text, select, or number property to create a chart.",
+    "chooseGroupField": "Choose a category property from the chart toolbar.",
+    "emptyValue": "No value",
+    "checked": "Checked",
+    "unchecked": "Unchecked",
+    "other": "Other",
+    "saveFailed": "Chart settings could not be saved."
+  },
   "notionTemplateButton": {
     "menuName": "Template button",
     "defaultLabel": "Insert template",

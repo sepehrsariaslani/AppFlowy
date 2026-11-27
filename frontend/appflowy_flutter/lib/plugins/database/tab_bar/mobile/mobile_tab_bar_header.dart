@@ -190,6 +190,13 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
         color: Theme.of(context).iconTheme.color,
       );
     }
+    if (isChartDatabaseView(view)) {
+      return Icon(
+        Icons.insert_chart_outlined,
+        size: 16,
+        color: Theme.of(context).iconTheme.color,
+      );
+    }
     if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       return SizedBox.square(
         dimension: 16.0,
