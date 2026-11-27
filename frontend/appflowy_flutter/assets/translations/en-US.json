@@ -3603,5 +3603,32 @@
     "name": "List",
     "createView": "Create List view",
     "empty": "There are no pages in this list yet."
+  },
+  "databaseChart": {
+    "name": "Chart",
+    "createView": "Create Chart view",
+    "chartType": "Chart type",
+    "bar": "Bar",
+    "line": "Line",
+    "donut": "Donut",
+    "groupBy": "Group by",
+    "value": "Metric",
+    "countRecords": "Count records",
+    "sumOf": "Sum of {field}",
+    "empty": "There is no data to display in this chart.",
+    "addGroupField": "Add a text, select, or number property to create a chart.",
+    "chooseGroupField": "Choose a category property from the chart toolbar.",
+    "emptyValue": "No value",
+    "checked": "Checked",
+    "unchecked": "Unchecked",
+    "other": "Other",
+    "saveFailed": "Chart settings could not be saved.",
+    "aggregation": "Aggregation",
+    "aggregation_sum": "Sum",
+    "aggregation_average": "Average",
+    "aggregation_minimum": "Minimum",
+    "aggregation_maximum": "Maximum",
+    "aggregation_countValues": "Count numeric values",
+    "donutIncompatible": "A donut requires non-negative values and a positive total. Showing bars instead."
   }
 }

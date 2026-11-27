@@ -50,6 +50,7 @@ class _ChartPageState extends State<ChartPage> {
   String? _loadSignature;
   int _loadGeneration = 0;
   bool _isLoadingChartData = false;
+  bool _isSavingSettings = false;
   GridState? _latestState;
   Timer? _chartRefreshTimer;
 
@@ -103,7 +104,8 @@ class _ChartPageState extends State<ChartPage> {
         .toList();
     final groupField = _effectiveGroupField(groupFields);
     final valueField = _effectiveValueField(numberFields);
-    final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
+    final editable = context.watch<PageAccessLevelBloc>().state.isEditable &&
+        !_isSavingSettings;
     final points = groupField == null
         ? const <_ChartPoint>[]
         : _buildPoints(
@@ -224,8 +226,7 @@ class _ChartPageState extends State<ChartPage> {
                   (field) => DropdownMenuItem<String?>(
                     value: field.id,
                     child: Text(
-                      'databaseChart.sumOf'
-                          .tr(namedArgs: {'field': field.name}),
+                      field.name,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -244,6 +245,40 @@ class _ChartPageState extends State<ChartPage> {
                   : null,
             ),
           ),
+          if (valueField != null) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 170,
+              child: DropdownButtonFormField<DatabaseChartAggregation>(
+                value: _settings.aggregation,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.aggregation'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final aggregation in DatabaseChartAggregation.values)
+                    DropdownMenuItem(
+                      value: aggregation,
+                      child: Text(
+                        'databaseChart.aggregation_${aggregation.name}'.tr(),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: editable
+                    ? (aggregation) {
+                        if (aggregation != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(aggregation: aggregation),
+                          ));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -275,6 +310,11 @@ class _ChartPageState extends State<ChartPage> {
       return Center(child: Text('databaseChart.empty'.tr()));
     }
 
+    final donutIncompatible = _settings.chartType == DatabaseChartType.donut &&
+        (points.any((point) => point.value < 0) ||
+            !points.any((point) => point.value > 0));
+    final chartType =
+        donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
     final colors = _chartColors(Theme.of(context).colorScheme);
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -284,13 +324,19 @@ class _ChartPageState extends State<ChartPage> {
       child: Column(
         children: [
           if (_isLoadingChartData) const LinearProgressIndicator(minHeight: 2),
+          if (donutIncompatible && points.isNotEmpty)
+            Text(
+              'databaseChart.donutIncompatible'.tr(),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) => CustomPaint(
                 size: Size(constraints.maxWidth, constraints.maxHeight),
                 painter: _DatabaseChartPainter(
                   points: points,
-                  chartType: _settings.chartType,
+                  chartType: chartType,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
@@ -381,39 +427,46 @@ class _ChartPageState extends State<ChartPage> {
     FieldInfo groupField,
     FieldInfo? valueField,
   ) {
-    final totals = <String, double>{};
+    final totals = <String, _ChartAccumulator>{};
+    final aggregation = valueField == null
+        ? DatabaseChartAggregation.countValues
+        : _settings.aggregation;
     for (final row in state.rowInfos) {
       final values = _cellValuesByRowId[row.rowId];
       if (values == null) continue;
-      final categoryValue = values[groupField.id];
-      final labels = _categoryLabels(categoryValue, groupField.fieldType);
-      if (labels.isEmpty) continue;
-
+      final labels = _categoryLabels(
+        values[groupField.id], groupField.fieldType,
+      );
       final metric =
           valueField == null ? 1.0 : _parseNumber(values[valueField.id]);
-      if (metric == null) continue;
       for (final label in labels) {
-        totals.update(label, (value) => value + metric, ifAbsent: () => metric);
+        final accumulator = totals.putIfAbsent(label, _ChartAccumulator.new);
+        if (metric != null) accumulator.add(metric);
       }
     }
 
-    final sorted = totals.entries.toList();
+    final sorted = totals.entries
+        .where((entry) => entry.value.value(aggregation) != null)
+        .toList();
     if (_settings.chartType != DatabaseChartType.line) {
-      sorted.sort((left, right) => right.value.compareTo(left.value));
+      sorted.sort((left, right) => right.value.value(aggregation)!
+          .compareTo(left.value.value(aggregation)!));
     }
-    if (sorted.length <= 10) {
-      return sorted
-          .map((entry) => _ChartPoint(entry.key, entry.value))
-          .toList();
-    }
+    _ChartPoint point(MapEntry<String, _ChartAccumulator> entry) =>
+        _ChartPoint(entry.key, entry.value.value(aggregation)!);
+    if (sorted.length <= 10) return sorted.map(point).toList();
 
-    final top =
-        sorted.take(9).map((entry) => _ChartPoint(entry.key, entry.value));
-    final otherValue = sorted.skip(9).fold<double>(
-          0,
-          (total, entry) => total + entry.value,
-        );
-    return [...top, _ChartPoint('databaseChart.other'.tr(), otherValue)];
+    // Merge raw statistics, not displayed averages or extrema.
+    final other = _ChartAccumulator();
+    for (final entry in sorted.skip(9)) {
+      other.merge(entry.value);
+    }
+    final otherValue = other.value(aggregation);
+    return [
+      ...sorted.take(9).map(point),
+      if (otherValue != null)
+        _ChartPoint('databaseChart.other'.tr(), otherValue),
+    ];
   }
 
   List<String> _categoryLabels(Object? value, FieldType type) {
@@ -443,10 +496,14 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   double? _parseNumber(Object? value) {
+    if (value is num) {
+      return value.isFinite ? value.toDouble() : null;
+    }
     if (value is! String) return null;
     final normalized = value.trim().replaceAll(',', '');
     if (normalized.isEmpty) return null;
-    return double.tryParse(normalized);
+    final number = double.tryParse(normalized);
+    return number != null && number.isFinite ? number : null;
   }
 
   Future<Object?> _loadCell(RowInfo row, FieldInfo field) async {
@@ -618,13 +675,16 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
+    if (_isSavingSettings) return;
     if (nextSettings.chartType == _settings.chartType &&
+        nextSettings.aggregation == _settings.aggregation &&
         nextSettings.groupByFieldId == _settings.groupByFieldId &&
         nextSettings.valueFieldId == _settings.valueFieldId) {
       return;
     }
     final previousSettings = _settings;
     setState(() {
+      _isSavingSettings = true;
       _settings = nextSettings;
       _loadSignature = null;
     });
@@ -632,10 +692,22 @@ class _ChartPageState extends State<ChartPage> {
       viewId: widget.view.id,
       update: (extra) {
         extra[appFlowyDatabaseViewKindKey] = appFlowyChartViewKind;
-        extra[appFlowyChartViewSettingsKey] = nextSettings.toJson();
+        final stored = extra[appFlowyChartViewSettingsKey];
+        final merged = stored is Map
+            ? Map<String, dynamic>.from(stored)
+            : <String, dynamic>{};
+        merged.addAll(nextSettings.toJson());
+        if (nextSettings.groupByFieldId == null) {
+          merged.remove('group_by_field_id');
+        }
+        if (nextSettings.valueFieldId == null) {
+          merged.remove('value_field_id');
+        }
+        extra[appFlowyChartViewSettingsKey] = merged;
       },
     );
     if (!mounted) return;
+    setState(() => _isSavingSettings = false);
     result.fold(
       (_) {
         final state = _latestState;
@@ -673,6 +745,46 @@ class _ChartPageState extends State<ChartPage> {
         Color.lerp(scheme.secondary, scheme.tertiary, .5)!,
         Color.lerp(scheme.tertiary, scheme.primary, .65)!,
       ];
+}
+
+class _ChartAccumulator {
+  int count = 0;
+  double sum = 0;
+  double? minimum;
+  double? maximum;
+
+  void add(double number) {
+    count++;
+    sum += number;
+    minimum = minimum == null ? number : math.min(minimum!, number);
+    maximum = maximum == null ? number : math.max(maximum!, number);
+  }
+
+  void merge(_ChartAccumulator other) {
+    count += other.count;
+    sum += other.sum;
+    if (other.minimum != null) {
+      minimum = minimum == null
+          ? other.minimum
+          : math.min(minimum!, other.minimum!);
+    }
+    if (other.maximum != null) {
+      maximum = maximum == null
+          ? other.maximum
+          : math.max(maximum!, other.maximum!);
+    }
+  }
+
+  double? value(DatabaseChartAggregation aggregation) {
+    final result = switch (aggregation) {
+      DatabaseChartAggregation.countValues => count.toDouble(),
+      DatabaseChartAggregation.sum => count == 0 ? null : sum,
+      DatabaseChartAggregation.average => count == 0 ? null : sum / count,
+      DatabaseChartAggregation.minimum => minimum,
+      DatabaseChartAggregation.maximum => maximum,
+    };
+    return result != null && result.isFinite ? result : null;
+  }
 }
 
 class _ChartPoint {

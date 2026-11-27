@@ -842,5 +842,32 @@
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
     "empty": "هنوز صفحه‌ای در این فهرست نیست."
+  },
+  "databaseChart": {
+    "name": "نمودار",
+    "createView": "ایجاد نمای نمودار",
+    "chartType": "نوع نمودار",
+    "bar": "میله‌ای",
+    "line": "خطی",
+    "donut": "حلقه‌ای",
+    "groupBy": "گروه‌بندی بر اساس",
+    "value": "شاخص",
+    "countRecords": "شمارش ردیف‌ها",
+    "sumOf": "جمعِ {field}",
+    "empty": "داده‌ای برای نمایش در این نمودار نیست.",
+    "addGroupField": "برای ساخت نمودار، یک ویژگی متنی، انتخابی یا عددی به دیتابیس اضافه کنید.",
+    "chooseGroupField": "ویژگی دسته‌بندی را از نوار ابزار نمودار انتخاب کنید.",
+    "emptyValue": "بدون مقدار",
+    "checked": "انتخاب‌شده",
+    "unchecked": "انتخاب‌نشده",
+    "other": "موارد دیگر",
+    "saveFailed": "تنظیمات نمودار ذخیره نشد.",
+    "aggregation": "نوع محاسبه",
+    "aggregation_sum": "جمع",
+    "aggregation_average": "میانگین",
+    "aggregation_minimum": "کمینه",
+    "aggregation_maximum": "بیشینه",
+    "aggregation_countValues": "شمارش مقادیر عددی",
+    "donutIncompatible": "نمودار حلقه‌ای به مقادیر نامنفی و مجموع مثبت نیاز دارد؛ نمودار میله‌ای نمایش داده می‌شود."
   }
 }

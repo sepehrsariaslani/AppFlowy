@@ -887,7 +887,14 @@
     "checked": "انتخاب‌شده",
     "unchecked": "انتخاب‌نشده",
     "other": "موارد دیگر",
-    "saveFailed": "تنظیمات نمودار ذخیره نشد."
+    "saveFailed": "تنظیمات نمودار ذخیره نشد.",
+    "aggregation": "نوع محاسبه",
+    "aggregation_sum": "جمع",
+    "aggregation_average": "میانگین",
+    "aggregation_minimum": "کمینه",
+    "aggregation_maximum": "بیشینه",
+    "aggregation_countValues": "شمارش مقادیر عددی",
+    "donutIncompatible": "نمودار حلقه‌ای به مقادیر نامنفی و مجموع مثبت نیاز دارد؛ نمودار میله‌ای نمایش داده می‌شود."
   },
   "notionTemplateButton": {
     "menuName": "دکمهٔ قالب",

@@ -3648,7 +3648,14 @@
     "checked": "Checked",
     "unchecked": "Unchecked",
     "other": "Other",
-    "saveFailed": "Chart settings could not be saved."
+    "saveFailed": "Chart settings could not be saved.",
+    "aggregation": "Aggregation",
+    "aggregation_sum": "Sum",
+    "aggregation_average": "Average",
+    "aggregation_minimum": "Minimum",
+    "aggregation_maximum": "Maximum",
+    "aggregation_countValues": "Count numeric values",
+    "donutIncompatible": "A donut requires non-negative values and a positive total. Showing bars instead."
   },
   "notionTemplateButton": {
     "menuName": "Template button",

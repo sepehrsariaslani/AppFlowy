@@ -13,11 +13,14 @@ const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
 
 enum DatabaseChartType { bar, line, donut }
 
+enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
+
 class ChartViewSettings {
   const ChartViewSettings({
     this.groupByFieldId,
     this.valueFieldId,
     this.chartType = DatabaseChartType.bar,
+    this.aggregation = DatabaseChartAggregation.sum,
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -36,6 +39,10 @@ class ChartViewSettings {
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
+        aggregation: DatabaseChartAggregation.values.firstWhere(
+          (candidate) => candidate.name == settings['aggregation'],
+          orElse: () => DatabaseChartAggregation.sum,
+        ),
       );
     } on FormatException {
       return const ChartViewSettings();
@@ -45,6 +52,7 @@ class ChartViewSettings {
   final String? groupByFieldId;
   final String? valueFieldId;
   final DatabaseChartType chartType;
+  final DatabaseChartAggregation aggregation;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -52,6 +60,7 @@ class ChartViewSettings {
     String? valueFieldId,
     bool clearValueFieldId = false,
     DatabaseChartType? chartType,
+    DatabaseChartAggregation? aggregation,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -59,12 +68,14 @@ class ChartViewSettings {
         valueFieldId:
             clearValueFieldId ? null : valueFieldId ?? this.valueFieldId,
         chartType: chartType ?? this.chartType,
+        aggregation: aggregation ?? this.aggregation,
       );
 
   Map<String, Object?> toJson() => {
         if (groupByFieldId != null) 'group_by_field_id': groupByFieldId,
         if (valueFieldId != null) 'value_field_id': valueFieldId,
         'chart_type': chartType.name,
+        'aggregation': aggregation.name,
       };
 }
 
