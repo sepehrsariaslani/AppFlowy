@@ -3629,8 +3629,14 @@
     "defaultLabel": "Insert template",
     "configure": "Configure template button",
     "buttonLabel": "Button label",
+    "action": "Button action",
+    "insertContentAction": "Insert content below the button",
+    "createChildPageAction": "Create a child page",
+    "pageTitle": "New page title",
+    "pageContent": "New page content",
     "templateContent": "Template content",
     "markdownHint": "Markdown text is inserted as real document blocks.",
-    "insertFailed": "Could not insert the template content."
+    "insertFailed": "Could not insert the template content.",
+    "createPageFailed": "Could not create the child page."
   }
 }

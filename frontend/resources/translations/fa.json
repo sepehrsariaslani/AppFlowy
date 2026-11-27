@@ -868,8 +868,14 @@
     "defaultLabel": "افزودن از قالب",
     "configure": "تنظیم دکمهٔ قالب",
     "buttonLabel": "متن دکمه",
+    "action": "عملکرد دکمه",
+    "insertContentAction": "درج محتوا زیر دکمه",
+    "createChildPageAction": "ساخت صفحهٔ زیرمجموعه",
+    "pageTitle": "عنوان صفحهٔ جدید",
+    "pageContent": "محتوای صفحهٔ جدید",
     "templateContent": "محتوای قالب",
     "markdownHint": "متن Markdown به بلوک‌های واقعی سند تبدیل می‌شود.",
-    "insertFailed": "درج محتوای قالب انجام نشد."
+    "insertFailed": "درج محتوای قالب انجام نشد.",
+    "createPageFailed": "ساخت صفحهٔ زیرمجموعه انجام نشد."
   }
 }
