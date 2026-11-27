@@ -520,7 +520,6 @@ class _ChartPageState extends State<ChartPage> {
       padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 20),
       child: Column(
         children: [
-          if (_isLoadingChartData) const LinearProgressIndicator(minHeight: 2),
           if (donutIncompatible && points.isNotEmpty)
             Text(
               'databaseChart.donutIncompatible'.tr(),
@@ -547,7 +546,7 @@ class _ChartPageState extends State<ChartPage> {
           const SizedBox(height: 12),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 125),
-            child: SingleChildScrollView(child: _buildLegend(context, points, colors, series)),
+            child: SingleChildScrollView(child: _buildLegend(context, points, colors, series, chartType)),
           ),
         ],
       ),
@@ -559,6 +558,7 @@ class _ChartPageState extends State<ChartPage> {
     List<_ChartPoint> points,
     List<Color> colors,
     List<_ChartSeries> series,
+    DatabaseChartType chartType,
   ) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -570,7 +570,11 @@ class _ChartPageState extends State<ChartPage> {
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.square_rounded, size: 12, color: colors[index]),
               const SizedBox(width: 4),
-              Text('${series[index].label} · ${'databaseChart.aggregation_${series[index].aggregation.name}'.tr()}'),
+              Flexible(child: Text(
+                series[index].fieldId == null ? series[index].label :
+                    '${series[index].label} · ${'databaseChart.aggregation_${series[index].aggregation.name}'.tr()}',
+                overflow: TextOverflow.ellipsis,
+              )),
             ]),
         ]),
         const SizedBox(height: 6),
@@ -594,7 +598,8 @@ class _ChartPageState extends State<ChartPage> {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: colors[index % colors.length],
+                    color: chartType == DatabaseChartType.line
+                        ? colors.first : colors[index % colors.length],
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -774,7 +779,17 @@ class _ChartPageState extends State<ChartPage> {
       return value.isFinite ? value.toDouble() : null;
     }
     if (value is! String) return null;
-    final normalized = value.trim().replaceAll(',', '');
+    var normalized = value.trim()
+        .replaceAll(',', '')
+        .replaceAll('٬', '')
+        .replaceAll('٫', '.')
+        .replaceAll('−', '-');
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    const arabic = '٠١٢٣٤٥٦٧٨٩';
+    for (var index = 0; index < 10; index++) {
+      normalized = normalized.replaceAll(persian[index], '$index')
+          .replaceAll(arabic[index], '$index');
+    }
     if (normalized.isEmpty) return null;
     final number = double.tryParse(normalized);
     return number != null && number.isFinite ? number : null;
@@ -782,9 +797,8 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<Object?> _loadCell(RowInfo row, FieldInfo field) async {
     final cellContext = CellContext(fieldId: field.id, rowId: row.rowId);
-    final cached = _gridBloc.rowCache.cellCache.get<Object>(cellContext);
-    if (cached != null) return cached;
-
+    // Do not populate the editable grid's shared cache from an in-flight
+    // chart request: a cancelled generation could overwrite a newer value.
     final result = await CellBackendService.getCell(
       viewId: widget.view.id,
       cellContext: cellContext,
@@ -802,7 +816,6 @@ class _ChartPageState extends State<ChartPage> {
             FieldType.RichText || FieldType.Number => utf8.decode(cell.data),
             _ => utf8.decode(cell.data),
           };
-          _gridBloc.rowCache.cellCache.insert(cellContext, parsed);
           return parsed;
         } catch (error) {
           throw FormatException('Unable to decode chart cell: $error');
@@ -932,7 +945,7 @@ class _ChartPageState extends State<ChartPage> {
       )..start(
           onCellChanged: (result) {
             result.fold(
-              (_) => _scheduleCellRefresh(cellContext),
+              (_) => _scheduleCellRefresh(),
               Log.error,
             );
           },
@@ -947,12 +960,14 @@ class _ChartPageState extends State<ChartPage> {
     _cellListeners.clear();
   }
 
-  void _scheduleCellRefresh(CellContext cellContext) {
+  void _scheduleCellRefresh() {
     if (!mounted) return;
-    _gridBloc.rowCache.cellCache.remove(cellContext);
     _loadGeneration++;
     _loadSignature = null;
-    setState(() => _isLoadingChartData = true);
+    setState(() {
+      _chartDataFailed = false;
+      _isLoadingChartData = true;
+    });
     _chartRefreshTimer?.cancel();
     _chartRefreshTimer = Timer(const Duration(milliseconds: 120), () {
       final state = _latestState;
@@ -976,6 +991,7 @@ class _ChartPageState extends State<ChartPage> {
     final previousSettings = _settings;
     setState(() {
       _isSavingSettings = true;
+      _chartDataFailed = false;
       _loadGeneration++;
       _settings = nextSettings;
       _loadSignature = null;
