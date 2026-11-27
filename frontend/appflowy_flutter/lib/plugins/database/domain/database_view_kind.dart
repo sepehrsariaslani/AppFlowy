@@ -11,7 +11,7 @@ const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
 
-enum DatabaseChartType { bar, line, donut }
+enum DatabaseChartType { bar, line, donut, number }
 
 enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
 

@@ -102,7 +102,8 @@ class _ChartPageState extends State<ChartPage> {
     final numberFields = state.fields
         .where((field) => field.fieldType == FieldType.Number)
         .toList();
-    final groupField = _effectiveGroupField(groupFields);
+    final isNumber = _settings.chartType == DatabaseChartType.number;
+    final groupField = isNumber ? null : _effectiveGroupField(groupFields);
     final valueField = _effectiveValueField(numberFields);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable &&
         !_isSavingSettings;
@@ -124,7 +125,11 @@ class _ChartPageState extends State<ChartPage> {
           valueField,
           editable: editable,
         ),
-        if (groupField == null)
+        if (isNumber)
+          widget.shrinkWrap
+              ? SizedBox(height: 220, child: _buildNumber(context, state, valueField))
+              : Expanded(child: _buildNumber(context, state, valueField))
+        else if (groupField == null)
           _buildEmptyConfiguration(context, groupFields.isEmpty)
         else if (widget.shrinkWrap)
           SizedBox(height: 380, child: _buildPlot(context, points))
@@ -175,38 +180,40 @@ class _ChartPageState extends State<ChartPage> {
                   : null,
             ),
           ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 190,
-            child: DropdownButtonFormField<String>(
-              value: groupField?.id,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'databaseChart.groupBy'.tr(),
-                isDense: true,
-                border: const OutlineInputBorder(),
-              ),
-              items: groupFields
-                  .map(
-                    (field) => DropdownMenuItem(
-                      value: field.id,
-                      child: Text(field.name, overflow: TextOverflow.ellipsis),
-                    ),
-                  )
-                  .toList(),
-              onChanged: editable
-                  ? (fieldId) {
-                      if (fieldId != null) {
-                        unawaited(
-                          _saveSettings(
-                            _settings.copyWith(groupByFieldId: fieldId),
-                          ),
-                        );
+          if (_settings.chartType != DatabaseChartType.number) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 190,
+              child: DropdownButtonFormField<String>(
+                value: groupField?.id,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.groupBy'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: groupFields
+                    .map(
+                      (field) => DropdownMenuItem(
+                        value: field.id,
+                        child: Text(field.name, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: editable
+                    ? (fieldId) {
+                        if (fieldId != null) {
+                          unawaited(
+                            _saveSettings(
+                              _settings.copyWith(groupByFieldId: fieldId),
+                            ),
+                          );
+                        }
                       }
-                    }
-                  : null,
+                    : null,
+              ),
             ),
-          ),
+          ],
           const SizedBox(width: 10),
           SizedBox(
             width: 190,
@@ -280,6 +287,63 @@ class _ChartPageState extends State<ChartPage> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildNumber(
+    BuildContext context,
+    GridState state,
+    FieldInfo? valueField,
+  ) {
+    final accumulator = _ChartAccumulator();
+    if (valueField == null) {
+      for (final _ in state.rowInfos) {
+        accumulator.add(1);
+      }
+    } else {
+      for (final row in state.rowInfos) {
+        final metric = _parseNumber(
+          _cellValuesByRowId[row.rowId]?[valueField.id],
+        );
+        if (metric != null) accumulator.add(metric);
+      }
+    }
+    final aggregation = valueField == null
+        ? DatabaseChartAggregation.countValues
+        : _settings.aggregation;
+    final value = accumulator.value(aggregation);
+    final numberFormat = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+    final label = valueField == null
+        ? 'databaseChart.countRecords'.tr()
+        : '${'databaseChart.aggregation_${aggregation.name}'.tr()} · ${valueField.name}';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            if (valueField != null && _isLoadingChartData)
+              const CircularProgressIndicator.adaptive()
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value == null ? '—' : numberFormat.format(value),
+                  style: Theme.of(context).textTheme.displayMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            if (valueField != null &&
+                !_isLoadingChartData &&
+                accumulator.count == 0)
+              Text('databaseChart.empty'.tr(), textAlign: TextAlign.center),
+          ],
+        ),
       ),
     );
   }
@@ -548,8 +612,9 @@ class _ChartPageState extends State<ChartPage> {
 
   void _loadChartData(GridState state) {
     final groupFields = _groupFields(state.fields);
-    final groupField = _effectiveGroupField(groupFields);
-    if (groupField == null) {
+    final isNumber = _settings.chartType == DatabaseChartType.number;
+    final groupField = isNumber ? null : _effectiveGroupField(groupFields);
+    if (groupField == null && !isNumber) {
       _loadGeneration++;
       _cellValuesByRowId.clear();
       _loadSignature = null;
@@ -563,7 +628,8 @@ class _ChartPageState extends State<ChartPage> {
     final valueField = _effectiveValueField(numberFields);
     _syncCellListeners(state, groupField, valueField);
     final signature = [
-      groupField.id,
+      _settings.chartType.name,
+      groupField?.id ?? '',
       valueField?.id ?? '',
       state.fields.map((field) => field.id).join(','),
       state.reason.runtimeType.toString(),
@@ -575,6 +641,10 @@ class _ChartPageState extends State<ChartPage> {
     _loadSignature = signature;
     final generation = ++_loadGeneration;
     _cellValuesByRowId.clear();
+    if (groupField == null && valueField == null) {
+      if (mounted) setState(() => _isLoadingChartData = false);
+      return;
+    }
     if (mounted) {
       setState(() => _isLoadingChartData = true);
     }
@@ -583,7 +653,7 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<void> _loadChartRows(
     GridState state,
-    FieldInfo groupField,
+    FieldInfo? groupField,
     FieldInfo? valueField,
     int generation,
   ) async {
@@ -593,13 +663,14 @@ class _ChartPageState extends State<ChartPage> {
       final batch = rows.sublist(start, end);
       final results = await Future.wait(
         batch.map((row) async {
-          final groupValue = await _loadCell(row, groupField);
+          final groupValue =
+              groupField == null ? null : await _loadCell(row, groupField);
           final metricValue =
               valueField == null ? null : await _loadCell(row, valueField);
           return (
             rowId: row.rowId,
             values: <String, Object?>{
-              groupField.id: groupValue,
+              if (groupField != null) groupField.id: groupValue,
               if (valueField != null) valueField.id: metricValue,
             },
           );
@@ -619,11 +690,14 @@ class _ChartPageState extends State<ChartPage> {
 
   void _syncCellListeners(
     GridState state,
-    FieldInfo groupField,
+    FieldInfo? groupField,
     FieldInfo? valueField,
   ) {
     final expected = <String, CellContext>{};
-    final fields = [groupField, if (valueField != null) valueField];
+    final fields = [
+      if (groupField != null) groupField,
+      if (valueField != null) valueField,
+    ];
     for (final row in state.rowInfos) {
       for (final field in fields) {
         final cellContext = CellContext(fieldId: field.id, rowId: row.rowId);
@@ -731,6 +805,7 @@ class _ChartPageState extends State<ChartPage> {
         DatabaseChartType.bar => 'databaseChart.bar'.tr(),
         DatabaseChartType.line => 'databaseChart.line'.tr(),
         DatabaseChartType.donut => 'databaseChart.donut'.tr(),
+        DatabaseChartType.number => 'databaseChart.number'.tr(),
       };
 
   List<Color> _chartColors(ColorScheme scheme) => [
@@ -823,6 +898,8 @@ class _DatabaseChartPainter extends CustomPainter {
         _paintLine(canvas, size);
       case DatabaseChartType.donut:
         _paintDonut(canvas, size);
+      case DatabaseChartType.number:
+        break;
     }
   }
 

@@ -3611,6 +3611,7 @@
     "bar": "Bar",
     "line": "Line",
     "donut": "Donut",
+    "number": "Number (KPI)",
     "groupBy": "Group by",
     "value": "Metric",
     "countRecords": "Count records",
