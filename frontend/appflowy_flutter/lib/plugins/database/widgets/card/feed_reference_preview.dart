@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:appflowy/plugins/document/application/document_listener.dart';
+import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'feed_document_snapshot.dart';
+
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
@@ -48,6 +52,8 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
   bool _expanded = false, _loading = false, _failed = false;
   int _revision = 0, _page = 0, _total = 0;
   String? _name;
+  FeedDocumentSnapshot? _document;
+  DocumentListener? _documentListener;
   List<String> _columns = const [];
   List<List<String>> _rows = const [];
   (String, String)? _session;
@@ -69,6 +75,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
 
   void _clear() {
     _name = null;
+    _document = null;
     _columns = const [];
     _rows = const [];
     _total = 0;
@@ -94,6 +101,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       final database = _databaseListener;
       if (database != null) unawaited(database.stop());
       _databaseListener = null;
+      final doc = _documentListener;
+      if (doc != null) unawaited(doc.stop());
+      _documentListener = null;
       setState(() {
         _revision++;
         _expanded = false;
@@ -210,7 +220,18 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       final rows = <List<String>>[];
       var total = 0;
       var page = _page;
-      if (view.layout != ViewLayoutPB.Document) {
+      FeedDocumentSnapshot? document;
+      if (view.layout == ViewLayoutPB.Document) {
+        _documentListener ??= DocumentListener(id: view.id)
+          ..start(onDocEventUpdate: (_) => _changed());
+        final result = await DocumentService().getDocument(documentId: view.id);
+        if (!current()) return;
+        final data = result.fold((value) => value, (_) => null);
+        if (data == null) throw StateError('document unavailable');
+        document = extractFeedDocumentSnapshot(data);
+        final lastPage = document.items.isEmpty ? 0 : (document.items.length - 1) ~/ _pageSize;
+        page = page.clamp(0, lastPage).toInt();
+      } else {
         final backend = DatabaseViewBackendService(viewId: view.id);
         final fieldsResult = await backend.getFields();
         final settingsResult = await FieldSettingsBackendService(viewId: view.id)
@@ -296,6 +317,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       if (_pending) return;
       setState(() {
         _name = String.fromCharCodes(fresh.name.runes.take(160));
+        _document = document;
         _columns = columns;
         _rows = rows;
         _page = page;
@@ -323,6 +345,8 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     if (listener != null) unawaited(listener.stop());
     final database = _databaseListener;
     if (database != null) unawaited(database.stop());
+    final doc = _documentListener;
+    if (doc != null) unawaited(doc.stop());
     super.dispose();
   }
 
@@ -367,6 +391,29 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
               if (!_loading && !_failed && _name != null) ...[
                 Text(_name!.isEmpty ? widget.label : _name!,
                   style: theme.textTheme.titleSmall),
+                if (_document != null) ...[
+                  if (_document!.items.isEmpty)
+                    Text('databaseFeed.childContentEmpty'.tr()),
+                  FeedDocumentSnapshotPage(items: _document!.items
+                    .skip(_page * _pageSize).take(_pageSize).toList()),
+                  if (_document!.items.length > _pageSize)
+                    Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      IconButton(
+                        tooltip: 'databaseFeed.previousPage'.tr(),
+                        onPressed: _page == 0 ? null : () => setState(() => _page--),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                      Text('databaseFeed.readerPage'.tr(args: ['${_page + 1}'])),
+                      IconButton(
+                        tooltip: 'databaseFeed.nextPage'.tr(),
+                        onPressed: (_page + 1) * _pageSize >= _document!.items.length
+                          ? null : () => setState(() => _page++),
+                        icon: const Icon(Icons.arrow_forward),
+                      ),
+                    ]),
+                  if (_document!.truncated)
+                    Text('databaseFeed.childContentLimit'.tr()),
+                ],
                 if (_columns.isNotEmpty && _rows.isNotEmpty)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,

@@ -865,6 +865,17 @@
     "restore": "اندازهٔ معمول"
   },
   "databaseFeed": {
+    "outlineTitle": "فهرست مطالب",
+    "outlineEmpty": "عنوانی در محتوای بارگذاری‌شده وجود ندارد.",
+    "templateReadOnly": "دکمهٔ قالب فقط‌خواندنی",
+    "expandToggle": "بازکردن بخش",
+    "collapseToggle": "بستن بخش",
+    "copyCode": "کپی کد",
+    "childContentEmpty": "محتوای قابل پیش‌نمایش وجود ندارد.",
+    "childContentLimit": "پیش‌نمایش صفحهٔ فرزند محدود است؛ برای سند کامل صفحه را باز کنید.",
+    "embedLabel": "لینک توکار",
+    "loadEmbedInfo": "دریافت اطلاعات ویدئو",
+    "embedInfoUnavailable": "اطلاعات ویدئوی خارجی در دسترس نیست.",
     "showReferencePreview": "نمایش پیش‌نمایش",
     "hideReferencePreview": "بستن پیش‌نمایش",
     "referenceNoSupportedFields": "ویژگی قابل‌نمایش و پشتیبانی‌شده‌ای برای پیش‌نمایش وجود ندارد.",

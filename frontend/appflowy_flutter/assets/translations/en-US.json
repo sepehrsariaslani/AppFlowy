@@ -3629,6 +3629,17 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "outlineTitle": "Table of contents",
+    "outlineEmpty": "No headings in the loaded document.",
+    "templateReadOnly": "Read-only template button",
+    "expandToggle": "Expand section",
+    "collapseToggle": "Collapse section",
+    "copyCode": "Copy code",
+    "childContentEmpty": "No previewable content.",
+    "childContentLimit": "Child-page preview is limited; open the page for the full document.",
+    "embedLabel": "Embedded link",
+    "loadEmbedInfo": "Load video information",
+    "embedInfoUnavailable": "External video information is unavailable.",
     "showReferencePreview": "Show preview",
     "hideReferencePreview": "Hide preview",
     "referenceNoSupportedFields": "No supported visible fields are available in this preview.",
