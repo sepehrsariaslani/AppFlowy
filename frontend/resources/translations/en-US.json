@@ -3626,6 +3626,9 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "childPage": "Open child page",
+    "linkedDatabase": "Open linked database",
+    "referenceUnavailable": "The referenced page or database is unavailable or the reference has changed.",
     "download": "Download attachment",
     "downloaded": "Attachment saved.",
     "downloadFailed": "Could not open or save the attachment (maximum 64 MB).",

@@ -575,6 +575,11 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
       if (access != null) {
         final result = await RowBackendService(viewId: widget.viewId).getRowMeta(widget.rowId);
         row = result.fold((value) => value, (_) => null);
+        if (row != null && row.documentId != widget.documentId) {
+          // A reader is bound to the document it was opened for; a replaced
+          // document must be opened again with a fresh access check.
+          row = null;
+        }
         if (row != null && !row.isDocumentEmpty && row.documentId.isNotEmpty) {
           final document = await ViewBackendService.getView(row.documentId);
           if (document.isFailure) row = null;

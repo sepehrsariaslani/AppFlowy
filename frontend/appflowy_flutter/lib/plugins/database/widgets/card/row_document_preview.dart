@@ -2,6 +2,16 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:universal_platform/universal_platform.dart';
+
+import 'feed_page_reference.dart';
+
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/document/application/document_listener.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
@@ -53,6 +63,84 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   static const _pageSize = 20;
   int _page = 0;
   int _readerBudget = 300;
+  bool _openingReference = false;
+
+  /// Re-read the parent row, its document and the destination before navigating.
+  /// Never mount a writable database/editor inside the read-only reader.
+  Future<void> _openReference(_FeedBlock block) async {
+    if (_openingReference || !widget.expanded) return;
+    final targetId = block.referenceViewId;
+    final blockId = block.blockId;
+    if (targetId == null || blockId == null) return;
+    final sourceViewId = widget.viewId;
+    final rowId = widget.rowMeta.id;
+    final documentId = widget.rowMeta.documentId;
+    bool current() => mounted && widget.expanded &&
+        widget.viewId == sourceViewId && widget.rowMeta.id == rowId &&
+        widget.rowMeta.documentId == documentId;
+    setState(() => _openingReference = true);
+    try {
+      final access = RustPageAccessLevelRepositoryImpl();
+      Future<bool> canRead(String id) async {
+        final result = await access.getAccessLevel(id, failOnLookupError: true);
+        return result.fold((value) => true, (_) => false);
+      }
+
+      if (!await canRead(sourceViewId)) throw StateError('source access');
+      final rowResult = await RowBackendService(viewId: sourceViewId)
+          .getRowMeta(rowId);
+      final row = rowResult.fold((value) => value, (_) => null);
+      if (!current() || row == null || row.documentId != documentId ||
+          documentId.isEmpty || row.isDocumentEmpty) {
+        throw StateError('source row');
+      }
+      final source = await ViewBackendService.getView(documentId);
+      if (source.isFailure) throw StateError('source document');
+      final result = await DocumentService().getDocument(documentId: documentId);
+      final document = result.fold((value) => value, (_) => null);
+      final persisted = document?.blocks[blockId];
+      if (!current() || persisted == null || persisted.ty != block.type) {
+        throw StateError('reference missing');
+      }
+      final data = jsonDecode(persisted.data);
+      if (data is! Map ||
+          feedReferencedViewId(persisted.ty, data) != targetId) {
+        throw StateError('reference changed');
+      }
+
+      final targetResult = await ViewBackendService.getView(targetId);
+      final target = targetResult.fold((value) => value, (_) => null);
+      if (target == null || !await canRead(targetId) || !current() ||
+          !await canRead(sourceViewId) || !current()) {
+        throw StateError('target access');
+      }
+      final supported = [
+        ViewLayoutPB.Document, ViewLayoutPB.Grid,
+        ViewLayoutPB.Board, ViewLayoutPB.Calendar,
+      ];
+      if (!supported.contains(target.layout) ||
+          (block.type != 'sub_page' && target.layout == ViewLayoutPB.Document)) {
+        throw StateError('unsupported layout');
+      }
+      if (UniversalPlatform.isDesktop) {
+        final tabs = getIt<TabsBloc>();
+        Navigator.of(context).pop();
+        tabs.add(TabsEvent.openPlugin(plugin: target.plugin(), view: target));
+      } else if (UniversalPlatform.isMobile) {
+        await context.pushView(target);
+      } else {
+        throw StateError('unsupported platform');
+      }
+    } catch (_) {
+      if (current()) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingReference = false);
+    }
+  }
 
   @override
   void initState() {
@@ -260,6 +348,31 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
               icon: Icons.image_outlined,
             ),
         ],
+      );
+    }
+    if (block.referenceViewId != null) {
+      final isPage = block.type == 'sub_page';
+      final label = (isPage
+          ? 'databaseFeed.childPage'
+          : 'databaseFeed.linkedDatabase').tr();
+      final icon = isPage ? Icons.description_outlined : Icons.table_chart_outlined;
+      return Padding(
+        padding: EdgeInsetsDirectional.only(
+          start: block.depth.clamp(0, 4).toDouble() * 12,
+        ),
+        child: widget.expanded
+            ? OutlinedButton.icon(
+                onPressed: _openingReference ? null : () => _openReference(block),
+                icon: Icon(icon, size: 18),
+                label: Text(label),
+              )
+            : Row(
+                children: [
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(label, style: theme.textTheme.bodySmall)),
+                ],
+              ),
       );
     }
     if (block.type == 'divider') return const Divider();
@@ -501,12 +614,14 @@ class _FeedBlock {
     this.url, this.uploadType, this.checked = false, this.blockId,
     this.runs = const [], this.headingLevel = 2, this.listNumber,
     this.table = const [], this.headerRow = false, this.headerColumn = false,
+    this.referenceViewId,
   });
   final String type;
   final String text;
   final int depth;
   final String? url;
   final String? blockId;
+  final String? referenceViewId;
   final FileUploadTypePB? uploadType;
   final bool checked;
   final List<_FeedTextRun> runs;
@@ -631,6 +746,12 @@ class _FeedTextRun {
     try {
       final raw = jsonDecode(block.data);
       final data = raw is Map ? raw : const {};
+      final referenceId = feedReferencedViewId(block.ty, data);
+      if (referenceId != null) {
+        blocks.add(_FeedBlock(block.ty, '', depth,
+          blockId: id, referenceViewId: referenceId));
+        continue;
+      }
       if (block.ty == 'simple_table') {
         final rows = tableRows(block);
         if (rows != null) {
