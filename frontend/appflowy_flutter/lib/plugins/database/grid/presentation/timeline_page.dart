@@ -54,6 +54,7 @@ class TimelinePage extends StatefulWidget {
 }
 
 class _TimelinePageState extends State<TimelinePage> {
+  static const _noEndDateField = '__no_end_date__';
   static const _standardDayWidth = 68.0;
   static const _yearDayWidth = 28.0;
   static const _laneHeight = 58.0;
@@ -86,7 +87,8 @@ class _TimelinePageState extends State<TimelinePage> {
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
         final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
-        if (fieldId == null) return;
+        final endFieldId = _effectiveEndDateFieldId(_gridBloc.state.fields);
+        if (fieldId == null && endFieldId == null) return;
         _dateLoadGeneration++;
         _dateByRowId.clear();
         _loadingRows.clear();
@@ -162,6 +164,10 @@ class _TimelinePageState extends State<TimelinePage> {
           (field) => field.id == _settings.dateFieldId,
         ) ??
         (dateFields.length == 1 ? dateFields.single : null);
+    final selectedEndField = dateFields.firstWhereOrNull(
+      (field) =>
+          field.id == _settings.endDateFieldId && field.id != selectedField?.id,
+    );
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates =
@@ -185,7 +191,13 @@ class _TimelinePageState extends State<TimelinePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildToolbar(context, dateFields, selectedField, editable),
+        _buildToolbar(
+          context,
+          dateFields,
+          selectedField,
+          selectedEndField,
+          editable,
+        ),
         if (selectedField == null)
           if (widget.shrinkWrap)
             SizedBox(
@@ -225,6 +237,7 @@ class _TimelinePageState extends State<TimelinePage> {
     BuildContext context,
     List<FieldInfo> dateFields,
     FieldInfo? selectedField,
+    FieldInfo? selectedEndField,
     bool editable,
   ) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
@@ -316,6 +329,49 @@ class _TimelinePageState extends State<TimelinePage> {
               icon: const Icon(Icons.calendar_month_outlined, size: 18),
               label: Text(
                 selectedField?.name ?? 'databaseTimeline.selectDateField'.tr(),
+              ),
+            ),
+          ),
+          PopupMenuButton<String>(
+            enabled: editable && selectedField != null,
+            tooltip: 'databaseTimeline.endDateProperty'.tr(),
+            onSelected: _saveEndDateField,
+            itemBuilder: (_) => [
+              PopupMenuItem<String>(
+                value: _noEndDateField,
+                child: Row(
+                  children: [
+                    if (selectedEndField == null)
+                      const Icon(Icons.check, size: 18)
+                    else
+                      const SizedBox(width: 18),
+                    const SizedBox(width: 8),
+                    Text('databaseTimeline.noEndDateProperty'.tr()),
+                  ],
+                ),
+              ),
+              ...dateFields.where((field) => field.id != selectedField?.id).map(
+                    (field) => PopupMenuItem<String>(
+                      value: field.id,
+                      child: Row(
+                        children: [
+                          if (field.id == selectedEndField?.id)
+                            const Icon(Icons.check, size: 18)
+                          else
+                            const SizedBox(width: 18),
+                          const SizedBox(width: 8),
+                          Text(field.name),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+            child: OutlinedButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: Text(
+                selectedEndField?.name ??
+                    'databaseTimeline.noEndDateProperty'.tr(),
               ),
             ),
           ),
@@ -652,7 +708,7 @@ class _TimelinePageState extends State<TimelinePage> {
           onHorizontalDragCancel: _cancelTimelineDateDrag,
           child: card,
         ),
-        if (range.isRange) ...[
+        if (range.canResizeStart)
           _buildDateResizeHandle(
             context,
             rowMeta.id,
@@ -660,6 +716,7 @@ class _TimelinePageState extends State<TimelinePage> {
             _TimelineDateDragMode.resizeStart,
             alignment: Alignment.centerLeft,
           ),
+        if (range.canResizeEnd)
           _buildDateResizeHandle(
             context,
             rowMeta.id,
@@ -667,7 +724,6 @@ class _TimelinePageState extends State<TimelinePage> {
             _TimelineDateDragMode.resizeEnd,
             alignment: Alignment.centerRight,
           ),
-        ],
       ],
     );
   }
@@ -760,16 +816,28 @@ class _TimelinePageState extends State<TimelinePage> {
         return range.copyWith(
           start: _shiftDateByDays(range.start, dayDelta),
           end: _shiftDateByDays(range.end, dayDelta),
+          startCellEnd: _shiftDateByDays(range.startCellEnd, dayDelta),
         );
       case _TimelineDateDragMode.resizeStart:
         final candidate = _shiftDateByDays(range.start, dayDelta);
+        final start = candidate.isAfter(range.end) ? range.end : candidate;
+        final appliedDays = _calendarDaysBetween(range.start, start);
         return range.copyWith(
-          start: candidate.isAfter(range.end) ? range.end : candidate,
+          start: start,
+          startCellEnd: range.endFieldId != null && range.startIsRange
+              ? _shiftDateByDays(range.startCellEnd, appliedDays)
+              : range.startCellEnd,
         );
       case _TimelineDateDragMode.resizeEnd:
         final candidate = _shiftDateByDays(range.end, dayDelta);
+        final end = candidate.isBefore(range.start) ? range.start : candidate;
         return range.copyWith(
-          end: candidate.isBefore(range.start) ? range.start : candidate,
+          end: end,
+          startCellEnd: range.endFieldId == null && range.startIsRange
+              ? end
+              : range.startCellEnd,
+          hasSeparateEndDate:
+              range.endFieldId == null ? range.hasSeparateEndDate : true,
         );
     }
   }
@@ -780,65 +848,139 @@ class _TimelinePageState extends State<TimelinePage> {
     _activeDateDrag = null;
     if (_sameTimelineRange(drag.original, drag.preview)) return;
 
-    final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
-    if (fieldId == null) {
+    if (_effectiveDateFieldId(_gridBloc.state.fields) !=
+            drag.original.startFieldId ||
+        _effectiveEndDateFieldId(_gridBloc.state.fields) !=
+            drag.original.endFieldId) {
       if (mounted) {
         setState(() => _dateByRowId[drag.rowId] = drag.original);
       }
       return;
     }
     final reminderBloc =
-        drag.original.reminderId.isEmpty ? null : context.read<ReminderBloc>();
-    final result = await DateCellBackendService(
+        drag.original.reminderId.isEmpty && drag.original.endReminderId.isEmpty
+            ? null
+            : context.read<ReminderBloc>();
+    final shouldSaveSeparateEnd = drag.original.endFieldId != null &&
+        (drag.preview.hasSeparateEndDate ||
+            drag.mode == _TimelineDateDragMode.resizeEnd);
+    var separateEndSaved = false;
+    if (shouldSaveSeparateEnd) {
+      final endResult = await DateCellBackendService(
+        viewId: widget.view.id,
+        fieldId: drag.original.endFieldId!,
+        rowId: drag.rowId,
+      ).update(
+        date: drag.preview.end,
+        includeTime: drag.preview.endIncludeTime,
+        isRange: drag.preview.endIsRange,
+      );
+      final endSaveFailed = endResult.fold<bool>((_) => false, (_) => true);
+      if (endSaveFailed) {
+        _restoreTimelineDateAfterSaveFailure();
+        return;
+      }
+      separateEndSaved = true;
+    }
+
+    final startResult = await DateCellBackendService(
       viewId: widget.view.id,
-      fieldId: fieldId,
+      fieldId: drag.original.startFieldId,
       rowId: drag.rowId,
     ).update(
       date: drag.preview.start,
-      endDate: drag.preview.isRange ? drag.preview.end : null,
+      endDate: drag.preview.startIsRange ? drag.preview.startCellEnd : null,
       includeTime: drag.preview.includeTime,
-      isRange: drag.preview.isRange,
+      isRange: drag.preview.startIsRange,
     );
+    final startSaveFailed = startResult.fold<bool>((_) => false, (_) => true);
+    if (startSaveFailed) {
+      if (separateEndSaved) {
+        await _restoreSeparateEndDate(drag.rowId, drag.original);
+      }
+      _restoreTimelineDateAfterSaveFailure();
+      return;
+    }
 
-    result.fold(
-      (_) => _updateTimelineReminder(
+    if (drag.original.start != drag.preview.start) {
+      _updateTimelineReminder(
         reminderBloc,
-        drag.original,
-        drag.preview,
-      ),
-      (_) {
-        if (!mounted) return;
-        setState(() => _dateByRowId[drag.rowId] = drag.original);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('databaseTimeline.dateSaveFailed'.tr())),
-        );
-      },
+        drag.original.reminderId,
+        drag.original.start,
+        drag.preview.start,
+        drag.original.includeTime,
+      );
+    }
+    if (separateEndSaved && drag.original.end != drag.preview.end) {
+      _updateTimelineReminder(
+        reminderBloc,
+        drag.original.endReminderId,
+        drag.original.end,
+        drag.preview.end,
+        drag.original.endIncludeTime,
+      );
+    }
+  }
+
+  Future<void> _restoreSeparateEndDate(
+    String rowId,
+    _TimelineDateRange range,
+  ) async {
+    final service = DateCellBackendService(
+      viewId: widget.view.id,
+      fieldId: range.endFieldId!,
+      rowId: rowId,
+    );
+    if (range.hasSeparateEndDate) {
+      await service.update(
+        date: range.end,
+        includeTime: range.endIncludeTime,
+        isRange: range.endIsRange,
+      );
+      return;
+    }
+    await service.clear();
+    if (range.endReminderId.isNotEmpty) {
+      await service.update(
+        reminderId: range.endReminderId,
+        includeTime: range.endIncludeTime,
+        isRange: range.endIsRange,
+      );
+    }
+  }
+
+  void _restoreTimelineDateAfterSaveFailure() {
+    if (!mounted) return;
+    _refreshDates();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('databaseTimeline.dateSaveFailed'.tr())),
     );
   }
 
   void _updateTimelineReminder(
     ReminderBloc? reminderBloc,
-    _TimelineDateRange previous,
-    _TimelineDateRange updated,
+    String reminderId,
+    DateTime previousDate,
+    DateTime updatedDate,
+    bool includeTime,
   ) {
-    if (previous.reminderId.isEmpty || reminderBloc == null) return;
+    if (reminderId.isEmpty || reminderBloc == null) return;
     final reminder = reminderBloc.state.reminders.firstWhereOrNull(
-      (item) => item.id == previous.reminderId,
+      (item) => item.id == reminderId,
     );
     if (reminder == null) return;
 
     final scheduledAt = reminder.scheduledAt.toDateTime();
-    final option =
-        ReminderOption.fromDateDifference(previous.start, scheduledAt);
+    final option = ReminderOption.fromDateDifference(previousDate, scheduledAt);
     final nextScheduledAt = option == ReminderOption.custom
-        ? updated.start.subtract(previous.start.difference(scheduledAt))
-        : option.getNotificationDateTime(updated.start);
+        ? updatedDate.subtract(previousDate.difference(scheduledAt))
+        : option.getNotificationDateTime(updatedDate);
     reminderBloc.add(
       ReminderEvent.update(
         ReminderUpdate(
           id: reminder.id,
           scheduledAt: nextScheduledAt,
-          includeTime: updated.includeTime,
+          includeTime: includeTime,
         ),
       ),
     );
@@ -866,9 +1008,16 @@ class _TimelinePageState extends State<TimelinePage> {
   ) =>
       first.start.isAtSameMomentAs(second.start) &&
       first.end.isAtSameMomentAs(second.end) &&
-      first.isRange == second.isRange &&
+      first.startFieldId == second.startFieldId &&
+      first.endFieldId == second.endFieldId &&
+      first.startIsRange == second.startIsRange &&
       first.includeTime == second.includeTime &&
-      first.reminderId == second.reminderId;
+      first.reminderId == second.reminderId &&
+      first.startCellEnd.isAtSameMomentAs(second.startCellEnd) &&
+      first.hasSeparateEndDate == second.hasSeparateEndDate &&
+      first.endIncludeTime == second.endIncludeTime &&
+      first.endIsRange == second.endIsRange &&
+      first.endReminderId == second.endReminderId;
 
   Widget _buildUndatedRow(BuildContext context, RowInfo row) {
     final rowMeta =
@@ -934,6 +1083,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _loadVisibleDates(GridState state) {
     final fieldId = _effectiveDateFieldId(state.fields);
     if (fieldId == null) return;
+    final endFieldId = _effectiveEndDateFieldId(state.fields);
     final field = state.fields.firstWhereOrNull((item) => item.id == fieldId);
     if (field == null || field.fieldType != FieldType.DateTime) return;
 
@@ -942,7 +1092,9 @@ class _TimelinePageState extends State<TimelinePage> {
       if (_dateByRowId.containsKey(row.rowId) || !_loadingRows.add(row.rowId)) {
         continue;
       }
-      unawaited(_loadDateForRow(row, fieldId, _dateLoadGeneration));
+      unawaited(
+        _loadDateForRow(row, fieldId, endFieldId, _dateLoadGeneration),
+      );
     }
   }
 
@@ -961,51 +1113,57 @@ class _TimelinePageState extends State<TimelinePage> {
     return dateFields.length == 1 ? dateFields.single.id : null;
   }
 
+  String? _effectiveEndDateFieldId(List<FieldInfo> fields) {
+    final fieldId = _settings.endDateFieldId;
+    if (fieldId == null || fieldId == _effectiveDateFieldId(fields)) {
+      return null;
+    }
+    return fields.any(
+      (field) => field.id == fieldId && field.fieldType == FieldType.DateTime,
+    )
+        ? fieldId
+        : null;
+  }
+
   Future<void> _loadDateForRow(
     RowInfo row,
     String fieldId,
+    String? endFieldId,
     int generation,
   ) async {
-    final cellContext = CellContext(fieldId: fieldId, rowId: row.rowId);
-    DateCellDataPB? cellData =
-        _gridBloc.rowCache.cellCache.get<DateCellDataPB>(cellContext);
-    if (cellData == null) {
-      final result = await CellBackendService.getCell(
-        viewId: widget.view.id,
-        cellContext: cellContext,
-      );
-      cellData = result.fold(
-        (cell) {
-          if (cell.data.isEmpty) return null;
-          try {
-            final parsed = DateCellDataPB.fromBuffer(cell.data);
-            _gridBloc.rowCache.cellCache.insert(cellContext, parsed);
-            return parsed;
-          } catch (_) {
-            return null;
-          }
-        },
-        (_) => null,
-      );
-    }
+    final cellData = await _loadDateCell(row.rowId, fieldId);
+    final endCellData =
+        endFieldId == null ? null : await _loadDateCell(row.rowId, endFieldId);
 
     _TimelineDateRange? range;
     if (cellData != null && cellData.hasTimestamp()) {
       final start = _fromTimestamp(cellData.timestamp.toInt());
-      final end = cellData.isRange && cellData.hasEndTimestamp()
+      final startCellEnd = cellData.isRange && cellData.hasEndTimestamp()
           ? _fromTimestamp(cellData.endTimestamp.toInt())
           : start;
+      final endCellDate = endCellData != null && endCellData.hasTimestamp()
+          ? _fromTimestamp(endCellData.timestamp.toInt())
+          : null;
+      final end = endCellDate ?? startCellEnd;
       range = _TimelineDateRange(
         start: start,
         end: end,
-        isRange: cellData.isRange,
+        startFieldId: fieldId,
+        endFieldId: endFieldId,
+        startIsRange: cellData.isRange,
         includeTime: cellData.includeTime,
         reminderId: cellData.reminderId,
+        startCellEnd: startCellEnd,
+        hasSeparateEndDate: endCellDate != null,
+        endIncludeTime: endCellData?.includeTime ?? false,
+        endIsRange: endCellData?.isRange ?? false,
+        endReminderId: endCellData?.reminderId ?? '',
       );
     }
 
     if (!mounted ||
         _effectiveDateFieldId(_gridBloc.state.fields) != fieldId ||
+        _effectiveEndDateFieldId(_gridBloc.state.fields) != endFieldId ||
         _dateLoadGeneration != generation) {
       return;
     }
@@ -1015,13 +1173,54 @@ class _TimelinePageState extends State<TimelinePage> {
     });
   }
 
+  Future<DateCellDataPB?> _loadDateCell(String rowId, String fieldId) async {
+    final cellContext = CellContext(fieldId: fieldId, rowId: rowId);
+    final cachedData =
+        _gridBloc.rowCache.cellCache.get<DateCellDataPB>(cellContext);
+    if (cachedData != null) return cachedData;
+
+    final result = await CellBackendService.getCell(
+      viewId: widget.view.id,
+      cellContext: cellContext,
+    );
+    return result.fold(
+      (cell) {
+        if (cell.data.isEmpty) return null;
+        try {
+          final parsed = DateCellDataPB.fromBuffer(cell.data);
+          _gridBloc.rowCache.cellCache.insert(cellContext, parsed);
+          return parsed;
+        } catch (_) {
+          return null;
+        }
+      },
+      (_) => null,
+    );
+  }
+
   Future<void> _saveDateField(String fieldId) async {
     if (fieldId == _settings.dateFieldId) return;
-    final previousSettings = _settings;
-    final newSettings = TimelineViewSettings(
-      dateFieldId: fieldId,
-      scale: _settings.scale,
+    await _saveDateSettings(
+      _settings.copyWith(
+        dateFieldId: fieldId,
+        clearEndDateFieldId: fieldId == _settings.endDateFieldId,
+      ),
     );
+  }
+
+  Future<void> _saveEndDateField(String fieldId) async {
+    final endDateFieldId = fieldId == _noEndDateField ? null : fieldId;
+    if (endDateFieldId == _settings.endDateFieldId) return;
+    await _saveDateSettings(
+      _settings.copyWith(
+        endDateFieldId: endDateFieldId,
+        clearEndDateFieldId: endDateFieldId == null,
+      ),
+    );
+  }
+
+  Future<void> _saveDateSettings(TimelineViewSettings newSettings) async {
+    final previousSettings = _settings;
     _dateLoadGeneration++;
     setState(() {
       _settings = newSettings;
@@ -1289,27 +1488,54 @@ class _TimelineDateRange {
   const _TimelineDateRange({
     required this.start,
     required this.end,
-    required this.isRange,
+    required this.startFieldId,
+    required this.endFieldId,
+    required this.startIsRange,
     required this.includeTime,
     required this.reminderId,
+    required this.startCellEnd,
+    required this.hasSeparateEndDate,
+    required this.endIncludeTime,
+    required this.endIsRange,
+    required this.endReminderId,
   });
 
   final DateTime start;
   final DateTime end;
-  final bool isRange;
+  final String startFieldId;
+  final String? endFieldId;
+  final bool startIsRange;
   final bool includeTime;
   final String reminderId;
+  final DateTime startCellEnd;
+  final bool hasSeparateEndDate;
+  final bool endIncludeTime;
+  final bool endIsRange;
+  final String endReminderId;
+
+  bool get isRange => startIsRange || endFieldId != null;
+  bool get canResizeStart => startIsRange || hasSeparateEndDate;
+  bool get canResizeEnd => isRange;
 
   _TimelineDateRange copyWith({
     DateTime? start,
     DateTime? end,
+    DateTime? startCellEnd,
+    bool? hasSeparateEndDate,
   }) =>
       _TimelineDateRange(
         start: start ?? this.start,
         end: end ?? this.end,
-        isRange: isRange,
+        startFieldId: startFieldId,
+        endFieldId: endFieldId,
+        startIsRange: startIsRange,
         includeTime: includeTime,
         reminderId: reminderId,
+        startCellEnd: startCellEnd ?? this.startCellEnd,
+        hasSeparateEndDate: hasSeparateEndDate ?? this.hasSeparateEndDate,
+        endIncludeTime: endIncludeTime,
+        endIsRange: endIsRange,
+        endReminderId: endReminderId,
       );
 }
 
