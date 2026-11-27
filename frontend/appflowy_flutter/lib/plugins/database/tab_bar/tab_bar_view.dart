@@ -5,6 +5,8 @@ import 'dart:math';
 import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/core/config/kv_keys.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
@@ -330,10 +332,17 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
         create: (_) => PageAccessLevelBloc(view: controller.view)
           ..add(const PageAccessLevelEvent.initial()),
         child: Builder(
-          builder: (context) => tabBar.builder.settingBarExtension(
-            context,
-            controller,
-          ),
+          builder: (context) {
+            if (isFeedDatabaseView(tabBar.view)) {
+              final access = context.watch<PageAccessLevelBloc>().state;
+            if (access.isLoadingLockStatus || access.isLocked ||
+                (access.accessLevel != ShareAccessLevel.readAndWrite &&
+                    access.accessLevel != ShareAccessLevel.fullAccess)) {
+              return const SizedBox.shrink();
+            }
+            }
+            return tabBar.builder.settingBarExtension(context, controller);
+          },
         ),
       ),
     );

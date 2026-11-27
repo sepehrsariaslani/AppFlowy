@@ -168,7 +168,10 @@ class MobileDatabaseViewListButton extends StatelessWidget {
   Widget _buildViewIconButton(BuildContext context, ViewPB view) {
     final iconData = view.icon.toEmojiIconData();
     Widget icon;
-    if (isTimelineDatabaseView(view)) {
+    if (isFeedDatabaseView(view)) {
+      icon = Icon(Icons.view_stream_outlined, size: 18,
+        color: Theme.of(context).iconTheme.color);
+    } else if (isTimelineDatabaseView(view)) {
       icon = Icon(
         Icons.view_timeline_outlined,
         size: 18,
@@ -252,7 +255,7 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
       ),
       onTap: () async {
         final result =
-            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool, bool)>(
+            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool, bool, bool)>(
           context,
           showDragHandle: true,
           builder: (_) {
@@ -260,7 +263,11 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
           },
         );
         if (context.mounted && result != null) {
-          if (result.$5) {
+          if (result.$6) {
+            await context.read<DatabaseTabBarBloc>().createFeedView(
+              result.$2.isEmpty ? 'databaseFeed.name'.tr() : result.$2,
+            );
+          } else if (result.$5) {
             await context.read<DatabaseTabBarBloc>().createDashboardView(result.$2);
           } else if (result.$4) {
             await context.read<DatabaseTabBarBloc>().createChartView(result.$2);
@@ -293,6 +300,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
   bool timelineMode = false;
   bool chartMode = false;
   bool dashboardMode = false;
+  bool feedMode = false;
 
   @override
   void initState() {
@@ -324,6 +332,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
               timelineMode,
               chartMode,
               dashboardMode,
+              feedMode,
             ),
           ),
         ),
@@ -340,6 +349,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
               timelineMode = false;
               chartMode = false;
               dashboardMode = false;
+              feedMode = false;
             });
           },
         ),
@@ -351,7 +361,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             child: OutlinedButton.icon(
               onPressed: () => setState(() {
                 timelineMode = !timelineMode;
-                if (timelineMode) { chartMode = false; dashboardMode = false; }
+                if (timelineMode) { chartMode = false; dashboardMode = false; feedMode = false; }
               }),
               icon: const Icon(Icons.view_timeline_outlined),
               label: Text('databaseTimeline.createView'.tr()),
@@ -371,7 +381,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             child: OutlinedButton.icon(
               onPressed: () => setState(() {
                 chartMode = !chartMode;
-                if (chartMode) { timelineMode = false; dashboardMode = false; }
+                if (chartMode) { timelineMode = false; dashboardMode = false; feedMode = false; }
               }),
               icon: const Icon(Icons.insert_chart_outlined),
               label: Text('databaseChart.createView'.tr()),
@@ -390,8 +400,32 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () => setState(() {
+                feedMode = !feedMode;
+                if (feedMode) {
+                  timelineMode = false;
+                  chartMode = false;
+                  dashboardMode = false;
+                }
+              }),
+              icon: const Icon(Icons.view_stream_outlined),
+              label: Text('databaseFeed.createView'.tr()),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: feedMode
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+              ),
+            ),
+          ),
+        ),
+        const VSpace(8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() {
                 dashboardMode = !dashboardMode;
-                if (dashboardMode) { timelineMode = false; chartMode = false; }
+                if (dashboardMode) { timelineMode = false; chartMode = false; feedMode = false; }
               }),
               icon: const Icon(Icons.dashboard_outlined),
               label: Text('databaseDashboard.createView'.tr()),

@@ -1,3 +1,5 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/database/view/database_view_list.dart';
@@ -46,7 +48,7 @@ class MobileTabBarHeader extends StatelessWidget {
 
               final controller = state
                   .tabBarControllerByViewId[currentView.viewId]!.controller;
-              return Row(
+              final actions = Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (isGalleryDatabaseView(currentView.view)) ...[
@@ -84,6 +86,21 @@ class MobileTabBarHeader extends StatelessWidget {
                     },
                   ),
                 ],
+              );
+              if (!isFeedDatabaseView(currentView.view)) return actions;
+              return BlocProvider<PageAccessLevelBloc>(
+                key: ValueKey('feed-access-${currentView.viewId}'),
+                create: (_) => PageAccessLevelBloc(view: currentView.view)
+                  ..add(const PageAccessLevelEvent.initial()),
+                child: Builder(builder: (context) {
+                  final access = context.watch<PageAccessLevelBloc>().state;
+            if (access.isLoadingLockStatus || access.isLocked ||
+                (access.accessLevel != ShareAccessLevel.readAndWrite &&
+                    access.accessLevel != ShareAccessLevel.fullAccess)) {
+              return const SizedBox.shrink();
+            }
+                  return actions;
+                }),
               );
             },
           ),
@@ -180,6 +197,10 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
         size: 16,
         color: Theme.of(context).iconTheme.color,
       );
+    }
+    if (isFeedDatabaseView(view)) {
+      return Icon(Icons.view_stream_outlined, size: 16,
+        color: Theme.of(context).iconTheme.color);
     }
     if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return Icon(

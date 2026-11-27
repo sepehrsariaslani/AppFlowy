@@ -17,10 +17,14 @@ class RowDocumentPreview extends StatefulWidget {
     super.key,
     required this.viewId,
     required this.rowMeta,
+    this.feedMode = false,
+    this.expanded = false,
   });
 
   final String viewId;
   final RowMetaPB rowMeta;
+  final bool feedMode;
+  final bool expanded;
 
   @override
   State<RowDocumentPreview> createState() => _RowDocumentPreviewState();
@@ -34,6 +38,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   int _generation = 0;
   _PreviewStatus _status = _PreviewStatus.loading;
   String _text = '';
+  List<String> _imageUrls = const [];
 
   @override
   void initState() {
@@ -75,11 +80,12 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     final row = widget.rowMeta;
     final viewId = widget.viewId;
     bool current() => mounted && generation == _generation;
-    void finish(_PreviewStatus status, [String text = '']) {
+    void finish(_PreviewStatus status, [String text = '', List<String> images = const []]) {
       if (!current()) return;
       setState(() {
         _status = status;
         _text = text;
+        _imageUrls = images;
       });
     }
 
@@ -123,10 +129,16 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           finish(_PreviewStatus.unavailable);
           return;
         }
-        final text = _extractPreview(document);
+        final text = _extractPreview(
+          document,
+          maxLength: widget.expanded ? 20000 : (widget.feedMode ? 900 : 360),
+          maxBlocks: widget.expanded ? 1000 : 200,
+        );
+        final images = widget.feedMode ? _extractFeedImages(document) : <String>[];
         finish(
-          text.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
+          text.isEmpty && images.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
           text,
+          images,
         );
       } catch (_) {
         finish(_PreviewStatus.unavailable);
@@ -146,6 +158,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (widget.feedMode) return _buildFeedPreview(context);
     return Container(
       height: 100,
       width: double.infinity,
@@ -202,15 +215,73 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       },
     );
   }
+  Widget _buildFeedPreview(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_status == _PreviewStatus.loading)
+            const Center(child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+          if (_status == _PreviewStatus.text && _text.isNotEmpty)
+            Text(_text,
+              maxLines: widget.expanded ? null : 8,
+              overflow: widget.expanded ? TextOverflow.visible : TextOverflow.ellipsis,
+              textAlign: TextAlign.start,
+              style: theme.textTheme.bodyMedium,
+            ),
+          // Never send a cloud token to a URL read from an arbitrary document.
+          // Internal/local block images require a trusted file resolver.
+          for (final url in _imageUrls)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Image.network(
+                url,
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.contain,
+                cacheWidth: 720,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          if (_status == _PreviewStatus.unavailable)
+            Row(children: [
+              Expanded(child: Text('databaseGallery.previewUnavailable'.tr(),
+                style: theme.textTheme.bodySmall)),
+              IconButton(
+                tooltip: 'databaseGallery.previewRetry'.tr(),
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+              ),
+            ]),
+          if (_status == _PreviewStatus.empty || _status == _PreviewStatus.noText)
+            Text((_status == _PreviewStatus.empty
+                ? 'databaseGallery.previewEmpty'
+                : 'databaseGallery.previewNoText').tr(),
+              style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
 }
 
-/// Follow persisted child order. Omit media and embedded objects.
-String _extractPreview(DocumentDataPB document) {
+/// Follow persisted child order. Omit embedded objects from text.
+String _extractPreview(DocumentDataPB document, {
+  int maxLength = 360,
+  int maxBlocks = 200,
+}) {
   final visited = <String>{};
   final pending = <String>[document.pageId];
   final snippets = <String>[];
   var length = 0;
-  while (pending.isNotEmpty && visited.length < 200 && length < 360) {
+  while (pending.isNotEmpty && visited.length < maxBlocks && length < maxLength) {
     final id = pending.removeLast();
     if (!visited.add(id)) continue;
     final block = document.blocks[id];
@@ -237,7 +308,7 @@ String _extractPreview(DocumentDataPB document) {
       }
       final text = buffer.toString().trim();
       if (text.isEmpty) continue;
-      final remaining = 360 - length;
+      final remaining = maxLength - length;
       final runes = text.runes;
       final clipped = String.fromCharCodes(runes.take(remaining));
       snippets.add(clipped + (runes.length > remaining ? '…' : ''));
@@ -249,7 +320,34 @@ String _extractPreview(DocumentDataPB document) {
   return snippets.join('\n');
 }
 
-/// Bound concurrent reads even for a large gallery.
+/// First external HTTP(S) image in persisted child order. Never read arbitrary
+/// local paths, embedded HTML, or use authentication headers on these URLs.
+List<String> _extractFeedImages(DocumentDataPB document) {
+  final visited = <String>{};
+  final pending = <String>[document.pageId];
+  while (pending.isNotEmpty && visited.length < 200) {
+    final id = pending.removeLast();
+    if (!visited.add(id)) continue;
+    final block = document.blocks[id];
+    if (block == null) continue;
+    final children = document.meta.childrenMap[block.childrenId]?.children;
+    if (children != null) pending.addAll(children.reversed);
+    if (block.ty != 'image') continue;
+    try {
+      final data = jsonDecode(block.data);
+      if (data is! Map || data['image_type'] != 2 || data['url'] is! String) continue;
+      final url = data['url'] as String;
+      final uri = Uri.tryParse(url);
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty && uri.userInfo.isEmpty) return [url];
+    } catch (_) {
+      // Ignore malformed image blocks.
+    }
+  }
+  return const [];
+}
+
+/// Bound concurrent reads even for a large gallery or feed.
 class _PreviewReadQueue {
   static final _pending = Queue<Future<void> Function()>();
   static int _active = 0;

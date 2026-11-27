@@ -21,12 +21,14 @@ class CardBloc extends Bloc<CardEvent, CardState> {
     required this.viewId,
     required bool isEditing,
     required this.rowController,
+    this.feedMode = false,
   }) : super(
           CardState.initial(
             _makeCells(
               fieldController,
               groupFieldId,
               rowController,
+              feedMode: feedMode,
             ),
             isEditing,
             rowController.rowMeta,
@@ -40,6 +42,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
   final String? groupFieldId;
   final String viewId;
   final RowController rowController;
+  final bool feedMode;
 
   VoidCallback? _rowCallback;
 
@@ -85,7 +88,8 @@ class CardBloc extends Bloc<CardEvent, CardState> {
       onRowChanged: (cellMap, reason) {
         if (!isClosed) {
           final cells =
-              _makeCells(fieldController, groupFieldId, rowController);
+              _makeCells(fieldController, groupFieldId, rowController,
+                  feedMode: feedMode);
           add(CardEvent.didReceiveCells(cells, reason));
         }
       },
@@ -101,17 +105,24 @@ class CardBloc extends Bloc<CardEvent, CardState> {
 List<CellMeta> _makeCells(
   FieldController fieldController,
   String? groupFieldId,
-  RowController rowController,
-) {
+  RowController rowController, {
+  bool feedMode = false,
+}) {
   // Only show the non-hidden cells and cells that aren't of the grouping field
   final cellContext = rowController.loadCells();
 
   cellContext.removeWhere((cellContext) {
     final fieldInfo = fieldController.getField(cellContext.fieldId);
     return fieldInfo == null ||
-        !(fieldInfo.visibility?.isVisibleState() ?? false) ||
+        (!(feedMode && fieldInfo.isPrimary) &&
+            !(fieldInfo.visibility?.isVisibleState() ?? false)) ||
         (groupFieldId != null && cellContext.fieldId == groupFieldId);
   });
+  if (feedMode) {
+    final index = cellContext.indexWhere((cell) =>
+        fieldController.getField(cell.fieldId)?.isPrimary == true);
+    if (index > 0) cellContext.insert(0, cellContext.removeAt(index));
+  }
   return cellContext
       .map(
         (cellCtx) => CellMeta(

@@ -32,11 +32,13 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
 
   @override
   Widget build(BuildContext context) {
+    final isFeed = isFeedDatabaseView(widget.databaseController.view);
     final cells = actionsForDatabaseLayout(
       widget.databaseController.databaseLayout,
       showGallerySettings:
           isGalleryDatabaseView(widget.databaseController.view),
     )
+        .where((action) => !isFeed || action == DatabaseSettingAction.showProperties)
         .map(
           (action) => action.build(
             context,

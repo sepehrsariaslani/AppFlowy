@@ -209,6 +209,14 @@ class DatabaseTabBarBloc
     );
   }
 
+  Future<void> createFeedView(String name) {
+    return _createLinkedView(
+      ViewLayoutPB.Grid,
+      name,
+      extra: feedDatabaseViewExtra(),
+    );
+  }
+
   Future<void> createGalleryView(String name) {
     return _createLinkedView(
       ViewLayoutPB.Grid,

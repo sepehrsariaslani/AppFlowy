@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'dart:async';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -84,7 +85,17 @@ class TabBarHeader extends StatelessWidget {
       create: (_) => PageAccessLevelBloc(view: controller.view)
         ..add(const PageAccessLevelEvent.initial()),
       child: Builder(
-        builder: (context) => tabBar.builder.settingBar(context, controller),
+        builder: (context) {
+          if (isFeedDatabaseView(tabBar.view)) {
+            final access = context.watch<PageAccessLevelBloc>().state;
+            if (access.isLoadingLockStatus || access.isLocked ||
+                (access.accessLevel != ShareAccessLevel.readAndWrite &&
+                    access.accessLevel != ShareAccessLevel.fullAccess)) {
+              return const SizedBox.shrink();
+            }
+          }
+          return tabBar.builder.settingBar(context, controller);
+        },
       ),
     );
   }
@@ -121,6 +132,11 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                     context
                         .read<DatabaseTabBarBloc>()
                         .add(DatabaseTabBarEvent.createView(layoutType, null));
+                  },
+                  onFeedTap: () {
+                    unawaited(context.read<DatabaseTabBarBloc>().createFeedView(
+                      'databaseFeed.name'.tr(),
+                    ));
                   },
                   onGalleryTap: () {
                     unawaited(
@@ -376,6 +392,9 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         size: 14,
         color: Theme.of(context).iconTheme.color,
       );
+    } else if (isFeedDatabaseView(widget.view)) {
+      icon = Icon(Icons.view_stream_outlined, size: 14,
+        color: Theme.of(context).iconTheme.color);
     } else if (isGalleryDatabaseView(widget.view) ||
         isListDatabaseView(widget.view)) {
       icon = Icon(

@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../cell/card_cell_builder.dart';
+import '../cell/card_cell_style_maps/mobile_board_card_cell_style.dart';
 import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
 import 'row_document_preview.dart';
@@ -48,6 +49,8 @@ class RowCard extends StatefulWidget {
     this.showDocumentPreview = false,
     this.documentPreviewRevision = 0,
     this.visiblePropertyIds,
+    this.feedMode = false,
+    this.expandedFeedPreview = false,
   });
 
   final FieldController fieldController;
@@ -87,6 +90,8 @@ class RowCard extends StatefulWidget {
   final bool showDocumentPreview;
   final int documentPreviewRevision;
   final Set<String>? visiblePropertyIds;
+  final bool feedMode;
+  final bool expandedFeedPreview;
 
   @override
   State<RowCard> createState() => _RowCardState();
@@ -111,6 +116,7 @@ class _RowCardState extends State<RowCard> {
       groupFieldId: widget.groupingFieldId,
       isEditing: widget.isEditing,
       rowController: rowController,
+      feedMode: widget.feedMode,
     )..add(const CardEvent.initial());
   }
 
@@ -140,8 +146,67 @@ class _RowCardState extends State<RowCard> {
             widget.onEndEditing();
           }
         },
-        child: UniversalPlatform.isMobile ? _mobile() : _desktop(),
+        child: widget.feedMode ? _feed() :
+            (UniversalPlatform.isMobile ? _mobile() : _desktop()),
       ),
+    );
+  }
+
+  // A feed is a read-only preview. It deliberately omits the inline editor,
+  // card action popover and desktop intrinsic-height board layout.
+  Widget _feed() {
+    return BlocBuilder<CardBloc, CardState>(
+      builder: (context, state) {
+        final cells = _visibleCells(state.cells);
+        final styles = UniversalPlatform.isMobile
+            ? mobileBoardCardCellStyleMap(context)
+            : widget.styleConfiguration.cellStyleMap;
+        Widget cell(CellMeta meta, {bool title = false}) {
+          final field = widget.fieldController.getField(meta.fieldId);
+          if (field == null) return const SizedBox.shrink();
+          return IgnorePointer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!title)
+                  Text(field.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall),
+                widget.cellBuilder.build(
+                  cellContext: meta.cellContext(),
+                  styleMap: styles,
+                  hasNotes: title && !state.rowMeta.isDocumentEmpty,
+                ),
+              ],
+            ),
+          );
+        }
+        final preview = _documentPreview(state.rowMeta);
+        return Padding(
+          padding: widget.styleConfiguration.cardPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cells.isNotEmpty) cell(cells.first, title: true),
+              if (widget.showCover && state.rowMeta.cover.data.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                CardCover(cover: state.rowMeta.cover, userProfile: widget.userProfile),
+              ],
+              if (preview != null) ...[
+                const SizedBox(height: 8),
+                preview,
+              ],
+              for (final meta in cells.skip(1)) ...[
+                const SizedBox(height: 8),
+                cell(meta),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -217,6 +282,8 @@ class _RowCardState extends State<RowCard> {
       key: ValueKey('${rowMeta.documentId}-${widget.documentPreviewRevision}'),
       viewId: widget.viewId,
       rowMeta: rowMeta,
+      feedMode: widget.feedMode,
+      expanded: widget.expandedFeedPreview,
     );
   }
 

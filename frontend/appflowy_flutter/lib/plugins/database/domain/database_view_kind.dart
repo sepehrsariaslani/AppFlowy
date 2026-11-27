@@ -7,6 +7,8 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 const appFlowyDatabaseViewKindKey = 'appflowy_database_view_kind';
 const appFlowyGalleryViewKind = 'gallery';
 const appFlowyListViewKind = 'list';
+const appFlowyFeedViewKind = 'feed';
+const appFlowyFeedViewSettingsKey = 'appflowy_feed_view_settings';
 const appFlowyTimelineViewKind = 'timeline';
 const appFlowyChartViewKind = 'chart';
 const appFlowyDashboardViewKind = 'dashboard';
@@ -319,6 +321,43 @@ String galleryDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyGalleryViewKind,
       appFlowyGalleryViewSettingsKey: const GalleryViewSettings().toJson(),
     });
+
+/// Feed uses Grid's native row, visibility, filter and sort settings.
+class FeedViewSettings {
+  const FeedViewSettings({this.showCover = true, this.showContent = true});
+
+  factory FeedViewSettings.fromExtra(String raw) {
+    try {
+      final extra = raw.isEmpty ? const {} : jsonDecode(raw);
+      if (extra is! Map) return const FeedViewSettings();
+      final settings = extra[appFlowyFeedViewSettingsKey];
+      if (settings is! Map) return const FeedViewSettings();
+      return FeedViewSettings(
+        showCover: settings['show_cover'] != false,
+        showContent: settings['show_content'] != false,
+      );
+    } on FormatException {
+      return const FeedViewSettings();
+    }
+  }
+
+  final bool showCover;
+  final bool showContent;
+
+  Map<String, Object?> toJson() => {
+    'show_cover': showCover,
+    'show_content': showContent,
+  };
+}
+
+String feedDatabaseViewExtra() => jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyFeedViewKind,
+      appFlowyFeedViewSettingsKey: const FeedViewSettings().toJson(),
+    });
+
+bool isFeedDatabaseView(ViewPB view) =>
+    view.layout == ViewLayoutPB.Grid &&
+    _hasDatabaseViewKind(view, appFlowyFeedViewKind);
 
 String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,

@@ -19,6 +19,7 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onTimelineTap,
     required this.onChartTap,
     this.onDashboardTap,
+    this.onFeedTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -27,6 +28,7 @@ class AddDatabaseViewButton extends StatefulWidget {
   final VoidCallback onTimelineTap;
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
+  final VoidCallback? onFeedTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -84,6 +86,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onChartTap();
           },
+          onFeedTap: widget.onFeedTap == null ? null : () {
+            popoverController.close();
+            widget.onFeedTap!();
+          },
           onDashboardTap: widget.onDashboardTap == null ? null : () {
             popoverController.close();
             widget.onDashboardTap!();
@@ -103,6 +109,7 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onTimelineTap,
     required this.onChartTap,
     this.onDashboardTap,
+    this.onFeedTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -111,6 +118,7 @@ class TabBarAddButtonAction extends StatelessWidget {
   final VoidCallback onTimelineTap;
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
+  final VoidCallback? onFeedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -123,9 +131,19 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + (onDashboardTap == null ? 4 : 5),
+      itemCount: cells.length + (onDashboardTap == null ? 4 : 5) +
+          (onFeedTap == null ? 0 : 1),
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
+        if (onFeedTap != null &&
+            index == cells.length + (onDashboardTap == null ? 4 : 5)) {
+          return _customViewCell(
+            context,
+            label: 'databaseFeed.createView'.tr(),
+            icon: Icons.view_stream_outlined,
+            onTap: onFeedTap!,
+          );
+        }
         if (index == cells.length) {
           return _customViewCell(
             context,

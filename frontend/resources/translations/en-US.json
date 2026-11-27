@@ -3571,6 +3571,20 @@
     "cancel": "Cancel",
     "select": "Select"
   },
+  "databaseFeed": {
+    "name": "Feed",
+    "createView": "Create Feed view",
+    "empty": "No pages match this feed's filters.",
+    "unavailable": "This feed or requested page is unavailable.",
+    "retry": "Retry",
+    "refresh": "Refresh feed",
+    "refreshFailed": "Feed could not be refreshed.",
+    "settings": "Feed settings",
+    "readOnly": "Read-only preview",
+    "close": "Close",
+    "saveFailed": "Feed settings could not be saved or you do not have edit access.",
+    "sortHint": "The feed follows this view's sort order. For chronological order, select a date property in the sort menu."
+  },
   "databaseGallery": {
     "name": "Gallery",
     "createView": "Create Gallery view",

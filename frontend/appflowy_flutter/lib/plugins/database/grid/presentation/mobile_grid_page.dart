@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
+import 'package:appflowy/plugins/database/grid/presentation/feed_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
@@ -62,6 +63,16 @@ class MobileGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
 
     if (isTimelineDatabaseView(view)) {
       return TimelinePage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        initialRowId: initialRowId,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
+    if (isFeedDatabaseView(view)) {
+      return FeedPage(
         key: _makeValueKey(controller),
         view: view,
         databaseController: controller,
