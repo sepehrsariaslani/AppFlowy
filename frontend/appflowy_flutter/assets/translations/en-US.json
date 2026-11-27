@@ -2798,6 +2798,8 @@
     "close": "Close",
     "title": "Form title",
     "description": "Description",
+    "questionTitle": "Question title (optional)",
+    "questionDescription": "Question description (optional)",
     "successMessage": "After-submission message",
     "chooseFields": "Choose fields to include",
     "showWhen": "Show when",

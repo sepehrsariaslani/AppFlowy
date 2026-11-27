@@ -105,6 +105,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _fileAnswers = <String, List<XFile>>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
+  final _questionTitleByFieldId = <String, String>{};
+  final _questionDescriptionByFieldId = <String, String>{};
   final _conditionByFieldId = <String, Map<String, String>>{};
 
   bool _isLoading = true;
@@ -180,6 +182,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               }
               _visibleByFieldId[id] = saved['visible'] != false;
               _requiredByFieldId[id] = saved['required'] == true;
+              _questionTitleByFieldId[id] =
+                  (saved['title'] ?? saved['question_title'])?.toString() ?? '';
+              _questionDescriptionByFieldId[id] =
+                  (saved['description'] ?? saved['question_description'])
+                          ?.toString() ??
+                      '';
               final condition = saved['condition'];
               if (condition is Map) {
                 final sourceId = condition['field_id']?.toString();
@@ -402,12 +410,54 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                     ),
                 ],
               ),
-              if (isVisible) _buildConditionEditor(context, field),
+              if (isVisible) ...[
+                _buildQuestionTextEditor(context, field),
+                _buildConditionEditor(context, field),
+              ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildQuestionTextEditor(BuildContext context, FieldInfo field) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(48, 4, 0, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            key: ValueKey('question-title-${field.id}'),
+            initialValue: _questionTitleByFieldId[field.id] ?? '',
+            onChanged: (value) => _questionTitleByFieldId[field.id] = value,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.questionTitle'.tr(),
+              hintText: field.name,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            key: ValueKey('question-description-${field.id}'),
+            initialValue: _questionDescriptionByFieldId[field.id] ?? '',
+            onChanged: (value) =>
+                _questionDescriptionByFieldId[field.id] = value,
+            minLines: 1,
+            maxLines: 4,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.questionDescription'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _questionTitle(FieldInfo field) {
+    final title = _questionTitleByFieldId[field.id]?.trim() ?? '';
+    return title.isEmpty ? field.name : title;
   }
 
   Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
@@ -577,7 +627,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           ],
           const SizedBox(height: 18),
           for (final field in _activeFields) ...[
-            _buildResponseField(context, field),
+            _buildQuestion(context, field),
             const SizedBox(height: 16),
           ],
         ],
@@ -585,10 +635,25 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
+  Widget _buildQuestion(BuildContext context, FieldInfo field) {
+    final description = _questionDescriptionByFieldId[field.id]?.trim() ?? '';
+    return Column(
+      key: ValueKey(field.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildResponseField(context, field),
+        if (description.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(description, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ],
+    );
+  }
+
   Widget _buildResponseField(BuildContext context, FieldInfo field) {
     final required = field.fieldType != FieldType.Checkbox &&
         (_requiredByFieldId[field.id] ?? false);
-    final label = '${field.name}${required ? ' *' : ''}';
+    final label = '${_questionTitle(field)}${required ? ' *' : ''}';
 
     switch (field.fieldType) {
       case FieldType.RichText:
@@ -648,7 +713,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.Checkbox:
         return SwitchListTile.adaptive(
           contentPadding: EdgeInsets.zero,
-          title: Text(field.name),
+          title: Text(label),
           value: _checkboxAnswers[field.id] ?? false,
           onChanged: (value) => setState(() {
             _checkboxAnswers[field.id] = value;
@@ -918,6 +983,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               {
                 'id': field.id,
                 'visible': _visibleByFieldId[field.id] ?? true,
+                'title': _questionTitleByFieldId[field.id]?.trim() ?? '',
+                'description':
+                    _questionDescriptionByFieldId[field.id]?.trim() ?? '',
                 'required': field.fieldType != FieldType.Checkbox &&
                     (_requiredByFieldId[field.id] ?? false),
                 if (_conditionByFieldId[field.id] != null)

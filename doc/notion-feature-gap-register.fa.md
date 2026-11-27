@@ -292,8 +292,8 @@
 - File and image chat
 - Find in page
 - Form builder
-- Form customization
-- Form questions
+- Form customization (عنوان و توضیح مستقل هر سؤال در metadata نما؛ برندینگ کامل و انتشار عمومی هنوز نیست)
+- Form questions (عنوان سفارشی با fallback به نام property و توضیح اختیاری؛ نوع‌های پاسخ داخلی موجود؛ فرم عمومی هنوز نیست)
 - Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و `id()`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
 - Formula editor (پنجرهٔ ساخت/ویرایش، درج ارجاع property و انتخاب property مقصد Relation دارد؛ همهٔ توابع و فرمول‌های وابسته هنوز نیستند)
 - Freeze columns

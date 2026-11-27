@@ -694,6 +694,8 @@
     "close": "بستن",
     "title": "عنوان فرم",
     "description": "توضیحات",
+    "questionTitle": "عنوان سؤال (اختیاری)",
+    "questionDescription": "توضیح سؤال (اختیاری)",
     "successMessage": "پیام پس از ثبت پاسخ",
     "chooseFields": "فیلدهای فرم را انتخاب کنید",
     "showWhen": "نمایش وقتی که",
