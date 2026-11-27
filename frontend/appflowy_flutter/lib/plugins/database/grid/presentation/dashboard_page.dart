@@ -38,7 +38,7 @@ class _DashboardDrag {
   final String order;
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserver {
   final Map<String, DashboardSourceSession> _sources = {};
   late final DashboardSourceAccess _sourceAccess;
   final Set<DashboardSourceSession> _retiredSources = {};
@@ -50,6 +50,7 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = false;
   int _readRevision = 0;
   bool _reloadAfterSave = false;
+  bool _hostInvalidated = false;
   final Object _dragOwner = Object();
   bool _dragging = false;
   final _dashboardScroll = ScrollController();
@@ -58,20 +59,22 @@ class _DashboardPageState extends State<DashboardPage> {
   double _scrollSpeed = 0;
 
   bool get _editable => mounted && !_saving && !_loading &&
-      _settings != null && _access.state.isEditable &&
+      !_hostInvalidated && _settings != null && _access.state.isEditable &&
       !_access.state.isLoadingLockStatus;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sourceAccess = DashboardSourceAccess(dashboardViewId: widget.view.id);
     _access = PageAccessLevelBloc(view: widget.view)..add(PageAccessLevelEvent.initial());
     _read(widget.view.extra);
     _listener.start(
       onViewDeleted: (_) => _invalidateHost(),
       onViewMoveToTrash: (_) => _invalidateHost(),
+      onViewRestored: (_) { if (mounted) unawaited(_reload()); },
       onViewUpdated: (view) {
-      if (!mounted) return;
+      if (!mounted || _hostInvalidated) return;
       if (_saving) {
         _reloadAfterSave = true;
         return;
@@ -85,6 +88,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void _invalidateHost() {
     if (!mounted) return;
     _readRevision++;
+    _hostInvalidated = true;
     for (final source in _sources.values) { source.invalidate(); }
     setState(() {
       _settings = null;
@@ -127,15 +131,18 @@ class _DashboardPageState extends State<DashboardPage> {
     final revision = ++_readRevision;
     setState(() => _loading = true);
     try {
-      final result = await ViewBackendService.getView(widget.view.id);
+      final view = await _sourceAccess.getAuthorizedView(widget.view.id);
       if (!mounted) return;
       setState(() {
         _loading = false;
         if (revision != _readRevision) return;
-        result.fold((view) { _read(view.extra); }, (_) {
+        _hostInvalidated = view == null;
+        if (view != null) {
+          _read(view.extra);
+        } else {
           _settings = null;
           _reconcileSources();
-        });
+        }
       });
     } catch (_) {
       if (!mounted) return;
@@ -153,6 +160,7 @@ class _DashboardPageState extends State<DashboardPage> {
     if (!_editable) return false;
     final previous = _settings!;
     final expected = jsonEncode(previous.toJson());
+    final revision = _readRevision;
     _stopDrag();
     setState(() {
       _saving = true;
@@ -163,7 +171,7 @@ class _DashboardPageState extends State<DashboardPage> {
       final result = await ViewBackendService.updateViewExtra(
       viewId: widget.view.id,
       update: (extra) {
-        if (!_access.state.isEditable || _access.state.isLoadingLockStatus) {
+        if (_hostInvalidated || !_access.state.isEditable || _access.state.isLoadingLockStatus) {
           throw const FormatException('Dashboard is read-only');
         }
         if (extra[appFlowyDatabaseViewKindKey] != appFlowyDashboardViewKind) {
@@ -192,6 +200,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
       if (!mounted) return false;
       success = result.fold((view) {
+        if (_hostInvalidated || revision != _readRevision) return false;
         _read(view.extra);
         return _settings != null;
       }, (_) => false);
@@ -463,7 +472,16 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_reload());
+      for (final source in _sources.values) { unawaited(source.refresh()); }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _autoScroll?.cancel();
     _dashboardScroll.dispose();
     unawaited(_listener.stop());
@@ -584,10 +602,11 @@ class _DashboardPageState extends State<DashboardPage> {
             readPool: _readPool,
             cardSettings: card.chart,
             allowCardEdits: editable && ready,
-            onSaveCardSettings: (settings) {
+            onSaveCardSettings: (previous, settings) {
               final id = _sourceId(card);
               final latest = _settings?.cards.where((item) => item.id == card.id).firstOrNull;
-              if (latest == null || _sourceId(latest) != id || !source.isReady) {
+              if (latest == null || _sourceId(latest) != id || !source.isReady ||
+                  jsonEncode(latest.chart.toJson()) != jsonEncode(previous.toJson())) {
                 return Future.value(false);
               }
               return _replaceCard(card.id, (current) => current.copyWith(chart: settings));

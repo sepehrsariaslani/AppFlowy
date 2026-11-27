@@ -76,7 +76,7 @@ class ChartPage extends StatefulWidget {
   final BlocBase<GridState>? sharedGridBloc;
   final ChartReadPool? readPool;
   final ChartViewSettings? cardSettings;
-  final Future<bool> Function(ChartViewSettings)? onSaveCardSettings;
+  final Future<bool> Function(ChartViewSettings previous, ChartViewSettings next)? onSaveCardSettings;
   final bool allowCardEdits;
   final Set<String> sourceComputedFieldIds;
   final Future<bool> Function()? authorizeRead;
@@ -1181,7 +1181,7 @@ class _ChartPageState extends State<ChartPage> {
     if (saveCard != null) {
       var success = false;
       try {
-        success = await saveCard(nextSettings);
+        success = await saveCard(previousSettings, nextSettings);
       } catch (error) {
         Log.error(error);
       }

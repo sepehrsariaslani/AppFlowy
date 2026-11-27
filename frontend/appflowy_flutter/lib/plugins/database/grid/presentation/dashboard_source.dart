@@ -33,6 +33,28 @@ class DashboardSourceAccess {
   }
   final String dashboardViewId;
   late final Future<String?> _workspace;
+  final Queue<Completer<void>> _waiting = Queue();
+  int _activeSnapshots = 0;
+
+  /// Limit expensive source snapshots separately from chart cell requests.
+  Future<void> withSnapshotSlot(Future<void> Function() action) async {
+    if (_activeSnapshots >= 2) {
+      final waiter = Completer<void>();
+      _waiting.add(waiter);
+      await waiter.future;
+    } else {
+      _activeSnapshots++;
+    }
+    try {
+      await action();
+    } finally {
+      if (_waiting.isNotEmpty) {
+        _waiting.removeFirst().complete();
+      } else {
+        _activeSnapshots--;
+      }
+    }
+  }
 
   Future<String?> _workspaceId() async {
     try {
@@ -176,7 +198,7 @@ class DashboardSourceSession extends Cubit<GridState> {
 
   Future<bool> authorize() async {
     final revision = _revision;
-    if (_closed || view == null) return false;
+    if (_closed || view == null || state.loadingState.isLoading()) return false;
     final fresh = await access.getAuthorizedView(viewId);
     if (_closed || revision != _revision) return false;
     if (fresh == null) {
@@ -215,6 +237,8 @@ class DashboardSourceSession extends Cubit<GridState> {
     emit(state.copyWith(loadingState: const LoadingState.loading(), rowInfos: [], rowCount: 0));
     _disposeRows();
     try {
+      await access.withSnapshotSlot(() async {
+      if (_closed || revision != _revision) return;
       final allowed = await access.getAuthorizedView(viewId);
       if (_closed || revision != _revision) return;
       if (allowed == null) { invalidate(); return; }
@@ -231,6 +255,9 @@ class DashboardSourceSession extends Cubit<GridState> {
       if (fresh == null) { invalidate(); return; }
       final fields = fieldsResult.getOrThrow().map(FieldInfo.initial).toList();
       final computed = _computed(fresh);
+      // A filter or row change during the read invalidates this snapshot.
+      // Keep results hidden and let the scheduled follow-up refresh read it.
+      if (_pending) return;
       final fieldList = UnmodifiableListView<FieldInfo>(fields);
       for (final row in rowsResult.getOrThrow().items) {
         _ownedRows.add(RowInfo(fields: fieldList, rowMeta: row));
@@ -240,6 +267,7 @@ class DashboardSourceSession extends Cubit<GridState> {
       emit(state.copyWith(fields: fields, rowInfos: List.of(_ownedRows),
         rowCount: _ownedRows.length, reason: const ChangedReason.didFetchRow(),
         loadingState: LoadingState.finish(FlowyResult.success(null))));
+      });
     } catch (error) {
       Log.error(error);
       if (!_closed && revision == _revision) invalidate();
