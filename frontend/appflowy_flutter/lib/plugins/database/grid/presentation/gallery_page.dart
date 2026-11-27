@@ -49,6 +49,7 @@ class _GalleryPageState extends State<GalleryPage> {
     shrinkWrapped: widget.shrinkWrap,
   )..add(const GridEvent.initial());
   bool _didOpenInitialRow = false;
+  final _previewRevisions = <String, int>{};
 
   @override
   void dispose() {
@@ -205,6 +206,9 @@ class _GalleryPageState extends State<GalleryPage> {
       userProfile: _gridBloc.userProfile,
       isCompact: widget.isListView,
       showCover: gallerySettings.showPageCover,
+      showDocumentPreview:
+          !widget.isListView && gallerySettings.showDocumentPreview,
+      documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
     );
   }
@@ -306,7 +310,12 @@ class _GalleryPageState extends State<GalleryPage> {
               userProfile: context.read<GridBloc>().userProfile,
             ),
           ),
-        ),
+        ).then((_) {
+          if (!mounted) return;
+          setState(() {
+            _previewRevisions[rowId] = (_previewRevisions[rowId] ?? 0) + 1;
+          });
+        }),
       );
     });
   }

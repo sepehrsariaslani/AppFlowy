@@ -148,10 +148,21 @@ class _GalleryViewSettingsPopoverState
                   contentPadding: EdgeInsets.zero,
                   title: Text('databaseGallery.showPageCover'.tr()),
                   value: _settings.showPageCover,
-                  onChanged: _isSaving
+                  onChanged: _isSaving || _settings.showDocumentPreview
                       ? null
                       : (show) =>
                           _save(_settings.copyWith(showPageCover: show)),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('databaseGallery.showDocumentPreview'.tr()),
+                  subtitle: Text('databaseGallery.documentPreviewHint'.tr()),
+                  value: _settings.showDocumentPreview,
+                  onChanged: _isSaving
+                      ? null
+                      : (show) => _save(
+                            _settings.copyWith(showDocumentPreview: show),
+                          ),
                 ),
                 const Divider(height: 20),
                 Row(

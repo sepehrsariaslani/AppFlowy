@@ -79,6 +79,7 @@ class GalleryViewSettings {
   const GalleryViewSettings({
     this.cardSize = GalleryCardSize.medium,
     this.showPageCover = true,
+    this.showDocumentPreview = false,
     this.visiblePropertyIds,
   });
 
@@ -99,6 +100,7 @@ class GalleryViewSettings {
         showPageCover: settings['show_page_cover'] is bool
             ? settings['show_page_cover'] as bool
             : true,
+        showDocumentPreview: settings['show_document_preview'] == true,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -110,6 +112,7 @@ class GalleryViewSettings {
 
   final GalleryCardSize cardSize;
   final bool showPageCover;
+  final bool showDocumentPreview;
   final Set<String>? visiblePropertyIds;
 
   double get maxCardWidth => switch (cardSize) {
@@ -127,12 +130,14 @@ class GalleryViewSettings {
   GalleryViewSettings copyWith({
     GalleryCardSize? cardSize,
     bool? showPageCover,
+    bool? showDocumentPreview,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
       GalleryViewSettings(
         cardSize: cardSize ?? this.cardSize,
         showPageCover: showPageCover ?? this.showPageCover,
+        showDocumentPreview: showDocumentPreview ?? this.showDocumentPreview,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -142,6 +147,7 @@ class GalleryViewSettings {
     final json = <String, Object?>{
       'card_size': cardSize.name,
       'show_page_cover': showPageCover,
+      'show_document_preview': showDocumentPreview,
     };
     if (visiblePropertyIds != null) {
       json['visible_property_ids'] = visiblePropertyIds!.toList();

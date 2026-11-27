@@ -21,6 +21,7 @@ import 'package:universal_platform/universal_platform.dart';
 import '../cell/card_cell_builder.dart';
 import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
+import 'row_document_preview.dart';
 import 'container/accessory.dart';
 import 'container/card_container.dart';
 
@@ -44,6 +45,8 @@ class RowCard extends StatefulWidget {
     required this.userProfile,
     this.isCompact = false,
     this.showCover = true,
+    this.showDocumentPreview = false,
+    this.documentPreviewRevision = 0,
     this.visiblePropertyIds,
   });
 
@@ -81,6 +84,8 @@ class RowCard extends StatefulWidget {
   final bool isCompact;
 
   final bool showCover;
+  final bool showDocumentPreview;
+  final int documentPreviewRevision;
   final Set<String>? visiblePropertyIds;
 
   @override
@@ -153,6 +158,7 @@ class _RowCardState extends State<RowCard> {
             styleConfiguration: widget.styleConfiguration,
             cells: _visibleCells(state.cells),
             showCover: widget.showCover,
+            documentPreview: _documentPreview(state.rowMeta),
           ),
         );
       },
@@ -195,12 +201,22 @@ class _RowCardState extends State<RowCard> {
                   userProfile: widget.userProfile,
                   isCompact: widget.isCompact,
                   showCover: widget.showCover,
+                  documentPreview: _documentPreview(state.rowMeta),
                 );
               },
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget? _documentPreview(RowMetaPB rowMeta) {
+    if (!widget.showDocumentPreview) return null;
+    return RowDocumentPreview(
+      key: ValueKey('${rowMeta.documentId}-${widget.documentPreviewRevision}'),
+      viewId: widget.viewId,
+      rowMeta: rowMeta,
     );
   }
 
@@ -238,6 +254,7 @@ class _CardContent extends StatelessWidget {
     this.userProfile,
     this.isCompact = false,
     required this.showCover,
+    this.documentPreview,
   });
 
   final RowMetaPB rowMeta;
@@ -247,6 +264,7 @@ class _CardContent extends StatelessWidget {
   final UserProfilePB? userProfile;
   final bool isCompact;
   final bool showCover;
+  final Widget? documentPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +272,9 @@ class _CardContent extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showCover)
+        if (documentPreview != null)
+          documentPreview!
+        else if (showCover)
           CardCover(
             cover: rowMeta.cover,
             userProfile: userProfile,

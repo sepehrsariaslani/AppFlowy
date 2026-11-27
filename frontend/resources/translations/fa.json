@@ -827,7 +827,13 @@
     "propertiesOnCard": "ویژگی‌های روی کارت",
     "titleAlwaysVisible": "عنوان صفحه همیشه نمایش داده می‌شود.",
     "resetProperties": "بازنشانی",
-    "noVisibleProperties": "ویژگی قابل‌نمایشی وجود ندارد."
+    "noVisibleProperties": "ویژگی قابل‌نمایشی وجود ندارد.",
+    "showDocumentPreview": "نمایش محتوای صفحه",
+    "documentPreviewHint": "به‌جای جلد، پیش‌نمایش متنی صفحه نمایش داده شود.",
+    "previewEmpty": "صفحه محتوایی ندارد",
+    "previewNoText": "متنی برای پیش‌نمایش وجود ندارد",
+    "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست",
+    "previewRetry": "تلاش دوباره"
   },
   "databaseList": {
     "name": "فهرست",

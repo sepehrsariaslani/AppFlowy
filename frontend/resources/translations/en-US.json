@@ -3588,7 +3588,13 @@
     "propertiesOnCard": "Properties on card",
     "titleAlwaysVisible": "The page title is always shown.",
     "resetProperties": "Reset",
-    "noVisibleProperties": "There are no visible properties."
+    "noVisibleProperties": "There are no visible properties.",
+    "showDocumentPreview": "Show page content",
+    "documentPreviewHint": "Show a text preview instead of the page cover.",
+    "previewEmpty": "No page content",
+    "previewNoText": "No text to preview",
+    "previewUnavailable": "Page preview unavailable",
+    "previewRetry": "Retry preview"
   },
   "databaseList": {
     "name": "List",
