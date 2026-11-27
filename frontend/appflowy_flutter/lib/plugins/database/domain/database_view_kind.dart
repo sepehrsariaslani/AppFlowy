@@ -154,17 +154,22 @@ class DashboardCardSettings {
     required this.title,
     required this.chart,
     this.wide = false,
+    this.sourceViewId,
   });
   final String id;
   final String title;
   final ChartViewSettings chart;
   final bool wide;
+  /// Null is the dashboard's own view (legacy cards keep their source).
+  final String? sourceViewId;
 
   static DashboardCardSettings? fromJson(Object? raw) {
     if (raw is! Map || raw['id'] is! String || raw['title'] is! String || raw['chart'] is! Map) return null;
     final id = raw['id'] as String;
-    if (id.isEmpty) return null;
+    final source = raw['source_view_id'];
+    if (id.isEmpty || (source != null && (source is! String || source.isEmpty))) return null;
     return DashboardCardSettings(
+      sourceViewId: source as String?,
       id: id,
       title: raw['title'] as String,
       chart: ChartViewSettings.fromJson(raw['chart']),
@@ -172,12 +177,15 @@ class DashboardCardSettings {
     );
   }
 
-  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide}) =>
+  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide,
+    String? sourceViewId, bool clearSource = false}) =>
     DashboardCardSettings(id: id, title: title ?? this.title,
-      chart: chart ?? this.chart, wide: wide ?? this.wide);
+      chart: chart ?? this.chart, wide: wide ?? this.wide,
+      sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
 
   Map<String, Object?> toJson() => {
     'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide,
+    if (sourceViewId != null) 'source_view_id': sourceViewId,
   };
 }
 

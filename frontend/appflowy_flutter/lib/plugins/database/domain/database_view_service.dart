@@ -31,6 +31,12 @@ class DatabaseViewBackendService {
     return FolderEventUpdateView(payload).send();
   }
 
+  /// Returns the complete filtered/sorted row snapshot of this view, without
+  /// opening another interactive database tab.
+  Future<FlowyResult<RepeatedRowMetaPB, FlowyError>> getReportRows() {
+    return DatabaseEventGetAllRows(DatabaseViewIdPB(value: viewId)).send();
+  }
+
   Future<FlowyResult<DatabasePB, FlowyError>> openDatabase() async {
     final payload = DatabaseViewIdPB(value: viewId);
     return DatabaseEventGetDatabase(payload).send();

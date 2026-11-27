@@ -771,6 +771,14 @@ impl FolderManager {
   ///
   #[tracing::instrument(level = "debug", skip(self))]
   pub async fn get_all_views_pb(&self) -> FlowyResult<Vec<ViewPB>> {
+    let workspace = self.user.get_active_user_workspace()?;
+    // Match get_view_pb: guests must not discover unrelated pages by listing.
+    let shared = if let Some(Role::Guest) = workspace.role {
+      Some(self.get_flatten_shared_pages().await?
+        .into_iter().map(|view| view.id.clone()).collect::<std::collections::HashSet<_>>())
+    } else {
+      None
+    };
     let lock = self
       .mutex_folder
       .load_full()
@@ -784,6 +792,7 @@ impl FolderManager {
     let views = all_views
       .into_iter()
       .filter(|view| !view_ids_should_be_filtered.contains(&view.id))
+      .filter(|view| shared.as_ref().map_or(true, |ids| ids.contains(&view.id)))
       .map(view_pb_without_child_views_from_arc)
       .collect::<Vec<_>>();
 

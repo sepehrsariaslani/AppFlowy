@@ -66,25 +66,31 @@ class ChartPage extends StatefulWidget {
     this.cardSettings,
     this.onSaveCardSettings,
     this.allowCardEdits = true,
-  });
+    this.sourceComputedFieldIds = const {},
+    this.authorizeRead,
+    this.onSourceDenied,
+  }) : assert(databaseController != null || sharedGridBloc != null);
 
   final ViewPB view;
-  final DatabaseController databaseController;
+  final DatabaseController? databaseController;
   final bool shrinkWrap;
-  final GridBloc? sharedGridBloc;
+  final BlocBase<GridState>? sharedGridBloc;
   final ChartReadPool? readPool;
   final ChartViewSettings? cardSettings;
   final Future<bool> Function(ChartViewSettings)? onSaveCardSettings;
   final bool allowCardEdits;
+  final Set<String> sourceComputedFieldIds;
+  final Future<bool> Function()? authorizeRead;
+  final VoidCallback? onSourceDenied;
 
   @override
   State<ChartPage> createState() => _ChartPageState();
 }
 
 class _ChartPageState extends State<ChartPage> {
-  late final GridBloc _gridBloc = widget.sharedGridBloc ?? (GridBloc(
+  late final BlocBase<GridState> _gridBloc = widget.sharedGridBloc ?? (GridBloc(
     view: widget.view,
-    databaseController: widget.databaseController,
+    databaseController: widget.databaseController!,
     shrinkWrapped: widget.shrinkWrap,
   )..add(const GridEvent.initial()));
 
@@ -111,7 +117,7 @@ class _ChartPageState extends State<ChartPage> {
   void initState() {
     super.initState();
     _settings = widget.cardSettings ?? ChartViewSettings.fromExtra(widget.view.extra);
-    widget.databaseController.computedFieldsRevision.addListener(_onComputedFieldsChanged);
+    widget.databaseController?.computedFieldsRevision.addListener(_onComputedFieldsChanged);
     if (widget.sharedGridBloc != null) {
       _isLoadingChartData = true;
       // BlocConsumer does not deliver the already-current state to its listener.
@@ -125,7 +131,8 @@ class _ChartPageState extends State<ChartPage> {
   void didUpdateWidget(covariant ChartPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final next = widget.cardSettings;
-    if (next != null && jsonEncode(next.toJson()) != jsonEncode(_settings.toJson()) &&
+    if (next != null && (jsonEncode(next.toJson()) != jsonEncode(_settings.toJson()) ||
+        !const SetEquality<String>().equals(widget.sourceComputedFieldIds, oldWidget.sourceComputedFieldIds)) &&
         !_isSavingSettings) {
       _settings = next;
       _chartDataFailed = false;
@@ -140,7 +147,7 @@ class _ChartPageState extends State<ChartPage> {
 
   @override
   void dispose() {
-    widget.databaseController.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
+    widget.databaseController?.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
     _chartRefreshTimer?.cancel();
     for (final listener in _cellListeners.values) {
       unawaited(listener.stop());
@@ -152,16 +159,8 @@ class _ChartPageState extends State<ChartPage> {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<GridBloc>.value(value: _gridBloc),
-        if (widget.sharedGridBloc == null)
-          BlocProvider(
-            create: (_) => PageAccessLevelBloc(view: widget.view)
-              ..add(PageAccessLevelEvent.initial()),
-          ),
-      ],
-      child: BlocConsumer<GridBloc, GridState>(
+    final chart = BlocConsumer<BlocBase<GridState>, GridState>(
+        bloc: _gridBloc,
         listener: _onGridStateChanged,
         builder: (context, state) => state.loadingState.map(
           idle: (_) => const SizedBox.shrink(),
@@ -173,13 +172,18 @@ class _ChartPageState extends State<ChartPage> {
             (error) => Center(child: AppFlowyErrorPage(error: error)),
           ),
         ),
-      ),
+      );
+    return widget.sharedGridBloc != null ? chart : BlocProvider(
+      create: (_) => PageAccessLevelBloc(view: widget.view)
+        ..add(PageAccessLevelEvent.initial()),
+      child: chart,
     );
   }
 
   List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) =>
-      !widget.databaseController.isFormulaField(field.id) &&
-      !widget.databaseController.isRollupField(field.id)).toList();
+      !(widget.databaseController?.isFormulaField(field.id) ?? false) &&
+      !(widget.databaseController?.isRollupField(field.id) ?? false) &&
+      !widget.sourceComputedFieldIds.contains(field.id)).toList();
 
   void _onComputedFieldsChanged() {
     if (!mounted) return;
@@ -735,7 +739,7 @@ class _ChartPageState extends State<ChartPage> {
     );
   }
 
-  List<FieldInfo> _groupFields(List<FieldInfo> fields) => fields
+  List<FieldInfo> _groupFields(List<FieldInfo> fields) => _filterFields(fields)
       .where(
         (field) =>
             field.fieldType == FieldType.RichText ||
@@ -927,10 +931,25 @@ class _ChartPageState extends State<ChartPage> {
   void _onGridStateChanged(BuildContext context, GridState state) {
     _latestState = state;
     state.loadingState.whenOrNull(
+      loading: _invalidateSourceRead,
+      idle: _invalidateSourceRead,
       finish: (result) {
-        result.fold((_) => _loadChartData(state), (_) {});
+        result.fold((_) => _loadChartData(state), (_) => _invalidateSourceRead());
       },
     );
+  }
+
+  void _invalidateSourceRead() {
+    _loadGeneration++;
+    _loadSignature = null;
+    _chartRefreshTimer?.cancel();
+    _clearCellListeners();
+    _cellValuesByRowId.clear();
+    _matchingRowIds = {};
+    if (mounted) setState(() {
+      _chartDataFailed = false;
+      _isLoadingChartData = true;
+    });
   }
 
   void _loadChartData(GridState state) {
@@ -1006,6 +1025,11 @@ class _ChartPageState extends State<ChartPage> {
     final matching = <String>{};
     final rows = state.rowInfos;
     try {
+      final authorize = widget.authorizeRead;
+      if (authorize != null && !await authorize()) {
+        if (mounted && generation == _loadGeneration) widget.onSourceDenied?.call();
+        return;
+      }
       for (var start = 0; start < rows.length; start += 16) {
         if (!mounted || generation != _loadGeneration) return;
         final batch = rows.sublist(start, math.min(start + 16, rows.length));
@@ -1035,6 +1059,11 @@ class _ChartPageState extends State<ChartPage> {
             loaded[result.rowId] = result.values;
           }
         }
+      }
+      if (!mounted || generation != _loadGeneration) return;
+      if (authorize != null && !await authorize()) {
+        if (mounted && generation == _loadGeneration) widget.onSourceDenied?.call();
+        return;
       }
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
@@ -1106,7 +1135,7 @@ class _ChartPageState extends State<ChartPage> {
       final state = _latestState;
       if (!mounted || state == null) return;
       _loadSignature = null;
-      _loadChartData(state);
+      _onGridStateChanged(context, state);
     });
   }
 

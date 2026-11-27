@@ -783,7 +783,29 @@ impl DatabaseEditor {
 
   pub async fn get_all_rows(&self, view_id: &str) -> FlowyResult<Vec<Arc<Row>>> {
     let view_editor = self.database_views.get_or_init_view_editor(view_id).await?;
-    Ok(view_editor.v_get_all_rows().await)
+    // Reports must not quietly aggregate only the rows that happened to load.
+    // Read this view independently of open_database_view's shared opening state.
+    let mut rows = {
+      let database = self.database.read().await;
+      let orders = database.get_row_orders_for_view(view_id);
+      let expected = orders.len();
+      let stream = database.get_rows_from_row_orders(orders, 10, None).await;
+      pin_mut!(stream);
+      let mut rows = Vec::with_capacity(expected);
+      while let Some(result) = stream.next().await {
+        let row = result.map_err(|err| {
+          FlowyError::internal().with_context(format!("Unable to load report row: {}", err))
+        })?;
+        rows.push(Arc::new(row));
+      }
+      if rows.len() != expected {
+        return Err(FlowyError::internal().with_context("Incomplete database rows"));
+      }
+      rows
+    };
+    rows = view_editor.v_filter_rows(rows).await;
+    view_editor.v_sort_rows(&mut rows).await;
+    Ok(rows)
   }
 
   pub async fn get_row(&self, view_id: &str, row_id: &RowId) -> Option<Row> {

@@ -1,0 +1,287 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+
+import 'package:appflowy/plugins/database/application/defines.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/application/view/view_listener.dart' as database;
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_result/appflowy_result.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+bool isDashboardSourceView(ViewPB view) =>
+    (view.layout == ViewLayoutPB.Grid || view.layout == ViewLayoutPB.Board ||
+      view.layout == ViewLayoutPB.Calendar);
+
+/// Existing folder permission checks reject private, trashed and unshared guest
+/// views. Bind a dashboard to the current workspace and verify both pages.
+class DashboardSourceAccess {
+  DashboardSourceAccess({required this.dashboardViewId}) {
+    _workspace = _workspaceId();
+  }
+  final String dashboardViewId;
+  late final Future<String?> _workspace;
+
+  Future<String?> _workspaceId() async {
+    try {
+      final result = await UserBackendService.getCurrentWorkspace();
+      return result.fold((workspace) => workspace.id, (_) => null);
+    } catch (_) { return null; }
+  }
+
+  Future<ViewPB?> getAuthorizedView(String id) async {
+    try {
+      final expected = await _workspace;
+      if (expected == null || await _workspaceId() != expected) return null;
+      final host = await ViewBackendService.getView(dashboardViewId);
+      if (host.isFailure || !isDashboardDatabaseView(host.getOrThrow())) return null;
+      final result = id == dashboardViewId ? host : await ViewBackendService.getView(id);
+      if (result.isFailure) return null;
+      final view = result.getOrThrow();
+      // No recursive dashboard sources; this dashboard's own rows are allowed.
+      if (!isDashboardSourceView(view) ||
+          (id != dashboardViewId && isDashboardDatabaseView(view))) return null;
+      if (await _workspaceId() != expected) return null;
+      return view;
+    } catch (_) { return null; }
+  }
+
+  Future<List<ViewPB>> listSources() async {
+    final host = await getAuthorizedView(dashboardViewId);
+    if (host == null) throw StateError('Dashboard not available');
+    final result = await ViewBackendService.getAllViews();
+    if (result.isFailure) throw StateError('Unable to list database views');
+    final views = <String, ViewPB>{host.id: host};
+    for (final view in result.getOrThrow().items) {
+      if (view.id != host.id && isDashboardSourceView(view) && !isDashboardDatabaseView(view)) {
+        views[view.id] = view;
+      }
+    }
+    final expected = await _workspace;
+    if (expected == null || await _workspaceId() != expected) {
+      throw StateError('Workspace changed');
+    }
+    return views.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+}
+
+/// One read-only snapshot stream per source view. It does not open or close
+/// interactive database tabs. Every refresh uses the source's native filters.
+class DashboardSourceSession extends Cubit<GridState> {
+  DashboardSourceSession({required this.viewId, required this.access})
+      : super(GridState.initial(viewId));
+  final String viewId;
+  final DashboardSourceAccess access;
+  ViewPB? view;
+  Set<String> computedFieldIds = const {};
+  final List<RowInfo> _ownedRows = [];
+  late final _folderListener = ViewListener(viewId: viewId);
+  late final _databaseListener = database.DatabaseViewListener(viewId: viewId);
+  Timer? _timer;
+  Timer? _debounce;
+  bool _running = false;
+  bool _pending = false;
+  bool _closed = false;
+  int _revision = 0;
+  bool get isReady => !_closed && !_running && view != null &&
+      !state.loadingState.isLoading();
+
+  void start() {
+    _folderListener.start(
+      onViewUpdated: (_) => _schedule(),
+      onViewDeleted: (_) => invalidate(),
+      onViewMoveToTrash: (_) => invalidate(),
+      onViewRestored: (_) => _schedule(),
+    );
+    _databaseListener.start(
+      onRowsChanged: (_) => _schedule(),
+      onRowsVisibilityChanged: (_) => _schedule(),
+      onReorderAllRows: (_) => _schedule(),
+      onReorderSingleRow: (_) => _schedule(),
+    );
+    // Also covers missed notifications, field changes and changed access.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _schedule());
+    unawaited(refresh());
+  }
+
+  void _schedule() {
+    if (_closed) return;
+    if (_running) { _pending = true; return; }
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 220), () => unawaited(refresh()));
+  }
+
+  Set<String> _computed(ViewPB source) {
+    if (source.extra.isEmpty) return {};
+    final decoded = jsonDecode(source.extra);
+    if (decoded is! Map) throw const FormatException('Invalid source metadata');
+    final ids = <String>{};
+    for (final key in ['databaseFormulaFields', 'databaseRollupFields']) {
+      final values = decoded[key];
+      if (values == null) continue;
+      if (values is! Map) throw const FormatException('Invalid computed fields');
+      ids.addAll(values.keys.whereType<String>());
+    }
+    return Set.unmodifiable(ids);
+  }
+
+  Future<bool> authorize() async {
+    final revision = _revision;
+    if (_closed || view == null) return false;
+    final fresh = await access.getAuthorizedView(viewId);
+    return !_closed && revision == _revision && fresh != null;
+  }
+
+  void invalidate() {
+    if (_closed) return;
+    _revision++;
+    _pending = false;
+    _debounce?.cancel();
+    view = null;
+    computedFieldIds = const {};
+    _disposeRows();
+    emit(GridState.initial(viewId).copyWith(
+      loadingState: LoadingState.finish(FlowyResult.failure(
+        FlowyError(msg: 'Source unavailable'),
+      )),
+    ));
+  }
+
+  void _disposeRows() {
+    for (final row in _ownedRows) { row.dispose(); }
+    _ownedRows.clear();
+  }
+
+  Future<void> refresh() async {
+    if (_closed) return;
+    if (_running) { _pending = true; return; }
+    _debounce?.cancel();
+    _running = true;
+    final revision = ++_revision;
+    emit(state.copyWith(loadingState: const LoadingState.loading(), rowInfos: [], rowCount: 0));
+    _disposeRows();
+    try {
+      final allowed = await access.getAuthorizedView(viewId);
+      if (_closed || revision != _revision) return;
+      if (allowed == null) { invalidate(); return; }
+      final service = DatabaseViewBackendService(viewId: viewId);
+      final fieldsResult = await service.getFields();
+      if (_closed || revision != _revision) return;
+      final rowsResult = await service.getReportRows();
+      if (_closed || revision != _revision) return;
+      if (fieldsResult.isFailure || rowsResult.isFailure) {
+        throw StateError('Unable to read complete source');
+      }
+      final fresh = await access.getAuthorizedView(viewId);
+      if (_closed || revision != _revision) return;
+      if (fresh == null) { invalidate(); return; }
+      final fields = fieldsResult.getOrThrow().map(FieldInfo.initial).toList();
+      final computed = _computed(fresh);
+      final fieldList = UnmodifiableListView(fields);
+      for (final row in rowsResult.getOrThrow().items) {
+        _ownedRows.add(RowInfo(fields: fieldList, rowMeta: row));
+      }
+      view = fresh;
+      computedFieldIds = computed;
+      emit(state.copyWith(fields: fields, rowInfos: List.of(_ownedRows),
+        rowCount: _ownedRows.length, reason: const ChangedReason.didFetchRow(),
+        loadingState: LoadingState.finish(FlowyResult.success(null))));
+    } catch (error) {
+      Log.error(error);
+      if (!_closed && revision == _revision) invalidate();
+    } finally {
+      _running = false;
+      if (_pending && !_closed) { _pending = false; _schedule(); }
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _revision++;
+    _timer?.cancel();
+    _debounce?.cancel();
+    await _folderListener.stop();
+    await _databaseListener.stop();
+    _disposeRows();
+    await super.close();
+  }
+}
+
+class DashboardSourcePicker extends StatefulWidget {
+  const DashboardSourcePicker({super.key, required this.access, required this.selectedId});
+  final DashboardSourceAccess access;
+  final String selectedId;
+  @override
+  State<DashboardSourcePicker> createState() => _DashboardSourcePickerState();
+}
+
+class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
+  late Future<List<ViewPB>> _sources = widget.access.listSources();
+  String _search = '';
+  bool _checking = false;
+  bool _failed = false;
+
+  Future<void> _choose(String id) async {
+    if (_checking) return;
+    setState(() { _checking = true; _failed = false; });
+    final source = await widget.access.getAuthorizedView(id);
+    if (!mounted) return;
+    if (source != null) { Navigator.pop(context, source.id); return; }
+    setState(() { _checking = false; _failed = true; });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('databaseDashboard.changeSource'.tr()),
+    content: SizedBox(width: 440, height: 360, child: Column(children: [
+      TextField(onChanged: (value) => setState(() => _search = value.trim().toLowerCase()),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+          hintText: 'databaseDashboard.searchSource'.tr())),
+      if (_checking) const LinearProgressIndicator(),
+      if (_failed) Text('databaseDashboard.sourceUnavailable'.tr()),
+      Expanded(child: FutureBuilder<List<ViewPB>>(
+        future: _sources,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator.adaptive());
+          }
+          if (snapshot.hasError) {
+            return Center(child: TextButton(
+              onPressed: () => setState(() => _sources = widget.access.listSources()),
+              child: Text('databaseDashboard.retry'.tr())));
+          }
+          final visible = (snapshot.data ?? []).where((view) =>
+              view.name.toLowerCase().contains(_search)).toList();
+          if (visible.isEmpty) return Center(child: Text('databaseDashboard.noSources'.tr()));
+          return ListView.builder(itemCount: visible.length, itemBuilder: (_, index) {
+            final view = visible[index];
+            final current = view.id == widget.access.dashboardViewId;
+            return ListTile(
+              leading: Icon(current ? Icons.dashboard_outlined : Icons.storage_outlined),
+              title: Text(view.name.isEmpty ? 'databaseDashboard.unnamedSource'.tr() : view.name),
+              subtitle: current ? Text('databaseDashboard.thisSource'.tr()) :
+                Text(view.id, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: view.id == widget.selectedId ? const Icon(Icons.check) : null,
+              enabled: !_checking, onTap: () => unawaited(_choose(view.id)),
+            );
+          });
+        },
+      )),
+    ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context),
+      child: Text('databaseDashboard.cancel'.tr()))],
+  );
+}

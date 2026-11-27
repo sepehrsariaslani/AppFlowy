@@ -6,9 +6,11 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
+import 'package:appflowy/plugins/database/grid/presentation/dashboard_source.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -37,7 +39,9 @@ class _DashboardDrag {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late final GridBloc _grid;
+  final Map<String, DashboardSourceSession> _sources = {};
+  late final DashboardSourceAccess _sourceAccess;
+  final Set<DashboardSourceSession> _retiredSources = {};
   late final PageAccessLevelBloc _access;
   final _readPool = ChartReadPool(maxConcurrent: 16);
   late final _listener = ViewListener(viewId: widget.view.id);
@@ -60,8 +64,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    _grid = GridBloc(view: widget.view, databaseController: widget.databaseController,
-      shrinkWrapped: widget.shrinkWrap)..add(const GridEvent.initial());
+    _sourceAccess = DashboardSourceAccess(dashboardViewId: widget.view.id);
     _access = PageAccessLevelBloc(view: widget.view)..add(PageAccessLevelEvent.initial());
     _read(widget.view.extra);
     _listener.start(onViewUpdated: (view) {
@@ -83,6 +86,27 @@ class _DashboardPageState extends State<DashboardPage> {
       // Corrupt metadata is not an empty dashboard and must not be overwritten.
       _settings = null;
     }
+    _reconcileSources();
+  }
+
+  String _sourceId(DashboardCardSettings card) => card.sourceViewId ?? widget.view.id;
+
+  void _reconcileSources() {
+    final ids = (_settings?.cards ?? const <DashboardCardSettings>[])
+        .map(_sourceId).toSet();
+    for (final id in _sources.keys.where((id) => !ids.contains(id)).toList()) {
+      final session = _sources.remove(id)!;
+      _retiredSources.add(session);
+      // A child ChartPage still holds this session until the next rebuild.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_retiredSources.remove(session)) unawaited(session.close());
+      });
+    }
+    for (final id in ids) {
+      _sources.putIfAbsent(id, () => DashboardSourceSession(
+        viewId: id, access: _sourceAccess,
+      )..start());
+    }
   }
 
   Future<void> _reload() async {
@@ -95,13 +119,19 @@ class _DashboardPageState extends State<DashboardPage> {
       setState(() {
         _loading = false;
         if (revision != _readRevision) return;
-        result.fold((view) { _read(view.extra); }, (_) { _settings = null; });
+        result.fold((view) { _read(view.extra); }, (_) {
+          _settings = null;
+          _reconcileSources();
+        });
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        if (revision == _readRevision) _settings = null;
+        if (revision == _readRevision) {
+          _settings = null;
+          _reconcileSources();
+        }
       });
     }
   }
@@ -172,6 +202,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Map<String, dynamic> _mergeCard(Map<String, dynamic>? stored, DashboardCardSettings card) {
     final merged = <String, dynamic>{...?stored, ...card.toJson()};
+    if (card.sourceViewId == null) merged.remove('source_view_id');
     final rawChart = stored?['chart'];
     final chart = <String, dynamic>{
       if (rawChart is Map) ...Map<String, dynamic>.from(rawChart),
@@ -199,6 +230,36 @@ class _DashboardPageState extends State<DashboardPage> {
       DashboardCardSettings(id: const Uuid().v4(), title: _typeName(type),
         chart: ChartViewSettings(chartType: type)),
     ]);
+  }
+
+  Future<void> _changeSource(DashboardCardSettings card) async {
+    if (!_editable) return;
+    final previous = _sourceId(card);
+    final selected = await showDialog<String>(context: context,
+      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: previous));
+    if (!_editable || selected == null || selected == previous) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('databaseDashboard.changeSource'.tr()),
+        content: Text('databaseDashboard.sourceReset'.tr()),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+            child: Text('databaseDashboard.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(context, true),
+            child: Text('databaseDashboard.save'.tr())),
+        ],
+      ),
+    );
+    if (!_editable || confirmed != true) return;
+    if (await _sourceAccess.getAuthorizedView(selected) == null || !_editable) return;
+    final current = _settings!.cards.where((item) => item.id == card.id).firstOrNull;
+    if (current == null || _sourceId(current) != previous) return;
+    await _replaceCard(card.id, (item) => item.copyWith(
+      sourceViewId: selected, clearSource: selected == widget.view.id,
+      chart: ChartViewSettings(chartType: item.chart.chartType,
+        aggregation: item.chart.aggregation, dateBucket: item.chart.dateBucket),
+    ));
   }
 
   Future<void> _rename(DashboardCardSettings card) async {
@@ -248,6 +309,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final index = cards.indexWhere((item) => item.id == card.id);
     if (index < 0) return;
     switch (action) {
+      case 'source': await _changeSource(cards[index]);
       case 'rename': await _rename(cards[index]);
       case 'delete': await _remove(cards[index]);
       case 'width': await _replaceCard(card.id, (current) => current.copyWith(wide: !current.wide));
@@ -262,7 +324,7 @@ class _DashboardPageState extends State<DashboardPage> {
         final current = cards[index];
         cards.insert(index + 1, DashboardCardSettings(
           id: const Uuid().v4(), title: current.title,
-          chart: current.chart, wide: current.wide,
+          chart: current.chart, wide: current.wide, sourceViewId: current.sourceViewId,
         ));
         await _save(cards);
     }
@@ -384,7 +446,11 @@ class _DashboardPageState extends State<DashboardPage> {
     _autoScroll?.cancel();
     _dashboardScroll.dispose();
     unawaited(_listener.stop());
-    unawaited(_grid.close());
+    for (final source in {..._sources.values, ..._retiredSources}) {
+      unawaited(source.close());
+    }
+    _sources.clear();
+    _retiredSources.clear();
     unawaited(_access.close());
     super.dispose();
   }
@@ -456,6 +522,63 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  Widget _buildSourceChart(DashboardCardSettings card, bool editable) {
+    final source = _sources[_sourceId(card)];
+    if (source == null) {
+      return Padding(padding: const EdgeInsets.all(24),
+        child: Text('databaseDashboard.sourceUnavailable'.tr()));
+    }
+    return BlocBuilder<DashboardSourceSession, GridState>(
+      bloc: source,
+      builder: (context, state) {
+        final view = source.view;
+        if (view == null) {
+          return Padding(padding: const EdgeInsets.all(24),
+            child: state.loadingState.isLoading()
+              ? const Center(child: CircularProgressIndicator.adaptive())
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('databaseDashboard.sourceUnavailable'.tr()),
+                  TextButton(onPressed: source.refresh,
+                    child: Text('databaseDashboard.retry'.tr())),
+                ]));
+        }
+        final ready = !state.loadingState.isLoading();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 0),
+            child: Row(children: [
+              const Icon(Icons.storage_outlined, size: 16),
+              const SizedBox(width: 8),
+              Expanded(child: Text(ready ? view.name : 'databaseDashboard.checkingSource'.tr(),
+                maxLines: 1, overflow: TextOverflow.ellipsis)),
+              IconButton(tooltip: 'databaseDashboard.retry'.tr(),
+                onPressed: ready ? source.refresh : null, icon: const Icon(Icons.refresh, size: 18)),
+            ])),
+          ChartPage(
+            key: ValueKey((card.id, source.viewId)),
+            view: view,
+            databaseController: null,
+            sharedGridBloc: source,
+            sourceComputedFieldIds: source.computedFieldIds,
+            authorizeRead: source.authorize,
+            onSourceDenied: source.invalidate,
+            readPool: _readPool,
+            cardSettings: card.chart,
+            allowCardEdits: editable && ready,
+            onSaveCardSettings: (settings) {
+              final id = _sourceId(card);
+              final latest = _settings?.cards.where((item) => item.id == card.id).firstOrNull;
+              if (latest == null || _sourceId(latest) != id || !source.isReady) {
+                return Future.value(false);
+              }
+              return _replaceCard(card.id, (current) => current.copyWith(chart: settings));
+            },
+            shrinkWrap: true,
+          ),
+        ]);
+      },
+    );
+  }
+
   Widget _buildCard(DashboardCardSettings card, int index, int count, bool editable) => Card(
     margin: EdgeInsets.zero,
     clipBehavior: Clip.antiAlias,
@@ -467,6 +590,7 @@ class _DashboardPageState extends State<DashboardPage> {
         trailing: editable ? PopupMenuButton<String>(
           onSelected: (action) => unawaited(_action(action, card)),
           itemBuilder: (_) => [
+            PopupMenuItem(value: 'source', child: Text('databaseDashboard.changeSource'.tr())),
             PopupMenuItem(value: 'rename', child: Text('databaseDashboard.editName'.tr())),
             PopupMenuItem(value: 'width', child: Text((card.wide ? 'databaseDashboard.narrow' : 'databaseDashboard.wide').tr())),
             PopupMenuItem(value: 'up', enabled: index > 0, child: Text('databaseDashboard.up'.tr())),
@@ -477,17 +601,7 @@ class _DashboardPageState extends State<DashboardPage> {
         ) : null,
       ),
       const Divider(height: 1),
-      ChartPage(
-        key: ValueKey(card.id),
-        view: widget.view,
-        databaseController: widget.databaseController,
-        sharedGridBloc: _grid,
-        readPool: _readPool,
-        cardSettings: card.chart,
-        allowCardEdits: editable,
-        onSaveCardSettings: (settings) => _replaceCard(card.id, (current) => current.copyWith(chart: settings)),
-        shrinkWrap: true,
-      ),
+      _buildSourceChart(card, editable),
     ]),
   );
 }
