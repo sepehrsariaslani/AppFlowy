@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -20,6 +21,7 @@ import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 class ChartPage extends StatefulWidget {
   const ChartPage({
@@ -110,6 +112,7 @@ class _ChartPageState extends State<ChartPage> {
     final points = groupField == null
         ? const <_ChartPoint>[]
         : _buildPoints(
+            context,
             state,
             groupField,
             valueField,
@@ -125,6 +128,14 @@ class _ChartPageState extends State<ChartPage> {
           valueField,
           editable: editable,
         ),
+        if (groupField?.fieldType == FieldType.DateTime)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+            child: Text(
+              'databaseChart.dateBucketHint'.tr(),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         if (isNumber)
           widget.shrinkWrap
               ? SizedBox(height: 220, child: _buildNumber(context, state, valueField))
@@ -208,6 +219,37 @@ class _ChartPageState extends State<ChartPage> {
                               _settings.copyWith(groupByFieldId: fieldId),
                             ),
                           );
+                        }
+                      }
+                    : null,
+              ),
+            ),
+          ],
+          if (groupField?.fieldType == FieldType.DateTime) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 145,
+              child: DropdownButtonFormField<DatabaseChartDateBucket>(
+                value: _settings.dateBucket,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.dateBucket'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final bucket in DatabaseChartDateBucket.values)
+                    DropdownMenuItem(
+                      value: bucket,
+                      child: Text('databaseChart.dateBucket_${bucket.name}'.tr()),
+                    ),
+                ],
+                onChanged: editable
+                    ? (bucket) {
+                        if (bucket != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(dateBucket: bucket),
+                          ));
                         }
                       }
                     : null,
@@ -327,7 +369,7 @@ class _ChartPageState extends State<ChartPage> {
           children: [
             Text(label, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            if (valueField != null && _isLoadingChartData)
+            if (valueField != null && (_isLoadingChartData || _isSavingSettings))
               const CircularProgressIndicator.adaptive()
             else
               FittedBox(
@@ -340,6 +382,7 @@ class _ChartPageState extends State<ChartPage> {
               ),
             if (valueField != null &&
                 !_isLoadingChartData &&
+                !_isSavingSettings &&
                 accumulator.count == 0)
               Text('databaseChart.empty'.tr(), textAlign: TextAlign.center),
           ],
@@ -466,7 +509,8 @@ class _ChartPageState extends State<ChartPage> {
             field.fieldType == FieldType.SingleSelect ||
             field.fieldType == FieldType.MultiSelect ||
             field.fieldType == FieldType.Checkbox ||
-            field.fieldType == FieldType.Number,
+            field.fieldType == FieldType.Number ||
+            field.fieldType == FieldType.DateTime,
       )
       .toList();
 
@@ -487,20 +531,30 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   List<_ChartPoint> _buildPoints(
+    BuildContext context,
     GridState state,
     FieldInfo groupField,
     FieldInfo? valueField,
   ) {
     final totals = <String, _ChartAccumulator>{};
+    final dateOrder = <String, int>{};
+    final isDate = groupField.fieldType == FieldType.DateTime;
     final aggregation = valueField == null
         ? DatabaseChartAggregation.countValues
         : _settings.aggregation;
     for (final row in state.rowInfos) {
       final values = _cellValuesByRowId[row.rowId];
       if (values == null) continue;
-      final labels = _categoryLabels(
-        values[groupField.id], groupField.fieldType,
-      );
+      final category = values[groupField.id];
+      final List<String> labels;
+      if (isDate) {
+        final bucket = _dateCategory(context, category);
+        if (bucket == null) continue;
+        dateOrder[bucket.label] = bucket.order;
+        labels = [bucket.label];
+      } else {
+        labels = _categoryLabels(category, groupField.fieldType);
+      }
       final metric =
           valueField == null ? 1.0 : _parseNumber(values[valueField.id]);
       for (final label in labels) {
@@ -512,13 +566,18 @@ class _ChartPageState extends State<ChartPage> {
     final sorted = totals.entries
         .where((entry) => entry.value.value(aggregation) != null)
         .toList();
-    if (_settings.chartType != DatabaseChartType.line) {
+    if (isDate) {
+      sorted.sort((left, right) =>
+          dateOrder[left.key]!.compareTo(dateOrder[right.key]!));
+    } else if (_settings.chartType != DatabaseChartType.line) {
       sorted.sort((left, right) => right.value.value(aggregation)!
           .compareTo(left.value.value(aggregation)!));
     }
     _ChartPoint point(MapEntry<String, _ChartAccumulator> entry) =>
         _ChartPoint(entry.key, entry.value.value(aggregation)!);
     if (sorted.length <= 10) return sorted.map(point).toList();
+    // Time charts must not combine unrelated periods into a synthetic point.
+    if (isDate) return sorted.skip(sorted.length - 10).map(point).toList();
 
     // Merge raw statistics, not displayed averages or extrema.
     final other = _ChartAccumulator();
@@ -531,6 +590,52 @@ class _ChartPageState extends State<ChartPage> {
       if (otherValue != null)
         _ChartPoint('databaseChart.other'.tr(), otherValue),
     ];
+  }
+
+  ({String label, int order})? _dateCategory(
+    BuildContext context,
+    Object? value,
+  ) {
+    if (value is! DateCellDataPB || !value.hasTimestamp()) return null;
+    final date = DateTime.fromMillisecondsSinceEpoch(
+      value.timestamp.toInt() * 1000,
+    );
+    final isPersian = context.locale.languageCode == 'fa';
+    final locale = context.locale.toLanguageTag();
+    final numbers = NumberFormat('0', locale);
+    try {
+      if (isPersian) {
+        final jalali = Jalali.fromDateTime(date);
+        final year = numbers.format(jalali.year);
+        return switch (_settings.dateBucket) {
+          DatabaseChartDateBucket.day => (
+              label: formatAppFlowyDate(context, date),
+              order: jalali.year * 10000 + jalali.month * 100 + jalali.day,
+            ),
+          DatabaseChartDateBucket.month => (
+              label: '${jalali.formatter.mN} $year',
+              order: jalali.year * 100 + jalali.month,
+            ),
+          DatabaseChartDateBucket.year => (label: year, order: jalali.year),
+        };
+      }
+      return switch (_settings.dateBucket) {
+        DatabaseChartDateBucket.day => (
+            label: formatAppFlowyDate(context, date),
+            order: date.year * 10000 + date.month * 100 + date.day,
+          ),
+        DatabaseChartDateBucket.month => (
+            label: DateFormat.yMMM(locale).format(date),
+            order: date.year * 100 + date.month,
+          ),
+        DatabaseChartDateBucket.year => (
+            label: DateFormat.y(locale).format(date),
+            order: date.year,
+          ),
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   List<String> _categoryLabels(Object? value, FieldType type) {
@@ -588,6 +693,7 @@ class _ChartPageState extends State<ChartPage> {
             FieldType.MultiSelect =>
               SelectOptionCellDataPB.fromBuffer(cell.data),
             FieldType.Checkbox => CheckboxCellDataPB.fromBuffer(cell.data),
+            FieldType.DateTime => DateCellDataPB.fromBuffer(cell.data),
             FieldType.RichText || FieldType.Number => utf8.decode(cell.data),
             _ => utf8.decode(cell.data),
           };
@@ -752,6 +858,7 @@ class _ChartPageState extends State<ChartPage> {
     if (_isSavingSettings) return;
     if (nextSettings.chartType == _settings.chartType &&
         nextSettings.aggregation == _settings.aggregation &&
+        nextSettings.dateBucket == _settings.dateBucket &&
         nextSettings.groupByFieldId == _settings.groupByFieldId &&
         nextSettings.valueFieldId == _settings.valueFieldId) {
       return;

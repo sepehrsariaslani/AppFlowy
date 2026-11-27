@@ -15,12 +15,15 @@ enum DatabaseChartType { bar, line, donut, number }
 
 enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
 
+enum DatabaseChartDateBucket { day, month, year }
+
 class ChartViewSettings {
   const ChartViewSettings({
     this.groupByFieldId,
     this.valueFieldId,
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
+    this.dateBucket = DatabaseChartDateBucket.month,
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -43,6 +46,10 @@ class ChartViewSettings {
           (candidate) => candidate.name == settings['aggregation'],
           orElse: () => DatabaseChartAggregation.sum,
         ),
+        dateBucket: DatabaseChartDateBucket.values.firstWhere(
+          (candidate) => candidate.name == settings['date_bucket'],
+          orElse: () => DatabaseChartDateBucket.month,
+        ),
       );
     } on FormatException {
       return const ChartViewSettings();
@@ -53,6 +60,7 @@ class ChartViewSettings {
   final String? valueFieldId;
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
+  final DatabaseChartDateBucket dateBucket;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -61,6 +69,7 @@ class ChartViewSettings {
     bool clearValueFieldId = false,
     DatabaseChartType? chartType,
     DatabaseChartAggregation? aggregation,
+    DatabaseChartDateBucket? dateBucket,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -69,6 +78,7 @@ class ChartViewSettings {
             clearValueFieldId ? null : valueFieldId ?? this.valueFieldId,
         chartType: chartType ?? this.chartType,
         aggregation: aggregation ?? this.aggregation,
+        dateBucket: dateBucket ?? this.dateBucket,
       );
 
   Map<String, Object?> toJson() => {
@@ -76,6 +86,7 @@ class ChartViewSettings {
         if (valueFieldId != null) 'value_field_id': valueFieldId,
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
+        'date_bucket': dateBucket.name,
       };
 }
 
