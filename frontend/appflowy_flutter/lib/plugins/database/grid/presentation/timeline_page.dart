@@ -242,7 +242,7 @@ class _TimelinePageState extends State<TimelinePage> {
   ) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 6),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1023,7 +1023,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 4),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 12, 4),
       child: SizedBox(height: 44, child: _buildRowCard(context, rowMeta)),
     );
   }

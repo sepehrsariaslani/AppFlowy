@@ -114,12 +114,12 @@ class _GalleryPageState extends State<GalleryPage> {
 
     if (widget.isListView) {
       return ListView.separated(
-        padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 16),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 24),
         shrinkWrap: widget.shrinkWrap,
         physics:
             widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
         itemCount: itemCount,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (_, __) => const SizedBox(height: 4),
         itemBuilder: (context, index) {
           if (index < rows.length) {
             final rowMeta =
@@ -143,14 +143,14 @@ class _GalleryPageState extends State<GalleryPage> {
     }
 
     return GridView.builder(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: gallerySettings.maxCardWidth,
         mainAxisExtent: gallerySettings.cardHeight,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
       ),
       itemCount: itemCount,
       itemBuilder: (context, index) {
@@ -180,7 +180,6 @@ class _GalleryPageState extends State<GalleryPage> {
     required GalleryViewSettings gallerySettings,
   }) {
     final databaseController = _gridBloc.databaseController;
-    final isLight = Theme.of(context).brightness == Brightness.light;
 
     return RowCard(
       key: ValueKey('gallery_row_${rowMeta.id}'),
@@ -196,10 +195,10 @@ class _GalleryPageState extends State<GalleryPage> {
       styleConfiguration: RowCardStyleConfiguration(
         cellStyleMap: desktopBoardCardCellStyleMap(context),
         showAccessory: false,
-        cardPadding: EdgeInsets.all(widget.isListView ? 6 : 8),
+        cardPadding: EdgeInsets.symmetric(horizontal: widget.isListView ? 8 : 10,
+          vertical: widget.isListView ? 4 : 10),
         hoverStyle: HoverStyle(
-          hoverColor:
-              isLight ? const Color(0x0F1F2329) : const Color(0x0FEFF4FB),
+          hoverColor: Theme.of(context).hoverColor,
           foregroundColorOnHover: AFThemeExtension.of(context).onBackground,
         ),
       ),
@@ -216,13 +215,13 @@ class _GalleryPageState extends State<GalleryPage> {
   Widget _buildCreateCard(BuildContext context, {bool compact = false}) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: Theme.of(context).cardColor,
+      color: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: AFThemeExtension.of(context).borderColor),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(6),
         onTap: () => context
             .read<GridBloc>()
             .add(const GridEvent.createRow(openRowDetail: true)),

@@ -6,20 +6,20 @@ class GridSize {
 
   static double get scrollBarSize => 8 * scale;
 
-  static double get headerHeight => 36 * scale;
+  static double get headerHeight => (UniversalPlatform.isMobile ? 36 : 32) * scale;
 
-  static double get buttonHeight => 38 * scale;
+  static double get buttonHeight => (UniversalPlatform.isMobile ? 38 : 32) * scale;
 
-  static double get footerHeight => 36 * scale;
+  static double get footerHeight => (UniversalPlatform.isMobile ? 36 : 32) * scale;
 
   static double get horizontalHeaderPadding =>
       UniversalPlatform.isDesktop ? 40 * scale : 16 * scale;
 
-  static double get cellHPadding => 10 * scale;
+  static double get cellHPadding => (UniversalPlatform.isMobile ? 10 : 8) * scale;
 
-  static double get cellVPadding => 8 * scale;
+  static double get cellVPadding => (UniversalPlatform.isMobile ? 8 : 5) * scale;
 
-  static double get popoverItemHeight => 26 * scale;
+  static double get popoverItemHeight => 28 * scale;
 
   static double get typeOptionSeparatorHeight => 4 * scale;
 

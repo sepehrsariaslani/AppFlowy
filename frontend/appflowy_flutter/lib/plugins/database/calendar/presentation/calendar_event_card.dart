@@ -102,9 +102,7 @@ class _EventCardState extends State<EventCard> {
         showAccessory: false,
         cardPadding: const EdgeInsets.all(6),
         hoverStyle: HoverStyle(
-          hoverColor: Theme.of(context).brightness == Brightness.light
-              ? const Color(0x0F1F2329)
-              : const Color(0x0FEFF4FB),
+          hoverColor: Theme.of(context).hoverColor,
           foregroundColorOnHover: AFThemeExtension.of(context).onBackground,
         ),
       ),
@@ -117,29 +115,12 @@ class _EventCardState extends State<EventCard> {
       color: Theme.of(context).colorScheme.surface,
       border: Border.fromBorderSide(
         BorderSide(
-          color: Theme.of(context).brightness == Brightness.light
-              ? const Color(0xffd0d3d6)
-              : const Color(0xff59647a),
-          width: 0.5,
+          color: Theme.of(context).dividerColor,
+          width: 1,
         ),
       ),
       borderRadius: Corners.s6Border,
-      boxShadow: [
-        BoxShadow(
-          spreadRadius: -2,
-          color: const Color(0xFF1F2329).withValues(alpha: 0.02),
-          blurRadius: 2,
-        ),
-        BoxShadow(
-          color: const Color(0xFF1F2329).withValues(alpha: 0.02),
-          blurRadius: 4,
-        ),
-        BoxShadow(
-          spreadRadius: 2,
-          color: const Color(0xFF1F2329).withValues(alpha: 0.02),
-          blurRadius: 8,
-        ),
-      ],
+      boxShadow: const [],
     );
 
     card = AppFlowyPopover(

@@ -117,7 +117,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
                       _databaseController.isFormulaField(widget.fieldInfo.id),
                   isRollup:
                       _databaseController.isRollupField(widget.fieldInfo.id),
-                  margin: const EdgeInsetsDirectional.fromSTEB(12, 9, 10, 9),
+                  margin: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
                 ),
               ),
             ),
@@ -165,8 +165,8 @@ class _GridHeaderCellContainer extends StatelessWidget {
     final borderSide =
         BorderSide(color: AFThemeExtension.of(context).borderColor);
     final decoration = BoxDecoration(
-      border: Border(
-        right: borderSide,
+      border: BorderDirectional(
+        end: borderSide,
         bottom: borderSide,
       ),
     );

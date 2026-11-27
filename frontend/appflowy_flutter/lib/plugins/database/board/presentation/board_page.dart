@@ -262,9 +262,9 @@ class _BoardContentState extends State<_BoardContent> {
       AppFlowyBoardScrollController();
 
   final config = const AppFlowyBoardConfig(
-    groupMargin: EdgeInsets.symmetric(horizontal: 4),
-    groupBodyPadding: EdgeInsets.symmetric(horizontal: 4),
-    groupFooterPadding: EdgeInsets.fromLTRB(8, 14, 8, 4),
+    groupMargin: EdgeInsets.symmetric(horizontal: 6),
+    groupBodyPadding: EdgeInsets.symmetric(horizontal: 3),
+    groupFooterPadding: EdgeInsets.fromLTRB(8, 8, 8, 4),
     groupHeaderPadding: EdgeInsets.symmetric(horizontal: 8),
     cardMargin: EdgeInsets.symmetric(horizontal: 4, vertical: 3),
     stretchGroupHeight: false,
@@ -725,9 +725,7 @@ class _BoardCardState extends State<_BoardCard> {
             styleConfiguration: RowCardStyleConfiguration(
               cellStyleMap: desktopBoardCardCellStyleMap(context),
               hoverStyle: HoverStyle(
-                hoverColor: Theme.of(context).brightness == Brightness.light
-                    ? const Color(0x0F1F2329)
-                    : const Color(0x0FEFF4FB),
+                hoverColor: Theme.of(context).hoverColor,
                 foregroundColorOnHover:
                     AFThemeExtension.of(context).onBackground,
               ),
@@ -765,20 +763,14 @@ class _BoardCardState extends State<_BoardCard> {
           color: widget.notifier
                   .isFocused(GroupedRowId(rowId: rowId, groupId: groupId))
               ? Theme.of(context).colorScheme.primary
-              : Theme.of(context).brightness == Brightness.light
-                  ? const Color(0xFF1F2329).withValues(alpha: 0.12)
-                  : const Color(0xFF59647A),
+              : Theme.of(context).dividerColor,
         ),
       ),
       boxShadow: [
         BoxShadow(
-          blurRadius: 4,
-          color: const Color(0xFF1F2329).withValues(alpha: 0.02),
-        ),
-        BoxShadow(
-          blurRadius: 4,
-          spreadRadius: -2,
-          color: const Color(0xFF1F2329).withValues(alpha: 0.02),
+          offset: const Offset(0, 1),
+          blurRadius: 2,
+          color: Theme.of(context).colorScheme.shadow.withValues(alpha: .06),
         ),
       ],
     );
@@ -841,7 +833,7 @@ class _BoardTrailingState extends State<BoardTrailing> {
     });
 
     return Container(
-      padding: const EdgeInsets.only(left: 8.0, top: 12, right: 40),
+      padding: const EdgeInsetsDirectional.only(start: 8, top: 8, end: 24),
       alignment: AlignmentDirectional.topStart,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 300),
