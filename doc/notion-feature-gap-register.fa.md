@@ -291,7 +291,7 @@
 - Figma embed
 - File and image chat
 - Find in page
-- Form builder
+- Form builder (پیش‌نمایش تعاملی از تنظیمات ذخیره‌نشده بدون ایجاد ردیف؛ انتشار عمومی و اعلان پاسخ هنوز نیست)
 - Form customization (عنوان و توضیح مستقل و ترتیب کشیدنی سؤال‌ها در metadata نما؛ برندینگ کامل و انتشار عمومی هنوز نیست)
 - Form questions (عنوان سفارشی با fallback به نام property و توضیح اختیاری؛ نوع‌های پاسخ داخلی موجود؛ فرم عمومی هنوز نیست)
 - Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و `id()`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)

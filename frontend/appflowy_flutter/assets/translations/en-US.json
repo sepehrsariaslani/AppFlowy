@@ -2802,6 +2802,8 @@
     "questionDescription": "Question description (optional)",
     "reorderHint": "Drag the handles to change question order.",
     "reorderQuestion": "Reorder question",
+    "preview": "Preview form",
+    "previewNotice": "Preview only. Answers are not saved.",
     "successMessage": "After-submission message",
     "chooseFields": "Choose fields to include",
     "showWhen": "Show when",

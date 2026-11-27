@@ -73,9 +73,11 @@ class DatabaseFormDialog extends StatefulWidget {
   const DatabaseFormDialog({
     super.key,
     required this.controller,
+    this.previewConfiguration,
   });
 
   final DatabaseController controller;
+  final Map<String, dynamic>? previewConfiguration;
 
   @override
   State<DatabaseFormDialog> createState() => _DatabaseFormDialogState();
@@ -110,6 +112,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _conditionByFieldId = <String, Map<String, String>>{};
   final _fieldOrder = <String>[];
 
+  bool get _isPreview => widget.previewConfiguration != null;
+
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isSubmitting = false;
@@ -143,7 +147,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _titleController.text = 'databaseForm.defaultTitle'.tr();
     _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
     _setDefaultFieldOptions();
-    _loadFormConfiguration();
+    final preview = widget.previewConfiguration;
+    if (preview != null) {
+      _applyFormConfiguration(preview);
+      _isLoading = false;
+    } else {
+      _loadFormConfiguration();
+    }
   }
 
   @override
@@ -175,46 +185,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final root = jsonDecode(view.extra);
         final form = root is Map ? root[_databaseFormExtraKey] : null;
         if (form is Map) {
-          final config = Map<String, dynamic>.from(form);
-          _titleController.text =
-              config['title']?.toString() ?? _titleController.text;
-          _descriptionController.text = config['description']?.toString() ?? '';
-          _successMessageController.text =
-              config['success_message']?.toString() ??
-                  _successMessageController.text;
-          final savedFields = config['fields'];
-          if (savedFields is List) {
-            for (final item in savedFields.whereType<Map>()) {
-              final saved = Map<String, dynamic>.from(item);
-              final id = saved['id']?.toString();
-              if (id == null || !_fields.any((field) => field.id == id)) {
-                continue;
-              }
-              if (!_fieldOrder.contains(id)) _fieldOrder.add(id);
-              _visibleByFieldId[id] = saved['visible'] != false;
-              _requiredByFieldId[id] = saved['required'] == true;
-              _questionTitleByFieldId[id] =
-                  (saved['title'] ?? saved['question_title'])?.toString() ?? '';
-              _questionDescriptionByFieldId[id] =
-                  (saved['description'] ?? saved['question_description'])
-                          ?.toString() ??
-                      '';
-              final condition = saved['condition'];
-              if (condition is Map) {
-                final sourceId = condition['field_id']?.toString();
-                final value = condition['value']?.toString();
-                if (sourceId != null && value != null && value.isNotEmpty) {
-                  _conditionByFieldId[id] = {
-                    'field_id': sourceId,
-                    'value': value,
-                  };
-                }
-              }
-            }
-          }
-          _removeInvalidConditions();
-          _isConfigured = true;
-          _isEditing = false;
+          _applyFormConfiguration(Map<String, dynamic>.from(form));
         }
       } catch (_) {
         _error = 'databaseForm.loadFailed'.tr();
@@ -222,6 +193,48 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
 
     setState(() => _isLoading = false);
+  }
+
+  void _applyFormConfiguration(Map<String, dynamic> config) {
+    _titleController.text =
+        config['title']?.toString() ?? _titleController.text;
+    _descriptionController.text = config['description']?.toString() ?? '';
+    _successMessageController.text =
+        config['success_message']?.toString() ??
+            _successMessageController.text;
+    final savedFields = config['fields'];
+    if (savedFields is List) {
+      for (final item in savedFields.whereType<Map>()) {
+        final saved = Map<String, dynamic>.from(item);
+        final id = saved['id']?.toString();
+        if (id == null || !_fields.any((field) => field.id == id)) {
+          continue;
+        }
+        if (!_fieldOrder.contains(id)) _fieldOrder.add(id);
+        _visibleByFieldId[id] = saved['visible'] != false;
+        _requiredByFieldId[id] = saved['required'] == true;
+        _questionTitleByFieldId[id] =
+            (saved['title'] ?? saved['question_title'])?.toString() ?? '';
+        _questionDescriptionByFieldId[id] =
+            (saved['description'] ?? saved['question_description'])
+                    ?.toString() ??
+                '';
+        final condition = saved['condition'];
+        if (condition is Map) {
+          final sourceId = condition['field_id']?.toString();
+          final value = condition['value']?.toString();
+          if (sourceId != null && value != null && value.isNotEmpty) {
+            _conditionByFieldId[id] = {
+              'field_id': sourceId,
+              'value': value,
+            };
+          }
+        }
+      }
+    }
+    _removeInvalidConditions();
+    _isConfigured = true;
+    _isEditing = false;
   }
 
   @override
@@ -249,15 +262,23 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             children: [
               Expanded(
                 child: Text(
-                  _isEditing
-                      ? 'databaseForm.configure'.tr()
-                      : _titleController.text,
+                  _isPreview
+                      ? 'databaseForm.preview'.tr()
+                      : _isEditing
+                          ? 'databaseForm.configure'.tr()
+                          : _titleController.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              if (_isConfigured && !_isEditing)
+              if (_isEditing && !_isPreview)
+                IconButton(
+                  tooltip: 'databaseForm.preview'.tr(),
+                  onPressed: _isSaving ? null : _openPreview,
+                  icon: const Icon(Icons.visibility_outlined),
+                ),
+              if (!_isPreview && _isConfigured && !_isEditing)
                 IconButton(
                   tooltip: 'databaseForm.edit'.tr(),
                   onPressed: () => setState(() {
@@ -299,26 +320,30 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text('cancel'.tr()),
+                child: Text(
+                  _isPreview ? 'databaseForm.close'.tr() : 'cancel'.tr(),
+                ),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _isSaving || _isSubmitting
-                    ? null
-                    : _isEditing
-                        ? _saveFormConfiguration
-                        : _submitResponse,
-                child: _isSaving || _isSubmitting
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(
-                        _isEditing
-                            ? 'databaseForm.saveForm'.tr()
-                            : 'databaseForm.submit'.tr(),
-                      ),
-              ),
+              if (!_isPreview) ...[
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _isSaving || _isSubmitting
+                      ? null
+                      : _isEditing
+                          ? _saveFormConfiguration
+                          : _submitResponse,
+                  child: _isSaving || _isSubmitting
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _isEditing
+                              ? 'databaseForm.saveForm'.tr()
+                              : 'databaseForm.submit'.tr(),
+                        ),
+                ),
+              ],
             ],
           ),
         ),
@@ -678,6 +703,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             const SizedBox(height: 6),
             Text(_descriptionController.text.trim()),
           ],
+          if (_isPreview) ...[
+            const SizedBox(height: 12),
+            Text(
+              'databaseForm.previewNotice'.tr(),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: 18),
           for (final field in _activeFields) ...[
             _buildQuestion(context, field),
@@ -1000,7 +1032,43 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return _answerControllers.putIfAbsent(fieldId, TextEditingController.new);
   }
 
+  Map<String, dynamic> _formConfiguration() {
+    return {
+      'version': 1,
+      'title': _titleController.text.trim(),
+      'description': _descriptionController.text.trim(),
+      'success_message': _successMessageController.text.trim(),
+      'fields': [
+        for (final field in _fields)
+          {
+            'id': field.id,
+            'visible': _visibleByFieldId[field.id] ?? true,
+            'title': _questionTitleByFieldId[field.id]?.trim() ?? '',
+            'description':
+                _questionDescriptionByFieldId[field.id]?.trim() ?? '',
+            'required': field.fieldType != FieldType.Checkbox &&
+                (_requiredByFieldId[field.id] ?? false),
+            if (_conditionByFieldId[field.id] != null)
+              'condition': _conditionByFieldId[field.id],
+          },
+      ],
+    };
+  }
+
+  Future<void> _openPreview() async {
+    if (_isPreview || _isSaving) return;
+    final configuration = _formConfiguration();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DatabaseFormDialog(
+        controller: widget.controller,
+        previewConfiguration: configuration,
+      ),
+    );
+  }
+
   Future<void> _saveFormConfiguration() async {
+    if (_isPreview) return;
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       setState(() => _error = 'databaseForm.titleRequired'.tr());
@@ -1023,29 +1091,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _error = null;
     });
 
+    final configuration = _formConfiguration();
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.controller.viewId,
       update: (extra) {
-        extra[_databaseFormExtraKey] = {
-          'version': 1,
-          'title': title,
-          'description': _descriptionController.text.trim(),
-          'success_message': _successMessageController.text.trim(),
-          'fields': [
-            for (final field in _fields)
-              {
-                'id': field.id,
-                'visible': _visibleByFieldId[field.id] ?? true,
-                'title': _questionTitleByFieldId[field.id]?.trim() ?? '',
-                'description':
-                    _questionDescriptionByFieldId[field.id]?.trim() ?? '',
-                'required': field.fieldType != FieldType.Checkbox &&
-                    (_requiredByFieldId[field.id] ?? false),
-                if (_conditionByFieldId[field.id] != null)
-                  'condition': _conditionByFieldId[field.id],
-              },
-          ],
-        };
+        extra[_databaseFormExtraKey] = configuration;
       },
     );
 
@@ -1065,6 +1115,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Future<void> _submitResponse() async {
+    if (_isPreview) return;
     final formState = _responseFormKey.currentState;
     if (formState == null || !formState.validate()) return;
 
