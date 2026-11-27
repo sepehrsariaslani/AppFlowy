@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
+import 'package:appflowy/plugins/database/widgets/card/feed_ui.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
@@ -234,7 +235,11 @@ class _FeedPageState extends State<FeedPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: FeedUi.theme(context), child: Builder(builder: _buildContent),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (_checking) {
       return const Center(child: CircularProgressIndicator.adaptive());
     }
@@ -308,16 +313,27 @@ class _FeedPageState extends State<FeedPage> {
     final list = ListView.separated(
       key: PageStorageKey('feed-scroll-${widget.view.id}'),
       controller: widget.shrinkWrap ? null : _feedScroll,
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 32),
+      padding: const EdgeInsetsDirectional.fromSTEB(FeedUi.gutter, FeedUi.gutter, FeedUi.gutter, 32),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       itemCount: rows.length + (more ? 1 : 0) + (rows.isEmpty ? 1 : 0),
-      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      separatorBuilder: (_, __) => const SizedBox(height: FeedUi.cardGap),
       itemBuilder: (context, index) {
         if (rows.isEmpty) return Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('databaseFeed.empty'.tr(), textAlign: TextAlign.center),
+            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.dynamic_feed_outlined, size: 32,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(height: 12),
+              Text('databaseFeed.empty'.tr(), textAlign: TextAlign.center,
+                style: FeedUi.body(context)),
+              if (access.editable) ...[
+                const SizedBox(height: 12),
+                FeedAction(label: 'databaseFeed.newPost'.tr(),
+                  icon: Icons.add, onPressed: _createRow, primary: true),
+              ],
+            ]),
           ),
         );
         if (index == rows.length) return Center(
@@ -333,12 +349,13 @@ class _FeedPageState extends State<FeedPage> {
           alignment: AlignmentDirectional.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth:
-              settings.cardWidth == FeedCardWidth.wide ? 1000 : 680),
+              settings.cardWidth == FeedCardWidth.wide ? FeedUi.wideWidth : FeedUi.readingWidth),
             child: Material(
               color: Theme.of(context).colorScheme.surface,
               shape: RoundedRectangleBorder(
-                side: BorderSide(color: Theme.of(context).dividerColor),
-                borderRadius: BorderRadius.circular(8),
+                side: BorderSide(color: _sideRow?.id == row.id
+                  ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+                borderRadius: BorderRadius.circular(FeedUi.radius),
               ),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
@@ -367,31 +384,31 @@ class _FeedPageState extends State<FeedPage> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
-          child: Row(children: [
-            Icon(Icons.dynamic_feed_outlined, size: 18,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
-            const SizedBox(width: 8),
-            Expanded(child: Text(access.view.name.isEmpty
-                ? 'databaseFeed.name'.tr() : access.view.name,
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall)),
-            IconButton(
-              tooltip: 'databaseFeed.refresh'.tr(),
-              onPressed: _reloading ? null : _reload,
-              icon: const Icon(Icons.refresh, size: 20),
-            ),
-            IconButton(
-              tooltip: 'databaseFeed.settings'.tr(),
-              onPressed: () => _openSettings(context),
-              icon: const Icon(Icons.tune, size: 20),
-            ),
-            if (access.editable)
-              FilledButton.icon(
-                onPressed: _createRow,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text('databaseFeed.newPost'.tr()),
-              ),
-          ]),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 390;
+            return Row(children: [
+              Icon(Icons.dynamic_feed_outlined, size: FeedUi.iconSize,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(child: Text(access.view.name.isEmpty
+                  ? 'databaseFeed.name'.tr() : access.view.name,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall)),
+              FeedIconButton(tooltip: 'databaseFeed.refresh'.tr(),
+                icon: Icons.refresh, onPressed: _reloading ? null : _reload),
+              FeedIconButton(tooltip: 'databaseFeed.settings'.tr(),
+                icon: Icons.tune, onPressed: () => _openSettings(context)),
+              if (access.editable) ...[
+                const SizedBox(width: 6),
+                if (narrow)
+                  FeedIconButton(tooltip: 'databaseFeed.newPost'.tr(),
+                    icon: Icons.add, onPressed: _createRow)
+                else
+                  FeedAction(label: 'databaseFeed.newPost'.tr(),
+                    icon: Icons.add, onPressed: _createRow, primary: true),
+              ],
+            ]);
+          }),
         ),
         const Divider(height: 1),
         if (_reloading) const LinearProgressIndicator(minHeight: 2),
@@ -469,9 +486,9 @@ class _FeedPageState extends State<FeedPage> {
       onStartEditing: () {},
       onEndEditing: () {},
       styleConfiguration: RowCardStyleConfiguration(
-        cellStyleMap: desktopBoardCardCellStyleMap(context),
+        cellStyleMap: desktopBoardCardCellStyleMap(context, feed: true),
         showAccessory: false,
-        cardPadding: EdgeInsets.all(UniversalPlatform.isMobile ? 16 : 24),
+        cardPadding: EdgeInsets.all(UniversalPlatform.isMobile ? FeedUi.mobilePadding : FeedUi.cardPadding),
       ),
       userProfile: grid.userProfile,
       showCover: settings.showCover || expanded,

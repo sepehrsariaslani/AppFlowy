@@ -23,6 +23,7 @@ import '../cell/card_cell_style_maps/mobile_board_card_cell_style.dart';
 import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
 import 'feed_media_image.dart';
+import 'feed_ui.dart';
 import 'feed_attachment.dart';
 import 'feed_playback_source.dart';
 import '../row/row_comments.dart';
@@ -175,7 +176,7 @@ class _RowCardState extends State<RowCard> {
       builder: (context, state) {
         final cells = _visibleCells(state.cells);
         final styles = UniversalPlatform.isMobile
-            ? mobileBoardCardCellStyleMap(context)
+            ? mobileBoardCardCellStyleMap(context, feed: true)
             : widget.styleConfiguration.cellStyleMap;
         Widget cell(CellMeta meta, {bool title = false}) {
           final field = widget.fieldController.getField(meta.fieldId);
@@ -194,7 +195,8 @@ class _RowCardState extends State<RowCard> {
                   Text(field.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall),
+                    style: FeedUi.meta(context)),
+                if (!title) const SizedBox(height: 3),
                 if (field.fieldType == FieldType.Media && widget.showFeedMedia)
                   BlocProvider<MediaCellBloc>(
                     key: ValueKey(meta.fieldId),
@@ -248,10 +250,10 @@ class _RowCardState extends State<RowCard> {
                           child: cell(cells.first, title: true)),
                       )),
                   if (widget.feedOnOpen != null)
-                    IconButton(
+                    FeedIconButton(
                       tooltip: 'databaseFeed.openPost'.tr(),
                       onPressed: widget.feedOnOpen,
-                      icon: const Icon(Icons.open_in_new, size: 18),
+                      icon: Icons.open_in_new,
                     ),
                 ]),
               if (ordinaryProperties.isNotEmpty) ...[
@@ -259,9 +261,10 @@ class _RowCardState extends State<RowCard> {
                 if (widget.feedCompactProperties)
                   LayoutBuilder(builder: (context, constraints) {
                     final available = constraints.maxWidth;
-                    final width = available < 340 ? available :
-                      ((available - 12) / 2).clamp(150.0, 320.0).toDouble();
-                    return Wrap(spacing: 12, runSpacing: 8, children: [
+                    final columns = available >= 580 ? 3 : available >= 320 ? 2 : 1;
+                    final width = ((available - (columns - 1) * 12) / columns)
+                      .clamp(0.0, available).toDouble();
+                    return Wrap(spacing: 12, runSpacing: 10, children: [
                       for (final meta in ordinaryProperties)
                         SizedBox(width: width, child: cell(meta)),
                     ]);
@@ -294,20 +297,21 @@ class _RowCardState extends State<RowCard> {
               Divider(height: 1, color: theme.dividerColor),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 if (widget.feedToggleDiscussion != null)
-                  TextButton.icon(
+                  FeedAction(
                     onPressed: widget.feedToggleDiscussion,
-                    icon: Icon(widget.feedDiscussionExpanded
-                      ? Icons.chat_bubble : Icons.chat_bubble_outline, size: 18),
-                    label: Text((widget.feedDiscussionExpanded
-                      ? 'databaseFeed.hideDiscussion' : 'rowComments.title').tr()),
+                    icon: widget.feedDiscussionExpanded
+                      ? Icons.chat_bubble : Icons.chat_bubble_outline,
+                    selected: widget.feedDiscussionExpanded,
+                    label: (widget.feedDiscussionExpanded
+                      ? 'databaseFeed.hideDiscussion' : 'rowComments.title').tr(),
                   )
                 else
                   RowCommentButton(viewId: widget.viewId, rowId: state.rowMeta.id),
                 if (widget.feedOnRead != null && !state.rowMeta.isDocumentEmpty)
-                  TextButton.icon(
+                  FeedAction(
                     onPressed: widget.feedOnRead,
-                    icon: const Icon(Icons.article_outlined, size: 18),
-                    label: Text('databaseFeed.readPost'.tr()),
+                    icon: Icons.article_outlined,
+                    label: 'databaseFeed.readPost'.tr(),
                   ),
               ]),
               if (widget.feedDiscussionExpanded && widget.feedToggleDiscussion != null)

@@ -17,8 +17,8 @@ import '../card_cell_skeleton/time_card_cell.dart';
 import '../card_cell_skeleton/timestamp_card_cell.dart';
 import '../card_cell_skeleton/url_card_cell.dart';
 
-CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context) {
-  const EdgeInsetsGeometry padding = EdgeInsets.all(4);
+CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context, {bool feed = false}) {
+  final EdgeInsetsGeometry padding = feed ? EdgeInsets.zero : const EdgeInsets.all(4);
   final TextStyle textStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
         fontSize: 14,
         overflow: TextOverflow.ellipsis,
@@ -29,7 +29,7 @@ CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context) {
     FieldType.Checkbox: CheckboxCardCellStyle(
       padding: padding,
       iconSize: const Size.square(24),
-      showFieldName: true,
+      showFieldName: !feed,
       textStyle: textStyle,
     ),
     FieldType.Checklist: ChecklistCardCellStyle(
@@ -62,6 +62,9 @@ CardCellStyleMap mobileBoardCardCellStyleMap(BuildContext context) {
       padding: padding,
       textStyle: textStyle,
       titleTextStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            fontSize: feed ? 20 : null,
+            fontWeight: feed ? FontWeight.w600 : null,
+            height: feed ? 1.4 : null,
             overflow: TextOverflow.ellipsis,
           ),
     ),

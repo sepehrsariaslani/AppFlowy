@@ -17,10 +17,10 @@ import '../card_cell_skeleton/timestamp_card_cell.dart';
 import '../card_cell_skeleton/translate_card_cell.dart';
 import '../card_cell_skeleton/url_card_cell.dart';
 
-CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context) {
-  const EdgeInsetsGeometry padding = EdgeInsets.all(4);
+CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context, {bool feed = false}) {
+  final EdgeInsetsGeometry padding = feed ? EdgeInsets.zero : const EdgeInsets.all(4);
   final TextStyle textStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
-        fontSize: 11,
+        fontSize: feed ? 13 : 11,
         overflow: TextOverflow.ellipsis,
       );
 
@@ -28,7 +28,7 @@ CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context) {
     FieldType.Checkbox: CheckboxCardCellStyle(
       padding: padding,
       iconSize: const Size.square(16),
-      showFieldName: true,
+      showFieldName: !feed,
       textStyle: textStyle,
     ),
     FieldType.Checklist: ChecklistCardCellStyle(
@@ -49,7 +49,7 @@ CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context) {
     ),
     FieldType.MultiSelect: SelectOptionCardCellStyle(
       padding: padding,
-      tagFontSize: 11,
+      tagFontSize: feed ? 12 : 11,
       wrap: true,
       tagPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
     ),
@@ -62,12 +62,15 @@ CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context) {
       textStyle: textStyle,
       maxLines: 2,
       titleTextStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            fontSize: feed ? 20 : null,
+            fontWeight: feed ? FontWeight.w600 : null,
+            height: feed ? 1.4 : null,
             overflow: TextOverflow.ellipsis,
           ),
     ),
     FieldType.SingleSelect: SelectOptionCardCellStyle(
       padding: padding,
-      tagFontSize: 11,
+      tagFontSize: feed ? 12 : 11,
       wrap: true,
       tagPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
     ),
