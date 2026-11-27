@@ -23,6 +23,7 @@ import '../cell/card_cell_style_maps/mobile_board_card_cell_style.dart';
 import '../cell/card_cell_skeleton/card_cell.dart';
 import 'card_bloc.dart';
 import 'feed_media_image.dart';
+import 'feed_attachment.dart';
 import 'package:appflowy/plugins/database/application/cell/bloc/media_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -170,7 +171,10 @@ class _RowCardState extends State<RowCard> {
         Widget cell(CellMeta meta, {bool title = false}) {
           final field = widget.fieldController.getField(meta.fieldId);
           if (field == null) return const SizedBox.shrink();
-          return ExcludeFocus(child: IgnorePointer(
+          final interactiveMedia = field.fieldType == FieldType.Media &&
+              widget.showFeedMedia && widget.expandedFeedPreview;
+          return ExcludeFocus(excluding: !interactiveMedia,
+            child: IgnorePointer(ignoring: !interactiveMedia,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -189,30 +193,13 @@ class _RowCardState extends State<RowCard> {
                       ).as(),
                     )..add(const MediaCellEvent.initial()),
                     child: BlocBuilder<MediaCellBloc, MediaCellState>(
-                      builder: (context, media) => Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final file in media.files.take(widget.expandedFeedPreview ? 20 : 2))
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: file.fileType == MediaFileTypePB.Image
-                                  ? FeedMediaImage(
-                                      key: ValueKey(file.id),
-                                      url: file.url,
-                                      uploadType: file.uploadType,
-                                      userProfile: media.userProfile ?? widget.userProfile,
-                                      height: widget.expandedFeedPreview ? 220 : 120,
-                                    )
-                                  : Row(children: [
-                                      const Icon(Icons.attach_file, size: 16),
-                                      const SizedBox(width: 6),
-                                      Expanded(child: Text(file.name,
-                                        maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                    ]),
-                            ),
-                          if (media.files.length > (widget.expandedFeedPreview ? 20 : 2))
-                            Text('databaseFeed.moreContent'.tr()),
-                        ],
+                      builder: (context, media) => _FeedMediaField(
+                        key: ValueKey(meta.fieldId),
+                        viewId: widget.viewId,
+                        rowId: state.rowMeta.id,
+                        files: media.files,
+                        profile: media.userProfile ?? widget.userProfile,
+                        expanded: widget.expandedFeedPreview,
                       ),
                     ),
                   )
@@ -631,4 +618,99 @@ class RowCardStyleConfiguration {
   final bool showAccessory;
   final EdgeInsets cardPadding;
   final HoverStyle? hoverStyle;
+}
+
+class _FeedMediaField extends StatefulWidget {
+  const _FeedMediaField({
+    super.key,
+    required this.viewId,
+    required this.rowId,
+    required this.files,
+    required this.profile,
+    required this.expanded,
+  });
+
+  final String viewId;
+  final String rowId;
+  final List<MediaFilePB> files;
+  final UserProfilePB? profile;
+  final bool expanded;
+
+  @override
+  State<_FeedMediaField> createState() => _FeedMediaFieldState();
+}
+
+class _FeedMediaFieldState extends State<_FeedMediaField> {
+  static const _pageSize = 6;
+  int _page = 0;
+
+  @override
+  void didUpdateWidget(covariant _FeedMediaField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.rowId != oldWidget.rowId) _page = 0;
+    final last = widget.files.isEmpty ? 0 : (widget.files.length - 1) ~/ _pageSize;
+    if (_page > last) _page = last;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final files = widget.expanded
+        ? widget.files.skip(_page * _pageSize).take(_pageSize)
+        : widget.files.take(2);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final file in files)
+          Padding(
+            key: ValueKey(file.id),
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (file.fileType == MediaFileTypePB.Image)
+                  FeedMediaImage(
+                    url: file.url,
+                    uploadType: file.uploadType,
+                    userProfile: widget.profile,
+                    height: widget.expanded ? 220 : 120,
+                  ),
+                if (file.fileType != MediaFileTypePB.Image || widget.expanded)
+                  FeedAttachment(
+                    viewId: widget.viewId,
+                    rowId: widget.rowId,
+                    name: file.name,
+                    url: file.url,
+                    uploadType: file.uploadType,
+                    userProfile: widget.profile,
+                    interactive: widget.expanded,
+                    icon: file.fileType == MediaFileTypePB.Image
+                        ? Icons.image_outlined
+                        : Icons.attach_file,
+                  ),
+              ],
+            ),
+          ),
+        if (widget.expanded && widget.files.length > _pageSize)
+          Row(children: [
+            IconButton(
+              tooltip: 'databaseFeed.previousPage'.tr(),
+              onPressed: _page == 0 ? null : () => setState(() => _page--),
+              icon: const Icon(Icons.arrow_back),
+            ),
+            Expanded(child: Text(
+              'databaseFeed.readerPage'.tr(args: ['${_page + 1}']),
+              textAlign: TextAlign.center,
+            )),
+            IconButton(
+              tooltip: 'databaseFeed.nextPage'.tr(),
+              onPressed: (_page + 1) * _pageSize >= widget.files.length
+                  ? null : () => setState(() => _page++),
+              icon: const Icon(Icons.arrow_forward),
+            ),
+          ])
+        else if (!widget.expanded && widget.files.length > 2)
+          Text('databaseFeed.moreContent'.tr()),
+      ],
+    );
+  }
 }

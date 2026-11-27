@@ -1,18 +1,14 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:appflowy/env/cloud_env.dart';
-import 'package:appflowy/startup/startup.dart';
-import 'package:appflowy/user/application/user_service.dart';
-import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
+
+import 'feed_media_source.dart';
 
 /// A read-only Feed image. Authenticated requests never follow redirects and
 /// only target the configured Cloud origin. Local images must resolve inside
@@ -70,92 +66,15 @@ class _FeedMediaImageState extends State<FeedMediaImage> {
   }
 
   Future<Uint8List?> _load(int generation) async {
-    final url = widget.url;
-    final type = widget.uploadType;
-    final profile = widget.userProfile;
+    final client = HttpClient()..connectionTimeout = _timeout;
+    _client = client;
     try {
-      if (type == FileUploadTypePB.LocalFile) {
-        if (profile == null ||
-            (profile.userAuthType != AuthTypePB.Local &&
-                profile.workspaceType != WorkspaceTypePB.LocalW)) return null;
-        final path = url.startsWith('file:')
-            ? Uri.parse(url).toFilePath() : url;
-        if (!p.isAbsolute(path)) return null;
-        final root = await getIt<ApplicationDataStorage>().getPath();
-        final file = File(path);
-        final resolved = await file.resolveSymbolicLinks();
-        var allowed = false;
-        for (final folder in ['images', 'files']) {
-          final directory = Directory(p.join(root, folder));
-          if (!await directory.exists()) continue;
-          final resolvedRoot = await directory.resolveSymbolicLinks();
-          if (p.isWithin(resolvedRoot, resolved)) allowed = true;
-        }
-        if (!allowed) return null;
-        final safeFile = File(resolved);
-        if (await safeFile.length() > _maxBytes) return null;
-        if (!mounted || generation != _generation) return null;
-        final bytes = BytesBuilder(copy: false);
-        await for (final chunk in safeFile.openRead()) {
-          if (bytes.length + chunk.length > _maxBytes ||
-              !mounted || generation != _generation) return null;
-          bytes.add(chunk);
-        }
-        return bytes.takeBytes();
-      }
-
-      final uri = Uri.tryParse(url);
-      if (uri == null || !['https', 'http'].contains(uri.scheme) ||
-          uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
-      String? token;
-      if (type == FileUploadTypePB.CloudFile) {
-        final base = Uri.tryParse(getIt<AppFlowyCloudSharedEnv>()
-            .appflowyCloudConfig.base_url);
-        if (base == null || base.host.isEmpty ||
-            uri.scheme != base.scheme || uri.host != base.host ||
-            uri.port != base.port ||
-            !uri.pathSegments.contains('file_storage') ||
-            !uri.pathSegments.contains('blob')) return null;
-        final currentWorkspace = await UserBackendService.getCurrentWorkspace();
-        final workspace = currentWorkspace.fold((value) => value, (_) => null);
-        if (workspace == null || !uri.pathSegments.contains(workspace.id)) return null;
-        final currentProfile = await UserBackendService.getCurrentUserProfile();
-        final user = currentProfile.fold((value) => value, (_) => null);
-        if (user == null || user.id != profile?.id) return null;
-        final raw = jsonDecode(user.token);
-        if (raw is! Map || raw['access_token'] is! String) return null;
-        token = raw['access_token'] as String;
-        if (token.isEmpty) return null;
-      } else if (type != FileUploadTypePB.NetworkFile) {
-        return null;
-      }
-      if (!mounted || generation != _generation) return null;
-      final client = HttpClient()..connectionTimeout = _timeout;
-      _client = client;
-      try {
-        return await (() async {
-          final request = await client.getUrl(uri);
-          request.followRedirects = false;
-          if (token != null) {
-            request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-          }
-          final response = await request.close();
-          if (response.statusCode != 200 ||
-              response.contentLength > _maxBytes) return null;
-          final bytes = BytesBuilder(copy: false);
-          await for (final chunk in response) {
-            if (bytes.length + chunk.length > _maxBytes ||
-                !mounted || generation != _generation) return null;
-            bytes.add(chunk);
-          }
-          return bytes.takeBytes();
-        })().timeout(_timeout);
-      } finally {
-        client.close(force: true);
-        if (identical(_client, client)) _client = null;
-      }
-    } catch (_) {
-      return null;
+      return await FeedMediaSource(widget.url, widget.uploadType, widget.userProfile)
+          .read(client: client, maxBytes: _maxBytes, timeout: _timeout,
+            active: () => mounted && generation == _generation);
+    } finally {
+      client.close(force: true);
+      if (identical(_client, client)) _client = null;
     }
   }
 

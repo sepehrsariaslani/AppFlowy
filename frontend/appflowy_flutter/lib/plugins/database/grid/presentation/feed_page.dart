@@ -23,6 +23,7 @@ import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-error/code.pbenum.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -61,7 +62,9 @@ class _FeedAccess {
       final result = await ViewBackendService.getView(viewId);
       final view = result.fold((value) => value, (_) => null);
       if (view == null || !isFeedDatabaseView(view)) return null;
-      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(viewId);
+      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+        viewId, failOnLookupError: true,
+      );
       final level = access.fold((value) => value, (_) => null);
       if (level == null) return null;
       // Comment-only is not write permission; fail closed for write actions.
@@ -434,9 +437,12 @@ class _FeedPageState extends State<FeedPage> {
       // Native row editors may create missing documents and edit fields.
       // Do not open those editors for read-only/comment-only users.
       var canEdit = access.editable;
-      if (canEdit && row.documentId.isNotEmpty && !row.isDocumentEmpty) {
+      if (canEdit && row.documentId.isNotEmpty) {
         final document = await ViewBackendService.getView(row.documentId);
-        canEdit = document.fold((view) => !view.isLocked, (_) => false);
+        canEdit = document.fold(
+          (view) => !view.isLocked,
+          (error) => row.isDocumentEmpty && error.code == ErrorCode.RecordNotFound,
+        );
       }
       if (!mounted || !cardContext.mounted || _trashed || _grid != grid) return;
       if (!canEdit) {
@@ -446,10 +452,10 @@ class _FeedPageState extends State<FeedPage> {
             viewId: widget.view.id,
             rowId: row.id,
             documentId: row.documentId,
-            childBuilder: (context, latestRow) => _card(
-              context, latestRow, FeedViewSettings.fromExtra(access.view.extra),
-              grid, expanded: true,
-            ),
+            childBuilder: (context, latestRow) => grid.isClosed
+                ? Text('databaseFeed.unavailable'.tr())
+                : _card(context, latestRow, FeedViewSettings.fromExtra(access.view.extra),
+                    grid, expanded: true),
           ),
         );
       } else if (UniversalPlatform.isMobile) {
@@ -598,6 +604,7 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
     title: Text('databaseFeed.readOnly'.tr()),
     content: SizedBox(
       width: 720,
+      height: MediaQuery.sizeOf(context).height * 0.65,
       child: _checking
           ? const Center(child: CircularProgressIndicator.adaptive())
           : _row == null

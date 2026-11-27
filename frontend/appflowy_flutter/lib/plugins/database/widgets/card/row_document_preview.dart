@@ -10,7 +10,9 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart' as launcher;
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'feed_attachment.dart';
+import 'feed_media_source.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
 import 'feed_media_image.dart';
 
@@ -47,6 +49,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   String _text = '';
   List<_FeedBlock> _blocks = const [];
   bool _truncated = false;
+  static const _pageSize = 20;
+  int _page = 0;
+  int _readerBudget = 300;
 
   @override
   void initState() {
@@ -60,6 +65,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewId != widget.viewId ||
         oldWidget.rowMeta.documentId != widget.rowMeta.documentId) {
+      _page = 0;
+      _readerBudget = 300;
       _listen();
       _load();
     } else if (oldWidget.rowMeta.isDocumentEmpty !=
@@ -96,6 +103,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         _text = text;
         _blocks = blocks;
         _truncated = truncated;
+        if (_page * _pageSize >= blocks.length && !truncated) {
+          _page = blocks.isEmpty ? 0 : (blocks.length - 1) ~/ _pageSize;
+        }
       });
     }
 
@@ -140,7 +150,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           return;
         }
         if (widget.feedMode) {
-          final (blocks, truncated) = _extractFeedBlocks(document, widget.expanded, widget.showMedia);
+          final (blocks, truncated) = _extractFeedBlocks(document, widget.expanded, widget.showMedia, _readerBudget);
           finish(blocks.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
             '', blocks, truncated);
         } else {
@@ -224,60 +234,132 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   }
   Widget _renderBlock(BuildContext context, _FeedBlock block) {
     final theme = Theme.of(context);
-    if (block.uploadType != null) {
-      return FeedMediaImage(
-        key: ValueKey(block.url),
-        url: block.url!,
-        uploadType: block.uploadType!,
-        userProfile: widget.userProfile,
-        height: widget.expanded ? 260 : 180,
+    if (block.type == 'image' && block.uploadType != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FeedMediaImage(
+            key: ValueKey(block.url),
+            url: block.url!,
+            uploadType: block.uploadType!,
+            userProfile: widget.userProfile,
+            height: widget.expanded ? 260 : 180,
+          ),
+          if (widget.expanded)
+            FeedAttachment(
+              viewId: widget.viewId,
+              rowId: widget.rowMeta.id,
+              documentId: widget.rowMeta.documentId,
+              name: 'databaseFeed.imageAttachment'.tr(),
+              useUrlFileName: true,
+              url: block.url!,
+              uploadType: block.uploadType!,
+              userProfile: widget.userProfile,
+              interactive: true,
+              icon: Icons.image_outlined,
+            ),
+        ],
       );
     }
     if (block.type == 'divider') return const Divider();
-    if (block.type == 'file' || block.type == 'video' || block.type == 'audio') {
+    if (block.type == 'math_equation') {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Math.tex(block.text, onErrorFallback: (_) => Text(block.text)),
+      );
+    }
+    if (block.table.isNotEmpty) {
+      final rows = block.table;
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const FixedColumnWidth(140),
+          border: TableBorder.all(color: theme.dividerColor),
+          children: [
+            for (var row = 0; row < rows.length; row++)
+              TableRow(children: [
+                for (var col = 0; col < rows.first.length; col++)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(col < rows[row].length ? rows[row][col] : '',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: (row == 0 && block.headerRow ||
+                            col == 0 && block.headerColumn) ? FontWeight.bold : null,
+                      ),
+                      maxLines: widget.expanded ? 12 : 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ]),
+          ],
+        ),
+      );
+    }
+    if (['file', 'video', 'audio', 'link_preview'].contains(block.type)) {
+      if (block.uploadType != null && block.url != null) {
+        return FeedAttachment(
+          viewId: widget.viewId,
+          rowId: widget.rowMeta.id,
+          documentId: widget.rowMeta.documentId,
+          name: block.text,
+          url: block.url!,
+          uploadType: block.uploadType!,
+          userProfile: widget.userProfile,
+          interactive: widget.expanded,
+          allowDownload: block.type == 'file' || block.type == 'audio',
+          icon: block.type == 'video' ? Icons.play_circle_outline :
+            block.type == 'audio' ? Icons.audio_file_outlined :
+            block.type == 'link_preview' ? Icons.link : Icons.attach_file,
+        );
+      }
       return Row(children: [
-        Icon(block.type == 'video' ? Icons.play_circle_outline :
-          block.type == 'audio' ? Icons.audio_file_outlined : Icons.attach_file),
+        const Icon(Icons.attach_file),
         const SizedBox(width: 8),
         Expanded(child: Text(block.text.isEmpty
-            ? 'databaseFeed.attachment'.tr() : block.text,
-          maxLines: 2, overflow: TextOverflow.ellipsis)),
-        if (widget.expanded && block.type == 'video' && block.url != null)
-          IconButton(
-            tooltip: 'databaseFeed.openVideo'.tr(),
-            icon: const Icon(Icons.open_in_new),
-            onPressed: () async {
-              try {
-                await launcher.launchUrl(Uri.parse(block.url!),
-                  mode: launcher.LaunchMode.externalApplication);
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-                    content: Text('databaseFeed.mediaUnavailable'.tr()),
-                  ));
-                }
-              }
-            },
-          ),
+            ? 'databaseFeed.attachment'.tr() : block.text)),
       ]);
+    }
+    if (block.type == 'unsupported') {
+      return Text('databaseFeed.unsupportedBlock'.tr(),
+        style: theme.textTheme.labelSmall);
     }
     final prefix = switch (block.type) {
       'bulleted_list' => '• ',
-      'numbered_list' => '– ',
+      'numbered_list' => '${block.listNumber ?? 1}. ',
+      'toggle_list' => '▾ ',
+      'callout' => '◆ ',
       'todo_list' => block.checked ? '☑ ' : '☐ ',
       'quote' => '❝ ',
       _ => '',
     };
     final style = switch (block.type) {
-      'heading' => theme.textTheme.titleMedium,
+      'heading' => switch (block.headingLevel) {
+        1 => theme.textTheme.titleLarge,
+        2 => theme.textTheme.titleMedium,
+        _ => theme.textTheme.titleSmall,
+      },
       'code' => theme.textTheme.bodySmall,
       'quote' => theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),
       _ => theme.textTheme.bodyMedium,
     };
+    final spans = TextSpan(style: style, children: [
+      if (prefix.isNotEmpty) TextSpan(text: prefix),
+      if (block.runs.isEmpty) TextSpan(text: block.text)
+      else for (final run in block.runs)
+        TextSpan(text: run.text, style: TextStyle(
+          fontWeight: run.bold ? FontWeight.bold : null,
+          fontStyle: run.italic ? FontStyle.italic : null,
+          decoration: TextDecoration.combine([
+            if (run.underline || run.link) TextDecoration.underline,
+            if (run.strike) TextDecoration.lineThrough,
+          ]),
+          color: run.link ? theme.colorScheme.primary : null,
+          backgroundColor: run.code ? theme.colorScheme.surfaceContainerHighest : null,
+        )),
+    ]);
     final text = widget.expanded
-        ? SelectableText(prefix + block.text, style: style)
-        : Text(prefix + block.text, style: style, maxLines: 4,
-            overflow: TextOverflow.ellipsis);
+        ? SelectableText.rich(spans)
+        : Text.rich(spans, maxLines: 4, overflow: TextOverflow.ellipsis);
     return Padding(
       padding: EdgeInsetsDirectional.only(start: block.depth.clamp(0, 4).toDouble() * 12),
       child: text,
@@ -300,13 +382,42 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           if (_status == _PreviewStatus.loading)
             const Center(child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
           if (_status == _PreviewStatus.text) ...[
-            for (final block in _blocks)
+            for (final block in (widget.expanded
+                ? _blocks.skip(_page * _pageSize).take(_pageSize) : _blocks))
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: _renderBlock(context, block),
               ),
-            if (_truncated)
+            if (widget.expanded && (_blocks.length > _pageSize || _truncated))
+              Row(children: [
+                IconButton(
+                  tooltip: 'databaseFeed.previousPage'.tr(),
+                  onPressed: _page == 0 ? null : () => setState(() => _page--),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                Expanded(child: Text(
+                  'databaseFeed.readerPage'.tr(args: ['${_page + 1}']),
+                  textAlign: TextAlign.center,
+                )),
+                IconButton(
+                  tooltip: 'databaseFeed.nextPage'.tr(),
+                  onPressed: (_page + 1) * _pageSize < _blocks.length
+                      ? () => setState(() => _page++)
+                      : _truncated && _readerBudget < 3000
+                          ? () {
+                              setState(() {
+                                _readerBudget = (_readerBudget + 300).clamp(300, 3000).toInt();
+                              });
+                              _load();
+                            }
+                          : null,
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+              ]),
+            if (_truncated && !widget.expanded)
               Text('databaseFeed.moreContent'.tr(), style: theme.textTheme.labelSmall),
+            if (_truncated && widget.expanded && _readerBudget >= 3000)
+              Text('databaseFeed.readerLimit'.tr(), style: theme.textTheme.labelSmall),
           ],
           if (_status == _PreviewStatus.unavailable)
             Row(children: [
@@ -380,6 +491,8 @@ String _extractPreview(DocumentDataPB document, {
 class _FeedBlock {
   const _FeedBlock(this.type, this.text, this.depth, {
     this.url, this.uploadType, this.checked = false,
+    this.runs = const [], this.headingLevel = 2, this.listNumber,
+    this.table = const [], this.headerRow = false, this.headerColumn = false,
   });
   final String type;
   final String text;
@@ -387,21 +500,96 @@ class _FeedBlock {
   final String? url;
   final FileUploadTypePB? uploadType;
   final bool checked;
+  final List<_FeedTextRun> runs;
+  final int headingLevel;
+  final int? listNumber;
+  final List<List<String>> table;
+  final bool headerRow, headerColumn;
+}
+
+class _FeedTextRun {
+  _FeedTextRun(this.text, Map attributes)
+      : bold = attributes['bold'] == true,
+        italic = attributes['italic'] == true,
+        underline = attributes['underline'] == true,
+        strike = attributes['strikethrough'] == true,
+        code = attributes['code'] == true,
+        link = attributes['href'] is String || attributes['link'] is String;
+  final String text;
+  final bool bold, italic, underline, strike, code, link;
 }
 
 /// Preserve persisted block order and nesting; limit materialized text and
 /// images per card. Expanded mode has a larger, still bounded budget.
-(List<_FeedBlock>, bool) _extractFeedBlocks(DocumentDataPB document, bool expanded, bool showMedia) {
+(List<_FeedBlock>, bool) _extractFeedBlocks(DocumentDataPB document, bool expanded, bool showMedia, int budget) {
   final visited = <String>{};
   final pending = <(String, int)>[(document.pageId, -1)];
   final blocks = <_FeedBlock>[];
-  final maxBlocks = expanded ? 1000 : 200;
-  final maxItems = expanded ? 300 : 12;
-  final maxImages = expanded ? 20 : 2;
-  final maxText = expanded ? 40000 : 1400;
+  final maxBlocks = expanded ? budget * 4 : 200;
+  final maxItems = expanded ? budget : 12;
+  final maxImages = expanded ? budget : 2;
+  final maxText = expanded ? budget * 160 : 1400;
+  final listNumbers = <String, int>{};
   var imageCount = 0;
   var textCount = 0;
   var truncated = false;
+
+  // Render bounded simple tables as tables rather than a flattened paragraph
+  // sequence. Larger or non-text tables fall back to ordinary child traversal.
+  List<List<String>>? tableRows(BlockPB table) {
+    final rowIds = document.meta.childrenMap[table.childrenId]?.children;
+    final rowLimit = expanded ? 30 : 4;
+    final colLimit = expanded ? 12 : 4;
+    if (rowIds == null || rowIds.isEmpty || rowIds.length > rowLimit) return null;
+    final rows = <List<String>>[];
+    final used = <String>{table.id};
+    var characters = 0;
+    for (final rowId in rowIds) {
+      if (!used.add(rowId)) return null;
+      final row = document.blocks[rowId];
+      if (row == null || row.ty != 'simple_table_row') return null;
+      final cellIds = document.meta.childrenMap[row.childrenId]?.children;
+      if (cellIds == null || cellIds.isEmpty || cellIds.length > colLimit) return null;
+      final cells = <String>[];
+      for (final cellId in cellIds) {
+        if (!used.add(cellId)) return null;
+        final cell = document.blocks[cellId];
+        if (cell == null || cell.ty != 'simple_table_cell') return null;
+        final childIds = document.meta.childrenMap[cell.childrenId]?.children ?? [];
+        if (childIds.length > 12) return null;
+        final paragraphs = <String>[];
+        for (final childId in childIds) {
+          if (!used.add(childId)) return null;
+          final child = document.blocks[childId];
+          if (child == null || child.ty != 'paragraph' ||
+              document.meta.childrenMap[child.childrenId]?.children.isNotEmpty == true) return null;
+          final raw = jsonDecode(child.data);
+          dynamic delta = raw is Map ? raw['delta'] : null;
+          if (child.externalType == 'text') {
+            final external = document.meta.textMap[child.externalId];
+            if (external != null) delta = jsonDecode(external);
+          }
+          if (delta is String) delta = jsonDecode(delta);
+          if (delta is! List) { paragraphs.add(''); continue; }
+          final buffer = StringBuffer();
+          for (final operation in delta.whereType<Map>()) {
+            final insert = operation['insert'];
+            if (insert is! String) return null;
+            characters += insert.runes.length;
+            if (characters > maxText - textCount) return null;
+            buffer.write(insert);
+          }
+          paragraphs.add(buffer.toString().trim());
+        }
+        cells.add(paragraphs.join('\n'));
+      }
+      if (rows.isNotEmpty && cells.length != rows.first.length) return null;
+      rows.add(cells);
+    }
+    textCount += characters;
+    visited.addAll(used);
+    return rows;
+  }
 
   void image(dynamic url, dynamic type, int depth) {
     if (!showMedia || url is! String || url.isEmpty || url.length > 8192) return;
@@ -434,6 +622,15 @@ class _FeedBlock {
     try {
       final raw = jsonDecode(block.data);
       final data = raw is Map ? raw : const {};
+      if (block.ty == 'simple_table') {
+        final rows = tableRows(block);
+        if (rows != null) {
+          blocks.add(_FeedBlock(block.ty, '', depth, table: rows,
+            headerRow: data['enable_header_row'] == true,
+            headerColumn: data['enable_header_column'] == true));
+          continue;
+        }
+      }
       if (block.ty == 'image') {
         image(data['url'], data['image_type'], depth);
         continue;
@@ -444,21 +641,26 @@ class _FeedBlock {
           for (final item in images.take(maxImages + 1).whereType<Map>()) {
             image(item['url'], item['type'], depth);
           }
-          if (images.length > maxImages) truncated = true;
+          if (showMedia && images.length > maxImages) truncated = true;
         }
         continue;
       }
-      if (['file', 'video', 'audio', 'divider'].contains(block.ty)) {
+      if (['file', 'video', 'audio', 'divider', 'link_preview'].contains(block.ty)) {
         if (!showMedia && block.ty != 'divider') continue;
         final name = data['name'];
         final url = data['url'];
-        final uri = url is String && url.length <= 8192 ? Uri.tryParse(url) : null;
-        final externalVideo = block.ty == 'video' && uri != null &&
-            (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty &&
-            uri.userInfo.isEmpty;
+        final uri = url is String ? FeedMediaSource.webUri(url) : null;
+        final uploadType = block.ty == 'file' ? switch (data['url_type']) {
+          0 => FileUploadTypePB.LocalFile,
+          1 => FileUploadTypePB.NetworkFile,
+          2 => FileUploadTypePB.CloudFile,
+          _ => null,
+        } : uri != null ? FileUploadTypePB.NetworkFile : null;
         blocks.add(_FeedBlock(block.ty,
-          name is String ? String.fromCharCodes(name.runes.take(200)) : '', depth,
-          url: externalVideo ? url as String : null));
+          name is String ? String.fromCharCodes(name.runes.take(200)) :
+            uri?.host ?? '', depth,
+          url: url is String && url.length <= 8192 ? url : null,
+          uploadType: uploadType));
         continue;
       }
       dynamic delta = data['delta'];
@@ -467,8 +669,20 @@ class _FeedBlock {
         if (external != null) delta = jsonDecode(external);
       }
       if (delta is String) delta = jsonDecode(delta);
-      if (delta is! List) continue;
+      if (delta is! List) {
+        if (block.ty == 'math_equation' && data['formula'] is String) {
+          final formula = String.fromCharCodes((data['formula'] as String).runes.take(
+            (maxText - textCount).clamp(0, 4000).toInt()));
+          textCount += formula.runes.length;
+          blocks.add(_FeedBlock('math_equation', formula, depth));
+        } else if (expanded && children?.isNotEmpty != true &&
+            !['paragraph', 'page'].contains(block.ty)) {
+          blocks.add(_FeedBlock('unsupported', '', depth));
+        }
+        continue;
+      }
       final buffer = StringBuffer();
+      final runs = <_FeedTextRun>[];
       final remaining = maxText - textCount;
       var count = 0;
       for (final operation in delta.whereType<Map>()) {
@@ -476,7 +690,10 @@ class _FeedBlock {
         if (insert is! String) continue;
         final runes = insert.runes;
         final part = runes.take(remaining - count).toList();
-        buffer.write(String.fromCharCodes(part));
+        final text = String.fromCharCodes(part);
+        buffer.write(text);
+        final attributes = operation['attributes'];
+        if (text.isNotEmpty) runs.add(_FeedTextRun(text, attributes is Map ? attributes : const {}));
         count += part.length;
         if (count >= remaining) {
           truncated = true;
@@ -486,7 +703,14 @@ class _FeedBlock {
       final text = buffer.toString().trim();
       if (text.isEmpty) continue;
       textCount += count;
-      blocks.add(_FeedBlock(block.ty, text, depth, checked: data['checked'] == true));
+      final parent = block.parentId;
+      final number = block.ty == 'numbered_list'
+          ? (listNumbers[parent] ?? 0) + 1 : null;
+      listNumbers[parent] = number ?? 0;
+      final level = data['level'];
+      blocks.add(_FeedBlock(block.ty, text, depth,
+        checked: data['checked'] == true, runs: runs,
+        headingLevel: level is int ? level : 2, listNumber: number));
     } catch (_) {
       // Ignore malformed blocks without rendering raw data.
     }

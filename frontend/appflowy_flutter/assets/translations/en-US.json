@@ -3575,6 +3575,16 @@
     "select": "Select"
   },
   "databaseFeed": {
+    "download": "Download attachment",
+    "downloaded": "Attachment saved.",
+    "downloadFailed": "Could not open or save the attachment (maximum 64 MB).",
+    "openLink": "Open link",
+    "unsupportedBlock": "This block type is not available in the Feed reader.",
+    "readerLimit": "The Feed reader's processing limit has been reached.",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "readerPage": "Page {}",
+    "imageAttachment": "Image",
     "showMedia": "Show media previews",
     "mediaUnavailable": "Media is unavailable or too large.",
     "moreContent": "More content is available; open the page for details.",

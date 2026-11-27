@@ -66,8 +66,9 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   /// 5. check the shared users list
   @override
   Future<FlowyResult<ShareAccessLevel, FlowyError>> getAccessLevel(
-    String pageId,
-  ) async {
+    String pageId, {
+    bool failOnLookupError = false,
+  }) async {
     final userResult = await UserBackendService.getCurrentUserProfile();
     final user = userResult.fold(
       (s) => s,
@@ -153,7 +154,9 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
           'failed to get user access level: $failure, in page: $pageId',
         );
 
-        // return the read access level if the user is not found
+        // Legacy screens preserve their read-only fallback. Feed can opt out
+        // when permission lookup fails rather than continue showing cached data.
+        if (failOnLookupError) return FlowyResult.failure(failure);
         return FlowyResult.success(ShareAccessLevel.readOnly);
       },
     );
