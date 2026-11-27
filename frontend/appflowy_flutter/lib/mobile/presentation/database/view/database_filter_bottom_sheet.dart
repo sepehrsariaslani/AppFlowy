@@ -60,7 +60,7 @@ class _MobileFilterEditorState extends State<MobileFilterEditor> {
       ),
       child: Column(
         children: [
-          IgnorePointer(ignoring: !editable, child: const _Header()),
+          _Header(editable: editable),
           SizedBox(
             height: 400,
             child: PageView.builder(
@@ -83,7 +83,9 @@ class _MobileFilterEditorState extends State<MobileFilterEditor> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header();
+  const _Header({required this.editable});
+
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +97,7 @@ class _Header extends StatelessWidget {
             children: [
               if (_isBackButtonShown(state))
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: AppBarBackButton(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -112,9 +114,9 @@ class _Header extends StatelessWidget {
                   fontSize: 16.0,
                 ),
               ),
-              if (_isSaveButtonShown(state))
+              if (editable && _isSaveButtonShown(state))
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: AppBarSaveButton(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -384,8 +386,8 @@ class _FilterItem extends StatelessWidget {
               ],
             ),
           ),
-          Positioned(
-            right: 8,
+          PositionedDirectional(
+            end: 8,
             top: 6,
             child: _deleteButton(context),
           ),

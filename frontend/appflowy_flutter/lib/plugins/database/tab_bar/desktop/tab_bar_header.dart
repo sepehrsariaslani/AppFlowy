@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'dart:async';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -78,7 +79,14 @@ class TabBarHeader extends StatelessWidget {
     final tabBar = state.tabBars[state.selectedIndex];
     final controller =
         state.tabBarControllerByViewId[tabBar.viewId]!.controller;
-    return tabBar.builder.settingBar(context, controller);
+    return BlocProvider(
+      key: ValueKey('filter-access-${controller.viewId}'),
+      create: (_) => PageAccessLevelBloc(view: controller.view)
+        ..add(const PageAccessLevelEvent.initial()),
+      child: Builder(
+        builder: (context) => tabBar.builder.settingBar(context, controller),
+      ),
+    );
   }
 }
 

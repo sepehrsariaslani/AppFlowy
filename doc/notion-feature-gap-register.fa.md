@@ -239,7 +239,7 @@
 
 ### A
 
-- Advanced filters (گروه‌های تو در توی AND/OR با ویرایش و ذخیرهٔ واقعی در desktop/mobile؛ جابه‌جایی آزاد و propertyهای محاسبه‌ای و تأیید اجرایی هنوز نیست)
+- Advanced filters (گروه‌های تو در توی AND/OR با ویرایش و ذخیرهٔ واقعی در desktop/mobile و کنترل قفل و دسترسی؛ جابه‌جایی آزاد و propertyهای محاسبه‌ای و تأیید اجرایی هنوز نیست)
 - Agent knowledge
 - AI chat history
 - AI custom instructions

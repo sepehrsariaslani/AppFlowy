@@ -250,16 +250,27 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
   }
 
   Widget _leaf(FilterPB node, DatabaseFilter? filter, FieldInfo? field) {
-    if (filter != null && field != null &&
-        _bloc.state.fields.any((candidate) => candidate.id == field.id)) {
-      if (!widget.editable) {
-        return Text(
-          '${field.name}: ${filter.getContentDescription(field)}',
-          overflow: TextOverflow.ellipsis,
-          maxLines: 2,
-        );
+    if (filter != null && field != null) {
+      final canEdit = _bloc.state.fields.any((candidate) => candidate.id == field.id);
+      if (widget.editable && canEdit) {
+        return widget.leafBuilder(filter, field);
       }
-      return widget.leafBuilder(filter, field);
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '${field.name}: ${filter.getContentDescription(field)}',
+            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+          ),
+          if (widget.editable)
+            IconButton(
+              tooltip: 'databaseFilterTree.deleteCondition'.tr(),
+              onPressed: _busy ? null : () => _delete(node),
+              icon: const Icon(Icons.delete_outline, size: 18),
+            ),
+        ],
+      );
     }
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,

@@ -325,9 +325,16 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
         horizontal:
             context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
       ),
-      child: tabBar.builder.settingBarExtension(
-        context,
-        controller,
+      child: BlocProvider(
+        key: ValueKey('filter-extension-access-${controller.viewId}'),
+        create: (_) => PageAccessLevelBloc(view: controller.view)
+          ..add(const PageAccessLevelEvent.initial()),
+        child: Builder(
+          builder: (context) => tabBar.builder.settingBarExtension(
+            context,
+            controller,
+          ),
+        ),
       ),
     );
   }
