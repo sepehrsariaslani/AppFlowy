@@ -153,7 +153,7 @@ class DashboardCardSettings {
   final bool wide;
 
   static DashboardCardSettings? fromJson(Object? raw) {
-    if (raw is! Map || raw['id'] is! String || raw['title'] is! String) return null;
+    if (raw is! Map || raw['id'] is! String || raw['title'] is! String || raw['chart'] is! Map) return null;
     final id = raw['id'] as String;
     if (id.isEmpty) return null;
     return DashboardCardSettings(

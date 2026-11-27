@@ -310,7 +310,8 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return SingleChildScrollView(
+      child: Column(
       children: [
         _Header(
           title: LocaleKeys.grid_settings_createView.tr(),
@@ -401,6 +402,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
           ),
         ),
       ],
+    ),
     );
   }
 }

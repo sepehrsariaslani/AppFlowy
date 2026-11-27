@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -23,6 +24,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+/// Limits active backend cell reads across the entire dashboard. Cancelled
+/// chart generations never start new queued requests.
+class ChartReadPool {
+  ChartReadPool({required this.maxConcurrent}) : assert(maxConcurrent > 0);
+  final int maxConcurrent;
+  final Queue<Completer<void>> _waiting = Queue();
+  int _active = 0;
+
+  Future<T> run<T>(Future<T> Function() action) async {
+    if (_active >= maxConcurrent) {
+      final waiter = Completer<void>();
+      _waiting.add(waiter);
+      await waiter.future;
+    } else {
+      _active++;
+    }
+    try {
+      return await action();
+    } finally {
+      if (_waiting.isNotEmpty) {
+        _waiting.removeFirst().complete();
+      } else {
+        _active--;
+      }
+    }
+  }
+}
+
 class ChartPage extends StatefulWidget {
   const ChartPage({
     super.key,
@@ -30,6 +59,7 @@ class ChartPage extends StatefulWidget {
     required this.databaseController,
     this.shrinkWrap = false,
     this.sharedGridBloc,
+    this.readPool,
     this.cardSettings,
     this.onSaveCardSettings,
     this.allowCardEdits = true,
@@ -39,6 +69,7 @@ class ChartPage extends StatefulWidget {
   final DatabaseController databaseController;
   final bool shrinkWrap;
   final GridBloc? sharedGridBloc;
+  final ChartReadPool? readPool;
   final ChartViewSettings? cardSettings;
   final Future<bool> Function(ChartViewSettings)? onSaveCardSettings;
   final bool allowCardEdits;
@@ -70,6 +101,7 @@ class _ChartPageState extends State<ChartPage> {
     super.initState();
     _settings = widget.cardSettings ?? ChartViewSettings.fromExtra(widget.view.extra);
     if (widget.sharedGridBloc != null) {
+      _isLoadingChartData = true;
       // BlocConsumer does not deliver the already-current state to its listener.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _onGridStateChanged(context, _gridBloc.state);
@@ -926,7 +958,14 @@ class _ChartPageState extends State<ChartPage> {
         final results = await Future.wait(batch.map((row) async {
           final values = <String, Object?>{};
           for (final field in fields) {
-            values[field.id] = await _loadCell(row, field);
+            if (!mounted || generation != _loadGeneration) break;
+            final pool = widget.readPool;
+            values[field.id] = pool == null
+                ? await _loadCell(row, field)
+                : await pool.run(() async {
+                    if (!mounted || generation != _loadGeneration) return null;
+                    return await _loadCell(row, field);
+                  });
           }
           return (rowId: row.rowId, values: values);
         }));
@@ -1009,7 +1048,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
-    if (_isSavingSettings) return;
+    if (_isSavingSettings || !widget.allowCardEdits) return;
     if (nextSettings.chartType == _settings.chartType &&
         nextSettings.aggregation == _settings.aggregation &&
         nextSettings.dateBucket == _settings.dateBucket &&
@@ -1039,7 +1078,7 @@ class _ChartPageState extends State<ChartPage> {
       setState(() {
         _isSavingSettings = false;
         // The dashboard owns the authoritative settings.
-        _settings = widget.cardSettings ?? (success ? nextSettings : previousSettings);
+        _settings = success ? nextSettings : (widget.cardSettings ?? previousSettings);
         _loadSignature = null;
       });
       _loadChartData(_gridBloc.state);

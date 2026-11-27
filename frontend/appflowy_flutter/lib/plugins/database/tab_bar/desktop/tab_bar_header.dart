@@ -386,7 +386,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         color: Theme.of(context).iconTheme.color,
       );
     } else if (isDashboardDatabaseView(widget.view)) {
-      icon = Icon(Icons.dashboard_outlined, size: 16, color: Theme.of(context).hintColor);
+      icon = Icon(Icons.dashboard_outlined, size: 14, color: Theme.of(context).iconTheme.color);
     } else if (isChartDatabaseView(widget.view)) {
       icon = Icon(
         Icons.insert_chart_outlined,

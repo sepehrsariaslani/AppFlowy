@@ -30,16 +30,15 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late final _grid = GridBloc(
-    view: widget.view, databaseController: widget.databaseController,
-    shrinkWrapped: widget.shrinkWrap,
-  )..add(const GridEvent.initial());
-  late final _access = PageAccessLevelBloc(view: widget.view)
-    ..add(PageAccessLevelEvent.initial());
+  late final GridBloc _grid;
+  late final PageAccessLevelBloc _access;
+  final _readPool = ChartReadPool(maxConcurrent: 16);
   late final _listener = ViewListener(viewId: widget.view.id);
   DashboardViewSettings? _settings;
   bool _saving = false;
   bool _loading = false;
+  int _readRevision = 0;
+  bool _reloadAfterSave = false;
 
   bool get _editable => mounted && !_saving && !_loading &&
       _settings != null && _access.state.isEditable &&
@@ -48,9 +47,17 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    _grid = GridBloc(view: widget.view, databaseController: widget.databaseController,
+      shrinkWrapped: widget.shrinkWrap)..add(const GridEvent.initial());
+    _access = PageAccessLevelBloc(view: widget.view)..add(PageAccessLevelEvent.initial());
     _read(widget.view.extra);
     _listener.start(onViewUpdated: (view) {
-      if (!mounted || _saving) return;
+      if (!mounted) return;
+      if (_saving) {
+        _reloadAfterSave = true;
+        return;
+      }
+      _readRevision++;
       setState(() => _read(view.extra));
     });
     unawaited(_reload());
@@ -67,13 +74,23 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _reload() async {
     if (_loading || _saving) return;
+    final revision = ++_readRevision;
     setState(() => _loading = true);
-    final result = await ViewBackendService.getView(widget.view.id);
-    if (!mounted) return;
-    setState(() {
-      _loading = false;
-      result.fold((view) => _read(view.extra), (_) => _settings = null);
-    });
+    try {
+      final result = await ViewBackendService.getView(widget.view.id);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (revision != _readRevision) return;
+        result.fold((view) { _read(view.extra); }, (_) { _settings = null; });
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (revision == _readRevision) _settings = null;
+      });
+    }
   }
 
   Future<bool> _save(List<DashboardCardSettings> cards) async {
@@ -81,7 +98,10 @@ class _DashboardPageState extends State<DashboardPage> {
     final previous = _settings!;
     final next = DashboardViewSettings(cards: List.unmodifiable(cards));
     final expected = jsonEncode(previous.toJson());
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _reloadAfterSave = false;
+    });
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.view.id,
       update: (extra) {
@@ -120,6 +140,9 @@ class _DashboardPageState extends State<DashboardPage> {
         SnackBar(content: Text('databaseDashboard.saveFailed'.tr())),
       );
       await _reload();
+    } else if (_reloadAfterSave) {
+      // Re-read after notifications received during the save; do not destroy cards.
+      await _reload();
     }
     return success;
   }
@@ -157,21 +180,21 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _rename(DashboardCardSettings card) async {
     if (!_editable) return;
-    final controller = TextEditingController(text: card.title);
+    var draft = card.title;
     final title = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('databaseDashboard.editName'.tr()),
-        content: TextField(controller: controller, autofocus: true, maxLength: 80),
+        content: TextFormField(initialValue: card.title, autofocus: true,
+          maxLength: 80, onChanged: (value) => draft = value),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context),
             child: Text('databaseDashboard.cancel'.tr())),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+          FilledButton(onPressed: () => Navigator.pop(context, draft.trim()),
             child: Text('databaseDashboard.save'.tr())),
         ],
       ),
     );
-    controller.dispose();
     if (!mounted || title == null || title.isEmpty || !_editable) return;
     await _replaceCard(card.id, (current) => current.copyWith(title: title));
   }
@@ -242,7 +265,7 @@ class _DashboardPageState extends State<DashboardPage> {
   );
 
   Widget _buildDashboard(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator.adaptive());
+    if (_loading && _settings == null) return const Center(child: CircularProgressIndicator.adaptive());
     final settings = _settings;
     if (settings == null) {
       return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -272,7 +295,7 @@ class _DashboardPageState extends State<DashboardPage> {
             if (settings.cards.length >= DashboardViewSettings.maxCards)
               Text('databaseDashboard.limit'.tr()),
           ]),
-        if (_saving) const LinearProgressIndicator(minHeight: 2),
+        if (_saving || _loading) const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 12),
         if (settings.cards.isEmpty)
           Padding(padding: const EdgeInsets.all(24),
@@ -316,6 +339,7 @@ class _DashboardPageState extends State<DashboardPage> {
         view: widget.view,
         databaseController: widget.databaseController,
         sharedGridBloc: _grid,
+        readPool: _readPool,
         cardSettings: card.chart,
         allowCardEdits: editable,
         onSaveCardSettings: (settings) => _replaceCard(card.id, (current) => current.copyWith(chart: settings)),
