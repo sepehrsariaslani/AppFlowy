@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'draggable_option_button_feedback.dart';
 import 'option_button.dart';
+import '../notion_block_range.dart';
 
 // this flag is used to disable the tooltip of the block when it is dragged
 ValueNotifier<bool> isDraggingAppFlowyEditorBlock = ValueNotifier(false);
@@ -36,6 +37,8 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
   late BlockComponentContext blockComponentContext;
 
   Offset? globalPosition;
+  List<Node> _draggedNodes = const [];
+  bool _active = false;
 
   @override
   void initState() {
@@ -47,8 +50,10 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
 
   @override
   void dispose() {
+    if (_active) {
+      _finishDrag();
+    }
     node.dispose();
-
     super.dispose();
   }
 
@@ -77,13 +82,18 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
 
   void _onDragStart() {
     globalPosition = null;
+    _draggedNodes = selectedSiblingBlocks(
+      widget.editorState, widget.blockComponentContext.node,
+    );
+    _active = true;
     EditorNotification.dragStart().post();
     isDraggingAppFlowyEditorBlock.value = true;
     widget.editorState.selectionService.removeDropTarget();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
-    if (!mounted || !widget.editorState.editable) return;
+    if (!mounted || !widget.editorState.editable ||
+        !isLiveSiblingRange(widget.editorState, _draggedNodes)) return;
     isDraggingAppFlowyEditorBlock.value = true;
 
     final offset = details.globalPosition;
@@ -125,6 +135,7 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
           editorState: widget.editorState,
           data: data,
           dragNode: widget.blockComponentContext.node,
+          draggedNodes: _draggedNodes,
         );
       },
     );
@@ -133,19 +144,23 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
 
     // auto scroll the page when the drag position is at the edge of the screen
     widget.editorState.scrollService?.startAutoScroll(
-      details.localPosition,
+      details.globalPosition,
     );
   }
 
   void _onDragEnd(DraggableDetails details) {
+    if (!_active) return;
     isDraggingAppFlowyEditorBlock.value = false;
-
-    widget.editorState.selectionService.removeDropTarget();
-
+    if (!widget.editorState.isDisposed) {
+      widget.editorState.scrollService?.stopAutoScroll();
+      widget.editorState.selectionService.removeDropTarget();
+    }
     final offset = globalPosition;
     globalPosition = null;
-    if (offset == null || !mounted || !widget.editorState.editable) {
-      EditorNotification.dragEnd().post();
+    if (offset == null || !mounted || widget.editorState.isDisposed ||
+        !widget.editorState.editable ||
+        !isLiveSiblingRange(widget.editorState, _draggedNodes)) {
+      _finishDrag();
       return;
     }
 
@@ -188,10 +203,22 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
       node: widget.blockComponentContext.node,
       acceptedPath: data?.cursorNode?.path,
       dragOffset: offset,
+      draggedNodes: _draggedNodes,
     ).catchError((Object error, StackTrace stackTrace) {
       Log.error(error);
-    }).whenComplete(() {
-      EditorNotification.dragEnd().post();
-    });
+    }).whenComplete(_finishDrag);
+  }
+
+  void _finishDrag() {
+    if (!_active) return;
+    _active = false;
+    _draggedNodes = const [];
+    globalPosition = null;
+    isDraggingAppFlowyEditorBlock.value = false;
+    if (!widget.editorState.isDisposed) {
+      widget.editorState.scrollService?.stopAutoScroll();
+      widget.editorState.selectionService.removeDropTarget();
+    }
+    EditorNotification.dragEnd().post();
   }
 }

@@ -5,6 +5,8 @@ import 'package:appflowy_editor/appflowy_editor.dart'
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../notion_block_range.dart';
+
 enum HorizontalPosition { left, center, right }
 
 enum VerticalPosition { top, middle, bottom }
@@ -23,6 +25,7 @@ Future<void> dragToMoveNode(
   required Node node,
   required Offset dragOffset,
   Path? acceptedPath,
+  List<Node>? draggedNodes,
 }) async {
   if (acceptedPath == null) {
     Log.info('acceptedPath is null');
@@ -32,17 +35,20 @@ Future<void> dragToMoveNode(
   final editorState = context.read<EditorState>();
   if (!editorState.editable ||
       editorState.getNodeAtPath(node.path)?.id != node.id) return;
+  final nodes = draggedNodes ?? selectedSiblingBlocks(editorState, node);
+  if (!isLiveSiblingRange(editorState, nodes) ||
+      nodes.any((node) => !canMoveBlock(node))) return;
   final targetNode = editorState.getNodeAtPath(acceptedPath);
   if (targetNode == null) {
     Log.info('targetNode is null');
     return;
   }
 
-  if (shouldIgnoreDragTarget(
+  if (nodes.any((dragged) => shouldIgnoreDragTarget(
     editorState: editorState,
-    dragNode: node,
+    dragNode: dragged,
     targetPath: acceptedPath,
-  )) {
+  ))) {
     Log.info('Drop ignored: node($node, ${node.path}), path($acceptedPath)');
     return;
   }
@@ -55,6 +61,12 @@ Future<void> dragToMoveNode(
 
   final (verticalPosition, horizontalPosition, _) = position;
   Path newPath = targetNode.path;
+  final sideDrop = horizontalPosition == HorizontalPosition.right ||
+      (horizontalPosition == HorizontalPosition.left &&
+          verticalPosition == VerticalPosition.middle);
+  // Side-by-side placement for a range is handled separately from a
+  // normal sibling move; do not silently move only its first block.
+  if (sideDrop && nodes.length != 1) return;
 
   // if the horizontal position is right, creating a column block to contain the target node and the drag node
   if (horizontalPosition == HorizontalPosition.right) {
@@ -163,24 +175,9 @@ Future<void> dragToMoveNode(
     newPath = newPath.next;
   }
 
-  // Check if the drop should be ignored
-  if (shouldIgnoreDragTarget(
-    editorState: editorState,
-    dragNode: node,
-    targetPath: newPath,
-  )) {
-    Log.info(
-      'Drop ignored: node($node, ${node.path}), path($acceptedPath)',
-    );
-    return;
-  }
-
-  Log.info('Moving node($node, ${node.path}) to path($newPath)');
-
-  final transaction = editorState.transaction;
-  transaction.insertNode(newPath, node.deepCopy());
-  transaction.deleteNode(node);
-  await editorState.apply(transaction);
+  final transaction = buildSiblingMove(editorState, nodes, newPath);
+  if (transaction == null) return;
+  await editorState.apply(transaction, skipHistoryDebounce: true);
 }
 
 (VerticalPosition, HorizontalPosition, Rect)? getDragAreaPosition(

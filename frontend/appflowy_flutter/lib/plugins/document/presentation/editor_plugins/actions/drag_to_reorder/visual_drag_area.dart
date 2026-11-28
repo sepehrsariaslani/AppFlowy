@@ -4,6 +4,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
 import 'util.dart';
+import '../notion_block_range.dart';
 
 class VisualDragArea extends StatelessWidget {
   const VisualDragArea({
@@ -11,21 +12,25 @@ class VisualDragArea extends StatelessWidget {
     required this.data,
     required this.dragNode,
     required this.editorState,
+    this.draggedNodes,
   });
 
   final DragAreaBuilderData data;
   final Node dragNode;
   final EditorState editorState;
+  final List<Node>? draggedNodes;
 
   @override
   Widget build(BuildContext context) {
     final targetNode = data.targetNode;
 
-    final ignore = shouldIgnoreDragTarget(
-      editorState: editorState,
-      dragNode: dragNode,
-      targetPath: targetNode.path,
-    );
+    final nodes = draggedNodes ?? selectedSiblingBlocks(editorState, dragNode);
+    final ignore = !isLiveSiblingRange(editorState, nodes) ||
+        nodes.any((node) => !canMoveBlock(node) || shouldIgnoreDragTarget(
+          editorState: editorState,
+          dragNode: node,
+          targetPath: targetNode.path,
+        ));
     if (ignore) {
       return const SizedBox.shrink();
     }
@@ -47,6 +52,22 @@ class VisualDragArea extends StatelessWidget {
     }
 
     final (verticalPosition, horizontalPosition, globalBlockRect) = position;
+    final sideDrop = horizontalPosition == HorizontalPosition.right ||
+        (horizontalPosition == HorizontalPosition.left &&
+            verticalPosition == VerticalPosition.middle);
+    if (sideDrop && nodes.length != 1) return const SizedBox.shrink();
+    if (!sideDrop) {
+      final path = horizontalPosition == HorizontalPosition.center &&
+              verticalPosition != VerticalPosition.top &&
+              nodeTypesThatCanContainChildNode.contains(targetNode.type)
+          ? targetNode.path.child(0)
+          : verticalPosition == VerticalPosition.top
+              ? targetNode.path
+              : targetNode.path.next;
+      if (!canMoveSiblingBlocks(editorState, nodes, path)) {
+        return const SizedBox.shrink();
+      }
+    }
 
     // 44 is the width of the drag indicator
     final indicatorWidth = min(44.0, globalBlockRect.width / 4);

@@ -14,6 +14,8 @@ import 'package:appflowy_editor/appflowy_editor.dart'
     hide QuoteBlockKeys, quoteNode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'notion_block_range.dart';
+
 class BlockActionOptionState {}
 
 class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
@@ -26,6 +28,25 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
   final Map<String, BlockComponentBuilder> blockComponentBuilder;
 
   Future<void> handleAction(OptionAction action, Node node) async {
+    if (editorState.isDisposed || !editorState.editable ||
+        node.path.isEmpty ||
+        editorState.getNodeAtPath(node.path)?.id != node.id) return;
+    if (action == OptionAction.moveUp || action == OptionAction.moveDown) {
+      final nodes = selectedSiblingBlocks(editorState, node);
+      final destination = adjacentSiblingSlot(
+        nodes, down: action == OptionAction.moveDown,
+      );
+      if (destination == null) return;
+      final move = buildSiblingMove(editorState, nodes, destination);
+      if (move == null) return;
+      EditorNotification.dragStart().post();
+      try {
+        await editorState.apply(move, skipHistoryDebounce: true);
+      } finally {
+        EditorNotification.dragEnd().post();
+      }
+      return;
+    }
     final transaction = editorState.transaction;
     switch (action) {
       case OptionAction.delete:
@@ -36,11 +57,8 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         EditorNotification.paste().post();
         break;
       case OptionAction.moveUp:
-        transaction.moveNode(node.path.previous, node);
-        break;
       case OptionAction.moveDown:
-        transaction.moveNode(node.path.next.next, node);
-        break;
+        return;
       case OptionAction.copyLinkToBlock:
         await _copyLinkToBlock(node);
         break;
@@ -58,38 +76,56 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         throw UnimplementedError();
     }
 
-    await editorState.apply(transaction);
+    if (transaction.operations.isNotEmpty) {
+      await editorState.apply(transaction, skipHistoryDebounce: true);
+    }
   }
 
   /// If the selection is a block selection, delete the selected blocks.
   /// Otherwise, delete the selected block.
   void _deleteBlocks(Transaction transaction, Node selectedNode) {
-    final selection = editorState.selection;
-    final selectionType = editorState.selectionType;
-    if (selectionType == SelectionType.block && selection != null) {
-      final nodes = editorState.getNodesInSelection(selection.normalized);
-      transaction.deleteNodes(nodes);
+    final nodes = selectedSiblingBlocks(editorState, selectedNode);
+    if (!isLiveSiblingRange(editorState, nodes) ||
+        nodes.any((node) => !canMoveBlock(node))) return;
+    final start = nodes.first.path;
+    final parent = nodes.first.parent;
+    if (parent == null) return;
+    final remaining = parent.children.length - nodes.length;
+    transaction.deleteNodesAtPath(start, nodes.length);
+    if (remaining == 0) {
+      // Keep the document or a nested text/column container editable.
+      transaction.add(
+        InsertOperation(start, [paragraphNode()]),
+        transform: false,
+      );
+      transaction.afterSelection = Selection.collapsed(Position(path: start));
     } else {
-      transaction.deleteNode(selectedNode);
+      final index = start.last.clamp(0, remaining - 1).toInt();
+      transaction.afterSelection = Selection.collapsed(
+        Position(path: start.parent.child(index)),
+      );
     }
   }
 
   Future<void> _duplicateBlock(Transaction transaction, Node node) async {
-    final selection = editorState.selection;
-    final selectionType = editorState.selectionType;
-    if (selectionType == SelectionType.block && selection != null) {
-      final nodes = editorState.getNodesInSelection(selection.normalized);
-      for (final node in nodes) {
-        _validateNode(node);
-      }
-      transaction.insertNodes(
-        selection.normalized.end.path.next,
-        nodes.map((e) => _copyBlock(e)).toList(),
-      );
-    } else {
-      _validateNode(node);
-      transaction.insertNode(node.path.next, _copyBlock(node));
+    final nodes = selectedSiblingBlocks(editorState, node);
+    if (!isLiveSiblingRange(editorState, nodes) ||
+        nodes.any((node) => !canMoveBlock(node))) return;
+    for (final selected in nodes) {
+      _validateNode(selected);
     }
+    final copies = nodes.map(_copyBlock).toList(growable: false);
+    final destination = nodes.last.path.next;
+    transaction
+      ..insertNodes(destination, copies, deepCopy: false)
+      ..customSelectionType = SelectionType.block
+      ..afterSelection = Selection(
+        start: Position(path: destination),
+        end: Position(
+          path: destination.nextNPath(copies.length - 1),
+          offset: copies.last.delta?.length ?? 1,
+        ),
+      );
   }
 
   void _validateNode(Node node) {
