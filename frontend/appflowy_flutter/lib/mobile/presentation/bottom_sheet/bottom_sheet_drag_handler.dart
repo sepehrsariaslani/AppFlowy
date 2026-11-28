@@ -8,11 +8,11 @@ class MobileBottomSheetDragHandler extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10.0),
       child: Container(
-        width: 60,
+        width: 36,
         height: 4,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(2.0),
-          color: Theme.of(context).hintColor,
+          color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: .4),
         ),
       ),
     );

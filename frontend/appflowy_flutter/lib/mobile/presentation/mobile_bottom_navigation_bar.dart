@@ -8,7 +8,6 @@ import 'package:appflowy/mobile/presentation/widgets/navigation_bar_button.dart'
 import 'package:appflowy/shared/popup_menu/appflowy_popup_menu.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
-import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/presentation/notifications/number_red_dot.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -132,7 +131,7 @@ class _MobileBottomNavigationBarState extends State<MobileBottomNavigationBar> {
       body: widget.navigationShell,
       extendBody: true,
       bottomNavigationBar: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 250),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
         switchInCurve: Curves.easeInOut,
         switchOutCurve: Curves.easeInOut,
         transitionBuilder: _transitionBuilder,
@@ -385,20 +384,14 @@ class _NotificationNavigationBar extends StatelessWidget {
 
 extension on BuildContext {
   Color get backgroundColor {
-    return Theme.of(this).isLightMode
-        ? Colors.white.withValues(alpha: 0.95)
-        : const Color(0xFF23262B).withValues(alpha: 0.95);
+    return Theme.of(this).colorScheme.surface.withValues(alpha: .97);
   }
 
   Color get borderColor {
-    return Theme.of(this).isLightMode
-        ? const Color(0x141F2329)
-        : const Color(0xFF23262B).withValues(alpha: 0.5);
+    return Theme.of(this).dividerColor;
   }
 
   Border? get border {
-    return Theme.of(this).isLightMode
-        ? Border(top: BorderSide(color: borderColor))
-        : null;
+    return Border(top: BorderSide(color: borderColor));
   }
 }

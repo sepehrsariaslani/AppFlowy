@@ -6,7 +6,7 @@ import 'package:reorderable_tabbar/reorderable_tabbar.dart';
 class MobileSpaceTabBar extends StatelessWidget {
   const MobileSpaceTabBar({
     super.key,
-    this.height = 38.0,
+    this.height = 44.0,
     required this.tabController,
     required this.tabs,
     required this.onReorder,
@@ -33,23 +33,23 @@ class MobileSpaceTabBar extends StatelessWidget {
 
     return Container(
       height: height,
-      padding: const EdgeInsets.only(left: 8.0),
+      padding: const EdgeInsetsDirectional.only(start: 8),
       child: ReorderableTabBar(
         controller: tabController,
         tabs: tabs.map((e) => Tab(text: e.tr)).toList(),
         indicatorSize: TabBarIndicatorSize.label,
-        indicatorColor: Theme.of(context).primaryColor,
+        indicatorColor: Theme.of(context).colorScheme.onSurface,
         isScrollable: true,
         labelStyle: labelStyle,
-        labelColor: baseStyle?.color,
+        labelColor: Theme.of(context).colorScheme.onSurface,
         labelPadding: const EdgeInsets.symmetric(horizontal: 12.0),
         unselectedLabelStyle: unselectedLabelStyle,
         overlayColor: WidgetStateProperty.all(Colors.transparent),
         indicator: RoundUnderlineTabIndicator(
           width: 28.0,
           borderSide: BorderSide(
-            color: Theme.of(context).primaryColor,
-            width: 3,
+            color: Theme.of(context).colorScheme.onSurface,
+            width: 2,
           ),
         ),
         onReorder: onReorder,

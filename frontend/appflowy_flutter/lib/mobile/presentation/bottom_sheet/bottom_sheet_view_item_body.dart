@@ -48,7 +48,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
       case MobileViewItemBottomSheetBodyAction.rename:
         return FlowyOptionTile.text(
           text: LocaleKeys.button_rename.tr(),
-          height: 52.0,
+          height: 48.0,
           leftIcon: const FlowySvg(
             FlowySvgs.view_item_rename_s,
             size: Size.square(18),
@@ -63,7 +63,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
       case MobileViewItemBottomSheetBodyAction.duplicate:
         return FlowyOptionTile.text(
           text: LocaleKeys.button_duplicate.tr(),
-          height: 52.0,
+          height: 48.0,
           leftIcon: const FlowySvg(
             FlowySvgs.duplicate_s,
             size: Size.square(18),
@@ -78,7 +78,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
       case MobileViewItemBottomSheetBodyAction.share:
         return FlowyOptionTile.text(
           text: LocaleKeys.button_share.tr(),
-          height: 52.0,
+          height: 48.0,
           leftIcon: const FlowySvg(
             FlowySvgs.share_s,
             size: Size.square(18),
@@ -92,7 +92,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
       case MobileViewItemBottomSheetBodyAction.delete:
         return FlowyOptionTile.text(
           text: LocaleKeys.button_delete.tr(),
-          height: 52.0,
+          height: 48.0,
           textColor: Theme.of(context).colorScheme.error,
           leftIcon: FlowySvg(
             FlowySvgs.trash_s,
@@ -108,7 +108,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
         );
       case MobileViewItemBottomSheetBodyAction.addToFavorites:
         return FlowyOptionTile.text(
-          height: 52.0,
+          height: 48.0,
           text: LocaleKeys.button_addToFavorites.tr(),
           leftIcon: const FlowySvg(
             FlowySvgs.favorite_s,
@@ -122,7 +122,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
         );
       case MobileViewItemBottomSheetBodyAction.removeFromFavorites:
         return FlowyOptionTile.text(
-          height: 52.0,
+          height: 48.0,
           text: LocaleKeys.button_removeFromFavorites.tr(),
           leftIcon: const FlowySvg(
             FlowySvgs.favorite_section_remove_from_favorite_s,
@@ -136,7 +136,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
         );
       case MobileViewItemBottomSheetBodyAction.removeFromRecent:
         return FlowyOptionTile.text(
-          height: 52.0,
+          height: 48.0,
           text: LocaleKeys.button_removeFromRecent.tr(),
           leftIcon: const FlowySvg(
             FlowySvgs.remove_from_recent_s,

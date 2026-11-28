@@ -18,14 +18,14 @@ class BottomSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return SizedBox(height: 44, child: Stack(
       alignment: Alignment.center,
       children: [
         if (onClose != null)
-          Positioned(
-            left: 0,
+          PositionedDirectional(
+            start: 0,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: BottomSheetCloseButton(
                 onTap: onClose,
               ),
@@ -36,14 +36,15 @@ class BottomSheetHeader extends StatelessWidget {
             child: FlowyText.medium(
               title!,
               fontSize: 16,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
             ),
           ),
         if (onDone != null || confirmButton != null)
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: confirmButton ?? BottomSheetDoneButton(onDone: onDone),
           ),
       ],
-    );
+    ));
   }
 }

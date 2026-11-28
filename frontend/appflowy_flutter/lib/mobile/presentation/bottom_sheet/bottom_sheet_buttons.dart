@@ -1,4 +1,3 @@
-import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -14,18 +13,11 @@ class BottomSheetCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap ?? () => Navigator.pop(context),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16.0),
-        child: SizedBox(
-          width: 18,
-          height: 18,
-          child: FlowySvg(
-            FlowySvgs.m_bottom_sheet_close_m,
-          ),
-        ),
-      ),
+    return IconButton(
+      tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+      onPressed: onTap ?? () => Navigator.pop(context),
+      icon: const Icon(Icons.close, size: 20),
     );
   }
 }
@@ -40,17 +32,16 @@ class BottomSheetDoneButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onDone ?? () => Navigator.pop(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12.0),
-        child: FlowyText(
+    return TextButton(
+      onPressed: onDone ?? () => Navigator.pop(context),
+      style: TextButton.styleFrom(minimumSize: const Size(48, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 12)),
+      child: FlowyText(
           LocaleKeys.button_done.tr(),
           color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.w500,
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
-      ),
     );
   }
 }
@@ -65,17 +56,17 @@ class BottomSheetRemoveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onRemove,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12.0),
-        child: FlowyText(
+    return TextButton(
+      onPressed: onRemove,
+      style: TextButton.styleFrom(minimumSize: const Size(48, 44),
+        foregroundColor: Theme.of(context).colorScheme.error,
+        padding: const EdgeInsets.symmetric(horizontal: 12)),
+      child: FlowyText(
           LocaleKeys.button_remove.tr(),
-          color: Theme.of(context).colorScheme.primary,
+          color: Theme.of(context).colorScheme.error,
           fontWeight: FontWeight.w500,
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
-      ),
     );
   }
 }
@@ -90,18 +81,11 @@ class BottomSheetBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap ?? () => Navigator.pop(context),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16.0),
-        child: SizedBox(
-          width: 18,
-          height: 18,
-          child: FlowySvg(
-            FlowySvgs.m_bottom_sheet_back_s,
-          ),
-        ),
-      ),
+    return IconButton(
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 44),
+      onPressed: onTap ?? () => Navigator.pop(context),
+      icon: const BackButtonIcon(),
     );
   }
 }

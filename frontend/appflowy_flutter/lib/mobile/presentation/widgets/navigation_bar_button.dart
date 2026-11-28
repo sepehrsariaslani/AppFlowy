@@ -21,11 +21,11 @@ class NavigationBarButton extends StatelessWidget {
     return Opacity(
       opacity: enable ? 1.0 : 0.3,
       child: Container(
-        height: 40,
+        height: 44,
         decoration: ShapeDecoration(
           shape: RoundedRectangleBorder(
-            side: const BorderSide(color: Color(0x3F1F2329)),
-            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(6),
           ),
         ),
         child: FlowyButton(

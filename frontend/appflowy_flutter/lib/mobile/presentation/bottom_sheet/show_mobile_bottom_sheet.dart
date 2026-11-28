@@ -69,20 +69,18 @@ Future<T?> showMobileBottomSheet<T>(
 
   shape ??= const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(
-      top: Radius.circular(16),
+      top: Radius.circular(12),
     ),
   );
 
-  backgroundColor ??= Theme.of(context).brightness == Brightness.light
-      ? const Color(0xFFF7F8FB)
-      : const Color(0xFF23262B);
-  barrierColor ??= Colors.black.withValues(alpha: 0.3);
+  backgroundColor ??= Theme.of(context).colorScheme.surface;
+  barrierColor ??= Theme.of(context).colorScheme.scrim.withValues(alpha: 0.35);
 
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     enableDrag: isDragEnabled,
-    useSafeArea: true,
+    useSafeArea: useSafeArea,
     clipBehavior: Clip.antiAlias,
     constraints: constraints,
     barrierColor: barrierColor,
@@ -246,39 +244,41 @@ class BottomSheetHeader extends StatelessWidget {
           children: [
             if (showBackButton)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: BottomSheetBackButton(
                   onTap: onBack,
                 ),
               ),
             if (showCloseButton)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: BottomSheetCloseButton(
                   onTap: onClose,
                 ),
               ),
             if (showRemoveButton)
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: BottomSheetRemoveButton(
                   onRemove: () => onRemove?.call(),
                 ),
               ),
             Align(
               child: Container(
-                constraints: const BoxConstraints(maxWidth: 250),
+                constraints: BoxConstraints(maxWidth:
+                  (MediaQuery.sizeOf(context).width - 164).clamp(0.0, 250.0).toDouble()),
                 child: Text(
-                  title,
+                  title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: theme.textStyle.heading4.prominent(
                     color: theme.textColorScheme.primary,
-                  ),
+                  ).copyWith(fontSize: 16),
                 ),
               ),
             ),
             if (showDoneButton)
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: BottomSheetDoneButton(
                   onDone: () {
                     if (onDone != null) {

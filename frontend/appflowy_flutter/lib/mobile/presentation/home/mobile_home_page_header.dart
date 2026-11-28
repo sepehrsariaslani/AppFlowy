@@ -130,7 +130,7 @@ class _MobileWorkspace extends StatelessWidget {
                 isEditable: true,
                 figmaLineHeight: 26.0,
                 emojiSize: 24.0,
-                borderRadius: 12.0,
+                borderRadius: 6.0,
                 onSelected: (result) => context.read<UserWorkspaceBloc>().add(
                       UserWorkspaceEvent.updateWorkspaceIcon(
                         workspaceId: currentWorkspace.workspaceId,
@@ -144,7 +144,7 @@ class _MobileWorkspace extends StatelessWidget {
               Flexible(
                 child: FlowyText.semibold(
                   currentWorkspace.name,
-                  fontSize: 20.0,
+                  fontSize: 18.0,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

@@ -39,7 +39,7 @@ class BottomSheetActionWidget extends StatelessWidget {
     return OutlinedButton.icon(
       icon: FlowySvg(
         svg!,
-        size: const Size.square(22.0),
+        size: const Size.square(18),
         color: iconColor,
       ),
       label: FlowyText(
@@ -49,7 +49,7 @@ class BottomSheetActionWidget extends StatelessWidget {
       style: Theme.of(context)
           .outlinedButtonTheme
           .style
-          ?.copyWith(alignment: Alignment.centerLeft),
+          ?.copyWith(alignment: AlignmentDirectional.centerStart),
       onPressed: onTap,
     );
   }

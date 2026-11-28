@@ -60,13 +60,15 @@ class MobileAppearance extends BaseAppearance {
       disabledColor: colorTheme.outline,
       scaffoldBackgroundColor: background,
       appBarTheme: AppBarTheme(
-        toolbarHeight: 44.0,
+        toolbarHeight: 48.0,
+        elevation: 0,
         foregroundColor: onBackground,
         backgroundColor: background,
         centerTitle: false,
         titleTextStyle: TextStyle(
           color: onBackground,
-          fontSize: 18,
+          fontSize: 17,
+          fontFamily: fontStyle.fontFamily,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.05,
         ),
@@ -83,7 +85,8 @@ class MobileAppearance extends BaseAppearance {
       // button
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
-          fixedSize: WidgetStateProperty.all(const Size.fromHeight(48)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+          shape: const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)))),
           elevation: WidgetStateProperty.all(0),
           textStyle: WidgetStateProperty.all(
             TextStyle(
@@ -128,9 +131,14 @@ class MobileAppearance extends BaseAppearance {
       ),
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
-          textStyle: WidgetStateProperty.all(fontStyle),
+          textStyle: WidgetStateProperty.all(fontStyle.copyWith(fontSize: 14, fontWeight: FontWeight.w500)),
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          shape: const WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(6)))),
         ),
       ),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: background,
+        modalBackgroundColor: background, shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(12)))),
       // text
       fontFamily: fontStyle.fontFamily,
       textTheme: TextTheme(

@@ -118,7 +118,7 @@ class MobileViewPage extends StatelessWidget {
       children: [
         // page icon & page title
         _buildTitle(context, state),
-        const VSpace(12.0),
+        const VSpace(6.0),
         // author & last viewed
         _buildNameAndLastViewed(context, state),
       ],
@@ -154,7 +154,7 @@ class MobileViewPage extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 2, right: 8),
+      padding: const EdgeInsetsDirectional.only(top: 2, bottom: 2, end: 8),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8.0),
         child: SizedBox.square(
@@ -169,7 +169,7 @@ class MobileViewPage extends StatelessWidget {
 
   Widget _buildCover(BuildContext context, RecentViewState state) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       child: _ViewCover(
         layout: view.layout,
         coverTypeV1: state.coverTypeV1,
