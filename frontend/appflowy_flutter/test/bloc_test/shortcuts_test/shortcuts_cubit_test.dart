@@ -37,18 +37,15 @@ void main() {
     });
 
     group('fetchShortcuts', () {
-      blocTest<ShortcutsCubit, ShortcutsState>(
-        'fetching settings preserves editor dispatch order',
-        build: () => shortcutsCubit,
-        act: (cubit) => cubit.fetchShortcuts(),
-        verify: (cubit) {
-          expect(cubit.state.commandShortcutEvents, isNot(same(commandShortcutEvents)));
-          final sorted = [...commandShortcutEvents]
-            ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
-          expect(cubit.state.commandShortcutEvents, orderedEquals(sorted));
-          expect(commandShortcutEvents, isNot(same(cubit.state.commandShortcutEvents)));
-        },
-      );
+      test('fetching settings preserves editor dispatch order', () async {
+        final before = commandShortcutEvents.map((e) => e.key).toList();
+        await shortcutsCubit.fetchShortcuts();
+        expect(commandShortcutEvents.map((e) => e.key), orderedEquals(before));
+        final sorted = [...commandShortcutEvents]
+          ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+        expect(shortcutsCubit.state.commandShortcutEvents, orderedEquals(sorted));
+        await shortcutsCubit.close();
+      });
       blocTest<ShortcutsCubit, ShortcutsState>(
         'calls getCustomizeShortcuts() once',
         build: () => shortcutsCubit,

@@ -84,8 +84,8 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
               builder: (context, state) {
                 final filtered = state.commandShortcutEvents
                     .where(
-                      (e) => normalize(e.afLabel).contains(normalize(_query.trim())) ||
-                          normalize(e.command).contains(normalize(_query.trim())),
+                      (e) => PersianSearch.normalize(e.afLabel).contains(PersianSearch.normalize(_query.trim())) ||
+                          PersianSearch.normalize(e.command).contains(PersianSearch.normalize(_query.trim())),
                     )
                     .toList();
 
@@ -352,7 +352,7 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
               Expanded(
                 child: isEditing
                     ? _renderKeybindEditor()
-                    : _renderKeybindings(isHovering),
+                    : _renderKeybindings(),
               ),
             ],
           ),
@@ -361,7 +361,7 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
     );
   }
 
-  Widget _renderKeybindings(bool isHovering) => Row(
+  Widget _renderKeybindings() => Row(
         children: [
           Expanded(
             child: Align(
