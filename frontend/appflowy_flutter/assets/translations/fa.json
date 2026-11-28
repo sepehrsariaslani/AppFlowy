@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "commandActions": "فرمان‌ها",
+    "commandNotifications": "نمایش یا پنهان کردن اعلان‌ها",
+    "commandNextSpace": "رفتن به فضای بعدی",
     "searchSpace": "فضا",
     "searchAllSpaces": "همهٔ فضاها",
     "searchEdited": "آخرین ویرایش",

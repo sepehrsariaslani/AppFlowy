@@ -147,6 +147,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
                         CommandPalette.maybeOf(context)?.updateBlocs(
                           workspaceBloc: workspaceBloc,
                           spaceBloc: spaceBloc,
+                          homeSettings: context.read<HomeSettingBloc>(),
                         );
                       },
                       child: HomeHotKeys(

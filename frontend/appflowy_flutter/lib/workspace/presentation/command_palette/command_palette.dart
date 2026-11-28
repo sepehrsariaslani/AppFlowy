@@ -12,7 +12,12 @@ import 'package:appflowy/workspace/presentation/command_palette/widgets/search_r
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/shortcut_reference.dart';
-import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/palette_command_list.dart';
+import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
+import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
+import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
+import 'package:appflowy/plugins/util.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pbenum.dart';
@@ -65,10 +70,14 @@ class CommandPalette extends InheritedWidget {
   void updateBlocs({
     UserWorkspaceBloc? workspaceBloc,
     SpaceBloc? spaceBloc,
+    HomeSettingBloc? homeSettings,
   }) {
-    notifier.value = notifier.value.copyWith(
+    final old = notifier.value;
+    notifier.value = CommandPaletteNotifierValue(
+      isOpen: false,
       userWorkspaceBloc: workspaceBloc,
       spaceBloc: spaceBloc,
+      homeSettings: homeSettings ?? old.homeSettings,
     );
   }
 
@@ -98,6 +107,7 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
   late ValueNotifier<CommandPaletteNotifierValue> _toggleNotifier =
       widget.notifier;
   bool _isOpen = false;
+  int _overlayGeneration = 0;
 
   @override
   void initState() {
@@ -124,31 +134,38 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
   void _onToggle() {
     if (_toggleNotifier.value.isOpen && !_isOpen) {
       _isOpen = true;
+      final generation = ++_overlayGeneration;
+      final homeSettings = _toggleNotifier.value.homeSettings;
+      final appearance = context.read<AppearanceSettingsCubit>();
       final workspaceBloc = _toggleNotifier.value.userWorkspaceBloc;
       final spaceBloc = _toggleNotifier.value.spaceBloc;
       final commandBloc = context.read<CommandPaletteBloc>();
       Log.info(
         'CommandPalette onToggle: workspaceType ${workspaceBloc?.state.userProfile.workspaceType}',
       );
-      commandBloc.add(CommandPaletteEvent.refreshCachedViews());
+      commandBloc.add(const CommandPaletteEvent.clearSearch());
+      commandBloc.add(const CommandPaletteEvent.refreshCachedViews());
       FlowyOverlay.show(
         context: context,
         builder: (_) => MultiBlocProvider(
           providers: [
             BlocProvider.value(value: commandBloc),
-            if (workspaceBloc != null) BlocProvider.value(value: workspaceBloc),
-            if (spaceBloc != null) BlocProvider.value(value: spaceBloc),
+            if (workspaceBloc != null && !workspaceBloc.isClosed) BlocProvider.value(value: workspaceBloc),
+            if (spaceBloc != null && !spaceBloc.isClosed) BlocProvider.value(value: spaceBloc),
+            if (homeSettings != null && !homeSettings.isClosed) BlocProvider.value(value: homeSettings),
+            BlocProvider.value(value: appearance),
           ],
           child: CommandPaletteModal(shortcutBuilder: _buildShortcut),
         ),
       ).then((_) {
-        if (!mounted) return;
+        if (!mounted || generation != _overlayGeneration) return;
         _isOpen = false;
+        if (!commandBloc.isClosed) commandBloc.add(const CommandPaletteEvent.clearSearch());
         _toggleNotifier.value = _toggleNotifier.value.copyWith(isOpen: false);
       });
     } else if (!_toggleNotifier.value.isOpen && _isOpen) {
-      FlowyOverlay.pop(context);
       _isOpen = false;
+      FlowyOverlay.pop(context);
     }
   }
 
@@ -182,10 +199,17 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
       );
 }
 
-class CommandPaletteModal extends StatelessWidget {
+class CommandPaletteModal extends StatefulWidget {
   const CommandPaletteModal({super.key, required this.shortcutBuilder});
 
   final Widget Function(Widget) shortcutBuilder;
+
+  @override
+  State<CommandPaletteModal> createState() => _CommandPaletteModalState();
+}
+
+class _CommandPaletteModalState extends State<CommandPaletteModal> {
+  final _commandsKey = GlobalKey<PaletteCommandListState>();
 
   @override
   Widget build(BuildContext context) {
@@ -227,22 +251,35 @@ class CommandPaletteModal extends StatelessWidget {
             height: height,
             constraints: BoxConstraints(maxWidth: width, maxHeight: height),
             expandHeight: false,
-            child: shortcutBuilder(
+            child: widget.shortcutBuilder(
               // Change mainAxisSize to max so Expanded works correctly.
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                 child: Column(
                   children: [
-                    SearchField(query: state.query, isLoading: searching),
+                    SearchField(query: state.query, isLoading: searching,
+                      onCommandKey: (key, text) {
+                        if (!text.trim().startsWith('>')) return false;
+                        if (text.trim() != state.query) return key == LogicalKeyboardKey.enter ||
+                            key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.arrowUp ||
+                            key == LogicalKeyboardKey.arrowDown;
+                        return _commandsKey.currentState?.handleKey(key) ?? false;
+                      }),
                     if (noQuery)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 8, end: 8, bottom: 8),
-                        child: Align(alignment: AlignmentDirectional.centerStart,
-                          child: Text('notionUi.commandHint'.tr(),
+                        child: Row(children: [
+                          Expanded(child: Text('notionUi.commandHint'.tr(),
                             style: Theme.of(context).textTheme.bodySmall)),
+                          TextButton.icon(icon: const Icon(Icons.terminal, size: 16),
+                            label: Text('notionUi.commandActions'.tr()),
+                            onPressed: () => context.read<CommandPaletteBloc>().add(
+                              const CommandPaletteEvent.searchChanged(search: '>'))),
+                        ]),
                       ),
                     if (commandMode)
-                      Expanded(child: _PaletteCommands(query: state.query!.substring(1).trim())),
+                      Expanded(child: _PaletteCommands(listKey: _commandsKey,
+                        query: state.query!.substring(1).trim())),
                     if (noQuery)
                       Flexible(
                         child: RecentViewsList(
@@ -282,44 +319,86 @@ class CommandPaletteModal extends StatelessWidget {
 }
 
 class _PaletteCommands extends StatelessWidget {
-  const _PaletteCommands({required this.query});
+  const _PaletteCommands({required this.query, required this.listKey});
   final String query;
+  final GlobalKey<PaletteCommandListState> listKey;
 
   @override
   Widget build(BuildContext context) {
     final tabs = getIt<TabsBloc>();
-    final commands = <(String, IconData, VoidCallback)>[
-      ('notionUi.newPage', Icons.add, () => createNewPageNotifier.value++),
-      ('notionUi.historyBack', Icons.undo, () => tabs.add(const TabsEvent.navigateHistory(-1))),
-      ('notionUi.historyForward', Icons.redo, () => tabs.add(const TabsEvent.navigateHistory(1))),
-      ('notionUi.closeTab', Icons.close, () => tabs.add(const TabsEvent.closeCurrentTab())),
-      ('notionUi.newTab', Icons.tab, () => tabs.add(const TabsEvent.newBlankTab())),
-      if (tabs.closedTabs.last != null)
-        ('notionUi.reopenTab', Icons.restore, () => tabs.add(const TabsEvent.reopenClosedTab())),
-      ('trash.text', Icons.delete_outline, () {
-        getIt<MenuSharedState>().latestOpenView = null;
-        tabs.add(TabsEvent.openPlugin(plugin: makePlugin(pluginType: PluginType.trash)));
-      }),
-    ];
-    final visible = commands.where((item) => query.isEmpty ||
-      PersianSearch.matches(item.$1.tr(), query)).toList();
-    if (visible.isEmpty) return Center(child: Text('notionUi.noCommands'.tr()));
-    return ListView.builder(
-      itemCount: visible.length,
-      itemBuilder: (context, index) {
-        final command = visible[index];
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: FlowyButton(
-            leftIcon: Icon(command.$2, size: 18),
-            text: Text(command.$1.tr()),
-            onTap: () {
+    final home = context.read<HomeSettingBloc?>();
+    final appearance = context.read<AppearanceSettingsCubit?>();
+    final workspace = context.watch<UserWorkspaceBloc?>()?.state.currentWorkspace;
+    final mod = UniversalPlatform.isMacOS ? '⌘' : 'Ctrl';
+    return BlocBuilder<TabsBloc, TabsState>(
+      bloc: tabs,
+      builder: (context, state) => AnimatedBuilder(
+        animation: Listenable.merge([tabs.navigationHistory, tabs.closedTabs]),
+        builder: (context, _) {
+          final current = state.currentPageManager;
+          final notifier = current.plugin.notifier;
+          final view = notifier is ViewPluginNotifier ? notifier.view : null;
+          final hasPage = view != null && !view.isSpace;
+          final canUseWorkspace = workspace != null && !tabs.isRestoringSession;
+          PaletteCommand command(String id, String label, IconData icon,
+            List<String> aliases, VoidCallback action, {bool enabled = true, String? shortcut}) =>
+              PaletteCommand(id: id, label: label.tr(), icon: icon, aliases: aliases,
+                enabled: enabled, action: action, shortcut: shortcut);
+          final commands = [
+            command('newPage', 'notionUi.newPage', Icons.add, ['new page', 'create page', 'ساخت صفحه'],
+              () => createNewPageNotifier.value++, enabled: canUseWorkspace, shortcut: '$mod + N'),
+            command('back', 'notionUi.historyBack', Icons.undo, ['back', 'previous page', 'بازگشت'],
+              () => tabs.add(const TabsEvent.navigateHistory(-1)),
+              enabled: tabs.navigationHistory.canBack, shortcut: '$mod + ['),
+            command('forward', 'notionUi.historyForward', Icons.redo, ['forward', 'next page', 'جلو'],
+              () => tabs.add(const TabsEvent.navigateHistory(1)),
+              enabled: tabs.navigationHistory.canForward, shortcut: '$mod + ]'),
+            command('newTab', 'notionUi.newTab', Icons.tab, ['new tab', 'افزودن تب'],
+              () => tabs.add(const TabsEvent.newBlankTab()), shortcut: '$mod + T'),
+            command('closeTab', 'notionUi.closeTab', Icons.close, ['close tab', 'بستن زبانه'],
+              () => tabs.add(const TabsEvent.closeCurrentTab()),
+              enabled: !current.isPinned && (state.pages > 1 || hasPage), shortcut: '$mod + W'),
+            command('reopenTab', 'notionUi.reopenTab', Icons.restore, ['reopen tab', 'restore tab', 'بازیابی تب'],
+              () => tabs.add(const TabsEvent.reopenClosedTab()),
+              enabled: tabs.closedTabs.last != null, shortcut: '$mod + Shift + T'),
+            command('previousTab', 'notionUi.shortcutTabPrevious', Icons.arrow_back, ['previous tab', 'تب قبلی'],
+              () => tabs.add(TabsEvent.selectTab(tabs.state.currentIndex - 1)),
+              enabled: state.currentIndex > 0, shortcut: '$mod + Page Up'),
+            command('nextTab', 'notionUi.shortcutTabNext', Icons.arrow_forward, ['next tab', 'تب بعدی'],
+              () => tabs.add(TabsEvent.selectTab(tabs.state.currentIndex + 1)),
+              enabled: state.currentIndex < state.pages - 1, shortcut: '$mod + Page Down'),
+            command('pin', current.isPinned ? 'tabMenu.unpinTab' : 'tabMenu.pinTab', Icons.push_pin_outlined,
+              current.isPinned ? ['unpin tab', 'برداشتن سنجاق'] : ['pin tab', 'سنجاق تب'],
+              () => tabs.add(TabsEvent.togglePin(current.plugin.id)), enabled: hasPage),
+            command('closeOthers', 'tabMenu.closeOthers', Icons.tab_unselected, ['close other tabs', 'بستن سایر تب ها'],
+              () => tabs.add(TabsEvent.closeOtherTabs(current.plugin.id)),
+              enabled: state.pageManagers.any((manager) => !identical(manager, current) && !manager.isPinned)),
+            command('rename', 'notionUi.shortcutRename', Icons.edit_outlined, ['rename page', 'نام صفحه'],
+              () => getIt<RenameViewBloc>().add(const RenameViewEvent.open()),
+              enabled: hasPage && view?.isLocked == false, shortcut: 'F2'),
+            command('sidebar', 'notionUi.shortcutSidebar', Icons.view_sidebar_outlined, ['sidebar', 'toggle sidebar', 'نوار کناری'],
+              () { if (home != null && !home.isClosed) home.collapseMenu(); },
+              enabled: home != null && !home.isClosed, shortcut: '$mod + \\'),
+            command('theme', 'notionUi.shortcutTheme', Icons.dark_mode_outlined, ['theme', 'dark mode', 'light mode', 'پوسته', 'دارک مود'],
+              () { if (appearance != null && !appearance.isClosed) appearance.toggleThemeMode(); },
+              enabled: appearance != null && !appearance.isClosed, shortcut: '$mod + Shift + L'),
+            command('notifications', 'notionUi.commandNotifications', Icons.notifications_outlined, ['notifications', 'inbox', 'اعلان'],
+              () { if (home != null && !home.isClosed) home.add(const HomeSettingEvent.collapseNotificationPanel()); },
+              enabled: home != null && !home.isClosed),
+            command('nextSpace', 'notionUi.commandNextSpace', Icons.workspaces_outline, ['next space', 'switch space', 'فضای بعدی'],
+              () => switchToTheNextSpace.value++, enabled: canUseWorkspace, shortcut: '$mod + O'),
+            command('trash', 'trash.text', Icons.delete_outline, ['trash', 'deleted pages', 'زباله دان'], () {
+              getIt<MenuSharedState>().latestOpenView = null;
+              tabs.add(TabsEvent.openPlugin(plugin: makePlugin(pluginType: PluginType.trash)));
+            }, enabled: canUseWorkspace),
+          ];
+          return PaletteCommandList(key: listKey, query: query, commands: commands,
+            onRun: (command) {
               FlowyOverlay.pop(context);
-              command.$3();
-            },
-          ),
-        );
-      },
+              command.action();
+            });
+        },
+      ),
     );
   }
 }
@@ -383,11 +462,13 @@ class CommandPaletteNotifierValue {
     this.isOpen = false,
     this.userWorkspaceBloc,
     this.spaceBloc,
+    this.homeSettings,
   });
 
   final bool isOpen;
   final UserWorkspaceBloc? userWorkspaceBloc;
   final SpaceBloc? spaceBloc;
+  final HomeSettingBloc? homeSettings;
 
   CommandPaletteNotifierValue copyWith({
     bool? isOpen,
@@ -398,6 +479,7 @@ class CommandPaletteNotifierValue {
       isOpen: isOpen ?? this.isOpen,
       userWorkspaceBloc: userWorkspaceBloc ?? this.userWorkspaceBloc,
       spaceBloc: spaceBloc ?? this.spaceBloc,
+      homeSettings: homeSettings,
     );
   }
 }

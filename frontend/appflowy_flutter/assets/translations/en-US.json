@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "commandActions": "Commands",
+    "commandNotifications": "Toggle notifications",
+    "commandNextSpace": "Next space",
     "searchSpace": "Space",
     "searchAllSpaces": "All spaces",
     "searchEdited": "Last edited",

@@ -11,10 +11,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class SearchField extends StatefulWidget {
-  const SearchField({super.key, this.query, this.isLoading = false});
+  const SearchField({super.key, this.query, this.isLoading = false, this.onCommandKey});
 
   final String? query;
   final bool isLoading;
+  final bool Function(LogicalKeyboardKey key, String text)? onCommandKey;
 
   @override
   State<SearchField> createState() => _SearchFieldState();
@@ -41,6 +42,12 @@ class _SearchFieldState extends State<SearchField> {
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    final composing = controller.value.composing;
+    if (composing.isValid && !composing.isCollapsed) return KeyEventResult.ignored;
+    if (node.hasFocus && event is KeyDownEvent &&
+        widget.onCommandKey?.call(event.logicalKey, controller.text) == true) {
+      return KeyEventResult.handled;
+    }
     if (node.hasFocus &&
         event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.arrowDown) {
@@ -62,6 +69,9 @@ class _SearchFieldState extends State<SearchField> {
     super.didUpdateWidget(oldWidget);
     if (widget.query != oldWidget.query && widget.query == null) {
       controller.clear();
+    } else if (widget.query == '>' && controller.text.trim().isEmpty) {
+      controller.value = const TextEditingValue(text: '>', selection: TextSelection.collapsed(offset: 1));
+      focusNode.requestFocus();
     }
   }
 
