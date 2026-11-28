@@ -20,6 +20,7 @@ class DraggableItem<T extends Object> extends StatefulWidget {
     this.enableAutoScroll = true,
     this.hitTestSize = const Size(100, 100),
     this.onDragging,
+    this.dragAnchorStrategy = childDragAnchorStrategy,
   });
 
   final T data;
@@ -40,6 +41,7 @@ class DraggableItem<T extends Object> extends StatefulWidget {
   final Size hitTestSize;
 
   final void Function(bool isDragging)? onDragging;
+  final DragAnchorStrategy dragAnchorStrategy;
 
   @override
   State<DraggableItem<T>> createState() => _DraggableItemState<T>();
@@ -68,6 +70,7 @@ class _DraggableItemState<T extends Object> extends State<DraggableItem<T>> {
       onLeave: widget.onLeave,
       builder: (_, __, ___) => _Draggable<T>(
         data: widget.data,
+        dragAnchorStrategy: widget.dragAnchorStrategy,
         feedback: widget.feedback ?? widget.child,
         childWhenDragging: widget.childWhenDragging ?? widget.child,
         child: widget.child,
@@ -92,12 +95,23 @@ class _DraggableItemState<T extends Object> extends State<DraggableItem<T>> {
     );
   }
 
+  @override
+  void dispose() {
+    dragTarget = null;
+    autoScroller?.stopAutoScroll();
+    super.dispose();
+  }
+
   void initAutoScrollerIfNeeded(BuildContext context) {
     if (!widget.enableAutoScroll || disableAutoScrollWhenDragging) {
+      autoScroller?.stopAutoScroll();
+      dragTarget = null;
       return;
     }
 
-    scrollable = Scrollable.of(context);
+    final currentScrollable = Scrollable.maybeOf(context);
+    if (currentScrollable == scrollable && autoScroller != null) return;
+    scrollable = currentScrollable;
     if (scrollable == null) {
       throw FlutterError(
         'DraggableItem must be wrapped inside a Scrollable widget '
@@ -129,6 +143,7 @@ class _Draggable<T extends Object> extends StatelessWidget {
     this.onDraggableCanceled,
     this.onDragEnd,
     this.onDragCompleted,
+    this.dragAnchorStrategy = childDragAnchorStrategy,
   });
 
   /// The data that will be dropped by this draggable.
@@ -148,12 +163,14 @@ class _Draggable<T extends Object> extends StatelessWidget {
 
   final VoidCallback? onDragCompleted;
   final DragEndCallback? onDragEnd;
+  final DragAnchorStrategy dragAnchorStrategy;
 
   @override
   Widget build(BuildContext context) {
     return UniversalPlatform.isMobile
         ? LongPressDraggable<T>(
             data: data,
+            dragAnchorStrategy: dragAnchorStrategy,
             feedback: feedback,
             childWhenDragging: childWhenDragging,
             onDragUpdate: onDragUpdate,
@@ -163,6 +180,7 @@ class _Draggable<T extends Object> extends StatelessWidget {
           )
         : Draggable<T>(
             data: data,
+            dragAnchorStrategy: dragAnchorStrategy,
             feedback: feedback,
             childWhenDragging: childWhenDragging,
             onDragUpdate: onDragUpdate,

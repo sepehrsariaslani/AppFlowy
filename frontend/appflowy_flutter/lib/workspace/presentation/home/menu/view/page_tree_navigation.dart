@@ -47,7 +47,10 @@ class PageTreeNavigation {
     if (context != null && context.mounted) {
       Scrollable.ensureVisible(context,
         duration: Duration.zero,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        alignmentPolicy: key == LogicalKeyboardKey.arrowUp ||
+                key == LogicalKeyboardKey.home
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       );
     }
     return true;

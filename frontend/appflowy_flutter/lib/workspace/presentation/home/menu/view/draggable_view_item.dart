@@ -60,6 +60,9 @@ class _DraggableViewItemState extends State<DraggableViewItem> {
 
     return DraggableItem<ViewPB>(
       data: widget.view,
+      // DragTargetDetails.offset represents the feedback origin. Anchor
+      // feedback at the pointer so hit-testing uses the actual drop location.
+      dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragging: widget.onDragging,
       onWillAcceptWithDetails: (details) =>
           details.data.id != widget.view.id && !details.data.isLocked,
