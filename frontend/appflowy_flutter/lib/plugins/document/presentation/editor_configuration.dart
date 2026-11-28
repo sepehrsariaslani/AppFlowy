@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/paragraph/rtl_paragraph_component.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_page.dart';
@@ -498,7 +499,7 @@ ParagraphBlockComponentBuilder _buildParagraphBlockComponentBuilder(
   ShowPlaceholder? showParagraphPlaceholder,
   String Function(Node)? placeholderText,
 ) {
-  return ParagraphBlockComponentBuilder(
+  return RtlParagraphComponentBuilder(
     configuration: configuration.copyWith(
       placeholderText: placeholderText,
       textStyle: (node, {TextSpan? textSpan}) => _buildTextStyleInTableCell(

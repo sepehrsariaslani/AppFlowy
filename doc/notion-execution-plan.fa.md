@@ -141,3 +141,5 @@ flutter build macos --debug
 - [x] تم مشترک فشردهٔ Formula/Rollup (۱۳ بدنه، ۱۲ label، ۱۶ title)، RTL مستقل از Navigator؛ expression فرمول LTR.
 - [x] جهت workspace در FlowyOverlay و RowDetail/RowPropertyList/DatabaseDocumentPage و عنوان ردیف؛ dialog مرکزی تا ۸۲۰، spacing فشرده و icon computed property.
 - [ ] P01.07/08: اعتبارسنجی بصری چهار تصویر گزارش‌شده، RTL و LTR، sidebar و row popup و full page، Feed/Grid با viewport بزرگ و کوچک. CI قبلی ناموفق است.
+
+- [x] اصلاح کد مختصات selection/caret پاراگراف نسبت به RenderParagraph و Stack به جای جابه‌جایی ثابت؛ تست دستی Persian + mixed text و selection پس از wrap لازم است. بلوک‌های heading/list هنوز باید جداگانه تست شوند.

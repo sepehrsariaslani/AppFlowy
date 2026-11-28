@@ -206,3 +206,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - اصلاح Full Width: وضعیت عرض صفحه به نماهای داخلی داده شد؛ Feed در حالت تمام‌عرض محدودیت عرض کارت ندارد، padding تب‌ها جهت‌دار است. بالادست AppFlowy در تاریخچه موجود؛ ارتقای editor نیازمند مهاجرت SDK است. آزمون اجرایی باز است.
 
 - اصلاح گزارش تصویری: جهت workspace در overlay/row properties و عنوان و صفحهٔ ردیف و تم فشردهٔ دیالوگ Formula/Rollup. آزمون اجرایی باز است.
+
+- اصلاح مختصات caret/selection پاراگراف با adapter روی API عمومی appflowy-editor نسخهٔ pin‌شده؛ offset واقعی RenderParagraph نسبت به Stack و تبدیل معکوس localToGlobal لحاظ شده است. تست اجرایی/بصری انجام نشده؛ بلوک‌های دیگر باید ممیزی شوند.
