@@ -98,7 +98,7 @@ class VisualDragArea extends StatelessWidget {
             width: breakWidth,
             color: Theme.of(context).colorScheme.primary,
           ),
-          const SizedBox(width: padding),
+          SizedBox(width: padding),
           Container(
             height: 2,
             width: max(0.0, width - breakWidth - padding),
