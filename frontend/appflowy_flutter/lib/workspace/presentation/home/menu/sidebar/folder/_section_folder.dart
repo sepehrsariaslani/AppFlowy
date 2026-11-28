@@ -5,6 +5,7 @@ import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/folder/_folder_header.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -99,12 +100,14 @@ class _SectionFolderState extends State<SectionFolder> {
       return [];
     }
 
-    return widget.views.map(
+    final archive = PageArchiveScope.of(context);
+    final visible = widget.views.where((view) => archive?.hides(view) != true).toList();
+    return visible.map(
       (view) => ViewItem(
         key: ValueKey('${widget.spaceType.name} ${view.id}'),
         spaceType: widget.spaceType,
         engagedInExpanding: true,
-        isFirstChild: view.id == widget.views.first.id,
+        isFirstChild: view.id == visible.first.id,
         view: view,
         level: 0,
         leftPadding: HomeSpaceViewSizes.leftPadding,

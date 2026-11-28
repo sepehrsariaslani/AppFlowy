@@ -27,6 +27,7 @@ import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/command_palette/command_palette.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/footer/sidebar_footer.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/footer/sidebar_upgrade_application_button.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/header/sidebar_top_menu.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/header/sidebar_user.dart';
@@ -40,7 +41,7 @@ import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/workspace.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart'
-    show UserProfilePB;
+    show UserProfilePB, WorkspaceTypePB;
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -213,7 +214,18 @@ class HomeSideBar extends StatelessWidget {
                   },
                 ),
               ],
-              child: _Sidebar(userProfile: userProfile),
+              child: state.currentWorkspace!.workspaceType == WorkspaceTypePB.LocalW
+                  ? PageArchiveHost(
+                      key: ValueKey(workspaceId),
+                      isCurrent: () {
+                        if (!context.mounted) return false;
+                        final current = context.read<UserWorkspaceBloc>().state.currentWorkspace;
+                        return current?.workspaceId == workspaceId &&
+                            current?.workspaceType == WorkspaceTypePB.LocalW;
+                      },
+                      child: _Sidebar(userProfile: userProfile),
+                    )
+                  : _Sidebar(userProfile: userProfile),
             ),
           );
         },

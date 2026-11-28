@@ -8,6 +8,7 @@ import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favo
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_pin_action.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -187,8 +188,10 @@ class _FavoriteGroups extends StatelessWidget {
     String title, {
     bool showHeader = true,
   }) {
+    final archive = PageArchiveScope.of(context);
+    final visible = views.where((v) => archive?.hides(v) != true).toList();
     return [
-      if (views.isNotEmpty) ...[
+      if (visible.isNotEmpty) ...[
         if (showHeader)
           FlowyText(
             title,
@@ -196,7 +199,7 @@ class _FavoriteGroups extends StatelessWidget {
             color: Theme.of(context).hintColor,
           ),
         const VSpace(2),
-        _FavoriteGroupedViews(views: views),
+        _FavoriteGroupedViews(views: visible),
         const VSpace(8),
       ],
     ];

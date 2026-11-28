@@ -7,6 +7,7 @@ import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_menu.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_pin_action.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -35,7 +36,8 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.views.isEmpty) {
+    final archive = PageArchiveScope.of(context);
+    if (widget.views.every((v) => archive?.hides(v) == true) || widget.views.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -76,8 +78,13 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
     if (!state.isExpanded) return const SizedBox.shrink();
 
     final favoriteBloc = context.watch<FavoriteBloc>();
-    final pinnedViews =
-        favoriteBloc.state.pinnedViews.map((e) => e.item).toList();
+    final allPinned = favoriteBloc.state.pinnedViews.map((e) => e.item).toList();
+    final archive = PageArchiveScope.of(context);
+    final pinnedViews = allPinned.where((view) => archive?.hides(view) != true).toList();
+    // Do not reorder using filtered indices; archived pins retain their order.
+    if (pinnedViews.length != allPinned.length) {
+      return Column(children: pinnedViews.map(buildViewItem).toList());
+    }
 
     if (pinnedViews.isEmpty) return const SizedBox.shrink();
     if (pinnedViews.length == 1) {

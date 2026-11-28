@@ -1,0 +1,165 @@
+import 'package:appflowy/workspace/application/view/page_archive.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/search_icon.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
+import 'package:flutter/material.dart';
+
+String archiveText(BuildContext context, String en, String fa) =>
+    context.locale.languageCode == 'fa' ? fa : en;
+
+class PageArchiveHost extends StatefulWidget {
+  const PageArchiveHost({super.key, required this.isCurrent, required this.child});
+  final bool Function() isCurrent;
+  final Widget child;
+
+  @override
+  State<PageArchiveHost> createState() => _PageArchiveHostState();
+}
+
+class _PageArchiveHostState extends State<PageArchiveHost> {
+  late final _controller = PageArchiveController(isCurrent: () => widget.isCurrent());
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.refresh();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PageArchiveScope(
+    controller: _controller, child: widget.child,
+  );
+}
+
+class PageArchiveScope extends InheritedNotifier<PageArchiveController> {
+  const PageArchiveScope({super.key, required PageArchiveController controller,
+    required super.child}) : super(notifier: controller);
+
+  static PageArchiveController? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageArchiveScope>()?.notifier;
+}
+
+class SidebarArchiveButton extends StatelessWidget {
+  const SidebarArchiveButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final archive = PageArchiveScope.of(context);
+    if (archive == null) return const SizedBox.shrink();
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        ),
+        icon: const Icon(Icons.archive_outlined, size: 18),
+        label: Text(archiveText(context, 'Archive', 'آرشیو'), style: const TextStyle(fontSize: 13)),
+        onPressed: () {
+          archive.refresh();
+          showDialog<void>(
+            context: context,
+            builder: (_) => _ArchiveDialog(controller: archive),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ArchiveDialog extends StatefulWidget {
+  const _ArchiveDialog({required this.controller});
+  final PageArchiveController controller;
+
+  @override
+  State<_ArchiveDialog> createState() => _ArchiveDialogState();
+}
+
+class _ArchiveDialogState extends State<_ArchiveDialog> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final archive = widget.controller;
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedBuilder(
+      animation: archive,
+      builder: (context, _) {
+        final pages = archive.archivedPages.where((page) =>
+            page.nameOrDefault.toLowerCase().contains(_query)).toList()
+          ..sort((a,b) => a.nameOrDefault.compareTo(b.nameOrDefault));
+        return AlertDialog(
+          title: Text(archiveText(context, 'Archived pages', 'صفحات آرشیوشده')),
+          content: SizedBox(
+            width: 440,
+            height: 360,
+            child: Column(
+              children: [
+                Text(archiveText(context, 'Archived pages keep their content and original location.',
+                    'محتوا و محل اصلی صفحات آرشیوشده حفظ می‌شود.')),
+                const SizedBox(height: 12),
+                TextField(
+                  onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: archiveText(context, 'Search archive', 'جست‌وجوی آرشیو'),
+                    isDense: true,
+                  ),
+                ),
+                if (archive.busy) const LinearProgressIndicator(),
+                if (archive.error != null) ...[
+                  Text(archive.error!, style: TextStyle(color: colors.error)),
+                  TextButton(
+                    onPressed: archive.busy ? null : archive.refresh,
+                    child: Text(archiveText(context, 'Retry', 'تلاش دوباره')),
+                  ),
+                ],
+                Expanded(
+                  child: pages.isEmpty
+                    ? Center(child: Text(archiveText(context, 'No archived pages', 'صفحه‌ای در آرشیو نیست')))
+                    : ListView.builder(
+                      itemCount: pages.length,
+                      itemBuilder: (context, index) {
+                        final page = pages[index];
+                        return ListTile(
+                          key: ValueKey(page.id),
+                          leading: SizedBox.square(dimension: 20, child: page.buildIcon(context)),
+                          title: Text(page.nameOrDefault, overflow: TextOverflow.ellipsis),
+                          onTap: !archive.active || archive.busy ? null : () {
+                            Navigator.of(context).pop();
+                            page.id.navigateTo();
+                          },
+                          trailing: IconButton(
+                            tooltip: archiveText(context, 'Restore to sidebar', 'بازگرداندن به سایدبار'),
+                            icon: const Icon(Icons.unarchive_outlined),
+                            onPressed: !archive.active || archive.busy || page.isLocked ? null : () async {
+                              final ok = await archive.setArchived(page.id, false);
+                              if (!context.mounted || !ok) return;
+                              showToastNotification(context: context,
+                                message: archiveText(context, 'Page restored', 'صفحه بازگردانده شد'));
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(),
+              child: Text(archiveText(context, 'Close', 'بستن'))),
+          ],
+        );
+      },
+    );
+  }
+}

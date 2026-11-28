@@ -14,6 +14,8 @@ import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
@@ -162,7 +164,12 @@ class ViewItem extends StatelessWidget {
             context.read<TabsBloc>().openPlugin(state.lastCreatedView!),
         builder: (context, state) {
           // filter the child views that should be ignored
+          final archive = PageArchiveScope.of(context);
+          if (!isPlaceholder && archive?.hides(state.view) == true) return const SizedBox.shrink();
           List<ViewPB> childViews = state.view.childViews;
+          if (archive != null) {
+            childViews = childViews.where((v) => !archive.hides(v)).toList();
+          }
           if (shouldIgnoreView != null) {
             childViews = childViews
                 .where((v) => shouldIgnoreView!(v) != IgnoreViewType.hide)
@@ -882,7 +889,34 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
   ) {
     // Reuse the sidebar SpaceBloc; avoid starting a backend listener
     // for every permanently mounted row action.
+    final archive = PageArchiveScope.of(context);
     return ViewMoreActionPopover(
+        archiveAction: archive != null && archive.loaded && !archive.busy &&
+            PageArchiveIndex.canArchive(widget.view)
+          ? () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: Text(archiveText(dialogContext, 'Archive page?', 'صفحه آرشیو شود؟')),
+                  content: Text(archiveText(dialogContext,
+                    'The page and its descendants will be hidden from the sidebar, not deleted.',
+                    'صفحه و زیرصفحه‌های آن از سایدبار پنهان می‌شوند و حذف نخواهند شد.')),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(LocaleKeys.button_cancel.tr())),
+                    FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(archiveText(dialogContext, 'Archive', 'آرشیو'))),
+                  ],
+                ),
+              );
+              if (confirmed != true || !archive.active) return;
+              final ok = await archive.setArchived(widget.view.id, true);
+              if (!context.mounted) return;
+              showToastNotification(context: context,
+                message: ok ? archiveText(context, 'Page archived', 'صفحه آرشیو شد')
+                    : (archive.error ?? archiveText(context, 'Archive failed', 'آرشیو ناموفق بود')),
+                type: ok ? ToastificationType.success : ToastificationType.error);
+            } : null,
         view: widget.view,
         controller: controller,
         isExpanded: widget.isExpanded,

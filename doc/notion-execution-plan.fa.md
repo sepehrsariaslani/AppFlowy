@@ -6,7 +6,7 @@
 
 ## وضعیت و نقطهٔ ادامه
 - فاز فعال توسعه: **P02 — Sidebar و Navigation**؛ P01 به نقطهٔ تحویل کد رسیده اما P01.06b/07/08 و تأیید runtime همچنان باز و مستقل هستند.
-- نقطهٔ ادامه: P02.02 Archive مستقل و QA انتقال/Trash؛ در مسیر توسعه P02.03 Breadcrumb و Tabs، سپس Back/Forward و Search/Mobile. QA فازهای قبلی همچنان باز است. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
+- نقطهٔ ادامه: P02.02 تکمیل Archive (Cloud/mobile/native و QA انتقال/Trash)؛ در مسیر توسعه P02.03 Breadcrumb و Tabs، سپس Back/Forward و Search/Mobile. QA فازهای قبلی همچنان باز است. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -25,7 +25,7 @@
 
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
-- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مستقل و QA/مجوز Cloud باز است.
+- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مرحلهٔ محلی دسکتاپ پیاده شد؛ Cloud/mobile/native section و QA/مجوز باز است.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
@@ -193,3 +193,5 @@ flutter build macos --debug
 
 - ۲۸ نوامبر — P02.02 تکمیل محافظت source ancestry در Rust (فرزند trash و چرخه/والد نامعتبر، عدم success در folder unavailable) و تست integration جدید move_nested_view_rejects_cycle_and_wrong_sibling در folder/local_test/test.rs، بررسی عدم تغییر parent بعد از ۴ انتقال نامعتبر و یک انتقال معتبر. پیام خطا و empty search و tooltip حذف تک‌صفحه اصلاح شد. هیچ تستی اجرا نشده؛ CI قبلی Flutter/Rust failure و Archive مستقل همچنان غایب است.
 - ۲۸ نوامبر — fix: رفع تداخل نام `TextDirection` پس از رفع import آیکون‌ها. گزارش `build-c3d54e985b4f-20261128-155322.log` سه خطای `Member not found: 'rtl'` در `view_item.dart:640/1005` و `sidebar_top_menu.dart:98` ثبت کرد؛ هر دو فایل `easy_localization` را بدون پنهان‌کردن `TextDirection` وارد کرده بودند. importها اکنون `TextDirection` را hide می‌کنند تا enum Flutter استفاده شود. `git diff --check` موفق بود و جست‌وجوی static مورد اجرایی مشابه دیگری نیافت؛ build/test دوباره طبق درخواست کاربر اجرا نمی‌شود. P01.07 همچنان باز است؛ گام بعد build محلی پس از درخواست کاربر و ثبت نتیجهٔ واقعی است.
+
+- ۲۸ نوامبر — P02.02 Archive مرحلهٔ local desktop: marker نسخه‌دار notion_archive_v1 در ViewPB.extra از backend موجود updateViewExtra؛ محتوای سند، ID، والد، ترتیب و عضویت favorite حذف یا منتقل نمی‌شوند. controller محدودهٔ Workspace محلی، index ancestry با cycle guard، خواندن all views مجاز، کنترل قفل و منع root/space/database، confirmation و خطای backend، Archive مستقل با جستجو/بازکردن/restore، پنهان‌سازی در Page Tree/Favorites/Recent و حفظ ترتیب pinned. چهار تست logic اضافه شد، اجرا نشده. محدودیت: archive یک visibility preference محلی در metadata است نه section native Rust؛ فقط desktop LocalW، Cloud/guest/mobile و sync/visibility سراسری (Command Palette/linked pages و مسیرهای خارج scope) هنوز پشتیبانی نشده، تغییر parent/metadata بیرونی نیاز به refresh، reorder pinned در حضور archived pin موقتاً غیرفعال است. P02.02 هنوز باز و Archive status partial؛ P02.03 Breadcrumb/Tabs اولویت توسعه بعدی.

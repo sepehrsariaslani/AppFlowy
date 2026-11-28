@@ -7,6 +7,7 @@ import 'package:appflowy/workspace/presentation/home/menu/sidebar/move_to/move_p
 import 'package:appflowy/workspace/presentation/home/menu/view/view_action_type.dart';
 import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/lock_page_action.dart';
 import 'package:appflowy/workspace/presentation/widgets/pop_up_action.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -25,6 +26,7 @@ class ViewMoreActionPopover extends StatelessWidget {
     required this.isExpanded,
     required this.buildChild,
     this.showAtCursor = false,
+    this.archiveAction,
   });
 
   final ViewPB view;
@@ -35,11 +37,15 @@ class ViewMoreActionPopover extends StatelessWidget {
   final bool isExpanded;
   final Widget Function(PopoverController) buildChild;
   final bool showAtCursor;
+  final VoidCallback? archiveAction;
 
   @override
   Widget build(BuildContext context) {
-    final wrappers = _buildActionTypeWrappers();
-    return PopoverActionList<ViewMoreActionTypeWrapper>(
+    final wrappers = <PopoverAction>[..._buildActionTypeWrappers()];
+    if (archiveAction != null && !view.isLocked) {
+      wrappers.add(_ArchiveMenuAction(archiveAction!));
+    }
+    return PopoverActionList<PopoverAction>(
       controller: controller,
       direction: Directionality.of(context) == TextDirection.rtl
         ? PopoverDirection.bottomWithRightAligned : PopoverDirection.bottomWithLeftAligned,
@@ -123,6 +129,23 @@ class ViewMoreActionPopover extends StatelessWidget {
     }
 
     return actionTypes;
+  }
+}
+
+class _ArchiveMenuAction extends CustomActionCell {
+  _ArchiveMenuAction(this.action);
+  final VoidCallback action;
+  @override
+  Widget buildWithContext(BuildContext context, PopoverController controller, PopoverMutex? mutex) {
+    return HoverButton(
+      itemHeight: 28,
+      leftIcon: const Icon(Icons.archive_outlined, size: 16),
+      name: archiveText(context, 'Archive', 'آرشیو'),
+      onTap: () {
+        controller.close();
+        action();
+      },
+    );
   }
 }
 

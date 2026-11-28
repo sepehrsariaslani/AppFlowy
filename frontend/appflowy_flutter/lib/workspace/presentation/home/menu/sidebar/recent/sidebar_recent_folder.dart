@@ -10,6 +10,7 @@ import 'package:appflowy/workspace/presentation/command_palette/widgets/search_i
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -78,9 +79,10 @@ class _RecentContentsState extends State<_RecentContents> {
   Widget build(BuildContext context) {
     return BlocBuilder<RecentViewsBloc, RecentViewsState>(
       builder: (context, state) {
+        final archive = PageArchiveScope.of(context);
         final seen = <String>{};
         final views = state.views.map((e) => e.item)
-            .where((view) => seen.add(view.id)).toList();
+            .where((view) => seen.add(view.id) && archive?.hides(view) != true).toList();
         if (views.isEmpty) return const SizedBox.shrink();
         final colors = Theme.of(context).colorScheme;
         final shown = _showAll ? views : views.take(_previewCount);
