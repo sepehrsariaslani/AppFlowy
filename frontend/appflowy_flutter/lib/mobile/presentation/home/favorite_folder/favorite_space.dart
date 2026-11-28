@@ -3,7 +3,6 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/home/shared/empty_placeholder.dart';
 import 'package:appflowy/mobile/presentation/home/shared/mobile_page_card.dart';
-import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
@@ -65,7 +64,7 @@ class _MobileFavoriteSpaceState extends State<MobileFavoriteSpace>
               final favoriteState = context.watch<FavoriteBloc>().state;
 
               if (favoriteState.isLoading) {
-                return const SizedBox.shrink();
+                return const Center(child: CircularProgressIndicator.adaptive());
               }
 
               final archive = PageArchiveScope.of(context);
@@ -96,9 +95,7 @@ class _FavoriteViews extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = Theme.of(context).isLightMode
-        ? const Color(0xFFE9E9EC)
-        : const Color(0x1AFFFFFF);
+    final borderColor = Theme.of(context).colorScheme.outlineVariant;
     return ListView.separated(
       key: const PageStorageKey('favorite_views_page_storage_key'),
       padding: EdgeInsets.only(
@@ -108,7 +105,7 @@ class _FavoriteViews extends StatelessWidget {
       itemBuilder: (context, index) {
         final view = favoriteViews[index];
         return Container(
-          padding: const EdgeInsets.symmetric(vertical: 24.0),
+          padding: const EdgeInsets.symmetric(vertical: 2.0),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
@@ -125,7 +122,7 @@ class _FavoriteViews extends StatelessWidget {
           ),
         );
       },
-      separatorBuilder: (context, index) => const HSpace(8),
+      separatorBuilder: (context, index) => const SizedBox.shrink(),
       itemCount: favoriteViews.length,
     );
   }

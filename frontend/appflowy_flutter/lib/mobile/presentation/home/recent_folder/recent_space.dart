@@ -1,7 +1,6 @@
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/mobile/presentation/home/shared/empty_placeholder.dart';
 import 'package:appflowy/mobile/presentation/home/shared/mobile_page_card.dart';
-import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/application/recent/prelude.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
@@ -31,7 +30,7 @@ class _MobileRecentSpaceState extends State<MobileRecentSpace>
       child: BlocBuilder<RecentViewsBloc, RecentViewsState>(
         builder: (context, state) {
           if (state.isLoading) {
-            return const SizedBox.shrink();
+            return const Center(child: CircularProgressIndicator.adaptive());
           }
 
           final archive = PageArchiveScope.of(context);
@@ -66,9 +65,7 @@ class _RecentViews extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = Theme.of(context).isLightMode
-        ? const Color(0xFFE9E9EC)
-        : const Color(0x1AFFFFFF);
+    final borderColor = Theme.of(context).colorScheme.outlineVariant;
     return SlidableAutoCloseBehavior(
       child: ListView.separated(
         key: const PageStorageKey('recent_views_page_storage_key'),
@@ -79,7 +76,7 @@ class _RecentViews extends StatelessWidget {
         itemBuilder: (context, index) {
           final sectionView = recentViews[index];
           return Container(
-            padding: const EdgeInsets.symmetric(vertical: 24.0),
+            padding: const EdgeInsets.symmetric(vertical: 2.0),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
@@ -96,7 +93,7 @@ class _RecentViews extends StatelessWidget {
             ),
           );
         },
-        separatorBuilder: (context, index) => const HSpace(8),
+        separatorBuilder: (context, index) => const SizedBox.shrink(),
         itemCount: recentViews.length,
       ),
     );

@@ -42,8 +42,8 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
     BuildContext context,
     MobileViewItemBottomSheetBodyAction action,
   ) {
-    final isLocked =
-        context.read<PageAccessLevelBloc?>()?.state.isLocked ?? false;
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    final canEdit = access != null && !access.isLoadingLockStatus && access.isEditable;
     switch (action) {
       case MobileViewItemBottomSheetBodyAction.rename:
         return FlowyOptionTile.text(
@@ -53,7 +53,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
             FlowySvgs.view_item_rename_s,
             size: Size.square(18),
           ),
-          enable: !isLocked,
+          enable: canEdit,
           showTopBorder: false,
           showBottomBorder: false,
           onTap: () => onAction(
@@ -63,6 +63,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
       case MobileViewItemBottomSheetBodyAction.duplicate:
         return FlowyOptionTile.text(
           text: LocaleKeys.button_duplicate.tr(),
+          enable: canEdit,
           height: 48.0,
           leftIcon: const FlowySvg(
             FlowySvgs.duplicate_s,
@@ -99,7 +100,7 @@ class MobileViewItemBottomSheetBody extends StatelessWidget {
             size: const Size.square(18),
             color: Theme.of(context).colorScheme.error,
           ),
-          enable: !isLocked,
+          enable: canEdit,
           showTopBorder: false,
           showBottomBorder: false,
           onTap: () => onAction(

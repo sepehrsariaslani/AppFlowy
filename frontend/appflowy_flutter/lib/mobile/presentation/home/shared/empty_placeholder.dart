@@ -1,4 +1,3 @@
-import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/home/shared/mobile_page_card.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -21,9 +20,8 @@ class EmptySpacePlaceholder extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const FlowySvg(
-            FlowySvgs.m_empty_page_xl,
-          ),
+          Icon(type == MobilePageCardType.recent ? Icons.history : Icons.star_border_rounded,
+            size: 36, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const VSpace(12.0),
           FlowyText.medium(
             _emptyPageText,
@@ -39,7 +37,7 @@ class EmptySpacePlaceholder extends StatelessWidget {
             lineHeight: 1.3,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          const VSpace(kBottomNavigationBarHeight + 36.0),
+          const VSpace(24),
         ],
       ),
     );

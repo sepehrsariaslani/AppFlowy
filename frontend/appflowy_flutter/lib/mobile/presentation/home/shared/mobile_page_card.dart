@@ -5,7 +5,6 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/mobile/application/recent/recent_view_bloc.dart';
-import 'package:appflowy/mobile/presentation/base/animated_gesture.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -18,6 +17,7 @@ import 'package:appflowy/workspace/application/settings/appearance/appearance_cu
 import 'package:appflowy/workspace/application/settings/date_time/date_format_ext.dart';
 import 'package:appflowy/workspace/application/settings/date_time/time_format_ext.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
@@ -81,28 +81,41 @@ class MobileViewPage extends StatelessWidget {
               cardType: type,
               spaceRatio: 4,
             ),
-            child: AnimatedGestureDetector(
-              onTapUp: () => context.pushView(
-                view,
-                tabs: [
-                  PickerTabType.emoji,
-                  PickerTabType.icon,
-                  PickerTabType.custom,
-                ].map((e) => e.name).toList(),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const HSpace(HomeSpaceViewSizes.mHorizontalPadding),
-                  Expanded(child: _buildDescription(context, state)),
-                  const HSpace(20.0),
-                  SizedBox(
-                    width: 84,
-                    height: 60,
-                    child: _buildCover(context, state),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => context.pushView(
+                  context.read<ViewBloc>().state.view,
+                  tabs: [PickerTabType.emoji, PickerTabType.icon, PickerTabType.custom]
+                      .map((e) => e.name).toList(),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 6),
+                    child: Row(children: [
+                      if (state.icon.isNotEmpty)
+                        SizedBox.square(dimension: 22,
+                          child: RawEmojiIconWidget(emoji: state.icon, emojiSize: 20))
+                      else
+                        view.defaultIcon(size: const Size.square(20)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildDescription(context, state)),
+                      if (state.coverValue?.isNotEmpty == true) ...[
+                        const SizedBox(width: 8),
+                        SizedBox(width: 54, height: 40, child: _buildCover(context, state)),
+                      ],
+                      IconButton(
+                        tooltip: 'notionUi.pageActions'.tr(),
+                        icon: const Icon(Icons.more_horiz, size: 20),
+                        onPressed: () => MobilePaneActionType.more.actionButton(
+                          context, cardType: type,
+                        ).onPressed(context),
+                      ),
+                    ]),
                   ),
-                  const HSpace(HomeSpaceViewSizes.mHorizontalPadding),
-                ],
+                ),
               ),
             ),
           );
@@ -118,54 +131,15 @@ class MobileViewPage extends StatelessWidget {
       children: [
         // page icon & page title
         _buildTitle(context, state),
-        const VSpace(6.0),
+        const VSpace(3.0),
         // author & last viewed
         _buildNameAndLastViewed(context, state),
       ],
     );
   }
 
-  Widget _buildNameAndLastViewed(BuildContext context, RecentViewState state) {
-    final supportAvatar = isURL(state.icon.emoji);
-    if (!supportAvatar) {
-      return _buildLastViewed(context);
-    }
-    return Row(
-      children: [
-        _buildAvatar(context, state),
-        Flexible(child: _buildAuthor(context, state)),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 3.0),
-          child: FlowySvg(FlowySvgs.dot_s),
-        ),
-        _buildLastViewed(context),
-      ],
-    );
-  }
-
-  Widget _buildAvatar(BuildContext context, RecentViewState state) {
-    final userProfile = Provider.of<UserProfilePB?>(context);
-    final iconUrl = userProfile?.iconUrl;
-    if (iconUrl == null ||
-        iconUrl.isEmpty ||
-        view.createdBy != userProfile?.id ||
-        !isURL(iconUrl)) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(top: 2, bottom: 2, end: 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8.0),
-        child: SizedBox.square(
-          dimension: 16.0,
-          child: FlowyNetworkImage(
-            url: iconUrl,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildNameAndLastViewed(BuildContext context, RecentViewState state) =>
+      _buildLastViewed(context);
 
   Widget _buildCover(BuildContext context, RecentViewState state) {
     return ClipRRect(
@@ -180,54 +154,17 @@ class MobileViewPage extends StatelessWidget {
   }
 
   Widget _buildTitle(BuildContext context, RecentViewState state) {
-    final name = state.name;
-    final icon = state.icon;
-    return RichText(
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
-        children: [
-          if (icon.isNotEmpty) ...[
-            WidgetSpan(
-              child: SizedBox(
-                width: 20,
-                child: RawEmojiIconWidget(
-                  emoji: icon,
-                  emojiSize: 18.0,
-                ),
-              ),
-            ),
-            const WidgetSpan(child: HSpace(8.0)),
-          ],
-          TextSpan(
-            text: name.orDefault(
-              LocaleKeys.menuAppHeader_defaultNewPageName.tr(),
-            ),
-            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  fontSize: 16.0,
-                  fontWeight: FontWeight.w600,
-                  height: 1.3,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAuthor(BuildContext context, RecentViewState state) {
-    return FlowyText.regular(
-      // view.createdBy.toString(),
-      '',
-      fontSize: 12.0,
-      color: Theme.of(context).hintColor,
-      overflow: TextOverflow.ellipsis,
+    final currentView = context.watch<ViewBloc>().state.view;
+    final name = state.name.isEmpty ? currentView.name : state.name;
+    return Text(
+      name.orDefault(LocaleKeys.menuAppHeader_defaultNewPageName.tr()),
+      maxLines: 2, overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
     );
   }
 
   Widget _buildLastViewed(BuildContext context) {
-    final textColor = Theme.of(context).isLightMode
-        ? const Color(0x7F171717)
-        : Colors.white.withValues(alpha: 0.45);
+    final textColor = Theme.of(context).colorScheme.onSurfaceVariant;
     if (timestamp == null) {
       return const SizedBox.shrink();
     }
@@ -237,8 +174,9 @@ class MobileViewPage extends StatelessWidget {
     );
     return FlowyText.regular(
       date,
-      fontSize: 13.0,
+      fontSize: 12.0,
       color: textColor,
+      overflow: TextOverflow.ellipsis,
     );
   }
 

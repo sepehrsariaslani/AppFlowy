@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/home/favorite_folder/mobile_home_favorite_folder.dart';
 import 'package:appflowy/mobile/presentation/widgets/flowy_mobile_state_container.dart';
@@ -50,7 +51,10 @@ class MobileFavoritePageFolder extends StatelessWidget {
           child: Builder(
             builder: (context) {
               final favoriteState = context.watch<FavoriteBloc>().state;
-              if (favoriteState.views.isEmpty) {
+              if (favoriteState.isLoading) return const Center(child: CircularProgressIndicator.adaptive());
+              final archive = PageArchiveScope.of(context);
+              final visible = favoriteState.views.where((entry) => archive?.hides(entry.item) != true).toList();
+              if (visible.isEmpty) {
                 return FlowyMobileStateContainer.info(
                   emoji: '😁',
                   title: LocaleKeys.favorite_noFavorite.tr(),
@@ -68,9 +72,9 @@ class MobileFavoritePageFolder extends StatelessWidget {
                             showHeader: false,
                             forceExpanded: true,
                             views:
-                                favoriteState.views.map((e) => e.item).toList(),
+                                visible.map((e) => e.item).toList(),
                           ),
-                          const VSpace(100.0),
+                          const VSpace(16.0),
                         ],
                       ),
                     ),

@@ -25,7 +25,9 @@ extension MobileRouter on BuildContext {
   }) async {
     // set the current view before pushing the new view
     getIt<MenuSharedState>().latestOpenView = view;
-    unawaited(getIt<CachedRecentService>().updateRecentViews([view.id], true));
+    if (addInRecent) {
+      unawaited(getIt<CachedRecentService>().updateRecentViews([view.id], true));
+    }
     final queryParameters = view.queryParameters(arguments);
 
     if (view.layout == ViewLayoutPB.Document) {

@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/show_flowy_mobile_confirm_dialog.dart';
 import 'package:appflowy/startup/tasks/app_widget.dart';
@@ -53,12 +54,19 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    final canEdit = access != null && !access.isLoadingLockStatus && access.isEditable;
     switch (type) {
       case MobileBottomSheetType.view:
         final body = MobileViewItemBottomSheetBody(
           actions: widget.actions,
           isFavorite: widget.view.isFavorite,
           onAction: (action) {
+            final currentAccess = context.read<PageAccessLevelBloc?>()?.state;
+            if ([MobileViewItemBottomSheetBodyAction.rename,
+                 MobileViewItemBottomSheetBodyAction.duplicate,
+                 MobileViewItemBottomSheetBodyAction.delete].contains(action) &&
+                (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable)) return;
             switch (action) {
               case MobileViewItemBottomSheetBodyAction.rename:
                 setState(() {
@@ -107,9 +115,11 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
           ListTile(
             leading: const Icon(Icons.archive_outlined),
             title: Text('notionUi.archivePage'.tr()),
-            enabled: !_archiving && archive.active && archive.loaded && !archive.busy,
+            enabled: canEdit && !_archiving && archive.active && archive.loaded && !archive.busy,
             onTap: () async {
-              if (_archiving || !archive.active || archive.busy || !archive.loaded) return;
+              final currentAccess = context.read<PageAccessLevelBloc?>()?.state;
+              if (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable ||
+                  _archiving || !archive.active || archive.busy || !archive.loaded) return;
               setState(() => _archiving = true);
               final success = await archive.setArchived(widget.view.id, true);
               if (!mounted) return;
@@ -124,6 +134,8 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
         return MobileBottomSheetRenameWidget(
           name: widget.view.name,
           onRename: (name) {
+            final currentAccess = context.read<PageAccessLevelBloc?>()?.state;
+            if (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable) return;
             if (name != widget.view.name) {
               context.read<ViewBloc>().add(ViewEvent.rename(name));
             }
