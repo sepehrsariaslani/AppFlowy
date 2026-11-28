@@ -99,4 +99,22 @@ void main() {
     expect(size.height, greaterThanOrEqualTo(44));
   });
 
+  testWidgets('base button releases pressed state on cancellation', (tester) async {
+    var count = 0;
+    await tester.pumpWidget(host(AFBaseButton(
+      onTap: () => count++,
+      padding: const EdgeInsets.all(8),
+      borderRadius: 4,
+      backgroundColor: (_, __, ___) => Colors.white,
+      builder: (_, __, ___) => const Text('Press'),
+    )));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Press')));
+    await tester.pump(const Duration(milliseconds: 150));
+    await gesture.cancel();
+    await tester.pump();
+    expect(count, 0);
+    await tester.tap(find.text('Press'));
+    expect(count, 1);
+  });
+
 }

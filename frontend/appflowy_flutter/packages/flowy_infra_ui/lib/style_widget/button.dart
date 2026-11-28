@@ -32,6 +32,13 @@ class _FlowyButtonInteraction extends StatefulWidget {
 
 class _FlowyButtonInteractionState extends State<_FlowyButtonInteraction> {
   bool _focus = false;
+  final _node = FocusNode(debugLabel: 'Flowy button');
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,19 +56,19 @@ class _FlowyButtonInteractionState extends State<_FlowyButtonInteraction> {
     return Semantics(
       button: true,
       enabled: true,
-      child: FocusableActionDetector(
-        onShowFocusHighlight: (value) {
-          if (mounted && value != _focus) setState(() => _focus = value);
+      child: Focus(
+        focusNode: _node,
+        onFocusChange: (_) {
+          if (mounted) setState(() => _focus = _node.hasPrimaryFocus);
         },
-        shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: <Type, Action<Intent>>{
-          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-            widget.onTap?.call();
-            return null;
-          }),
+        onKeyEvent: (_, event) {
+          if (!_node.hasPrimaryFocus || widget.disabled) return KeyEventResult.ignored;
+          if (event.logicalKey != LogicalKeyboardKey.enter &&
+              event.logicalKey != LogicalKeyboardKey.space) {
+            return KeyEventResult.ignored;
+          }
+          if (event is KeyDownEvent) widget.onTap?.call();
+          return KeyEventResult.handled;
         },
         child: DecoratedBox(
           position: DecorationPosition.foreground,

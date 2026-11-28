@@ -22,6 +22,8 @@ class FlowyIconButton extends StatelessWidget {
   final bool preferBelow;
   final BoxDecoration? decoration;
   final bool? isSelected;
+  /// Opt in for standalone mobile actions, not inline icons in fixed cells.
+  final bool ensureMinimumTouchTarget;
 
   const FlowyIconButton({
     super.key,
@@ -38,6 +40,7 @@ class FlowyIconButton extends StatelessWidget {
     this.richTooltipText,
     this.preferBelow = true,
     this.isSelected,
+    this.ensureMinimumTouchTarget = false,
     required this.icon,
   }) : assert((richTooltipText != null && tooltipText == null) ||
             (richTooltipText == null && tooltipText != null) ||
@@ -46,17 +49,20 @@ class FlowyIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget child = icon;
+    final theme = Theme.of(context);
+    final mobile = theme.platform == TargetPlatform.android || theme.platform == TargetPlatform.iOS;
     final size = Size(width, height ?? width);
-
-    final tooltipMessage =
-        tooltipText == null && richTooltipText == null ? '' : tooltipText;
+    final targetSize = ensureMinimumTouchTarget && mobile
+        ? Size(size.width < 44 ? 44 : size.width, size.height < 44 ? 44 : size.height)
+        : size;
+    final tooltipMessage = tooltipText;
 
     assert(size.width > iconPadding.horizontal);
     assert(size.height > iconPadding.vertical);
 
-    child = Padding(
-      padding: iconPadding,
-      child: Center(child: child),
+    child = SizedBox.fromSize(
+      size: size,
+      child: Padding(padding: iconPadding, child: Center(child: child)),
     );
 
     if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
@@ -76,8 +82,8 @@ class FlowyIconButton extends StatelessWidget {
 
     return Container(
       constraints: BoxConstraints.tightFor(
-        width: size.width,
-        height: size.height,
+        width: targetSize.width,
+        height: targetSize.height,
       ),
       decoration: decoration,
       child: FlowyTooltip(
@@ -85,6 +91,9 @@ class FlowyIconButton extends StatelessWidget {
         message: tooltipMessage,
         richMessage: richTooltipText,
         child: RawMaterialButton(
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints.tight(targetSize),
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           clipBehavior: Clip.antiAlias,
           hoverElevation: 0,
           highlightElevation: 0,

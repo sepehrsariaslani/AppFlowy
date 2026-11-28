@@ -55,7 +55,7 @@ class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
       left: position!.left,
       top: position!.top,
       right: position!.right,
-      child: widget.enableAnimation
+      child: widget.enableAnimation && !(MediaQuery.maybeOf(context)?.disableAnimations ?? false)
           ? ToolbarAnimationWidget(child: widget.child)
           : widget.child,
     );
@@ -68,7 +68,7 @@ class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
   _Position calculateSelectionMenuOffset(
     Rect rect,
   ) {
-    const toolbarHeight = 36, topLimit = toolbarHeight + 8;
+    const toolbarHeight = 32, topLimit = toolbarHeight + 8;
     final bool isLongMenu = onlyShowInSingleSelectionAndTextType(editorState);
     final editorOffset =
         editorState.renderBox?.localToGlobal(Offset.zero) ?? Offset.zero;
@@ -125,7 +125,7 @@ class FloatingToolbarController {
 
   void hideToolbar() {
     if (_dismissCallbacks.isEmpty) return;
-    for (final callback in _dismissCallbacks) {
+    for (final callback in Set.of(_dismissCallbacks)) {
       callback.call();
     }
   }

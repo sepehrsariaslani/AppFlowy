@@ -218,3 +218,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - P01: طراحی Slash Menu و floating toolbar و mobile selection overlay با تم و RTL یکپارچه شد؛ منوی راست‌کلیک موتور وابسته به API نسخه جدید editor است. تست و بیلد هنوز بازند.
 
 - مسیر مستقل QA کامپوننت‌ها و ماتریس پذیرش Design System اضافه شد؛ CI کامل و بازبینی واقعی همچنان لازم‌اند.
+
+- تکمیل pressed/focus/tooltip/standalone touch target و reduced-motion toolbar؛ تست‌ها و بیلد همچنان تأیید نشده‌اند.

@@ -52,14 +52,15 @@ class MobileBlockActionButtons extends StatelessWidget {
     return Stack(
       children: [
         child,
-        Positioned(
+        PositionedDirectional(
           top: padding,
-          right: padding,
+          end: padding,
           child: FlowyIconButton(
             icon: const FlowySvg(
               FlowySvgs.three_dots_s,
             ),
             width: 20.0,
+            ensureMinimumTouchTarget: true,
             onPressed: () => _showBottomSheet(context),
           ),
         ),

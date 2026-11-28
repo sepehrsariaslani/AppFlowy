@@ -24,7 +24,7 @@ class FlowyTooltip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (message == null && richMessage == null) {
+    if ((message == null || message!.isEmpty) && richMessage == null) {
       return child ?? const SizedBox.shrink();
     }
 
@@ -91,7 +91,7 @@ class _ManualTooltipState extends State<ManualTooltip> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.message == null && widget.richMessage == null) {
+    if ((widget.message == null || widget.message!.isEmpty) && widget.richMessage == null) {
       return widget.child ?? const SizedBox.shrink();
     }
     return Tooltip(

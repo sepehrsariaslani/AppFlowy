@@ -57,6 +57,11 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
   bool isHovering = false;
   bool isFocused = false;
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
 
   bool get disabled => widget.disabled || widget.onTap == null;
   bool get hovering => !disabled && isHovering;
@@ -65,6 +70,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   @override
   void didUpdateWidget(covariant AFBaseButton oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (disabled) _pressed = false;
     if (disabled && focusNode.hasPrimaryFocus) {
       focusNode.unfocus();
     }
@@ -79,7 +85,10 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   @override
   Widget build(BuildContext context) {
     final Color borderColor = _buildBorderColor(context);
-    final Color backgroundColor = _buildBackgroundColor(context);
+    final baseColor = _buildBackgroundColor(context);
+    final Color backgroundColor = _pressed && !disabled
+        ? Color.alphaBlend(Theme.of(context).colorScheme.onSurface.withValues(alpha: .10), baseColor)
+        : baseColor;
     final Color ringColor = _buildRingColor(context);
 
     final platform = Theme.of(context).platform;
@@ -90,7 +99,9 @@ class _AFBaseButtonState extends State<AFBaseButton> {
       enabled: !disabled,
       child: Focus(
         focusNode: focusNode,
-        onFocusChange: (value) => setState(() => isFocused = value),
+        onFocusChange: (value) {
+          if (mounted) setState(() => isFocused = value);
+        },
         autofocus: widget.autofocus && !disabled,
         canRequestFocus: !disabled,
         skipTraversal: disabled,
@@ -111,6 +122,9 @@ class _AFBaseButtonState extends State<AFBaseButton> {
           onEnter: (_) => setState(() => isHovering = true),
           onExit: (_) => setState(() => isHovering = false),
           child: GestureDetector(
+            onTapDown: disabled ? null : (_) => _setPressed(true),
+            onTapUp: disabled ? null : (_) => _setPressed(false),
+            onTapCancel: disabled ? null : () => _setPressed(false),
             onTap: disabled ? null : widget.onTap,
             behavior: HitTestBehavior.opaque,
             child: DecoratedBox(

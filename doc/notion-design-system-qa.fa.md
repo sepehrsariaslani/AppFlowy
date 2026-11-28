@@ -37,3 +37,6 @@ Workflow مستقل Design System CI نیاز به ساخت Rust یا Cloud ند
 
 ## مرز باقی‌مانده
 موتور editor 5.2.0 منوی راست‌کلیک را داخلی رسم می‌کند و API context menu builder نسخهٔ جدید را ندارد. بازطراحی کامل آن و ممیزی بلوک‌های دیگر نیاز به مهاجرت سازگار P03.05 یا patch محدود و تست‌شده دارد. تمام اجزای بالادستی را به‌عنوان اصلاح‌شده ثبت نکن. نتیجهٔ تست، screenshot و commit در execution plan ثبت شود.
+
+## نتیجهٔ فعلی CI
+Design System CI run 46135687293: هر دو job شکست خوردند، steps خالی و دریافت log خطای 404 BlobNotFound داشت. Flutter-CI نیز failure است. علت قابل تعیین نیست؛ اجرای محلی ضروری است.

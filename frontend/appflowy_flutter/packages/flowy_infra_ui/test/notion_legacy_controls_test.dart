@@ -1,4 +1,6 @@
 import 'package:flowy_infra_ui/style_widget/button.dart';
+import 'package:flowy_infra_ui/style_widget/icon_button.dart';
+import 'package:flowy_infra_ui/widget/flowy_tooltip.dart';
 import 'package:flowy_infra_ui/style_widget/text_field.dart';
 import 'package:flowy_infra_ui/style_widget/text_input.dart';
 import 'package:flutter/material.dart';
@@ -57,4 +59,24 @@ void main() {
     await tester.pumpWidget(host(const SizedBox()));
     a.dispose(); b.dispose();
   });
+  testWidgets('empty tooltip renders no tooltip overlay', (tester) async {
+    await tester.pumpWidget(host(const FlowyTooltip(message: '', child: Text('Anchor'))));
+    expect(find.byType(Tooltip), findsNothing);
+    expect(find.text('Anchor'), findsOneWidget);
+  });
+
+  testWidgets('standalone mobile icon requests 44 logical pixels', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.iOS),
+      home: Scaffold(body: Center(child: FlowyIconButton(
+        width: 20,
+        ensureMinimumTouchTarget: true,
+        onPressed: () {},
+        icon: const Icon(Icons.more_horiz, size: 16),
+      ))),
+    ));
+    final size = tester.getSize(find.byType(FlowyIconButton));
+    expect(size, const Size(44, 44));
+  });
+
 }
