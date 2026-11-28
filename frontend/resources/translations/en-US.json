@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "databaseTable": "Table database",
+    "linkDatabase": "Linked database",
+    "databaseCreateFailed": "Could not create or link the database.",
+    "databaseCreatedInSidebar": "Database created, but the document changed before insertion. Open it from the page list.",
     "codeCopyFailed": "Could not copy code",
     "shortcutMoveBlockUp": "Move selected blocks up",
     "shortcutMoveBlockDown": "Move selected blocks down",

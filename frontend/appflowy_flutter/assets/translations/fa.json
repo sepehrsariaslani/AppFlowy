@@ -12,6 +12,10 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "databaseTable": "دیتابیس جدولی",
+    "linkDatabase": "دیتابیس مرتبط",
+    "databaseCreateFailed": "ساخت یا اتصال دیتابیس انجام نشد.",
+    "databaseCreatedInSidebar": "دیتابیس ساخته شد؛ به دلیل تغییر سند، درون صفحه درج نشد. آن را از فهرست صفحات باز کنید.",
     "codeCopyFailed": "کپی کد انجام نشد",
     "shortcutMoveBlockUp": "انتقال بلوک انتخاب‌شده به بالا",
     "shortcutMoveBlockDown": "انتقال بلوک انتخاب‌شده به پایین",

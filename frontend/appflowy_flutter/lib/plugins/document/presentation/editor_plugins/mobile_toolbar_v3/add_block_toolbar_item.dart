@@ -24,10 +24,14 @@ final addBlockToolbarItem = AppFlowyMobileToolbarItem(
       icon: FlowySvgs.m_toolbar_add_m,
       onTap: () {
         final selection = editorState.selection;
+        if (selection == null || editorState.isDisposed || !editorState.editable) return;
         service.closeKeyboard();
 
         // delay to wait the keyboard closed.
         Future.delayed(const Duration(milliseconds: 100), () async {
+          if (editorState.isDisposed || !editorState.editable) return;
+          final rootContext = AppGlobals.rootNavKey.currentContext;
+          if (rootContext == null || !rootContext.mounted) return;
           unawaited(
             editorState.updateSelectionWithReason(
               selection,
@@ -39,13 +43,17 @@ final addBlockToolbarItem = AppFlowyMobileToolbarItem(
             ),
           );
           keepEditorFocusNotifier.increase();
-          final didAddBlock = await showAddBlockMenu(
-            AppGlobals.rootNavKey.currentContext!,
-            editorState: editorState,
-            selection: selection!,
-          );
-          if (didAddBlock != true) {
-            unawaited(editorState.updateSelectionWithReason(selection));
+          try {
+            final didAddBlock = await showAddBlockMenu(
+              rootContext,
+              editorState: editorState,
+              selection: selection,
+            );
+            if (didAddBlock != true && !editorState.isDisposed) {
+              unawaited(editorState.updateSelectionWithReason(selection));
+            }
+          } finally {
+            keepEditorFocusNotifier.decrease();
           }
         });
       },

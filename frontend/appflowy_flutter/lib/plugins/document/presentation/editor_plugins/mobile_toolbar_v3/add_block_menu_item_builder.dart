@@ -4,6 +4,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/type_option_menu_item.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/image/image_placeholder.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/database/mobile_database_insertion.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/image/multi_image_block_component/multi_image_placeholder.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mobile_page_selector_sheet.dart';
@@ -50,6 +51,7 @@ class AddBlockMenuItemBuilder {
       ..._buildHeadingMenuItems(colorMap),
       ..._buildParagraphMenuItems(colorMap),
       ..._buildTodoListMenuItems(colorMap),
+      ..._buildDatabaseMenuItems(context),
       ..._buildTableMenuItems(colorMap),
       ..._buildQuoteMenuItems(colorMap),
       ..._buildListMenuItems(colorMap),
@@ -84,6 +86,38 @@ class AddBlockMenuItemBuilder {
       ..._buildCalloutMenuItems(colorMap),
       ..._buildCodeMenuItems(colorMap),
       ..._buildMathEquationMenuItems(colorMap),
+    ];
+  }
+
+  List<TypeOptionMenuItemValue<String>> _buildDatabaseMenuItems(BuildContext context) {
+    final request = MobileDatabaseInsertion.fromEditor(editorState, selection);
+    if (request == null) return [];
+    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return [
+      for (final kind in MobileDatabaseKind.values)
+        TypeOptionMenuItemValue(
+          value: 'database.${kind.name}',
+          backgroundColor: color,
+          text: kind.label,
+          icon: kind.icon,
+          onTap: (context, _) async {
+            Navigator.of(context).pop(true);
+            await request.create(kind);
+          },
+        ),
+      TypeOptionMenuItemValue(
+        value: 'database.link',
+        backgroundColor: color,
+        text: 'notionUi.linkDatabase'.tr(),
+        icon: FlowySvgs.slash_menu_icon_grid_s,
+        onTap: (context, _) async {
+          final rootContext = editorState.document.root.context;
+          Navigator.of(context).pop(true);
+          if (rootContext != null && rootContext.mounted) {
+            await request.link(rootContext);
+          }
+        },
+      ),
     ];
   }
 

@@ -5,6 +5,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import '../database/mobile_database_insertion.dart';
 import 'slash_menu_items/mobile_items.dart';
 import 'slash_menu_items/slash_menu_items.dart';
 
@@ -29,7 +30,11 @@ List<SelectionMenuItem> slashMenuItemsBuilder({
     if (isInTable) {
       return mobileItemsInTale;
     } else {
-      return mobileItems;
+      return [
+        if (documentBloc != null && node?.path.length == 1)
+          ...mobileDatabaseSlashItems(documentBloc.documentId),
+        ...mobileItems,
+      ];
     }
   } else {
     if (isInTable) {
