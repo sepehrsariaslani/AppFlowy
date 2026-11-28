@@ -1,6 +1,8 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
+import 'notion_structural_shortcuts.dart';
+
 /// End key event.
 ///
 /// - support
@@ -18,6 +20,8 @@ CommandShortcutEventHandler _exitEditingCommandHandler = (editorState) {
   if (editorState.selection == null) {
     return KeyEventResult.ignored;
   }
+  if (selectNotionBlocks(editorState)) return KeyEventResult.handled;
+  editorState.selectionType = null;
   editorState.selection = null;
   editorState.service.keyboardService?.closeKeyboard();
   return KeyEventResult.handled;

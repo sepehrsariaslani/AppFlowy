@@ -11,6 +11,7 @@ import 'package:easy_localization/easy_localization.dart';
 
 import 'exit_edit_mode_command.dart';
 import 'notion_block_shortcuts.dart';
+import 'notion_structural_shortcuts.dart';
 
 final List<CommandShortcutEvent> defaultCommandShortcutEvents = [
   ...commandShortcutEvents.map((e) => e.copyWith()),
@@ -30,6 +31,7 @@ List<CommandShortcutEvent> commandShortcutEvents = [
   toggleToggleListCommand,
 
   ...localizedCodeBlockCommands,
+  ...notionStructuralShortcuts,
 
   customCopyCommand,
   customPasteCommand,

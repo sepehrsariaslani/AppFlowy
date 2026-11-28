@@ -3,6 +3,8 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/simple_tab
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
+import 'notion_structural_shortcuts.dart';
+
 /// Delete key event.
 ///
 /// - support
@@ -23,7 +25,7 @@ CommandShortcutEventHandler _deleteCommandHandler = (editorState) {
     return KeyEventResult.ignored;
   }
   if (selectionType == SelectionType.block) {
-    return _deleteInBlockSelection(editorState);
+    return deleteNotionBlocks(editorState);
   } else if (selection.isCollapsed) {
     return _deleteInCollapsedSelection(editorState);
   } else {
@@ -107,16 +109,3 @@ CommandShortcutEventHandler _deleteInNotCollapsedSelection = (editorState) {
   return KeyEventResult.handled;
 };
 
-CommandShortcutEventHandler _deleteInBlockSelection = (editorState) {
-  final selection = editorState.selection;
-  if (selection == null || editorState.selectionType != SelectionType.block) {
-    return KeyEventResult.ignored;
-  }
-  final transaction = editorState.transaction;
-  transaction.deleteNodesAtPath(selection.start.path);
-  editorState
-      .apply(transaction)
-      .then((value) => editorState.selectionType = null);
-
-  return KeyEventResult.handled;
-};

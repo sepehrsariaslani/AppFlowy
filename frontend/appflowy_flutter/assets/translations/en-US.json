@@ -1,5 +1,11 @@
 {
   "notionUi": {
+    "shortcutMoveBlockUp": "Move selected blocks up",
+    "shortcutMoveBlockDown": "Move selected blocks down",
+    "shortcutDuplicateBlock": "Duplicate block",
+    "shortcutExtendBlockUp": "Extend block selection up",
+    "shortcutExtendBlockDown": "Extend block selection down",
+    "shortcutDeleteBlock": "Delete selected blocks",
     "columnResize": "Resize column",
     "pageStyleFontSize": "Text size",
     "pageStyleLineSpacing": "Line spacing",

@@ -12,6 +12,12 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "shortcutMoveBlockUp": "انتقال بلوک انتخاب‌شده به بالا",
+    "shortcutMoveBlockDown": "انتقال بلوک انتخاب‌شده به پایین",
+    "shortcutDuplicateBlock": "تکثیر بلوک",
+    "shortcutExtendBlockUp": "گسترش انتخاب بلوک به بالا",
+    "shortcutExtendBlockDown": "گسترش انتخاب بلوک به پایین",
+    "shortcutDeleteBlock": "حذف بلوک‌های انتخاب‌شده",
     "columnResize": "تغییر عرض ستون",
     "pageStyleFontSize": "اندازه متن",
     "pageStyleLineSpacing": "فاصله خطوط",
