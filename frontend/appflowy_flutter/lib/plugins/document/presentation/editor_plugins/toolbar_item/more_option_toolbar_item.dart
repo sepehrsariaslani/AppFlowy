@@ -68,6 +68,14 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
   PopoverController textAlignPopoverController = PopoverController();
 
   bool isSelected = false;
+  bool _focusHeld = false;
+  bool _disposing = false;
+
+  void _releaseFocus() {
+    if (!_focusHeld) return;
+    _focusHeld = false;
+    keepEditorFocusNotifier.decrease();
+  }
 
   EditorState get editorState => widget.editorState;
 
@@ -77,25 +85,35 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
 
   @override
   void dispose() {
-    super.dispose();
+    _disposing = true;
     popoverController.close();
     fontPopoverController.close();
     suggestionsPopoverController.close();
     textAlignPopoverController.close();
+    _releaseFocus();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AppFlowyPopover(
       controller: popoverController,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      triggerActions: PopoverTriggerFlags.none,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithRightAligned
+          : PopoverDirection.bottomWithLeftAligned,
       offset: const Offset(0, 2.0),
-      onOpen: () => keepEditorFocusNotifier.increase(),
+      onOpen: () {
+        if (!_focusHeld) {
+          keepEditorFocusNotifier.increase();
+          _focusHeld = true;
+        }
+      },
       onClose: () {
-        setState(() {
-          isSelected = false;
-        });
-        keepEditorFocusNotifier.decrease();
+        if (mounted && !_disposing) {
+          setState(() => isSelected = false);
+        }
+        _releaseFocus();
       },
       popupBuilder: (context) => buildPopoverContent(),
       child: buildChild(context),
@@ -103,8 +121,11 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
   }
 
   void showPopover() {
-    keepEditorFocusNotifier.increase();
-    popoverController.show();
+    if (_focusHeld) {
+      popoverController.close();
+    } else {
+      popoverController.show();
+    }
   }
 
   Widget buildChild(BuildContext context) {
@@ -168,7 +189,7 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
 
   Widget buildPopoverContent() {
     final showFormula = onlyShowInSingleSelectionAndTextType(editorState);
-    const fontColor = Color(0xff99A1A8);
+    final fontColor = Theme.of(context).colorScheme.onSurfaceVariant;
     final isNarrow = isNarrowWindow(editorState);
     return MouseRegion(
       child: SeparatedColumn(
@@ -372,7 +393,9 @@ enum MoreOptionCommand {
   }
 
   Future<void> onExecute(EditorState editorState, BuildContext context) async {
-    final selection = editorState.selection!;
+    final selection = editorState.selection;
+    if (editorState.isDisposed || !editorState.editable ||
+        selection == null || selection.isCollapsed) return;
     if (this == link) {
       final nodes = editorState.getNodesInSelection(selection);
       final isHref = nodes.allSatisfyInSelection(selection, (delta) {

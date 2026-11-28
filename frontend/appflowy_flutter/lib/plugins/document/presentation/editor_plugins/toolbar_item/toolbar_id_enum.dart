@@ -2,6 +2,7 @@ enum ToolbarId {
   bold,
   underline,
   italic,
+  strikethrough,
   code,
   highlightColor,
   textColor,
