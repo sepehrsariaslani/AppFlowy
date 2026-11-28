@@ -1,5 +1,6 @@
 {
   "notionUi": {
+    "mobileFavorites": "Favorites",
     "inlineDatabaseLoadFailed": "Could not load the database. Its block and data have not been deleted.",
     "inlineDatabaseRetry": "Try again",
     "inlineDatabaseOpen": "Open full page",

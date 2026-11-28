@@ -12,6 +12,7 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "mobileFavorites": "علاقه‌مندی‌ها",
     "inlineDatabaseLoadFailed": "دیتابیس بارگیری نشد. بلوک و داده‌های آن حذف نشده‌اند.",
     "inlineDatabaseRetry": "تلاش دوباره",
     "inlineDatabaseOpen": "باز کردن تمام‌صفحه",

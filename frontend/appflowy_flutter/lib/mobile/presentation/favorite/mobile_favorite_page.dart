@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 
 import 'package:appflowy/features/workspace/data/repositories/rust_workspace_repository_impl.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
@@ -13,7 +14,7 @@ import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-class MobileFavoriteScreen extends StatelessWidget {
+class MobileFavoriteScreen extends StatefulWidget {
   const MobileFavoriteScreen({
     super.key,
   });
@@ -21,13 +22,21 @@ class MobileFavoriteScreen extends StatelessWidget {
   static const routeName = '/favorite';
 
   @override
+  State<MobileFavoriteScreen> createState() => _MobileFavoriteScreenState();
+}
+
+class _MobileFavoriteScreenState extends State<MobileFavoriteScreen> {
+  late final _initial = Future.wait([
+    FolderEventGetCurrentWorkspaceSetting().send(),
+    getIt<AuthService>().getUser(),
+  ]);
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-      future: Future.wait([
-        FolderEventGetCurrentWorkspaceSetting().send(),
-        getIt<AuthService>().getUser(),
-      ]),
+      future: _initial,
       builder: (context, snapshots) {
+        if (snapshots.hasError) return const WorkspaceFailedScreen();
         if (!snapshots.hasData) {
           return const Center(child: CircularProgressIndicator.adaptive());
         }
@@ -67,8 +76,19 @@ class MobileFavoriteScreen extends StatelessWidget {
                     previous.currentWorkspace?.workspaceId !=
                     current.currentWorkspace?.workspaceId,
                 builder: (context, state) {
-                  return MobileFavoritePage(
-                    userProfile: userProfile,
+                  final workspace = state.currentWorkspace;
+                  if (workspace == null) return const Center(child: CircularProgressIndicator.adaptive());
+                  final page = MobileFavoritePage(
+                    key: ValueKey(workspace.workspaceId), userProfile: userProfile,
+                  );
+                  if (workspace.workspaceType != WorkspaceTypePB.LocalW) return page;
+                  final bloc = context.read<UserWorkspaceBloc>();
+                  return PageArchiveHost(
+                    key: ValueKey('favorite-${workspace.workspaceId}'),
+                    workspaceId: workspace.workspaceId,
+                    isCurrent: () => !bloc.isClosed &&
+                        bloc.state.currentWorkspace?.workspaceId == workspace.workspaceId,
+                    child: page,
                   );
                 },
               ),

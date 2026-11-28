@@ -1,6 +1,3 @@
-import 'dart:io';
-import 'dart:ui';
-
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/notifications/mobile_notifications_screen.dart';
@@ -19,6 +16,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'home/mobile_home_page.dart';
+import 'favorite/mobile_favorite_page.dart';
 import 'search/mobile_search_page.dart';
 
 enum BottomNavigationBarActionType {
@@ -37,7 +35,8 @@ enum BottomNavigationBarItemType {
   home,
   search,
   add,
-  notification;
+  notification,
+  favorites;
 
   String get label => name;
   String? get routeName {
@@ -46,6 +45,7 @@ enum BottomNavigationBarItemType {
       search => MobileSearchScreen.routeName,
       notification => MobileNotificationsScreenV2.routeName,
       add => null,
+      favorites => MobileFavoriteScreen.routeName,
     };
   }
 
@@ -59,6 +59,7 @@ enum BottomNavigationBarItemType {
       search => const FlowySvg(FlowySvgs.m_home_search_icon_m),
       add => const FlowySvg(FlowySvgs.m_home_add_m),
       notification => const _NotificationNavigationBarItemIcon(),
+      favorites => const Icon(Icons.star_border_rounded, size: 24),
     };
   }
 
@@ -69,6 +70,7 @@ enum BottomNavigationBarItemType {
         const FlowySvg(FlowySvgs.m_home_search_icon_active_m, blendMode: null),
       add => null,
       notification => const _NotificationNavigationBarItemIcon(isActive: true),
+      favorites => const Icon(Icons.star_rounded, size: 24),
     };
   }
 
@@ -77,7 +79,14 @@ enum BottomNavigationBarItemType {
     search => LocaleKeys.search_label.tr(),
     add => 'notionUi.newPage'.tr(),
     notification => 'notionUi.mobileInbox'.tr(),
+    favorites => 'notionUi.mobileFavorites'.tr(),
   };
+
+  // Router branch order is independent of visual buttons.
+  int? get branchIndex => switch (this) {
+    home => 0, search => 1, favorites => 2, notification => 3, add => null,
+  };
+  static const destinations = [home, search, favorites, notification, add];
 
   BottomNavigationBarItem get navigationItem {
     return BottomNavigationBarItem(
@@ -134,7 +143,7 @@ class _MobileBottomNavigationBarState extends State<MobileBottomNavigationBar> {
 
     return Scaffold(
       body: widget.navigationShell,
-      extendBody: true,
+      extendBody: false,
       bottomNavigationBar: AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
         switchInCurve: Curves.easeInOut,
@@ -170,7 +179,7 @@ class _MobileBottomNavigationBarState extends State<MobileBottomNavigationBar> {
   }
 
   void _animate() {
-    setState(() {});
+    if (mounted) setState(() {});
   }
 }
 
@@ -191,8 +200,8 @@ class _NotificationNavigationBarItemIcon extends StatelessWidget {
             (reminder) => !reminder.isRead,
           );
           return SizedBox(
-            width: 40,
-            height: 40,
+            width: 28,
+            height: 28,
             child: Stack(
               children: [
                 Center(
@@ -228,33 +237,65 @@ class _HomePageNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: 3,
-          sigmaY: 3,
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 4, 4),
+          child: Row(children: [
+            for (final item in BottomNavigationBarItemType.destinations)
+              Expanded(child: _destination(context, item)),
+          ]),
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: context.border,
-            color: context.backgroundColor,
-          ),
-          child: Theme(
-            data: _getThemeData(context),
-            child: BottomNavigationBar(
-              showSelectedLabels: true,
-              showUnselectedLabels: true,
-              selectedFontSize: 11,
-              unselectedFontSize: 11,
-              selectedItemColor: Theme.of(context).colorScheme.onSurface,
-              unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
-              enableFeedback: false,
-              type: BottomNavigationBarType.fixed,
-              elevation: 0,
-              items: BottomNavigationBarItemType.values.map((e) => e.navigationItem).toList(),
-              backgroundColor: Colors.transparent,
-              currentIndex: navigationShell.currentIndex,
-              onTap: (int bottomBarIndex) => _onTap(context, bottomBarIndex),
+      ),
+    );
+  }
+
+  Widget _destination(BuildContext context, BottomNavigationBarItemType item) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = item.branchIndex == navigationShell.currentIndex;
+    final isAdd = item == BottomNavigationBarItemType.add;
+    final color = selected || isAdd ? colors.onSurface : colors.onSurfaceVariant;
+    final icon = switch (item) {
+      BottomNavigationBarItemType.home => Icon(selected ? Icons.home_filled : Icons.home_outlined, size: 23),
+      BottomNavigationBarItemType.search => const Icon(Icons.search_rounded, size: 24),
+      BottomNavigationBarItemType.favorites => Icon(selected ? Icons.star_rounded : Icons.star_border_rounded, size: 23),
+      BottomNavigationBarItemType.notification => _NotificationNavigationBarItemIcon(isActive: selected),
+      BottomNavigationBarItemType.add => const Icon(Icons.add, size: 24),
+    };
+    return Semantics(
+      button: true, selected: selected, label: item.localizedLabel,
+      child: Tooltip(
+        message: item.localizedLabel,
+        child: InkWell(
+          key: item.valueKey,
+          onTap: () => _onTap(context, item),
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 40, height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected || isAdd ? colors.surfaceContainerHighest : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: IconTheme(data: IconThemeData(color: color), child: icon),
+                ),
+                const SizedBox(height: 3),
+                Text(item.localizedLabel,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, height: 1.15, color: color,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400)),
+              ]),
             ),
           ),
         ),
@@ -262,45 +303,24 @@ class _HomePageNavigationBar extends StatelessWidget {
     );
   }
 
-  ThemeData _getThemeData(BuildContext context) {
-    if (Platform.isAndroid) {
-      return Theme.of(context);
-    }
-
-    // hide the splash effect for iOS
-    return Theme.of(context).copyWith(
-      splashFactory: NoSplash.splashFactory,
-      splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-    );
-  }
-
-  /// Navigate to the current location of the branch at the provided index when
-  /// tapping an item in the BottomNavigationBar.
-  void _onTap(BuildContext context, int bottomBarIndex) {
-    // close the popup menu
+  void _onTap(BuildContext context, BottomNavigationBarItemType item) {
     closePopupMenu();
-
-    final label = BottomNavigationBarItemType.values[bottomBarIndex].label;
-    if (label == BottomNavigationBarItemType.add.label) {
-      // show an add dialog
-      mobileCreateNewPageNotifier.value = ViewLayoutPB.Document;
+    if (item == BottomNavigationBarItemType.add) {
+      if (navigationShell.currentIndex != 0) {
+        bottomNavigationBarItemType.value = BottomNavigationBarItemType.home.label;
+        navigationShell.goBranch(0);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) mobileCreateNewPageNotifier.value = ViewLayoutPB.Document;
+      });
       return;
-    } else if (label == BottomNavigationBarItemType.notification.label) {
+    }
+    final index = item.branchIndex!;
+    if (item == BottomNavigationBarItemType.notification) {
       getIt<ReminderBloc>().add(const ReminderEvent.refresh());
     }
-    bottomNavigationBarItemType.value = label;
-    // When navigating to a new branch, it's recommended to use the goBranch
-    // method, as doing so makes sure the last navigation state of the
-    // Navigator for the branch is restored.
-    navigationShell.goBranch(
-      bottomBarIndex,
-      // A common pattern when using bottom navigation bars is to support
-      // navigating to the initial location when tapping the item that is
-      // already active. This example demonstrates how to support this behavior,
-      // using the initialLocation parameter of goBranch.
-      initialLocation: bottomBarIndex == navigationShell.currentIndex,
-    );
+    bottomNavigationBarItemType.value = item.label;
+    navigationShell.goBranch(index, initialLocation: index == navigationShell.currentIndex);
   }
 }
 

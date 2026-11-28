@@ -1,4 +1,7 @@
 import 'package:appflowy/features/shared_section/presentation/m_shared_section.dart';
+import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/home/favorite_folder/favorite_space.dart';
@@ -40,6 +43,7 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
     with SingleTickerProviderStateMixin {
   TabController? tabController;
   bool _syncingTab = false;
+  bool _creating = false;
   int? _lastIndex;
   List<MobileSpaceTabType> _renderedOrder = const [];
 
@@ -125,7 +129,7 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
                         );
                   },
                 ),
-                const HSpace(12.0),
+                const Divider(height: 1),
                 Expanded(
                   child: TabBarView(
                     controller: tabController,
@@ -208,12 +212,39 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
   }
 
   // quick create new page when clicking the add button in navigation bar
-  void _createNewDocument() => _createNewPage(ViewLayoutPB.Document);
+  Future<void> _createNewDocument() async {
+    if (!mounted || _creating) return;
+    final bloc = context.read<SpaceBloc>();
+    if (!bloc.state.isInitialized) return;
+    final space = bloc.state.currentSpace;
+    if (space == null) {
+      if (bloc.state.spaces.isEmpty) _createNewPage(ViewLayoutPB.Document);
+      return;
+    }
+    _creating = true;
+    try {
+      final result = await showMobileBottomSheet<ViewLayoutPB>(
+        context,
+        showHeader: true, showCloseButton: true, showDragHandle: true,
+        title: LocaleKeys.button_add.tr(),
+        useRootNavigator: true,
+        builder: (context) => AddNewPageWidgetBottomSheet(
+          view: space, onAction: (layout) => Navigator.of(context).pop(layout),
+        ),
+      );
+      if (!mounted || bloc.isClosed || result == null ||
+          bloc.state.currentSpace?.id != space.id) return;
+      _createNewPage(result);
+    } finally {
+      _creating = false;
+    }
+  }
 
   void _createNewAIChat() => _createNewPage(ViewLayoutPB.Chat);
 
   void _createNewPage(ViewLayoutPB layout) {
-    if (context.read<SpaceBloc>().state.spaces.isNotEmpty) {
+    if (!mounted) return;
+    if (context.read<SpaceBloc>().state.currentSpace != null) {
       context.read<SpaceBloc>().add(
             SpaceEvent.createPage(
               name: '',

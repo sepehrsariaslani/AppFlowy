@@ -50,6 +50,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen> {
     return FutureBuilder(
       future: _initialWorkspace,
       builder: (context, snapshots) {
+        if (snapshots.hasError) return const WorkspaceFailedScreen();
         if (!snapshots.hasData) {
           return const Center(child: CircularProgressIndicator.adaptive());
         }
@@ -200,7 +201,7 @@ class _HomePageState extends State<_HomePage> {
       },
       builder: (context, state) {
         if (state.currentWorkspace == null) {
-          return const SizedBox.shrink();
+          return const Center(child: CircularProgressIndicator.adaptive());
         }
 
         final workspaceId = state.currentWorkspace!.workspaceId;

@@ -22,12 +22,12 @@ class MobileSpaceTabBar extends StatelessWidget {
     final baseStyle = Theme.of(context).textTheme.bodyMedium;
     final labelStyle = baseStyle?.copyWith(
       fontWeight: FontWeight.w500,
-      fontSize: 16.0,
+      fontSize: 14.0,
       height: 22.0 / 16.0,
     );
     final unselectedLabelStyle = baseStyle?.copyWith(
       fontWeight: FontWeight.w400,
-      fontSize: 15.0,
+      fontSize: 14.0,
       height: 22.0 / 15.0,
     );
 
@@ -44,9 +44,10 @@ class MobileSpaceTabBar extends StatelessWidget {
         labelColor: Theme.of(context).colorScheme.onSurface,
         labelPadding: const EdgeInsets.symmetric(horizontal: 12.0),
         unselectedLabelStyle: unselectedLabelStyle,
+        unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
         overlayColor: WidgetStateProperty.all(Colors.transparent),
         indicator: RoundUnderlineTabIndicator(
-          width: 28.0,
+          width: 24.0,
           borderSide: BorderSide(
             color: Theme.of(context).colorScheme.onSurface,
             width: 2,
