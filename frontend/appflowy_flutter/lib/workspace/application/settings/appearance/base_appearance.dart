@@ -100,12 +100,17 @@ abstract class BaseAppearance {
         fontColor: fontColor,
         fontWeight: FontWeight.w600,
       ), // subheading
+      bodyLarge: getFontStyle(fontFamily: fontFamily, fontSize: 16, fontColor: fontColor),
+      labelLarge: getFontStyle(fontFamily: fontFamily, fontSize: 13, fontWeight: FontWeight.w500, fontColor: fontColor),
+      labelMedium: getFontStyle(fontFamily: fontFamily, fontSize: 12, fontColor: fontColor),
+      labelSmall: getFontStyle(fontFamily: fontFamily, fontSize: 11, fontColor: fontColor),
       bodyMedium: getFontStyle(
         fontFamily: fontFamily,
         fontColor: fontColor,
       ), // body-regular
       bodySmall: getFontStyle(
         fontFamily: fontFamily,
+        fontSize: 12,
         fontColor: fontColor,
         fontWeight: FontWeight.w400,
       ), // body-thin

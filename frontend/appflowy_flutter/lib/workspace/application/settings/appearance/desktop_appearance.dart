@@ -96,6 +96,13 @@ class DesktopAppearance extends BaseAppearance {
         fontFamily: fontFamily,
         fontColor: theme.text,
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surface,
+        elevation: 3,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: colorScheme.outlineVariant)),
+        titleTextStyle: controlText.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+        contentTextStyle: controlText.copyWith(fontWeight: FontWeight.w400),
+      ),
       textButtonTheme: TextButtonThemeData(style: controlStyle()),
       outlinedButtonTheme: OutlinedButtonThemeData(style: controlStyle(outlined: true)),
       filledButtonTheme: FilledButtonThemeData(style: controlStyle(primary: true)),
@@ -107,6 +114,9 @@ class DesktopAppearance extends BaseAppearance {
         textStyle: controlText,
       ),
       inputDecorationTheme: InputDecorationTheme(
+        labelStyle: controlText.copyWith(fontSize: 12, color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w400),
+        hintStyle: controlText.copyWith(fontSize: 13, color: theme.hint, fontWeight: FontWeight.w400),
+        errorStyle: controlText.copyWith(fontSize: 12, color: colorScheme.error),
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(4),

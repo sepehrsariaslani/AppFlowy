@@ -1,5 +1,4 @@
 import 'package:appflowy_popover/appflowy_popover.dart';
-import 'package:flowy_infra/colorscheme/default_colorscheme.dart';
 import 'package:flutter/material.dart';
 
 export 'package:appflowy_popover/appflowy_popover.dart';
@@ -100,9 +99,11 @@ class AppFlowyPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final directionality = Directionality.of(context);
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return Popover(
       controller: controller,
-      animationDuration: animationDuration,
+      animationDuration: reduceMotion ? Duration.zero : animationDuration,
       slideDistance: slideDistance,
       beginScaleFactor: beginScaleFactor,
       endScaleFactor: endScaleFactor,
@@ -119,13 +120,16 @@ class AppFlowyPopover extends StatelessWidget {
       offset: offset,
       clickHandler: clickHandler,
       skipTraversal: skipTraversal,
-      popupBuilder: (context) => _PopoverContainer(
+      popupBuilder: (context) => Directionality(
+        textDirection: directionality,
+        child: Builder(builder: (context) => _PopoverContainer(
         constraints: constraints,
         margin: margin,
         decoration: popoverDecoration,
         decorationColor: decorationColor,
         borderRadius: borderRadius,
         child: popupBuilder(context),
+        )),
       ),
       showAtCursor: showAtCursor,
       child: child,
@@ -177,14 +181,12 @@ extension PopoverDecoration on BuildContext {
     Color? color,
     BorderRadius? borderRadius,
   }) {
-    final borderColor = Theme.of(this).brightness == Brightness.light
-        ? ColorSchemeConstants.lightBorderColor
-        : ColorSchemeConstants.darkBorderColor;
+    final borderColor = Theme.of(this).colorScheme.outlineVariant;
     final shadows = Theme.of(this).brightness == Brightness.light
         ? ShadowConstants.lightSmall
         : ShadowConstants.darkSmall;
     return ShapeDecoration(
-      color: color ?? Theme.of(this).cardColor,
+      color: color ?? Theme.of(this).colorScheme.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(
           width: 1,

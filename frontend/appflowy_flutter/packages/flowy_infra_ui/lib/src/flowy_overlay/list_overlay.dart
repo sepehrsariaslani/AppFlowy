@@ -107,7 +107,7 @@ class ListOverlay extends StatelessWidget {
   }
 }
 
-const overlayContainerPadding = EdgeInsets.all(12);
+const overlayContainerPadding = EdgeInsets.all(6);
 
 class OverlayContainer extends StatelessWidget {
   final Widget child;
@@ -128,7 +128,10 @@ class OverlayContainer extends StatelessWidget {
         padding: padding,
         decoration: FlowyDecoration.decoration(
           Theme.of(context).colorScheme.surface,
-          Theme.of(context).colorScheme.shadow.withValues(alpha: 0.15),
+          Theme.of(context).colorScheme.shadow.withValues(alpha: 0.12),
+          blurRadius: 12,
+          offset: const Offset(0, 3),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         constraints: constraints,
         child: child,

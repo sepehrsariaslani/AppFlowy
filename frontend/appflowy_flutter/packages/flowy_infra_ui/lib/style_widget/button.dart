@@ -6,6 +6,79 @@ import 'package:flowy_infra_ui/widget/flowy_tooltip.dart';
 import 'package:flowy_infra_ui/widget/ignore_parent_gesture.dart';
 import 'package:flowy_infra_ui/widget/spacing.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Keyboard support for the legacy button family. Passive popover anchors
+/// retain their pointer behavior; only controls with a primary action enter
+/// keyboard traversal.
+class _FlowyButtonInteraction extends StatefulWidget {
+  const _FlowyButtonInteraction({
+    required this.child,
+    required this.onTap,
+    required this.disabled,
+    required this.radius,
+    required this.disabledOpacity,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool disabled;
+  final BorderRadius radius;
+  final double disabledOpacity;
+
+  @override
+  State<_FlowyButtonInteraction> createState() => _FlowyButtonInteractionState();
+}
+
+class _FlowyButtonInteractionState extends State<_FlowyButtonInteraction> {
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.disabled) {
+      return Semantics(
+        button: true,
+        enabled: false,
+        child: ExcludeFocus(
+          child: Opacity(opacity: widget.disabledOpacity.clamp(0.0, 1.0).toDouble(),
+            child: widget.child),
+        ),
+      );
+    }
+    if (widget.onTap == null) return widget.child;
+    return Semantics(
+      button: true,
+      enabled: true,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (value) {
+          if (mounted && value != _focus) setState(() => _focus = value);
+        },
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap?.call();
+            return null;
+          }),
+        },
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: widget.radius,
+            border: _focus ? Border.all(
+              color: Theme.of(context).colorScheme.primary,
+              width: 1.5,
+              strokeAlign: BorderSide.strokeAlignOutside,
+            ) : null,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
 
 class FlowyIconTextButton extends StatelessWidget {
   final Widget Function(bool onHover) textBuilder;
@@ -61,7 +134,10 @@ class FlowyIconTextButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = hoverColor ?? Theme.of(context).colorScheme.secondary;
 
-    return GestureDetector(
+    return _FlowyButtonInteraction(
+      onTap: onTap, disabled: disable,
+      radius: radius ?? Corners.s4Border, disabledOpacity: disableOpacity,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: disable ? null : onTap,
       onSecondaryTap: disable ? null : onSecondaryTap,
@@ -71,12 +147,13 @@ class FlowyIconTextButton extends StatelessWidget {
             disable ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
         style: HoverStyle(
           borderRadius: radius ?? Corners.s4Border,
-          hoverColor: color,
+          hoverColor: disable ? Colors.transparent : color,
           border: borderColor == null ? null : Border.all(color: borderColor!),
         ),
         onHover: disable ? null : onHover,
         isSelected: () => isSelected,
-        builder: (context, onHover) => _render(context, onHover),
+        builder: (context, onHover) => _render(context, !disable && onHover),
+      ),
       ),
     );
   }
@@ -199,16 +276,22 @@ class FlowyButton extends StatelessWidget {
 
 
     if (Platform.isIOS || Platform.isAndroid) {
-      return InkWell(
+      return Opacity(
+        opacity: disable ? disableOpacity.clamp(0.0, 1.0).toDouble() : 1,
+        child: InkWell(
         splashFactory: Platform.isIOS ? NoSplash.splashFactory : null,
         onTap: disable ? null : onTap,
         onSecondaryTap: disable ? null : onSecondaryTap,
         borderRadius: radius ?? Corners.s4Border,
         child: _render(context),
+        ),
       );
     }
 
-    return GestureDetector(
+    return _FlowyButtonInteraction(
+      onTap: onTap, disabled: disable,
+      radius: radius ?? Corners.s4Border, disabledOpacity: disableOpacity,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: disable ? null : onTap,
       onSecondaryTap: disable ? null : onSecondaryTap,
@@ -218,13 +301,14 @@ class FlowyButton extends StatelessWidget {
             disable ? SystemMouseCursors.forbidden : SystemMouseCursors.click,
         style: HoverStyle(
           borderRadius: radius ?? Corners.s4Border,
-          hoverColor: color,
+          hoverColor: disable ? backgroundColor ?? Colors.transparent : color,
           border: borderColor == null ? null : Border.all(color: borderColor!),
           backgroundColor: backgroundColor ?? Colors.transparent,
         ),
         onHover: disable ? null : onHover,
         isSelected: () => isSelected,
         builder: (context, onHover) => _render(context),
+      ),
       ),
     );
   }
@@ -433,8 +517,8 @@ class FlowyTextButton extends StatelessWidget {
           textStyle: WidgetStateProperty.all(
             Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontWeight: fontWeight ?? FontWeight.w500,
-                  fontSize: fontSize,
-                  color: fontColor ?? Theme.of(context).colorScheme.onPrimary,
+                  fontSize: fontSize ?? 13,
+                  color: fontColor ?? Theme.of(context).colorScheme.onSurface,
                   decoration: decoration,
                   fontFamily: fontFamily,
                   height: lineHeight ?? 1.1,

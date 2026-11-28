@@ -108,6 +108,7 @@ class FlowyTextFieldState extends State<FlowyTextField> {
 
     if (widget.autoFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         focusNode.requestFocus();
         if (widget.controller == null) {
           controller.selection = TextSelection.fromPosition(
@@ -115,6 +116,30 @@ class FlowyTextFieldState extends State<FlowyTextField> {
           );
         }
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant FlowyTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      focusNode.removeListener(notifyDidEndEditing);
+      if (oldWidget.focusNode == null) focusNode.dispose();
+      focusNode = widget.focusNode ?? FocusNode();
+      focusNode.addListener(notifyDidEndEditing);
+    }
+    if (oldWidget.controller != widget.controller) {
+      _debounceOnChanged?.cancel();
+      final value = controller.value;
+      if (oldWidget.controller == null) controller.dispose();
+      controller = widget.controller ?? TextEditingController.fromValue(value);
+    }
+    if (widget.controller == null && oldWidget.text != widget.text &&
+        widget.text != null && controller.text != widget.text) {
+      controller.value = TextEditingValue(
+        text: widget.text!,
+        selection: TextSelection.collapsed(offset: widget.text!.length),
+      );
     }
   }
 
@@ -142,19 +167,23 @@ class FlowyTextFieldState extends State<FlowyTextField> {
 
   void _onChanged(String text) {
     widget.onChanged?.call(text);
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   void _onSubmitted(String text) {
     widget.onSubmitted?.call(text);
-    if (widget.autoClearWhenDone) {
+    if (mounted && widget.autoClearWhenDone) {
       controller.clear();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final mobile = theme.platform == TargetPlatform.android || theme.platform == TargetPlatform.iOS;
+    final singleLine = widget.maxLines == 1;
     return TextField(
+      textAlign: TextAlign.start,
       cursorHeight: widget.cursorHeight,
       readOnly: widget.readOnly,
       controller: controller,
@@ -174,7 +203,7 @@ class FlowyTextFieldState extends State<FlowyTextField> {
       maxLines: widget.maxLines,
       maxLength: widget.maxLength,
       maxLengthEnforcement: MaxLengthEnforcement.truncateAfterCompositionEnds,
-      style: widget.textStyle ?? Theme.of(context).textTheme.bodySmall,
+      style: widget.textStyle ?? theme.textTheme.bodyMedium?.copyWith(fontSize: mobile ? 14 : 13),
       textAlignVertical: widget.textAlignVertical ?? TextAlignVertical.center,
       keyboardType: widget.keyboardType,
       inputFormatters: widget.inputFormatters,
@@ -182,22 +211,19 @@ class FlowyTextFieldState extends State<FlowyTextField> {
       decoration: widget.decoration ??
           InputDecoration(
             constraints: widget.hintTextConstraints ??
-                BoxConstraints(
-                  maxHeight: widget.errorText?.isEmpty ?? true ? 32 : 58,
-                ),
+                (singleLine ? BoxConstraints(minHeight: mobile ? 44 : 30) : null),
             contentPadding: EdgeInsets.symmetric(
-              horizontal: widget.isDense ? 12 : 18,
-              vertical:
-                  (widget.maxLines == null || widget.maxLines! > 1) ? 12 : 0,
+              horizontal: widget.isDense ? 10 : 14,
+              vertical: singleLine ? 7 : 10,
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: widget.borderRadius ?? Corners.s8Border,
+              borderRadius: widget.borderRadius ?? Corners.s4Border,
               borderSide: BorderSide(
                 color: widget.enableBorderColor ??
                     Theme.of(context).colorScheme.outline,
               ),
             ),
-            isDense: false,
+            isDense: widget.isDense,
             hintText: widget.hintText,
             errorText: widget.errorText,
             error: widget.error,
@@ -213,7 +239,7 @@ class FlowyTextFieldState extends State<FlowyTextField> {
             suffixText: widget.showCounter ? _suffixText() : "",
             counterText: "",
             focusedBorder: OutlineInputBorder(
-              borderRadius: widget.borderRadius ?? Corners.s8Border,
+              borderRadius: widget.borderRadius ?? Corners.s4Border,
               borderSide: BorderSide(
                 color: widget.readOnly
                     ? widget.enableBorderColor ??
@@ -225,13 +251,13 @@ class FlowyTextFieldState extends State<FlowyTextField> {
               borderSide: BorderSide(
                 color: Theme.of(context).colorScheme.error,
               ),
-              borderRadius: widget.borderRadius ?? Corners.s8Border,
+              borderRadius: widget.borderRadius ?? Corners.s4Border,
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderSide: BorderSide(
                 color: Theme.of(context).colorScheme.error,
               ),
-              borderRadius: widget.borderRadius ?? Corners.s8Border,
+              borderRadius: widget.borderRadius ?? Corners.s4Border,
             ),
             prefixIcon: widget.prefixIcon,
             suffixIcon: widget.suffixIcon,

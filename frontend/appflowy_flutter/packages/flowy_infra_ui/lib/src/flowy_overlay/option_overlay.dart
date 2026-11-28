@@ -1,5 +1,6 @@
 import 'package:flowy_infra_ui/flowy_infra_ui_web.dart';
 import 'package:flutter/material.dart';
+import 'package:flowy_infra_ui/style_widget/button.dart';
 
 class OptionItem {
   const OptionItem(this.icon, this.title);
@@ -47,21 +48,21 @@ class OptionOverlay<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<_OptionListItem> listItems =
-        items.map((e) => _OptionListItem(e)).toList();
     return ListOverlay(
       itemBuilder: (context, index) {
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onHover:
-              onHover != null ? (_) => onHover!(items[index], index) : null,
-          child: GestureDetector(
-            onTap: onTap != null ? () => onTap!(items[index], index) : null,
-            child: listItems[index],
-          ),
+        final item = items[index];
+        return FlowyButton(
+          text: _OptionListItem(item),
+          expandText: false,
+          mainAxisAlignment: MainAxisAlignment.start,
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          onHover: onHover == null ? null : (hovering) {
+            if (hovering) onHover!(item, index);
+          },
+          onTap: onTap == null ? null : () => onTap!(item, index),
         );
       },
-      itemCount: listItems.length,
+      itemCount: items.length,
     );
   }
 }
@@ -76,22 +77,16 @@ class _OptionListItem<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (T == String || T == OptionItem) {
-      var children = <Widget>[];
-      if (value is String) {
-        children = [
-          Text(value as String),
-        ];
-      } else if (value is OptionItem) {
-        final optionItem = value as OptionItem;
-        children = [
-          if (optionItem.icon != null) optionItem.icon!,
-          Text(optionItem.title),
-        ];
-      }
-      return Column(
+    final item = value;
+    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 13);
+    if (item is String) return Text(item, style: style);
+    if (item is OptionItem) {
+      return Row(
         mainAxisSize: MainAxisSize.min,
-        children: children,
+        children: [
+          if (item.icon != null) ...[item.icon!, const SizedBox(width: 8)],
+          Text(item.title, style: style),
+        ],
       );
     }
     throw UnimplementedError('The type $T is not supported by option list.');

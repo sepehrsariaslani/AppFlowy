@@ -39,7 +39,7 @@ class FlowyFormTextInput extends StatelessWidget {
     this.contentPadding,
     this.capitalization,
     this.textStyle,
-    this.textAlign = TextAlign.center,
+    this.textAlign = TextAlign.start,
     this.maxLines,
     this.maxLength,
     this.showCounter = true,
@@ -69,8 +69,8 @@ class FlowyFormTextInput extends StatelessWidget {
           .bodyMedium!
           .copyWith(color: Theme.of(context).hintColor.withValues(alpha: 0.7)),
       isDense: true,
-      inputBorder: const ThinUnderlineBorder(
-        borderSide: BorderSide(width: 5, color: Colors.red),
+      inputBorder: ThinUnderlineBorder(
+        borderSide: BorderSide(width: 1, color: Theme.of(context).colorScheme.outline),
       ),
     );
   }
@@ -119,7 +119,7 @@ class StyledSearchTextInput extends StatefulWidget {
     this.autoFocus = false,
     this.obscureText = false,
     this.type = TextInputType.text,
-    this.textAlign = TextAlign.center,
+    this.textAlign = TextAlign.start,
     this.icon,
     this.initialValue = '',
     this.controller,
@@ -168,7 +168,8 @@ class StyledSearchTextInputState extends State<StyledSearchTextInput> {
       debugLabel: widget.label,
       canRequestFocus: true,
       onKeyEvent: (node, event) {
-        if (event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape &&
+            widget.onEditingCancel != null) {
           widget.onEditingCancel?.call();
           return KeyEventResult.handled;
         }
@@ -179,11 +180,21 @@ class StyledSearchTextInputState extends State<StyledSearchTextInput> {
     _focusNode.addListener(_onFocusChanged);
     widget.onFocusCreated?.call(_focusNode);
     if (widget.autoFocus ?? false) {
-      scheduleMicrotask(() => _focusNode.requestFocus());
+      scheduleMicrotask(() { if (mounted) _focusNode.requestFocus(); });
     }
   }
 
   void _onFocusChanged() => widget.onFocusChanged?.call(_focusNode.hasFocus);
+
+  @override
+  void didUpdateWidget(covariant StyledSearchTextInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final value = _controller.value;
+      if (oldWidget.controller == null) _controller.dispose();
+      _controller = widget.controller ?? TextEditingController.fromValue(value);
+    }
+  }
 
   @override
   void dispose() {
@@ -252,8 +263,8 @@ class StyledSearchTextInputState extends State<StyledSearchTextInput> {
   }
 
   String? _suffixText() {
-    if (widget.controller != null && widget.maxLength != null) {
-      return ' ${widget.controller!.text.length}/${widget.maxLength}';
+    if (widget.maxLength != null) {
+      return ' ${_controller.text.length}/${widget.maxLength}';
     }
     return null;
   }

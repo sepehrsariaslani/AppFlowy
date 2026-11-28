@@ -146,3 +146,5 @@ flutter build macos --debug
 
 - [x] Grid header/body از viewport در Full Width استفاده می‌کند و بدون کشیدن اجباری ستون‌ها عرض خالی را پوشش می‌دهد؛ padding جهت‌دار. منوی افزودن و ویرایش Property محاسباتی در RowDetail به مسیر مشترک متصل شد؛ FlowyDialog مشترک نیز سطح و border و title فشرده دارد. تست Grid width افزوده شد؛ اجرا نشده.
 - بررسی شاخهٔ upstream editor با نام flutter/3_27_4: ref 159a264 (۴۳ commit جلوتر) نیز در pubspec Flutter >=3.32 و intl ^0.20.2 اعلام می‌کند؛ صرف نام شاخه مجوز ارتقای مستقیم نیست.
+
+- ۲۸ نوامبر — P01.06b: ممیزی و اصلاح خانوادهٔ قدیمی FlowyButton/FlowyIconTextButton (keyboard، focus، disabled، حفظ passive anchors)، FlowyTextField/StyledSearchTextInput (RTL start، تراکم، lifecycle controller/focus)، FlowyPopover (رنگ معنایی، جهت و reduced motion)، OptionOverlay/ListOverlay (ردیف، تراکم و border)، تکمیل نقش‌های typography و dialog theme دسکتاپ. تست regression افزوده شد ولی هنوز اجرا نشده است. P01.07/08، badge/tag، menu context خاص و ممیزی touch target در والدهای ثابت باز هستند.
