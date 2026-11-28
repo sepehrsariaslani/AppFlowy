@@ -1,6 +1,6 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/block_action_option_cubit.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/shortcuts/notion_block_shortcuts.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -14,7 +14,8 @@ import 'toolbar_id_enum.dart';
 final ToolbarItem customTextHeadingItem = ToolbarItem(
   id: ToolbarId.textHeading.id,
   group: 1,
-  isActive: onlyShowInSingleTextTypeSelectionAndExcludeTable,
+  isActive: (state) =>
+      notionConvertibleNodes(state).isNotEmpty && notShowInTable(state),
   builder: (
     context,
     editorState,
@@ -46,131 +47,159 @@ class TextHeadingActionList extends StatefulWidget {
 class _TextHeadingActionListState extends State<TextHeadingActionList> {
   final popoverController = PopoverController();
 
-  bool isSelected = false;
+  bool _focusHeld = false;
+  bool _disposing = false;
+  Selection? _selectionAtOpen;
+  List<String> _idsAtOpen = const [];
+
+  void _releaseFocus() {
+    if (_focusHeld) {
+      _focusHeld = false;
+      keepEditorFocusNotifier.decrease();
+    }
+  }
 
   @override
   void dispose() {
-    super.dispose();
+    _disposing = true;
     popoverController.close();
+    _releaseFocus();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AppFlowyPopover(
       controller: popoverController,
-      direction: PopoverDirection.bottomWithLeftAligned,
-      offset: const Offset(0, 2.0),
-      onOpen: () => keepEditorFocusNotifier.increase(),
-      onClose: () {
-        setState(() {
-          isSelected = false;
-        });
-        keepEditorFocusNotifier.decrease();
+      triggerActions: PopoverTriggerFlags.none,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithRightAligned
+          : PopoverDirection.bottomWithLeftAligned,
+      offset: const Offset(0, 2),
+      constraints: BoxConstraints(
+        maxWidth: 260,
+        maxHeight: MediaQuery.sizeOf(context).height * .65,
+      ),
+      onOpen: () {
+        if (!_focusHeld) {
+          keepEditorFocusNotifier.increase();
+          _focusHeld = true;
+        }
+        if (mounted && !_disposing) setState(() {});
       },
-      popupBuilder: (context) => buildPopoverContent(),
+      onClose: () {
+        _releaseFocus();
+        _selectionAtOpen = null;
+        _idsAtOpen = const [];
+        if (mounted && !_disposing) setState(() {});
+      },
+      popupBuilder: buildPopoverContent,
       child: buildChild(context),
     );
   }
 
   void showPopover() {
-    keepEditorFocusNotifier.increase();
+    final nodes = notionConvertibleNodes(widget.editorState);
+    if (nodes.isEmpty) return;
+    if (_focusHeld) {
+      popoverController.close();
+      return;
+    }
+    _selectionAtOpen = widget.editorState.selection;
+    _idsAtOpen = nodes.map((node) => node.id).toList(growable: false);
     popoverController.show();
   }
 
+  bool _hasOriginalSelection() {
+    final state = widget.editorState;
+    if (state.selection != _selectionAtOpen) return false;
+    final nodes = notionConvertibleNodes(state);
+    if (nodes.length != _idsAtOpen.length || nodes.isEmpty) return false;
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].id != _idsAtOpen[i]) return false;
+    }
+    return true;
+  }
+
   Widget buildChild(BuildContext context) {
-    final theme = AppFlowyTheme.of(context),
-        iconColor = theme.iconColorScheme.primary;
+    final iconColor = AppFlowyTheme.of(context).iconColorScheme.primary;
+    final command = getSelectingCommand();
     final child = FlowyIconButton(
       width: 48,
       height: 32,
-      isSelected: isSelected,
+      isSelected: _focusHeld,
       hoverColor: EditorStyleCustomizer.toolbarHoverColor(context),
       icon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           FlowySvg(
-            FlowySvgs.toolbar_text_format_m,
-            size: Size.square(20),
+            command?.svg ?? FlowySvgs.toolbar_text_format_m,
+            size: const Size.square(20),
             color: iconColor,
           ),
-          HSpace(4),
+          const HSpace(4),
           FlowySvg(
             FlowySvgs.toolbar_arrow_down_m,
-            size: Size(12, 20),
+            size: const Size(12, 20),
             color: iconColor,
           ),
         ],
       ),
-      onPressed: () {
-        setState(() {
-          isSelected = true;
-        });
-        showPopover();
-      },
+      onPressed: showPopover,
     );
-
     return widget.tooltipBuilder?.call(
           context,
           ToolbarId.textHeading.id,
           LocaleKeys.document_toolbar_textSize.tr(),
           child,
-        ) ??
-        child;
+        ) ?? child;
   }
 
-  Widget buildPopoverContent() {
+  Widget buildPopoverContent(BuildContext context) {
     final selectingCommand = getSelectingCommand();
-    return MouseRegion(
-      child: SeparatedColumn(
-        mainAxisSize: MainAxisSize.min,
-        separatorBuilder: () => const VSpace(4.0),
-        children: List.generate(TextHeadingCommand.values.length, (index) {
-          final command = TextHeadingCommand.values[index];
-          return SizedBox(
-            height: 36,
-            child: FlowyButton(
-              leftIconSize: const Size.square(20),
-              leftIcon: FlowySvg(command.svg),
-              iconPadding: 12,
-              text: FlowyText(
-                command.title,
-                fontWeight: FontWeight.w400,
-                figmaLineHeight: 20,
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 240,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final command in TextHeadingCommand.values)
+              Semantics(
+                selected: selectingCommand == command,
+                button: true,
+                child: FlowyButton(
+                  leftIconSize: const Size.square(16),
+                  leftIcon: FlowySvg(command.svg),
+                  iconPadding: 8,
+                  text: FlowyText(
+                    command.title,
+                    fontSize: 13,
+                    figmaLineHeight: 18,
+                  ),
+                  rightIcon: selectingCommand == command
+                      ? FlowySvg(
+                          FlowySvgs.toolbar_check_m,
+                          color: colors.onSurface,
+                        )
+                      : null,
+                  onTap: () {
+                    if (_hasOriginalSelection()) {
+                      command.onExecute(widget.editorState);
+                    }
+                    popoverController.close();
+                  },
+                ),
               ),
-              rightIcon: selectingCommand == command
-                  ? FlowySvg(FlowySvgs.toolbar_check_m)
-                  : null,
-              onTap: () {
-                if (command == selectingCommand) return;
-                command.onExecute(widget.editorState);
-                popoverController.close();
-              },
-            ),
-          );
-        }),
+          ],
+        ),
       ),
     );
   }
 
   TextHeadingCommand? getSelectingCommand() {
-    final editorState = widget.editorState;
-    final selection = editorState.selection;
-    if (selection == null || !selection.isSingle) {
-      return null;
-    }
-    final node = editorState.getNodeAtPath(selection.start.path);
-    if (node == null || node.delta == null) {
-      return null;
-    }
-    final nodeType = node.type;
-    if (nodeType == ParagraphBlockKeys.type) return TextHeadingCommand.text;
-    if (nodeType == HeadingBlockKeys.type) {
-      final level = node.attributes[HeadingBlockKeys.level] ?? 1;
-      if (level == 1) return TextHeadingCommand.h1;
-      if (level == 2) return TextHeadingCommand.h2;
-      if (level == 3) return TextHeadingCommand.h3;
-    }
-    return null;
+    final index = notionSelectedBlockType(widget.editorState);
+    return index == null ? null : TextHeadingCommand.values[index];
   }
 }
 
@@ -178,52 +207,33 @@ enum TextHeadingCommand {
   text(FlowySvgs.type_text_m),
   h1(FlowySvgs.type_h1_m),
   h2(FlowySvgs.type_h2_m),
-  h3(FlowySvgs.type_h3_m);
+  h3(FlowySvgs.type_h3_m),
+  todo(FlowySvgs.slash_menu_icon_checkbox_s),
+  bullet(FlowySvgs.slash_menu_icon_bulleted_list_s),
+  numbered(FlowySvgs.slash_menu_icon_numbered_list_s),
+  toggle(FlowySvgs.slash_menu_icon_toggle_s),
+  code(FlowySvgs.slash_menu_icon_code_block_s),
+  quote(FlowySvgs.slash_menu_icon_quote_s);
 
   const TextHeadingCommand(this.svg);
 
   final FlowySvgData svg;
 
-  String get title {
-    switch (this) {
-      case text:
-        return AppFlowyEditorL10n.current.text;
-      case h1:
-        return LocaleKeys.document_toolbar_h1.tr();
-      case h2:
-        return LocaleKeys.document_toolbar_h2.tr();
-      case h3:
-        return LocaleKeys.document_toolbar_h3.tr();
-    }
-  }
+  String get title => switch (this) {
+    text => AppFlowyEditorL10n.current.text,
+    h1 => LocaleKeys.document_toolbar_h1.tr(),
+    h2 => LocaleKeys.document_toolbar_h2.tr(),
+    h3 => LocaleKeys.document_toolbar_h3.tr(),
+    todo => LocaleKeys.editor_checkbox.tr(),
+    bullet => LocaleKeys.document_slashMenu_name_bulletedList.tr(),
+    numbered => LocaleKeys.document_slashMenu_name_numberedList.tr(),
+    toggle => LocaleKeys.document_slashMenu_name_toggleList.tr(),
+    code => LocaleKeys.document_slashMenu_name_code.tr(),
+    quote => LocaleKeys.document_slashMenu_name_quote.tr(),
+  };
 
   void onExecute(EditorState state) {
-    switch (this) {
-      case text:
-        formatNodeToText(state);
-        break;
-      case h1:
-        _turnInto(state, 1);
-        break;
-      case h2:
-        _turnInto(state, 2);
-        break;
-      case h3:
-        _turnInto(state, 3);
-        break;
-    }
-  }
-
-  Future<void> _turnInto(EditorState state, int level) async {
-    final selection = state.selection!;
-    final node = state.getNodeAtPath(selection.start.path)!;
-    await BlockActionOptionCubit.turnIntoBlock(
-      HeadingBlockKeys.type,
-      node,
-      state,
-      level: level,
-      keepSelection: true,
-    );
+    applyNotionBlockShortcut(state, index);
   }
 }
 

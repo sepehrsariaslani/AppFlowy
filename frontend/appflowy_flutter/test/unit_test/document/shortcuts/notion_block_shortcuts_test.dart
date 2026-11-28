@@ -88,4 +88,36 @@ void main() {
     state.selection = Selection.collapsed(Position(path: [0, 0], offset: 1));
     expect(applyNotionBlockShortcut(state, 1), KeyEventResult.ignored);
   });
+
+  test('toolbar and shortcut share eligibility and mixed type state', () async {
+    final document = Document.blank()..insert([0], [
+      paragraphNode(text: 'اول'),
+      headingNode(level: 2, text: 'دوم'),
+    ]);
+    final state = EditorState(document: document);
+    addTearDown(state.dispose);
+    state.selection = Selection(
+      start: Position(path: [0], offset: 0),
+      end: Position(path: [1], offset: 2),
+    );
+    expect(notionConvertibleNodes(state).length, 2);
+    expect(notionSelectedBlockType(state), isNull);
+    expect(applyNotionBlockShortcut(state, 5), KeyEventResult.handled);
+    await Future<void>.delayed(Duration.zero);
+    expect(notionSelectedBlockType(state), 5);
+    expect(document.root.children.map((node) => node.delta!.toPlainText()), ['اول', 'دوم']);
+  });
+
+  test('toolbar selection is not eligible when read only', () {
+    final state = EditorState(
+      document: Document.blank()..insert([0], [paragraphNode(text: 'سلام')]),
+    );
+    addTearDown(state.dispose);
+    state.selection = Selection.collapsed(Position(path: [0], offset: 1));
+    expect(notionSelectedBlockType(state), 0);
+    state.editable = false;
+    expect(notionConvertibleNodes(state), isEmpty);
+    expect(notionSelectedBlockType(state), isNull);
+  });
+
 }

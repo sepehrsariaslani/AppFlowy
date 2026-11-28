@@ -30,28 +30,63 @@ const _textTypes = {
   QuoteBlockKeys.type,
 };
 
-/// A selection must be contiguous leaf text siblings. Validate the entire
-/// selection before building any operations: never flatten a hierarchy or
-/// silently discard a non-text block. One transaction means one undo step.
-KeyEventResult applyNotionBlockShortcut(EditorState state, int index) {
+/// Return the exact selection the conversion engine can safely replace.
+/// Do not flatten nested or mixed structural blocks.
+List<Node> notionConvertibleNodes(EditorState state) {
   final selection = state.selection;
-  if (!state.editable || selection == null || index < 0 || index > 9) {
-    return KeyEventResult.ignored;
-  }
+  if (state.isDisposed || !state.editable || selection == null) return [];
   final nodes = state.getNodesInSelection(selection.normalized);
-  if (nodes.isEmpty || nodes.first.path.isEmpty) return KeyEventResult.ignored;
+  if (nodes.isEmpty || nodes.first.path.isEmpty) return [];
   final first = nodes.first.path;
   final parent = first.sublist(0, first.length - 1);
   for (var i = 0; i < nodes.length; i++) {
     final node = nodes[i];
     final path = node.path;
-    if (!_textTypes.contains(node.type) || node.delta == null ||
-        node.children.isNotEmpty || path.isEmpty ||
+    if (!_textTypes.contains(node.type) ||
+        node.delta == null ||
+        node.children.isNotEmpty ||
+        path.isEmpty ||
         !listEquals(path.sublist(0, path.length - 1), parent) ||
         path.last != first.last + i) {
-      return KeyEventResult.ignored;
+      return [];
     }
   }
+  return nodes;
+}
+
+/// Return a single type only if every selected block has that type and level.
+int? notionSelectedBlockType(EditorState state) {
+  final nodes = notionConvertibleNodes(state);
+  if (nodes.isEmpty) return null;
+  int? typeIndex(Node node) => switch (node.type) {
+    ParagraphBlockKeys.type => 0,
+    HeadingBlockKeys.type => switch (node.attributes[HeadingBlockKeys.level]) {
+      1 => 1,
+      2 => 2,
+      3 => 3,
+      _ => null,
+    },
+    TodoListBlockKeys.type => 4,
+    BulletedListBlockKeys.type => 5,
+    NumberedListBlockKeys.type => 6,
+    ToggleListBlockKeys.type =>
+      node.attributes[ToggleListBlockKeys.level] == null ? 7 : null,
+    CodeBlockKeys.type => 8,
+    QuoteBlockKeys.type => 9,
+    _ => null,
+  };
+  final first = typeIndex(nodes.first);
+  return nodes.every((node) => typeIndex(node) == first) ? first : null;
+}
+
+/// One transaction means one undo step. Validate again at action time.
+KeyEventResult applyNotionBlockShortcut(EditorState state, int index) {
+  final selection = state.selection;
+  if (selection == null || index < 0 || index > 9) {
+    return KeyEventResult.ignored;
+  }
+  final nodes = notionConvertibleNodes(state);
+  if (nodes.isEmpty) return KeyEventResult.ignored;
 
   final type = switch (index) {
     0 => ParagraphBlockKeys.type,
@@ -73,6 +108,10 @@ KeyEventResult applyNotionBlockShortcut(EditorState state, int index) {
       if (type == HeadingBlockKeys.type &&
           node.attributes[HeadingBlockKeys.level] != index) {
         transaction.updateNode(node, {HeadingBlockKeys.level: index});
+        changed = true;
+      } else if (type == ToggleListBlockKeys.type &&
+          node.attributes[ToggleListBlockKeys.level] != null) {
+        transaction.updateNode(node, {ToggleListBlockKeys.level: null});
         changed = true;
       }
       continue;
