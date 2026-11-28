@@ -244,8 +244,7 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
         builder: (context, state) {
           final noQuery = state.query?.isEmpty ?? true, hasQuery = !noQuery;
           final commandMode = state.query?.startsWith('>') ?? false;
-          final hasResult = state.combinedResponseItems.isNotEmpty,
-              searching = state.searching;
+          final searching = state.searching;
           final window = MediaQuery.sizeOf(context);
           final width = (window.width - 32).clamp(0.0, 960.0).toDouble();
           final height = (window.height - 96).clamp(0.0, 600.0).toDouble();
@@ -300,7 +299,7 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                           onSelected: () => FlowyOverlay.pop(context),
                         ),
                       ),
-                    if (!commandMode && hasResult && hasQuery)
+                    if (!commandMode && hasQuery)
                       Flexible(
                         child: SearchResultList(
                           key: _resultsKey,
@@ -310,16 +309,6 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                           resultSummaries: state.resultSummaries,
                         ),
                       )
-                    // When there are no results and the query is not empty and not loading,
-                    // show the no results message, centered in the available space.
-                    else if (!commandMode && hasQuery && !searching) ...[
-                      if (showAskingAI) SearchAskAiEntrance(),
-                      Expanded(
-                        child: const NoSearchResultsHint(),
-                      ),
-                    ],
-                    if (!commandMode && hasQuery && searching && !hasResult)
-                      const Expanded(child: Center(child: CircularProgressIndicator.adaptive())),
                     const Divider(height: 1),
                     const ShortcutFooter(),
                   ],

@@ -138,7 +138,7 @@ class SearchResultListState extends State<SearchResultList> {
     final showAskingAI =
         workspaceState?.userProfile.workspaceType == WorkspaceTypePB.ServerW;
     final query = context.watch<CommandPaletteBloc>().state.query ?? '';
-    if (widget.resultItems.isEmpty) return const SizedBox.shrink();
+    final searching = context.watch<CommandPaletteBloc>().state.searching;
     List<SearchResultItem> resultItems = widget.resultItems;
     final hasCachedViews = widget.cachedViews.isNotEmpty;
     if (hasCachedViews) {
@@ -174,7 +174,9 @@ class SearchResultListState extends State<SearchResultList> {
                         SearchFilters(value: _filter, views: widget.cachedViews, accountId: _account(context),
                           onChanged: (value) => setState(() => _filter = value)),
                         if (resultItems.isEmpty)
-                          Padding(padding: const EdgeInsets.all(12), child: Text('notionUi.noFilteredResults'.tr())),
+                          Padding(padding: const EdgeInsets.all(12), child: searching
+                            ? const Center(child: CircularProgressIndicator.adaptive())
+                            : Text((_filter.active ? 'notionUi.noFilteredResults' : LocaleKeys.search_noResultForSearching).tr())),
                         ListView.builder(
                           physics: const NeverScrollableScrollPhysics(),
                           shrinkWrap: true,

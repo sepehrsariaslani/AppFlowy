@@ -106,21 +106,12 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
       displayItems =
           displayItems.where((item) => cachedViews[item.id] != null).toList();
     }
-    final hasData = displayItems.isNotEmpty;
     final accountId = context.read<UserProfilePB?>()?.id.toString();
     final now = DateTime.now();
     displayItems = displayItems.where((item) => _filter.matches(
       title: item.displayName, query: state.query ?? '', view: cachedViews[item.id],
       views: cachedViews, accountId: accountId, now: now)).toList();
 
-    if (isSearching && !hasData) {
-      return SizedBox(
-        height: 400,
-        child: Center(child: CircularProgressIndicator.adaptive()),
-      );
-    } else if (!hasData) {
-      return _NoResult();
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -139,7 +130,9 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
         SearchFilters(value: _filter, views: cachedViews, accountId: accountId,
           onChanged: (value) => setState(() => _filter = value)),
         if (displayItems.isEmpty)
-          Padding(padding: const EdgeInsets.all(16), child: Text('notionUi.noFilteredResults'.tr())),
+          Padding(padding: const EdgeInsets.all(16), child: isSearching
+            ? const Center(child: CircularProgressIndicator.adaptive())
+            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const _NoResult()),
         ListView.separated(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

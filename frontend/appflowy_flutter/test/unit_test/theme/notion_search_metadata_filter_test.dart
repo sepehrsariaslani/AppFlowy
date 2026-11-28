@@ -31,6 +31,32 @@ void main() {
     expect(SearchMetadataFilter.belongsToSpace(page, 'missing', views), isFalse);
   });
 
+  test('custom dates include the entire end day and reject inverted ranges', () {
+    final range = SearchDateRange(DateTime(2026, 11, 25), DateTime(2026, 11, 26));
+    expect(matches(const SearchMetadataFilter().withDateRange(range)), isTrue);
+    expect(range.contains(DateTime(2026,11,26,23,59,59)), isTrue);
+    expect(range.contains(DateTime(2026,11,27)), isFalse);
+    expect(SearchDateRange(DateTime(2026,11,27), DateTime(2026,11,26)).valid, isFalse);
+  });
+
+  test('specific creator and editor match independently without account', () {
+    final filter = const SearchMetadataFilter().withAuthor(SearchAuthorFilter.createdBy, id: '7');
+    expect(matches(filter, account: null), isTrue);
+    expect(matches(filter.withAuthor(SearchAuthorFilter.editedBy, id: '7')), isFalse);
+    expect(matches(filter.withAuthor(SearchAuthorFilter.editedBy, id: '8')), isTrue);
+    expect(SearchMetadataFilter.authorIds(views.values, created: true), {'7'});
+    expect(SearchMetadataFilter.authorIds(views.values, created: false), {'8'});
+  });
+
+  test('changing filters retains custom range and author selection', () {
+    final range = SearchDateRange(DateTime(2026,11,25), DateTime(2026,11,28));
+    final filter = const SearchMetadataFilter().withDateRange(range)
+        .withAuthor(SearchAuthorFilter.editedBy, id: '8').withMatch(SearchMatchFilter.title);
+    expect(filter.dateRange, same(range));
+    expect(filter.authorId, '8');
+    expect(filter.withEdited(SearchEditedFilter.today).dateRange, isNull);
+  });
+
   test('missing metadata is excluded when author or date is selected', () {
     final missing = ViewPB(id: 'missing');
     expect(matches(const SearchMetadataFilter(author: SearchAuthorFilter.createdByMe), view: missing), isFalse);

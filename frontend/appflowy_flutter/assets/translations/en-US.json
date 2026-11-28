@@ -1,5 +1,12 @@
 {
   "notionUi": {
+    "searchCustomDate": "Custom date range",
+    "searchCreatedBy": "Created by",
+    "searchEditedBy": "Edited by",
+    "searchSelectAuthor": "Select author",
+    "searchAuthorIdHint": "Author IDs come from accessible pages; member names are not available in this data.",
+    "searchAuthorId": "User ID",
+    "searchMe": "Me",
     "archiveTitle": "Archive",
     "archivePage": "Archive page",
     "archiveSuccess": "Page archived",

@@ -12,6 +12,13 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "searchCustomDate": "بازهٔ دلخواه",
+    "searchCreatedBy": "ایجادشده توسط",
+    "searchEditedBy": "ویرایش‌شده توسط",
+    "searchSelectAuthor": "انتخاب نویسنده",
+    "searchAuthorIdHint": "شناسه‌های نویسندگان از صفحات قابل دسترس استخراج شده‌اند؛ نام اعضا در این داده موجود نیست.",
+    "searchAuthorId": "شناسهٔ کاربر",
+    "searchMe": "من",
     "archiveTitle": "آرشیو",
     "archivePage": "انتقال به آرشیو",
     "archiveSuccess": "صفحه به آرشیو منتقل شد",
