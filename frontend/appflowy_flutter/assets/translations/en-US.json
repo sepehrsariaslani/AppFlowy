@@ -1,5 +1,13 @@
 {
   "notionUi": {
+    "noMatchingShortcuts": "No matching shortcuts",
+    "shortcutBlock0": "Turn into text",
+    "shortcutBlock1": "Turn into heading 1",
+    "shortcutBlock2": "Turn into heading 2",
+    "shortcutBlock3": "Turn into heading 3",
+    "shortcutBlock4": "Turn into to-do list",
+    "shortcutBlock5": "Turn into bulleted list",
+    "shortcutBlock6": "Turn into numbered list",
     "searchAll": "All results",
     "searchTitle": "Page titles only",
     "noFilteredResults": "No results match this filter",

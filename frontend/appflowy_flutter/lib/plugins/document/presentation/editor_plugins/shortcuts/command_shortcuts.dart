@@ -10,6 +10,7 @@ import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 import 'exit_edit_mode_command.dart';
+import 'notion_block_shortcuts.dart';
 
 final List<CommandShortcutEvent> defaultCommandShortcutEvents = [
   ...commandShortcutEvents.map((e) => e.copyWith()),
@@ -38,14 +39,14 @@ List<CommandShortcutEvent> commandShortcutEvents = [
   customRedoCommand,
 
   ...customTextAlignCommands,
+  ...notionBlockShortcuts,
 
   customDeleteCommand,
   insertInlineMathEquationCommand,
 
   // remove standard shortcuts for copy, cut, paste, todo
-  ...standardCommandShortcutEvents
-    ..removeWhere(
-      (shortcut) => [
+  ...standardCommandShortcutEvents.where(
+      (shortcut) => ![
         copyCommand,
         cutCommand,
         pasteCommand,

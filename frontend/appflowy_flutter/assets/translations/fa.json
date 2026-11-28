@@ -12,6 +12,14 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "noMatchingShortcuts": "میانبری مطابق جست‌وجو پیدا نشد",
+    "shortcutBlock0": "تبدیل به متن عادی",
+    "shortcutBlock1": "تبدیل به عنوان سطح یک",
+    "shortcutBlock2": "تبدیل به عنوان سطح دو",
+    "shortcutBlock3": "تبدیل به عنوان سطح سه",
+    "shortcutBlock4": "تبدیل به چک‌لیست",
+    "shortcutBlock5": "تبدیل به فهرست نشانه‌دار",
+    "shortcutBlock6": "تبدیل به فهرست شماره‌دار",
     "searchAll": "همهٔ نتایج",
     "searchTitle": "فقط عنوان صفحه",
     "noFilteredResults": "نتیجه‌ای با این فیلتر پیدا نشد",

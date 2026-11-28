@@ -38,6 +38,18 @@ void main() {
 
     group('fetchShortcuts', () {
       blocTest<ShortcutsCubit, ShortcutsState>(
+        'fetching settings preserves editor dispatch order',
+        build: () => shortcutsCubit,
+        act: (cubit) => cubit.fetchShortcuts(),
+        verify: (cubit) {
+          expect(cubit.state.commandShortcutEvents, isNot(same(commandShortcutEvents)));
+          final sorted = [...commandShortcutEvents]
+            ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+          expect(cubit.state.commandShortcutEvents, orderedEquals(sorted));
+          expect(commandShortcutEvents, isNot(same(cubit.state.commandShortcutEvents)));
+        },
+      );
+      blocTest<ShortcutsCubit, ShortcutsState>(
         'calls getCustomizeShortcuts() once',
         build: () => shortcutsCubit,
         act: (cubit) => cubit.fetchShortcuts(),
@@ -73,7 +85,7 @@ void main() {
               .having(
                 (w) => w.commandShortcutEvents,
                 'shortcuts',
-                commandShortcutEvents,
+                unorderedEquals(commandShortcutEvents),
               ),
         ],
       );
@@ -155,7 +167,7 @@ void main() {
               .having(
                 (w) => w.commandShortcutEvents,
                 'shortcuts',
-                commandShortcutEvents,
+                unorderedEquals(commandShortcutEvents),
               ),
         ],
       );

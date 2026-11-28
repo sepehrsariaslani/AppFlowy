@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_p
 import 'package:appflowy/plugins/document/presentation/editor_plugins/math_equation/math_equation_shortcut.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_shortcuts.dart';
 import 'package:appflowy/shared/error_page/error_page.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy/workspace/application/settings/shortcuts/settings_shortcuts_cubit.dart';
 import 'package:appflowy/workspace/application/settings/shortcuts/settings_shortcuts_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
@@ -18,7 +19,7 @@ import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -83,8 +84,8 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
               builder: (context, state) {
                 final filtered = state.commandShortcutEvents
                     .where(
-                      (e) => e.afLabel.toLowerCase().contains(_query.trim().toLowerCase()) ||
-                          e.command.toLowerCase().contains(_query.trim().toLowerCase()),
+                      (e) => normalize(e.afLabel).contains(normalize(_query.trim())) ||
+                          normalize(e.command).contains(normalize(_query.trim())),
                     )
                     .toList();
 
@@ -100,6 +101,11 @@ class _SettingsShortcutsViewState extends State<SettingsShortcutsView> {
                         howToFix: LocaleKeys
                             .settings_shortcutsPage_errorPage_howToFix
                             .tr(),
+                      ),
+                    ] else if (filtered.isEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text('notionUi.noMatchingShortcuts'.tr()),
                       ),
                     ] else ...[
                       ListView.builder(
@@ -294,7 +300,11 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
       });
 
   void _updateCommand() {
-    widget.command.updateCommand(command: keybindController.text);
+    if (keybindController.text.isEmpty) {
+      widget.command.clearCommand();
+    } else {
+      widget.command.updateCommand(command: keybindController.text);
+    }
     context.read<ShortcutsCubit>().updateAllShortcuts();
     _finishEditing();
   }
@@ -353,36 +363,43 @@ class _ShortcutSettingTileState extends State<ShortcutSettingTile> {
 
   Widget _renderKeybindings(bool isHovering) => Row(
         children: [
-          if (widget.command.keybindings.isNotEmpty) ...[
-            ..._toParts(widget.command.keybindings.first).map(
-              (key) => KeyBadge(keyLabel: key),
-            ),
-          ] else ...[
-            const SizedBox(height: 24),
-          ],
-          const Spacer(),
-          if (isHovering)
-            GestureDetector(
-              onTap: () {
-                if (widget.canStartEditing()) {
-                  setState(() {
-                    widget.onStartEditing();
-                    isEditing = true;
-                  });
-                }
-              },
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: FlowyTooltip(
-                  message: LocaleKeys.settings_shortcutsPage_editTooltip.tr(),
-                  child: const FlowySvg(
-                    FlowySvgs.edit_s,
-                    size: Size.square(16),
-                  ),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final binding in widget.command.keybindings)
+                      Wrap(
+                        spacing: 2,
+                        children: [
+                          for (final key in _toParts(binding))
+                            KeyBadge(keyLabel: key),
+                        ],
+                      ),
+                  ],
                 ),
               ),
             ),
-          const HSpace(8),
+          ),
+          IconButton(
+            tooltip: LocaleKeys.settings_shortcutsPage_editTooltip.tr(),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            onPressed: !widget.canStartEditing()
+                ? null
+                : () {
+                    setState(() {
+                      widget.onStartEditing();
+                      isEditing = true;
+                    });
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && isEditing) focusNode.requestFocus();
+                    });
+                  },
+          ),
         ],
       );
 
@@ -440,28 +457,26 @@ class KeyBadge extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final colors = Theme.of(context).colorScheme;
     return Container(
-      height: 24,
-      margin: const EdgeInsetsDirectional.only(end: 4),
+      constraints: const BoxConstraints(minHeight: 24),
+      margin: const EdgeInsetsDirectional.only(end: 2),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: AFThemeExtension.of(context).greySelect,
-        borderRadius: Corners.s4Border,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 1,
-            offset: const Offset(0, 1),
-          ),
-        ],
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: colors.outlineVariant),
       ),
-      child: Center(
+      child: Align(
+        alignment: Alignment.center,
+        widthFactor: 1,
+        heightFactor: 1,
         child: iconData != null
-            ? FlowySvg(iconData!, color: Colors.black)
+            ? FlowySvg(iconData!, color: colors.onSurfaceVariant)
             : FlowyText.medium(
                 keyLabel.toLowerCase(),
                 fontSize: 12,
-                color: Colors.black,
+                color: colors.onSurfaceVariant,
               ),
       ),
     );

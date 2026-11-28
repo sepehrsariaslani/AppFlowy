@@ -50,9 +50,8 @@ List<CharacterShortcutEvent> buildCharacterShortcutEvents(
     customFormatNumberToNumberedList,
     customFormatSignToHeading,
 
-    ...standardCharacterShortcutEvents
-      ..removeWhere(
-        (shortcut) => [
+    ...standardCharacterShortcutEvents.where(
+        (shortcut) => ![
           slashCommand, // Remove default slash command
           formatGreaterEqual, // Overridden by customFormatGreaterEqual
           formatNumberToNumberedList, // Overridden by customFormatNumberToNumberedList

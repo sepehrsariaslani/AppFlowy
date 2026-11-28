@@ -29,6 +29,7 @@ class SettingsShortcutService {
   Future<void> saveAllShortcuts(
     List<CommandShortcutEvent> commandShortcuts,
   ) async {
+    await _initCompleter.future;
     final shortcuts = EditorShortcuts(
       commandShortcuts: commandShortcuts.toCommandShortcutModelList(),
     );
@@ -68,7 +69,11 @@ class SettingsShortcutService {
       final shortcutEvent = commandShortcuts.firstWhereOrNull(
         (s) => s.key == shortcut.key && s.command != shortcut.command,
       );
-      shortcutEvent?.updateCommand(command: shortcut.command);
+      if (shortcut.command.isEmpty) {
+        shortcutEvent?.clearCommand();
+      } else {
+        shortcutEvent?.updateCommand(command: shortcut.command);
+      }
     }
   }
 

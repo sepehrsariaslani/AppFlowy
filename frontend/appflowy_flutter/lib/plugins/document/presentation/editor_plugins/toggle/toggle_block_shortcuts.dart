@@ -169,20 +169,16 @@ CommandShortcutEventHandler _toggleToggleListCommandHandler = (editorState) {
   }
 
   final selection = editorState.selection;
-  if (selection == null) {
+  if (!editorState.editable || selection == null) {
     return KeyEventResult.ignored;
   }
   final nodes = editorState.getNodesInSelection(selection);
-  if (nodes.isEmpty || nodes.length > 1) {
-    return KeyEventResult.ignored;
+  if (nodes.length != 1 || nodes.first.type != ToggleListBlockKeys.type) {
+    return toggleTodoListCommand.execute(editorState);
   }
 
   final node = nodes.first;
-  if (node.type != ToggleListBlockKeys.type) {
-    return KeyEventResult.ignored;
-  }
-
-  final collapsed = node.attributes[ToggleListBlockKeys.collapsed] as bool;
+  final collapsed = node.attributes[ToggleListBlockKeys.collapsed] == true;
   final transaction = editorState.transaction;
   transaction.updateNode(node, {
     ToggleListBlockKeys.collapsed: !collapsed,

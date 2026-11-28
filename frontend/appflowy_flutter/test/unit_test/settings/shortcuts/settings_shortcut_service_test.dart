@@ -133,6 +133,18 @@ void main() {
       expect(updatedCommandEvent.command, newCommand);
     });
 
+    test('disabled binding survives save and reload', () async {
+      final command = standardCommandShortcutEvents.first.copyWith();
+      final original = command.command;
+      expect(original, isNotEmpty);
+      command.clearCommand();
+      await service.saveAllShortcuts([command]);
+      final restored = command.copyWith(command: original);
+      await service.updateCommandShortcuts([restored], await service.getCustomizeShortcuts());
+      expect(restored.command, isEmpty);
+      expect(restored.keybindings, isEmpty);
+    });
+
     test('updateCommandShortcuts works properly', () async {
       //updating one of standard command shortcut event.
       const kKey = "move the cursor backward one character";

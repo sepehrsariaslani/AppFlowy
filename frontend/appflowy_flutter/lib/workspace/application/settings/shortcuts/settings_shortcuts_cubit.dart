@@ -60,15 +60,15 @@ class ShortcutsCubit extends Cubit<ShortcutsState> {
         customizeShortcuts,
       );
 
-      //sort the shortcuts
-      commandShortcutEvents.sort(
+      // Sort a presentation copy only. Editor dispatch order is significant.
+      final sortedShortcuts = [...commandShortcutEvents]..sort(
         (a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()),
       );
 
       emit(
         state.copyWith(
           status: ShortcutsStatus.success,
-          commandShortcutEvents: commandShortcutEvents,
+          commandShortcutEvents: sortedShortcuts,
           error: '',
         ),
       );
@@ -125,8 +125,11 @@ class ShortcutsCubit extends Cubit<ShortcutsState> {
     final isCodeBlockCommand = currentShortcut.isCodeBlockCommand;
 
     for (final shortcut in state.commandShortcutEvents) {
-      final keybindings = shortcut.command.split(',');
-      if (keybindings.contains(command) &&
+      if (identical(shortcut, currentShortcut) || command.trim().isEmpty) {
+        continue;
+      }
+      final keybindings = shortcut.command.split(',').map((key) => key.trim().toLowerCase());
+      if (keybindings.contains(command.trim().toLowerCase()) &&
           shortcut.isCodeBlockCommand == isCodeBlockCommand) {
         return shortcut;
       }
