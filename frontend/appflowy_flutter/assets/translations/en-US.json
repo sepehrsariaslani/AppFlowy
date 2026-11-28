@@ -1,5 +1,15 @@
 {
   "notionUi": {
+    "searchSpace": "Space",
+    "searchAllSpaces": "All spaces",
+    "searchEdited": "Last edited",
+    "searchEditedToday": "Edited today",
+    "searchEditedWeek": "Last 7 days",
+    "searchEditedMonth": "Last 30 days",
+    "searchAuthor": "Author",
+    "searchCreatedByMe": "Created by me",
+    "searchEditedByMe": "Edited by me",
+    "searchResetFilters": "Reset filters",
     "noMatchingShortcuts": "No matching shortcuts",
     "shortcutBlock0": "Turn into text",
     "shortcutBlock1": "Turn into heading 1",

@@ -15,7 +15,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'mobile_search_cell.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_filters.dart';
-import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show UserProfilePB;
+import 'package:appflowy/workspace/application/view/view_service.dart';
 
 class MobileSearchResult extends StatelessWidget {
   const MobileSearchResult({super.key});
@@ -91,7 +92,7 @@ class MobileSearchResultList extends StatefulWidget {
 }
 
 class _MobileSearchResultListState extends State<MobileSearchResultList> {
-  SearchMatchFilter _filter = SearchMatchFilter.all;
+  SearchMetadataFilter _filter = const SearchMetadataFilter();
 
   @override
   Widget build(BuildContext context) {
@@ -106,9 +107,11 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
           displayItems.where((item) => cachedViews[item.id] != null).toList();
     }
     final hasData = displayItems.isNotEmpty;
-    if (_filter == SearchMatchFilter.title) {
-      displayItems = displayItems.where((item) => PersianSearch.matches(item.displayName, state.query ?? '')).toList();
-    }
+    final accountId = context.read<UserProfilePB?>()?.id.toString();
+    final now = DateTime.now();
+    displayItems = displayItems.where((item) => _filter.matches(
+      title: item.displayName, query: state.query ?? '', view: cachedViews[item.id],
+      views: cachedViews, accountId: accountId, now: now)).toList();
 
     if (isSearching && !hasData) {
       return SizedBox(
@@ -133,7 +136,8 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
               ),
         ),
         const VSpace(4),
-        SearchFilters(value: _filter, onChanged: (value) => setState(() => _filter = value)),
+        SearchFilters(value: _filter, views: cachedViews, accountId: accountId,
+          onChanged: (value) => setState(() => _filter = value)),
         if (displayItems.isEmpty)
           Padding(padding: const EdgeInsets.all(16), child: Text('notionUi.noFilteredResults'.tr())),
         ListView.separated(
@@ -208,8 +212,14 @@ class _NoResult extends StatelessWidget {
 }
 
 Future<void> _goToView(BuildContext context, ViewPB view) async {
+  final result = await ViewBackendService.getView(view.id);
+  if (!context.mounted) return;
+  if (result.isFailure) {
+    showToastNotification(message: LocaleKeys.search_pageNotExist.tr(), type: ToastificationType.warning);
+    return;
+  }
   await context.pushView(
-    view,
+    result.getOrThrow(),
     tabs: [
       PickerTabType.emoji,
       PickerTabType.icon,

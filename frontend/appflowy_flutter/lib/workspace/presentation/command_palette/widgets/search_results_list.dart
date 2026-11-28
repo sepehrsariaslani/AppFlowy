@@ -16,7 +16,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'page_preview.dart';
 import 'search_result_cell.dart';
 import 'search_filters.dart';
-import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 
 class SearchResultList extends StatefulWidget {
   const SearchResultList({
@@ -36,10 +35,14 @@ class SearchResultList extends StatefulWidget {
 
 class _SearchResultListState extends State<SearchResultList> {
   late final SearchResultListBloc bloc;
-  SearchMatchFilter _filter = SearchMatchFilter.all;
+  SearchMetadataFilter _filter = const SearchMetadataFilter();
 
-  bool _matches(SearchResultItem item, String query) =>
-      _filter == SearchMatchFilter.all || PersianSearch.matches(item.displayName, query);
+  String? _account(BuildContext context) => context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
+
+  bool _matches(BuildContext context, SearchResultItem item, String query) =>
+      _filter.matches(title: item.displayName, query: query,
+        view: widget.cachedViews[item.id], views: widget.cachedViews,
+        accountId: _account(context), now: DateTime.now());
 
   @override
   void initState() {
@@ -60,7 +63,9 @@ class _SearchResultListState extends State<SearchResultList> {
       child: BlocListener<SearchResultListBloc, SearchResultListState>(
         listener: (context, state) {
           final pageId = state.openPageId;
-          if (pageId != null && pageId.isNotEmpty) {
+          final query = context.read<CommandPaletteBloc>().state.query ?? '';
+          if (pageId != null && pageId.isNotEmpty && widget.resultItems.any((item) =>
+              item.id == pageId && _matches(context, item, query))) {
             FlowyOverlay.pop(context);
             pageId.navigateTo();
           }
@@ -69,7 +74,7 @@ class _SearchResultListState extends State<SearchResultList> {
           builder: (context, state) {
             final query = context.watch<CommandPaletteBloc>().state.query ?? '';
             final hasHoverResult = state.hoveredResult != null && widget.resultItems.any((item) =>
-              item.id == state.hoveredResult!.id && _matches(item, query));
+              item.id == state.hoveredResult!.id && _matches(context, item, query));
             return LayoutBuilder(
               builder: (context, constrains) {
                 final maxWidth = constrains.maxWidth;
@@ -122,7 +127,7 @@ class _SearchResultListState extends State<SearchResultList> {
           .where((item) => widget.cachedViews[item.id] != null)
           .toList();
     }
-    resultItems = resultItems.where((item) => _matches(item, query)).toList();
+    resultItems = resultItems.where((item) => _matches(context, item, query)).toList();
     return ScrollControllerBuilder(
       builder: (context, controller) {
         final hoveredId = bloc.state.hoveredResult?.id;
@@ -147,7 +152,8 @@ class _SearchResultListState extends State<SearchResultList> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _buildSectionHeader(context),
-                        SearchFilters(value: _filter, onChanged: (value) => setState(() => _filter = value)),
+                        SearchFilters(value: _filter, views: widget.cachedViews, accountId: _account(context),
+                          onChanged: (value) => setState(() => _filter = value)),
                         if (resultItems.isEmpty)
                           Padding(padding: const EdgeInsets.all(12), child: Text('notionUi.noFilteredResults'.tr())),
                         ListView.builder(

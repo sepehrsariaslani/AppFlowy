@@ -12,6 +12,16 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "searchSpace": "فضا",
+    "searchAllSpaces": "همهٔ فضاها",
+    "searchEdited": "آخرین ویرایش",
+    "searchEditedToday": "ویرایش امروز",
+    "searchEditedWeek": "۷ روز اخیر",
+    "searchEditedMonth": "۳۰ روز اخیر",
+    "searchAuthor": "نویسنده",
+    "searchCreatedByMe": "ایجادشده توسط من",
+    "searchEditedByMe": "ویرایش‌شده توسط من",
+    "searchResetFilters": "پاک‌کردن فیلترها",
     "noMatchingShortcuts": "میانبری مطابق جست‌وجو پیدا نشد",
     "shortcutBlock0": "تبدیل به متن عادی",
     "shortcutBlock1": "تبدیل به عنوان سطح یک",
