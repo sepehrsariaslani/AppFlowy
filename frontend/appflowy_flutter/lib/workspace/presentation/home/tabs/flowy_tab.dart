@@ -7,7 +7,6 @@ import 'package:appflowy/workspace/presentation/home/home_stack.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -97,14 +96,10 @@ class _FlowyTabState extends State<FlowyTab> {
               child: Consumer<PageNotifier>(
                 builder: (context, value, _) => Padding(
                   padding: EdgeInsets.symmetric(horizontal: widget.pageManager.isPinned ? 5 : 8),
-                  // We use a Listener to avoid gesture detector onPanStart debounce
-                  child: Listener(
-                    onPointerDown: (event) {
-                      if (event.buttons == kPrimaryButton) {
-                        widget.onTap();
-                      }
-                    },
-                    child: GestureDetector(
+                  // Nested close buttons win the tap gesture instead of
+                  // selecting the tab on pointer-down before closing it.
+                  child: GestureDetector(
+                      onTap: widget.onTap,
                       behavior: HitTestBehavior.opaque,
                       // Stop move window detector
                       onPanStart: (_) {},
@@ -146,7 +141,6 @@ class _FlowyTabState extends State<FlowyTab> {
                           ],
                         ),
                       ),
-                    ),
                   ),
                 ),
               ),

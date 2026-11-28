@@ -486,9 +486,12 @@ class TabsState {
   }
 
   TabsState closeView(String pluginId) {
-    if (_pageManagers.length <= 1) return this;
     final index = _pageManagers.indexWhere((pm) => pm.plugin.id == pluginId);
     if (index < 0 || _pageManagers[index].isPinned) return this;
+    if (_pageManagers.length == 1) {
+      if (_pageManagers.first.plugin.notifier is! ViewPluginNotifier) return this;
+      return TabsState();
+    }
     final managers = [..._pageManagers]..removeAt(index);
     final next = TabOrder.indexAfterClose(currentIndex, index, managers.length);
     return copyWith(currentIndex: next, pageManagers: managers);

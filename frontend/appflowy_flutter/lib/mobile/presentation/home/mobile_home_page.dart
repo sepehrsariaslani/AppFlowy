@@ -183,7 +183,9 @@ class _HomePageState extends State<_HomePage> {
           'workspace_action_result',
           const Duration(milliseconds: 150),
           () {
-            _showResultDialog(context, state);
+            if (context.mounted && identical(context.read<UserWorkspaceBloc>().state, state)) {
+              _showResultDialog(context, state);
+            }
           },
         );
       },
@@ -199,9 +201,9 @@ class _HomePageState extends State<_HomePage> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.only(
-                left: HomeSpaceViewSizes.mHorizontalPadding,
-                right: 8.0,
+              padding: const EdgeInsetsDirectional.only(
+                start: HomeSpaceViewSizes.mHorizontalPadding,
+                end: 8.0,
               ),
               child: MobileHomePageHeader(
                 userProfile: widget.userProfile,

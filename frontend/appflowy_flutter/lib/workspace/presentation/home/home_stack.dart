@@ -19,7 +19,7 @@ import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/material.dart';
@@ -69,9 +69,10 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
               padding: EdgeInsetsDirectional.only(start: widget.layout.menuSpacing),
               child: TabsManager(
                 onIndexChanged: (index) {
-                  if (state.currentIndex != index) {
+                  final bloc = context.read<TabsBloc>();
+                  if (bloc.state.currentIndex != index) {
                     FocusScope.of(context).unfocus();
-                    context.read<TabsBloc>().add(TabsEvent.selectTab(index));
+                    bloc.add(TabsEvent.selectTab(index));
                   }
                 },
               ),
@@ -84,7 +85,14 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
                       (pm) => LayoutBuilder(
                         key: ObjectKey(pm),
                         builder: (context, constraints) {
-                          return Row(
+                          final active = identical(pm, state.currentPageManager);
+                          return ExcludeFocus(
+                            excluding: !active,
+                            child: ExcludeSemantics(
+                              excluding: !active,
+                              child: TickerMode(
+                                enabled: active,
+                                child: Row(
                             children: [
                               Expanded(
                                 child: Column(
@@ -106,6 +114,9 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
                                     constraints.maxWidth * 3 / 7,
                               ),
                             ],
+                                ),
+                              ),
+                            ),
                           );
                         },
                       ),
@@ -169,7 +180,7 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
   void onWindowFocus() {
     // https://pub.dev/packages/window_manager#windows
     // must call setState once when the window is focused
-    setState(() {});
+    if (mounted) setState(() {});
   }
 }
 
@@ -281,6 +292,7 @@ class _SecondaryViewState extends State<SecondaryView>
         .removeListener(onShowSecondaryChanged);
     widget.pageManager.secondaryNotifier.removeListener(onSecondaryViewChanged);
     widthNotifier.dispose();
+    animationController.dispose();
     super.dispose();
   }
 

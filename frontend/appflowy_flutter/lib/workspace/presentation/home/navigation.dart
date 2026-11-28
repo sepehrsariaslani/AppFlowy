@@ -1,14 +1,11 @@
 import 'dart:io';
 
-import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
-import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/size.dart';
-import 'package:flowy_infra_ui/style_widget/icon_button.dart';
 import 'package:flowy_infra_ui/style_widget/text.dart';
 import 'package:flowy_infra_ui/widget/flowy_tooltip.dart';
 import 'package:flutter/material.dart';
@@ -84,42 +81,29 @@ class FlowyNavigation extends StatelessWidget {
               ),
             ],
           );
-          final theme = AppFlowyTheme.of(context);
+          final rtl = Directionality.of(context) == TextDirection.rtl;
           return Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: Stack(
-                children: [
-                  RotationTransition(
-                    turns: const AlwaysStoppedAnimation(180 / 360),
-                    child: FlowyTooltip(
-                      richMessage: textSpan,
-                      child: Listener(
-                        onPointerDown: (event) =>
-                            context.read<HomeSettingBloc>().collapseMenu(),
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: FlowyIconButton(
-                            width: 24,
-                            onPressed: () {},
-                            icon: FlowySvg(
-                              FlowySvgs.double_back_arrow_m,
-                              color: theme.iconColorScheme.secondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Stack(
+              children: [
+                FlowyTooltip(
+                  richMessage: textSpan,
+                  child: IconButton(
+                    tooltip: LocaleKeys.sideBar_openSidebar.tr(),
+                    icon: Icon(rtl ? Icons.keyboard_double_arrow_left
+                        : Icons.keyboard_double_arrow_right, size: 18),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                    padding: EdgeInsets.zero,
+                    onPressed: () => context.read<HomeSettingBloc>().collapseMenu(),
                   ),
-                  Align(
-                    alignment: Alignment.topRight,
-                    child: NumberedRedDot.desktop(),
-                  ),
-                ],
-              ),
+                ),
+                PositionedDirectional(
+                  top: 0,
+                  end: 0,
+                  child: IgnorePointer(child: NumberedRedDot.desktop()),
+                ),
+              ],
             ),
           );
         }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/presentation/command_palette/command_palette.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/tabs/flowy_tab.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,7 +17,6 @@ class TabsManager extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<TabsBloc, TabsState>(
       builder: (context, state) {
-        if (state.pages == 1) return const SizedBox.shrink();
         return SizedBox(
           height: HomeSizes.tabBarHeight,
           child: ColoredBox(
@@ -47,7 +48,11 @@ class TabsManager extends StatelessWidget {
                           pageManager: pm,
                           isCurrent: identical(state.currentPageManager, pm),
                           isAllPinned: state.isAllPinned,
-                          onTap: () => onIndexChanged(index),
+                          onTap: () {
+                            final current = context.read<TabsBloc>().state;
+                            final actualIndex = current.pageManagers.indexOf(pm);
+                            if (actualIndex >= 0) onIndexChanged(actualIndex);
+                          },
                         )),
                       ]),
                     );
@@ -59,16 +64,26 @@ class TabsManager extends StatelessWidget {
                 icon: const Icon(Icons.add, size: 18),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-                onPressed: () => context.read<TabsBloc>().add(const TabsEvent.newBlankTab()),
+                onPressed: () {
+                  context.read<TabsBloc>().add(const TabsEvent.newBlankTab());
+                  final palette = CommandPalette.maybeOf(context);
+                  if (palette != null && !palette.notifier.value.isOpen) {
+                    palette.toggle(workspaceBloc: context.read<UserWorkspaceBloc?>());
+                  }
+                },
               ),
-              PopupMenuButton<int>(
+              PopupMenuButton<String>(
                 tooltip: 'notionUi.allTabs'.tr(),
                 icon: const Icon(Icons.expand_more, size: 18),
-                onSelected: onIndexChanged,
+                onSelected: (id) {
+                  final current = context.read<TabsBloc>().state;
+                  final index = current.pageManagers.indexWhere((pm) => pm.plugin.id == id);
+                  if (index >= 0) onIndexChanged(index);
+                },
                 itemBuilder: (_) => [
                   for (var i = 0; i < state.pages; i++)
-                    CheckedPopupMenuItem<int>(
-                      value: i,
+                    CheckedPopupMenuItem<String>(
+                      value: state.pageManagers[i].plugin.id,
                       checked: i == state.currentIndex,
                       child: Text(
                         state.pageManagers[i].plugin.widgetBuilder.viewName ??
