@@ -1,5 +1,6 @@
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 mixin AFDropDownMenuMixin {
   String get label;
@@ -89,80 +90,84 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        return AFPopover(
-          controller: controller,
-          padding: EdgeInsets.zero,
-          anchor: AFAnchor(
-            childAlignment: Alignment.topCenter,
-            overlayAlignment: Alignment.bottomCenter,
-            offset: Offset(0, theme.spacing.xs),
-          ),
-          decoration: BoxDecoration(
-            color: theme.surfaceColorScheme.layer01,
-            borderRadius: BorderRadius.circular(theme.borderRadius.s),
-            border: Border.all(color: theme.borderColorScheme.primary),
-            boxShadow: theme.shadow.small,
-          ),
-          popover: (popoverContext) {
-            if (disabled) return const SizedBox.shrink();
-            return ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: constraints.maxWidth,
-                maxHeight: 300,
-              ),
-              child: _DropdownPopoverContents(
-                items: widget.items,
-                onSelected: (item) {
-                  if (disabled) return;
-                  widget.onSelected?.call(item);
-                  if ((widget.closeOnSelect == null && !widget.isMultiselect) ||
-                      widget.closeOnSelect == true) {
-                    controller.hide();
-                  }
-                },
-                selectedItems: widget.selectedItems,
-                selectedIcon: widget.selectedIcon,
-                isMultiselect: widget.isMultiselect,
-              ),
-            );
-          },
-          child: AFBaseButton(
-            onTap: disabled ? null : controller.toggle,
-            disabled: disabled,
-            borderRadius: theme.borderRadius.xs,
-            padding: EdgeInsets.symmetric(
-              horizontal: theme.spacing.m,
-              vertical: theme.spacing.xs,
+        // Rows and horizontal scroll views may give the trigger infinite
+        // width; the menu still needs finite constraints for its flex children.
+        final width = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : constraints.constrainWidth(240);
+        return SizedBox(
+          width: width,
+          child: AFPopover(
+            controller: controller,
+            padding: EdgeInsets.zero,
+            anchor: AFAnchorAuto(targetGap: theme.spacing.xs),
+            decoration: BoxDecoration(
+              color: theme.surfaceColorScheme.layer01,
+              borderRadius: BorderRadius.circular(theme.borderRadius.s),
+              border: Border.all(color: theme.borderColorScheme.primary),
+              boxShadow: theme.shadow.small,
             ),
-            borderColor: (_, hovering, disabled, focused) =>
-                disabled ? theme.borderColorScheme.primary
-                    : isOpen || focused ? theme.borderColorScheme.themeThick
-                    : hovering ? theme.borderColorScheme.primaryHover
-                    : theme.borderColorScheme.primary,
-            backgroundColor: (_, __, disabled) => disabled
-                ? theme.fillColorScheme.contentHover
-                : Colors.transparent,
-            builder: (context, _, disabled) => ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 22),
-              child: Row(
-                spacing: theme.spacing.xs,
-                children: [
-                  Expanded(
-                    child: _DropdownButtonContents(
-                      items: widget.selectedItems,
-                      isMultiselect: widget.isMultiselect,
-                      isDisabled: disabled,
-                      emptyLabel: widget.emptyLabel,
+            popover: (popoverContext) {
+              if (disabled) return const SizedBox.shrink();
+              return ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: width,
+                  maxHeight: 300,
+                ),
+                child: _DropdownPopoverContents(
+                  items: widget.items,
+                  onSelected: (item) {
+                    if (disabled) return;
+                    if ((widget.closeOnSelect == null && !widget.isMultiselect) ||
+                        widget.closeOnSelect == true) {
+                      controller.hide();
+                    }
+                    widget.onSelected?.call(item);
+                  },
+                  selectedItems: widget.selectedItems,
+                  selectedIcon: widget.selectedIcon,
+                  isMultiselect: widget.isMultiselect,
+                ),
+              );
+            },
+            child: AFBaseButton(
+              onTap: disabled ? null : controller.toggle,
+              disabled: disabled,
+              borderRadius: theme.borderRadius.xs,
+              padding: EdgeInsets.symmetric(
+                horizontal: theme.spacing.m,
+                vertical: theme.spacing.xs,
+              ),
+              borderColor: (_, hovering, disabled, focused) =>
+                  disabled ? theme.borderColorScheme.primary
+                      : isOpen || focused ? theme.borderColorScheme.themeThick
+                      : hovering ? theme.borderColorScheme.primaryHover
+                      : theme.borderColorScheme.primary,
+              backgroundColor: (_, __, disabled) => disabled
+                  ? theme.fillColorScheme.contentHover
+                  : Colors.transparent,
+              builder: (context, _, disabled) => ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 22),
+                child: Row(
+                  spacing: theme.spacing.xs,
+                  children: [
+                    Expanded(
+                      child: _DropdownButtonContents(
+                        items: widget.selectedItems,
+                        isMultiselect: widget.isMultiselect,
+                        isDisabled: disabled,
+                        emptyLabel: widget.emptyLabel,
+                      ),
                     ),
-                  ),
-                  if (!disabled && widget.isClearEnabled &&
-                      isOpen && widget.clearIcon != null)
-                    widget.clearIcon!,
-                  widget.dropdownIcon ?? const SizedBox.square(
-                    dimension: 20,
-                    child: Icon(Icons.keyboard_arrow_down, size: 16),
-                  ),
-                ],
+                    if (!disabled && widget.isClearEnabled &&
+                        isOpen && widget.clearIcon != null)
+                      widget.clearIcon!,
+                    widget.dropdownIcon ?? const SizedBox.square(
+                      dimension: 20,
+                      child: Icon(Icons.keyboard_arrow_down, size: 16),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -295,6 +300,22 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
 
     return FocusScope(
       autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+          return KeyEventResult.ignored;
+        }
+        final focused = FocusManager.instance.primaryFocus;
+        if (focused == null) return KeyEventResult.ignored;
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          focused.nextFocus();
+          return KeyEventResult.handled;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          focused.previousFocus();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
       child: ListView.builder(
         itemCount: items.length,
         physics: const ClampingScrollPhysics(),
@@ -309,49 +330,53 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
     final theme = AppFlowyTheme.of(context);
     final item = items[index];
 
-    return AFBaseButton(
-      padding: EdgeInsets.symmetric(
-        vertical: theme.spacing.xs,
-        horizontal: theme.spacing.m,
-      ),
-      borderRadius: theme.borderRadius.xs,
-      borderColor: (context, isHovering, disabled, isFocused) {
-        return Colors.transparent;
-      },
-      builder: (context, _, __) {
-        return Row(
-          spacing: theme.spacing.m,
-          children: [
-            Expanded(
-              child: Text(
-                item.label,
-                style: theme.textStyle.body
-                    .standard(color: theme.textColorScheme.primary)
-                    .copyWith(overflow: TextOverflow.ellipsis),
+    return Semantics(
+      selected: selectedItems.contains(item),
+      child: AFBaseButton(
+        autofocus: index == 0,
+        padding: EdgeInsets.symmetric(
+          vertical: theme.spacing.xs,
+          horizontal: theme.spacing.m,
+        ),
+        borderRadius: theme.borderRadius.xs,
+        borderColor: (context, isHovering, disabled, isFocused) {
+          return Colors.transparent;
+        },
+        builder: (context, _, __) {
+          return Row(
+            spacing: theme.spacing.m,
+            children: [
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: theme.textStyle.body
+                      .standard(color: theme.textColorScheme.primary)
+                      .copyWith(overflow: TextOverflow.ellipsis),
+                ),
               ),
-            ),
-            if (selectedItems.contains(item))
-              selectedIcon ??
-                  Icon(
-                    Icons.check,
-                    color: theme.fillColorScheme.themeThick,
-                    size: 20.0,
-                  ),
-          ],
-        );
-      },
-      backgroundColor: (context, isHovering, _) {
-        if (selectedItems.contains(item) && !isMultiselect) {
-          return theme.fillColorScheme.themeSelect;
-        }
-        if (isHovering) {
-          return theme.fillColorScheme.contentHover;
-        }
-        return Colors.transparent;
-      },
-      onTap: () {
-        onSelected?.call(item);
-      },
+              if (selectedItems.contains(item))
+                selectedIcon ??
+                    Icon(
+                      Icons.check,
+                      color: theme.fillColorScheme.themeThick,
+                      size: 20.0,
+                    ),
+            ],
+          );
+        },
+        backgroundColor: (context, isHovering, _) {
+          if (selectedItems.contains(item) && !isMultiselect) {
+            return theme.fillColorScheme.themeSelect;
+          }
+          if (isHovering) {
+            return theme.fillColorScheme.contentHover;
+          }
+          return Colors.transparent;
+        },
+        onTap: () {
+          onSelected?.call(item);
+        },
+      ),
     );
   }
 }

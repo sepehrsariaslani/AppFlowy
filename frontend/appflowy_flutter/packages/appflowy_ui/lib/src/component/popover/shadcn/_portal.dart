@@ -17,7 +17,8 @@ class ShadAnchorAuto extends ShadAnchorBase {
     this.followTargetOnResize = true,
     this.followerAnchor = Alignment.bottomCenter,
     this.targetAnchor = Alignment.bottomCenter,
-  });
+    this.targetGap,
+  }) : assert(targetGap == null || targetGap >= 0);
 
   /// The offset of the overlay from the target widget.
   final Offset offset;
@@ -33,6 +34,10 @@ class ShadAnchorAuto extends ShadAnchorBase {
   /// The coordinates of the target from which the overlay starts.
   final Alignment targetAnchor;
 
+  /// When set, position above or below the target's actual bounds with this
+  /// gap instead of aligning individual follower/target anchors.
+  final double? targetGap;
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -41,7 +46,8 @@ class ShadAnchorAuto extends ShadAnchorBase {
         other.offset == offset &&
         other.followTargetOnResize == followTargetOnResize &&
         other.followerAnchor == followerAnchor &&
-        other.targetAnchor == targetAnchor;
+        other.targetAnchor == targetAnchor &&
+        other.targetGap == targetGap;
   }
 
   @override
@@ -49,7 +55,8 @@ class ShadAnchorAuto extends ShadAnchorBase {
       offset.hashCode ^
       followTargetOnResize.hashCode ^
       followerAnchor.hashCode ^
-      targetAnchor.hashCode;
+      targetAnchor.hashCode ^
+      targetGap.hashCode;
 }
 
 /// Manually specifies the position of the [ShadPortal] in the global
@@ -190,6 +197,22 @@ class _ShadPortalState extends State<ShadPortal> {
     final box = this.context.findRenderObject()! as RenderBox;
     final overlayAncestor =
         overlayState.context.findRenderObject()! as RenderBox;
+
+    final targetGap = anchor.targetGap;
+    if (targetGap != null) {
+      final target = box.localToGlobal(
+        box.size.center(Offset.zero) + anchor.offset,
+        ancestor: overlayAncestor,
+      );
+      return CustomSingleChildLayout(
+        delegate: ShadPositionDelegate(
+          target: target,
+          verticalOffset: box.size.height / 2 + targetGap,
+          preferBelow: true,
+        ),
+        child: widget.portalBuilder(context),
+      );
+    }
 
     final overlay = overlayKey.currentContext?.findRenderObject() as RenderBox?;
     final overlaySize = overlay != null && overlay.hasSize

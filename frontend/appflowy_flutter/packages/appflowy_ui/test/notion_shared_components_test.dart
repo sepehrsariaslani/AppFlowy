@@ -3,6 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+enum _Choice with AFDropDownMenuMixin {
+  first('First'),
+  second('Second'),
+  third('Third');
+
+  const _Choice(this.label);
+  @override
+  final String label;
+}
+
 void main() {
   Widget host(Widget child, {bool dark = false, bool rtl = false}) => MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
@@ -115,6 +125,97 @@ void main() {
     expect(count, 0);
     await tester.tap(find.text('Press'));
     expect(count, 1);
+  });
+
+  testWidgets('dropdown opens by keyboard and navigates to the next option',
+      (tester) async {
+    _Choice? selected;
+    final controller = AFPopoverController();
+    await tester.pumpWidget(host(
+      SizedBox(
+        width: 240,
+        child: AFDropDownMenu<_Choice>(
+          items: _Choice.values,
+          selectedItems: const [],
+          emptyLabel: 'Pick',
+          controller: controller,
+          onSelected: (value) => selected = value,
+        ),
+      ),
+      dark: true,
+      rtl: true,
+    ));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isTrue);
+    expect(find.text('First'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, _Choice.second);
+    expect(controller.isOpen, isFalse);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('dropdown uses finite width and opens above the bottom edge',
+      (tester) async {
+    final controller = AFPopoverController();
+    await tester.pumpWidget(host(
+      Align(
+        alignment: Alignment.bottomRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AFDropDownMenu<_Choice>(
+              items: _Choice.values,
+              selectedItems: const [],
+              emptyLabel: 'Pick',
+              controller: controller,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+      ),
+      rtl: true,
+    ));
+    final trigger = tester.getRect(find.byType(AFBaseButton));
+    expect(trigger.width, 240);
+    await tester.tap(find.text('Pick'));
+    await tester.pumpAndSettle();
+    final option = tester.getRect(find.text('Third'));
+    expect(option.bottom, lessThan(trigger.top));
+    expect(option.left, greaterThanOrEqualTo(0));
+    expect(option.right, lessThanOrEqualTo(800));
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('disabled dropdown rejects controller-driven opening',
+      (tester) async {
+    final controller = AFPopoverController(isOpen: true);
+    await tester.pumpWidget(host(SizedBox(
+      width: 240,
+      child: AFDropDownMenu<_Choice>(
+        items: _Choice.values,
+        selectedItems: const [],
+        controller: controller,
+        isDisabled: true,
+        onSelected: (_) => fail('disabled dropdown selected an item'),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    expect(find.text('First'), findsNothing);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
   });
 
 }

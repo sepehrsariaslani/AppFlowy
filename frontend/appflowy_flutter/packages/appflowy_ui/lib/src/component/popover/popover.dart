@@ -300,11 +300,18 @@ class _AFPopoverState extends State<AFPopover> {
     Widget child = ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        return CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (_, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape &&
+                controller.isOpen &&
+                _isTopMostPopover) {
               controller.hide();
-            },
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
           },
           child: ShadPortal(
             portalBuilder: (_) => popover,

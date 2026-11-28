@@ -11,6 +11,7 @@ class AFAnchorAuto extends ShadAnchorAuto {
     super.followTargetOnResize,
     super.followerAnchor,
     super.targetAnchor,
+    super.targetGap,
   });
 }
 

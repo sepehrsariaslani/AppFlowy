@@ -220,3 +220,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - مسیر مستقل QA کامپوننت‌ها و ماتریس پذیرش Design System اضافه شد؛ CI کامل و بازبینی واقعی همچنان لازم‌اند.
 
 - تکمیل pressed/focus/tooltip/standalone touch target و reduced-motion toolbar؛ تست‌ها و بیلد همچنان تأیید نشده‌اند.
+
+- ۲۸ نوامبر — fix: اصلاح جای‌گیری و صفحه‌کلید Dropdown؛ P01.06b و بررسی P01.07. `appflowy_ui` (dropdown_menu، popover، anchor، portal) عرض محدود در Row، قرارگیری بالا/پایین نسبت به ارتفاع واقعی trigger با محدودیت viewport، فوکوس اولین گزینه و پیمایش گزینه‌های در دسترس با جهت بالا/پایین، semantics انتخاب، Escape فقط برای popup بازِ بالاتر و بستن پیش از callback را اضافه کرد. سه آزمون widget برای RTL/تم تیره و صفحه‌کلید، لبهٔ پنجره و disabled افزوده شدند؛ اجرا نشده‌اند. Flutter/Dart در محیط بررسی موجود نیست و macOS در دسترس نیست؛ Flutter-CI run 46136715102 در prepare هر سه OS شکست خورد، تست‌ها skipped و لاگ macOS 404 BlobNotFound بود. علت شکست معلوم نیست؛ P01.07/08 باز هستند و پیمایش فهرست بلند، text scaling و بازگشت focus نیازمند بررسی runtime است. گام بعد: اجرای تست package و بیلد Apple Silicon، سپس QA تصویری؛ P02 هنوز شروع نشود.
