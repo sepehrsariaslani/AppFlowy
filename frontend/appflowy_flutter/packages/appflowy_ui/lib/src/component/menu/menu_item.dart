@@ -52,52 +52,59 @@ class AFMenuItem extends StatelessWidget {
           vertical: theme.spacing.xs,
         );
 
-    return AFBaseButton(
-      onTap: onTap,
-      disabled: onTap == null,
-      padding: effectivePadding,
-      borderRadius: theme.borderRadius.xs,
-      borderColor: (context, isHovering, disabled, isFocused) {
-        return Colors.transparent;
-      },
-      backgroundColor: (context, isHovering, disabled) {
-        final theme = AppFlowyTheme.of(context);
-        if (disabled) {
+    return Semantics(
+      selected: selected,
+      child: AFBaseButton(
+        onTap: onTap,
+        disabled: onTap == null,
+        padding: effectivePadding,
+        borderRadius: theme.borderRadius.xs,
+        borderColor: (context, isHovering, disabled, isFocused) {
+          return Colors.transparent;
+        },
+        backgroundColor: (context, isHovering, disabled) {
+          final theme = AppFlowyTheme.of(context);
+          if (disabled) {
+            return theme.fillColorScheme.content;
+          }
+          if (selected && showSelectedBackground) {
+            return theme.fillColorScheme.themeSelect;
+          }
+          if (isHovering && onTap != null) {
+            return theme.fillColorScheme.contentHover;
+          }
           return theme.fillColorScheme.content;
-        }
-        if (selected && showSelectedBackground) {
-          return theme.fillColorScheme.themeSelect;
-        }
-        if (isHovering && onTap != null) {
-          return theme.fillColorScheme.contentHover;
-        }
-        return theme.fillColorScheme.content;
-      },
-      builder: (context, isHovering, disabled) {
-        return Row(
-          children: [
-            // Leading widget (icon/avatar), if provided
-            if (leading != null) ...[
-              leading!,
-              SizedBox(width: theme.spacing.s),
-            ],
-            // Main content: title and optional subtitle
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Title text
-                  title,
-                  // Subtitle text, if provided
-                  if (subtitle != null) subtitle!,
-                ],
+        },
+        builder: (context, isHovering, disabled) {
+          return Row(
+            children: [
+              // Leading widget (icon/avatar), if provided
+              if (leading != null) ...[
+                leading!,
+                SizedBox(width: theme.spacing.s),
+              ],
+              // Main content: title and optional subtitle
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Title text
+                    title,
+                    // Subtitle text, if provided
+                    if (subtitle != null) subtitle!,
+                  ],
+                ),
               ),
-            ),
-            // Trailing widget (e.g., icon), if provided
-            if (trailing != null) trailing!,
-          ],
-        );
-      },
+              // Trailing widget (e.g., icon), if provided
+              if (trailing != null) ...[
+                SizedBox(width: theme.spacing.s),
+                trailing!,
+              ],
+            ],
+          );
+        },
+      ),
     );
   }
 }

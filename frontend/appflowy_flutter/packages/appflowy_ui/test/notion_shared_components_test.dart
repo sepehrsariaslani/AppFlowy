@@ -328,4 +328,85 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('long shared menu scrolls within viewport and exposes last item',
+      (tester) async {
+    var count = 0;
+    await tester.pumpWidget(host(
+      AFMenu(
+        width: 240,
+        maxHeight: 180,
+        children: [
+          AFMenuSection(
+            title: 'گزینه‌ها',
+            children: List.generate(20, (index) => AFTextMenuItem(
+              title: 'گزینه $index',
+              onTap: () => count++,
+            )),
+          ),
+        ],
+      ),
+      rtl: true,
+      scale: 2,
+    ));
+    expect(tester.getSize(find.byType(AFMenu)).height, lessThanOrEqualTo(180));
+    await tester.ensureVisible(find.text('گزینه 19'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('گزینه 19'));
+    expect(count, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('disabled text menu item does not handle pointer or keyboard',
+      (tester) async {
+    await tester.pumpWidget(host(SizedBox(
+      width: 240,
+      child: AFMenu(children: const [
+        AFTextMenuItem(title: 'Disabled', onTap: null),
+      ]),
+    )));
+    final button = tester.widget<AFBaseButton>(find.byType(AFBaseButton));
+    expect(button.disabled, isTrue);
+    expect(button.onTap, isNull);
+    await tester.tap(find.text('Disabled'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('modal header and footer wrap in narrow RTL at scale two',
+      (tester) async {
+    Widget action(String label) => SizedBox(
+      width: 120,
+      child: TextButton(onPressed: () {}, child: Text(label)),
+    );
+    await tester.pumpWidget(host(
+      SizedBox(
+        width: 280,
+        child: AFModal(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AFModalHeader(
+                leading: const Text('تنظیمات'),
+                trailing: [action('بستن'), action('راهنما')],
+              ),
+              const AFModalBody(child: Text('متن')),
+              AFModalFooter(
+                leading: [action('حذف')],
+                trailing: [action('لغو'), action('ذخیره')],
+              ),
+            ],
+          ),
+        ),
+      ),
+      dark: true,
+      rtl: true,
+      scale: 2,
+    ));
+    expect(find.text('ذخیره'), findsOneWidget);
+    expect(tester.getRect(find.text('ذخیره')).top,
+        greaterThan(tester.getRect(find.text('حذف')).top));
+    expect(tester.takeException(), isNull);
+  });
+
 }

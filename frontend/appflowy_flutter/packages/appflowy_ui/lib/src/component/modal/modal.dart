@@ -66,12 +66,34 @@ class AFModalHeader extends StatelessWidget {
         style: theme.textStyle.heading4.prominent(
           color: theme.textColorScheme.primary,
         ),
-        child: Row(
-          spacing: theme.spacing.s,
-          children: [
-            Expanded(child: leading),
-            ...trailing,
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            if (trailing.isNotEmpty &&
+                (constraints.maxWidth < 320 || scale > 1.3)) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  leading,
+                  SizedBox(height: theme.spacing.s),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: theme.spacing.s,
+                    runSpacing: theme.spacing.s,
+                    children: trailing,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              spacing: theme.spacing.s,
+              children: [
+                Expanded(child: leading),
+                ...trailing,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -98,13 +120,60 @@ class AFModalFooter extends StatelessWidget {
         start: theme.spacing.xl,
         end: theme.spacing.xl,
       ),
-      child: Row(
-        spacing: theme.spacing.m,
-        children: [
-          ...leading,
-          Spacer(),
-          ...trailing,
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final stacked = constraints.maxWidth < 360 || scale > 1.3;
+          if (!stacked) {
+            // Each action group can wrap independently instead of overflowing
+            // when a translated label is wider than its English equivalent.
+            return Row(
+              children: [
+                if (leading.isNotEmpty)
+                  Expanded(
+                    child: Wrap(
+                      spacing: theme.spacing.m,
+                      runSpacing: theme.spacing.s,
+                      children: leading,
+                    ),
+                  ),
+                if (leading.isNotEmpty && trailing.isNotEmpty)
+                  SizedBox(width: theme.spacing.m),
+                if (trailing.isNotEmpty)
+                  Expanded(
+                    flex: 2,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: theme.spacing.m,
+                      runSpacing: theme.spacing.s,
+                      children: trailing,
+                    ),
+                  ),
+              ],
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (leading.isNotEmpty)
+                Wrap(
+                  spacing: theme.spacing.m,
+                  runSpacing: theme.spacing.s,
+                  children: leading,
+                ),
+              if (leading.isNotEmpty && trailing.isNotEmpty)
+                SizedBox(height: theme.spacing.s),
+              if (trailing.isNotEmpty)
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: theme.spacing.m,
+                  runSpacing: theme.spacing.s,
+                  children: trailing,
+                ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -47,14 +47,19 @@ class AFMenuSection extends StatelessWidget {
             ),
           ),
         ],
-        Container(
-          constraints: constraints,
-          child: SingleChildScrollView(
-            child: Column(
-              children: children,
+        if (constraints?.hasBoundedHeight ?? false)
+          ConstrainedBox(
+            constraints: constraints!,
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(mainAxisSize: MainAxisSize.min, children: children),
             ),
+          )
+        else
+          ConstrainedBox(
+            constraints: constraints ?? const BoxConstraints(),
+            child: Column(mainAxisSize: MainAxisSize.min, children: children),
           ),
-        ),
       ],
     );
   }
