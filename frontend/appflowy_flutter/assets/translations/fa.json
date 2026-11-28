@@ -1,5 +1,10 @@
 {
   "notionUi": {
+    "teamSpace": "فضای تیمی",
+    "privateSpace": "خصوصی",
+    "sharedSpace": "اشتراک‌گذاری‌شده",
+    "teamAccess": "همهٔ اعضای {} دسترسی دارند",
+    "privateAccess": "فقط شما دسترسی دارید",
     "parentPages": "صفحات والد",
     "searchSettings": "جست‌وجوی تنظیمات",
     "noMatchingSettings": "تنظیمات مطابق جست‌وجو پیدا نشد",

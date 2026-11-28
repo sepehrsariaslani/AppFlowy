@@ -26,7 +26,7 @@
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مرحلهٔ محلی دسکتاپ پیاده شد؛ Cloud/mobile/native section و QA/مجوز باز است.
-- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
+- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh پیاده شد؛ Tabs و history و QA باز است.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
 ## P03 — Block Editor
@@ -198,3 +198,5 @@ flutter build macos --debug
 
 - ۲۸ نوامبر — Archive تکمیلی: index ancestry بدون recursion و با cache مسیر، snapshot معتبر بر marker قدیمی Favorite/Child اولویت دارد، listener scoped با debounce ۲۵۰ms برای تغییر/انتقال/trash/restore و صف refresh بعد از mutation، cleanup subscription/timer، جستجوی فارسی و empty result، حذف More اضافی Favorites، capture شناسه قبل confirmation. تست پنجم درخت عمیق اضافه شد؛ Flutter CI ناموفق و هیچ تستی اجرا نشده. محدودیت‌های LocalW و پوشش دسکتاپ قبلی برقرار است.
 - ۲۸ نوامبر — fix: رفع تداخل تکرارشدهٔ `TextDirection` در Favorites و Recent. گزارش `build-210c9ea36a37-20261128-162309.log` خطای `Member not found: 'rtl'` را در `favorite_folder.dart:174` و `sidebar_recent_folder.dart:106` ثبت کرد. importهای `easy_localization` در هر دو فایل `TextDirection` را hide می‌کنند؛ اسکن کل Flutter دیگر مورد اجرایی مشابهی پیدا نکرد و `git diff --check` موفق بود. build/test طبق درخواست کاربر تکرار نشد؛ P01.07 باز است و اجرای بعدی build پس از درخواست کاربر لازم است.
+
+- ۲۸ نوامبر — P02.03 Breadcrumb: فیلتر workspace/guest قبل از چیدمان و حفظ اولین صفحهٔ مجاز/صفحهٔ جاری، حالت compact زیر ۴۴۰ logical px با منوی والدها، separator و rename popover منطقی RTL، عنوان و tooltip بخش‌های Team/Private/Shared از fa/en-US notionUi، کنترل unknown بدون throw، refresh با اعلان و debounce/revision و Trash ancestry. دو تست path افزوده؛ اجرا نشده. الزام کاربر: تمام متن‌های جدید UI فارسی و انگلیسی با ترجمهٔ مرکزی؛ فارسی پیش‌فرض سفارشی حفظ شود. Tabs/Back/Forward بعدی؛ QA باز.

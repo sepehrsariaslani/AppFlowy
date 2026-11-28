@@ -1,5 +1,10 @@
 {
   "notionUi": {
+    "teamSpace": "Team space",
+    "privateSpace": "Private",
+    "sharedSpace": "Shared",
+    "teamAccess": "Everyone at {} has access",
+    "privateAccess": "Only you have access",
     "parentPages": "Parent pages",
     "searchSettings": "Search settings",
     "noMatchingSettings": "No matching settings",

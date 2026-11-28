@@ -12,6 +12,7 @@ import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view_title/view_title_bar_bloc.dart';
+import 'package:appflowy/workspace/application/view_title/breadcrumb_path.dart';
 import 'package:appflowy/workspace/application/view_title/view_title_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/space_icon.dart';
@@ -22,7 +23,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pbenum.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -43,6 +44,7 @@ class ViewTitleBar extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
+          key: ValueKey(view.id),
           create: (_) => ViewTitleBarBloc(
             view: view,
           ),
@@ -81,8 +83,10 @@ class ViewTitleBar extends StatelessWidget {
               if (ancestors.isEmpty) {
                 return const SizedBox.shrink();
               }
-              return SingleChildScrollView(
+              return LayoutBuilder(builder: (context, constraints) {
+                return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                reverse: true,
                 child: SizedBox(
                   height: 30,
                   child: Row(
@@ -93,6 +97,7 @@ class ViewTitleBar extends StatelessWidget {
                         state.isDeleted,
                         pageAccessLevelState.isEditable,
                         pageAccessLevelState,
+                        compact: constraints.maxWidth < 440,
                       ),
                       HSpace(theme.spacing.m),
                       _buildLockPageStatus(context),
@@ -100,6 +105,7 @@ class ViewTitleBar extends StatelessWidget {
                   ),
                 ),
               );
+              });
             },
           );
         },
@@ -135,59 +141,43 @@ class ViewTitleBar extends StatelessWidget {
     List<ViewPB> views,
     bool isDeleted,
     bool isEditable,
-    PageAccessLevelState pageAccessLevelState,
-  ) {
+    PageAccessLevelState pageAccessLevelState, {
+    required bool compact,
+  }) {
     final theme = AppFlowyTheme.of(context);
 
     if (isDeleted) {
       return _buildDeletedTitle(context, views.last);
     }
 
-    // if the level is too deep, only show the last two view, the first one view and the root view
-    // for example:
-    // if the views are [root, view1, view2, view3, view4, view5], only show [root, view1, ..., view4, view5]
-    // if the views are [root, view1, view2, view3], show [root, view1, view2, view3]
-    const lowerBound = 2;
-    bool hasAddedEllipsis = false;
+    final workspace = context.watch<UserWorkspaceBloc>().state.currentWorkspace;
+    views = BreadcrumbPath.visible(views, workspaceId: workspace?.workspaceId,
+      guest: workspace?.role == AFRolePB.Guest);
     final children = <Widget>[];
-
-    if (views.length <= 1) {
-      return [];
-    }
-
-    // remove the space from views if the current user role is a guest
-    final myRole =
-        context.read<UserWorkspaceBloc>().state.currentWorkspace?.role;
-    if (myRole == AFRolePB.Guest) {
-      views = views.where((view) => !view.isSpace).toList();
-    }
-
-    final upperBound = views.length - 2;
-    // ignore the workspace name, use section name instead in the future
-    // skip the workspace view
-    for (var i = 1; i < views.length; i++) {
+    if (views.isEmpty) return children;
+    final hidden = BreadcrumbPath.hiddenIndices(views.length, compact: compact);
+    for (var i = 0; i < views.length; i++) {
       final view = views[i];
-
-      if (i >= lowerBound && i < upperBound) {
-        if (!hasAddedEllipsis) {
-          hasAddedEllipsis = true;
+      if (hidden.contains(i)) {
+        if (i == hidden.first) {
           children.addAll([
-            PopupMenuButton<ViewPB>(
-              tooltip: 'notionUi.parentPages'.tr(),
-              padding: EdgeInsets.zero,
-              icon: Icon(Icons.more_horiz, size: 18,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
-              constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
-              onSelected: (parent) => context.read<TabsBloc>().openPlugin(parent),
-              itemBuilder: (_) => [
-                for (final parent in views.sublist(lowerBound, upperBound))
-                  PopupMenuItem(value: parent, height: 32,
-                    child: Text(parent.name.orDefault(
-                      LocaleKeys.menuAppHeader_defaultNewPageName.tr()),
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
-              ],
+            SizedBox(width: 28, height: 28,
+              child: PopupMenuButton<ViewPB>(
+                tooltip: 'notionUi.parentPages'.tr(),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_horiz, size: 18,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+                constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
+                onSelected: (parent) => context.read<TabsBloc>().openPlugin(parent),
+                itemBuilder: (_) => [
+                  for (final index in hidden)
+                    PopupMenuItem(value: views[index], height: 32,
+                      child: Text(views[index].nameOrDefault,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
             ),
-            const FlowySvg(FlowySvgs.title_bar_divider_s),
+            _separator(context),
           ]);
         }
         continue;
@@ -215,7 +205,7 @@ class ViewTitleBar extends StatelessWidget {
 
       if (i != views.length - 1) {
         // if not the last one, add a divider
-        children.add(const FlowySvg(FlowySvgs.title_bar_divider_s));
+        children.add(_separator(context));
       }
     }
 
@@ -234,10 +224,16 @@ class ViewTitleBar extends StatelessWidget {
     return children;
   }
 
+  Widget _separator(BuildContext context) => Icon(
+    Directionality.of(context) == TextDirection.rtl
+        ? Icons.chevron_left : Icons.chevron_right,
+    size: 16, color: Theme.of(context).colorScheme.outline,
+  );
+
   List<Widget> _buildDeletedTitle(BuildContext context, ViewPB view) {
     return [
       const TrashBreadcrumb(),
-      const FlowySvg(FlowySvgs.title_bar_divider_s),
+      _separator(context),
       FlowyTooltip(
         key: ValueKey(view.id),
         message: view.name,
@@ -262,6 +258,7 @@ class ViewTitleBar extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    if (pageAccessLevelState.sectionType == SharedSectionType.unknown) return const SizedBox.shrink();
     final iconName = switch (pageAccessLevelState.sectionType) {
       SharedSectionType.public => FlowySvgs.public_section_icon_m,
       SharedSectionType.private => FlowySvgs.private_section_icon_m,
@@ -277,17 +274,17 @@ class ViewTitleBar extends StatelessWidget {
     );
 
     final text = switch (pageAccessLevelState.sectionType) {
-      SharedSectionType.public => 'Team space',
-      SharedSectionType.private => 'Private',
-      SharedSectionType.shared => 'Shared',
+      SharedSectionType.public => 'notionUi.teamSpace'.tr(),
+      SharedSectionType.private => 'notionUi.privateSpace'.tr(),
+      SharedSectionType.shared => 'notionUi.sharedSpace'.tr(),
       SharedSectionType.unknown =>
         throw UnsupportedError('Unknown section type'),
     };
 
     final workspaceName = state.currentWorkspace?.name;
     final tooltipText = switch (pageAccessLevelState.sectionType) {
-      SharedSectionType.public => 'Everyone at $workspaceName has access',
-      SharedSectionType.private => 'Only you have access',
+      SharedSectionType.public => 'notionUi.teamAccess'.tr(args: [workspaceName ?? '']),
+      SharedSectionType.private => 'notionUi.privateAccess'.tr(),
       SharedSectionType.shared => '',
       SharedSectionType.unknown =>
         throw UnsupportedError('Unknown section type'),
@@ -433,15 +430,12 @@ class _ViewTitleState extends State<ViewTitle> {
   }
 
   Widget _buildUnEditableViewTitle(BuildContext context, ViewTitleState state) {
-    return Listener(
-      onPointerDown: (_) => context.read<TabsBloc>().openPlugin(widget.view),
-      child: SizedBox(
-        height: 28.0,
-        child: FlowyButton(
-          useIntrinsicWidth: true,
-          margin: const EdgeInsets.symmetric(horizontal: 4.0),
-          text: _buildIconAndName(context, state, false),
-        ),
+    return SizedBox(height: 28,
+      child: FlowyButton(
+        onTap: () => context.read<TabsBloc>().openPlugin(state.view ?? widget.view),
+        useIntrinsicWidth: true,
+        margin: const EdgeInsets.symmetric(horizontal: 4.0),
+        text: _buildIconAndName(context, state, false),
       ),
     );
   }
@@ -453,7 +447,7 @@ class _ViewTitleState extends State<ViewTitle> {
         maxHeight: 44,
       ),
       controller: popoverController,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl ? PopoverDirection.bottomWithRightAligned : PopoverDirection.bottomWithLeftAligned,
       offset: const Offset(0, 6),
       popupBuilder: (context) {
         // icon + textfield
