@@ -7,13 +7,16 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 extension PasteFromInAppJson on EditorState {
   Future<bool> pasteInAppJson(String inAppJson) async {
     try {
+      if (isDisposed || !editable || selection == null) return false;
       final nodes = Document.fromJson(jsonDecode(inAppJson)).root.children;
 
       // skip pasting a table block to another table block
       final containsTable =
           nodes.any((node) => node.type == SimpleTableBlockKeys.type);
       if (containsTable) {
-        final selectedNodes = getSelectedNodes(withCopy: false);
+        // getSelectedNodes(withCopy: false) slices live node deltas.
+        // Validation must never mutate the original selection.
+        final selectedNodes = getNodesInSelection(selection!.normalized);
         if (selectedNodes.any((node) => node.parentTableNode != null)) {
           return false;
         }
@@ -33,7 +36,7 @@ extension PasteFromInAppJson on EditorState {
       return true;
     } catch (e) {
       Log.error(
-        'Failed to paste in app json: $inAppJson, error: $e',
+        'Failed to paste in app json (${inAppJson.length} characters)',
       );
     }
     return false;

@@ -18,6 +18,8 @@ import 'package:http/http.dart' as http;
 import 'package:string_validator/string_validator.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'clipboard_selection_snapshot.dart';
+
 /// - support
 ///   - desktop
 ///   - web
@@ -41,7 +43,7 @@ final CommandShortcutEvent customPastePlainTextCommand = CommandShortcutEvent(
 
 CommandShortcutEventHandler _pasteCommandHandler = (editorState) {
   final selection = editorState.selection;
-  if (selection == null) {
+  if (selection == null || !editorState.editable || editorState.isDisposed) {
     return KeyEventResult.ignored;
   }
 
@@ -57,7 +59,7 @@ CommandShortcutEventHandler _pasteCommandHandler = (editorState) {
 
 CommandShortcutEventHandler _pastePlainCommandHandler = (editorState) {
   final selection = editorState.selection;
-  if (selection == null) {
+  if (selection == null || !editorState.editable || editorState.isDisposed) {
     return KeyEventResult.ignored;
   }
 
@@ -72,15 +74,12 @@ CommandShortcutEventHandler _pastePlainCommandHandler = (editorState) {
 };
 
 Future<void> doPaste(EditorState editorState) async {
-  final selection = editorState.selection;
-  if (selection == null) {
-    return;
-  }
-
-  EditorNotification.paste().post();
-
-  // dispatch the paste event
+  final snapshot = ClipboardSelectionSnapshot.capture(editorState);
+  if (snapshot == null || !editorState.editable) return;
+  final selection = snapshot.selection;
   final data = await getIt<ClipboardService>().getData();
+  if (!snapshot.isCurrent(editorState)) return;
+  EditorNotification.paste().post();
   final inAppJson = data.inAppJson;
   final html = data.html;
   final plainText = data.plainText;
@@ -92,27 +91,22 @@ Future<void> doPaste(EditorState editorState) async {
   Log.info('paste command: plainText: ${plainText?.length}');
   Log.info('paste command: image: ${image?.$2?.length}');
 
-  if (await editorState.pasteAppFlowySharePageLink(plainText)) {
-    return Log.info('Pasted block link');
-  }
-
-  // paste as link preview
-  if (await _pasteAsLinkPreview(editorState, plainText)) {
-    return Log.info('Pasted as link preview');
-  }
-
-  // Order:
-  // 1. in app json format
-  // 2. html
-  // 3. image
-  // 4. plain text
-
-  // try to paste the content in order, if any of them is failed, then try the next one
+  // Prefer the native document payload over interpreting its plain-text URL.
   if (inAppJson != null && inAppJson.isNotEmpty) {
     if (await editorState.pasteInAppJson(inAppJson)) {
       return Log.info('Pasted in app json');
     }
+    if (!snapshot.isCurrent(editorState)) return;
   }
+
+  if (await editorState.pasteAppFlowySharePageLink(plainText)) {
+    return Log.info('Pasted block link');
+  }
+  if (!snapshot.isCurrent(editorState)) return;
+  if (await _pasteAsLinkPreview(editorState, plainText)) {
+    return Log.info('Pasted as link preview');
+  }
+  if (!snapshot.isCurrent(editorState)) return;
 
   // if the image data is not null, we should handle it first
   // because the image URL in the HTML may not be reachable due to permission issues
@@ -138,20 +132,14 @@ Future<void> doPaste(EditorState editorState) async {
   }
 
   if (html != null && html.isNotEmpty) {
-    await editorState.deleteSelectionIfNeeded();
     if (await editorState.pasteHtml(html)) {
       return Log.info('Pasted html');
     }
+    if (!snapshot.isCurrent(editorState)) return;
   }
 
   if (plainText != null && plainText.isNotEmpty) {
-    final currentSelection = editorState.selection;
-    if (currentSelection == null) {
-      await editorState.updateSelectionWithReason(
-        selection,
-        reason: SelectionUpdateReason.uiEvent,
-      );
-    }
+    if (!snapshot.isCurrent(editorState)) return;
     await editorState.pasteText(plainText);
     return Log.info('Pasted plain text');
   }
@@ -187,6 +175,8 @@ Future<bool> _pasteAsLinkPreview(
     return false;
   }
   if (!isMobile) return false;
+  final snapshot = ClipboardSelectionSnapshot.capture(editorState);
+  if (snapshot == null) return false;
   final bool isImageUrl;
   try {
     isImageUrl = await _isImageUrl(text);
@@ -195,7 +185,7 @@ Future<bool> _pasteAsLinkPreview(
     return false;
   }
 
-  if (!isImageUrl) return false;
+  if (!isImageUrl || !snapshot.isCurrent(editorState)) return false;
 
   // insert the text with link format
   final textTransaction = editorState.transaction
@@ -233,15 +223,11 @@ Future<bool> _pasteAsLinkPreview(
 }
 
 Future<void> doPlainPaste(EditorState editorState) async {
-  final selection = editorState.selection;
-  if (selection == null) {
-    return;
-  }
-
-  EditorNotification.paste().post();
-
-  // dispatch the paste event
+  final snapshot = ClipboardSelectionSnapshot.capture(editorState);
+  if (snapshot == null || !editorState.editable) return;
   final data = await getIt<ClipboardService>().getData();
+  if (!snapshot.isCurrent(editorState)) return;
+  EditorNotification.paste().post();
   final plainText = data.plainText;
   if (plainText != null && plainText.isNotEmpty) {
     await editorState.pastePlainText(plainText);

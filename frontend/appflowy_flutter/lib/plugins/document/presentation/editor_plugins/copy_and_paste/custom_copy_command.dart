@@ -1,8 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/shared/clipboard_state.dart';
+import 'package:appflowy_backend/log.dart';
+import 'package:provider/provider.dart';
+
+import 'clipboard_selection_snapshot.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
@@ -28,59 +34,71 @@ KeyEventResult handleCopyCommand(
   EditorState editorState, {
   bool isCut = false,
 }) {
+  final data = buildNotionClipboardData(editorState, isCut: isCut);
+  if (data == null) return KeyEventResult.ignored;
+  unawaited(() async {
+    try {
+      final written = await getIt<ClipboardService>().trySetData(data);
+      final context = editorState.document.root.context;
+      if (written && !isCut && !editorState.isDisposed &&
+          context != null && context.mounted) {
+        context.read<ClipboardState?>()?.didPaste();
+      }
+    } catch (error) {
+      Log.error('Unable to write editor clipboard');
+    }
+  }());
+  return KeyEventResult.handled;
+}
+
+ClipboardServiceData? buildNotionClipboardData(
+  EditorState editorState, {
+  bool isCut = false,
+}) {
   final selection = editorState.selection?.normalized;
-  if (selection == null) {
-    return KeyEventResult.ignored;
-  }
+  if (editorState.isDisposed || selection == null) return null;
 
   String? text;
-  String? html;
-  String? inAppJson;
-
-  if (selection.isCollapsed) {
-    // if the selection is collapsed, we will copy the text of the current line.
-    final node = editorState.getNodeAtPath(selection.end.path);
-    if (node == null) {
-      return KeyEventResult.ignored;
+  Document document;
+  if (editorState.selectionType == SelectionType.block ||
+      selection.isCollapsed) {
+    final nodes = ClipboardSelectionSnapshot.selectedNodes(editorState, selection);
+    if (nodes.isEmpty) return null;
+    final lines = <String>[];
+    void collect(Node node) {
+      final delta = node.delta;
+      if (delta != null) lines.add(delta.toPlainText());
+      for (final child in node.children) {
+        collect(child);
+      }
     }
-
-    // plain text.
-    text = node.delta?.toPlainText();
-
-    // in app json
-    final document = Document.blank()
-      ..insert([0], [_handleNode(node.deepCopy(), isCut)]);
-    inAppJson = jsonEncode(document.toJson());
-
-    // html
-    html = documentToHTML(document);
+    for (final node in nodes) {
+      collect(node);
+    }
+    text = lines.join('\n');
+    document = Document.blank()
+      ..insert([0], nodes.map((node) => _handleNode(node, isCut)));
   } else {
-    // plain text.
     text = editorState.getTextInSelection(selection).join('\n');
-
-    final document = _buildCopiedDocument(
+    document = _buildCopiedDocument(
       editorState,
       selection,
       isCut: isCut,
     );
-
-    inAppJson = jsonEncode(document.toJson());
-
-    // html
-    html = documentToHTML(document);
   }
 
-  () async {
-    await getIt<ClipboardService>().setData(
-      ClipboardServiceData(
-        plainText: text,
-        html: html,
-        inAppJson: inAppJson,
-      ),
-    );
-  }();
-
-  return KeyEventResult.handled;
+  String? html;
+  try {
+    html = documentToHTML(document);
+  } catch (_) {
+    // Preserve native and plain formats even for a block HTML cannot encode.
+    Log.info('Editor clipboard HTML export unavailable');
+  }
+  return ClipboardServiceData(
+    plainText: text,
+    html: html,
+    inAppJson: jsonEncode(document.toJson()),
+  );
 }
 
 Document _buildCopiedDocument(
@@ -131,7 +149,7 @@ Node _handleNode(Node node, [bool isCut = false]) {
     return node.deepCopy();
   }
 
-  final newChildren = node.children.map(_handleNode).toList();
+  final newChildren = node.children.map((child) => _handleNode(child, isCut)).toList();
 
   if (node.type == SubPageBlockKeys.type) {
     return node.copyWith(

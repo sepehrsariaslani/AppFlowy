@@ -84,27 +84,12 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
   /// If the selection is a block selection, delete the selected blocks.
   /// Otherwise, delete the selected block.
   void _deleteBlocks(Transaction transaction, Node selectedNode) {
-    final nodes = selectedSiblingBlocks(editorState, selectedNode);
-    if (!isLiveSiblingRange(editorState, nodes) ||
-        nodes.any((node) => !canMoveBlock(node))) return;
-    final start = nodes.first.path;
-    final parent = nodes.first.parent;
-    if (parent == null) return;
-    final remaining = parent.children.length - nodes.length;
-    transaction.deleteNodesAtPath(start, nodes.length);
-    if (remaining == 0) {
-      // Keep the document or a nested text/column container editable.
-      transaction.add(
-        InsertOperation(start, [paragraphNode()]),
-        transform: false,
-      );
-      transaction.afterSelection = Selection.collapsed(Position(path: start));
-    } else {
-      final index = start.last.clamp(0, remaining - 1).toInt();
-      transaction.afterSelection = Selection.collapsed(
-        Position(path: start.parent.child(index)),
-      );
-    }
+    final deletion = buildSiblingDeletion(
+      editorState, selectedSiblingBlocks(editorState, selectedNode),
+    );
+    if (deletion == null) return;
+    transaction.operations = deletion.operations.toList();
+    transaction.afterSelection = deletion.afterSelection;
   }
 
   Future<void> _duplicateBlock(Transaction transaction, Node node) async {

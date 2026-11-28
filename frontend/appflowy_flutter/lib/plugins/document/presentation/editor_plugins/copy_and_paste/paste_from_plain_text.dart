@@ -6,14 +6,9 @@ import 'package:universal_platform/universal_platform.dart';
 
 extension PasteFromPlainText on EditorState {
   Future<void> pastePlainText(String plainText) async {
-    await deleteSelectionIfNeeded();
-    final nodes = plainText
+    if (isDisposed || !editable || selection == null || plainText.isEmpty) return;
+    final nodes = normalizePlainClipboardText(plainText)
         .split('\n')
-        .map(
-          (e) => e
-            ..replaceAll(r'\r', '')
-            ..trimRight(),
-        )
         .map((e) => Delta()..insert(e))
         .map((e) => paragraphNode(delta: e))
         .toList();
@@ -28,6 +23,7 @@ extension PasteFromPlainText on EditorState {
   }
 
   Future<void> pasteText(String plainText) async {
+    if (isDisposed || !editable || selection == null || plainText.isEmpty) return;
     if (await pasteHtmlIfAvailable(plainText)) {
       return;
     }
@@ -94,3 +90,7 @@ extension PasteFromPlainText on EditorState {
     return null;
   }
 }
+
+/// Preserve whitespace and empty lines; only normalize platform line endings.
+String normalizePlainClipboardText(String text) =>
+    text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');

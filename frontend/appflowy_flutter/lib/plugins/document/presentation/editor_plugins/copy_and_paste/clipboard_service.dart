@@ -69,6 +69,13 @@ class ClipboardService {
   }
 
   Future<void> setData(ClipboardServiceData data) async {
+    await trySetData(data);
+  }
+
+  /// A destructive cut must know whether the platform accepted the write.
+  Future<bool> trySetData(ClipboardServiceData data) async {
+    final clipboard = SystemClipboard.instance;
+    if (clipboard == null) return false;
     final plainText = data.plainText;
     final html = data.html;
     final inAppJson = data.inAppJson;
@@ -103,7 +110,8 @@ class ClipboardService {
           throw Exception('unsupported image format: ${image.$1}');
       }
     }
-    await SystemClipboard.instance?.write([item]);
+    await clipboard.write([item]);
+    return true;
   }
 
   Future<void> setPlainText(String text) async {

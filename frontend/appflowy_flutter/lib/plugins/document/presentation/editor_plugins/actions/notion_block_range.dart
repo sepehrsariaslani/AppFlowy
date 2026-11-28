@@ -96,3 +96,26 @@ Path? adjacentSiblingSlot(List<Node> nodes, {required bool down}) {
   if (down) return last.next == null ? null : last.path.next.next;
   return first.path.last == 0 ? null : first.path.previous;
 }
+
+/// Delete a complete sibling range without flattening any descendants.
+/// A final placeholder keeps the parent editable.
+Transaction? buildSiblingDeletion(EditorState state, List<Node> nodes) {
+  if (!state.editable || !isLiveSiblingRange(state, nodes) ||
+      nodes.any((node) => !canMoveBlock(node))) return null;
+  final start = nodes.first.path;
+  final parent = nodes.first.parent;
+  if (parent == null) return null;
+  final remaining = parent.children.length - nodes.length;
+  final transaction = state.transaction
+    ..deleteNodesAtPath(start, nodes.length);
+  if (remaining == 0) {
+    transaction.add(InsertOperation(start, [paragraphNode()]), transform: false);
+    transaction.afterSelection = Selection.collapsed(Position(path: start));
+  } else {
+    final index = start.last.clamp(0, remaining - 1).toInt();
+    transaction.afterSelection = Selection.collapsed(
+      Position(path: start.parent.child(index)),
+    );
+  }
+  return transaction;
+}
