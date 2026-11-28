@@ -11,51 +11,18 @@ class FavoriteMenuBloc extends Bloc<FavoriteMenuEvent, FavoriteMenuState> {
       (event, emit) async {
         await event.when(
           initial: () async {
-            final favoriteViews = await _service.readFavorites();
-            List<ViewPB> views = [];
-            List<ViewPB> todayViews = [];
-            List<ViewPB> thisWeekViews = [];
-            List<ViewPB> otherViews = [];
-
-            favoriteViews.onSuccess((s) {
-              _source = s;
-              (views, todayViews, thisWeekViews, otherViews) = _getViews(s);
+            final revision = ++_revision;
+            final result = await _service.readFavorites();
+            if (isClosed || emit.isDone || revision != _revision) return;
+            result.onSuccess((source) {
+              _source = source;
+              emit(_filteredState(source));
             });
-
-            emit(
-              state.copyWith(
-                views: views,
-                queriedViews: views,
-                todayViews: todayViews,
-                thisWeekViews: thisWeekViews,
-                otherViews: otherViews,
-              ),
-            );
           },
           search: (query) async {
-            if (_source == null) {
-              return;
-            }
-            var (views, todayViews, thisWeekViews, otherViews) =
-                _getViews(_source!);
-            var queriedViews = views;
-
-            if (query.isNotEmpty) {
-              queriedViews = _filter(views, query);
-              todayViews = _filter(todayViews, query);
-              thisWeekViews = _filter(thisWeekViews, query);
-              otherViews = _filter(otherViews, query);
-            }
-
-            emit(
-              state.copyWith(
-                views: views,
-                queriedViews: queriedViews,
-                todayViews: todayViews,
-                thisWeekViews: thisWeekViews,
-                otherViews: otherViews,
-              ),
-            );
+            _query = query.trim();
+            final source = _source;
+            if (source != null) emit(_filteredState(source));
           },
         );
       },
@@ -64,9 +31,25 @@ class FavoriteMenuBloc extends Bloc<FavoriteMenuEvent, FavoriteMenuState> {
 
   final FavoriteService _service = FavoriteService();
   RepeatedFavoriteViewPB? _source;
+  String _query = '';
+  int _revision = 0;
+
+  FavoriteMenuState _filteredState(RepeatedFavoriteViewPB source) {
+    final (views, today, week, others) = _getViews(source);
+    List<ViewPB> filter(List<ViewPB> items) => _query.isEmpty
+        ? items : _filter(items, _query);
+    return state.copyWith(
+      views: views, queriedViews: filter(views),
+      todayViews: filter(today), thisWeekViews: filter(week),
+      otherViews: filter(others),
+    );
+  }
+
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
 
   List<ViewPB> _filter(List<ViewPB> views, String query) => views
-      .where((view) => view.name.toLowerCase().contains(query.toLowerCase()))
+      .where((view) => _normalize(view.name).contains(_normalize(query)))
       .toList();
 
   // all, today, last week, other
@@ -85,10 +68,11 @@ class FavoriteMenuBloc extends Bloc<FavoriteMenuEvent, FavoriteMenuState> {
       final date = DateTime.fromMillisecondsSinceEpoch(
         favoriteView.timestamp.toInt() * 1000,
       );
-      final diff = now.difference(date).inDays;
-      if (diff == 0) {
+      final today = DateTime(now.year, now.month, now.day);
+      final day = DateTime(date.year, date.month, date.day);
+      if (day == today) {
         todayViews.add(view);
-      } else if (diff < 7) {
+      } else if (!day.isBefore(DateTime(now.year, now.month, now.day - 6)) && day.isBefore(today)) {
         thisWeekViews.add(view);
       } else {
         otherViews.add(view);

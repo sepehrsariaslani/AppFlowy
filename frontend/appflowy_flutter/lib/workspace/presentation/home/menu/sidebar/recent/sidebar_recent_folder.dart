@@ -1,3 +1,4 @@
+import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -5,6 +6,8 @@ import 'package:appflowy/workspace/application/recent/recent_views_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/search_icon.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -24,13 +27,14 @@ class SidebarRecentFolder extends StatelessWidget {
     return BlocProvider(
       key: ValueKey(workspaceId),
       create: (_) => RecentViewsBloc()..add(const RecentViewsEvent.initial()),
-      child: const _RecentContents(),
+      child: _RecentContents(workspaceId: workspaceId),
     );
   }
 }
 
 class _RecentContents extends StatefulWidget {
-  const _RecentContents();
+  const _RecentContents({required this.workspaceId});
+  final String workspaceId;
 
   @override
   State<_RecentContents> createState() => _RecentContentsState();
@@ -40,6 +44,35 @@ class _RecentContentsState extends State<_RecentContents> {
   bool _expanded = true;
   bool _showAll = false;
   static const _previewCount = 8;
+  bool _changed = false;
+  String get _preference => 'notion.recentExpanded.${widget.workspaceId}';
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    try {
+      final value = await getIt<KeyValueStorage>().get(_preference);
+      if (mounted && !_changed && value != null) {
+        setState(() => _expanded = value != 'false');
+      }
+    } catch (error) {
+      Log.error(error);
+    }
+  }
+
+  Future<void> _toggle() async {
+    _changed = true;
+    setState(() => _expanded = !_expanded);
+    try {
+      await getIt<KeyValueStorage>().set(_preference, _expanded.toString());
+    } catch (error) {
+      Log.error(error);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +100,7 @@ class _RecentContentsState extends State<_RecentContents> {
                         alignment: AlignmentDirectional.centerStart,
                         minimumSize: const Size(0, 30),
                       ),
-                      onPressed: () => setState(() => _expanded = !_expanded),
+                      onPressed: _toggle,
                       child: Row(children: [
                         Icon(_expanded ? Icons.keyboard_arrow_down :
                             Directionality.of(context) == TextDirection.rtl
@@ -81,7 +114,7 @@ class _RecentContentsState extends State<_RecentContents> {
                     ),
                   ),
                 ),
-                PopupMenuButton<bool>(
+                SizedBox(width: 28, height: 28, child: PopupMenuButton<bool>(
                   tooltip: LocaleKeys.button_clear.tr(),
                   icon: const Icon(Icons.more_horiz, size: 18),
                   padding: EdgeInsets.zero,
@@ -91,7 +124,7 @@ class _RecentContentsState extends State<_RecentContents> {
                   itemBuilder: (_) => [
                     PopupMenuItem(value: true, child: Text(LocaleKeys.button_clear.tr())),
                   ],
-                ),
+                )),
               ],
             ),
             if (_expanded) ...[
@@ -190,7 +223,7 @@ class _RecentRowState extends State<_RecentRow> {
                       child: Padding(
                         padding: const EdgeInsetsDirectional.only(start: 8, top: 5, bottom: 5),
                         child: Row(children: [
-                          SizedBox.square(dimension: 16, child: widget.view.defaultIcon()),
+                          SizedBox.square(dimension: 16, child: Center(child: widget.view.buildIcon(context))),
                           const SizedBox(width: 6),
                           Expanded(child: Text(widget.view.nameOrDefault,
                             maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -201,7 +234,7 @@ class _RecentRowState extends State<_RecentRow> {
                       ),
                     ),
                   ),
-                  PopupMenuButton<String>(
+                  SizedBox(width: 28, height: 28, child: PopupMenuButton<String>(
                     key: _menu,
                     tooltip: LocaleKeys.menuAppHeader_moreButtonToolTip.tr(),
                     padding: EdgeInsets.zero,
@@ -220,7 +253,7 @@ class _RecentRowState extends State<_RecentRow> {
                       PopupMenuItem(value: 'tab', child: Text(LocaleKeys.disclosureAction_openNewTab.tr())),
                       PopupMenuItem(value: 'remove', child: Text(LocaleKeys.button_clear.tr())),
                     ],
-                  ),
+                  )),
                 ]),
               ),
             ),

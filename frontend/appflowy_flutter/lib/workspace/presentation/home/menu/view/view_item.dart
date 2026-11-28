@@ -905,7 +905,12 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                   title: LocaleKeys.disclosureAction_rename.tr(),
                   initialValue: widget.view.nameOrDefault,
                   onConfirm: (newValue) {
-                    context.read<ViewBloc>().add(ViewEvent.rename(newValue));
+                    if (widget.spaceType == FolderSpaceType.favorite) {
+                      // The favorites popup may already be dismissed.
+                      ViewBackendService.updateView(viewId: widget.view.id, name: newValue);
+                    } else if (context.mounted) {
+                      context.read<ViewBloc>().add(ViewEvent.rename(newValue));
+                    }
                   },
                   maxLength: 256,
                 ),

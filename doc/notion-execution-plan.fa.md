@@ -6,7 +6,7 @@
 
 ## وضعیت و نقطهٔ ادامه
 - فاز فعال توسعه: **P02 — Sidebar و Navigation**؛ P01 به نقطهٔ تحویل کد رسیده اما P01.06b/07/08 و تأیید runtime همچنان باز و مستقل هستند.
-- نقطهٔ ادامه: P02.01 تکمیل tree، Favorites/Recent، collapse/resize و context menu؛ سپس P02.02 و P02.03. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
+- نقطهٔ ادامه: P02.01 QA واقعی tree و Favorites/Recent (کد مسیرهای اصلی آماده است)؛ سپس P02.02 و P02.03. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -24,7 +24,7 @@
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
 
 ## P02 — Sidebar و Navigation
-- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent پیاده شدند؛ تکمیل refresh/search و persistence و QA واقعی و مجوز باز است.
+- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
@@ -184,3 +184,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — P02.01 Favorites: ترتیب pinned در KV محلی با ID و حفظ ترتیب سایر فضاها؛ حذف toggle دوبارهٔ عضویت و timestamp در reorder، محافظت از index و fetch revision، dedup و پاک‌سازی state در خطا؛ pin/unpin با updateViewExtra و نتیجهٔ واقعی backend، کنترل section با chevron و حفظ collapse در expandedFolders مستقل، منوی راست‌کلیک و keyboard مشترک برای Favorites و pin جدا؛ Ctrl/Cmd-click بدون بازکردن دوبارهٔ صفحه. سه تست logic اضافه شد، اجرا نشده. ترتیب pinned عمداً محلی است و sync چند دستگاه ندارد؛ جستجوی More هنوز نیاز به refresh زنده و QA دارد. Recent بعدی.
 
 - ۲۸ نوامبر — P02.01 Recent: sidebar مستقل در Folder و Space با history واقعی CachedRecentService، عنوان collapse، ۸ مورد اولیه و More تا سقف سرویس ۱۰۰، انتخاب و focus/RTL و keyboard و راست‌کلیک، بازکردن تب جدید و حذف مورد/پاک‌سازی history (نه حذف صفحه). CachedRecentService initialization مشترک و generation/revision برای جلوگیری از پاسخ workspace قبلی، reset فوری cache و صف stop listener، dedup و refresh؛ RecentViewsBloc محافظت پاسخ دیرهنگام و preview نامعتبر. Favorites More با تغییر bloc refresh می‌شود؛ حفظ query در refresh و QA باز. محدودیت: تعداد ۸ انتخاب طراحی و ترتیب pinned محلی، Recent collapse فقط در lifecycle، پاک‌سازی حداکثر موارد خوانده‌شده ۱۰۰، backend/permission و sync تست نشده‌اند. Flutter تست/بیلد انجام نشده؛ P02.02 جابه‌جایی/مجوز/archive/trash و P02.03 همچنان باز.
+
+- ۲۸ نوامبر — تکمیل Favorites/Recent: FavoriteMenuBloc query را در refresh حفظ می‌کند، پاسخ دیرهنگام را رد می‌کند، ی/ک فارسی و عربی و نیم‌فاصله را در جستجو normalize می‌کند، دستهٔ Today با تاریخ تقویمی محلی محاسبه می‌شود. rename در popup Favorites به backend موجود متصل است حتی اگر popup بسته شود؛ Recent header/row اکشن فشرده ۲۸ و icon واقعی صفحه، وضعیت collapse محلی بر اساس workspace ذخیره می‌شود. integration test موجود recent_history_test.dart برای حضور دو صفحه در sidebar نیز گسترش یافت. هیچ تست اجرایی پاس‌شده گزارش نمی‌شود؛ Flutter CI ناموفق. P02.01 کد مسیرهای اصلی آماده است و QA باقی است؛ P02.02/03 اولویت بعدی.

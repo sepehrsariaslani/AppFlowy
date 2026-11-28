@@ -1,6 +1,7 @@
 import 'package:appflowy/workspace/presentation/command_palette/command_palette.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_recent_view_cell.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/recent_views_list.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/recent/sidebar_recent_folder.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -19,6 +20,13 @@ void main() {
 
       await tester.createNewPageWithNameUnderParent(name: firstDocument);
       await tester.createNewPageWithNameUnderParent(name: secondDocument);
+
+      // The desktop sidebar shares the same recent history.
+      await tester.pumpAndSettle();
+      final recent = find.byType(SidebarRecentFolder);
+      expect(recent, findsOneWidget);
+      expect(find.descendant(of: recent, matching: find.text(secondDocument)), findsOneWidget);
+      expect(find.descendant(of: recent, matching: find.text(firstDocument)), findsOneWidget);
 
       await tester.toggleCommandPalette();
       expect(find.byType(CommandPaletteModal), findsOneWidget);
