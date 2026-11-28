@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "pageActions": "Page actions",
+    "collapsePageTree": "Collapse pages",
+    "expandPageTree": "Expand pages",
+    "emptyPageTree": "No pages in this space yet.",
     "mobileFavorites": "Favorites",
     "inlineDatabaseLoadFailed": "Could not load the database. Its block and data have not been deleted.",
     "inlineDatabaseRetry": "Try again",

@@ -1,78 +1,41 @@
-import 'package:appflowy/generated/flowy_svgs.g.dart';
-import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 
 @visibleForTesting
 const Key mobileCreateNewPageButtonKey = Key('mobileCreateNewPageButtonKey');
 
-class MobileSectionFolderHeader extends StatefulWidget {
-  const MobileSectionFolderHeader({
-    super.key,
-    required this.title,
-    required this.onPressed,
-    required this.onAdded,
-    required this.isExpanded,
-  });
-
+class MobileSectionFolderHeader extends StatelessWidget {
+  const MobileSectionFolderHeader({super.key, required this.title, required this.onPressed,
+    required this.onAdded, required this.isExpanded});
   final String title;
   final VoidCallback onPressed;
   final VoidCallback onAdded;
   final bool isExpanded;
-
-  @override
-  State<MobileSectionFolderHeader> createState() =>
-      _MobileSectionFolderHeaderState();
-}
-
-class _MobileSectionFolderHeaderState extends State<MobileSectionFolderHeader> {
-  double _turns = 0;
-
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const HSpace(HomeSpaceViewSizes.mHorizontalPadding),
-        Expanded(
-          child: FlowyButton(
-            text: FlowyText.medium(
-              widget.title,
-              fontSize: 16.0,
-            ),
-            margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 2.0),
-            expandText: false,
-            iconPadding: 2,
-            mainAxisAlignment: MainAxisAlignment.start,
-            rightIcon: AnimatedRotation(
-              duration: const Duration(milliseconds: 200),
-              turns: _turns,
-              child: const FlowySvg(
-                FlowySvgs.m_spaces_expand_s,
-              ),
-            ),
-            onTap: () {
-              setState(() {
-                _turns = widget.isExpanded ? -0.25 : 0;
-              });
-              widget.onPressed();
-            },
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(children: [
+        Expanded(child: InkWell(
+          onTap: onPressed, borderRadius: BorderRadius.circular(6),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(children: [
+              const SizedBox(width: 8),
+              Icon(isExpanded ? Icons.keyboard_arrow_down :
+                Directionality.of(context) == TextDirection.rtl ? Icons.keyboard_arrow_left :
+                Icons.keyboard_arrow_right, size: 20, color: colors.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: colors.onSurfaceVariant))),
+            ]),
           ),
-        ),
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: widget.onAdded,
-          child: Container(
-            // expand the touch area
-            margin: const EdgeInsets.symmetric(
-              horizontal: HomeSpaceViewSizes.mHorizontalPadding,
-              vertical: 8.0,
-            ),
-            child: const FlowySvg(
-              FlowySvgs.m_space_add_s,
-            ),
-          ),
-        ),
-      ],
+        )),
+        IconButton(key: mobileCreateNewPageButtonKey,
+          tooltip: 'notionUi.newPage'.tr(), onPressed: onAdded,
+          icon: const Icon(Icons.add, size: 20)),
+      ]),
     );
   }
 }

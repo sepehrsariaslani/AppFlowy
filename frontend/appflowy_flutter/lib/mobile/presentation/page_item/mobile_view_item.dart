@@ -3,6 +3,10 @@ import 'dart:io';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:appflowy/mobile/presentation/bottom_sheet/default_mobile_action_pane.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
+import 'mobile_tree_geometry.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
@@ -24,6 +28,7 @@ class MobileViewItem extends StatelessWidget {
     super.key,
     required this.view,
     this.parentView,
+    this.ancestorIds = const {},
     required this.spaceType,
     required this.level,
     this.leftPadding = 10,
@@ -37,6 +42,7 @@ class MobileViewItem extends StatelessWidget {
 
   final ViewPB view;
   final ViewPB? parentView;
+  final Set<String> ancestorIds;
 
   final FolderSpaceType spaceType;
 
@@ -68,7 +74,7 @@ class MobileViewItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final archive = PageArchiveScope.of(context);
-    if (archive?.hides(view) == true) return const SizedBox.shrink();
+    if (view.id.isEmpty || ancestorIds.contains(view.id) || archive?.hides(view) == true) return const SizedBox.shrink();
     return BlocProvider(
       create: (_) => ViewBloc(view: view)..add(const ViewEvent.initial()),
       child: BlocConsumer<ViewBloc, ViewState>(
@@ -81,7 +87,8 @@ class MobileViewItem extends StatelessWidget {
           return InnerMobileViewItem(
             view: state.view,
             parentView: parentView,
-            childViews: state.view.childViews.where((child) => archive?.hides(child) != true).toList(),
+            ancestorIds: {...ancestorIds, state.view.id},
+            childViews: visibleTreeChildren(state.view.childViews.where((child) => archive?.hides(child) != true), (child) => child.id, {...ancestorIds, state.view.id}),
             spaceType: spaceType,
             level: level,
             leftPadding: leftPadding,
@@ -106,6 +113,7 @@ class InnerMobileViewItem extends StatelessWidget {
     required this.view,
     required this.parentView,
     required this.childViews,
+    this.ancestorIds = const {},
     required this.spaceType,
     this.isDraggable = true,
     this.isExpanded = true,
@@ -122,6 +130,7 @@ class InnerMobileViewItem extends StatelessWidget {
   final ViewPB view;
   final ViewPB? parentView;
   final List<ViewPB> childViews;
+  final Set<String> ancestorIds;
   final FolderSpaceType spaceType;
 
   final bool isDraggable;
@@ -164,6 +173,7 @@ class InnerMobileViewItem extends StatelessWidget {
           return MobileViewItem(
             key: ValueKey('${spaceType.name} ${childView.id}'),
             parentView: view,
+            ancestorIds: ancestorIds,
             spaceType: spaceType,
             isFirstChild: childView.id == childViews.first.id,
             view: childView,
@@ -192,9 +202,9 @@ class InnerMobileViewItem extends StatelessWidget {
       child = DraggableViewItem(
         isFirstChild: isFirstChild,
         view: view,
-        centerHighlightColor: Colors.blue.shade200,
-        topHighlightColor: Colors.blue.shade200,
-        bottomHighlightColor: Colors.blue.shade200,
+        centerHighlightColor: Theme.of(context).colorScheme.primary.withValues(alpha: .25),
+        topHighlightColor: Theme.of(context).colorScheme.primary.withValues(alpha: .25),
+        bottomHighlightColor: Theme.of(context).colorScheme.primary.withValues(alpha: .25),
         feedback: (context) {
           return MobileViewItem(
             view: view,
@@ -205,6 +215,7 @@ class InnerMobileViewItem extends StatelessWidget {
             isDraggable: false,
             leftPadding: leftPadding,
             isFeedback: true,
+            ancestorIds: {...ancestorIds}..remove(view.id),
             startActionPane: startActionPane,
             endActionPane: endActionPane,
           );
@@ -259,41 +270,50 @@ class SingleMobileInnerViewItem extends StatefulWidget {
 class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final canShowMenu = widget.showActions && !widget.isFeedback &&
+        widget.endActionPane != null && context.read<FavoriteBloc?>() != null;
     final children = [
-      // expand icon
       _buildLeftIcon(),
-      // icon
       _buildViewIcon(),
       const HSpace(8),
-      // title
       Expanded(
-        child: FlowyText.regular(
-          widget.view.nameOrDefault,
-          fontSize: 16.0,
-          figmaLineHeight: 20.0,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: FlowyText.regular(widget.view.nameOrDefault,
+          fontSize: 14, figmaLineHeight: 20, overflow: TextOverflow.ellipsis),
       ),
+      if (canShowMenu)
+        IconButton(
+          tooltip: 'notionUi.pageActions'.tr(),
+          icon: const Icon(Icons.more_horiz, size: 20),
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: () => MobilePaneActionType.more.actionButton(
+            context, spaceType: widget.spaceType,
+          ).onPressed(context),
+        ),
     ];
-
-    Widget child = InkWell(
-      borderRadius: BorderRadius.circular(4.0),
-      onTap: () => widget.onSelected(widget.view),
-      child: SizedBox(
-        height: HomeSpaceViewSizes.mViewHeight,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(start: widget.level * widget.leftPadding),
-          child: Row(
-            children: children,
+    Widget child = LayoutBuilder(builder: (context, constraints) {
+      final indent = mobileTreeIndent(widget.level, widget.leftPadding, constraints.maxWidth);
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: widget.isFeedback ? null : () => widget.onSelected(widget.view),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(start: indent, end: 4),
+              child: IconTheme(data: IconThemeData(color: colors.onSurfaceVariant),
+                child: Row(children: children)),
+            ),
           ),
         ),
-      ),
-    );
+      );
+    });
 
     if (widget.startActionPane != null || widget.endActionPane != null) {
       child = Slidable(
         // Specify a key if the Slidable is dismissible.
-        key: ValueKey(widget.view.hashCode),
+        key: ValueKey(widget.view.id),
         startActionPane: widget.startActionPane?.call(context),
         endActionPane: widget.endActionPane?.call(context),
         child: child,
@@ -324,27 +344,21 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
   // show > if the view is expandable.
   // show · if the view can't contain child views.
   Widget _buildLeftIcon() {
-    const rightPadding = 6.0;
     final archive = PageArchiveScope.of(context);
-    if (!context.watch<ViewBloc>().state.view.childViews.any((child) => archive?.hides(child) != true)) {
-      return HSpace(widget.leftPadding + rightPadding);
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding:
-            const EdgeInsetsDirectional.only(end: rightPadding, top: 6.0, bottom: 6.0),
-        child: FlowySvg(
-          widget.isExpanded ? FlowySvgs.m_expand_s : FlowySvgs.m_collapse_s,
-          blendMode: null,
-        ),
-      ),
-      onTap: () {
-        context
-            .read<ViewBloc>()
-            .add(ViewEvent.setIsExpanded(!widget.isExpanded));
-      },
+    final state = context.watch<ViewBloc>().state;
+    final expandable = state.view.childViews.any((child) =>
+        child.id != widget.view.id && archive?.hides(child) != true);
+    if (!expandable) return const SizedBox(width: 44);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return IconButton(
+      tooltip: (widget.isExpanded ? 'notionUi.collapsePageTree' : 'notionUi.expandPageTree').tr(),
+      icon: state.isLoading && widget.isExpanded
+          ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+          : Icon(widget.isExpanded ? Icons.keyboard_arrow_down
+              : rtl ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20),
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      onPressed: widget.isFeedback ? null : () => context.read<ViewBloc>()
+          .add(ViewEvent.setIsExpanded(!widget.isExpanded)),
     );
   }
 }

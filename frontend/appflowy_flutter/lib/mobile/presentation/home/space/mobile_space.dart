@@ -40,11 +40,10 @@ class MobileSpace extends StatelessWidget {
               space: currentSpace,
               onAdded: () => _showCreatePageMenu(context, currentSpace),
               onPressed: () => _showSpaceMenu(context),
+              onToggle: () => context.read<SpaceBloc>().add(SpaceEvent.expand(currentSpace, !state.isExpanded)),
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: HomeSpaceViewSizes.mHorizontalPadding,
-              ),
+            if (state.isExpanded) Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
               child: _Pages(
                 key: ValueKey(currentSpace.id),
                 space: currentSpace,
@@ -97,6 +96,7 @@ class MobileSpace extends StatelessWidget {
           view: space,
           onAction: (layout) {
             Navigator.of(sheetContext).pop();
+            if (!context.mounted || context.read<SpaceBloc>().state.currentSpace?.id != space.id) return;
             context.read<SpaceBloc>().add(
                   SpaceEvent.createPage(
                     name: '',
@@ -142,6 +142,10 @@ class _Pages extends StatelessWidget {
           }
           final archive = PageArchiveScope.of(context);
           final visible = childViews.where((view) => archive?.hides(view) != true).toList();
+          if (visible.isEmpty) return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('notionUi.emptyPageTree'.tr(), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          );
           return Column(
             children: visible
                 .map(

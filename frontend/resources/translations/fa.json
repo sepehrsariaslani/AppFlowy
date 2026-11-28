@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "pageActions": "عملیات صفحه",
+    "collapsePageTree": "بستن زیرصفحه‌ها",
+    "expandPageTree": "باز کردن زیرصفحه‌ها",
+    "emptyPageTree": "هنوز صفحه‌ای در این فضا وجود ندارد.",
     "mobileFavorites": "علاقه‌مندی‌ها",
     "inlineDatabaseLoadFailed": "دیتابیس بارگیری نشد. بلوک و داده‌های آن حذف نشده‌اند.",
     "inlineDatabaseRetry": "تلاش دوباره",

@@ -97,7 +97,7 @@ class _Pages extends StatelessWidget {
           .map(
             (view) => MobileViewItem(
               key: ValueKey(
-                '${FolderSpaceType.private.name} ${view.id}',
+                '${spaceType.name} ${view.id}',
               ),
               spaceType: spaceType,
               isFirstChild: view.id == visible.first.id,

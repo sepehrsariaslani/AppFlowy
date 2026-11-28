@@ -283,7 +283,9 @@ class SpaceBloc extends Bloc<SpaceEvent, SpaceState> {
           },
           expand: (space, isExpanded) async {
             await _setSpaceExpandStatus(space, isExpanded);
-            emit(state.copyWith(isExpanded: isExpanded));
+            if (!emit.isDone && state.currentSpace?.id == space.id) {
+              emit(state.copyWith(isExpanded: isExpanded));
+            }
           },
           createPage: (name, layout, index, openAfterCreate) async {
             final parentViewId = state.currentSpace?.id;

@@ -92,14 +92,14 @@ class _MobileUser extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const FlowyText.medium('AppFlowy', fontSize: 18),
+              FlowyText.medium(context.watch<UserWorkspaceBloc>().state.currentWorkspace?.name ?? 'AppFlowy', fontSize: 16, overflow: TextOverflow.ellipsis),
               const VSpace(4),
               FlowyText.regular(
                 userProfile.email.isNotEmpty
                     ? userProfile.email
                     : userProfile.name,
                 fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurface,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 overflow: TextOverflow.ellipsis,
               ),
             ],
@@ -158,7 +158,7 @@ class _MobileWorkspace extends StatelessWidget {
               Flexible(
                 child: FlowyText.semibold(
                   currentWorkspace.name,
-                  fontSize: 18.0,
+                  fontSize: 16.0,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

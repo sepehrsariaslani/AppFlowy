@@ -1,143 +1,58 @@
-import 'package:appflowy/generated/flowy_svgs.g.dart';
-import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/space_icon.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 
 @visibleForTesting
 const Key mobileCreateNewPageButtonKey = Key('mobileCreateNewPageButtonKey');
 
 class MobileSpaceHeader extends StatelessWidget {
-  const MobileSpaceHeader({
-    super.key,
-    required this.space,
-    required this.onPressed,
-    required this.onAdded,
-    required this.isExpanded,
-  });
-
+  const MobileSpaceHeader({super.key, required this.space, required this.onPressed,
+    required this.onAdded, required this.isExpanded, required this.onToggle});
   final ViewPB space;
   final VoidCallback onPressed;
   final VoidCallback onAdded;
+  final VoidCallback onToggle;
   final bool isExpanded;
-
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: onPressed,
-      child: SizedBox(
-        height: 48,
-        child: Row(
-          children: [
-            const HSpace(HomeSpaceViewSizes.mHorizontalPadding),
-            SpaceIcon(
-              dimension: 24,
-              space: space,
-              svgSize: 14,
-              textDimension: 18.0,
-              cornerRadius: 6.0,
-            ),
-            const HSpace(8),
-            FlowyText.medium(
-              space.name,
-              lineHeight: 1.15,
-              fontSize: 16.0,
-            ),
-            const HSpace(4.0),
-            const FlowySvg(
-              FlowySvgs.workspace_drop_down_menu_show_s,
-            ),
-            const Spacer(),
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: onAdded,
-              child: Container(
-                // expand the touch area
-                margin: const EdgeInsets.symmetric(
-                  horizontal: HomeSpaceViewSizes.mHorizontalPadding,
-                  vertical: 8.0,
-                ),
-                child: const FlowySvg(
-                  FlowySvgs.m_space_add_s,
-                ),
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
+      child: Row(children: [
+        IconButton(
+          tooltip: (isExpanded ? 'notionUi.collapsePageTree' : 'notionUi.expandPageTree').tr(),
+          onPressed: onToggle,
+          icon: Icon(isExpanded ? Icons.keyboard_arrow_down :
+              Directionality.of(context) == TextDirection.rtl
+                ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20),
+        ),
+        Expanded(child: Material(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(6),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
+                child: Row(children: [
+                  SpaceIcon(dimension: 24, space: space, svgSize: 14,
+                    textDimension: 18, cornerRadius: 6),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(space.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+                  const Icon(Icons.unfold_more, size: 18),
+                ]),
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        )),
+        IconButton(key: mobileCreateNewPageButtonKey,
+          tooltip: 'notionUi.newPage'.tr(), onPressed: onAdded,
+          icon: const Icon(Icons.add, size: 20)),
+      ]),
     );
   }
-
-  // Future<void> _onAction(SpaceMoreActionType type, dynamic data) async {
-  //   switch (type) {
-  //     case SpaceMoreActionType.rename:
-  //       await _showRenameDialog();
-  //       break;
-  //     case SpaceMoreActionType.changeIcon:
-  //       final (String icon, String iconColor) = data;
-  //       context.read<SpaceBloc>().add(SpaceEvent.changeIcon(icon, iconColor));
-  //       break;
-  //     case SpaceMoreActionType.manage:
-  //       _showManageSpaceDialog(context);
-  //       break;
-  //     case SpaceMoreActionType.addNewSpace:
-  //       break;
-  //     case SpaceMoreActionType.collapseAllPages:
-  //       break;
-  //     case SpaceMoreActionType.delete:
-  //       _showDeleteSpaceDialog(context);
-  //       break;
-  //     case SpaceMoreActionType.divider:
-  //       break;
-  //   }
-  // }
-
-  // Future<void> _showRenameDialog() async {
-  //   await NavigatorTextFieldDialog(
-  //     title: LocaleKeys.space_rename.tr(),
-  //     value: space.name,
-  //     autoSelectAllText: true,
-  //     onConfirm: (name, _) {
-  //       context.read<SpaceBloc>().add(SpaceEvent.rename(space, name));
-  //     },
-  //   ).show(context);
-  // }
-
-  // void _showManageSpaceDialog(BuildContext context) {
-  //   final spaceBloc = context.read<SpaceBloc>();
-  //   showDialog(
-  //     context: context,
-  //     builder: (_) {
-  //       return Dialog(
-  //         shape: RoundedRectangleBorder(
-  //           borderRadius: BorderRadius.circular(12.0),
-  //         ),
-  //         child: BlocProvider.value(
-  //           value: spaceBloc,
-  //           child: const ManageSpacePopup(),
-  //         ),
-  //       );
-  //     },
-  //   );
-  // }
-
-  // void _showDeleteSpaceDialog(BuildContext context) {
-  //   final spaceBloc = context.read<SpaceBloc>();
-  //   showDialog(
-  //     context: context,
-  //     builder: (_) {
-  //       return Dialog(
-  //         shape: RoundedRectangleBorder(
-  //           borderRadius: BorderRadius.circular(12.0),
-  //         ),
-  //         child: BlocProvider.value(
-  //           value: spaceBloc,
-  //           child: const SizedBox(width: 440, child: DeleteSpacePopup()),
-  //         ),
-  //       );
-  //     },
-  //   );
-  // }
 }

@@ -70,7 +70,7 @@ class _MobileFolderState extends State<_MobileFolder> {
           child: Column(
             children: [
               ..._buildSpaceOrSection(context, state),
-              const VSpace(80.0),
+              const VSpace(16.0),
             ],
           ),
         );
