@@ -61,6 +61,21 @@ class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
   }
 
   @override
+  void didUpdateWidget(covariant AppFlowyMobileToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.editorState, widget.editorState)) {
+      _insertKeyboardToolbar();
+    } else if (_overlayInserted) {
+      final entry = toolbarOverlay;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _overlayInserted && toolbarOverlay == entry) {
+          entry?.markNeedsBuild();
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _removeKeyboardToolbar();
     KeyboardHeightObserver.instance.removeListener(_onKeyboardHeightChanged);
@@ -149,7 +164,13 @@ class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
       builder: (context) {
         return Provider.value(
           value: router,
-          child: child,
+          child: InheritedTheme.captureAll(
+            this.context,
+            Directionality(
+              textDirection: Directionality.of(this.context),
+              child: child,
+            ),
+          ),
         );
       },
     );
@@ -197,7 +218,7 @@ class _MobileToolbarState extends State<_MobileToolbar>
       ValueNotifier(_globalCachedKeyboardHeight);
 
   // used to check if click the same item again
-  int? selectedMenuIndex;
+  AppFlowyMobileToolbarItem? selectedMenuItem;
 
   Selection? currentSelection;
 
@@ -222,7 +243,9 @@ class _MobileToolbarState extends State<_MobileToolbar>
   void didUpdateWidget(covariant _MobileToolbar oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (currentSelection != widget.editorState.selection) {
+    if (currentSelection != widget.editorState.selection ||
+        (selectedMenuItem != null &&
+            !widget.toolbarItems.contains(selectedMenuItem))) {
       currentSelection = widget.editorState.selection;
       closeItemMenu();
       if (currentSelection != null) {
@@ -268,6 +291,7 @@ class _MobileToolbarState extends State<_MobileToolbar>
 
   @override
   void closeItemMenu() {
+    selectedMenuItem = null;
     showMenuNotifier.value = false;
   }
 
@@ -351,7 +375,10 @@ class _MobileToolbarState extends State<_MobileToolbar>
               },
               itemWithMenuOnPressed: (index) {
                 // click the same one
-                if (selectedMenuIndex == index && showMenuNotifier.value) {
+                if (index < 0 || index >= widget.toolbarItems.length) return;
+                final item = widget.toolbarItems[index];
+                if (item.menuBuilder == null) return;
+                if (identical(selectedMenuItem, item) && showMenuNotifier.value) {
                   // if the menu is shown, close it and show the keyboard
                   closeItemMenu();
                   _showKeyboard();
@@ -362,7 +389,9 @@ class _MobileToolbarState extends State<_MobileToolbar>
                   });
                 } else {
                   canUpdateCachedKeyboardHeight = false;
-                  selectedMenuIndex = index;
+                  // Changing menu while it is already visible must rebuild
+                  // even when the boolean notifier stays true.
+                  setState(() => selectedMenuItem = item);
                   showItemMenu();
                   closeKeyboardInitiative = true;
                   _closeKeyboard();
@@ -422,8 +451,10 @@ class _MobileToolbarState extends State<_MobileToolbar>
             }
             return SizedBox(
               height: keyboardHeight,
-              child: (showingMenu && selectedMenuIndex != null)
-                  ? widget.toolbarItems[selectedMenuIndex!].menuBuilder?.call(
+              child: (showingMenu &&
+                      selectedMenuItem != null &&
+                      widget.toolbarItems.contains(selectedMenuItem))
+                  ? selectedMenuItem!.menuBuilder?.call(
                         context,
                         widget.editorState,
                         this,
@@ -449,6 +480,10 @@ class _MobileToolbarState extends State<_MobileToolbar>
   }
 }
 
+/// The rendered list has one leading spacer and one gap after each item.
+@visibleForTesting
+int mobileToolbarScrollIndex(int itemIndex) => 1 + itemIndex * 2;
+
 class _ToolbarItemListView extends StatefulWidget {
   const _ToolbarItemListView({
     required this.offsetListener,
@@ -473,6 +508,7 @@ class _ToolbarItemListView extends StatefulWidget {
 class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
   final scrollController = ItemScrollController();
   Selection? previousSelection;
+  Timer? _pilotTimer;
 
   @override
   void initState() {
@@ -484,7 +520,21 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
   }
 
   @override
+  void didUpdateWidget(covariant _ToolbarItemListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.editorState, widget.editorState)) {
+      _pilotTimer?.cancel();
+      oldWidget.editorState.selectionNotifier
+          .removeListener(_debounceUpdatePilotPosition);
+      widget.editorState.selectionNotifier
+          .addListener(_debounceUpdatePilotPosition);
+      previousSelection = widget.editorState.selection;
+    }
+  }
+
+  @override
   void dispose() {
+    _pilotTimer?.cancel();
     widget.editorState.selectionNotifier
         .removeListener(_debounceUpdatePilotPosition);
     super.dispose();
@@ -555,8 +605,8 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
   }
 
   void _debounceUpdatePilotPosition() {
-    Debounce.debounce(
-      'updatePilotPosition',
+    _pilotTimer?.cancel();
+    _pilotTimer = Timer(
       const Duration(milliseconds: 250),
       _updatePilotPosition,
     );
@@ -566,6 +616,7 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
     if (!mounted || !scrollController.isAttached) return;
     final selection = widget.editorState.selection;
     if (selection == null) {
+      previousSelection = null;
       return;
     }
 
@@ -585,10 +636,10 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
     if (index != -1) {
       scrollController.scrollTo(
         alignment: alignment,
-        index: index,
-        duration: const Duration(
-          milliseconds: 250,
-        ),
+        index: mobileToolbarScrollIndex(index),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 1)
+            : const Duration(milliseconds: 250),
       );
     }
 

@@ -26,37 +26,70 @@ class PageStyleLayout extends StatelessWidget {
       builder: (context, state) {
         return Column(
           children: [
-            Row(
-              children: [
-                _OptionGroup<PageStyleFontLayout>(
-                  label: 'notionUi.pageStyleFontSize'.tr(),
-                  options: const [
-                    PageStyleFontLayout.small,
-                    PageStyleFontLayout.normal,
-                    PageStyleFontLayout.large,
-                  ],
-                  selectedOption: state.fontLayout,
-                  onTap: (option) => context
-                      .read<DocumentPageStyleBloc>()
-                      .add(DocumentPageStyleEvent.updateFont(option)),
-                ),
-                const HSpace(14),
-                _OptionGroup<PageStyleLineHeightLayout>(
-                  label: 'notionUi.pageStyleLineSpacing'.tr(),
-                  options: const [
-                    PageStyleLineHeightLayout.small,
-                    PageStyleLineHeightLayout.normal,
-                    PageStyleLineHeightLayout.large,
-                  ],
-                  selectedOption: state.lineHeightLayout,
-                  onTap: (option) => context
-                      .read<DocumentPageStyleBloc>()
-                      .add(DocumentPageStyleEvent.updateLineHeight(option)),
-                ),
-              ],
+            PageStyleOptionGroups(
+              first: _OptionGroup<PageStyleFontLayout>(
+                label: 'notionUi.pageStyleFontSize'.tr(),
+                options: const [
+                  PageStyleFontLayout.small,
+                  PageStyleFontLayout.normal,
+                  PageStyleFontLayout.large,
+                ],
+                selectedOption: state.fontLayout,
+                onTap: (option) => context
+                    .read<DocumentPageStyleBloc>()
+                    .add(DocumentPageStyleEvent.updateFont(option)),
+              ),
+              second: _OptionGroup<PageStyleLineHeightLayout>(
+                label: 'notionUi.pageStyleLineSpacing'.tr(),
+                options: const [
+                  PageStyleLineHeightLayout.small,
+                  PageStyleLineHeightLayout.normal,
+                  PageStyleLineHeightLayout.large,
+                ],
+                selectedOption: state.lineHeightLayout,
+                onTap: (option) => context
+                    .read<DocumentPageStyleBloc>()
+                    .add(DocumentPageStyleEvent.updateLineHeight(option)),
+              ),
             ),
             const VSpace(12.0),
             const _FontButton(),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Keep each of the six segment targets at least 44 logical pixels
+/// wide when the sheet is narrow or text is enlarged.
+class PageStyleOptionGroups extends StatelessWidget {
+  const PageStyleOptionGroups({
+    super.key,
+    required this.first,
+    required this.second,
+  });
+
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 320 || textScale > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 12), second],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 14),
+            Expanded(child: second),
           ],
         );
       },
@@ -80,21 +113,37 @@ class _OptionGroup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Expanded(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+        ),
         const SizedBox(height: 4),
         Material(
           color: context.pageStyleBackgroundColor,
           borderRadius: BorderRadius.circular(8),
-          child: Row(children: [
-            for (var index = 0; index < options.length; index++)
-              _buildOptionButton(context, _buildSvg(options[index]),
-                ['notionUi.pageStyleSmall', 'notionUi.pageStyleNormal', 'notionUi.pageStyleLarge'][index].tr(),
-                selectedOption == options[index], () => onTap(options[index])),
-          ]),
+          child: Row(
+            children: [
+              for (var index = 0; index < options.length; index++)
+                _buildOptionButton(
+                  context,
+                  _buildSvg(options[index]),
+                  [
+                    'notionUi.pageStyleSmall',
+                    'notionUi.pageStyleNormal',
+                    'notionUi.pageStyleLarge',
+                  ][index].tr(),
+                  selectedOption == options[index],
+                  () => onTap(options[index]),
+                ),
+            ],
+          ),
         ),
-      ]),
+      ],
     );
   }
 
@@ -181,7 +230,13 @@ class _FontButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: context.pageStyleTextColor))),
                 const HSpace(6.0),
-                const Icon(Icons.chevron_right, size: 18),
+                Icon(
+                  Directionality.of(context) == TextDirection.rtl
+                      ? Icons.chevron_left
+                      : Icons.chevron_right,
+                  size: 18,
+                  color: context.pageStyleTextColor,
+                ),
                 const HSpace(12.0),
               ],
             ),
