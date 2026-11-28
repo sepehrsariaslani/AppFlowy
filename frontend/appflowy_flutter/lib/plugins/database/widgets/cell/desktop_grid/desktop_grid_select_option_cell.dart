@@ -24,7 +24,9 @@ class DesktopGridSelectOptionCellSkin extends IEditableSelectOptionCellSkin {
       constraints: const BoxConstraints.tightFor(width: 300),
       margin: EdgeInsets.zero,
       triggerActions: PopoverTriggerFlags.none,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithRightAligned
+          : PopoverDirection.bottomWithLeftAligned,
       popupBuilder: (BuildContext popoverContext) {
         return SelectOptionCellEditor(
           cellController: bloc.cellController,
@@ -70,12 +72,12 @@ class DesktopGridSelectOptionCellSkin extends IEditableSelectOptionCellSkin {
             children: options.map(
               (option) {
                 return Padding(
-                  padding: const EdgeInsets.only(right: 4),
+                  padding: const EdgeInsetsDirectional.only(end: 4),
                   child: SelectOptionTag(
                     option: option,
                     padding: EdgeInsets.symmetric(
-                      vertical: compactMode ? 2 : 4,
-                      horizontal: 8,
+                      vertical: compactMode ? 1 : 2,
+                      horizontal: 6,
                     ),
                   ),
                 );
@@ -108,12 +110,12 @@ class DesktopGridSelectOptionCellSkin extends IEditableSelectOptionCellSkin {
               children: options.map(
                 (option) {
                   return Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsetsDirectional.only(end: 4),
                     child: SelectOptionTag(
                       option: option,
                       padding: const EdgeInsets.symmetric(
                         vertical: 1,
-                        horizontal: 8,
+                        horizontal: 6,
                       ),
                     ),
                   );

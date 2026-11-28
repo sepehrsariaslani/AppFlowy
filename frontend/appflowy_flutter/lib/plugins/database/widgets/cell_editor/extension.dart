@@ -1,7 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/select_option_entities.pb.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -78,6 +78,20 @@ extension SelectOptionColorExtension on SelectOptionColorPB {
   }
 }
 
+/// Keep the assigned option color, but ensure legible text on custom and
+/// dark-theme backgrounds. Evaluate the visible color after alpha compositing.
+Color optionTagForeground(Color background, Color surface, Color preferred) {
+  final visible = Color.alphaBlend(background, surface);
+  double contrast(Color foreground) {
+    final fg = Color.alphaBlend(foreground, visible).computeLuminance();
+    final bg = visible.computeLuminance();
+    return fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05);
+  }
+  if (contrast(preferred) >= 4.5) return preferred;
+  return contrast(Colors.black) >= contrast(Colors.white)
+      ? Colors.black : Colors.white;
+}
+
 class SelectOptionTag extends StatelessWidget {
   const SelectOptionTag({
     super.key,
@@ -109,20 +123,31 @@ class SelectOptionTag extends StatelessWidget {
     final optionName = option?.name ?? name!;
     final displayName = localizedDatabaseLabel(optionName);
     final optionColor = option?.color.toColor(context) ?? color!;
-    final text = FlowyText(
+    final theme = Theme.of(context);
+    final foreground = optionTagForeground(optionColor, theme.colorScheme.surface,
+        textStyle?.color ?? theme.colorScheme.onSurface);
+    final text = Text(
       displayName,
-      fontSize: fontSize,
+      maxLines: 1,
+      style: (textStyle ?? theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+        fontSize: fontSize ?? textStyle?.fontSize ?? (UniversalPlatform.isDesktopOrWeb ? 12 : 13),
+        color: foreground,
+        fontWeight: textStyle?.fontWeight ?? FontWeight.w400,
+        height: textStyle?.height ?? 1.35,
+      ),
       overflow: TextOverflow.ellipsis,
-      color: AFThemeExtension.of(context).textColor,
-      textAlign: textAlign,
+      textAlign: textAlign ?? TextAlign.start,
     );
 
     return Container(
-      padding: onRemove == null ? padding : padding.copyWith(right: 2.0),
+      padding: onRemove == null ? padding : EdgeInsetsDirectional.fromSTEB(
+        Directionality.of(context) == TextDirection.rtl ? padding.right : padding.left,
+        padding.top, 2, padding.bottom,
+      ),
       decoration: BoxDecoration(
         color: optionColor,
         borderRadius: borderRadius ??
-            BorderRadius.circular(UniversalPlatform.isDesktopOrWeb ? 6 : 11),
+            BorderRadius.circular(4),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -134,7 +159,7 @@ class SelectOptionTag extends StatelessWidget {
               width: 16.0,
               onPressed: () => onRemove?.call(optionName),
               hoverColor: Colors.transparent,
-              icon: const FlowySvg(FlowySvgs.close_s),
+              icon: FlowySvg(FlowySvgs.close_s, color: foreground),
             ),
           ],
         ],

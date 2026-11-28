@@ -148,3 +148,5 @@ flutter build macos --debug
 - بررسی شاخهٔ upstream editor با نام flutter/3_27_4: ref 159a264 (۴۳ commit جلوتر) نیز در pubspec Flutter >=3.32 و intl ^0.20.2 اعلام می‌کند؛ صرف نام شاخه مجوز ارتقای مستقیم نیست.
 
 - ۲۸ نوامبر — P01.06b: ممیزی و اصلاح خانوادهٔ قدیمی FlowyButton/FlowyIconTextButton (keyboard، focus، disabled، حفظ passive anchors)، FlowyTextField/StyledSearchTextInput (RTL start، تراکم، lifecycle controller/focus)، FlowyPopover (رنگ معنایی، جهت و reduced motion)، OptionOverlay/ListOverlay (ردیف، تراکم و border)، تکمیل نقش‌های typography و dialog theme دسکتاپ. تست regression افزوده شد ولی هنوز اجرا نشده است. P01.07/08، badge/tag، menu context خاص و ممیزی touch target در والدهای ثابت باز هستند.
+
+- ۲۸ نوامبر — P01.06b: Select/Multi-select tags در Grid/Row/Feed/Card از هندسهٔ مشترک فشرده و کنتراست خوانا استفاده می‌کنند؛ رنگ ذخیره‌شده تغییر نکرده، جهت popup و فاصلهٔ RTL و کاهش حرکت در editor رعایت شد؛ GuestTag نیز هماهنگ شد. تست کنتراست افزوده شد، اجرا نشده. context menu خود editor از وابستگی خارجی می‌آید و هنوز باز است؛ CI prepare هر سه سیستم‌عامل failure و test jobs skipped.

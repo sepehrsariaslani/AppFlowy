@@ -47,6 +47,7 @@ class _SelectOptionTextFieldState extends State<SelectOptionTextField> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       widget.focusNode.requestFocus();
       _scrollToEnd();
     });
@@ -86,21 +87,26 @@ class _SelectOptionTextFieldState extends State<SelectOptionTextField> {
       decoration: InputDecoration(
         enabledBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
-          borderRadius: Corners.s10Border,
+          borderRadius: Corners.s4Border,
         ),
         isDense: true,
         prefixIcon: _renderTags(context),
         prefixIconConstraints: BoxConstraints(maxWidth: widget.distanceToText),
         focusedBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
-          borderRadius: Corners.s10Border,
+          borderRadius: Corners.s4Border,
         ),
       ),
     );
   }
 
   void _scrollToEnd() {
+    if (!mounted) return;
     if (widget.scrollController?.hasClients ?? false) {
+      if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+        widget.scrollController!.jumpTo(widget.scrollController!.position.maxScrollExtent);
+        return;
+      }
       widget.scrollController?.animateTo(
         widget.scrollController!.position.maxScrollExtent,
         duration: const Duration(milliseconds: 150),
@@ -139,8 +145,8 @@ class _SelectOptionTextFieldState extends State<SelectOptionTextField> {
             option: option,
             onRemove: (option) => widget.onRemove(option),
             padding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 4,
+              horizontal: 6,
+              vertical: 2,
             ),
           ),
         )

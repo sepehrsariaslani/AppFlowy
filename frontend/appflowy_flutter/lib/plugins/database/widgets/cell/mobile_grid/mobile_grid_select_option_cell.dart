@@ -52,18 +52,18 @@ class MobileGridSelectOptionCellSkin extends IEditableSelectOptionCellSkin {
         .mapIndexed(
           (index, option) => SelectOptionTag(
             option: option,
-            fontSize: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            fontSize: 13,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           ),
         )
         .toList();
 
     return ListView.separated(
       scrollDirection: Axis.horizontal,
-      separatorBuilder: (context, index) => const HSpace(8),
+      separatorBuilder: (context, index) => const HSpace(4),
       itemCount: children.length,
       itemBuilder: (context, index) => children[index],
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     );
   }
 }
