@@ -1,5 +1,7 @@
 import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/workspace/application/tabs/tab_session.dart';
+import 'package:appflowy/workspace/application/tabs/navigation_history.dart';
+import 'package:appflowy/workspace/application/tabs/closed_tab_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Storage implements KeyValueStorage {
@@ -25,6 +27,34 @@ class _Storage implements KeyValueStorage {
 }
 
 void main() {
+  test('history round trip preserves cursor and skips inaccessible pages', () {
+    final saved = TabSession(tabs: [], activeId: 'b', history: ['a','deleted','b','c'],
+      historyCursor: 2, closed: ['closed','deleted']);
+    final decoded = TabSession.decode(saved.encode())!;
+    final history = NavigationHistory();
+    final closed = ClosedTabHistory();
+    final allowed = {'a','b','c','closed'};
+    history.restore(decoded.history, decoded.historyCursor, allowed);
+    closed.restore(decoded.closed, allowed);
+    expect(history.current, 'b');
+    expect(history.target(-1)?.id, 'a');
+    expect(history.target(1)?.id, 'c');
+    expect(closed.last, 'closed');
+    history.dispose();
+    closed.dispose();
+  });
+
+  test('old session and malformed history remain readable', () {
+    final old = TabSession.decode('{"version":1,"tabs":[],"activeId":null}')!;
+    expect(old.history, isEmpty);
+    expect(old.closed, isEmpty);
+    final broken = TabSession.decode('{"version":1,"tabs":[],"history":["a",7,"b"],"historyCursor":2,"closed":["a",4]}')!;
+    final history = NavigationHistory();
+    history.restore(broken.history, broken.historyCursor, {'a','b'});
+    expect(history.current, 'b');
+    expect(history.ids, ['a','b']);
+    history.dispose();
+  });
   test('round trip keeps active tab and stable pinned group', () {
     final snapshot = TabSession(tabs: [
       (id: 'a', pinned: false), (id: 'b', pinned: true),

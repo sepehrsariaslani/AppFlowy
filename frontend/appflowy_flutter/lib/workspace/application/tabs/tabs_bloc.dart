@@ -66,6 +66,8 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
       (event, emit) async {
         final isSessionEvent = event is _RestoreSession || event is _SwitchWorkspace;
         final generationBefore = _workspaceGeneration;
+        final historyBefore = navigationHistory.revision;
+        final closedBefore = closedTabs.revision;
         final previous = state;
         if (!isSessionEvent) ++_sessionIntent;
         await event.when(
@@ -356,6 +358,12 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               final next = TabsState(currentIndex: selected, pageManagers: managers);
               emit(next);
               _disposeRemoved(previous, next);
+              if (saved != null) {
+                navigationHistory.restore(saved.history, saved.historyCursor, allowed.keys.toSet());
+                // A page already open is not a closed tab.
+                final openIds = managers.map((manager) => manager.plugin.id).toSet();
+                closedTabs.restore(saved.closed, allowed.keys.toSet().difference(openIds));
+              }
               _setLatestOpenView();
               final view = menuSharedState.latestOpenView;
               if (view != null) _expandAncestors(view);
@@ -378,7 +386,8 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
           },
         );
         if (!isSessionEvent && !_restoringSession && !isClosed &&
-            generationBefore == _workspaceGeneration && !identical(previous, state)) {
+            generationBefore == _workspaceGeneration && (!identical(previous, state) ||
+              historyBefore != navigationHistory.revision || closedBefore != closedTabs.revision)) {
           _persistSession();
         }
       },
@@ -412,7 +421,9 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     final notifier = state.currentPageManager.plugin.notifier;
     final snapshot = TabSession(tabs: tabs,
       activeId: notifier is ViewPluginNotifier && !notifier.view.isSpace
-          ? notifier.view.id : null);
+          ? notifier.view.id : null,
+      history: navigationHistory.ids, historyCursor: navigationHistory.cursor,
+      closed: closedTabs.ids);
     unawaited(_sessionStore.write(account, workspace, snapshot).catchError((Object error) {
       Log.error(error);
     }));

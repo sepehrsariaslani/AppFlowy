@@ -7,12 +7,20 @@ typedef SavedTab = ({String id, bool pinned});
 /// Device-local workspace session. No document content, tokens or access
 /// grants are stored. A null active ID means an empty selected tab.
 class TabSession {
-  TabSession({required Iterable<SavedTab> tabs, required this.activeId})
-      : tabs = _normalize(tabs);
+  TabSession({required Iterable<SavedTab> tabs, required this.activeId,
+    Iterable<String> history = const [], int historyCursor = -1,
+    Iterable<String> closed = const []})
+      : tabs = _normalize(tabs),
+        history = List.unmodifiable(history.take(100)),
+        historyCursor = historyCursor,
+        closed = List.unmodifiable(closed.take(30));
 
   static const capacity = 50;
   final List<SavedTab> tabs;
   final String? activeId;
+  final List<String> history;
+  final int historyCursor;
+  final List<String> closed;
 
   static List<SavedTab> _normalize(Iterable<SavedTab> tabs) {
     final ids = <String>{};
@@ -32,6 +40,9 @@ class TabSession {
     'version': 1,
     'tabs': [for (final tab in tabs) {'id': tab.id, 'pinned': tab.pinned}],
     'activeId': activeId,
+    'history': history,
+    'historyCursor': historyCursor,
+    'closed': closed,
   });
 
   static TabSession? decode(String? raw) {
@@ -49,7 +60,15 @@ class TabSession {
           tabs.add((id: tab['id'] as String, pinned: tab['pinned'] as bool));
         }
       }
-      return TabSession(tabs: tabs, activeId: active as String?);
+      final history = value['history'];
+      final closed = value['closed'];
+      final cursor = value['historyCursor'];
+      // Old v1 snapshots have no history. Keep backwards compatibility.
+      // Preserve list positions for malformed entries until restore filters them.
+      return TabSession(tabs: tabs, activeId: active as String?,
+        history: history is List ? history.map((id) => id is String ? id : '') : const [],
+        historyCursor: cursor is int ? cursor : -1,
+        closed: closed is List ? closed.whereType<String>() : const []);
     } on FormatException {
       return null;
     }
@@ -59,7 +78,7 @@ class TabSession {
 class TabSessionStore {
   TabSessionStore(this.storage);
   final KeyValueStorage storage;
-  Future<void> _tail = Future<void>.value();
+  static Future<void> _tail = Future<void>.value();
 
   static String key(String account, String workspace) =>
       'notion.tabSession.v1.${Uri.encodeComponent(account)}.${Uri.encodeComponent(workspace)}';

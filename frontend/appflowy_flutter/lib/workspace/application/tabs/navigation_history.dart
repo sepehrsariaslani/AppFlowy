@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-/// Session-only history of visited pages in the active workspace.
+/// History of visited pages in the active workspace.
 /// It stores IDs, not page snapshots or reusable permission grants.
 class NavigationHistory extends ChangeNotifier {
   final List<String> _ids = [];
@@ -9,6 +9,31 @@ class NavigationHistory extends ChangeNotifier {
   static const capacity = 100;
 
   int get revision => _revision;
+  List<String> get ids => List.unmodifiable(_ids);
+  int get cursor => _cursor;
+
+  /// Rebuild history from the authorized view set, maintaining the cursor
+  /// in the surviving sequence. Consecutive duplicates are coalesced.
+  void restore(Iterable<String> ids, int cursor, Set<String> allowed) {
+    final restored = <String>[];
+    int selected = -1;
+    var index = -1;
+    for (final id in ids) {
+      ++index;
+      if (id.isEmpty || !allowed.contains(id)) continue;
+      if (restored.isEmpty || restored.last != id) restored.add(id);
+      if (index <= cursor) selected = restored.length - 1;
+    }
+    if (restored.length > capacity) {
+      final extra = restored.length - capacity;
+      restored.removeRange(0, extra);
+      selected -= extra;
+    }
+    _ids..clear()..addAll(restored);
+    _cursor = _ids.isEmpty ? -1 : selected.clamp(0, _ids.length - 1).toInt();
+    ++_revision;
+    notifyListeners();
+  }
   String? get current => _cursor < 0 ? null : _ids[_cursor];
   bool get canBack => _cursor > 0;
   bool get canForward => _cursor >= 0 && _cursor < _ids.length - 1;

@@ -127,7 +127,7 @@ class _MobileWorkspace extends StatelessWidget {
         }
         return AnimatedGestureDetector(
           scaleFactor: 0.99,
-          alignment: AlignmentDirectional.centerStart,
+          alignment: AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
           onTapUp: () {
             context.read<UserWorkspaceBloc>().add(
                   UserWorkspaceEvent.fetchWorkspaces(),
