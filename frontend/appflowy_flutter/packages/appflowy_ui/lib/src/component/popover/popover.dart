@@ -182,7 +182,7 @@ class _AFPopoverState extends State<AFPopover> {
   void initState() {
     super.initState();
     if (widget.controller == null) {
-      _controller = AFPopoverController();
+      _controller = AFPopoverController(isOpen: widget.visible ?? false);
     }
     controller.addListener(_onControllerChanged);
     if (controller.isOpen) {
@@ -201,12 +201,18 @@ class _AFPopoverState extends State<AFPopover> {
   @override
   void didUpdateWidget(covariant AFPopover oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final previous = oldWidget.controller ?? _controller!;
+      previous.removeListener(_onControllerChanged);
+      _controller?.dispose();
+      _controller = widget.controller == null
+          ? AFPopoverController(isOpen: widget.visible ?? false)
+          : null;
+      controller.addListener(_onControllerChanged);
+      _onControllerChanged();
+    }
     if (widget.visible != null) {
-      if (widget.visible! && !controller.isOpen) {
-        controller.show();
-      } else if (!widget.visible! && controller.isOpen) {
-        controller.hide();
-      }
+      controller.setOpen(widget.visible!);
     }
   }
 
@@ -222,19 +228,22 @@ class _AFPopoverState extends State<AFPopover> {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
 
-    final effectiveEffects = widget.effects ?? [];
+    final effectiveEffects = MediaQuery.of(context).disableAnimations
+        ? <Effect<dynamic>>[]
+        : widget.effects ?? <Effect<dynamic>>[];
     final effectivePadding = widget.padding ??
         EdgeInsets.symmetric(
           horizontal: theme.spacing.m,
-          vertical: theme.spacing.l,
+          vertical: theme.spacing.s,
         );
 
     final effectiveAnchor = widget.anchor ?? const ShadAnchorAuto();
     final effectiveDecoration = widget.decoration ??
         BoxDecoration(
           color: theme.surfaceColorScheme.layer01,
-          borderRadius: BorderRadius.circular(theme.borderRadius.m),
-          boxShadow: theme.shadow.medium,
+          borderRadius: BorderRadius.circular(theme.borderRadius.s),
+          border: Border.all(color: theme.borderColorScheme.primary),
+          boxShadow: theme.shadow.small,
         );
 
     final effectiveFilter = widget.filter;

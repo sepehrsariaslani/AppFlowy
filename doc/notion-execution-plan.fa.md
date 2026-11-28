@@ -1,0 +1,126 @@
+# برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
+
+تاریخ: ۲۸ نوامبر ۲۰۲۶ — شاخهٔ اصلی: main
+
+این فایل صف اجرایی ایجنت‌هاست؛ [نقشهٔ راه تفصیلی](notion-feature-parity-roadmap.fa.md) تاریخچه و جزئیات فنی را نگه می‌دارد. [CSV ۳۲۶ قابلیت](notion-feature-inventory-326.fa.csv) و [شکاف‌ها](notion-feature-gap-register.fa.md) مرجع پوشش قابلیت‌ها هستند، نه آمار تست runtime. قابلیت‌های نسخهٔ توزیعی AppFlowy که در checkout وجود ندارند نیز جزو دامنه‌اند. قبل از شروع هر فاز، آیتم‌های CSV مرتبط را دوباره از روی کد ممیزی کن؛ پس از پیاده‌سازی وضعیت و شاهد را در CSV و gap register نیز اصلاح کن. عناوین کاتالوگ ثابت‌اند مگر ممیزی جدید مستند شود.
+
+## وضعیت و نقطهٔ ادامه
+- فاز فعال: **P01 — Design System**؛ تغییرات مشترک جدید در این commit انجام شده‌اند، اما راستی‌آزمایی اجرایی و ممیزی پراکندگی باقی است.
+- نقطهٔ ادامه: ابتدا P01.07 (تست و رفع مشکل بیلد)، سپس P01.08 (ممیزی بصری/رگرسیون)، سپس نخستین آیتم باز P01.06.
+- مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
+- فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
+- علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
+
+## P01 — Design System (در حال تکمیل)
+- [x] P01.01 پالت معنایی روشن/تیره در Material و Flowy و AppFlowy UI؛ حفظ تم سفارشی.
+- [x] P01.02 توکن فاصله و radius؛ دکمه‌های Material دسکتاپ و appflowy_ui با هندسهٔ فشرده و گوشه‌های ۴/۶/۸/۱۲؛ اندازهٔ بزرگ برای فرم‌ها حفظ می‌شود.
+- [x] P01.03 AFBaseButton: فوکوس و فعال‌سازی Enter/Space، semantics و وضعیت disabled برای callback غایب، بدون hover و focus ظاهری در حالت غیرفعال.
+- [x] P01.04 منوی فشردهٔ مشترک، سایهٔ سبک‌تر، Popover با حاشیهٔ معنایی و پشتیبانی از تغییر controller و visible اولیه؛ احترام به کاهش انیمیشن.
+- [x] P01.05 ورودی مشترک AFTextField با radius جدید و مدیریت تعویض controller بدون dispose کردن controller خارجی، حفظ متن هنگام انتقال به controller داخلی، به‌روزرسانی obscureText.
+- [ ] P01.06 ممیزی باقیماندهٔ componentها: modal، dropdown، tooltip، badge/tag، checkbox/radio/switch، toast، loading/error/empty، dialog، scrollbars، context menu، focus/hover/pressed/disabled، touch targets. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
+- [ ] P01.07 اجرای flutter analyze و تست‌های theme (قدیمی و جدید)، بررسی خطای CI و build حداقل macOS؛ هر خطا را رفع کن و لاگ واقعی را ثبت کن. تست‌های جدید در test/unit_test/theme/notion_shared_components_test.dart.
+- [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. آزمون هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت.
+- معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
+
+## P02 — Sidebar و Navigation
+- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب.
+- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
+- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
+- معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
+
+## P03 — Block Editor
+- [ ] P03.01 ممیزی بلوک‌ها، slash menu، floating toolbar، inline formatting، markdown، shortcuts.
+- [ ] P03.02 drag/drop/nesting/columns، keyboard selection، clipboard، undo/redo، code و equation.
+- [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon.
+- [ ] P03.04 تکمیل block linking، accessibility، عملکرد سند بزرگ و sync.
+- معیار خروج: سناریوی ایجاد/ویرایش/حذف/انتقال و sync در چند پلتفرم.
+
+## P04 — Database Views (Table, Board, Calendar, Timeline, Gallery, List, Feed, Chart, Dashboard)
+- [ ] P04.01 ممیزی نماهای موجود؛ Gallery/List properties، card preview، peek، grouping.
+- [ ] P04.02 Feed: UX، رسانه، نظرات، peek، reader و edit با مجوز؛ backend افزونهٔ Cloud و محدودیت‌ها.
+- [ ] P04.03 Table/Board/Calendar/Timeline: multi-select، bulk edit، group، drag/resize، frozen columns، row detail، RTL.
+- [ ] P04.04 Chart/Dashboard: series، data source، aggregation، فیلتر، layout و performance.
+- [ ] P04.05 چندمنبعی و linked view، فیلتر/Sort/group، قفل و native view compatibility.
+- معیار خروج: persistence، sync، access، real data، empty/error states؛ هر view در desktop/mobile.
+
+## P05 — Formula و Rollup بومی
+- [ ] P05.01 مدل مشترک Collab، protobuf و Rust؛ بررسی نسخه و مهاجرت بدون از دست دادن ID.
+- [ ] P05.02 evaluator نوع‌دار، Relation dependency، cycle detection، cache/invalidation.
+- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation.
+- معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
+
+## P06 — Buttons و Templates
+- [ ] P06.01 database button property، تعریف و اجرای action، مجوز و تأیید destructive actions.
+- [ ] P06.02 chain چند action، row templates با property/media و body، duplicate/import.
+- [ ] P06.03 recurring templates با scheduler قابل بازیابی و اجرای idempotent.
+- معیار خروج: عملیات واقعی ردیف/صفحه با گزارش خطا، حفظ داده و مجوز.
+
+## P07 — Map View
+- [ ] P07.01 مدل location، lat/lon/address و validation؛ provider قابل تنظیم بدون secret در client.
+- [ ] P07.02 pin/card، فیلتر/sort/cluster، انتخاب مکان، preview و keyboard alternative.
+- [ ] P07.03 offline/error/permission، موبایل و sync.
+- معیار خروج: مکان واقعی با دادهٔ ذخیره‌شده؛ عدم افشای مکان/کلید بدون مجوز.
+
+## P08 — Forms و انتشار عمومی
+- [ ] P08.01 فرم داخلی: schema، conditional logic، attachment، preview، validation.
+- [ ] P08.02 backend public token، anonymous/authenticated، revoke/rate limit، ضد سوءاستفاده.
+- [ ] P08.03 branding، پیام تأیید، notifications، response analytics، موبایل.
+- معیار خروج: ارسال واقعی بدون دورزدن مجوز و پاسخ تکراری کنترل‌شده؛ آزمایش self-host.
+
+## P09 — Synced Blocks و Wiki
+- [ ] P09.01 shared block identity/reference، sync، حذف/قطع ارتباط و conflict.
+- [ ] P09.02 wiki layout، owner، verification و expiration، backlinks.
+- معیار خروج: چند سند با محتوای مشترک و دسترسی معتبر؛ no cross-workspace leakage.
+
+## P10 — Version History و Collaboration
+- [ ] P10.01 snapshots/version diff و restore با مجوز و سیاست retention.
+- [ ] P10.02 inline/thread comments، mentions، suggested edits و حل/بازگشایی.
+- [ ] P10.03 notifications/inbox، حضور همکار، permissions و audit trail.
+- معیار خروج: آزمایش دو کاربر و تعارض sync/restore بدون از دست رفتن داده.
+
+## P11 — Automations
+- [ ] P11.01 schema trigger/condition/action و builder قابل اعتبارسنجی.
+- [ ] P11.02 engine/server، scheduling، retry/idempotency، log و stop.
+- [ ] P11.03 database actions، notification، webhook/email با secrets و مجوز محدود.
+- معیار خروج: اجرای واقعی، تاریخچه، retry بدون duplicate و بررسی امنیت.
+
+## P12 — تقویم مستقل
+- [ ] P12.01 calendar workspace با data sources، agenda/week/month و deadline.
+- [ ] P12.02 Google/Outlook OAuth، timezone، recurrence و sync/conflict.
+- [ ] P12.03 availability/booking، notification، Jalali و RTL.
+- معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
+
+## P13 — AI و Agents
+- [ ] P13.01 مدل محلی/ابری، scope و permissions، citations، search و chat history.
+- [ ] P13.02 agent builder، instructions، tools، trigger، runs/log و cancel.
+- [ ] P13.03 autofill، AI editing، meeting/action items، memory و opt-in.
+- معیار خروج: جلوگیری از prompt injection، secret exposure و اقدامات بی‌مجوز؛ تست مدل واقعی.
+
+## P14 — API و Integrations
+- [ ] P14.01 API/SDK و auth scoped، rate limits، webhooks و docs.
+- [ ] P14.02 اتصال‌های Google Drive/Gmail/Slack/GitHub/Jira و مدیریت OAuth/secret.
+- [ ] P14.03 importer/exporter، sync خارجی، mapping و conflict.
+- معیار خروج: دادهٔ واقعی، revoke و audit؛ بدون ادعای اتصال ساختگی.
+
+## P15 — Sites و Enterprise
+- [ ] P15.01 multi-page publishing، navigation، domain، branding، SEO، analytics.
+- [ ] P15.02 workspace management، roles/groups، SSO/SCIM/MFA در صورت پشتیبانی backend.
+- [ ] P15.03 audit/retention/legal hold/DLP، backup/export، mobile capture/widget/clipper.
+- [ ] P15.04 ممیزی نهایی هر ۳۲۶ آیتم؛ پوشش نسخهٔ توزیعی AppFlowy، پلتفرم‌ها و موارد خارج از دامنه مستند.
+- معیار خروج: deployment/test واقعی برای هر قابلیت در دامنه؛ عدم علامت‌گذاری مواردی که به سرویس غیرموجود وابسته‌اند.
+
+## ثبت پایان هر نوبت
+هر ایجنت در همین بخش یک سطر شامل تاریخ، commit یا عنوان آن، آیتم‌ها، فایل‌های کلیدی، آزمون‌ها و نتیجه، مانع، گام بعدی ثبت کند. از ثبت SHA خود commit داخل همان commit خودداری کن؛ عنوان یکتا کافی است و SHA از git log قابل مشاهده است.
+- ۲۸ نوامبر — style: یکپارچه‌سازی کامپوننت‌های مشترک و نقشه اجرایی فازها؛ P01.02–05، appflowy_ui و تست‌های theme. تست Flutter و بازبینی تصویری اجرا نشده؛ P01.07 و سپس P01.08 ادامه دارد.
+
+## فرمان‌های بررسی (از ریشه مخزن)
+```sh
+git status
+git log -8 --oneline
+cd frontend/appflowy_flutter
+flutter analyze
+flutter test test/unit_test/theme/notion_controls_test.dart test/unit_test/theme/notion_palette_test.dart test/unit_test/theme/notion_shared_components_test.dart
+# طبق راهنمای build مخزن، پیش‌نیازهای Rust/Protobuf را آماده کن و سپس:
+flutter build macos --debug
+```
+اگر نسخهٔ SDK یا codegen متفاوت است طبق دستورهای پروژه اصلاح کن و خروجی واقعی را ثبت کن؛ صرف وجود این فرمان‌ها به معنی اجرای آن‌ها نیست.

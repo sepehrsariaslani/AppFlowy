@@ -96,7 +96,7 @@ class AFTextField extends StatefulWidget {
 }
 
 class _AFTextFieldState extends AFTextFieldState {
-  late final TextEditingController effectiveController;
+  late TextEditingController effectiveController;
 
   bool hasError = false;
   String errorText = '';
@@ -117,6 +117,29 @@ class _AFTextFieldState extends AFTextFieldState {
     effectiveController.addListener(_validate);
 
     isObscured = widget.obscureText;
+  }
+
+  @override
+  void didUpdateWidget(covariant AFTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final previous = effectiveController;
+      previous.removeListener(_validate);
+      effectiveController = widget.controller ??
+          TextEditingController.fromValue(previous.value);
+      if (oldWidget.controller == null) previous.dispose();
+      effectiveController.addListener(_validate);
+      hasError = false;
+      errorText = '';
+      final result = widget.validator?.call(effectiveController);
+      if (result != null) {
+        hasError = result.$1;
+        errorText = result.$2;
+      }
+    }
+    if (oldWidget.obscureText != widget.obscureText) {
+      isObscured = widget.obscureText;
+    }
   }
 
   @override
@@ -285,8 +308,8 @@ enum AFTextFieldSize {
   BorderRadius borderRadius(AppFlowyThemeData theme) {
     return BorderRadius.circular(
       switch (this) {
-        AFTextFieldSize.m => theme.borderRadius.m,
-        AFTextFieldSize.l => 10.0,
+        AFTextFieldSize.m => theme.borderRadius.xs,
+        AFTextFieldSize.l => theme.borderRadius.s,
       },
     );
   }

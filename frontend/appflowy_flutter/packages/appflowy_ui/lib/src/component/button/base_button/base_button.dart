@@ -1,5 +1,6 @@
 import 'package:appflowy_ui/src/theme/appflowy_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 typedef AFBaseButtonColorBuilder = Color Function(
   BuildContext context,
@@ -57,6 +58,18 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   bool isHovering = false;
   bool isFocused = false;
 
+  bool get disabled => widget.disabled || widget.onTap == null;
+  bool get hovering => !disabled && isHovering;
+  bool get focused => !disabled && isFocused;
+
+  @override
+  void didUpdateWidget(covariant AFBaseButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (disabled && focusNode.hasFocus) {
+      focusNode.unfocus();
+    }
+  }
+
   @override
   void dispose() {
     focusNode.dispose();
@@ -69,11 +82,19 @@ class _AFBaseButtonState extends State<AFBaseButton> {
     final Color backgroundColor = _buildBackgroundColor(context);
     final Color ringColor = _buildRingColor(context);
 
-    return Actions(
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      child: Shortcuts(
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        child: Actions(
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            if (!widget.disabled) {
+            if (!disabled) {
               widget.onTap?.call();
             }
             return;
@@ -85,21 +106,20 @@ class _AFBaseButtonState extends State<AFBaseButton> {
         onFocusChange: (isFocused) {
           setState(() => this.isFocused = isFocused);
         },
-        autofocus: widget.autofocus,
+        autofocus: widget.autofocus && !disabled,
+        canRequestFocus: !disabled,
+        skipTraversal: disabled,
         child: MouseRegion(
-          cursor: widget.onTap == null
-              ? SystemMouseCursors.basic
-              : widget.disabled
-                  ? SystemMouseCursors.basic
-                  : SystemMouseCursors.click,
+          cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
           onEnter: (_) => setState(() => isHovering = true),
           onExit: (_) => setState(() => isHovering = false),
           child: GestureDetector(
-            onTap: widget.disabled ? null : widget.onTap,
+            onTap: disabled ? null : widget.onTap,
+            behavior: HitTestBehavior.opaque,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(widget.borderRadius),
-                border: isFocused && widget.showFocusRing
+                border: focused && widget.showFocusRing
                     ? Border.all(
                         color: ringColor,
                         width: 2,
@@ -117,13 +137,15 @@ class _AFBaseButtonState extends State<AFBaseButton> {
                   padding: widget.padding,
                   child: widget.builder(
                     context,
-                    isHovering,
-                    widget.disabled,
+                    hovering,
+                    disabled,
                   ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
         ),
       ),
     );
@@ -132,13 +154,13 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   Color _buildBorderColor(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return widget.borderColor
-            ?.call(context, isHovering, widget.disabled, isFocused) ??
+            ?.call(context, hovering, disabled, focused) ??
         theme.borderColorScheme.primary;
   }
 
   Color _buildBackgroundColor(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
-    return widget.backgroundColor?.call(context, isHovering, widget.disabled) ??
+    return widget.backgroundColor?.call(context, hovering, disabled) ??
         theme.fillColorScheme.content;
   }
 
@@ -147,10 +169,10 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
     if (widget.ringColor != null) {
       return widget.ringColor!
-          .call(context, isHovering, widget.disabled, isFocused);
+          .call(context, hovering, disabled, focused);
     }
 
-    if (isFocused) {
+    if (focused) {
       return theme.borderColorScheme.themeThick.withAlpha(128);
     }
 

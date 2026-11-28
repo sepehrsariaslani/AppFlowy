@@ -1,0 +1,81 @@
+import 'package:appflowy_ui/appflowy_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Widget host(Widget child, {bool dark = false}) => MaterialApp(
+        home: AppFlowyTheme(
+          data: dark
+              ? AppFlowyDefaultTheme().dark(fontFamily: 'Peyda')
+              : AppFlowyDefaultTheme().light(fontFamily: 'Peyda'),
+          child: Scaffold(body: Center(child: child)),
+        ),
+      );
+
+  testWidgets('base button handles keyboard and does not activate disabled',
+      (tester) async {
+    var count = 0;
+    Widget button({bool disabled = false, VoidCallback? callback}) =>
+        AFBaseButton(
+          onTap: callback,
+          disabled: disabled,
+          autofocus: true,
+          padding: const EdgeInsets.all(8),
+          borderRadius: 4,
+          builder: (_, hovering, disabled) => Text(disabled ? 'Disabled' : 'Go'),
+        );
+    await tester.pumpWidget(host(button(callback: () => count++)));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(count, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(count, 2);
+    await tester.pumpWidget(host(button(disabled: true, callback: () => count++)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disabled'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(count, 2);
+    await tester.pumpWidget(host(button()));
+    await tester.pumpAndSettle();
+    expect(find.text('Disabled'), findsOneWidget);
+  });
+
+  testWidgets('controlled popover opens on first frame and swaps controllers',
+      (tester) async {
+    Widget popover({bool? visible, AFPopoverController? controller}) => AFPopover(
+          visible: visible,
+          controller: controller,
+          popover: (_) => const Text('Panel'),
+          child: const Text('Anchor'),
+        );
+    await tester.pumpWidget(host(popover(visible: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Panel'), findsOneWidget);
+    final controller = AFPopoverController();
+    await tester.pumpWidget(host(popover(controller: controller)));
+    await tester.pumpAndSettle();
+    expect(find.text('Panel'), findsNothing);
+    controller.show();
+    await tester.pumpAndSettle();
+    expect(find.text('Panel'), findsOneWidget);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('text field replaces external controllers without disposing them',
+      (tester) async {
+    final first = TextEditingController(text: 'First');
+    final second = TextEditingController(text: 'دوم');
+    await tester.pumpWidget(host(AFTextField(controller: first)));
+    await tester.pumpWidget(host(AFTextField(controller: second)));
+    expect(find.text('دوم'), findsOneWidget);
+    first.text = 'Still alive';
+    await tester.pumpWidget(host(const AFTextField()));
+    expect(find.text('دوم'), findsOneWidget);
+    second.text = 'Still alive';
+    await tester.pumpWidget(host(const SizedBox()));
+    first.dispose();
+    second.dispose();
+  });
+}

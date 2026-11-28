@@ -49,13 +49,14 @@ class AFMenuItem extends StatelessWidget {
     final effectivePadding = padding ??
         EdgeInsets.symmetric(
           horizontal: theme.spacing.m,
-          vertical: theme.spacing.s,
+          vertical: theme.spacing.xs,
         );
 
     return AFBaseButton(
       onTap: onTap,
+      disabled: onTap == null,
       padding: effectivePadding,
-      borderRadius: theme.borderRadius.m,
+      borderRadius: theme.borderRadius.xs,
       borderColor: (context, isHovering, disabled, isFocused) {
         return Colors.transparent;
       },
@@ -78,7 +79,7 @@ class AFMenuItem extends StatelessWidget {
             // Leading widget (icon/avatar), if provided
             if (leading != null) ...[
               leading!,
-              SizedBox(width: theme.spacing.m),
+              SizedBox(width: theme.spacing.s),
             ],
             // Main content: title and optional subtitle
             Expanded(

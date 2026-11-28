@@ -11,7 +11,7 @@ enum AFButtonSize {
     final theme = AppFlowyTheme.of(context);
 
     return switch (this) {
-      AFButtonSize.s => theme.textStyle.body.enhanced(),
+      AFButtonSize.s => theme.textStyle.body.enhanced().copyWith(fontSize: 13, height: 18 / 13),
       AFButtonSize.m => theme.textStyle.body.enhanced(),
       AFButtonSize.l => theme.textStyle.body.enhanced(),
       AFButtonSize.xl => theme.textStyle.title.enhanced(),
@@ -23,20 +23,20 @@ enum AFButtonSize {
 
     return switch (this) {
       AFButtonSize.s => EdgeInsets.symmetric(
-          horizontal: theme.spacing.l,
+          horizontal: theme.spacing.m,
           vertical: theme.spacing.xs,
         ),
       AFButtonSize.m => EdgeInsets.symmetric(
-          horizontal: theme.spacing.xl,
+          horizontal: theme.spacing.l,
           vertical: theme.spacing.s,
         ),
       AFButtonSize.l => EdgeInsets.symmetric(
           horizontal: theme.spacing.xl,
-          vertical: 10, // why?
+          vertical: 10,
         ),
       AFButtonSize.xl => EdgeInsets.symmetric(
           horizontal: theme.spacing.xl,
-          vertical: 14, // why?
+          vertical: 14,
         ),
     };
   }
@@ -45,10 +45,10 @@ enum AFButtonSize {
     final theme = AppFlowyTheme.of(context);
 
     return switch (this) {
-      AFButtonSize.s => theme.borderRadius.m,
-      AFButtonSize.m => theme.borderRadius.m,
-      AFButtonSize.l => 10, // why?
-      AFButtonSize.xl => theme.borderRadius.xl,
+      AFButtonSize.s => theme.borderRadius.xs,
+      AFButtonSize.m => theme.borderRadius.s,
+      AFButtonSize.l => theme.borderRadius.m,
+      AFButtonSize.xl => theme.borderRadius.l,
     };
   }
 }

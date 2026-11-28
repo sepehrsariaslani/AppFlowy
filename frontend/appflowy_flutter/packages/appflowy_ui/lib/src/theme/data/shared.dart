@@ -54,15 +54,15 @@ class AppFlowySharedTokens {
           small: [
             BoxShadow(
               offset: Offset(0, 2),
-              blurRadius: 16,
-              color: Color(0x1F000000),
+              blurRadius: 8,
+              color: Color(0x18000000),
             ),
           ],
           medium: [
             BoxShadow(
               offset: Offset(0, 4),
-              blurRadius: 32,
-              color: Color(0x1F000000),
+              blurRadius: 18,
+              color: Color(0x18000000),
             ),
           ],
         ),
@@ -70,15 +70,15 @@ class AppFlowySharedTokens {
           small: [
             BoxShadow(
               offset: Offset(0, 2),
-              blurRadius: 16,
-              color: Color(0x7A000000),
+              blurRadius: 8,
+              color: Color(0x48000000),
             ),
           ],
           medium: [
             BoxShadow(
               offset: Offset(0, 4),
-              blurRadius: 32,
-              color: Color(0x7A000000),
+              blurRadius: 18,
+              color: Color(0x48000000),
             ),
           ],
         ),
