@@ -150,10 +150,14 @@ class FlowyOptionTile extends StatelessWidget {
       text: text,
       onTap: onTap ?? () => onValueChanged(!isSelected),
       onValueChanged: onValueChanged,
+      isSelected: isSelected,
       showTopBorder: showTopBorder,
       showBottomBorder: showBottomBorder,
       leading: leftIcon,
-      trailing: _Toggle(value: isSelected, onChanged: onValueChanged),
+      trailing: _Toggle(
+        value: isSelected,
+        onChanged: enable ? onValueChanged : null,
+      ),
       enable: enable,
     );
   }
@@ -200,8 +204,8 @@ class FlowyOptionTile extends StatelessWidget {
       color: backgroundColor,
       showTopBorder: showTopBorder,
       showBottomBorder: showBottomBorder,
-      child: SizedBox(
-        height: height,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: height ?? 44),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Row(
@@ -220,17 +224,34 @@ class FlowyOptionTile extends StatelessWidget {
     if (type == FlowyOptionTileType.checkbox ||
         type == FlowyOptionTileType.toggle ||
         type == FlowyOptionTileType.text) {
-      child = GestureDetector(
-        onTap: onTap,
-        child: child,
-      );
+      final action = enable ? onTap : null;
+      if (type == FlowyOptionTileType.toggle) {
+        // The switch exposes its own toggle semantics. The surrounding row
+        // is also tappable, but must not announce a second switch.
+        child = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: action,
+          child: child,
+        );
+      } else if (action != null) {
+        child = Semantics(
+          checked: type == FlowyOptionTileType.checkbox ? isSelected : null,
+          button: type == FlowyOptionTileType.text,
+          enabled: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(onTap: action, child: child),
+          ),
+        );
+      }
     }
 
     if (!enable) {
       child = Opacity(
         opacity: 0.5,
-        child: IgnorePointer(
-          child: child,
+        child: ExcludeFocus(
+          child: IgnorePointer(child: child),
         ),
       );
     }
@@ -253,7 +274,7 @@ class FlowyOptionTile extends StatelessWidget {
 
     final padding = EdgeInsets.symmetric(
       horizontal: leading == null ? 0.0 : 12.0,
-      vertical: 14.0,
+      vertical: 10.0,
     );
 
     return Expanded(
@@ -282,7 +303,9 @@ class FlowyOptionTile extends StatelessWidget {
         alignment: Alignment.center,
         child: TextField(
           controller: controller,
-          autofocus: autofocus ?? false,
+          autofocus: enable && (autofocus ?? false),
+          enabled: enable,
+          textAlign: TextAlign.start,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(
             border: InputBorder.none,
@@ -306,21 +329,27 @@ class _Toggle extends StatelessWidget {
   });
 
   final bool value;
-  final void Function(bool value) onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     // CupertinoSwitch adds a 8px margin all around. The original size of the
     // switch is 38 x 22.
     return SizedBox(
-      width: 46,
-      height: 30,
-      child: FittedBox(
-        fit: BoxFit.fill,
-        child: CupertinoSwitch(
-          value: value,
-          activeTrackColor: Theme.of(context).colorScheme.primary,
-          onChanged: onChanged,
+      width: 48,
+      height: 44,
+      child: Center(
+        child: SizedBox(
+          width: 46,
+          height: 30,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: CupertinoSwitch(
+              value: value,
+              activeTrackColor: Theme.of(context).colorScheme.primary,
+              onChanged: onChanged,
+            ),
+          ),
         ),
       ),
     );

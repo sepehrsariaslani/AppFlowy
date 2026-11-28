@@ -31,22 +31,26 @@ class _AnimatedGestureDetectorState extends State<AnimatedGestureDetector> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
       behavior: widget.behavior,
       onTapUp: (details) {
         setState(() => scale = 1.0);
 
-        HapticFeedbackType.light.call();
+        if (widget.feedback) HapticFeedbackType.light.call();
 
         widget.onTapUp?.call();
       },
       onTapDown: (details) {
-        setState(() => scale = widget.scaleFactor);
+        if (!reduceMotion) setState(() => scale = widget.scaleFactor);
+      },
+      onTapCancel: () {
+        if (scale != 1) setState(() => scale = 1);
       },
       child: AnimatedScale(
-        scale: scale,
+        scale: reduceMotion ? 1 : scale,
         alignment: widget.alignment,
-        duration: widget.duration,
+        duration: reduceMotion ? Duration.zero : widget.duration,
         child: widget.child,
       ),
     );

@@ -48,6 +48,7 @@ class AppFlowyMobileToolbar extends StatefulWidget {
 
 class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
   OverlayEntry? toolbarOverlay;
+  bool _overlayInserted = false;
 
   final isKeyboardShow = ValueNotifier(false);
 
@@ -63,6 +64,7 @@ class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
   void dispose() {
     _removeKeyboardToolbar();
     KeyboardHeightObserver.instance.removeListener(_onKeyboardHeightChanged);
+    isKeyboardShow.dispose();
 
     super.dispose();
   }
@@ -93,9 +95,12 @@ class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
   }
 
   void _removeKeyboardToolbar() {
-    toolbarOverlay?.remove();
-    toolbarOverlay?.dispose();
+    final entry = toolbarOverlay;
+    if (entry == null) return;
+    if (_overlayInserted) entry.remove();
+    entry.dispose();
     toolbarOverlay = null;
+    _overlayInserted = false;
   }
 
   void _insertKeyboardToolbar() {
@@ -149,8 +154,11 @@ class _AppFlowyMobileToolbarState extends State<AppFlowyMobileToolbar> {
       },
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      Overlay.of(context, rootOverlay: true).insert(toolbarOverlay!);
+    final entry = toolbarOverlay!;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || toolbarOverlay != entry) return;
+      Overlay.of(context, rootOverlay: true).insert(entry);
+      _overlayInserted = true;
     });
   }
 }
@@ -250,15 +258,9 @@ class _MobileToolbarState extends State<_MobileToolbar>
     //  - otherwise, add a spacer to push the toolbar up when the keyboard is shown
     return Column(
       children: [
-        const Divider(
-          height: 0.5,
-          color: Color(0x7FEDEDED),
-        ),
+        Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
         _buildToolbar(context),
-        const Divider(
-          height: 0.5,
-          color: Color(0x7FEDEDED),
-        ),
+        Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
         _buildMenuOrSpacer(context),
       ],
     );
@@ -318,11 +320,11 @@ class _MobileToolbarState extends State<_MobileToolbar>
       width: MediaQuery.of(context).size.width,
       decoration: BoxDecoration(
         color: theme.toolbarBackgroundColor,
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0F181818),
-            blurRadius: 40,
-            offset: Offset(0, -4),
+            color: theme.toolbarShadowColor.withValues(alpha: .10),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
           ),
         ],
       ),
@@ -368,12 +370,12 @@ class _MobileToolbarState extends State<_MobileToolbar>
               },
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 13.0),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 13.0),
             child: VerticalDivider(
               width: 1.0,
               thickness: 1.0,
-              color: Color(0xFFD9D9D9),
+              color: Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
           // close menu or close keyboard button
@@ -547,7 +549,9 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
       count = 8;
     }
     // left + item count * width + item count * padding + right + close button width = screenWidth
-    return (width - count * 40.0) / count;
+    // Standalone toolbar actions need 44 logical pixels. Scroll rather
+    // than generating negative gaps on compact screens.
+    return max(0.0, (width - count * 44.0) / count);
   }
 
   void _debounceUpdatePilotPosition() {
@@ -559,6 +563,7 @@ class _ToolbarItemListViewState extends State<_ToolbarItemListView> {
   }
 
   void _updatePilotPosition() {
+    if (!mounted || !scrollController.isAttached) return;
     final selection = widget.editorState.selection;
     if (selection == null) {
       return;

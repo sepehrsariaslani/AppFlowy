@@ -75,20 +75,30 @@ class _AppFlowyMobileToolbarIconItemState
     super.initState();
 
     isSelected = widget.isSelected?.call() ?? false;
-    if (widget.shouldListenToToggledStyle) {
-      widget.editorState.toggledStyleNotifier.addListener(_rebuild);
-      _subscription = widget.editorState.transactionStream.listen((_) {
+    _attach(widget);
+  }
+
+  void _attach(AppFlowyMobileToolbarIconItem item) {
+    if (!item.shouldListenToToggledStyle) return;
+    item.editorState.toggledStyleNotifier.addListener(_rebuild);
+    _subscription = item.editorState.transactionStream.listen((_) {
+      if (mounted && identical(widget.editorState, item.editorState)) {
         _rebuild();
-      });
+      }
+    });
+  }
+
+  void _detach(AppFlowyMobileToolbarIconItem item) {
+    if (item.shouldListenToToggledStyle) {
+      item.editorState.toggledStyleNotifier.removeListener(_rebuild);
     }
+    _subscription?.cancel();
+    _subscription = null;
   }
 
   @override
   void dispose() {
-    if (widget.shouldListenToToggledStyle) {
-      widget.editorState.toggledStyleNotifier.removeListener(_rebuild);
-      _subscription?.cancel();
-    }
+    _detach(widget);
     super.dispose();
   }
 
@@ -96,8 +106,14 @@ class _AppFlowyMobileToolbarIconItemState
   void didUpdateWidget(covariant AppFlowyMobileToolbarIconItem oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.isSelected != null) {
-      isSelected = widget.isSelected!.call();
+    if (oldWidget.editorState != widget.editorState ||
+        oldWidget.shouldListenToToggledStyle != widget.shouldListenToToggledStyle) {
+      _detach(oldWidget);
+      _attach(widget);
+    }
+    if (widget.isSelected != null || !widget.keepSelectedStatus ||
+        oldWidget.editorState != widget.editorState) {
+      isSelected = widget.isSelected?.call() ?? false;
     }
   }
 
@@ -105,32 +121,43 @@ class _AppFlowyMobileToolbarIconItemState
   Widget build(BuildContext context) {
     final theme = ToolbarColorExtension.of(context);
     final enable = widget.enable?.call() ?? true;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: AnimatedGestureDetector(
-        scaleFactor: 0.95,
-        onTapUp: () {
-          widget.onTap();
-          _rebuild();
-        },
-        child: widget.iconBuilder?.call(context) ??
-            Container(
-              width: 40,
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(9),
-                color: isSelected
-                    ? theme.toolbarItemSelectedBackgroundColor
-                    : null,
-              ),
-              child: FlowySvg(
-                widget.icon!,
-                color: enable
-                    ? theme.toolbarItemIconColor
-                    : theme.toolbarItemIconDisabledColor,
-              ),
-            ),
-      ),
+    final icon = widget.iconBuilder?.call(context) ??
+        Container(
+          width: 40,
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(6),
+            color: isSelected ? theme.toolbarItemSelectedBackgroundColor : null,
+          ),
+          child: FlowySvg(
+            widget.icon!,
+            color: !enable
+                ? theme.toolbarItemIconDisabledColor
+                : isSelected
+                    ? theme.toolbarItemIconSelectedColor
+                    : theme.toolbarItemIconColor,
+          ),
+        );
+
+    final target = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      child: Center(child: icon),
+    );
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      enabled: enable,
+      child: enable
+          ? AnimatedGestureDetector(
+              scaleFactor: 0.95,
+              onTapUp: () {
+                if (!(widget.enable?.call() ?? true)) return;
+                widget.onTap();
+                _rebuild();
+              },
+              child: target,
+            )
+          : target,
     );
   }
 

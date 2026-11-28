@@ -9,6 +9,8 @@ final undoToolbarItem = AppFlowyMobileToolbarItem(
     final theme = ToolbarColorExtension.of(context);
     return AppFlowyMobileToolbarIconItem(
       editorState: editorState,
+      shouldListenToToggledStyle: true,
+      enable: () => editorState.undoManager.undoStack.isNonEmpty,
       iconBuilder: (context) {
         final canUndo = editorState.undoManager.undoStack.isNonEmpty;
         return Container(
@@ -35,6 +37,8 @@ final redoToolbarItem = AppFlowyMobileToolbarItem(
     final theme = ToolbarColorExtension.of(context);
     return AppFlowyMobileToolbarIconItem(
       editorState: editorState,
+      shouldListenToToggledStyle: true,
+      enable: () => editorState.undoManager.redoStack.isNonEmpty,
       iconBuilder: (context) {
         final canRedo = editorState.undoManager.redoStack.isNonEmpty;
         return Container(
