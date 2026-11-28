@@ -5,6 +5,8 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'notion_desktop_slash_menu.dart';
+
 typedef SlashMenuItemsBuilder = List<SelectionMenuItem> Function(
   EditorState editorState,
   Node node,
@@ -60,7 +62,7 @@ Future<bool> _showSlashMenu(
   required Set<String> supportSlashMenuNodeTypes,
 }) async {
   final selection = editorState.selection;
-  if (selection == null) {
+  if (selection == null || !editorState.editable || editorState.isDisposed) {
     return false;
   }
 
@@ -118,23 +120,23 @@ Future<bool> _showSlashMenu(
               style: MobileSelectionMenuStyle.fromTheme(Theme.of(context)),
               startOffset: editorState.selection?.start.offset ?? 0,
             )
-          : SelectionMenu(
+          : NotionDesktopSlashMenu(
               context: context,
               editorState: editorState,
-              selectionMenuItems: items,
-              deleteSlashByDefault: shouldInsertSlash,
-              deleteKeywordsByDefault: deleteKeywordsByDefault,
-              singleColumn: singleColumn,
+              items: items,
+              hasSlash: shouldInsertSlash,
               style: style,
             );
 
-      // disable the keyboard service
-      editorState.service.keyboardService?.disable();
-
-      try {
+      if (UniversalPlatform.isMobile) {
+        editorState.service.keyboardService?.disable();
+        try {
+          await _selectionMenuService?.show();
+        } finally {
+          editorState.service.keyboardService?.enable();
+        }
+      } else {
         await _selectionMenuService?.show();
-      } finally {
-        editorState.service.keyboardService?.enable();
       }
     }
 

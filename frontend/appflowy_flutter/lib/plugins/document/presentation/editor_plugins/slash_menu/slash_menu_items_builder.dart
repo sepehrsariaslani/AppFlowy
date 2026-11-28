@@ -141,8 +141,8 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     subPageSlashMenuItem,
 
     // ai
-    if (!isEmpty) continueWritingSlashMenuItem,
-    aiWriterSlashMenuItem,
+    if (!isLocalMode && !isEmpty) continueWritingSlashMenuItem,
+    if (!isLocalMode) aiWriterSlashMenuItem,
   ];
 }
 
