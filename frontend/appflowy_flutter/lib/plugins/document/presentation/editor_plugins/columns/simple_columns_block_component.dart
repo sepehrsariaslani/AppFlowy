@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:appflowy/plugins/document/presentation/editor_plugins/columns/simple_columns_block_constant.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy_backend/log.dart';
@@ -7,6 +5,9 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:universal_platform/universal_platform.dart';
+
+import 'column_resize_logic.dart';
 
 // if the children is not provided, it will create two columns by default.
 // if the columnCount is provided, it will create the specified number of columns.
@@ -94,10 +95,10 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
 
   final ValueNotifier<double?> heightValueNotifier = ValueNotifier(null);
 
-  @override
-  void initState() {
-    super.initState();
-    _updateColumnsBlock();
+  Map<String, double>? _previewRatios;
+
+  void _setPreview(Map<String, double>? ratios) {
+    if (mounted) setState(() => _previewRatios = ratios);
   }
 
   @override
@@ -109,14 +110,21 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
 
   @override
   Widget build(BuildContext context) {
-    Widget child = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: _buildChildren(),
+    Widget child = LayoutBuilder(
+      builder: (context, constraints) {
+        final gapWidth = UniversalPlatform.isMobile
+            ? 0.0 : 8.0 * (node.children.length - 1).clamp(0, node.children.length);
+        final width = (constraints.maxWidth - gapWidth)
+            .clamp(0.0, double.infinity).toDouble();
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _buildChildren(width),
+        );
+      },
     );
 
     child = Align(
-      alignment: Alignment.topLeft,
+      alignment: AlignmentDirectional.topStart,
       child: child,
     );
 
@@ -146,19 +154,25 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
     );
   }
 
-  List<Widget> _buildChildren() {
+  List<Widget> _buildChildren(double availableWidth) {
     final length = node.children.length;
     final children = <Widget>[];
+    final ratios = normalizedColumnRatios(node.children.map(
+      (child) => child.attributes[SimpleColumnBlockKeys.ratio],
+    ));
+    final preview = _previewRatios;
+    final hasPreview = preview != null &&
+        preview.length == length &&
+        node.children.every((child) => preview.containsKey(child.id));
     for (var i = 0; i < length; i++) {
       final childNode = node.children[i];
-      final double ratio =
-          childNode.attributes[SimpleColumnBlockKeys.ratio]?.toDouble() ??
-              1.0 / length;
+      final ratio = hasPreview ? preview![childNode.id]! : ratios[i];
 
       Widget child = editorState.renderer.build(context, childNode);
 
       child = Expanded(
-        flex: (max(ratio, 0.1) * 10000).toInt(),
+        key: ValueKey(childNode.id),
+        flex: (ratio * 10000).round().clamp(1, 10000).toInt(),
         child: child,
       );
 
@@ -170,8 +184,11 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
             valueListenable: heightValueNotifier,
             builder: (context, height, child) {
               return SimpleColumnBlockWidthResizer(
+                key: ValueKey('resize-${childNode.id}'),
                 columnNode: childNode,
                 editorState: editorState,
+                availableWidth: availableWidth,
+                onPreview: _setPreview,
                 height: height,
               );
             },
@@ -182,32 +199,12 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
     return children;
   }
 
-  // Update the existing columns block data
-  // if the column ratio is not existing, it will be set to 1.0 / columnCount
-  void _updateColumnsBlock() {
-    final transaction = editorState.transaction;
-    final length = node.children.length;
-    for (int i = 0; i < length; i++) {
-      final childNode = node.children[i];
-      final ratio = childNode.attributes[SimpleColumnBlockKeys.ratio];
-      if (ratio == null) {
-        transaction.updateNode(childNode, {
-          ...childNode.attributes,
-          SimpleColumnBlockKeys.ratio: 1.0 / length,
-        });
-      }
-    }
-    if (transaction.operations.isNotEmpty) {
-      editorState.apply(transaction);
-    }
-  }
-
   bool updateHeightValueNotifier(SizeChangedLayoutNotification notification) {
     if (!mounted) return true;
     final height = _renderBox?.size.height;
     if (heightValueNotifier.value == height) return true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      heightValueNotifier.value = height;
+      if (mounted) heightValueNotifier.value = height;
     });
     return true;
   }
