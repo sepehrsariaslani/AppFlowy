@@ -7,8 +7,13 @@ import 'package:appflowy/core/config/kv_keys.dart';
 /// the existing expandedViews preference format.
 class PageTreeExpansionStore {
   Future<void> _tail = Future<void>.value();
+  final Map<String, int> _revisions = {};
+  int _revision = 0;
 
   Future<void> update(KeyValueStorage storage, Map<String, bool> changes) {
+    for (final id in changes.keys) {
+      _revisions[id] = ++_revision;
+    }
     final operation = _tail.then((_) async {
       final values = decode(await storage.get(KVKeys.expandedViews));
       for (final entry in changes.entries) {
@@ -28,6 +33,36 @@ class PageTreeExpansionStore {
   Future<bool> isExpanded(KeyValueStorage storage, String id) async {
     await _tail;
     return decode(await storage.get(KVKeys.expandedViews))[id] == true;
+  }
+
+  /// Collapse persisted descendants even when their widgets are not mounted.
+  /// A later explicit expansion wins over this asynchronous lookup.
+  Future<void> collapseDescendants(
+    KeyValueStorage storage, {
+    required Set<String> knownIds,
+    required Future<bool> Function(String id) belongsToBranch,
+    required bool Function() stillCurrent,
+  }) async {
+    final cutoff = _revision;
+    await _tail;
+    final snapshot = decode(await storage.get(KVKeys.expandedViews));
+    if (!stillCurrent()) return;
+    await update(storage, {
+      for (final id in knownIds)
+        if ((_revisions[id] ?? 0) <= cutoff) id: false,
+    });
+    final matched = <String>{};
+    for (final id in snapshot.keys) {
+      if (!stillCurrent()) return;
+      if (!knownIds.contains(id) && await belongsToBranch(id)) {
+        matched.add(id);
+      }
+    }
+    if (!stillCurrent()) return;
+    await update(storage, {
+      for (final id in matched)
+        if ((_revisions[id] ?? 0) <= cutoff) id: false,
+    });
   }
 
   static Map<String, bool> decode(String? raw) {

@@ -47,7 +47,7 @@ class DraggableViewItem extends StatefulWidget {
 
 class _DraggableViewItemState extends State<DraggableViewItem> {
   DraggableHoverPosition position = DraggableHoverPosition.none;
-  final hoverColor = const Color(0xFF00C8FF);
+  Color get hoverColor => Theme.of(context).colorScheme.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -61,27 +61,22 @@ class _DraggableViewItemState extends State<DraggableViewItem> {
     return DraggableItem<ViewPB>(
       data: widget.view,
       onDragging: widget.onDragging,
-      onWillAcceptWithDetails: (data) => true,
+      onWillAcceptWithDetails: (details) =>
+          details.data.id != widget.view.id && !details.data.isLocked,
       onMove: (data) {
-        final renderBox = context.findRenderObject() as RenderBox;
-        final offset = renderBox.globalToLocal(data.offset);
-
-        if (offset.dx > renderBox.size.width) {
-          return;
-        }
-
-        final position = _computeHoverPosition(offset, renderBox.size);
-        if (!_shouldAccept(data.data, position)) {
-          return;
-        }
-        _updatePosition(position);
+        _updatePosition(_positionFor(data.data, data.offset));
       },
       onLeave: (_) => _updatePosition(
         DraggableHoverPosition.none,
       ),
       onAcceptWithDetails: (details) {
         final data = details.data;
-        _move(data, widget.view);
+        final target = _positionFor(data, details.offset);
+        // Re-evaluate the drop rather than trusting a previous hover.
+        if (target != DraggableHoverPosition.none) {
+          position = target;
+          _move(data, widget.view);
+        }
         _updatePosition(DraggableHoverPosition.none);
       },
       feedback: IntrinsicWidth(
@@ -177,16 +172,33 @@ class _DraggableViewItemState extends State<DraggableViewItem> {
     );
   }
 
+  DraggableHoverPosition _positionFor(ViewPB data, Offset globalOffset) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) {
+      return DraggableHoverPosition.none;
+    }
+    final offset = box.globalToLocal(globalOffset);
+    if (offset.dx < 0 || offset.dx > box.size.width ||
+        offset.dy < -8 || offset.dy > box.size.height + 8) {
+      return DraggableHoverPosition.none;
+    }
+    final candidate = _computeHoverPosition(offset, box.size);
+    return _shouldAccept(data, candidate)
+        ? candidate : DraggableHoverPosition.none;
+  }
+
   void _updatePosition(DraggableHoverPosition position) {
-    if (UniversalPlatform.isMobile && position != this.position) {
+    if (!mounted || position == this.position) return;
+    if (UniversalPlatform.isMobile) {
       HapticFeedback.mediumImpact();
     }
     setState(() => this.position = position);
   }
 
   void _move(ViewPB from, ViewPB to) {
+    if (!_shouldAccept(from, position)) return;
     if (position == DraggableHoverPosition.center &&
-        to.layout != ViewLayoutPB.Document) {
+        to.layout != ViewLayoutPB.Document && widget.onMove == null) {
       // not support moving into a database
       return;
     }
@@ -240,18 +252,19 @@ class _DraggableViewItemState extends State<DraggableViewItem> {
 
   DraggableHoverPosition _computeHoverPosition(Offset offset, Size size) {
     final threshold = size.height / 5.0;
-    if (widget.isFirstChild && offset.dy < -5.0) {
+    if (widget.isFirstChild && offset.dy < threshold) {
       return DraggableHoverPosition.top;
     }
-    if (offset.dy > threshold) {
+    if (offset.dy > size.height - threshold) {
       return DraggableHoverPosition.bottom;
     }
     return DraggableHoverPosition.center;
   }
 
   bool _shouldAccept(ViewPB data, DraggableHoverPosition position) {
-    // could not move the view to a database
-    if (widget.view.layout.isDatabaseView &&
+    if (position == DraggableHoverPosition.none || data.isLocked) return false;
+    // could not move the view into a database or locked document
+    if ((widget.view.layout.isDatabaseView || widget.view.isLocked) &&
         position == DraggableHoverPosition.center) {
       return false;
     }

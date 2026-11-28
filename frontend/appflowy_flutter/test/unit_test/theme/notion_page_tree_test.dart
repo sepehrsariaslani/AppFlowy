@@ -1,5 +1,7 @@
 import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/workspace/application/view/page_tree_expansion.dart';
+import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Storage implements KeyValueStorage {
@@ -26,6 +28,43 @@ class _Storage implements KeyValueStorage {
 }
 
 void main() {
+  test('vertical navigation clamps boundaries and supports Home/End', () {
+    expect(PageTreeNavigation.nextIndex(1, 3, LogicalKeyboardKey.arrowDown), 2);
+    expect(PageTreeNavigation.nextIndex(0, 3, LogicalKeyboardKey.arrowUp), 0);
+    expect(PageTreeNavigation.nextIndex(2, 3, LogicalKeyboardKey.arrowDown), 2);
+    expect(PageTreeNavigation.nextIndex(2, 3, LogicalKeyboardKey.home), 0);
+    expect(PageTreeNavigation.nextIndex(0, 3, LogicalKeyboardKey.end), 2);
+    expect(PageTreeNavigation.nextIndex(-1, 0, LogicalKeyboardKey.end), -1);
+  });
+
+  test('collapse removes unmounted descendants and preserves other branches', () async {
+    final store = PageTreeExpansionStore();
+    final storage = _Storage();
+    await store.update(storage, {'root': true, 'deep': true, 'other': true});
+    await store.collapseDescendants(storage,
+      knownIds: {'root'},
+      belongsToBranch: (id) async => id == 'deep',
+      stillCurrent: () => true,
+    );
+    expect(PageTreeExpansionStore.decode(storage.value), {'other': true});
+  });
+
+  test('later expansion wins during asynchronous ancestry lookup', () async {
+    final store = PageTreeExpansionStore();
+    final storage = _Storage();
+    await store.update(storage, {'root': true, 'deep': true});
+    await store.collapseDescendants(storage,
+      knownIds: {'root'},
+      belongsToBranch: (id) async {
+        await store.update(storage, {id: true});
+        return true;
+      },
+      stillCurrent: () => true,
+    );
+    expect(await store.isExpanded(storage, 'deep'), isTrue);
+    expect(await store.isExpanded(storage, 'root'), isFalse);
+  });
+
   test('simultaneous branches preserve independent expansion preferences', () async {
     final store = PageTreeExpansionStore();
     final storage = _Storage();

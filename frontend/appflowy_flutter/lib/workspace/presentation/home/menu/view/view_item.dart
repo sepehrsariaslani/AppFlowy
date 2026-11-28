@@ -18,6 +18,7 @@ import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/draggable_view_item.dart';
+import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_action_type.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_add_button.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_more_action_button.dart';
@@ -515,7 +516,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
   final viewMoreActionController = PopoverController();
 
   bool isIconPickerOpened = false;
-  final _rowFocus = FocusNode(debugLabel: 'Sidebar page');
+  final _rowFocus = FocusNode(debugLabel: PageTreeNavigation.rowLabel);
   bool _focused = false;
 
   @override
@@ -609,17 +610,26 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       ),
     ];
 
-    // hover action
-    if (widget.showActions || onHover || _focused) {
-      if (widget.rightIconsBuilder != null) {
+    final showActions = !widget.isFeedback &&
+        (widget.showActions || onHover || _focused);
+    if (widget.rightIconsBuilder != null) {
+      if (showActions) {
         children.addAll(widget.rightIconsBuilder!(context, widget.view));
-      } else {
-        // ··· more action button
-        children.add(
-          _buildViewMoreActionButton(
-            context,
-            viewMoreActionController,
-            (_) => FlowyTooltip(
+      }
+    } else if (!widget.isFeedback &&
+        (showActions || widget.enableRightClickContext)) {
+      // Keep the existing popover mounted, even with no mouse hover.
+      // Invisible buttons neither accept pointer events nor keyboard focus.
+      children.add(
+        _buildViewMoreActionButton(
+          context,
+          viewMoreActionController,
+          (_) => Visibility(
+            visible: showActions,
+            maintainState: true,
+            maintainAnimation: true,
+            maintainSize: true,
+            child: FlowyTooltip(
               message: LocaleKeys.menuAppHeader_moreButtonToolTip.tr(),
               child: FlowyIconButton(
                 width: 24,
@@ -628,15 +638,13 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               ),
             ),
           ),
-        );
-        // only support add button for document layout
-        if (widget.view.layout == ViewLayoutPB.Document) {
-          // + button
-          children.add(const HSpace(2.0));
-          children.add(_buildViewAddButton(context));
-        }
-        children.add(const HSpace(4.0));
+        ),
+      );
+      if (showActions && widget.view.layout == ViewLayoutPB.Document) {
+        children.add(const HSpace(2.0));
+        children.add(_buildViewAddButton(context));
       }
+      children.add(const HSpace(4.0));
     }
 
     final row = GestureDetector(
@@ -657,7 +665,8 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           child: Listener(
             onPointerDown: (event) {
               if (event.buttons == kSecondaryMouseButton &&
-                  widget.enableRightClickContext) {
+                  widget.enableRightClickContext &&
+                  widget.rightIconsBuilder == null) {
                 viewMoreActionController.showAt(
                   // We add some horizontal offset
                   event.position + Offset(
@@ -684,6 +693,21 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
         onKeyEvent: (_, event) {
           if (!_rowFocus.hasPrimaryFocus || event is! KeyDownEvent) {
             return KeyEventResult.ignored;
+          }
+          final key = event.logicalKey;
+          if (key == LogicalKeyboardKey.arrowUp ||
+              key == LogicalKeyboardKey.arrowDown ||
+              key == LogicalKeyboardKey.home ||
+              key == LogicalKeyboardKey.end) {
+            if (PageTreeNavigation.move(_rowFocus, key)) {
+              return KeyEventResult.handled;
+            }
+          }
+          if (widget.enableRightClickContext && widget.rightIconsBuilder == null &&
+              (key == LogicalKeyboardKey.contextMenu ||
+                  (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed))) {
+            viewMoreActionController.show();
+            return KeyEventResult.handled;
           }
           final rtl = Directionality.of(context) == TextDirection.rtl;
           final expandKey = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
@@ -852,12 +876,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     PopoverController controller,
     Widget Function(PopoverController) buildChild,
   ) {
-    return BlocProvider(
-      create: (context) => SpaceBloc(
-        userProfile: context.read<SpaceBloc>().userProfile,
-        workspaceId: context.read<SpaceBloc>().workspaceId,
-      )..add(const SpaceEvent.initial(openFirstPage: false)),
-      child: ViewMoreActionPopover(
+    // Reuse the sidebar SpaceBloc; avoid starting a backend listener
+    // for every permanently mounted row action.
+    return ViewMoreActionPopover(
         view: widget.view,
         controller: controller,
         isExpanded: widget.isExpanded,
@@ -940,7 +961,6 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               throw UnsupportedError('$action is not supported');
           }
         },
-      ),
     );
   }
 }
@@ -972,7 +992,7 @@ bool isReferencedDatabaseView(ViewPB view, ViewPB? parentView) {
   return view.layout.isDatabaseView && parentView.layout.isDatabaseView;
 }
 
-void moveViewCrossSpace(
+Future<void> moveViewCrossSpace(
   BuildContext context,
   ViewPB? toSpace,
   ViewPB view,
@@ -980,8 +1000,8 @@ void moveViewCrossSpace(
   FolderSpaceType spaceType,
   ViewPB from,
   String toId,
-) {
-  if (isReferencedDatabaseView(view, parentView)) {
+) async {
+  if (isReferencedDatabaseView(view, parentView) || from.isLocked) {
     return;
   }
 
@@ -989,6 +1009,14 @@ void moveViewCrossSpace(
     return;
   }
 
+  if (toId != from.parentViewId) {
+    final ancestry = await ViewBackendService.getViewAncestors(toId);
+    final valid = ancestry.fold(
+      (ancestors) => !ancestors.items.any((node) => node.id == from.id),
+      (error) => false,
+    );
+    if (!valid || !context.mounted) return;
+  }
   final currentSpace = context.read<SpaceBloc>().state.currentSpace;
   if (currentSpace != null &&
       toSpace != null &&

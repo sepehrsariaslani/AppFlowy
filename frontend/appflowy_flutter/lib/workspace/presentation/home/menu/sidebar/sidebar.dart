@@ -33,6 +33,7 @@ import 'package:appflowy/workspace/presentation/home/menu/sidebar/header/sidebar
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_folder.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_new_page_button.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/sidebar_space.dart';
+import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/space_migration.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/workspace/sidebar_workspace.dart';
 import 'package:appflowy_backend/log.dart';
@@ -450,9 +451,12 @@ class _SidebarState extends State<_Sidebar> {
                 padding: const EdgeInsetsDirectional.only(end: 6),
                 controller: _scrollController,
                 physics: const ClampingScrollPhysics(),
-                child: SidebarFolder(
-                  userProfile: widget.userProfile,
-                  isHoverEnabled: !_isScrolling,
+                child: FocusScope(
+                  debugLabel: PageTreeNavigation.scopeLabel,
+                  child: SidebarFolder(
+                    userProfile: widget.userProfile,
+                    isHoverEnabled: !_isScrolling,
+                  ),
                 ),
               ),
             ),
@@ -466,9 +470,12 @@ class _SidebarState extends State<_Sidebar> {
                   padding: const EdgeInsetsDirectional.only(end: 6),
                   controller: _scrollController,
                   physics: const ClampingScrollPhysics(),
-                  child: SidebarSpace(
-                    userProfile: widget.userProfile,
-                    isHoverEnabled: !_isScrolling,
+                  child: FocusScope(
+                    debugLabel: PageTreeNavigation.scopeLabel,
+                    child: SidebarSpace(
+                      userProfile: widget.userProfile,
+                      isHoverEnabled: !_isScrolling,
+                    ),
                   ),
                 ),
               ),

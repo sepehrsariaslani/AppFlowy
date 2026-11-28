@@ -219,6 +219,20 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
             );
           },
           move: (value) async {
+            if (value.from.id == value.newParentId || value.from.isLocked) return;
+            // Do not trust the partially loaded sidebar tree to detect cycles.
+            // Existing backend permission checks are still authoritative.
+            if (value.newParentId != value.from.parentViewId) {
+              final ancestry = await ViewBackendService.getViewAncestors(value.newParentId);
+              final valid = ancestry.fold(
+                (ancestors) => !ancestors.items.any((node) => node.id == value.from.id),
+                (error) {
+                  Log.warn('Page move ancestry could not be verified: $error');
+                  return false;
+                },
+              );
+              if (!valid || emit.isDone || isClosed) return;
+            }
             final result = await ViewBackendService.moveViewV2(
               viewId: value.from.id,
               newParentId: value.newParentId,
@@ -281,7 +295,7 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
             );
           },
           collapseAllPages: (value) async {
-            ++_expansionRevision;
+            final revision = ++_expansionRevision;
             final ids = <String>{};
             void collect(ViewPB node) {
               if (!ids.add(node.id)) return;
@@ -291,9 +305,21 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
             }
             collect(state.view);
             emit(state.copyWith(isExpanded: false, isLoading: false));
-            await _expansionStore.update(
+            final rootId = state.view.id;
+            await _expansionStore.collapseDescendants(
               getIt<KeyValueStorage>(),
-              {for (final id in ids) id: false},
+              knownIds: ids,
+              stillCurrent: () => !isClosed && revision == _expansionRevision,
+              belongsToBranch: (id) async {
+                final result = await ViewBackendService.getViewAncestors(id);
+                return result.fold(
+                  (ancestors) => ancestors.items.any((node) => node.id == rootId),
+                  (error) {
+                    Log.warn('Could not resolve expanded page ancestry: $error');
+                    return false;
+                  },
+                );
+              },
             );
           },
           unpublish: (value) async {
