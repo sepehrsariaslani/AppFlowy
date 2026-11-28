@@ -94,7 +94,9 @@ class _DatabaseBlockComponentWidgetState
         DatabaseBlockKeys.enableCompactMode: event.enable,
       };
       final theEditorState = editorState;
-      if (theEditorState == null) return;
+      if (theEditorState == null || theEditorState.isDisposed ||
+          !theEditorState.editable ||
+          theEditorState.getNodeAtPath(node.path)?.id != node.id) return;
       final transaction = theEditorState.transaction;
       transaction.updateNode(node, newAttributes);
       theEditorState.apply(transaction);

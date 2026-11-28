@@ -6,6 +6,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 class DatabaseViewWidget extends StatefulWidget {
   const DatabaseViewWidget({
@@ -62,7 +63,7 @@ class _DatabaseViewWidgetState extends State<DatabaseViewWidget> {
     final databasePluginWidgetBuilderSize =
         Provider.of<DatabasePluginWidgetBuilderSize?>(context);
     if (view.layout == ViewLayoutPB.Grid || view.layout == ViewLayoutPB.Board) {
-      horizontalPadding = 40.0;
+      horizontalPadding = UniversalPlatform.isMobile ? 8.0 : 40.0;
     }
     if (databasePluginWidgetBuilderSize != null) {
       horizontalPadding = databasePluginWidgetBuilderSize.horizontalPadding;

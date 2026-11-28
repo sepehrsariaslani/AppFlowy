@@ -17,7 +17,7 @@ import '../../layout/sizes.dart';
 import '../../mobile_grid_page.dart';
 import 'mobile_field_button.dart';
 
-const double _kGridHeaderHeight = 50.0;
+const double _kGridHeaderHeight = 44.0;
 
 class MobileGridHeader extends StatefulWidget {
   const MobileGridHeader({
@@ -41,7 +41,7 @@ class _MobileGridHeaderState extends State<MobileGridHeader> {
     final fieldController =
         context.read<GridBloc>().databaseController.fieldController;
     final isEditable =
-        context.read<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+        context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     return BlocProvider(
       create: (context) {
         return GridHeaderBloc(
@@ -207,7 +207,7 @@ class CreateFieldButton extends StatelessWidget {
           Expanded(
             child: FlowyButton(
               margin: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-              radius: const BorderRadius.only(topRight: Radius.circular(24)),
+              radius: BorderRadiusDirectional.only(topEnd: const Radius.circular(6)).resolve(Directionality.of(context)),
               text: FlowyText(
                 LocaleKeys.grid_field_newProperty.tr(),
                 fontSize: 15,
@@ -236,7 +236,7 @@ class CreateFieldButton extends StatelessWidget {
 
     return BoxDecoration(
       borderRadius: const BorderRadiusDirectional.only(
-        topEnd: Radius.circular(24),
+        topEnd: Radius.circular(6),
       ),
       border: BorderDirectional(
         top: borderSide,

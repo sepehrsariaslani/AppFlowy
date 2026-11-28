@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "inlineDatabaseLoadFailed": "Could not load the database. Its block and data have not been deleted.",
+    "inlineDatabaseRetry": "Try again",
+    "inlineDatabaseOpen": "Open full page",
     "searchBlocks": "Search blocks or databases",
     "clearSearch": "Clear search",
     "databaseSection": "Databases",

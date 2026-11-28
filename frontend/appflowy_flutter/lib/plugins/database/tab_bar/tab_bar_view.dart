@@ -163,6 +163,11 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
           ],
           child: BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
             builder: (innerContext, state) {
+              if (state.selectedIndex < 0 || state.selectedIndex >= state.tabBars.length ||
+                  !state.tabBarControllerByViewId.containsKey(state.parentView.id) ||
+                  !state.tabBarControllerByViewId.containsKey(state.tabBars[state.selectedIndex].viewId)) {
+                return const Center(child: CircularProgressIndicator.adaptive());
+              }
               final layout = state.tabBars[state.selectedIndex].layout;
               final isCalendar = layout == ViewLayoutPB.Calendar;
               final databseBuilderSize =
@@ -305,28 +310,38 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
   }
 
   Widget pageContentFromState(BuildContext context, DatabaseTabBarState state) {
+    if (state.selectedIndex < 0 || state.selectedIndex >= state.tabBars.length) {
+      return const SizedBox.shrink();
+    }
     final tab = state.tabBars[state.selectedIndex];
-    final controller = state.tabBarControllerByViewId[tab.viewId]!.controller;
-
-    return tab.builder.content(
-      context,
-      tab.view,
-      controller,
-      widget.shrinkWrap,
-      widget.initialRowId,
+    final controller = state.tabBarControllerByViewId[tab.viewId]?.controller;
+    if (controller == null) return const SizedBox.shrink();
+    final Widget content = Builder(
+      builder: (context) => tab.builder.content(
+        context, tab.view, controller, widget.shrinkWrap, widget.initialRowId,
+      ),
     );
+    if (UniversalPlatform.isMobile && tab.viewId != state.parentView.id) {
+      return BlocProvider<PageAccessLevelBloc>(
+        key: ValueKey('mobile-view-access-${tab.viewId}'),
+        create: (_) => PageAccessLevelBloc(view: tab.view)
+          ..add(const PageAccessLevelEvent.initial()),
+        child: content,
+      );
+    }
+    return content;
   }
 
   Widget pageSettingBarExtensionFromState(
     BuildContext context,
     DatabaseTabBarState state,
   ) {
-    if (state.tabBars.length < state.selectedIndex) {
+    if (state.selectedIndex < 0 || state.selectedIndex >= state.tabBars.length) {
       return const SizedBox.shrink();
     }
     final tabBar = state.tabBars[state.selectedIndex];
-    final controller =
-        state.tabBarControllerByViewId[tabBar.viewId]!.controller;
+    final controller = state.tabBarControllerByViewId[tabBar.viewId]?.controller;
+    if (controller == null) return const SizedBox.shrink();
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal:

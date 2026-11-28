@@ -189,6 +189,7 @@ class _MobileGridPageState extends State<MobileGridPage> {
       _didOpenInitialRow = initialRow;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !context.mounted) return;
         context.push(
           MobileRowDetailPage.routeName,
           extra: {
@@ -239,7 +240,7 @@ class _GridPageContentState extends State<GridPageContent> {
   @override
   Widget build(BuildContext context) {
     final isEditable =
-        context.read<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+        context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     return BlocListener<GridBloc, GridState>(
       listenWhen: (previous, current) =>
           previous.createdRow != current.createdRow,
@@ -274,9 +275,9 @@ class _GridPageContentState extends State<GridPageContent> {
             ],
           ),
           if (!widget.shrinkWrap && isEditable)
-            Positioned(
+            PositionedDirectional(
               bottom: 16,
-              right: 16,
+              end: 16,
               child: getGridFabs(context),
             ),
         ],
@@ -356,17 +357,17 @@ class _GridRows extends StatelessWidget {
     BuildContext context,
     GridState state,
   ) {
+    final editable = context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final children = state.rowInfos.mapIndexed((index, rowInfo) {
-      return ReorderableDelayedDragStartListener(
-        key: ValueKey(rowInfo.rowMeta.id),
-        index: index,
-        child: _renderRow(
-          context,
-          rowInfo.rowId,
-          isDraggable: state.reorderable,
-          index: index,
-        ),
+      final child = _renderRow(
+        context, rowInfo.rowId,
+        isDraggable: editable && state.reorderable, index: index,
       );
+      return editable && state.reorderable
+          ? ReorderableDelayedDragStartListener(
+              key: ValueKey(rowInfo.rowMeta.id), index: index, child: child,
+            )
+          : KeyedSubtree(key: ValueKey(rowInfo.rowMeta.id), child: child);
     }).toList();
 
     return ReorderableListView.builder(
@@ -378,6 +379,8 @@ class _GridRows extends StatelessWidget {
         child: child,
       ),
       onReorder: (fromIndex, newIndex) {
+        if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
+            !context.read<GridBloc>().state.reorderable) return;
         final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
         if (fromIndex == toIndex) {
           return;
@@ -386,10 +389,10 @@ class _GridRows extends StatelessWidget {
       },
       itemCount: state.rowInfos.length,
       itemBuilder: (context, index) => children[index],
-      footer: Padding(
+      footer: editable ? Padding(
         padding: GridSize.footerContentInsets,
         child: _AddRowButton(),
-      ),
+      ) : null,
     );
   }
 
@@ -438,7 +441,7 @@ class _GridRows extends StatelessWidget {
     }
 
     final isEditable =
-        context.read<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+        context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     if (!isEditable) {
       child = IgnorePointer(
         child: child,
@@ -503,7 +506,10 @@ class _AddRowButton extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 20.0),
         radius: radius,
         hoverColor: AFThemeExtension.of(context).lightGreyHover,
-        onTap: () => context.read<GridBloc>().add(const GridEvent.createRow()),
+        onTap: () {
+          if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true) return;
+          context.read<GridBloc>().add(const GridEvent.createRow());
+        },
         leftIcon: FlowySvg(
           FlowySvgs.add_s,
           color: Theme.of(context).hintColor,

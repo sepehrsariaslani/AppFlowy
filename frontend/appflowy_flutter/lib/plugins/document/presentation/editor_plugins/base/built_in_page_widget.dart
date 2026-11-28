@@ -1,11 +1,13 @@
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
+import 'package:appflowy/mobile/application/mobile_router.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:universal_platform/universal_platform.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pbserver.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -36,6 +38,10 @@ class _BuiltInPageWidgetState extends State<BuiltInPageWidget> {
   @override
   void initState() {
     super.initState();
+    _reload();
+  }
+
+  void _reload() {
     future = ViewBackendService().getChildView(
       parentViewId: parentViewId,
       childViewId: childViewId,
@@ -53,15 +59,33 @@ class _BuiltInPageWidgetState extends State<BuiltInPageWidget> {
     return FutureBuilder<FlowyResult<ViewPB, FlowyError>>(
       builder: (context, snapshot) {
         final page = snapshot.data?.toNullable();
-        if (snapshot.hasData && page != null) {
-          return _build(context, page);
-        }
-
         if (snapshot.connectionState == ConnectionState.done) {
-          // Delete the page if not found
-          WidgetsBinding.instance.addPostFrameCallback((_) => _deletePage());
-
-          return const Center(child: FlowyText('Cannot load the page'));
+          if (page != null && page.id == childViewId) {
+            return _build(context, page);
+          }
+          // Failed lookup is not permission to delete the document block.
+          final colors = Theme.of(context).colorScheme;
+          return Container(
+            margin: const EdgeInsets.symmetric(vertical: 6),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.outlineVariant),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('notionUi.inlineDatabaseLoadFailed'.tr(),
+                  style: TextStyle(color: colors.onSurfaceVariant)),
+                TextButton.icon(
+                  onPressed: () => setState(_reload),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: Text('notionUi.inlineDatabaseRetry'.tr()),
+                ),
+              ],
+            ),
+          );
         }
 
         return const Center(child: CircularProgressIndicator());
@@ -71,9 +95,35 @@ class _BuiltInPageWidgetState extends State<BuiltInPageWidget> {
   }
 
   Widget _build(BuildContext context, ViewPB viewPB) {
+    if (UniversalPlatform.isMobile) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () {
+                if (widget.editorState.isDisposed) return;
+                widget.editorState.service.keyboardService?.closeKeyboard();
+                context.pushView(viewPB);
+              },
+              icon: const Icon(Icons.open_in_full, size: 16),
+              label: Text('notionUi.inlineDatabaseOpen'.tr()),
+              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            ),
+          ),
+          _buildPage(context, viewPB),
+        ],
+      );
+    }
     return MouseRegion(
-      onEnter: (_) => widget.editorState.service.scrollService?.disable(),
-      onExit: (_) => widget.editorState.service.scrollService?.enable(),
+      onEnter: (_) {
+        if (!widget.editorState.isDisposed) widget.editorState.service.scrollService?.disable();
+      },
+      onExit: (_) {
+        if (!widget.editorState.isDisposed) widget.editorState.service.scrollService?.enable();
+      },
       child: _buildPage(context, viewPB),
     );
   }
@@ -96,9 +146,4 @@ class _BuiltInPageWidgetState extends State<BuiltInPageWidget> {
     );
   }
 
-  Future<void> _deletePage() async {
-    final transaction = widget.editorState.transaction;
-    transaction.deleteNode(widget.node);
-    await widget.editorState.apply(transaction);
-  }
 }

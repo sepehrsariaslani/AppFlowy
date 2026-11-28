@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "inlineDatabaseLoadFailed": "دیتابیس بارگیری نشد. بلوک و داده‌های آن حذف نشده‌اند.",
+    "inlineDatabaseRetry": "تلاش دوباره",
+    "inlineDatabaseOpen": "باز کردن تمام‌صفحه",
     "searchBlocks": "جست‌وجوی بلوک یا دیتابیس",
     "clearSearch": "پاک کردن جست‌وجو",
     "databaseSection": "دیتابیس‌ها",
