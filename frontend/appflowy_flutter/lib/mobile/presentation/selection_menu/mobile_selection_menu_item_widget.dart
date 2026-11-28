@@ -27,8 +27,11 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
     final showSubmenu = item is MobileSelectionMenuItem &&
         (item as MobileSelectionMenuItem).isNotEmpty;
     return Container(
+      width: 240,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: TextButton.icon(
+      child: Semantics(
+        selected: isSelected,
+        child: TextButton.icon(
         icon: item.icon(
           editorState,
           isSelected,
@@ -47,7 +50,8 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
         ),
         label: Row(
           children: [
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 176), child: item.nameBuilder?.call(item.name, style, isSelected) ??
+            Expanded(
+              child: item.nameBuilder?.call(item.name, style, isSelected) ??
                 Text(
                   item.name,
                   textAlign: TextAlign.start,
@@ -77,6 +81,7 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
             context,
           );
         },
+        ),
       ),
     );
   }

@@ -279,7 +279,7 @@ Site analytics,S,غایب از این checkout,در مسیرهای متناظر 
 Site themes and styling,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Skill templates,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Skills,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Slash commands,S,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
+Slash commands,S,موجود/معادل در کد,جست‌وجوی فارسی و guard انتخاب و چیدمان اسلش موبایل اصلاح شده‌اند؛ QA runtime و دسکتاپ باز است.
 Small text,S,موجود/معادل در کد,اندازهٔ فونت صفحه از کنترل‌های view قابل تنظیم است.
 Sprints,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Stacked and grouped charts,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

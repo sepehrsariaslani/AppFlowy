@@ -64,76 +64,88 @@ Future<bool> _showSlashMenu(
     return false;
   }
 
-  // delete the selection
+  // Check both endpoints before mutating the document. An unsupported
+  // shortcut must fall through to the editor without deleting the selection.
+  final startNode = editorState.getNodeAtPath(selection.start.path);
+  final endNode = editorState.getNodeAtPath(selection.end.path);
+  if (startNode == null ||
+      endNode == null ||
+      !_isSupportSlashMenuNode(startNode, supportSlashMenuNodeTypes) ||
+      !_isSupportSlashMenuNode(endNode, supportSlashMenuNodeTypes)) {
+    return false;
+  }
+
   if (!selection.isCollapsed) {
+    if (!shouldInsertSlash) return false;
     await editorState.deleteSelection(selection);
   }
 
   final afterSelection = editorState.selection;
   if (afterSelection == null || !afterSelection.isCollapsed) {
-    assert(false, 'the selection should be collapsed');
-    return true;
+    return !selection.isCollapsed;
   }
-
-  final node = editorState.getNodeAtPath(selection.start.path);
-
-  // only enable in white-list nodes
+  final node = editorState.getNodeAtPath(afterSelection.start.path);
   if (node == null ||
       !_isSupportSlashMenuNode(node, supportSlashMenuNodeTypes)) {
-    return false;
+    return !selection.isCollapsed;
   }
 
   final items = itemsBuilder(editorState, node);
-
-  // insert the slash character
   if (shouldInsertSlash) {
     keepEditorFocusNotifier.increase();
-    await editorState.insertTextAtPosition('/', position: selection.start);
   }
+  try {
+    if (shouldInsertSlash) {
+      await editorState.insertTextAtPosition(
+        '/',
+        position: afterSelection.start,
+      );
+    }
 
-  // show the slash menu
+    // show the slash menu
 
-  final context = editorState.getNodeAtPath(selection.start.path)?.context;
-  if (context != null && context.mounted) {
-    _selectionMenuService?.dismiss();
-    _selectionMenuService = UniversalPlatform.isMobile
-        ? MobileSelectionMenu(
-            context: context,
-            editorState: editorState,
-            selectionMenuItems: items,
-            deleteSlashByDefault: shouldInsertSlash,
-            deleteKeywordsByDefault: deleteKeywordsByDefault,
-            singleColumn: singleColumn,
-            style: MobileSelectionMenuStyle.fromTheme(Theme.of(context)),
-            startOffset: editorState.selection?.start.offset ?? 0,
-          )
-        : SelectionMenu(
-            context: context,
-            editorState: editorState,
-            selectionMenuItems: items,
-            deleteSlashByDefault: shouldInsertSlash,
-            deleteKeywordsByDefault: deleteKeywordsByDefault,
-            singleColumn: singleColumn,
-            style: style,
-          );
+    final context = editorState.getNodeAtPath(afterSelection.start.path)?.context;
+    if (context != null && context.mounted) {
+      _selectionMenuService?.dismiss();
+      _selectionMenuService = UniversalPlatform.isMobile
+          ? MobileSelectionMenu(
+              context: context,
+              editorState: editorState,
+              selectionMenuItems: items,
+              deleteSlashByDefault: shouldInsertSlash,
+              deleteKeywordsByDefault: deleteKeywordsByDefault,
+              singleColumn: singleColumn,
+              style: MobileSelectionMenuStyle.fromTheme(Theme.of(context)),
+              startOffset: editorState.selection?.start.offset ?? 0,
+            )
+          : SelectionMenu(
+              context: context,
+              editorState: editorState,
+              selectionMenuItems: items,
+              deleteSlashByDefault: shouldInsertSlash,
+              deleteKeywordsByDefault: deleteKeywordsByDefault,
+              singleColumn: singleColumn,
+              style: style,
+            );
 
-    // disable the keyboard service
-    editorState.service.keyboardService?.disable();
+      // disable the keyboard service
+      editorState.service.keyboardService?.disable();
 
-    try {
-      await _selectionMenuService?.show();
-    } finally {
-      editorState.service.keyboardService?.enable();
+      try {
+        await _selectionMenuService?.show();
+      } finally {
+        editorState.service.keyboardService?.enable();
+      }
+    }
+
+    return true;
+  } finally {
+    if (shouldInsertSlash) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => keepEditorFocusNotifier.decrease(),
+      );
     }
   }
-
-  if (shouldInsertSlash) {
-    WidgetsBinding.instance.addPostFrameCallback(
-      (timeStamp) => keepEditorFocusNotifier.decrease(),
-    );
-  }
-
-  return true;
 }
 
 bool _isSupportSlashMenuNode(

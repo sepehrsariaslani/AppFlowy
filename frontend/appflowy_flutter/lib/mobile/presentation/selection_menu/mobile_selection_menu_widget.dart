@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -9,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'mobile_selection_menu_item.dart';
 import 'mobile_selection_menu_item_widget.dart';
 import 'slash_keyboard_service_interceptor.dart';
+import 'slash_search.dart';
 
 class MobileSelectionMenuWidget extends StatefulWidget {
   const MobileSelectionMenuWidget({
@@ -55,7 +54,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
 
   List<SelectionMenuItem> _showingItems = [];
 
-  int _searchCounter = 0;
+  String? _initialNodeId;
 
   EditorState get editorState => widget.editorState;
 
@@ -86,45 +85,28 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
   set keyword(String newKeyword) {
     _keyword = newKeyword;
 
-    // Search items according to the keyword, and calculate the length of
-    //  the longest keyword, which is used to dismiss the selection_service.
-    var maxKeywordLength = 0;
-
-    final items = newKeyword.isEmpty
-        ? widget.items
+    final query = normalizeSlashSearch(newKeyword);
+    _showingItems = query.isEmpty
+        ? buildInitialItems()
         : filterItems
             .where(
-              (item) => item.allKeywords.any((keyword) {
-                final value = keyword.contains(newKeyword.toLowerCase());
-                if (value) {
-                  maxKeywordLength = max(maxKeywordLength, keyword.length);
-                }
-                return value;
-              }),
+              (item) => matchesSlashSearch(
+                query,
+                [item.name, ...item.allKeywords],
+              ),
             )
             .toList(growable: false);
-
-    AppFlowyEditorLog.ui.debug('$items');
-
-    if (keyword.length >= maxKeywordLength + 2 &&
-        !(widget.deleteSlashByDefault && _searchCounter < 2)) {
-      return widget.onExit();
-    }
-
-    _showingItems = items;
     refreshSelectedIndex();
-
-    if (_showingItems.isEmpty) {
-      _searchCounter++;
-    } else {
-      _searchCounter = 0;
-    }
   }
 
   @override
   void initState() {
     super.initState();
     _showingItems = buildInitialItems();
+    final selection = editorState.selection;
+    _initialNodeId = selection == null
+        ? null
+        : editorState.getNodeAtPath(selection.start.path)?.id;
 
     keepEditorFocusNotifier.increase();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -143,8 +125,22 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
         return false;
       },
       onEnter: () {
-        if (!mounted) return;
-        if (_showingItems.isEmpty) return;
+        if (!mounted) return false;
+        if (_showingItems.isEmpty ||
+            selectedIndex < 0 ||
+            selectedIndex >= _showingItems.length) {
+          widget.onExit();
+          return false;
+        }
+        final selection = editorState.selection;
+        if (selection == null ||
+            !selection.isCollapsed ||
+            _initialNodeId == null ||
+            editorState.getNodeAtPath(selection.start.path)?.id !=
+                _initialNodeId) {
+          widget.onExit();
+          return false;
+        }
         final item = _showingItems[selectedIndex];
         if (item is MobileSelectionMenuItem) {
           selectedIndex = 0;
@@ -156,6 +152,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
             context,
           );
         }
+        return true;
       },
     );
     editorState.service.keyboardService
@@ -177,11 +174,12 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
   Widget build(BuildContext context) {
     return SizedBox(
       height: 192,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.showAtTop) Spacer(),
-          Focus(
+      child: Align(
+        alignment: widget.showAtTop
+            ? AlignmentDirectional.bottomStart
+            : AlignmentDirectional.topStart,
+        widthFactor: 1,
+        child: Focus(
             focusNode: _focusNode,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -204,9 +202,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
                       widget.itemCountFilter,
                     ),
             ),
-          ),
-          if (!widget.showAtTop) Spacer(),
-        ],
+        ),
       ),
     );
   }
@@ -228,6 +224,10 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
       return;
     }
     final node = editorState.getNodeAtPath(selection.start.path);
+    if (_initialNodeId == null || node?.id != _initialNodeId) {
+      widget.onExit();
+      return;
+    }
     final text = node?.delta?.toPlainText() ?? '';
     if (startOffset < 0 || endOffset > text.length) {
       widget.onExit();
@@ -290,9 +290,13 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
         final item = items[i];
         if (i != 0 && i % (widget.maxItemInRow) == 0) {
           columns.add(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: itemWidgets,
+            SizedBox(
+              width: 240,
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: itemWidgets,
+              ),
             ),
           );
           itemWidgets = [];
@@ -312,9 +316,13 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
       }
       if (itemWidgets.isNotEmpty) {
         columns.add(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: itemWidgets,
+          SizedBox(
+            width: 240,
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: itemWidgets,
+            ),
           ),
         );
         itemWidgets = [];

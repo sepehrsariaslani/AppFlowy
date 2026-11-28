@@ -10,7 +10,7 @@ class SlashKeyboardServiceInterceptor extends EditorKeyboardInterceptor {
   });
 
   final AsyncValueGetter<bool> onDelete;
-  final VoidCallback onEnter;
+  final bool Function() onEnter;
 
   @override
   Future<bool> interceptDelete(
@@ -32,8 +32,7 @@ class SlashKeyboardServiceInterceptor extends EditorKeyboardInterceptor {
     List<CharacterShortcutEvent> characterShortcutEvents,
   ) async {
     final text = insertion.textInserted;
-    if (text.contains('\n')) {
-      onEnter.call();
+    if (text.contains('\n') && onEnter.call()) {
       return true;
     }
     return super
