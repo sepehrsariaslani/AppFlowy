@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -49,8 +50,8 @@ class MobileSectionFolder extends StatelessWidget {
               ),
               if (state.isExpanded)
                 Padding(
-                  padding: const EdgeInsets.only(
-                    left: HomeSpaceViewSizes.leftPadding,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: HomeSpaceViewSizes.leftPadding,
                   ),
                   child: _Pages(
                     views: views,
@@ -89,15 +90,17 @@ class _Pages extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final archive = PageArchiveScope.of(context);
+    final visible = views.where((view) => archive?.hides(view) != true).toList();
     return Column(
-      children: views
+      children: visible
           .map(
             (view) => MobileViewItem(
               key: ValueKey(
                 '${FolderSpaceType.private.name} ${view.id}',
               ),
               spaceType: spaceType,
-              isFirstChild: view.id == views.first.id,
+              isFirstChild: view.id == visible.first.id,
               view: view,
               level: 0,
               leftPadding: HomeSpaceViewSizes.leftPadding,

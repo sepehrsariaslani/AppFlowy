@@ -1,5 +1,8 @@
 import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_icon.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -64,20 +67,25 @@ class SidebarArchiveButton extends StatelessWidget {
         icon: const Icon(Icons.archive_outlined, size: 18),
         label: Text(archiveText(context, 'Archive', 'آرشیو'), style: const TextStyle(fontSize: 13)),
         onPressed: () {
-          archive.refresh();
-          showDialog<void>(
-            context: context,
-            builder: (_) => _ArchiveDialog(controller: archive),
-          );
+          showPageArchiveDialog(context, archive);
         },
       ),
     );
   }
 }
 
+Future<void> showPageArchiveDialog(BuildContext context, PageArchiveController archive,
+    {ValueChanged<ViewPB>? onOpen}) async {
+  if (!archive.active) return;
+  archive.refresh();
+  await showDialog<void>(context: context,
+    builder: (_) => _ArchiveDialog(controller: archive, onOpen: onOpen));
+}
+
 class _ArchiveDialog extends StatefulWidget {
-  const _ArchiveDialog({required this.controller});
+  const _ArchiveDialog({required this.controller, this.onOpen});
   final PageArchiveController controller;
+  final ValueChanged<ViewPB>? onOpen;
 
   @override
   State<_ArchiveDialog> createState() => _ArchiveDialogState();
@@ -85,6 +93,7 @@ class _ArchiveDialog extends StatefulWidget {
 
 class _ArchiveDialogState extends State<_ArchiveDialog> {
   String _query = '';
+  bool _opening = false;
 
   String _normalize(String value) => value.toLowerCase()
       .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
@@ -103,7 +112,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
           title: Text(archiveText(context, 'Archived pages', 'صفحات آرشیوشده')),
           content: SizedBox(
             width: 440,
-            height: 360,
+            height: (MediaQuery.sizeOf(context).height * .48).clamp(120.0, 360.0).toDouble(),
             child: Column(
               children: [
                 Text(archiveText(context, 'Archived pages keep their content and original location.',
@@ -138,14 +147,31 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                           key: ValueKey(page.id),
                           leading: SizedBox.square(dimension: 20, child: page.buildIcon(context)),
                           title: Text(page.nameOrDefault, overflow: TextOverflow.ellipsis),
-                          onTap: !archive.active || archive.busy ? null : () {
-                            Navigator.of(context).pop();
-                            page.id.navigateTo();
+                          onTap: !archive.active || archive.busy || _opening ? null : () async {
+                            setState(() => _opening = true);
+                            try {
+                              final result = await ViewBackendService.getView(page.id);
+                              if (!context.mounted || !archive.active) return;
+                              final fresh = result.toNullable();
+                              if (fresh == null || !PageArchiveIndex.archived(fresh)) {
+                                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(), type: ToastificationType.warning);
+                                archive.refresh();
+                                return;
+                              }
+                              Navigator.of(context).pop();
+                              if (widget.onOpen != null) {
+                                widget.onOpen!(fresh);
+                              } else {
+                                fresh.id.navigateTo();
+                              }
+                            } finally {
+                              if (mounted) setState(() => _opening = false);
+                            }
                           },
                           trailing: IconButton(
                             tooltip: archiveText(context, 'Restore to sidebar', 'بازگرداندن به سایدبار'),
                             icon: const Icon(Icons.unarchive_outlined),
-                            onPressed: !archive.active || archive.busy || page.isLocked ? null : () async {
+                            onPressed: !archive.active || archive.busy || _opening || page.isLocked ? null : () async {
                               final ok = await archive.setArchived(page.id, false);
                               if (!context.mounted || !ok) return;
                               showToastNotification(context: context,

@@ -1,4 +1,6 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/animated_gesture.dart';
@@ -47,6 +49,18 @@ class MobileHomePageHeader extends StatelessWidget {
                       ? _MobileWorkspace(userProfile: userProfile)
                       : _MobileUser(userProfile: userProfile),
                 ),
+                if (PageArchiveScope.of(context) != null)
+                  IconButton(
+                    tooltip: 'notionUi.archiveTitle'.tr(),
+                    icon: const Icon(Icons.archive_outlined),
+                    onPressed: () {
+                      final archive = PageArchiveScope.of(context);
+                      if (archive == null || !archive.active) return;
+                      showPageArchiveDialog(context, archive, onOpen: (view) {
+                        if (context.mounted && archive.active) context.pushView(view);
+                      });
+                    },
+                  ),
                 HomePageSettingsPopupMenu(
                   userProfile: userProfile,
                 ),
@@ -113,7 +127,7 @@ class _MobileWorkspace extends StatelessWidget {
         }
         return AnimatedGestureDetector(
           scaleFactor: 0.99,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           onTapUp: () {
             context.read<UserWorkspaceBloc>().add(
                   UserWorkspaceEvent.fetchWorkspaces(),

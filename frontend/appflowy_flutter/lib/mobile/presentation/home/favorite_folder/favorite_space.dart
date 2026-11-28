@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/home/shared/empty_placeholder.dart';
@@ -67,14 +68,16 @@ class _MobileFavoriteSpaceState extends State<MobileFavoriteSpace>
                 return const SizedBox.shrink();
               }
 
-              if (favoriteState.views.isEmpty) {
+              final archive = PageArchiveScope.of(context);
+              final visible = favoriteState.views.where((entry) => archive?.hides(entry.item) != true).toList();
+              if (visible.isEmpty) {
                 return const EmptySpacePlaceholder(
                   type: MobilePageCardType.favorite,
                 );
               }
 
               return _FavoriteViews(
-                favoriteViews: favoriteState.views.reversed.toList(),
+                favoriteViews: visible.reversed.toList(),
               );
             },
           ),

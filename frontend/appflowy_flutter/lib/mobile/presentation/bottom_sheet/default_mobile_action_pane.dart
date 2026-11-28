@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -8,6 +9,7 @@ import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/recent/recent_views_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -117,6 +119,7 @@ enum MobilePaneActionType {
             final viewBloc = context.read<ViewBloc>();
             final favoriteBloc = context.read<FavoriteBloc>();
             final recentViewsBloc = context.read<RecentViewsBloc?>();
+            final archive = PageArchiveScope.of(context);
             showMobileBottomSheet(
               context,
               showDragHandle: true,
@@ -138,10 +141,12 @@ enum MobilePaneActionType {
                   ],
                   child: BlocBuilder<ViewBloc, ViewState>(
                     builder: (context, state) {
-                      return MobileViewItemBottomSheet(
-                        view: viewBloc.state.view,
+                      final menu = MobileViewItemBottomSheet(
+                        view: state.view,
                         actions: _buildActions(state.view, cardType: cardType),
+                        archive: archive,
                       );
+                      return menu;
                     },
                   ),
                 );

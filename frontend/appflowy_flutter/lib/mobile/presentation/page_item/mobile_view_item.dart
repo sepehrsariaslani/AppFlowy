@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'dart:io';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -66,6 +67,8 @@ class MobileViewItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final archive = PageArchiveScope.of(context);
+    if (archive?.hides(view) == true) return const SizedBox.shrink();
     return BlocProvider(
       create: (_) => ViewBloc(view: view)..add(const ViewEvent.initial()),
       child: BlocConsumer<ViewBloc, ViewState>(
@@ -74,10 +77,11 @@ class MobileViewItem extends StatelessWidget {
             p.lastCreatedView?.id != c.lastCreatedView!.id,
         listener: (context, state) => context.pushView(state.lastCreatedView!),
         builder: (context, state) {
+          if (archive?.hides(state.view) == true) return const SizedBox.shrink();
           return InnerMobileViewItem(
             view: state.view,
             parentView: parentView,
-            childViews: state.view.childViews,
+            childViews: state.view.childViews.where((child) => archive?.hides(child) != true).toList(),
             spaceType: spaceType,
             level: level,
             leftPadding: leftPadding,
@@ -278,7 +282,7 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
       child: SizedBox(
         height: HomeSpaceViewSizes.mViewHeight,
         child: Padding(
-          padding: EdgeInsets.only(left: widget.level * widget.leftPadding),
+          padding: EdgeInsetsDirectional.only(start: widget.level * widget.leftPadding),
           child: Row(
             children: children,
           ),
@@ -321,7 +325,8 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
   // show · if the view can't contain child views.
   Widget _buildLeftIcon() {
     const rightPadding = 6.0;
-    if (context.read<ViewBloc>().state.view.childViews.isEmpty) {
+    final archive = PageArchiveScope.of(context);
+    if (!context.watch<ViewBloc>().state.view.childViews.any((child) => archive?.hides(child) != true)) {
       return HSpace(widget.leftPadding + rightPadding);
     }
 
@@ -329,7 +334,7 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
       behavior: HitTestBehavior.opaque,
       child: Padding(
         padding:
-            const EdgeInsets.only(right: rightPadding, top: 6.0, bottom: 6.0),
+            const EdgeInsetsDirectional.only(end: rightPadding, top: 6.0, bottom: 6.0),
         child: FlowySvg(
           widget.isExpanded ? FlowySvgs.m_expand_s : FlowySvgs.m_collapse_s,
           blendMode: null,

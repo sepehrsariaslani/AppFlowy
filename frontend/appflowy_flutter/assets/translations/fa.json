@@ -12,6 +12,10 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "archiveTitle": "آرشیو",
+    "archivePage": "انتقال به آرشیو",
+    "archiveSuccess": "صفحه به آرشیو منتقل شد",
+    "archiveFailure": "آرشیو صفحه انجام نشد",
     "commandActions": "فرمان‌ها",
     "commandNotifications": "نمایش یا پنهان کردن اعلان‌ها",
     "commandNextSpace": "رفتن به فضای بعدی",

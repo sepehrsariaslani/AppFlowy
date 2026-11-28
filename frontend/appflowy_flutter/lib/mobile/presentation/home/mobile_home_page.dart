@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/features/workspace/data/repositories/rust_workspace_repository_impl.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/home/mobile_home_page_header.dart';
@@ -196,7 +197,7 @@ class _HomePageState extends State<_HomePage> {
 
         final workspaceId = state.currentWorkspace!.workspaceId;
 
-        return Column(
+        final content = Column(
           key: ValueKey('mobile_home_page_$workspaceId'),
           children: [
             // Header
@@ -248,6 +249,15 @@ class _HomePageState extends State<_HomePage> {
             ),
           ],
         );
+        if (state.currentWorkspace!.workspaceType != WorkspaceTypePB.LocalW) return content;
+        final workspaceBloc = context.read<UserWorkspaceBloc>();
+        return PageArchiveHost(key: ValueKey('mobile_archive_$workspaceId'),
+          isCurrent: () => !workspaceBloc.isClosed &&
+              workspaceBloc.state.currentWorkspace?.workspaceId == workspaceId &&
+              workspaceBloc.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW &&
+              !(workspaceBloc.state.actionResult?.actionType == WorkspaceActionType.open &&
+                workspaceBloc.state.actionResult?.isLoading == true),
+          child: content);
       },
     );
   }

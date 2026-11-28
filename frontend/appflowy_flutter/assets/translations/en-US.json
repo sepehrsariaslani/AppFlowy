@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "archiveTitle": "Archive",
+    "archivePage": "Archive page",
+    "archiveSuccess": "Page archived",
+    "archiveFailure": "Could not archive page",
     "commandActions": "Commands",
     "commandNotifications": "Toggle notifications",
     "commandNextSpace": "Next space",

@@ -183,7 +183,10 @@ class PageArchiveController extends ChangeNotifier {
       }
       final updated = await ViewBackendService.updateViewExtra(
         viewId: id,
-        update: (extra) => PageArchiveIndex.write(extra, archived),
+        update: (extra) {
+          if (!active || revision != _revision) throw StateError('Archive workspace changed');
+          PageArchiveIndex.write(extra, archived);
+        },
       );
       if (!active || revision != _revision) return false;
       if (updated.isFailure) {

@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -39,7 +40,8 @@ class _MobileRecentFolderState extends State<MobileRecentFolder> {
             final ids = <String>{};
 
             List<ViewPB> recentViews = state.views.map((e) => e.item).toList();
-            recentViews.retainWhere((element) => ids.add(element.id));
+            final archive = PageArchiveScope.of(context);
+            recentViews.retainWhere((element) => ids.add(element.id) && archive?.hides(element) != true);
 
             // only keep the first 20 items.
             recentViews = recentViews.take(20).toList();

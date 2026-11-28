@@ -5,6 +5,7 @@ import 'package:appflowy/startup/tasks/app_widget.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/recent/recent_views_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -24,9 +25,11 @@ class MobileViewItemBottomSheet extends StatefulWidget {
     required this.view,
     required this.actions,
     this.defaultType = MobileBottomSheetType.view,
+    this.archive,
   });
 
   final ViewPB view;
+  final PageArchiveController? archive;
   final MobileBottomSheetType defaultType;
   final List<MobileViewItemBottomSheetBodyAction> actions;
 
@@ -38,6 +41,7 @@ class MobileViewItemBottomSheet extends StatefulWidget {
 class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
   MobileBottomSheetType type = MobileBottomSheetType.view;
   final fToast = FToast();
+  bool _archiving = false;
 
   @override
   void initState() {
@@ -51,7 +55,7 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
   Widget build(BuildContext context) {
     switch (type) {
       case MobileBottomSheetType.view:
-        return MobileViewItemBottomSheetBody(
+        final body = MobileViewItemBottomSheetBody(
           actions: widget.actions,
           isFavorite: widget.view.isFavorite,
           onAction: (action) {
@@ -96,6 +100,26 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
             }
           },
         );
+        final archive = widget.archive;
+        if (archive == null || !PageArchiveIndex.canArchive(widget.view)) return body;
+        return Column(mainAxisSize: MainAxisSize.min, children: [
+          body,
+          ListTile(
+            leading: const Icon(Icons.archive_outlined),
+            title: Text('notionUi.archivePage'.tr()),
+            enabled: !_archiving && archive.active && archive.loaded && !archive.busy,
+            onTap: () async {
+              if (_archiving || !archive.active || archive.busy || !archive.loaded) return;
+              setState(() => _archiving = true);
+              final success = await archive.setArchived(widget.view.id, true);
+              if (!mounted) return;
+              setState(() => _archiving = false);
+              if (success) Navigator.of(context).pop();
+              showToastNotification(message: (success ? 'notionUi.archiveSuccess' : 'notionUi.archiveFailure').tr(),
+                type: success ? ToastificationType.success : ToastificationType.warning);
+            },
+          ),
+        ]);
       case MobileBottomSheetType.rename:
         return MobileBottomSheetRenameWidget(
           name: widget.view.name,

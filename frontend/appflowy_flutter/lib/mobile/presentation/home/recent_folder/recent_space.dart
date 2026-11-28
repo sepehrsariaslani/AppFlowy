@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/mobile/presentation/home/shared/empty_placeholder.dart';
 import 'package:appflowy/mobile/presentation/home/shared/mobile_page_card.dart';
 import 'package:appflowy/util/theme_extension.dart';
@@ -33,7 +34,8 @@ class _MobileRecentSpaceState extends State<MobileRecentSpace>
             return const SizedBox.shrink();
           }
 
-          final recentViews = _filterRecentViews(state.views);
+          final archive = PageArchiveScope.of(context);
+          final recentViews = _filterRecentViews(state.views).where((entry) => archive?.hides(entry.item) != true).toList();
 
           if (recentViews.isEmpty) {
             return const Center(

@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -41,8 +42,8 @@ class MobileSpace extends StatelessWidget {
               onPressed: () => _showSpaceMenu(context),
             ),
             Padding(
-              padding: const EdgeInsets.only(
-                left: HomeSpaceViewSizes.mHorizontalPadding,
+              padding: const EdgeInsetsDirectional.only(
+                start: HomeSpaceViewSizes.mHorizontalPadding,
               ),
               child: _Pages(
                 key: ValueKey(currentSpace.id),
@@ -139,15 +140,17 @@ class _Pages extends StatelessWidget {
                 .toList();
             Log.error('some view id are duplicated: $duplicatedViews');
           }
+          final archive = PageArchiveScope.of(context);
+          final visible = childViews.where((view) => archive?.hides(view) != true).toList();
           return Column(
-            children: childViews
+            children: visible
                 .map(
                   (view) => MobileViewItem(
                     key: ValueKey(
                       '${space.id} ${view.id}',
                     ),
                     spaceType: spaceType,
-                    isFirstChild: view.id == state.view.childViews.first.id,
+                    isFirstChild: view.id == visible.first.id,
                     view: view,
                     level: 0,
                     leftPadding: HomeSpaceViewSizes.leftPadding,
