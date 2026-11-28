@@ -58,12 +58,19 @@ class _DraggleOptionButtonFeedbackState
         0.8;
 
     return Opacity(
-      opacity: 0.7,
+      opacity: 0.88,
       child: Material(
         color: Colors.transparent,
         child: Container(
           constraints: BoxConstraints(
-            maxWidth: maxWidth,
+            maxWidth: maxWidth.clamp(0.0, 480.0).toDouble(),
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: [BoxShadow(offset: const Offset(0, 3), blurRadius: 12,
+              color: Theme.of(context).colorScheme.shadow.withValues(alpha: .12))],
           ),
           child: IntrinsicHeight(
             child: Provider.value(

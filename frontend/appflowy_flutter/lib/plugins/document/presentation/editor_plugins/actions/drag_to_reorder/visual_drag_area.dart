@@ -32,7 +32,7 @@ class VisualDragArea extends StatelessWidget {
 
     final selectable = targetNode.selectable;
     final renderBox = selectable?.context.findRenderObject() as RenderBox?;
-    if (selectable == null || renderBox == null) {
+    if (selectable == null || renderBox == null || !renderBox.attached || !renderBox.hasSize) {
       return const SizedBox.shrink();
     }
 
@@ -49,8 +49,8 @@ class VisualDragArea extends StatelessWidget {
     final (verticalPosition, horizontalPosition, globalBlockRect) = position;
 
     // 44 is the width of the drag indicator
-    const indicatorWidth = 44.0;
-    final width = globalBlockRect.width - indicatorWidth;
+    final indicatorWidth = min(44.0, globalBlockRect.width / 4);
+    final width = max(0.0, globalBlockRect.width - indicatorWidth);
 
     Widget child = Container(
       height: 2,
@@ -88,8 +88,8 @@ class VisualDragArea extends StatelessWidget {
     // If the horizontal position is center, we need to show two indicators
     //which represent moving the block as the child of the target node.
     if (horizontalPosition == HorizontalPosition.center) {
-      const breakWidth = 22.0;
-      const padding = 8.0;
+      final breakWidth = min(22.0, width / 4);
+      final padding = min(8.0, width / 4);
       child = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -101,7 +101,7 @@ class VisualDragArea extends StatelessWidget {
           const SizedBox(width: padding),
           Container(
             height: 2,
-            width: width - breakWidth - padding,
+            width: max(0.0, width - breakWidth - padding),
             color: Theme.of(context).colorScheme.primary,
           ),
         ],
@@ -113,7 +113,7 @@ class VisualDragArea extends StatelessWidget {
           ? globalBlockRect.top
           : globalBlockRect.bottom,
       // 44 is the width of the drag indicator
-      left: globalBlockRect.left + 44,
+      left: globalBlockRect.left + indicatorWidth,
       child: child,
     );
   }

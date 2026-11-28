@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/drag_to_reorder/util.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/drag_to_reorder/visual_drag_area.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -54,6 +55,7 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
   @override
   Widget build(BuildContext context) {
     return Draggable<Node>(
+      maxSimultaneousDrags: widget.editorState.editable ? 1 : 0,
       data: node,
       onDragStarted: _onDragStart,
       onDragUpdate: _onDragUpdate,
@@ -74,12 +76,14 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
   }
 
   void _onDragStart() {
+    globalPosition = null;
     EditorNotification.dragStart().post();
     isDraggingAppFlowyEditorBlock.value = true;
     widget.editorState.selectionService.removeDropTarget();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
+    if (!mounted || !widget.editorState.editable) return;
     isDraggingAppFlowyEditorBlock.value = true;
 
     final offset = details.globalPosition;
@@ -138,12 +142,15 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
 
     widget.editorState.selectionService.removeDropTarget();
 
-    if (globalPosition == null) {
+    final offset = globalPosition;
+    globalPosition = null;
+    if (offset == null || !mounted || !widget.editorState.editable) {
+      EditorNotification.dragEnd().post();
       return;
     }
 
     final data = widget.editorState.selectionService.getDropTargetRenderData(
-      globalPosition!,
+      offset,
       interceptor: (context, targetNode) {
         // if the cursor node is in a columns block or a column block,
         //  we will return the node's parent instead to support dragging a node to the inside of a columns block or a column block.
@@ -152,7 +159,7 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
           final position = getDragAreaPosition(
             context,
             targetNode,
-            globalPosition!,
+            offset,
           );
 
           if (position != null && position.$2 == HorizontalPosition.right) {
@@ -180,8 +187,10 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
       context,
       node: widget.blockComponentContext.node,
       acceptedPath: data?.cursorNode?.path,
-      dragOffset: globalPosition!,
-    ).then((_) {
+      dragOffset: offset,
+    ).catchError((Object error, StackTrace stackTrace) {
+      Log.error(error);
+    }).whenComplete(() {
       EditorNotification.dragEnd().post();
     });
   }

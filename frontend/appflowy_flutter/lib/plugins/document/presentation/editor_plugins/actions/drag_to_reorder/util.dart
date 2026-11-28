@@ -30,6 +30,8 @@ Future<void> dragToMoveNode(
   }
 
   final editorState = context.read<EditorState>();
+  if (!editorState.editable ||
+      editorState.getNodeAtPath(node.path)?.id != node.id) return;
   final targetNode = editorState.getNodeAtPath(acceptedPath);
   if (targetNode == null) {
     Log.info('targetNode is null');
@@ -131,7 +133,7 @@ Future<void> dragToMoveNode(
         });
       }
 
-      transaction.insertNode(targetNode.path.previous, columnNode);
+      transaction.insertNode(targetNode.path, columnNode);
       transaction.deleteNode(node);
     } else {
       final columnsNode = simpleColumnsNode(
@@ -153,14 +155,12 @@ Future<void> dragToMoveNode(
   }
   // Determine the new path based on drop position
   // For VerticalPosition.top, we keep the target node's path
-  if (verticalPosition == VerticalPosition.bottom) {
-    if (horizontalPosition == HorizontalPosition.left) {
-      newPath = newPath.next;
-    } else if (horizontalPosition == HorizontalPosition.center &&
-        nodeTypesThatCanContainChildNode.contains(targetNode.type)) {
-      // check if the target node can contain a child node
-      newPath = newPath.child(0);
-    }
+  if (horizontalPosition == HorizontalPosition.center &&
+      verticalPosition != VerticalPosition.top &&
+      nodeTypesThatCanContainChildNode.contains(targetNode.type)) {
+    newPath = newPath.child(0);
+  } else if (verticalPosition != VerticalPosition.top) {
+    newPath = newPath.next;
   }
 
   // Check if the drop should be ignored
@@ -190,7 +190,7 @@ Future<void> dragToMoveNode(
 ) {
   final selectable = dragTargetNode.selectable;
   final renderBox = selectable?.context.findRenderObject() as RenderBox?;
-  if (selectable == null || renderBox == null) {
+  if (selectable == null || renderBox == null || !renderBox.attached || !renderBox.hasSize) {
     return null;
   }
 
@@ -212,41 +212,32 @@ Future<void> dragToMoveNode(
     return null;
   }
 
-  // Determine the relative position
-  HorizontalPosition horizontalPosition = HorizontalPosition.left;
-  VerticalPosition verticalPosition;
+  final zone = classifyBlockDrop(globalBlockRect, dragOffset,
+    canNest: nodeTypesThatCanContainChildNode.contains(dragTargetNode.type));
+  if (zone == null) return null;
+  return (zone.$1, zone.$2, globalBlockRect);
+}
 
-  // | ----------------------------- block ----------------------------- |
-  // | 1. -- 88px --| 2. ---------------------------- | 3. ---- 1/5 ---- |
-  // 1. drag the node under the block as a sibling node
-  // 2. drag the node inside the block as a child node
-  // 3. create a column block to contain the node and the drag node
-
-  // Horizontal position, please refer to the diagram above
-  // 88px is a hardcoded value, it can be changed based on the project's design
-  if (dragOffset.dx < globalBlockRect.left + 88) {
-    horizontalPosition = HorizontalPosition.left;
-  } else if (dragOffset.dx > globalBlockRect.right * 4.0 / 5.0) {
-    horizontalPosition = HorizontalPosition.right;
-  } else if (nodeTypesThatCanContainChildNode.contains(dragTargetNode.type)) {
-    horizontalPosition = HorizontalPosition.center;
+/// Physical column edges are kept left/right to match the existing column
+/// transaction model. Compute from local coordinates, not screen origin.
+/// Top/bottom edges move siblings; the middle supports columns or nesting.
+(VerticalPosition, HorizontalPosition)? classifyBlockDrop(
+  Rect rect, Offset pointer, {required bool canNest}
+) {
+  if (rect.width <= 0 || rect.height <= 0 || !rect.contains(pointer)) return null;
+  final x = pointer.dx - rect.left;
+  final y = (pointer.dy - rect.top) / rect.height;
+  final edge = (rect.width * .15).clamp(16.0, 64.0).toDouble();
+  final startEdge = rect.width >= 160 && x < edge;
+  final endEdge = rect.width >= 160 && x >= rect.width - edge;
+  if (y < 1 / 3) return (VerticalPosition.top, HorizontalPosition.left);
+  if (y >= 2 / 3) return (VerticalPosition.bottom, HorizontalPosition.left);
+  if (endEdge) return (VerticalPosition.middle, HorizontalPosition.right);
+  if (startEdge) return (VerticalPosition.middle, HorizontalPosition.left);
+  if (canNest && rect.width >= 120) {
+    return (VerticalPosition.middle, HorizontalPosition.center);
   }
-
-  // | ----------------------------------------------------------------- | <- if the drag position is in this area, the vertical position is top
-  // | ----------------------------- block ----------------------------- | <- if the drag position is in this area, the vertical position is middle
-  // | ----------------------------------------------------------------- | <- if the drag position is in this area, the vertical position is bottom
-
-  // Vertical position
-  final heightThird = globalBlockRect.height / 3;
-  if (dragOffset.dy < globalBlockRect.top + heightThird) {
-    verticalPosition = VerticalPosition.top;
-  } else if (dragOffset.dy < globalBlockRect.top + heightThird * 2) {
-    verticalPosition = VerticalPosition.middle;
-  } else {
-    verticalPosition = VerticalPosition.bottom;
-  }
-
-  return (verticalPosition, horizontalPosition, globalBlockRect);
+  return (VerticalPosition.bottom, HorizontalPosition.left);
 }
 
 bool shouldIgnoreDragTarget({
