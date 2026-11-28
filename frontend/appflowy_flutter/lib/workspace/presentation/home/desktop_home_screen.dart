@@ -41,18 +41,25 @@ import 'home_layout.dart';
 import 'home_stack.dart';
 import 'menu/sidebar/slider_menu_hover_trigger.dart';
 
-class DesktopHomeScreen extends StatelessWidget {
+class DesktopHomeScreen extends StatefulWidget {
   const DesktopHomeScreen({super.key});
 
   static const routeName = '/DesktopHomeScreen';
 
   @override
+  State<DesktopHomeScreen> createState() => _DesktopHomeScreenState();
+}
+
+class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
+  late final _initialWorkspace = Future.wait([
+    FolderEventGetCurrentWorkspaceSetting().send(),
+    getIt<AuthService>().getUser(),
+  ]);
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-      future: Future.wait([
-        FolderEventGetCurrentWorkspaceSetting().send(),
-        getIt<AuthService>().getUser(),
-      ]),
+      future: _initialWorkspace,
       builder: (context, snapshots) {
         if (!snapshots.hasData) {
           return _buildLoading();
@@ -109,20 +116,10 @@ class DesktopHomeScreen extends StatelessWidget {
                 listenWhen: (p, c) => p.latestView != c.latestView,
                 listener: (context, state) {
                   final view = state.latestView;
-                  if (view != null) {
-                    // Only open the last opened view if the [TabsState.currentPageManager] current opened plugin is blank and the last opened view is not null.
-                    // All opened widgets that display on the home screen are in the form of plugins. There is a list of built-in plugins defined in the [PluginType] enum, including board, grid and trash.
-                    final currentPageManager =
-                        context.read<TabsBloc>().state.currentPageManager;
-
-                    if (currentPageManager.plugin.pluginType ==
-                        PluginType.blank) {
-                      getIt<TabsBloc>().add(
-                        TabsEvent.openPlugin(plugin: view.plugin()),
-                      );
-                    }
-
-                    // switch to the space that contains the last opened view
+                  // Session restoration owns startup navigation. The shared
+                  // latest-view notification must not replace an empty tab.
+                  if (view != null &&
+                      context.read<TabsBloc>().state.currentPageManager.plugin.id == view.id) {
                     _switchToSpace(view);
                   }
                 },
@@ -137,9 +134,13 @@ class DesktopHomeScreen extends StatelessWidget {
                     )..add(UserWorkspaceEvent.initialize()),
                     child: BlocListener<UserWorkspaceBloc, UserWorkspaceState>(
                       listenWhen: (previous, current) =>
-                          previous.currentWorkspace != current.currentWorkspace,
+                          previous.currentWorkspace?.workspaceId != current.currentWorkspace?.workspaceId,
                       listener: (context, state) {
                         if (!context.mounted) return;
+                        final id = state.currentWorkspace?.workspaceId;
+                        if (id != null && id.isNotEmpty) {
+                          context.read<TabsBloc>().add(TabsEvent.restoreSession(userProfile.id.toString(), id));
+                        }
                         final workspaceBloc =
                             context.read<UserWorkspaceBloc?>();
                         final spaceBloc = context.read<SpaceBloc?>();

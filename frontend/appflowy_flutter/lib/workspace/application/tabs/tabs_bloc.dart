@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/plugins/blank/blank.dart';
 import 'package:appflowy/plugins/util.dart';
@@ -7,6 +9,8 @@ import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/page_tree_expansion.dart';
 import 'package:appflowy/workspace/application/tabs/tab_order.dart';
+import 'package:appflowy/workspace/application/tabs/tab_session.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy/workspace/application/tabs/navigation_history.dart';
 import 'package:appflowy/workspace/application/tabs/closed_tab_history.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -36,6 +40,12 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   int _workspaceGeneration = 0;
   bool _reopening = false;
   bool _historyBusy = false;
+  late final _sessionStore = TabSessionStore(getIt<KeyValueStorage>());
+  String? _sessionAccount;
+  String? _sessionWorkspace;
+  int _sessionIntent = 0;
+  bool _restoringSession = false;
+  bool get isRestoringSession => _restoringSession;
 
   String? _lastOpenedPluginId;
   String? _lastOpenedViewId;
@@ -54,6 +64,10 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   void _dispatch() {
     on<TabsEvent>(
       (event, emit) async {
+        final isSessionEvent = event is _RestoreSession || event is _SwitchWorkspace;
+        final generationBefore = _workspaceGeneration;
+        final previous = state;
+        if (!isSessionEvent) ++_sessionIntent;
         await event.when(
           navigateHistory: (int offset) async {
             if (_historyBusy || navigationHistory.target(offset) == null) return;
@@ -286,24 +300,122 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               ..hideSecondaryPlugin()
               ..expandSecondaryPlugin();
             _setLatestOpenView();
+            _persistSession();
+          },
+          restoreSession: (accountId, workspaceId) async {
+            if (_sessionAccount == accountId && _sessionWorkspace == workspaceId) return;
+            _resetWorkspace(emit);
+            _sessionAccount = accountId;
+            _sessionWorkspace = workspaceId;
+            final generation = _workspaceGeneration;
+            final intent = _sessionIntent;
+            _restoringSession = true;
+            bool sameScope() => !isClosed && !emit.isDone && generation == _workspaceGeneration;
+            bool current() => sameScope() && intent == _sessionIntent;
+            try {
+              final saved = await _sessionStore.read(accountId, workspaceId);
+              if (!current()) return;
+              final setting = await FolderEventGetCurrentWorkspaceSetting().send();
+              if (!current() || setting.isFailure) return;
+              final workspace = setting.getOrThrow();
+              if (workspace.workspaceId != workspaceId) return;
+              final views = await ViewBackendService.getAllViews();
+              if (!current() || views.isFailure) return;
+              final allowed = {for (final view in views.getOrThrow().items)
+                if (!view.isSpace && view.id != workspaceId) view.id: view};
+              final confirmed = await FolderEventGetCurrentWorkspaceSetting().send();
+              if (!current() || confirmed.isFailure ||
+                  confirmed.getOrThrow().workspaceId != workspaceId) return;
+              final entries = saved?.tabs ?? <SavedTab>[
+                if (workspace.hasLatestView()) (id: workspace.latestView.id, pinned: false),
+              ];
+              final selectedId = saved == null
+                  ? (workspace.hasLatestView() ? workspace.latestView.id : null)
+                  : saved.activeId;
+              final managers = <PageManager>[];
+              int selected = -1;
+              for (final entry in entries) {
+                final view = allowed[entry.id];
+                if (view == null) continue;
+                try {
+                  final plugin = view.plugin();
+                  final manager = PageManager()..isPinned = entry.pinned;
+                  manager.setPlugin(plugin, false);
+                  if (entry.id == selectedId) selected = managers.length;
+                  managers.add(manager);
+                } catch (error) {
+                  Log.error(error);
+                }
+              }
+              if (selectedId == null || managers.isEmpty) {
+                selected = managers.length;
+                managers.add(PageManager());
+              }
+              if (selected < 0) selected = 0;
+              final previous = state;
+              final next = TabsState(currentIndex: selected, pageManagers: managers);
+              emit(next);
+              _disposeRemoved(previous, next);
+              _setLatestOpenView();
+              final view = menuSharedState.latestOpenView;
+              if (view != null) _expandAncestors(view);
+            } catch (error) {
+              Log.error(error);
+            } finally {
+              if (sameScope()) {
+                _restoringSession = false;
+                // User navigation while loading takes precedence. Never save
+                // a blank fallback after a failed storage/backend read.
+                if (intent != _sessionIntent) _persistSession();
+              }
+            }
           },
           switchWorkspace: (workspaceId) {
-            // Tabs, including pinned tabs, are scoped to one workspace.
-            final previous = state;
-            final next = TabsState();
-            _lastOpenedPluginId = null;
-            _lastOpenedViewId = null;
-            _lastOpenTime = null;
-            emit(next);
-            _disposeRemoved(previous, next);
-            menuSharedState.latestOpenView = null;
-            ++_workspaceGeneration;
-            navigationHistory.clear();
-            closedTabs.clear();
+            if (_sessionWorkspace == workspaceId) return;
+            _resetWorkspace(emit);
+            _sessionAccount = null;
+            _sessionWorkspace = null;
           },
         );
+        if (!isSessionEvent && !_restoringSession && !isClosed &&
+            generationBefore == _workspaceGeneration && !identical(previous, state)) {
+          _persistSession();
+        }
       },
     );
+  }
+
+  void _resetWorkspace(Emitter<TabsState> emit) {
+    final previous = state;
+    final next = TabsState();
+    _resetOpenDeduplication();
+    ++_workspaceGeneration;
+    _restoringSession = false;
+    emit(next);
+    _disposeRemoved(previous, next);
+    menuSharedState.latestOpenView = null;
+    navigationHistory.clear();
+    closedTabs.clear();
+  }
+
+  void _persistSession() {
+    final account = _sessionAccount;
+    final workspace = _sessionWorkspace;
+    if (account == null || workspace == null || _restoringSession) return;
+    final tabs = <SavedTab>[];
+    for (final manager in state.pageManagers) {
+      final notifier = manager.plugin.notifier;
+      if (notifier is ViewPluginNotifier && !notifier.view.isSpace) {
+        tabs.add((id: notifier.view.id, pinned: manager.isPinned));
+      }
+    }
+    final notifier = state.currentPageManager.plugin.notifier;
+    final snapshot = TabSession(tabs: tabs,
+      activeId: notifier is ViewPluginNotifier && !notifier.view.isSpace
+          ? notifier.view.id : null);
+    unawaited(_sessionStore.write(account, workspace, snapshot).catchError((Object error) {
+      Log.error(error);
+    }));
   }
 
   // Rust flowy-error/src/code.rs: RecordNotFound = 3. GetView
@@ -447,6 +559,8 @@ class TabsEvent with _$TabsEvent {
   const factory TabsEvent.closeSecondaryPlugin() = _CloseSecondaryPlugin;
 
   const factory TabsEvent.expandSecondaryPlugin() = _ExpandSecondaryPlugin;
+
+  const factory TabsEvent.restoreSession(String accountId, String workspaceId) = _RestoreSession;
 
   const factory TabsEvent.switchWorkspace(String workspaceId) =
       _SwitchWorkspace;
