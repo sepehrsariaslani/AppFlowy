@@ -32,6 +32,27 @@ void main() {
     history.dispose();
   });
 
+  test('discard unavailable destination keeps current and enables further back', () {
+    final history = NavigationHistory()..record('a')..record('missing')..record('c');
+    final target = history.target(-1)!;
+    final revision = history.revision;
+    expect(history.discardTarget(target.index, revision), isTrue);
+    expect(history.current, 'c');
+    expect(history.target(-1)?.id, 'a');
+    expect(history.discardTarget(0, revision), isFalse);
+    expect(history.discardTarget(1, history.revision), isFalse);
+    history.dispose();
+  });
+
+  test('discard forward destination does not shift current page', () {
+    final history = NavigationHistory()..record('a')..record('missing')..record('c');
+    history.accept(0, history.revision);
+    expect(history.discardTarget(1, history.revision), isTrue);
+    expect(history.current, 'a');
+    expect(history.target(1)?.id, 'c');
+    history.dispose();
+  });
+
   test('history is bounded', () {
     final history = NavigationHistory();
     for (var i = 0; i < 110; i++) history.record('$i');

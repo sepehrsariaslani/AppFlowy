@@ -89,6 +89,27 @@ void main() {
     expect(await store.isExpanded(storage, 'a'), isFalse);
   });
 
+  test('reveal ancestors preserves newer manual collapse and other branches', () async {
+    final store = PageTreeExpansionStore();
+    final storage = _Storage();
+    await store.update(storage, {'root': true, 'other': true});
+    final cutoff = store.revision;
+    await store.update(storage, {'root': false});
+    final applied = await store.revealAncestors(storage,
+      ids: ['root', 'child'], cutoff: cutoff, stillCurrent: () => true);
+    expect(applied, {'child'});
+    expect(PageTreeExpansionStore.decode(storage.value), {'other': true, 'child': true});
+  });
+
+  test('obsolete reveal does not change stored expansion', () async {
+    final store = PageTreeExpansionStore();
+    final storage = _Storage();
+    await store.update(storage, {'other': true});
+    expect(await store.revealAncestors(storage,
+      ids: ['root'], cutoff: store.revision, stillCurrent: () => false), isEmpty);
+    expect(PageTreeExpansionStore.decode(storage.value), {'other': true});
+  });
+
   test('invalid preference and failed write do not block later updates', () async {
     final store = PageTreeExpansionStore();
     final storage = _Storage()..value = 'bad json'..failNext = true;

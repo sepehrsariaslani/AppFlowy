@@ -1,13 +1,11 @@
-import 'dart:convert';
-
 import 'package:appflowy/core/config/kv.dart';
-import 'package:appflowy/core/config/kv_keys.dart';
 import 'package:appflowy/plugins/blank/blank.dart';
 import 'package:appflowy/plugins/util.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/page_tree_expansion.dart';
 import 'package:appflowy/workspace/application/tabs/tab_order.dart';
 import 'package:appflowy/workspace/application/tabs/navigation_history.dart';
 import 'package:appflowy/workspace/application/tabs/closed_tab_history.dart';
@@ -58,43 +56,54 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
       (event, emit) async {
         await event.when(
           navigateHistory: (int offset) async {
-            if (_historyBusy) return;
-            final target = navigationHistory.target(offset);
-            if (target == null) return;
-            final revision = navigationHistory.revision;
+            if (_historyBusy || navigationHistory.target(offset) == null) return;
+            final generation = _workspaceGeneration;
             final source = state.currentPageManager;
             final sourcePluginId = source.plugin.id;
+            bool stillCurrent(int revision) => !isClosed && !emit.isDone &&
+                generation == _workspaceGeneration &&
+                revision == navigationHistory.revision &&
+                identical(source, state.currentPageManager) &&
+                sourcePluginId == state.currentPageManager.plugin.id;
             _historyBusy = true;
             try {
-              final result = await ViewBackendService.getView(target.id);
-              if (isClosed || emit.isDone ||
-                  revision != navigationHistory.revision ||
-                  !identical(source, state.currentPageManager) ||
-                  sourcePluginId != state.currentPageManager.plugin.id) return;
-              final view = result.toNullable();
-              if (view == null || view.isSpace) {
-                showToastNotification(
-                  message: 'notionUi.historyPageUnavailable'.tr(),
-                  type: ToastificationType.warning,
-                );
+              while (true) {
+                final target = navigationHistory.target(offset);
+                if (target == null) {
+                  _showUnavailableHistory();
+                  return;
+                }
+                final revision = navigationHistory.revision;
+                final result = await ViewBackendService.getView(target.id);
+                if (!stillCurrent(revision)) return;
+                final view = result.toNullable();
+                if (view == null || view.isSpace) {
+                  // Only discard destinations explicitly reported as missing
+                  // or inaccessible by the backend, not transient failures.
+                  if (view == null && !_missingView(result.getFailure().code.value)) {
+                    _showUnavailableHistory();
+                    return;
+                  }
+                  if (!navigationHistory.discardTarget(target.index, revision)) return;
+                  continue;
+                }
+                final plugin = view.plugin();
+                source
+                  ..hideSecondaryPlugin()
+                  ..setSecondaryPlugin(BlankPagePlugin());
+                emit(state.openPlugin(plugin: plugin));
+                navigationHistory.accept(target.index, revision);
+                _resetOpenDeduplication();
+                _setLatestOpenView(view, false);
+                _expandAncestors(view);
                 return;
               }
-              final plugin = view.plugin();
-              source
-                ..hideSecondaryPlugin()
-                ..setSecondaryPlugin(BlankPagePlugin());
-              emit(state.openPlugin(plugin: plugin));
-              navigationHistory.accept(target.index, revision);
-              _lastOpenedPluginId = null;
-              _lastOpenedViewId = null;
-              _lastOpenTime = null;
-              _setLatestOpenView(view, false);
-              _expandAncestors(view);
             } catch (error) {
               Log.error(error);
-              if (!isClosed && revision == navigationHistory.revision) {
-                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
-                  type: ToastificationType.error);
+              if (!isClosed && generation == _workspaceGeneration &&
+                  identical(source, state.currentPageManager) &&
+                  sourcePluginId == source.plugin.id) {
+                _showUnavailableHistory();
               }
             } finally {
               _historyBusy = false;
@@ -108,33 +117,46 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             _setLatestOpenView();
           },
           reopenClosedTab: () async {
-            if (_reopening) return;
-            final id = closedTabs.last;
-            if (id == null) return;
+            if (_reopening || closedTabs.last == null) return;
             final generation = _workspaceGeneration;
+            final source = state.currentPageManager;
+            final sourcePluginId = source.plugin.id;
+            final historyRevision = navigationHistory.revision;
+            bool stillCurrent() => !isClosed && !emit.isDone &&
+                generation == _workspaceGeneration &&
+                historyRevision == navigationHistory.revision &&
+                identical(source, state.currentPageManager) &&
+                sourcePluginId == source.plugin.id;
             _reopening = true;
             try {
-              final result = await ViewBackendService.getView(id);
-              if (isClosed || emit.isDone || generation != _workspaceGeneration) return;
-              final view = result.toNullable();
-              if (view == null || view.isSpace) {
+              while (true) {
+                final id = closedTabs.last;
+                if (id == null) {
+                  _showUnavailableHistory();
+                  return;
+                }
+                final result = await ViewBackendService.getView(id);
+                if (!stillCurrent() || closedTabs.last != id) return;
+                final view = result.toNullable();
+                if (view == null || view.isSpace) {
+                  if (view == null && !_missingView(result.getFailure().code.value)) {
+                    _showUnavailableHistory();
+                    return;
+                  }
+                  closedTabs.remove(id);
+                  continue;
+                }
+                final plugin = view.plugin();
+                emit(state.openView(plugin));
                 closedTabs.remove(id);
-                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
-                  type: ToastificationType.warning);
+                _resetOpenDeduplication();
+                _setLatestOpenView(view);
+                _expandAncestors(view);
                 return;
               }
-              final plugin = view.plugin();
-              emit(state.openView(plugin));
-              closedTabs.remove(id);
-              _lastOpenedPluginId = null;
-              _setLatestOpenView(view);
-              _expandAncestors(view);
             } catch (error) {
               Log.error(error);
-              if (!isClosed && generation == _workspaceGeneration) {
-                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
-                  type: ToastificationType.error);
-              }
+              if (stillCurrent()) _showUnavailableHistory();
             } finally {
               _reopening = false;
             }
@@ -144,7 +166,10 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 index >= 0 &&
                 index < state.pages) {
               emit(state.copyWith(currentIndex: index));
+              _resetOpenDeduplication();
               _setLatestOpenView();
+              final view = menuSharedState.latestOpenView;
+              if (view != null) _expandAncestors(view);
             }
           },
           moveTab: (oldIndex, newIndex) {
@@ -187,13 +212,16 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               ..hideSecondaryPlugin()
               ..setSecondaryPlugin(BlankPagePlugin());
             emit(state.openView(plugin));
+            _resetOpenDeduplication();
             _setLatestOpenView(view);
+            _expandAncestors(view);
           },
           openPlugin: (Plugin plugin, ViewPB? view, bool setLatest) {
             final now = DateTime.now();
 
             // deduplicate. skip if same plugin and view were just opened
-            if (_lastOpenedPluginId == plugin.id &&
+            if (state.currentPageManager.plugin.id == plugin.id &&
+                _lastOpenedPluginId == plugin.id &&
                 _lastOpenedViewId == view?.id &&
                 _lastOpenTime != null) {
               final timeSinceLastOpen = now.difference(_lastOpenTime!);
@@ -278,6 +306,21 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     );
   }
 
+  // Rust flowy-error/src/code.rs: RecordNotFound = 3. GetView
+  // deliberately returns this for trash/private/guest-inaccessible pages.
+  static bool _missingView(int code) => code == 3;
+
+  void _showUnavailableHistory() => showToastNotification(
+    message: 'notionUi.historyPageUnavailable'.tr(),
+    type: ToastificationType.warning,
+  );
+
+  void _resetOpenDeduplication() {
+    _lastOpenedPluginId = null;
+    _lastOpenedViewId = null;
+    _lastOpenTime = null;
+  }
+
   void _rememberClosed(TabsState previous, TabsState next) {
     for (final manager in previous.pageManagers) {
       if (next.pageManagers.contains(manager)) continue;
@@ -310,28 +353,40 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   }
 
   Future<void> _expandAncestors(ViewPB view) async {
-    final viewExpanderRegistry = getIt.get<ViewExpanderRegistry>();
-    if (viewExpanderRegistry.isViewExpanded(view.parentViewId)) return;
-    final value = await getIt<KeyValueStorage>().get(KVKeys.expandedViews);
+    final registry = getIt<ViewExpanderRegistry>();
+    if (registry.isViewExpanded(view.parentViewId)) return;
+    final store = PageTreeExpansionStore.shared;
+    final cutoff = store.revision;
+    final generation = _workspaceGeneration;
+    bool stillCurrent() => !isClosed && generation == _workspaceGeneration &&
+        menuSharedState.latestOpenView?.id == view.id;
     try {
-      final Map expandedViews = value == null ? {} : jsonDecode(value);
-      final List<String> ancestors =
-          await ViewBackendService.getViewAncestors(view.id)
-              .fold((s) => s.items.map((e) => e.id).toList(), (f) => []);
-      ViewExpander? viewExpander;
+      final result = await ViewBackendService.getViewAncestors(view.id);
+      if (!stillCurrent() || result.isFailure) return;
+      final ancestors = result.getOrThrow().items
+          .where((ancestor) => ancestor.id != view.id &&
+              ancestor.id != ancestor.parentViewId)
+          .map((ancestor) => ancestor.id)
+          .toList();
+      final applied = await store.revealAncestors(
+        getIt<KeyValueStorage>(),
+        ids: ancestors,
+        cutoff: cutoff,
+        stillCurrent: stillCurrent,
+      );
+      if (!stillCurrent()) return;
+      // Open the first mounted ancestor. Its children read the shared
+      // preference as they mount; never reopen a manually collapsed branch.
       for (final id in ancestors) {
-        expandedViews[id] = true;
-        final expander = viewExpanderRegistry.getExpander(id);
-        if (expander == null) continue;
-        if (!expander.isViewExpanded && viewExpander == null) {
-          viewExpander = expander;
+        if (!applied.contains(id) || !store.unchangedSince(id, cutoff)) break;
+        final expander = registry.getExpander(id);
+        if (expander != null && !expander.isViewExpanded) {
+          expander.expand();
+          break;
         }
       }
-      await getIt<KeyValueStorage>()
-          .set(KVKeys.expandedViews, jsonEncode(expandedViews));
-      viewExpander?.expand();
-    } catch (e) {
-      Log.error('expandAncestors error', e);
+    } catch (error) {
+      Log.error('expandAncestors error', error);
     }
   }
 

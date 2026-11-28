@@ -6,6 +6,8 @@ import 'package:appflowy/core/config/kv_keys.dart';
 /// Serializes read-modify-write operations across page blocs without changing
 /// the existing expandedViews preference format.
 class PageTreeExpansionStore {
+  static final shared = PageTreeExpansionStore();
+
   Future<void> _tail = Future<void>.value();
   final Map<String, int> _revisions = {};
   int _revision = 0;
@@ -28,6 +30,39 @@ class PageTreeExpansionStore {
     // One storage error must not poison the queue for future writes.
     _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     return operation;
+  }
+
+  int get revision => _revision;
+
+  bool unchangedSince(String id, int cutoff) =>
+      (_revisions[id] ?? 0) <= cutoff;
+
+  /// A delayed navigation lookup must not override a more recent manual
+  /// expand/collapse, or write for an obsolete workspace/page.
+  Future<Set<String>> revealAncestors(
+    KeyValueStorage storage, {
+    required Iterable<String> ids,
+    required int cutoff,
+    required bool Function() stillCurrent,
+  }) {
+    final requested = ids.toSet();
+    final applied = <String>{};
+    final operation = _tail.then((_) async {
+      if (!stillCurrent()) return;
+      final values = decode(await storage.get(KVKeys.expandedViews));
+      if (!stillCurrent()) return;
+      for (final id in requested) {
+        if (unchangedSince(id, cutoff)) {
+          values[id] = true;
+          applied.add(id);
+        }
+      }
+      if (applied.isNotEmpty) {
+        await storage.set(KVKeys.expandedViews, jsonEncode(values));
+      }
+    });
+    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation.then((_) => applied);
   }
 
   Future<bool> isExpanded(KeyValueStorage storage, String id) async {

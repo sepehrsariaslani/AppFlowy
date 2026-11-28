@@ -50,7 +50,7 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
   final bool engagedInExpanding;
   late ViewExpander expander;
   int _expansionRevision = 0;
-  static final _expansionStore = PageTreeExpansionStore();
+  static final _expansionStore = PageTreeExpansionStore.shared;
 
   @override
   Future<void> close() async {

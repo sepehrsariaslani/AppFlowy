@@ -40,6 +40,18 @@ class NavigationHistory extends ChangeNotifier {
     return true;
   }
 
+  /// Remove an inaccessible destination only if this is still the lookup's
+  /// original revision. Keep the current page and adjust its index.
+  bool discardTarget(int index, int revision) {
+    if (revision != _revision || index == _cursor ||
+        index < 0 || index >= _ids.length) return false;
+    _ids.removeAt(index);
+    if (index < _cursor) --_cursor;
+    ++_revision;
+    notifyListeners();
+    return true;
+  }
+
   void clear() {
     _ids.clear();
     _cursor = -1;
