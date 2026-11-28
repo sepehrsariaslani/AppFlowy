@@ -54,7 +54,12 @@ class _SearchRecentViewCellState extends State<SearchRecentViewCell> {
         focusNode: focusNode,
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          if (event.logicalKey == LogicalKeyboardKey.enter) {
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp) {
+            if (event.logicalKey == LogicalKeyboardKey.arrowDown) node.nextFocus();
+            else node.previousFocus();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {
             _handleSelection(view.id);
             return KeyEventResult.handled;
           }
@@ -82,11 +87,8 @@ class _SearchRecentViewCellState extends State<SearchRecentViewCell> {
               children: [
                 widget.icon,
                 HSpace(8),
-                Container(
-                  constraints: BoxConstraints(
-                    maxWidth:
-                        (!widget.isNarrowWindow && hasHovered) ? 480.0 : 680.0,
-                  ),
+                Flexible(
+                  flex: 2,
                   child: Text(
                     view.nameOrDefault,
                     maxLines: 1,

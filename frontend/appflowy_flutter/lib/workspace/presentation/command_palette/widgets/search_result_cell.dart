@@ -76,15 +76,21 @@ class _SearchResultCellState extends State<SearchResultCell> {
         focusNode: focusNode,
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
-          if (event.logicalKey == LogicalKeyboardKey.enter) {
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp) {
+            if (event.logicalKey == LogicalKeyboardKey.arrowDown) node.nextFocus();
+            else node.previousFocus();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {
             _handleSelection();
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
         },
         onFocusChange: (hasFocus) {
+          if (!mounted) return;
           setState(() {
-            searchResultBloc.add(
+            if (hasFocus) searchResultBloc.add(
               SearchResultListEvent.onHoverResult(
                 item: item,
                 userHovered: true,
@@ -122,15 +128,11 @@ class _SearchResultCellState extends State<SearchResultCell> {
                       child: Center(child: buildIcon(theme)),
                     ),
                     HSpace(8),
-                    Container(
-                      constraints: BoxConstraints(
-                        maxWidth: (!widget.isNarrowWindow && hasHovered)
-                            ? 480.0
-                            : 680.0,
-                      ),
+                    Flexible(
+                      flex: 2,
                       child: RichText(
                         maxLines: 1,
-                        textAlign: TextAlign.center,
+                        textAlign: TextAlign.start,
                         overflow: TextOverflow.ellipsis,
                         text: buildHighLightSpan(
                           content: title,

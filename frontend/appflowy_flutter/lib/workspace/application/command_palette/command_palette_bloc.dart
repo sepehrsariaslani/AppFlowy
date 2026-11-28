@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:appflowy/plugins/trash/application/trash_listener.dart';
 import 'package:appflowy/plugins/trash/application/trash_service.dart';
 import 'package:appflowy/workspace/application/command_palette/search_service.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-search/result.pb.dart';
@@ -25,6 +27,7 @@ class Debouncer {
 
   void dispose() {
     _timer?.cancel();
+    _timer = null;
   }
 }
 
@@ -53,25 +56,36 @@ class CommandPaletteBloc
   final TrashService _trashService = TrashService();
   final TrashListener _trashListener = TrashListener();
   String? _activeQuery;
+  int _searchRevision = 0;
+  int _workspaceRevision = 0;
+  int _cacheRevision = 0;
+  bool _cacheReady = false;
+
+  void _invalidateSearch() {
+    ++_searchRevision;
+    _activeQuery = null;
+    state.searchResponseStream?.dispose();
+  }
 
   @override
   Future<void> close() {
+    ++_workspaceRevision;
     _trashListener.close();
     _searchDebouncer.dispose();
-    state.searchResponseStream?.dispose();
+    _invalidateSearch();
     return super.close();
   }
 
   Future<void> _initTrash() async {
     _trashListener.start(
-      trashUpdated: (trashOrFailed) => add(
-        CommandPaletteEvent.trashChanged(
-          trash: trashOrFailed.toNullable(),
-        ),
-      ),
+      trashUpdated: (trashOrFailed) {
+        if (!isClosed) add(CommandPaletteEvent.trashChanged(trash: trashOrFailed.toNullable()));
+      },
     );
 
+    final revision = _workspaceRevision;
     final trashOrFailure = await _trashService.readTrash();
+    if (revision != _workspaceRevision || isClosed) return;
     trashOrFailure.fold(
       (trash) {
         if (!isClosed) {
@@ -86,10 +100,12 @@ class CommandPaletteBloc
     /// Sometimes non-existent views appear in the search results
     /// and the icon data for the search results is empty
     /// Fetching all views can temporarily resolve these issues
+    final revision = ++_cacheRevision;
+    final workspace = _workspaceRevision;
     final repeatedViewPB =
         (await ViewBackendService.getAllViews()).toNullable();
-    if (repeatedViewPB == null || isClosed) return;
-    add(CommandPaletteEvent.updateCachedViews(views: repeatedViewPB.items));
+    if (isClosed || revision != _cacheRevision || workspace != _workspaceRevision) return;
+    add(CommandPaletteEvent.updateCachedViews(views: repeatedViewPB?.items ?? [], revision: revision));
   }
 
   FutureOr<void> _onRefreshCachedViews(
@@ -103,78 +119,64 @@ class CommandPaletteBloc
     _UpdateCachedViews event,
     Emitter<CommandPaletteState> emit,
   ) {
+    if (event.revision != _cacheRevision) return;
+    _cacheReady = true;
     final cachedViews = <String, ViewPB>{};
     for (final view in event.views) {
       cachedViews[view.id] = view;
     }
-    emit(state.copyWith(cachedViews: cachedViews));
+    emit(state.copyWith(cachedViews: cachedViews,
+      combinedResponseItems: _combine(state.serverResponseItems, state.localResponseItems, cachedViews, state.query, state.trash)));
   }
 
   FutureOr<void> _onSearchChanged(
     _SearchChanged event,
     Emitter<CommandPaletteState> emit,
   ) {
-    _searchDebouncer.run(
-      () {
-        if (!isClosed) {
-          add(CommandPaletteEvent.performSearch(search: event.search));
-        }
-      },
-    );
+    _invalidateSearch();
+    final query = event.search.trim();
+    emit(state.copyWith(query: query, searching: query.isNotEmpty && !query.startsWith('>'),
+      searchId: null, searchResponseStream: null, serverResponseItems: [], localResponseItems: [],
+      resultSummaries: [], generatingAIOverview: false,
+      combinedResponseItems: _combine([], [], state.cachedViews, query, state.trash)));
+    final revision = _searchRevision;
+    _searchDebouncer.run(() {
+      if (!isClosed && revision == _searchRevision) {
+        add(CommandPaletteEvent.performSearch(search: query, revision: revision));
+      }
+    });
   }
 
   FutureOr<void> _onPerformSearch(
     _PerformSearch event,
     Emitter<CommandPaletteState> emit,
   ) async {
-    if (event.search.isEmpty) {
-      emit(
-        state.copyWith(
-          query: null,
-          searching: false,
-          serverResponseItems: [],
-          localResponseItems: [],
-          combinedResponseItems: {},
-          resultSummaries: [],
-          generatingAIOverview: false,
-        ),
-      );
-    } else {
-      emit(state.copyWith(query: event.search, searching: true));
-      _activeQuery = event.search;
-
-      unawaited(
-        SearchBackendService.performSearch(
-          event.search,
-        ).then(
-          (result) => result.fold(
-            (stream) {
-              if (!isClosed && _activeQuery == event.search) {
-                add(CommandPaletteEvent.newSearchStream(stream: stream));
-              }
-            },
-            (error) {
-              debugPrint('Search error: $error');
-              if (!isClosed) {
-                add(
-                  CommandPaletteEvent.resultsChanged(
-                    searchId: '',
-                    searching: false,
-                    generatingAIOverview: false,
-                  ),
-                );
-              }
-            },
-          ),
-        ),
-      );
-    }
+    if (event.revision != _searchRevision) return;
+    if (event.search.isEmpty || event.search.startsWith('>')) return;
+    _activeQuery = event.search;
+    final revision = _searchRevision;
+    final result = await SearchBackendService.performSearch(event.search);
+    result.fold((stream) {
+      if (!isClosed && revision == _searchRevision && _activeQuery == event.search) {
+        add(CommandPaletteEvent.newSearchStream(stream: stream, revision: revision));
+      } else {
+        stream.dispose();
+      }
+    }, (error) {
+      if (!isClosed && !emit.isDone && revision == _searchRevision) {
+        emit(state.copyWith(searching: false));
+      }
+    });
   }
 
   FutureOr<void> _onNewSearchStream(
     _NewSearchStream event,
     Emitter<CommandPaletteState> emit,
   ) {
+    if (event.revision != _searchRevision) {
+      event.stream.dispose();
+      return;
+    }
     state.searchResponseStream?.dispose();
     emit(
       state.copyWith(
@@ -238,29 +240,8 @@ class CommandPaletteBloc
   ) async {
     if (state.searchId != event.searchId) return;
 
-    final combinedItems = <String, SearchResultItem>{};
-    for (final item in event.serverItems ?? state.serverResponseItems) {
-      combinedItems[item.id] = SearchResultItem(
-        id: item.id,
-        icon: item.icon,
-        displayName: item.displayName,
-        content: item.content,
-        workspaceId: item.workspaceId,
-      );
-    }
-
-    for (final item in event.localItems ?? state.localResponseItems) {
-      combinedItems.putIfAbsent(
-        item.id,
-        () => SearchResultItem(
-          id: item.id,
-          icon: item.icon,
-          displayName: item.displayName,
-          content: '',
-          workspaceId: item.workspaceId,
-        ),
-      );
-    }
+    final combinedItems = _combine(event.serverItems ?? state.serverResponseItems,
+        event.localItems ?? state.localResponseItems, state.cachedViews, state.query, state.trash);
 
     emit(
       state.copyWith(
@@ -274,16 +255,47 @@ class CommandPaletteBloc
     );
   }
 
+  Map<String, SearchResultItem> _combine(
+    List<SearchResponseItemPB> server, List<LocalSearchResponseItemPB> local,
+    Map<String, ViewPB> views, String? query, List<TrashPB> trash,
+  ) {
+    final results = <String, SearchResultItem>{};
+    if (!_cacheReady || query == null || query.trim().isEmpty || query.startsWith('>')) return results;
+    final deleted = trash.map((item) => item.id).toSet();
+    bool allowed(String id) => views.containsKey(id) && !deleted.contains(id) && !views[id]!.isSpace;
+    for (final item in server) {
+      if (allowed(item.id)) results[item.id] = SearchResultItem(
+        id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
+        content: item.content, workspaceId: item.workspaceId);
+    }
+    for (final item in local) {
+      if (allowed(item.id)) results.putIfAbsent(item.id, () => SearchResultItem(
+        id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
+        content: '', workspaceId: item.workspaceId));
+    }
+    final matching = views.values.where((view) => allowed(view.id) &&
+      PersianSearch.matches(view.nameOrDefault, query)).toList()
+      ..sort((a,b) => PersianSearch.rank(a.nameOrDefault, query).compareTo(PersianSearch.rank(b.nameOrDefault, query)));
+    for (final view in matching.take(100)) {
+      results.putIfAbsent(view.id, () => SearchResultItem(
+        id: view.id, displayName: view.nameOrDefault, content: '',
+        icon: ResultIconPB(ty: ResultIconTypePB.Icon, value: '${view.layout.value}')));
+    }
+    return results;
+  }
+
   FutureOr<void> _onTrashChanged(
     _TrashChanged event,
     Emitter<CommandPaletteState> emit,
   ) async {
     if (event.trash != null) {
-      emit(state.copyWith(trash: event.trash!));
+      emit(state.copyWith(trash: event.trash!, combinedResponseItems: _combine(state.serverResponseItems, state.localResponseItems, state.cachedViews, state.query, event.trash!)));
     } else {
+      final revision = _workspaceRevision;
       final trashOrFailure = await _trashService.readTrash();
+      if (isClosed || emit.isDone || revision != _workspaceRevision) return;
       trashOrFailure.fold((trash) {
-        emit(state.copyWith(trash: trash.items));
+        emit(state.copyWith(trash: trash.items, combinedResponseItems: _combine(state.serverResponseItems, state.localResponseItems, state.cachedViews, state.query, trash.items)));
       }, (error) {
         // Optionally handle error; otherwise, we simply do nothing.
       });
@@ -294,25 +306,23 @@ class CommandPaletteBloc
     _WorkspaceChanged event,
     Emitter<CommandPaletteState> emit,
   ) {
-    emit(
-      state.copyWith(
-        query: '',
-        serverResponseItems: [],
-        localResponseItems: [],
-        combinedResponseItems: {},
-        resultSummaries: [],
-        searching: false,
-        generatingAIOverview: false,
-      ),
-    );
+    ++_workspaceRevision;
+    ++_cacheRevision;
+    _cacheReady = false;
+    _searchDebouncer.dispose();
+    _invalidateSearch();
+    emit(CommandPaletteState.initial());
     _refreshCachedViews();
+    add(const CommandPaletteEvent.trashChanged());
   }
 
   FutureOr<void> _onClearSearch(
     _ClearSearch event,
     Emitter<CommandPaletteState> emit,
   ) {
-    emit(CommandPaletteState.initial().copyWith(trash: state.trash));
+    _searchDebouncer.dispose();
+    _invalidateSearch();
+    emit(CommandPaletteState.initial().copyWith(trash: state.trash, cachedViews: state.cachedViews));
   }
 
   FutureOr<void> _onGoingToAskAI(
@@ -337,10 +347,11 @@ class CommandPaletteBloc
 class CommandPaletteEvent with _$CommandPaletteEvent {
   const factory CommandPaletteEvent.searchChanged({required String search}) =
       _SearchChanged;
-  const factory CommandPaletteEvent.performSearch({required String search}) =
+  const factory CommandPaletteEvent.performSearch({required String search, required int revision}) =
       _PerformSearch;
   const factory CommandPaletteEvent.newSearchStream({
     required SearchResponseStream stream,
+    required int revision,
   }) = _NewSearchStream;
   const factory CommandPaletteEvent.resultsChanged({
     required String searchId,
@@ -365,6 +376,7 @@ class CommandPaletteEvent with _$CommandPaletteEvent {
   const factory CommandPaletteEvent.refreshCachedViews() = _RefreshCachedViews;
   const factory CommandPaletteEvent.updateCachedViews({
     required List<ViewPB> views,
+    required int revision,
   }) = _UpdateCachedViews;
 }
 

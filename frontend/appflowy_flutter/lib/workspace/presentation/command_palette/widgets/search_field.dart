@@ -57,6 +57,14 @@ class _SearchFieldState extends State<SearchField> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant SearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != oldWidget.query && (widget.query ?? '').isEmpty && controller.text.trim().isEmpty) {
+      controller.clear();
+    }
+  }
+
   Widget _buildSuffixIcon(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Padding(
@@ -92,7 +100,7 @@ class _SearchFieldState extends State<SearchField> {
         context.read<UserWorkspaceBloc?>()?.state.currentWorkspace;
 
     return Container(
-      height: 42,
+      constraints: const BoxConstraints(minHeight: 42),
       margin: EdgeInsets.only(bottom: theme.spacing.m),
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
@@ -100,7 +108,6 @@ class _SearchFieldState extends State<SearchField> {
           final hasText = value.text.trim().isNotEmpty;
           return FlowyTextField(
             focusNode: focusNode,
-            cursorHeight: 19,
             controller: controller,
             textStyle: theme.textStyle.body
                 .standard(color: theme.textColorScheme.primary).copyWith(fontSize: 16),
@@ -136,9 +143,10 @@ class _SearchFieldState extends State<SearchField> {
                   hasText ? BoxConstraints.loose(Size(48, 28)) : null,
               suffixIcon: hasText ? _buildSuffixIcon(context) : null,
             ),
-            onChanged: (value) => context
-                .read<CommandPaletteBloc>()
-                .add(CommandPaletteEvent.searchChanged(search: value)),
+            onChanged: (value) {
+              if (controller.value.isComposingRangeValid && !controller.value.composing.isCollapsed) return;
+              context.read<CommandPaletteBloc>().add(CommandPaletteEvent.searchChanged(search: value));
+            },
           );
         },
       ),

@@ -12,10 +12,11 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:fixnum/fixnum.dart';
 
 class SearchBackendService {
+  static int _sequence = 0;
   static Future<FlowyResult<SearchResponseStream, FlowyError>> performSearch(
     String keyword,
   ) async {
-    final searchId = DateTime.now().millisecondsSinceEpoch.toString();
+    final searchId = '${DateTime.now().microsecondsSinceEpoch}-${++_sequence}';
     final stream = SearchResponseStream(searchId: searchId);
 
     final request = SearchQueryPB(
@@ -24,7 +25,9 @@ class SearchBackendService {
       streamPort: Int64(stream.nativePort),
     );
 
-    unawaited(SearchEventStreamSearch(request).send());
+    unawaited(SearchEventStreamSearch(request).send().then((result) {
+      if (result.isFailure) stream.finish();
+    }));
     return FlowyResult.success(stream);
   }
 }
@@ -62,9 +65,19 @@ class SearchResponseStream {
   void Function(String searchId)? _onFinished;
   int get nativePort => _port.sendPort.nativePort;
 
+  bool _disposed = false;
+  bool _finished = false;
+  void finish() {
+    if (_disposed || _finished) return;
+    _finished = true;
+    _onFinished?.call(searchId);
+  }
   Future<void> dispose() async {
-    await _subscription.cancel();
+    if (_disposed) return;
+    _disposed = true;
     _port.close();
+    await _subscription.cancel();
+    await _controller.close();
   }
 
   void _onResultsChanged(Uint8List data) {
@@ -95,7 +108,7 @@ class SearchResponseStream {
         );
       }
     } else {
-      _onFinished?.call(searchId);
+      finish();
     }
   }
 
@@ -122,5 +135,6 @@ class SearchResponseStream {
     _onSummaries = onSummaries;
     _onLocalItems = onLocalItems;
     _onFinished = onFinished;
+    if (_finished) _onFinished?.call(searchId);
   }
 }

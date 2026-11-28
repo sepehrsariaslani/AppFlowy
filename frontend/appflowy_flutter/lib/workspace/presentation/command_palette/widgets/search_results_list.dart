@@ -125,8 +125,8 @@ class _SearchResultListState extends State<SearchResultList> {
               controller: controller,
               physics: ClampingScrollPhysics(),
               child: Padding(
-                padding: EdgeInsets.only(
-                  right: hidePreview ? 0 : 6,
+                padding: EdgeInsetsDirectional.only(
+                  end: hidePreview ? 0 : 6,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

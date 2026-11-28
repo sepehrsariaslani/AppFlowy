@@ -10,6 +10,8 @@ import 'package:appflowy/workspace/presentation/command_palette/widgets/recent_v
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_field.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_results_list.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
+import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pbenum.dart';
@@ -139,6 +141,7 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
           child: CommandPaletteModal(shortcutBuilder: _buildShortcut),
         ),
       ).then((_) {
+        if (!mounted) return;
         _isOpen = false;
         _toggleNotifier.value = _toggleNotifier.value.copyWith(isOpen: false);
       });
@@ -166,6 +169,12 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
                 ? LogicalKeyboardKey.meta
                 : LogicalKeyboardKey.control,
             LogicalKeyboardKey.keyP,
+          ): const _ToggleCommandPaletteIntent(),
+          // Ctrl/Cmd+K is also a Notion search shortcut. Keep block link
+          // shortcuts in the editor by letting a closer handler win.
+          LogicalKeySet(
+            UniversalPlatform.isMacOS ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
+            LogicalKeyboardKey.keyK,
           ): const _ToggleCommandPaletteIntent(),
         },
         child: child,
@@ -203,6 +212,7 @@ class CommandPaletteModal extends StatelessWidget {
       child: BlocBuilder<CommandPaletteBloc, CommandPaletteState>(
         builder: (context, state) {
           final noQuery = state.query?.isEmpty ?? true, hasQuery = !noQuery;
+          final commandMode = state.query?.startsWith('>') ?? false;
           final hasResult = state.combinedResponseItems.isNotEmpty,
               searching = state.searching;
           final window = MediaQuery.sizeOf(context);
@@ -224,12 +234,21 @@ class CommandPaletteModal extends StatelessWidget {
                   children: [
                     SearchField(query: state.query, isLoading: searching),
                     if (noQuery)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8, end: 8, bottom: 8),
+                        child: Align(alignment: AlignmentDirectional.centerStart,
+                          child: Text('notionUi.commandHint'.tr(),
+                            style: Theme.of(context).textTheme.bodySmall)),
+                      ),
+                    if (commandMode)
+                      Expanded(child: _PaletteCommands(query: state.query!.substring(1).trim())),
+                    if (noQuery)
                       Flexible(
                         child: RecentViewsList(
                           onSelected: () => FlowyOverlay.pop(context),
                         ),
                       ),
-                    if (hasResult && hasQuery)
+                    if (!commandMode && hasResult && hasQuery)
                       Flexible(
                         child: SearchResultList(
                           cachedViews: state.cachedViews,
@@ -240,13 +259,13 @@ class CommandPaletteModal extends StatelessWidget {
                       )
                     // When there are no results and the query is not empty and not loading,
                     // show the no results message, centered in the available space.
-                    else if (hasQuery && !searching) ...[
+                    else if (!commandMode && hasQuery && !searching) ...[
                       if (showAskingAI) SearchAskAiEntrance(),
                       Expanded(
                         child: const NoSearchResultsHint(),
                       ),
                     ],
-                    if (hasQuery && searching && !hasResult)
+                    if (!commandMode && hasQuery && searching && !hasResult)
                       // Show a loading indicator when searching
                       Expanded(
                         child: Center(
@@ -262,6 +281,46 @@ class CommandPaletteModal extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _PaletteCommands extends StatelessWidget {
+  const _PaletteCommands({required this.query});
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = getIt<TabsBloc>();
+    final commands = <(String, IconData, VoidCallback)>[
+      ('notionUi.newPage', Icons.add, () => createNewPageNotifier.value++),
+      ('notionUi.historyBack', Icons.undo, () => tabs.add(const TabsEvent.navigateHistory(-1))),
+      ('notionUi.historyForward', Icons.redo, () => tabs.add(const TabsEvent.navigateHistory(1))),
+      ('notionUi.closeTab', Icons.close, () => tabs.add(const TabsEvent.closeCurrentTab())),
+      ('trash.text', Icons.delete_outline, () {
+        getIt<MenuSharedState>().latestOpenView = null;
+        tabs.add(TabsEvent.openPlugin(plugin: makePlugin(pluginType: PluginType.trash)));
+      }),
+    ];
+    final visible = commands.where((item) => query.isEmpty ||
+      PersianSearch.matches(item.$1.tr(), query)).toList();
+    if (visible.isEmpty) return Center(child: Text('notionUi.noCommands'.tr()));
+    return ListView.builder(
+      itemCount: visible.length,
+      itemBuilder: (context, index) {
+        final command = visible[index];
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: FlowyButton(
+            leftIcon: Icon(command.$2, size: 18),
+            text: Text(command.$1.tr()),
+            onTap: () {
+              FlowyOverlay.pop(context);
+              command.$3();
+            },
+          ),
+        );
+      },
     );
   }
 }

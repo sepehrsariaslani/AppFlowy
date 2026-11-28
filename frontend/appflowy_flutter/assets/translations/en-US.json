@@ -1,5 +1,10 @@
 {
   "notionUi": {
+    "commandHint": "Type > to run commands",
+    "noCommands": "No matching commands",
+    "newPage": "New page",
+    "mobileHome": "Home",
+    "mobileInbox": "Inbox",
     "historyBack": "Previous page",
     "historyForward": "Next page",
     "historyPageUnavailable": "This page is unavailable or has been deleted.",

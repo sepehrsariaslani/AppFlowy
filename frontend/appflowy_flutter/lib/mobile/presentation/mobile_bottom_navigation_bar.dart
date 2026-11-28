@@ -72,18 +72,23 @@ enum BottomNavigationBarItemType {
     };
   }
 
+  String get localizedLabel => switch (this) {
+    home => 'notionUi.mobileHome'.tr(),
+    search => LocaleKeys.search_label.tr(),
+    add => 'notionUi.newPage'.tr(),
+    notification => 'notionUi.mobileInbox'.tr(),
+  };
+
   BottomNavigationBarItem get navigationItem {
     return BottomNavigationBarItem(
       key: valueKey,
-      label: label,
+      label: localizedLabel,
       icon: iconWidget,
       activeIcon: activeIcon,
     );
   }
 }
 
-final _items =
-    BottomNavigationBarItemType.values.map((e) => e.navigationItem).toList();
 
 /// Builds the "shell" for the app by building a Scaffold with a
 /// BottomNavigationBar, where [child] is placed in the body of the Scaffold.
@@ -237,12 +242,16 @@ class _HomePageNavigationBar extends StatelessWidget {
           child: Theme(
             data: _getThemeData(context),
             child: BottomNavigationBar(
-              showSelectedLabels: false,
-              showUnselectedLabels: false,
+              showSelectedLabels: true,
+              showUnselectedLabels: true,
+              selectedFontSize: 11,
+              unselectedFontSize: 11,
+              selectedItemColor: Theme.of(context).colorScheme.onSurface,
+              unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
               enableFeedback: false,
               type: BottomNavigationBarType.fixed,
               elevation: 0,
-              items: _items,
+              items: BottomNavigationBarItemType.values.map((e) => e.navigationItem).toList(),
               backgroundColor: Colors.transparent,
               currentIndex: navigationShell.currentIndex,
               onTap: (int bottomBarIndex) => _onTap(context, bottomBarIndex),

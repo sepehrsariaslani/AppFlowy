@@ -12,6 +12,11 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "commandHint": "برای اجرای فرمان‌ها، علامت > را تایپ کنید",
+    "noCommands": "فرمانی مطابق جست‌وجو پیدا نشد",
+    "newPage": "صفحهٔ جدید",
+    "mobileHome": "خانه",
+    "mobileInbox": "اعلان‌ها",
     "historyBack": "صفحهٔ قبلی",
     "historyForward": "صفحهٔ بعدی",
     "historyPageUnavailable": "این صفحه در دسترس نیست یا حذف شده است.",
