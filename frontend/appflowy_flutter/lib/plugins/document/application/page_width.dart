@@ -21,3 +21,9 @@ double resolvePageWidth(String extra, double legacyWidth, double readingWidth) =
       false => readingWidth,
       null => legacyWidth,
     };
+
+/// Inherited page width for embedded views, independent of renderer state.
+class PageLayoutWidth {
+  const PageLayoutWidth({required this.fullWidth});
+  final bool fullWidth;
+}

@@ -95,7 +95,7 @@ class EditorStyleCustomizer {
 
     return EditorStyle.desktop(
       padding: padding,
-      maxWidth: width,
+      maxWidth: width?.isInfinite == true ? null : width,
       cursorColor: cursorColor,
       selectionColor: appearance.selectionColor ??
           DefaultAppearanceSettings.getDefaultSelectionColor(context),

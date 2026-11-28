@@ -227,7 +227,9 @@ class _DocumentPageState extends State<DocumentPage>
         return context;
       },
       dispose: (buildContext, editorContext) => editorContext.dispose(),
-      child: EditorTransactionService(
+      child: Provider<PageLayoutWidth>.value(
+        value: PageLayoutWidth(fullWidth: width.isInfinite),
+        child: EditorTransactionService(
         viewId: widget.view.id,
         editorState: state.editorState!,
         child: Column(
@@ -237,6 +239,7 @@ class _DocumentPageState extends State<DocumentPage>
               buildBanner(context),
             Expanded(child: child),
           ],
+        ),
         ),
       ),
     );

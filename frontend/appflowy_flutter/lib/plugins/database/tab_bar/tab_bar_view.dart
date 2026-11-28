@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
+import 'package:appflowy/plugins/document/application/page_width.dart';
 import 'package:appflowy/plugins/document/presentation/compact_mode_event.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/database/database_view_block_component.dart';
 import 'package:appflowy/plugins/shared/share/share_button.dart';
@@ -141,7 +142,9 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
         final maxWidth = constraints.maxWidth;
         final editorState = context.read<EditorState?>();
         final maxDocWidth = editorState?.editorStyle.maxWidth ?? maxWidth;
-        final paddingLeft = max(0, maxWidth - maxDocWidth) / 2;
+        final pageFullWidth = context.watch<PageLayoutWidth?>()?.fullWidth;
+        final fullWidth = !widget.shrinkWrap || (pageFullWidth ?? false);
+        final paddingLeft = fullWidth ? 0.0 : max(0, maxWidth - maxDocWidth) / 2;
         return MultiBlocProvider(
           providers: [
             BlocProvider<DatabaseTabBarBloc>(
@@ -164,7 +167,8 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
               final isCalendar = layout == ViewLayoutPB.Calendar;
               final databseBuilderSize =
                   context.read<DatabasePluginWidgetBuilderSize>();
-              final horizontalPadding = databseBuilderSize.horizontalPadding;
+              final horizontalPadding = fullWidth && widget.shrinkWrap
+                  ? 8.0 : databseBuilderSize.horizontalPadding;
               final showActionWrapper = widget.showActions &&
                   widget.actionBuilder != null &&
                   widget.node != null;
@@ -198,7 +202,7 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
                           node: widget.node!,
                           actionBuilder: widget.actionBuilder!,
                           child: Padding(
-                            padding: EdgeInsets.only(right: horizontalPadding),
+                            padding: EdgeInsetsDirectional.only(end: horizontalPadding),
                             child: child,
                           ),
                         );
@@ -206,7 +210,7 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
 
                       if (UniversalPlatform.isDesktop) {
                         child = Container(
-                          padding: EdgeInsets.fromLTRB(
+                          padding: EdgeInsetsDirectional.fromSTEB(
                             horizontalPadding + paddingLeft,
                             0,
                             horizontalPadding,
@@ -225,10 +229,11 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
                     child: Padding(
                       padding:
                           (isCalendar && widget.shrinkWrap || showActionWrapper)
-                              ? EdgeInsets.only(left: 42 - horizontalPadding)
+                              ? EdgeInsetsDirectional.only(start: max(0.0, 42 - horizontalPadding))
                               : EdgeInsets.zero,
-                      child: Provider(
-                        create: (_) => DatabasePluginWidgetBuilderSize(
+                      child: Provider<DatabasePluginWidgetBuilderSize>.value(
+                        value: DatabasePluginWidgetBuilderSize(
+                          fullWidth: fullWidth,
                           horizontalPadding: horizontalPadding,
                           paddingLeftWithMaxDocumentWidth: paddingLeft,
                           verticalPadding: databseBuilderSize.verticalPadding,
@@ -408,8 +413,10 @@ class DatabasePluginWidgetBuilderSize {
     required this.horizontalPadding,
     this.verticalPadding = 16.0,
     this.paddingLeftWithMaxDocumentWidth = 0.0,
+    this.fullWidth = false,
   });
 
+  final bool fullWidth;
   final double horizontalPadding;
   final double verticalPadding;
   final double paddingLeftWithMaxDocumentWidth;

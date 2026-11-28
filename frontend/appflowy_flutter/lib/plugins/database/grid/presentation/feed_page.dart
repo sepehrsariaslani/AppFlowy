@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
+import 'package:provider/provider.dart';
 import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -349,7 +351,9 @@ class _FeedPageState extends State<FeedPage> {
           alignment: AlignmentDirectional.topCenter,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth:
-              settings.cardWidth == FeedCardWidth.wide ? FeedUi.wideWidth : FeedUi.readingWidth),
+              (context.watch<DatabasePluginWidgetBuilderSize?>()?.fullWidth ?? !widget.shrinkWrap)
+                  ? double.infinity
+                  : settings.cardWidth == FeedCardWidth.wide ? FeedUi.wideWidth : FeedUi.readingWidth),
             child: Material(
               color: Theme.of(context).colorScheme.surface,
               shape: RoundedRectangleBorder(

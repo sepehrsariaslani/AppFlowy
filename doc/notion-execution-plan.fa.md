@@ -133,3 +133,7 @@ flutter test test/unit_test/theme/notion_controls_test.dart test/unit_test/theme
 flutter build macos --debug
 ```
 اگر نسخهٔ SDK یا codegen متفاوت است طبق دستورهای پروژه اصلاح کن و خروجی واقعی را ثبت کن؛ صرف وجود این فرمان‌ها به معنی اجرای آن‌ها نیست.
+
+## پیگیری تصاویر ۲۸ نوامبر — P01/P03/P04
+- [x] اتصال حالت Full Width صفحه به نماهای دیتابیس؛ Feed در Full Width سقف کارت ندارد؛ جهت padding تب‌ها اصلاح شد. آزمون تغییر عرض بدون بازنشانی کنترلر باز است.
+- [ ] P03.05: ارتقای کنترل‌شده appflowy-editor: 5.2.0 ref 470c4e7، upstream 6.1.0 ref 01eccc6 (۴۱ commit جلوتر؛ Flutter >=3.32 و intl ^0.20.2 در برابر 3.27.4/intl ^0.19). ابتدا SDK/lockfile/پلاگین‌ها و codegen در شاخهٔ integration تطبیق داده شوند؛ pin فعلی عمدی حفظ شد. مخزن AppFlowy رسمی 8fcee27 در تاریخچهٔ main موجود است، fork هنگام بررسی ۹۱ commit جلو و صفر عقب بود.
