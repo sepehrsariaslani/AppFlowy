@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "equationPreview": "Preview",
+    "equationInvalid": "Invalid equation. Check the LaTeX syntax.",
+    "equationEmpty": "Enter an equation to see the preview.",
+    "equationSource": "LaTeX equation",
     "pageActions": "Page actions",
     "collapsePageTree": "Collapse pages",
     "expandPageTree": "Expand pages",

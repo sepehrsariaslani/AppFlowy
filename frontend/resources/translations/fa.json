@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "equationPreview": "پیش‌نمایش",
+    "equationInvalid": "معادله نامعتبر است؛ ساختار لاتک را بررسی کنید.",
+    "equationEmpty": "برای دیدن پیش‌نمایش، معادله را وارد کنید.",
+    "equationSource": "معادله لاتک",
     "pageActions": "عملیات صفحه",
     "collapsePageTree": "بستن زیرصفحه‌ها",
     "expandPageTree": "باز کردن زیرصفحه‌ها",

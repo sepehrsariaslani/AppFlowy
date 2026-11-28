@@ -1,11 +1,10 @@
-import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
-import 'package:flowy_infra_ui/style_widget/text_input.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:provider/provider.dart';
+import '../math_equation/notion_equation_editor.dart';
 
 class InlineMathEquationKeys {
   const InlineMathEquationKeys._();
@@ -36,21 +35,41 @@ class _InlineMathEquationState extends State<InlineMathEquation> {
 
   @override
   Widget build(BuildContext context) {
+    final editorState = context.read<EditorState>();
+    if (editorState.isDisposed || !editorState.editable) {
+      return _buildMathEquation(context);
+    }
     return _IgnoreParentPointer(
       child: AppFlowyPopover(
         controller: popoverController,
-        direction: PopoverDirection.bottomWithLeftAligned,
+        constraints: const BoxConstraints(maxWidth: 340, maxHeight: 420),
+        direction: Directionality.of(context) == TextDirection.rtl
+            ? PopoverDirection.bottomWithRightAligned
+            : PopoverDirection.bottomWithLeftAligned,
         popupBuilder: (_) {
+          final originalId = widget.node.id;
+          final originalIndex = widget.index;
+          final originalFormula = widget.formula;
           return MathInputTextField(
-            initialText: widget.formula,
+            initialText: originalFormula,
             onSubmit: (value) async {
-              popoverController.close();
-              if (value == widget.formula) {
+              if (!mounted || editorState.isDisposed || !editorState.editable ||
+                  !isValidNotionEquation(value)) return;
+              final current = editorState.getNodeAtPath(widget.node.path);
+              final delta = current?.delta;
+              if (current == null || current.id != originalId ||
+                  delta == null || originalIndex < 0 ||
+                  originalIndex >= delta.length ||
+                  widget.index != originalIndex) return;
+              final part = delta.slice(originalIndex, originalIndex + 1);
+              if (!part.everyAttributes((attributes) =>
+                  attributes[InlineMathEquationKeys.formula] == originalFormula)) {
                 return;
               }
-              final editorState = context.read<EditorState>();
+              popoverController.close();
+              if (value == originalFormula) return;
               final transaction = editorState.transaction
-                ..formatText(widget.node, widget.index, 1, {
+                ..formatText(current, originalIndex, 1, {
                   InlineMathEquationKeys.formula: value,
                 });
               await editorState.apply(transaction);
@@ -85,7 +104,7 @@ class _InlineMathEquationState extends State<InlineMathEquation> {
       ),
       onErrorFallback: (errmsg) {
         return FlowyText(
-          errmsg.message,
+          'notionUi.equationInvalid'.tr(),
           fontSize: widget.textStyle?.fontSize ?? 14.0,
           color: widget.textStyle?.color ?? theme.colorScheme.onSurface,
         );
@@ -95,7 +114,7 @@ class _InlineMathEquationState extends State<InlineMathEquation> {
   }
 }
 
-class MathInputTextField extends StatefulWidget {
+class MathInputTextField extends StatelessWidget {
   const MathInputTextField({
     super.key,
     required this.initialText,
@@ -106,58 +125,16 @@ class MathInputTextField extends StatefulWidget {
   final void Function(String value) onSubmit;
 
   @override
-  State<MathInputTextField> createState() => _MathInputTextFieldState();
-}
-
-class _MathInputTextFieldState extends State<MathInputTextField> {
-  late final TextEditingController textEditingController;
-
-  @override
-  void initState() {
-    super.initState();
-
-    textEditingController = TextEditingController(
-      text: widget.initialText,
-    );
-    textEditingController.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: widget.initialText.length,
-    );
-  }
-
-  @override
-  void dispose() {
-    textEditingController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final available = MediaQuery.sizeOf(context).width - 48;
     return SizedBox(
-      width: 240,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Expanded(
-            child: FlowyFormTextInput(
-              autoFocus: true,
-              textAlign: TextAlign.left,
-              controller: textEditingController,
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 8.0,
-                horizontal: 4.0,
-              ),
-              onEditingComplete: () =>
-                  widget.onSubmit(textEditingController.text),
-            ),
-          ),
-          const HSpace(4.0),
-          FlowyButton(
-            text: FlowyText(LocaleKeys.button_done.tr()),
-            useIntrinsicWidth: true,
-            onTap: () => widget.onSubmit(textEditingController.text),
-          ),
-        ],
+      width: available.clamp(0.0, 340.0).toDouble(),
+      child: SingleChildScrollView(
+        child: NotionEquationEditor(
+          initialText: initialText,
+          inline: true,
+          onSubmit: onSubmit,
+        ),
       ),
     );
   }

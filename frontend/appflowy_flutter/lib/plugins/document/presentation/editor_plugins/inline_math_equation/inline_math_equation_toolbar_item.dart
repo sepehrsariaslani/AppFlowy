@@ -23,13 +23,14 @@ final ToolbarItem inlineMathEquationItem = ToolbarItem(
       iconBuilder: (_) => FlowySvg(
         FlowySvgs.math_lg,
         size: const Size.square(16),
-        color: isHighlight ? highlightColor : Colors.white,
+        color: isHighlight ? highlightColor : Theme.of(context).colorScheme.onSurface,
       ),
       isHighlight: isHighlight,
       highlightColor: highlightColor,
       onPressed: () async {
         final selection = editorState.selection;
-        if (selection == null || selection.isCollapsed) {
+        if (editorState.isDisposed || !editorState.editable ||
+            selection == null || selection.isCollapsed || !selection.isSingle) {
           return;
         }
         final node = editorState.getNodeAtPath(selection.start.path);
@@ -45,8 +46,7 @@ final ToolbarItem inlineMathEquationItem = ToolbarItem(
               .whereType<TextInsert>()
               .firstOrNull
               ?.attributes?[InlineMathEquationKeys.formula];
-          assert(formula != null);
-          if (formula == null) {
+          if (formula is! String || selection.length != 1) {
             return;
           }
           // clear the format

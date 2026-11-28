@@ -20,7 +20,8 @@ final CommandShortcutEvent insertInlineMathEquationCommand =
   getDescription: LocaleKeys.document_plugins_mathEquation_name.tr,
   handler: (editorState) {
     final selection = editorState.selection;
-    if (selection == null || selection.isCollapsed || !selection.isSingle) {
+    if (editorState.isDisposed || !editorState.editable ||
+        selection == null || selection.isCollapsed || !selection.isSingle) {
       return KeyEventResult.ignored;
     }
     final node = editorState.getNodeAtPath(selection.start.path);
@@ -44,8 +45,7 @@ final CommandShortcutEvent insertInlineMathEquationCommand =
           .whereType<TextInsert>()
           .firstOrNull
           ?.attributes?[InlineMathEquationKeys.formula];
-      assert(formula != null);
-      if (formula == null) {
+      if (formula is! String || selection.length != 1) {
         return KeyEventResult.ignored;
       }
       // clear the format

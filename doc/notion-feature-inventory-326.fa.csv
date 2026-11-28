@@ -114,7 +114,7 @@ Embeds,E,موجود/معادل در کد,قابلیت معادل یا هم‌پ�
 Emoji reactions,E,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Enterprise key management Beta,E,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Enterprise search,E,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Equation block,E,موجود/معادل در کد,بلوک معادلهٔ مستقل با افزودن از منوی slash، ویرایش و رندر LaTeX/KaTeX در ویرایشگر سند وجود دارد.
+Equation block,E,موجود/معادل در کد,بلوک معادلهٔ مستقل و inline با فرم مشترک، پیش‌نمایش زنده، اعتبارسنجی parser، guard و رابط فارسی؛ QA باز.
 Event notifications,E,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Evernote importer,E,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Export restrictions,E,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

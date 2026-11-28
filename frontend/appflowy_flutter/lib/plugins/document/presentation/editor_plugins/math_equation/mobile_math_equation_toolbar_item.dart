@@ -10,7 +10,8 @@ final mathEquationMobileToolbarItem = MobileToolbarItem.action(
   ),
   actionHandler: (_, editorState) async {
     final selection = editorState.selection;
-    if (selection == null || !selection.isCollapsed) {
+    if (editorState.isDisposed || !editorState.editable ||
+        selection == null || !selection.isCollapsed) {
       return;
     }
     final path = selection.start.path;
@@ -22,6 +23,7 @@ final mathEquationMobileToolbarItem = MobileToolbarItem.action(
     final transaction = editorState.transaction;
     final insertedNode = mathEquationNode();
 
+    final insertedPath = delta.isEmpty ? path : path.next;
     if (delta.isEmpty) {
       transaction
         ..insertNode(path, insertedNode)
@@ -36,8 +38,10 @@ final mathEquationMobileToolbarItem = MobileToolbarItem.action(
     await editorState.apply(transaction);
 
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      final mathEquationState =
-          editorState.getNodeAtPath(path)?.key.currentState;
+      if (editorState.isDisposed || !editorState.editable) return;
+      final inserted = editorState.getNodeAtPath(insertedPath);
+      if (inserted?.id != insertedNode.id) return;
+      final mathEquationState = inserted?.key.currentState;
       if (mathEquationState != null &&
           mathEquationState is MathEquationBlockComponentWidgetState) {
         mathEquationState.showEditingDialog();

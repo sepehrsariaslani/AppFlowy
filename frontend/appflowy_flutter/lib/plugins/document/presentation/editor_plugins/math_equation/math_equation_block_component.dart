@@ -4,14 +4,11 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mo
 import 'package:appflowy/plugins/document/presentation/editor_plugins/base/selectable_svg_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/block_menu/block_menu_button.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'notion_equation_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
-import 'package:flowy_infra_ui/widget/buttons/primary_button.dart';
-import 'package:flowy_infra_ui/widget/buttons/secondary_button.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
@@ -51,6 +48,7 @@ SelectionMenuItem mathEquationItem = SelectionMenuItem.node(
   replace: (_, node) => node.delta?.isEmpty ?? false,
   updateSelection: (editorState, path, __, ___) {
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+      if (editorState.isDisposed || !editorState.editable) return;
       final mathEquationState =
           editorState.getNodeAtPath(path)?.key.currentState;
       if (mathEquationState != null &&
@@ -122,11 +120,13 @@ class MathEquationBlockComponentWidgetState
   late final editorState = context.read<EditorState>();
   final ValueNotifier<bool> isHover = ValueNotifier(false);
 
-  late final controller = TextEditingController(text: formula);
+  bool _dialogOpen = false;
+
+  bool get _canEdit => !editorState.isDisposed && editorState.editable;
 
   @override
   void dispose() {
-    controller.dispose();
+    isHover.dispose();
     super.dispose();
   }
 
@@ -134,7 +134,7 @@ class MathEquationBlockComponentWidgetState
   Widget build(BuildContext context) {
     return InkWell(
       onHover: (value) => isHover.value = value,
-      onTap: showEditingDialog,
+      onTap: _canEdit ? showEditingDialog : null,
       child: _build(context),
     );
   }
@@ -184,13 +184,15 @@ class MathEquationBlockComponentWidgetState
       child = Stack(
         children: [
           child,
-          Positioned(
-            right: 6,
+          PositionedDirectional(
+            end: 6,
             top: 12,
             child: ValueListenableBuilder<bool>(
               valueListenable: isHover,
               builder: (_, value, __) =>
-                  value ? _buildDeleteButton(context) : const SizedBox.shrink(),
+                  value && _canEdit
+                      ? _buildDeleteButton(context)
+                      : const SizedBox.shrink(),
             ),
           ),
         ],
@@ -212,9 +214,13 @@ class MathEquationBlockComponentWidgetState
             size: const Size.square(24),
           ),
           const HSpace(10),
-          FlowyText(
-            LocaleKeys.document_plugins_mathEquation_addMathEquation.tr(),
-            color: Theme.of(context).hintColor,
+          Expanded(
+            child: Text(
+              LocaleKeys.document_plugins_mathEquation_addMathEquation.tr(),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ],
       ),
@@ -222,10 +228,10 @@ class MathEquationBlockComponentWidgetState
   }
 
   Widget _buildMathEquation(BuildContext context) {
-    return Center(
-      child: Math.tex(
-        formula,
-        textStyle: const TextStyle(fontSize: 20),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 8),
+      child: Center(
+        child: NotionEquationPreview(formula: formula, fontSize: 20),
       ),
     );
   }
@@ -235,79 +241,54 @@ class MathEquationBlockComponentWidgetState
       tooltip: LocaleKeys.button_delete.tr(),
       iconData: FlowySvgs.trash_s,
       onTap: () {
-        final transaction = editorState.transaction..deleteNode(widget.node);
+        if (!_canEdit) return;
+        final current = editorState.getNodeAtPath(node.path);
+        if (current == null || current.id != node.id) return;
+        final transaction = editorState.transaction..deleteNode(current);
         editorState.apply(transaction);
       },
     );
   }
 
-  void showEditingDialog() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: Theme.of(context).canvasColor,
+  Future<void> showEditingDialog() async {
+    if (!mounted || !_canEdit || _dialogOpen) return;
+    final originalId = node.id;
+    final originalFormula = formula;
+    _dialogOpen = true;
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(
             LocaleKeys.document_plugins_mathEquation_editMathEquation.tr(),
           ),
-          content: KeyboardListener(
-            focusNode: FocusNode(),
-            onKeyEvent: (key) {
-              if (key.logicalKey == LogicalKeyboardKey.enter &&
-                  !HardwareKeyboard.instance.isShiftPressed) {
-                updateMathEquation(controller.text, context);
-              } else if (key.logicalKey == LogicalKeyboardKey.escape) {
-                dismiss(context);
-              }
-            },
-            child: SizedBox(
-              width: MediaQuery.of(context).size.width * 0.3,
-              child: TextField(
-                autofocus: true,
-                controller: controller,
-                maxLines: null,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  hintText: 'E = MC^2',
-                ),
-              ),
+          content: SizedBox(
+            width: 420,
+            child: NotionEquationEditor(
+              initialText: originalFormula,
+              onSubmit: (value) => Navigator.of(dialogContext).pop(value),
+              onCancel: () => Navigator.of(dialogContext).pop(),
             ),
           ),
-          actions: [
-            SecondaryTextButton(
-              LocaleKeys.button_cancel.tr(),
-              mode: TextButtonMode.big,
-              onPressed: () => dismiss(context),
-            ),
-            PrimaryTextButton(
-              LocaleKeys.button_done.tr(),
-              onPressed: () => updateMathEquation(controller.text, context),
-            ),
-          ],
-          actionsPadding: const EdgeInsets.only(bottom: 20),
-          actionsAlignment: MainAxisAlignment.spaceAround,
-        );
-      },
-    );
-  }
-
-  void updateMathEquation(String mathEquation, BuildContext context) {
-    if (mathEquation == formula) {
-      dismiss(context);
-      return;
-    }
-    final transaction = editorState.transaction
-      ..updateNode(
-        widget.node,
-        {
-          MathEquationBlockKeys.formula: mathEquation,
-        },
+        ),
       );
-    editorState.apply(transaction);
-    dismiss(context);
-  }
-
-  void dismiss(BuildContext context) {
-    Navigator.of(context).pop();
+      if (!mounted || !_canEdit || result == null ||
+          result == originalFormula || !isValidNotionEquation(result)) {
+        return;
+      }
+      final current = editorState.getNodeAtPath(node.path);
+      if (current == null ||
+          current.id != originalId ||
+          current.type != MathEquationBlockKeys.type ||
+          current.attributes[MathEquationBlockKeys.formula] != originalFormula) {
+        return;
+      }
+      final transaction = editorState.transaction
+        ..updateNode(current, {MathEquationBlockKeys.formula: result});
+      await editorState.apply(transaction);
+    } finally {
+      _dialogOpen = false;
+    }
   }
 }

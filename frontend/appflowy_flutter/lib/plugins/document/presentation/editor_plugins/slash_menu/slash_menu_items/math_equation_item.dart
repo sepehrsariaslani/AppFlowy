@@ -24,6 +24,7 @@ SelectionMenuItem mathEquationSlashMenuItem = SelectionMenuItem.node(
   replace: (_, node) => node.delta?.isEmpty ?? false,
   updateSelection: (editorState, path, __, ___) {
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+      if (editorState.isDisposed || !editorState.editable) return;
       final mathEquationState =
           editorState.getNodeAtPath(path)?.key.currentState;
       if (mathEquationState != null &&
