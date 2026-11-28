@@ -3,8 +3,10 @@ import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_search_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -32,6 +34,27 @@ class MovePageMenu extends StatefulWidget {
 class _MovePageMenuState extends State<MovePageMenu> {
   final isExpandedNotifier = PropertyValueNotifier(true);
   final isHoveredNotifier = ValueNotifier(true);
+  bool _selecting = false;
+
+  Future<void> _select(ViewPB space, ViewPB view) async {
+    if (_selecting || view.isLocked || view.id == widget.sourceView.id) return;
+    _selecting = true;
+    try {
+      final result = await ViewBackendService.getViewAncestors(view.id);
+      if (!mounted) return;
+      result.fold((ancestors) {
+        if (ancestors.items.any((node) => node.id == widget.sourceView.id)) return;
+        ViewPB destinationSpace = space;
+        for (final node in ancestors.items) {
+          if (node.isSpace) { destinationSpace = node; break; }
+        }
+        if (view.isSpace) destinationSpace = view;
+        widget.onSelected(destinationSpace, view);
+      }, (error) => showToastNotification(context: context, message: error.msg, type: ToastificationType.error));
+    } finally {
+      _selecting = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -79,11 +102,12 @@ class _MovePageMenuState extends State<MovePageMenu> {
 
   Widget _buildGroupedViews(ViewPB space, List<ViewPB> views) {
     final groupedViews = views
-        .where((v) => !_shouldIgnoreView(v, widget.sourceView) && !v.isSpace)
+        .where((v) => !_shouldIgnoreView(v, widget.sourceView) && !v.isSpace &&
+            !v.isLocked && v.layout == ViewLayoutPB.Document)
         .toList();
     return _MovePageGroupedViews(
       views: groupedViews,
-      onSelected: (view) => widget.onSelected(space, view),
+      onSelected: (view) => _select(space, view),
     );
   }
 
@@ -100,7 +124,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
             message: LocaleKeys.space_switchSpace.tr(),
             child: CurrentSpace(
               // move the page to current space
-              onTapBlankArea: () => widget.onSelected(space, space),
+              onTapBlankArea: () => _select(space, space),
               space: space,
             ),
           ),
@@ -117,7 +141,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
                 if (_shouldIgnoreView(view, widget.sourceView)) {
                   return IgnoreViewType.hide;
                 }
-                if (view.layout != ViewLayoutPB.Document) {
+                if (view.isLocked || view.layout != ViewLayoutPB.Document) {
                   return IgnoreViewType.disable;
                 }
                 return IgnoreViewType.none;
@@ -126,7 +150,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
               disableSelectedStatus: true,
               // hide the ... and + buttons
               rightIconsBuilder: (context, view) => [],
-              onSelected: (_, view) => widget.onSelected(space, view),
+              onSelected: (_, view) => _select(space, view),
             ),
           ),
         ),
@@ -156,6 +180,8 @@ class _MovePageGroupedViews extends StatelessWidget {
                 onSelected: (_, view) => onSelected(view),
                 isFeedback: false,
                 isDraggable: false,
+                shouldLoadChildViews: false,
+                disableSelectedStatus: true,
                 shouldRenderChildren: false,
                 leftIconBuilder: (_, __) => const HSpace(0.0),
                 rightIconsBuilder: (_, view) => [],

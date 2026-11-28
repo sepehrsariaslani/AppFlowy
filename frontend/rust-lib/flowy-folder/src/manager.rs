@@ -54,7 +54,7 @@ use flowy_sqlite::DBConnection;
 use flowy_sqlite::kv::KVStorePreferences;
 use flowy_user_pub::entities::{Role, UserWorkspace};
 use futures::future;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use std::sync::{Arc, Weak};
@@ -933,9 +933,43 @@ impl FolderManager {
     let old_parent_id = Uuid::from_str(&view.parent_view_id)?;
     if let Some(lock) = self.mutex_folder.load_full() {
       let mut folder = lock.write().await;
+      // Validate against the live hierarchy under the same write lock as
+      // the mutation. Sidebar snapshots are not an authorization boundary.
+      let source_id = view_id.to_string();
+      let destination_id = new_parent_id.to_string();
+      let root_id = workspace_id.to_string();
+      let current = folder.get_view(&source_id).ok_or_else(FlowyError::record_not_found)?;
+      if current.is_locked.unwrap_or(false) {
+        return Err(FlowyError::view_is_locked());
+      }
+      let trash: HashSet<String> = folder.get_my_trash_info()
+        .into_iter().map(|item| item.id).collect();
+      if source_id == root_id || trash.contains(&source_id) {
+        return Err(FlowyError::new(ErrorCode::InvalidParams, "Invalid source page"));
+      }
+      let mut seen = HashSet::new();
+      let mut cursor = destination_id.clone();
+      while cursor != root_id {
+        if cursor == source_id || !seen.insert(cursor.clone()) || trash.contains(&cursor) {
+          return Err(FlowyError::new(ErrorCode::InvalidParams, "Invalid destination hierarchy"));
+        }
+        let parent = folder.get_view(&cursor).ok_or_else(FlowyError::record_not_found)?;
+        if cursor == destination_id && parent.is_locked.unwrap_or(false) {
+          return Err(FlowyError::view_is_locked());
+        }
+        cursor = parent.parent_view_id.clone();
+      }
+      if let Some(previous_id) = prev_view_id.as_ref() {
+        let previous_id = previous_id.to_string();
+        let previous = folder.get_view(&previous_id).ok_or_else(FlowyError::record_not_found)?;
+        if previous_id == source_id || trash.contains(&previous_id) ||
+            previous.parent_view_id != destination_id {
+          return Err(FlowyError::new(ErrorCode::InvalidParams, "Invalid previous sibling"));
+        }
+      }
       folder.move_nested_view(
-        &view_id.to_string(),
-        &new_parent_id.to_string(),
+        &source_id,
+        &destination_id,
         prev_view_id.map(|s| s.to_string()),
       );
       if from_section != to_section {

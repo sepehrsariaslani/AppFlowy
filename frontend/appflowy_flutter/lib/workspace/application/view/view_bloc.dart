@@ -220,19 +220,8 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
           },
           move: (value) async {
             if (value.from.id == value.newParentId || value.from.isLocked) return;
-            // Do not trust the partially loaded sidebar tree to detect cycles.
-            // Existing backend permission checks are still authoritative.
-            if (value.newParentId != value.from.parentViewId) {
-              final ancestry = await ViewBackendService.getViewAncestors(value.newParentId);
-              final valid = ancestry.fold(
-                (ancestors) => !ancestors.items.any((node) => node.id == value.from.id),
-                (error) {
-                  Log.warn('Page move ancestry could not be verified: $error');
-                  return false;
-                },
-              );
-              if (!valid || emit.isDone || isClosed) return;
-            }
+            // The folder manager validates the live hierarchy atomically,
+            // including the workspace root (which is not always a page).
             final result = await ViewBackendService.moveViewV2(
               viewId: value.from.id,
               newParentId: value.newParentId,

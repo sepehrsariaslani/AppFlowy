@@ -1027,18 +1027,38 @@ Future<void> moveViewCrossSpace(
     if (!valid || !context.mounted) return;
   }
   final currentSpace = context.read<SpaceBloc>().state.currentSpace;
-  if (currentSpace != null &&
-      toSpace != null &&
-      currentSpace.id != toSpace.id) {
-    Log.info(
-      'Move view(${from.name}) to another space(${toSpace.name}), unpublish the view',
-    );
-    context.read<ViewBloc>().add(const ViewEvent.unpublish(sync: false));
-
-    switchToSpaceNotifier.value = toSpace;
+  final crossesSpace = currentSpace != null && toSpace != null &&
+      currentSpace.id != toSpace.id;
+  // Do not silently unpublish a public page before a move that may fail.
+  // The user can explicitly unpublish it before moving across spaces.
+  if (crossesSpace) {
+    final (containsPublished, _) = await ViewBackendService.containPublishedPage(from);
+    if (!context.mounted) return;
+    if (containsPublished) {
+      showToastNotification(
+        context: context,
+        message: LocaleKeys.publish_containsPublishedPage.tr(),
+        type: ToastificationType.warning,
+      );
+      return;
+    }
   }
-
-  context.read<ViewBloc>().add(ViewEvent.move(from, toId, null, null, null));
+  final result = await ViewBackendService.moveViewV2(
+    viewId: from.id,
+    newParentId: toId,
+    prevViewId: null,
+  );
+  if (!context.mounted) return;
+  result.fold(
+    (_) {
+      if (crossesSpace) switchToSpaceNotifier.value = toSpace;
+    },
+    (error) => showToastNotification(
+      context: context,
+      message: error.msg,
+      type: ToastificationType.error,
+    ),
+  );
 }
 
 class ViewItemDefaultLeftIcon extends StatelessWidget {

@@ -16,31 +16,25 @@ class SpaceSearchBloc extends Bloc<SpaceSearchEvent, SpaceSearchState> {
               (s) => s.items,
               (_) => <ViewPB>[],
             );
+            if (!emit.isDone && !isClosed) emit(state.copyWith(queryResults: _results()));
           },
           search: (query) {
-            if (query.isEmpty) {
-              emit(
-                state.copyWith(
-                  queryResults: null,
-                ),
-              );
-            } else {
-              final queryResults = _allViews.where(
-                (view) => view.name.toLowerCase().contains(query.toLowerCase()),
-              );
-              emit(
-                state.copyWith(
-                  queryResults: queryResults.toList(),
-                ),
-              );
-            }
+            _query = query.trim();
+            emit(state.copyWith(queryResults: _results()));
           },
         );
       },
     );
   }
 
-  late final List<ViewPB> _allViews;
+  List<ViewPB> _allViews = [];
+  String _query = '';
+
+  String _normalize(String value) => value.toLowerCase().replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
+
+  List<ViewPB>? _results() => _query.isEmpty ? null : _allViews.where(
+    (view) => _normalize(view.name).contains(_normalize(_query)),
+  ).toList();
 }
 
 @freezed

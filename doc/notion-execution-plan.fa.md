@@ -25,7 +25,7 @@
 
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
-- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
+- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space اصلاح شد؛ Trash و Archive و QA باقی است.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
@@ -186,3 +186,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — P02.01 Recent: sidebar مستقل در Folder و Space با history واقعی CachedRecentService، عنوان collapse، ۸ مورد اولیه و More تا سقف سرویس ۱۰۰، انتخاب و focus/RTL و keyboard و راست‌کلیک، بازکردن تب جدید و حذف مورد/پاک‌سازی history (نه حذف صفحه). CachedRecentService initialization مشترک و generation/revision برای جلوگیری از پاسخ workspace قبلی، reset فوری cache و صف stop listener، dedup و refresh؛ RecentViewsBloc محافظت پاسخ دیرهنگام و preview نامعتبر. Favorites More با تغییر bloc refresh می‌شود؛ حفظ query در refresh و QA باز. محدودیت: تعداد ۸ انتخاب طراحی و ترتیب pinned محلی، Recent collapse فقط در lifecycle، پاک‌سازی حداکثر موارد خوانده‌شده ۱۰۰، backend/permission و sync تست نشده‌اند. Flutter تست/بیلد انجام نشده؛ P02.02 جابه‌جایی/مجوز/archive/trash و P02.03 همچنان باز.
 
 - ۲۸ نوامبر — تکمیل Favorites/Recent: FavoriteMenuBloc query را در refresh حفظ می‌کند، پاسخ دیرهنگام را رد می‌کند، ی/ک فارسی و عربی و نیم‌فاصله را در جستجو normalize می‌کند، دستهٔ Today با تاریخ تقویمی محلی محاسبه می‌شود. rename در popup Favorites به backend موجود متصل است حتی اگر popup بسته شود؛ Recent header/row اکشن فشرده ۲۸ و icon واقعی صفحه، وضعیت collapse محلی بر اساس workspace ذخیره می‌شود. integration test موجود recent_history_test.dart برای حضور دو صفحه در sidebar نیز گسترش یافت. هیچ تست اجرایی پاس‌شده گزارش نمی‌شود؛ Flutter CI ناموفق. P02.01 کد مسیرهای اصلی آماده است و QA باقی است؛ P02.02/03 اولویت بعدی.
+
+- ۲۸ نوامبر — P02.02 Move: اعتبارسنجی زنجیرهٔ مقصد، چرخه، root، قفل، trash و sibling در FolderManager Rust تحت همان write lock؛ Dart ViewBloc از backend معتبر استفاده می‌کند و خطای ancestor root را به مانع UI تبدیل نمی‌کند. MoveTo search از مقصدهای غیرسند/قفل‌شده عبور نمی‌کند، ancestry و space واقعی نتیجه جستجو را بررسی و query قبل از load را حفظ می‌کند. مسیر cross-space ابتدا صفحهٔ منتشرشده را کنترل می‌کند و به جای unpublish خودکار قبل از انتقال، نیاز به unpublish صریح دارد؛ تغییر space فقط بعد از success، خطا toast. محدودیت: مجوزهای server/guest و private section و rollback در چند دستگاه نیاز به تست، popup Local هنوز غیرفعال؛ archive مستقل backend ندارد و Trash جایگزین آن نیست. تست Rust/Flutter اجرا نشده.
