@@ -28,6 +28,7 @@ class SearchMetadataFilter {
     this.spaceId,
     this.dateRange,
     this.authorId,
+    this.authorName,
   });
   final SearchMatchFilter match;
   final SearchEditedFilter edited;
@@ -35,6 +36,7 @@ class SearchMetadataFilter {
   final String? spaceId;
   final SearchDateRange? dateRange;
   final String? authorId;
+  final String? authorName;
 
   bool get active => match != SearchMatchFilter.all ||
       edited != SearchEditedFilter.any || author != SearchAuthorFilter.any ||
@@ -42,19 +44,19 @@ class SearchMetadataFilter {
 
   SearchMetadataFilter withMatch(SearchMatchFilter value) =>
       SearchMetadataFilter(match: value, edited: edited, author: author, spaceId: spaceId,
-        dateRange: dateRange, authorId: authorId);
+        dateRange: dateRange, authorId: authorId, authorName: authorName);
   SearchMetadataFilter withEdited(SearchEditedFilter value) =>
       SearchMetadataFilter(match: match, edited: value, author: author, spaceId: spaceId,
-        authorId: authorId, dateRange: value == SearchEditedFilter.custom ? dateRange : null);
+        authorId: authorId, authorName: authorName, dateRange: value == SearchEditedFilter.custom ? dateRange : null);
   SearchMetadataFilter withDateRange(SearchDateRange value) =>
       SearchMetadataFilter(match: match, edited: SearchEditedFilter.custom, author: author,
-        spaceId: spaceId, dateRange: value, authorId: authorId);
-  SearchMetadataFilter withAuthor(SearchAuthorFilter value, {String? id}) =>
+        spaceId: spaceId, dateRange: value, authorId: authorId, authorName: authorName);
+  SearchMetadataFilter withAuthor(SearchAuthorFilter value, {String? id, String? name}) =>
       SearchMetadataFilter(match: match, edited: edited, author: value, spaceId: spaceId,
-        dateRange: dateRange, authorId: id);
+        dateRange: dateRange, authorId: id, authorName: name);
   SearchMetadataFilter withSpace(String? value) =>
       SearchMetadataFilter(match: match, edited: edited, author: author, spaceId: value,
-        dateRange: dateRange, authorId: authorId);
+        dateRange: dateRange, authorId: authorId, authorName: authorName);
 
   static Set<String> authorIds(Iterable<ViewPB> views, {required bool created}) =>
       {for (final view in views)

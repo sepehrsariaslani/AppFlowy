@@ -327,11 +327,13 @@ pub async fn update_view(
     is_favorite,
     ..Default::default()
   };
-  EventBuilder::new(sdk.clone())
+  let updated = EventBuilder::new(sdk.clone())
     .event(UpdateView)
     .payload(request)
     .async_send()
-    .await;
+    .await
+    .parse_or_panic::<ViewPB>();
+  assert_eq!(updated.id, view_id);
 }
 
 pub async fn update_view_icon(sdk: &EventIntegrationTest, view_id: &str, icon: Option<ViewIconPB>) {

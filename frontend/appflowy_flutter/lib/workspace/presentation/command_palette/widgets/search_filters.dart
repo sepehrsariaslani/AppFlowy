@@ -1,5 +1,8 @@
 import 'package:appflowy/workspace/application/command_palette/search_metadata_filter.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
+import 'package:fixnum/fixnum.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -93,7 +96,7 @@ class SearchFilters extends StatelessWidget {
           if (authorChoices.length > 1 || value.author != SearchAuthorFilter.any)
             _menu<SearchAuthorFilter>(
               context, label: value.authorId == null ? authorLabels[value.author]!.tr()
-                  : '${authorLabels[value.author]!.tr()} · ${value.authorId}',
+                  : '${authorLabels[value.author]!.tr()} · ${value.authorName ?? value.authorId}',
               selected: value.author != SearchAuthorFilter.any, current: value.author,
               choices: authorChoices.map((key, label) => MapEntry(key, label.tr())),
               onSelected: (filter) async {
@@ -101,10 +104,10 @@ class SearchFilters extends StatelessWidget {
                   onChanged(value.withAuthor(filter));
                   return;
                 }
-                final id = await showDialog<String>(context: context,
+                final selected = await showDialog<({String id, String? name})>(context: context,
                   builder: (_) => _AuthorPicker(ids: filter == SearchAuthorFilter.createdBy ? created : edited,
                     current: value.authorId, accountId: accountId));
-                if (id != null && context.mounted) onChanged(value.withAuthor(filter, id: id));
+                if (selected != null && context.mounted) onChanged(value.withAuthor(filter, id: selected.id, name: selected.name));
               },
             ),
           if (value.active)
@@ -160,9 +163,89 @@ class _AuthorPicker extends StatefulWidget {
 
 class _AuthorPickerState extends State<_AuthorPicker> {
   String _query = '';
+  final _names = <String, String>{};
+  final _attempted = <String>{};
+  String? _workspaceId;
+  String? _accountId;
+  bool _loading = false;
+  bool _canResolve = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<bool> _sameScope() async {
+    if (!mounted || _workspaceId == null || _accountId == null) return false;
+    final workspace = await FolderEventGetCurrentWorkspaceSetting().send();
+    final user = await UserEventGetUserProfile().send();
+    return mounted && workspace.fold((value) => value.workspaceId == _workspaceId, (_) => false) &&
+        user.fold((value) => value.id.toString() == _accountId &&
+          value.workspaceType == WorkspaceTypePB.ServerW, (_) => false);
+  }
+
+  Future<void> _initialize() async {
+    final workspace = await FolderEventGetCurrentWorkspaceSetting().send();
+    final user = await UserEventGetUserProfile().send();
+    if (!mounted) return;
+    _workspaceId = workspace.fold((value) => value.workspaceId, (_) => null);
+    final profile = user.fold<UserProfilePB?>((value) => value, (_) => null);
+    _accountId = profile?.id.toString();
+    if (profile != null && widget.ids.contains(_accountId) && profile.name.trim().isNotEmpty) {
+      _names[_accountId!] = profile.name.trim();
+      _attempted.add(_accountId!);
+    }
+    _canResolve = profile?.workspaceType == WorkspaceTypePB.ServerW &&
+        _workspaceId != null && _accountId != null &&
+        (widget.accountId == null || widget.accountId == _accountId);
+    setState(() {});
+    if (_canResolve) await _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || !_canResolve || !mounted) return;
+    final ids = widget.ids.where((id) => !_attempted.contains(id)).take(24).toList();
+    if (ids.isEmpty) return;
+    setState(() => _loading = true);
+    try {
+      // Bounded batches; never resolve IDs outside the visible metadata set.
+      for (var start = 0; start < ids.length; start += 6) {
+        if (!await _sameScope()) {
+          if (mounted) setState(() { _names.clear(); _canResolve = false; });
+          return;
+        }
+        final batch = ids.skip(start).take(6);
+        final resolved = await Future.wait(batch.map((id) async {
+          try {
+            final result = await UserEventGetMemberInfo(WorkspaceMemberIdPB(uid: Int64.parseInt(id))).send();
+            final name = result.fold((member) => member.name.trim(), (_) => '');
+            return (id: id, name: name);
+          } catch (_) {
+            return (id: id, name: '');
+          }
+        }));
+        if (!await _sameScope()) {
+          if (mounted) setState(() { _names.clear(); _canResolve = false; });
+          return;
+        }
+        setState(() {
+          for (final item in resolved) {
+            _attempted.add(item.id);
+            if (item.name.isNotEmpty) _names[item.id] = item.name;
+          }
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final ids = widget.ids.where((id) => _query.isEmpty || PersianSearch.matches(id, _query)).toList()..sort();
+    final ids = widget.ids.where((id) => _query.isEmpty ||
+        PersianSearch.matches(id, _query) || PersianSearch.matches(_names[id] ?? '', _query)).toList()
+      ..sort((a, b) => (_names[a] ?? a).compareTo(_names[b] ?? b));
     return AlertDialog(
       title: Text('notionUi.searchSelectAuthor'.tr()),
       content: SizedBox(width: 360, height: (MediaQuery.sizeOf(context).height * .45).clamp(120.0, 340.0).toDouble(),
@@ -171,16 +254,21 @@ class _AuthorPickerState extends State<_AuthorPicker> {
           const SizedBox(height: 8),
           TextField(onChanged: (text) => setState(() => _query = text.trim()),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-              labelText: 'notionUi.searchAuthorId'.tr())),
+              labelText: 'notionUi.searchAuthorNameOrId'.tr())),
+          if (_loading) const LinearProgressIndicator(),
           Expanded(child: ids.isEmpty ? Center(child: Text('notionUi.noFilteredResults'.tr()))
             : ListView.builder(itemCount: ids.length, itemBuilder: (context, index) {
               final id = ids[index];
+              final name = _names[id];
               return ListTile(selected: id == widget.current,
                 leading: const Icon(Icons.person_outline),
-                title: Text(id == widget.accountId ? 'notionUi.searchMe'.tr() : 'notionUi.searchAuthorId'.tr()),
+                title: Text(name ?? (id == widget.accountId ? 'notionUi.searchMe'.tr() : 'notionUi.searchAuthorId'.tr())),
                 subtitle: Text(id, textDirection: TextDirection.ltr),
-                onTap: () => Navigator.of(context).pop(id));
+                onTap: () => Navigator.of(context).pop((id: id, name: name)));
             })),
+          if (_canResolve && _attempted.length < widget.ids.length)
+            TextButton(onPressed: _loading ? null : _loadMore,
+              child: Text('notionUi.searchLoadAuthorNames'.tr())),
         ])),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('notionUi.closeDialog'.tr()))],
     );

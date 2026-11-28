@@ -12,13 +12,15 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "searchAuthorNameOrId": "نام یا شناسهٔ نویسنده",
+    "searchLoadAuthorNames": "دریافت نام‌های بیشتر",
     "restoreArchivePage": "بازگرداندن از آرشیو",
     "restoreArchiveSuccess": "صفحه از آرشیو بازگردانده شد",
     "searchCustomDate": "بازهٔ دلخواه",
     "searchCreatedBy": "ایجادشده توسط",
     "searchEditedBy": "ویرایش‌شده توسط",
     "searchSelectAuthor": "انتخاب نویسنده",
-    "searchAuthorIdHint": "شناسه‌های نویسندگان از صفحات قابل دسترس استخراج شده‌اند؛ نام اعضا در این داده موجود نیست.",
+    "searchAuthorIdHint": "نام نویسندگان قابل دریافت نمایش داده می‌شود؛ در صورت عدم دسترسی، شناسهٔ واقعی باقی می‌ماند.",
     "searchAuthorId": "شناسهٔ کاربر",
     "searchMe": "من",
     "archiveTitle": "آرشیو",

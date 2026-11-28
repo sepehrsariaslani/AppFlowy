@@ -51,9 +51,12 @@ void main() {
   test('changing filters retains custom range and author selection', () {
     final range = SearchDateRange(DateTime(2026,11,25), DateTime(2026,11,28));
     final filter = const SearchMetadataFilter().withDateRange(range)
-        .withAuthor(SearchAuthorFilter.editedBy, id: '8').withMatch(SearchMatchFilter.title);
+        .withAuthor(SearchAuthorFilter.editedBy, id: '8', name: 'Author').withMatch(SearchMatchFilter.title);
     expect(filter.dateRange, same(range));
     expect(filter.authorId, '8');
+    expect(filter.authorName, 'Author');
+    expect(filter.withSpace('space').authorName, 'Author');
+    expect(filter.withAuthor(SearchAuthorFilter.any).authorName, isNull);
     expect(filter.withEdited(SearchEditedFilter.today).dateRange, isNull);
   });
 

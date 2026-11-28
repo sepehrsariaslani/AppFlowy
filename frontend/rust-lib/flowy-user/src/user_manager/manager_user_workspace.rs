@@ -695,13 +695,18 @@ impl UserManager {
     uid: i64,
     workspace_id: &Uuid,
   ) -> FlowyResult<WorkspaceMember> {
-    let db = self.authenticate_user.get_sqlite_connection(uid)?;
-    // Can opt in using memory cache
+    let session = self.get_session()?;
+    if Uuid::parse_str(&session.workspace_id)? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    // The local cache belongs to the authenticated account, never the
+    // requested member. The member UID is only a lookup key.
+    let db = self.authenticate_user.get_sqlite_connection(session.user_id)?;
     if let Ok(member_record) = select_workspace_member(db, &workspace_id.to_string(), uid) {
       if is_older_than_n_minutes(member_record.updated_at, 10) {
-        self
-          .get_workspace_member_info_from_remote(workspace_id, uid)
-          .await?;
+        return self
+          .get_workspace_member_info_from_remote(workspace_id, uid, session.user_id)
+          .await;
       }
 
       return Ok(WorkspaceMember {
@@ -714,7 +719,7 @@ impl UserManager {
     }
 
     let member = self
-      .get_workspace_member_info_from_remote(workspace_id, uid)
+      .get_workspace_member_info_from_remote(workspace_id, uid, session.user_id)
       .await?;
 
     Ok(member)
@@ -724,6 +729,7 @@ impl UserManager {
     &self,
     workspace_id: &Uuid,
     uid: i64,
+    account_id: i64,
   ) -> FlowyResult<WorkspaceMember> {
     trace!("get workspace member info from remote: {}", workspace_id);
     let member = self
@@ -743,7 +749,11 @@ impl UserManager {
       joined_at: member.joined_at,
     };
 
-    let mut db = self.authenticate_user.get_sqlite_connection(uid)?;
+    let current = self.get_session()?;
+    if current.user_id != account_id || Uuid::parse_str(&current.workspace_id)? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let mut db = self.authenticate_user.get_sqlite_connection(account_id)?;
     upsert_workspace_member(&mut db, record)?;
     Ok(member)
   }

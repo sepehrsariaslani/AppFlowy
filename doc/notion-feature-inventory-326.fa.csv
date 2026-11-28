@@ -259,7 +259,7 @@ Scheduling,S,غایب از این checkout,در مسیرهای متناظر کد
 SCIM API,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 SDK,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Search engine indexing,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Search filters,S,ناتمام یا فقط بخشی,فیلتر عنوان/همه در desktop/mobile با ترجمه و theme اضافه شد؛ تاریخ/نویسنده/فضا و QA باز است. فیلترهای تاریخ و فضای داخلی و نویسندهٔ جاری روی cache مجاز اضافه شد؛ QA و cross-workspace باز. بازه شمسی/میلادی و فیلتر شناسه نویسنده؛ نام و cross-workspace و QA باز.
+Search filters,S,ناتمام یا فقط بخشی,فیلتر عنوان/همه در desktop/mobile با ترجمه و theme اضافه شد؛ تاریخ/نویسنده/فضا و QA باز است. فیلترهای تاریخ و فضای داخلی و نویسندهٔ جاری روی cache مجاز اضافه شد؛ QA و cross-workspace باز. بازه شمسی/میلادی و فیلتر شناسه نویسنده؛ نام و cross-workspace و QA باز. نمایش نام با UID lookup و fallback شناسه؛ QA cloud باز.
 Searchable meeting notes Beta,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Seat and billing management,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Security and compliance,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
