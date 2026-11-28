@@ -161,10 +161,9 @@ class _ShadPortalState extends State<ShadPortal> {
   }
 
   void updateVisibility() {
-    final shouldShow = widget.visible;
-
-    WidgetsBinding.instance.addPostFrameCallback((timer) {
-      shouldShow ? show() : hide();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.visible ? show() : hide();
     });
   }
 
@@ -193,7 +192,9 @@ class _ShadPortalState extends State<ShadPortal> {
         overlayState.context.findRenderObject()! as RenderBox;
 
     final overlay = overlayKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlaySize = overlay?.size ?? Size.zero;
+    final overlaySize = overlay != null && overlay.hasSize
+        ? overlay.size
+        : Size.zero;
 
     final targetOffset = switch (anchor.targetAnchor) {
       Alignment.topLeft => box.size.topLeft(Offset.zero),
@@ -236,7 +237,7 @@ class _ShadPortalState extends State<ShadPortal> {
 
     if (overlay == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        setState(() {});
+        if (mounted) setState(() {});
       });
     }
     return CustomSingleChildLayout(

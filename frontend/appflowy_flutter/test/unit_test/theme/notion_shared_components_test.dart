@@ -4,12 +4,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Widget host(Widget child, {bool dark = false}) => MaterialApp(
+  Widget host(Widget child, {bool dark = false, bool rtl = false}) => MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
         home: AppFlowyTheme(
           data: dark
               ? AppFlowyDefaultTheme().dark(fontFamily: 'Peyda')
               : AppFlowyDefaultTheme().light(fontFamily: 'Peyda'),
-          child: Scaffold(body: Center(child: child)),
+          child: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: Scaffold(body: Center(child: child)),
+          ),
         ),
       );
 
@@ -78,4 +82,21 @@ void main() {
     first.dispose();
     second.dispose();
   });
+  testWidgets('shared button requests mobile touch target in dark RTL',
+      (tester) async {
+    await tester.pumpWidget(host(
+      AFBaseButton(
+        onTap: () {},
+        padding: EdgeInsets.zero,
+        borderRadius: 4,
+        builder: (_, __, ___) => const Text('آ'),
+      ),
+      dark: true,
+      rtl: true,
+    ));
+    final size = tester.getSize(find.byType(AFBaseButton));
+    expect(size.width, greaterThanOrEqualTo(44));
+    expect(size.height, greaterThanOrEqualTo(44));
+  });
+
 }

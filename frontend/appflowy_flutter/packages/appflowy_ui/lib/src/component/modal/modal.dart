@@ -27,8 +27,9 @@ class AFModal extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               boxShadow: theme.shadow.medium,
-              borderRadius: BorderRadius.circular(theme.borderRadius.xl),
+              borderRadius: BorderRadius.circular(theme.borderRadius.l),
               color: backgroundColor ?? theme.surfaceColorScheme.primary,
+              border: Border.all(color: theme.borderColorScheme.primary),
             ),
             child: Material(
               color: Colors.transparent,
@@ -56,10 +57,10 @@ class AFModalHeader extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
 
     return Padding(
-      padding: EdgeInsets.only(
+      padding: EdgeInsetsDirectional.only(
         top: theme.spacing.xl,
-        left: theme.spacing.xxl,
-        right: theme.spacing.xxl,
+        start: theme.spacing.xl,
+        end: theme.spacing.xl,
       ),
       child: DefaultTextStyle(
         style: theme.textStyle.heading4.prominent(
@@ -92,13 +93,13 @@ class AFModalFooter extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
 
     return Padding(
-      padding: EdgeInsets.only(
+      padding: EdgeInsetsDirectional.only(
         bottom: theme.spacing.xl,
-        left: theme.spacing.xxl,
-        right: theme.spacing.xxl,
+        start: theme.spacing.xl,
+        end: theme.spacing.xl,
       ),
       child: Row(
-        spacing: theme.spacing.l,
+        spacing: theme.spacing.m,
         children: [
           ...leading,
           Spacer(),
@@ -124,7 +125,7 @@ class AFModalBody extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(
         vertical: theme.spacing.l,
-        horizontal: theme.spacing.xxl,
+        horizontal: theme.spacing.xl,
       ),
       child: child,
     );

@@ -28,14 +28,14 @@ class AFMenu extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: backgroundColor ?? theme.surfaceColorScheme.primary,
-        borderRadius: BorderRadius.circular(theme.borderRadius.l),
+        borderRadius: BorderRadius.circular(theme.borderRadius.s),
         border: Border.all(
           color: theme.borderColorScheme.primary,
         ),
-        boxShadow: theme.shadow.medium,
+        boxShadow: theme.shadow.small,
       ),
       width: width,
-      padding: EdgeInsets.all(theme.spacing.m),
+      padding: EdgeInsets.all(theme.spacing.xs),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: children,

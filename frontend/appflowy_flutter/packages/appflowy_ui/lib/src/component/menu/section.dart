@@ -30,7 +30,7 @@ class AFMenuSection extends StatelessWidget {
     final effectivePadding = padding ??
         EdgeInsets.symmetric(
           horizontal: theme.spacing.m,
-          vertical: theme.spacing.s,
+          vertical: theme.spacing.xs,
         );
 
     return Column(

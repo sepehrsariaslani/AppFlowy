@@ -30,15 +30,15 @@ class FlowyTooltip extends StatelessWidget {
 
     return Tooltip(
       margin: margin,
-      verticalOffset: verticalOffset ?? 16.0,
+      verticalOffset: verticalOffset ?? 8.0,
       padding: padding ??
           const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 8.0,
+            horizontal: 8.0,
+            vertical: 5.0,
           ),
       decoration: BoxDecoration(
         color: context.tooltipBackgroundColor(),
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(4.0),
       ),
       waitDuration: _tooltipWaitDuration,
       message: message,
@@ -91,19 +91,22 @@ class _ManualTooltipState extends State<ManualTooltip> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.message == null && widget.richMessage == null) {
+      return widget.child ?? const SizedBox.shrink();
+    }
     return Tooltip(
       key: key,
       margin: widget.margin,
-      verticalOffset: widget.verticalOffset ?? 16.0,
+      verticalOffset: widget.verticalOffset ?? 8.0,
       triggerMode: widget.showAutomaticlly ? TooltipTriggerMode.manual : null,
       padding: widget.padding ??
           const EdgeInsets.symmetric(
-            horizontal: 12.0,
-            vertical: 8.0,
+            horizontal: 8.0,
+            vertical: 5.0,
           ),
       decoration: BoxDecoration(
         color: context.tooltipBackgroundColor(),
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(4.0),
       ),
       waitDuration: _tooltipWaitDuration,
       message: widget.message,
@@ -116,14 +119,12 @@ class _ManualTooltipState extends State<ManualTooltip> {
 }
 
 extension FlowyToolTipExtension on BuildContext {
-  double tooltipFontSize() => 14.0;
+  double tooltipFontSize() => 12.0;
 
   double tooltipHeight({double? fontSize}) =>
-      20.0 / (fontSize ?? tooltipFontSize());
+      16.0 / (fontSize ?? tooltipFontSize());
 
-  Color tooltipFontColor() => Theme.of(this).brightness == Brightness.light
-      ? Colors.white
-      : Colors.black;
+  Color tooltipFontColor() => Theme.of(this).colorScheme.onInverseSurface;
 
   TextStyle? tooltipTextStyle({Color? fontColor, double? fontSize}) {
     return Theme.of(this).textTheme.bodyMedium?.copyWith(
@@ -140,8 +141,5 @@ extension FlowyToolTipExtension on BuildContext {
         fontSize: fontSize,
       );
 
-  Color tooltipBackgroundColor() =>
-      Theme.of(this).brightness == Brightness.light
-          ? const Color(0xFF1D2129)
-          : const Color(0xE5E5E5E5);
+  Color tooltipBackgroundColor() => Theme.of(this).colorScheme.inverseSurface;
 }

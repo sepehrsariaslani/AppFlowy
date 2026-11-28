@@ -65,7 +65,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   @override
   void didUpdateWidget(covariant AFBaseButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (disabled && focusNode.hasFocus) {
+    if (disabled && focusNode.hasPrimaryFocus) {
       focusNode.unfocus();
     }
   }
@@ -82,33 +82,30 @@ class _AFBaseButtonState extends State<AFBaseButton> {
     final Color backgroundColor = _buildBackgroundColor(context);
     final Color ringColor = _buildRingColor(context);
 
+    final platform = Theme.of(context).platform;
+    final mobile = platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS;
     return Semantics(
       button: true,
       enabled: !disabled,
-      child: Shortcuts(
-        shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        child: Actions(
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            if (!disabled) {
-              widget.onTap?.call();
-            }
-            return;
-          },
-        ),
-      },
       child: Focus(
         focusNode: focusNode,
-        onFocusChange: (isFocused) {
-          setState(() => this.isFocused = isFocused);
-        },
+        onFocusChange: (value) => setState(() => isFocused = value),
         autofocus: widget.autofocus && !disabled,
         canRequestFocus: !disabled,
         skipTraversal: disabled,
+        onKeyEvent: (_, event) {
+          // A nested text field/menu must receive its own keyboard input.
+          if (disabled || !focusNode.hasPrimaryFocus) {
+            return KeyEventResult.ignored;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.space) {
+            if (event is KeyDownEvent) widget.onTap?.call();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
         child: MouseRegion(
           cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
           onEnter: (_) => setState(() => isHovering = true),
@@ -133,19 +130,19 @@ class _AFBaseButtonState extends State<AFBaseButton> {
                   border: Border.all(color: borderColor),
                   borderRadius: BorderRadius.circular(widget.borderRadius),
                 ),
-                child: Padding(
-                  padding: widget.padding,
-                  child: widget.builder(
-                    context,
-                    hovering,
-                    disabled,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: mobile ? 44 : 0,
+                    minWidth: mobile ? 44 : 0,
+                  ),
+                  child: Padding(
+                    padding: widget.padding,
+                    child: widget.builder(context, hovering, disabled),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
         ),
       ),
     );

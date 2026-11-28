@@ -228,7 +228,7 @@ class _AFPopoverState extends State<AFPopover> {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
 
-    final effectiveEffects = MediaQuery.of(context).disableAnimations
+    final effectiveEffects = (MediaQuery.maybeOf(context)?.disableAnimations ?? false)
         ? <Effect<dynamic>>[]
         : widget.effects ?? <Effect<dynamic>>[];
     final effectivePadding = widget.padding ??

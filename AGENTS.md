@@ -3,7 +3,7 @@
 ## Start here (every new agent / session)
 1. Read [execution roadmap and phase handoff](doc/notion-execution-plan.fa.md) first; this is the current execution queue.
 2. Read [detailed parity roadmap](doc/notion-feature-parity-roadmap.fa.md), [gap register](doc/notion-feature-gap-register.fa.md), and [326-item inventory](doc/notion-feature-inventory-326.fa.csv) as needed.
-3. Fetch main, inspect current HEAD and working tree, and review the last commits. Do not overwrite or revert user changes. The next task is the first unchecked acceptance item in the active phase, not a new unrelated feature.
+3. Fetch main, inspect current HEAD and working tree, and review the last commits. Do not overwrite or revert user changes. The next task is the explicit handoff pointer in the active phase; if absent, take its first unchecked item, not an unrelated feature.
 4. Implement real behavior, add regression coverage, run available checks. Do not mark a feature complete merely because UI or a test file exists. Record failures and platform/Cloud limitations accurately.
 5. Update the execution plan and existing roadmap in the same commit, recording exact files, checks run, blockers and next action. Use conventional commit type (feat/fix/style/test/docs etc.) with a concise Persian subject.
 6. User requests direct publication to main: use a normal fast-forward push only, never force-push; verify remote main. Respect branch protection and stop if a conflicting change cannot be reconciled.

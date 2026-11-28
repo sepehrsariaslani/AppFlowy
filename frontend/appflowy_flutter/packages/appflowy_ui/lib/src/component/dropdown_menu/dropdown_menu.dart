@@ -44,8 +44,8 @@ class AFDropDownMenu<T extends AFDropDownMenuMixin> extends StatefulWidget {
 
 class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
     extends State<AFDropDownMenu<T>> {
-  late final AFPopoverController controller;
-  bool isHovering = false;
+  late AFPopoverController controller;
+  bool get disabled => widget.isDisabled || widget.onSelected == null;
   bool isOpen = false;
 
   @override
@@ -53,15 +53,33 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
     super.initState();
     controller = widget.controller ?? AFPopoverController();
     controller.addListener(popoverListener);
+    isOpen = controller.isOpen && !disabled;
+    if (disabled) _closeDisabledPopover();
+  }
+
+  @override
+  void didUpdateWidget(covariant AFDropDownMenu<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      controller.removeListener(popoverListener);
+      if (oldWidget.controller == null) controller.dispose();
+      controller = widget.controller ?? AFPopoverController();
+      controller.addListener(popoverListener);
+    }
+    isOpen = controller.isOpen && !disabled;
+    if (disabled) _closeDisabledPopover();
+  }
+
+  void _closeDisabledPopover() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && disabled && controller.isOpen) controller.hide();
+    });
   }
 
   @override
   void dispose() {
-    if (widget.controller == null) {
-      controller.dispose();
-    } else {
-      controller.removeListener(popoverListener);
-    }
+    controller.removeListener(popoverListener);
+    if (widget.controller == null) controller.dispose();
     super.dispose();
   }
 
@@ -81,10 +99,12 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
           ),
           decoration: BoxDecoration(
             color: theme.surfaceColorScheme.layer01,
-            borderRadius: BorderRadius.circular(theme.borderRadius.m),
+            borderRadius: BorderRadius.circular(theme.borderRadius.s),
+            border: Border.all(color: theme.borderColorScheme.primary),
             boxShadow: theme.shadow.small,
           ),
           popover: (popoverContext) {
+            if (disabled) return const SizedBox.shrink();
             return ConstrainedBox(
               constraints: BoxConstraints(
                 maxWidth: constraints.maxWidth,
@@ -93,6 +113,7 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
               child: _DropdownPopoverContents(
                 items: widget.items,
                 onSelected: (item) {
+                  if (disabled) return;
                   widget.onSelected?.call(item);
                   if ((widget.closeOnSelect == null && !widget.isMultiselect) ||
                       widget.closeOnSelect == true) {
@@ -105,66 +126,43 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
               ),
             );
           },
-          child: MouseRegion(
-            onEnter: (_) => setState(() => isHovering = true),
-            onExit: (_) => setState(() => isHovering = false),
-            child: GestureDetector(
-              onTap: () {
-                if (widget.isDisabled) {
-                  return;
-                }
-                if (controller.isOpen) {
-                  controller.hide();
-                } else {
-                  controller.show();
-                }
-              },
-              child: Container(
-                constraints: const BoxConstraints.tightFor(height: 32),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: widget.isDisabled
-                        ? theme.borderColorScheme.primary
-                        : isOpen
-                            ? theme.borderColorScheme.themeThick
-                            : isHovering
-                                ? theme.borderColorScheme.primaryHover
-                                : theme.borderColorScheme.primary,
-                  ),
-                  color: widget.isDisabled
-                      ? theme.fillColorScheme.contentHover
-                      : null,
-                  borderRadius: BorderRadius.circular(theme.borderRadius.m),
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: theme.spacing.m,
-                  vertical: theme.spacing.xs,
-                ),
-                child: Row(
-                  spacing: theme.spacing.xs,
-                  children: [
-                    Expanded(
-                      child: _DropdownButtonContents(
-                        items: widget.selectedItems,
-                        isMultiselect: widget.isMultiselect,
-                        isDisabled: widget.isDisabled,
-                        emptyLabel: widget.emptyLabel,
-                      ),
+          child: AFBaseButton(
+            onTap: disabled ? null : controller.toggle,
+            disabled: disabled,
+            borderRadius: theme.borderRadius.xs,
+            padding: EdgeInsets.symmetric(
+              horizontal: theme.spacing.m,
+              vertical: theme.spacing.xs,
+            ),
+            borderColor: (_, hovering, disabled, focused) =>
+                disabled ? theme.borderColorScheme.primary
+                    : isOpen || focused ? theme.borderColorScheme.themeThick
+                    : hovering ? theme.borderColorScheme.primaryHover
+                    : theme.borderColorScheme.primary,
+            backgroundColor: (_, __, disabled) => disabled
+                ? theme.fillColorScheme.contentHover
+                : Colors.transparent,
+            builder: (context, _, disabled) => ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 22),
+              child: Row(
+                spacing: theme.spacing.xs,
+                children: [
+                  Expanded(
+                    child: _DropdownButtonContents(
+                      items: widget.selectedItems,
+                      isMultiselect: widget.isMultiselect,
+                      isDisabled: disabled,
+                      emptyLabel: widget.emptyLabel,
                     ),
-                    if (widget.isClearEnabled &&
-                        isOpen &&
-                        widget.clearIcon != null)
-                      widget.clearIcon!,
-                    widget.dropdownIcon ??
-                        SizedBox.square(
-                          dimension: 20,
-                          child: Icon(
-                            Icons.arrow_drop_down,
-                            size: 16,
-                          ),
-                        ),
-                  ],
-                ),
+                  ),
+                  if (!disabled && widget.isClearEnabled &&
+                      isOpen && widget.clearIcon != null)
+                    widget.clearIcon!,
+                  widget.dropdownIcon ?? const SizedBox.square(
+                    dimension: 20,
+                    child: Icon(Icons.keyboard_arrow_down, size: 16),
+                  ),
+                ],
               ),
             ),
           ),
@@ -174,9 +172,9 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
   }
 
   void popoverListener() {
-    setState(() {
-      isOpen = controller.isOpen;
-    });
+    if (!mounted) return;
+    setState(() => isOpen = controller.isOpen && !disabled);
+    if (disabled) _closeDisabledPopover();
   }
 }
 
@@ -300,7 +298,7 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
       child: ListView.builder(
         itemCount: items.length,
         physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.all(theme.spacing.m),
+        padding: EdgeInsets.all(theme.spacing.xs),
         shrinkWrap: true,
         itemBuilder: itemBuilder,
       ),
@@ -313,14 +311,13 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
 
     return AFBaseButton(
       padding: EdgeInsets.symmetric(
-        vertical: theme.spacing.s,
+        vertical: theme.spacing.xs,
         horizontal: theme.spacing.m,
       ),
-      borderRadius: theme.borderRadius.m,
+      borderRadius: theme.borderRadius.xs,
       borderColor: (context, isHovering, disabled, isFocused) {
         return Colors.transparent;
       },
-      showFocusRing: false,
       builder: (context, _, __) {
         return Row(
           spacing: theme.spacing.m,
@@ -333,7 +330,7 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
                     .copyWith(overflow: TextOverflow.ellipsis),
               ),
             ),
-            if (selectedItems.contains(item) && isMultiselect)
+            if (selectedItems.contains(item))
               selectedIcon ??
                   Icon(
                     Icons.check,

@@ -194,3 +194,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### برنامهٔ اجرایی و تکمیل دیزاین سیستم
 - صف ۱۵ فاز و معیار خروج هر مرحله در [برنامهٔ اجرایی](notion-execution-plan.fa.md) و دستور شروع ایجنت‌ها در [AGENTS.md](../AGENTS.md) ثبت شد. appflowy_ui: دکمه‌های پایه، keyboard/focus/disabled، منوی فشرده، سایه‌ها، lifecycle پاپ‌اور و controller ورودی هماهنگ شد. تست widget اضافه شد؛ اجرای تست، بیلد و ممیزی بصری هنوز باز است. مرحلهٔ فعال P01 باقی می‌ماند.
+
+- ادامهٔ P01: منو و section، modal، dropdown و tooltip مشترک با radius و spacing معنایی هماهنگ شدند؛ dropdown از AFBaseButton و انتخاب با check و تعویض controller و disabled guard استفاده می‌کند. callbackهای پس از فریم portal در dispose محافظت شدند؛ دکمه فقط هنگام فوکوس مستقیم کلید را می‌گیرد و در Android/iOS حداقل هدف ۴۴ را در حد محدودیت والد درخواست می‌کند. Tooltip از inverseSurface/onInverseSurface استفاده می‌کند. تست افزوده شده ولی اجرا نشده؛ P01.06b و P01.07/08 باز هستند.

@@ -6,7 +6,7 @@
 
 ## وضعیت و نقطهٔ ادامه
 - فاز فعال: **P01 — Design System**؛ تغییرات مشترک جدید در این commit انجام شده‌اند، اما راستی‌آزمایی اجرایی و ممیزی پراکندگی باقی است.
-- نقطهٔ ادامه: ابتدا P01.07 (تست و رفع مشکل بیلد)، سپس P01.08 (ممیزی بصری/رگرسیون)، سپس نخستین آیتم باز P01.06.
+- نقطهٔ ادامه: ابتدا P01.07 (تست و رفع مشکل بیلد)، سپس P01.08 (ممیزی بصری/رگرسیون)، سپس P01.06b؛ برای هر بازبینی تغییرهای قبلی را حفظ کن.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -17,7 +17,8 @@
 - [x] P01.03 AFBaseButton: فوکوس و فعال‌سازی Enter/Space، semantics و وضعیت disabled برای callback غایب، بدون hover و focus ظاهری در حالت غیرفعال.
 - [x] P01.04 منوی فشردهٔ مشترک، سایهٔ سبک‌تر، Popover با حاشیهٔ معنایی و پشتیبانی از تغییر controller و visible اولیه؛ احترام به کاهش انیمیشن.
 - [x] P01.05 ورودی مشترک AFTextField با radius جدید و مدیریت تعویض controller بدون dispose کردن controller خارجی، حفظ متن هنگام انتقال به controller داخلی، به‌روزرسانی obscureText.
-- [ ] P01.06 ممیزی باقیماندهٔ componentها: modal، dropdown، tooltip، badge/tag، checkbox/radio/switch، toast، loading/error/empty، dialog، scrollbars، context menu، focus/hover/pressed/disabled، touch targets. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
+- [x] P01.06a modal و menu container/section و dropdown و tooltip: سایه/حاشیه/radius/فاصله، کنترل dropdown با صفحه‌کلید، انتخاب قابل تشخیص، تعویض controller و جلوگیری از انتخاب در حالت disabled؛ tooltip از رنگ معنایی Material، محافظت callbackهای portal پس از dispose و فوکوس محدود به خود دکمه. حداقل هدف لمسی ۴۴ در AFBaseButton روی Android/iOS در حد constraints والد.
+- [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag، checkbox/radio/switch، toast، loading/error/empty، dialog، scrollbars، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
 - [ ] P01.07 اجرای flutter analyze و تست‌های theme (قدیمی و جدید)، بررسی خطای CI و build حداقل macOS؛ هر خطا را رفع کن و لاگ واقعی را ثبت کن. تست‌های جدید در test/unit_test/theme/notion_shared_components_test.dart.
 - [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. آزمون هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت.
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
@@ -112,6 +113,8 @@
 ## ثبت پایان هر نوبت
 هر ایجنت در همین بخش یک سطر شامل تاریخ، commit یا عنوان آن، آیتم‌ها، فایل‌های کلیدی، آزمون‌ها و نتیجه، مانع، گام بعدی ثبت کند. از ثبت SHA خود commit داخل همان commit خودداری کن؛ عنوان یکتا کافی است و SHA از git log قابل مشاهده است.
 - ۲۸ نوامبر — style: یکپارچه‌سازی کامپوننت‌های مشترک و نقشه اجرایی فازها؛ P01.02–05، appflowy_ui و تست‌های theme. تست Flutter و بازبینی تصویری اجرا نشده؛ P01.07 و سپس P01.08 ادامه دارد.
+
+- ۲۸ نوامبر — style: تکمیل منو، دیالوگ، دراپ‌داون و tooltip مشترک؛ P01.06a و اصلاح P01.03/04. فایل‌های appflowy_ui component/modal/menu/dropdown/popover و flowy_infra_ui/widget/flowy_tooltip.dart؛ تست هدف لمسی و RTL افزوده شد؛ تست و بیلد اجرا نشده‌اند. P01.07 همچنان اولین گام است.
 
 ## فرمان‌های بررسی (از ریشه مخزن)
 ```sh
