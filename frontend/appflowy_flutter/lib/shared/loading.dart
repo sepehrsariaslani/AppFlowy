@@ -19,30 +19,42 @@ class Loading {
 
             if (hasStopped) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                Navigator.of(loadingContext!).maybePop();
+                final dialog = loadingContext;
+                if (dialog != null && dialog.mounted && ModalRoute.of(dialog)?.isCurrent == true) {
+                  Navigator.of(dialog).pop();
+                }
                 loadingContext = null;
               });
             }
 
-            return const SimpleDialog(
-              elevation: 0.0,
-              backgroundColor:
-                  Colors.transparent, // can change this to your preferred color
-              children: [
-                Center(
-                  child: CircularProgressIndicator(),
+            return Center(
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
-              ],
+                elevation: 2,
+                child: const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  ),
+                ),
+              ),
             );
           },
         ),
       );
 
   void stop() {
-    if (loadingContext != null) {
-      Navigator.of(loadingContext!).pop();
-      loadingContext = null;
+    final dialog = loadingContext;
+    if (dialog != null && dialog.mounted) {
+      final route = ModalRoute.of(dialog);
+      if (route != null && route.isActive) Navigator.of(dialog).removeRoute(route);
     }
+    loadingContext = null;
 
     hasStopped = true;
   }

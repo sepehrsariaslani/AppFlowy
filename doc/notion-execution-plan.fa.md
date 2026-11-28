@@ -18,7 +18,7 @@
 - [x] P01.04 منوی فشردهٔ مشترک، سایهٔ سبک‌تر، Popover با حاشیهٔ معنایی و پشتیبانی از تغییر controller و visible اولیه؛ احترام به کاهش انیمیشن.
 - [x] P01.05 ورودی مشترک AFTextField با radius جدید و مدیریت تعویض controller بدون dispose کردن controller خارجی، حفظ متن هنگام انتقال به controller داخلی، به‌روزرسانی obscureText.
 - [x] P01.06a modal و menu container/section و dropdown و tooltip: سایه/حاشیه/radius/فاصله، کنترل dropdown با صفحه‌کلید، انتخاب قابل تشخیص، تعویض controller و جلوگیری از انتخاب در حالت disabled؛ tooltip از رنگ معنایی Material، محافظت callbackهای portal پس از dispose و فوکوس محدود به خود دکمه. حداقل هدف لمسی ۴۴ در AFBaseButton روی Android/iOS در حد constraints والد.
-- [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag (بخشی از Chip theme)، toastهای سفارشی، loading/error/empty، dialog، scrollbars، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. Material checkbox/radio/switch/chip/snackbar/progress/divider در هر دو پلتفرم با helper مشترک هماهنگ شده؛ بررسی بصری و کامپوننت‌های سفارشی باز است. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
+- [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag (بخشی از Chip theme)، dialog، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. Material checkbox/radio/switch/chip/snackbar/progress/divider در هر دو پلتفرم با helper مشترک هماهنگ شده؛ Toast، Toggle اختصاصی (RTL/focus/keyboard/reduced motion)، scrollbar، loading/error و empty state موبایل نیز هماهنگ شدند؛ بررسی بصری و کامپوننت‌های باقی‌مانده باز است. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
 - [ ] P01.07 اجرای flutter analyze و تست‌های theme (قدیمی و جدید)، بررسی خطای CI و build حداقل macOS؛ هر خطا را رفع کن و لاگ واقعی را ثبت کن. تست‌های جدید در test/unit_test/theme/notion_shared_components_test.dart.
 - [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. آزمون هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت.
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
@@ -119,6 +119,8 @@
 - ۲۸ نوامبر — feat: عرض مستقل صفحه و منوی مشترک Property؛ P01.06b (بخش Material controls)، P03.03 و P05.03 (بخش UI). تست‌های page width و selection controls افزوده شدند؛ اجرا نشده‌اند. مدل metadata محاسبات دست‌نخورده، P01.07/08 و بخش‌های باقی‌مانده بازند.
 
 - ۲۸ نوامبر — feat: یکپارچه‌سازی Property محاسباتی در موبایل و تنظیمات ستون؛ P05.03. منوی افزودن Grid موبایل و Edit Property دسکتاپ با editor واقعی، بدون تغییر مدل Rust. بررسی runtime و تغییر نوع native باز است.
+
+- ۲۸ نوامبر — style: هماهنگی وضعیت‌های مشترک و Toggle اختصاصی؛ P01.06b. Toast/Scrollbar/Loading/Error/Empty و Toggle به تم و RTL و accessibility نزدیک شدند. CI آماده‌سازی macOS/Windows/Linux ناموفق و unit/integration skipped؛ تست و بازبینی واقعی باقی است.
 
 ## فرمان‌های بررسی (از ریشه مخزن)
 ```sh

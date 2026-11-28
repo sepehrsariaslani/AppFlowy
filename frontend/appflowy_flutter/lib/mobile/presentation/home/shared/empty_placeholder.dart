@@ -16,7 +16,7 @@ class EmptySpacePlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 48.0),
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -24,20 +24,20 @@ class EmptySpacePlaceholder extends StatelessWidget {
           const FlowySvg(
             FlowySvgs.m_empty_page_xl,
           ),
-          const VSpace(16.0),
+          const VSpace(12.0),
           FlowyText.medium(
             _emptyPageText,
-            fontSize: 18.0,
+            fontSize: 16.0,
             textAlign: TextAlign.center,
           ),
           const VSpace(8.0),
           FlowyText.regular(
             _emptyPageSubText,
-            fontSize: 17.0,
+            fontSize: 14.0,
             maxLines: 10,
             textAlign: TextAlign.center,
             lineHeight: 1.3,
-            color: Theme.of(context).hintColor,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
           const VSpace(kBottomNavigationBarHeight + 36.0),
         ],

@@ -1,15 +1,10 @@
 import 'package:appflowy/core/helpers/url_launcher.dart';
-import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/mobile/presentation/base/animated_gesture.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flowy_infra_ui/style_widget/text.dart';
-import 'package:flowy_infra_ui/widget/spacing.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:universal_platform/universal_platform.dart';
 
@@ -23,143 +18,65 @@ class AppFlowyErrorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (UniversalPlatform.isMobile) {
-      return _MobileSyncErrorPage(error: error);
-    } else {
-      return _DesktopSyncErrorPage(error: error);
-    }
-  }
-}
-
-class _MobileSyncErrorPage extends StatelessWidget {
-  const _MobileSyncErrorPage({
-    this.error,
-  });
-
-  final FlowyError? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedGestureDetector(
-      scaleFactor: 0.99,
-      onTapUp: () {
-        getIt<ClipboardService>().setPlainText(error.toString());
-        showToastNotification(
-          message: LocaleKeys.message_copy_success.tr(),
-          bottomPadding: 0,
-        );
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const FlowySvg(
-            FlowySvgs.icon_warning_xl,
-            blendMode: null,
-          ),
-          const VSpace(16.0),
-          FlowyText.medium(
-            LocaleKeys.error_syncError.tr(),
-            fontSize: 15,
-          ),
-          const VSpace(8.0),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: FlowyText.regular(
-              LocaleKeys.error_syncErrorHint.tr(),
-              fontSize: 13,
-              color: Theme.of(context).hintColor,
-              textAlign: TextAlign.center,
-              maxLines: 10,
-            ),
-          ),
-          const VSpace(2.0),
-          FlowyText.regular(
-            '(${LocaleKeys.error_clickToCopy.tr()})',
-            fontSize: 13,
-            color: Theme.of(context).hintColor,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DesktopSyncErrorPage extends StatelessWidget {
-  const _DesktopSyncErrorPage({
-    this.error,
-  });
-
-  final FlowyError? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedGestureDetector(
-      scaleFactor: 0.995,
-      onTapUp: () {
-        getIt<ClipboardService>().setPlainText(error.toString());
-        showToastNotification(
-          message: LocaleKeys.message_copy_success.tr(),
-          bottomPadding: 0,
-        );
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const FlowySvg(
-            FlowySvgs.icon_warning_xl,
-            blendMode: null,
-          ),
-          const VSpace(16.0),
-          FlowyText.medium(
-            error?.code.toString() ?? '',
-            fontSize: 16,
-          ),
-          const VSpace(8.0),
-          RichText(
-            text: TextSpan(
-              children: [
-                TextSpan(
-                  text: LocaleKeys.errorDialog_howToFixFallbackHint1.tr(),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(context).hintColor,
-                  ),
-                ),
-                TextSpan(
-                  text: 'Github',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(context).colorScheme.primary,
-                    decoration: TextDecoration.underline,
-                  ),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () {
-                      afLaunchUrlString(
-                        'https://github.com/AppFlowy-IO/AppFlowy/issues/new?template=bug_report.yaml',
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final mobile = UniversalPlatform.isMobile;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 32, color: colors.error),
+              const SizedBox(height: 12),
+              Text(
+                LocaleKeys.error_syncError.tr(),
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              if (!mobile && error != null) ...[
+                const SizedBox(height: 6),
+                Text(error!.code.toString(),
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                mobile ? LocaleKeys.error_syncErrorHint.tr()
+                    : '${LocaleKeys.errorDialog_howToFixFallbackHint1.tr()}GitHub${LocaleKeys.errorDialog_howToFixFallbackHint2.tr()}',
+                style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: error == null ? null : () {
+                      getIt<ClipboardService>().setPlainText(error.toString());
+                      showToastNotification(
+                        message: LocaleKeys.message_copy_success.tr(),
+                        bottomPadding: 0,
                       );
                     },
-                ),
-                TextSpan(
-                  text: LocaleKeys.errorDialog_howToFixFallbackHint2.tr(),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(context).hintColor,
+                    icon: const Icon(Icons.copy_outlined, size: 16),
+                    label: Text(LocaleKeys.error_clickToCopy.tr()),
                   ),
-                ),
-              ],
-            ),
+                  if (!mobile)
+                    TextButton(
+                      onPressed: () => afLaunchUrlString(
+                        'https://github.com/AppFlowy-IO/AppFlowy/issues/new?template=bug_report.yaml',
+                      ),
+                      child: const Text('GitHub'),
+                    ),
+                ],
+              ),
+            ],
           ),
-          const VSpace(8.0),
-          FlowyText.regular(
-            '(${LocaleKeys.error_clickToCopy.tr()})',
-            fontSize: 14,
-            color: Theme.of(context).hintColor,
-            textAlign: TextAlign.center,
-          ),
-        ],
+        ),
       ),
     );
   }
