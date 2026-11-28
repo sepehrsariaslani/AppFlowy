@@ -41,7 +41,8 @@ class CustomLinkPreviewBlockComponentBuilder extends BlockComponentBuilder {
 
   @override
   BlockComponentValidate get validate =>
-      (node) => node.attributes[LinkPreviewBlockKeys.url]!.isNotEmpty;
+      (node) => node.attributes[LinkPreviewBlockKeys.url] is String &&
+          (node.attributes[LinkPreviewBlockKeys.url] as String).isNotEmpty;
 }
 
 class CustomLinkPreviewBlockComponent extends BlockComponentStatefulWidget {
@@ -72,6 +73,7 @@ class CustomLinkPreviewBlockComponentState
   final parser = LinkParser();
   LinkLoadingStatus status = LinkLoadingStatus.loading;
   late LinkInfo linkInfo = LinkInfo(url: url);
+  late String _loadedUrl = url;
 
   final showActionsNotifier = ValueNotifier<bool>(false);
   bool isMenuShowing = false, isHovering = false;
@@ -86,18 +88,31 @@ class CustomLinkPreviewBlockComponentState
           if (hasNewInfo) {
             linkInfo = v;
             status = LinkLoadingStatus.idle;
-          } else if (!hasOldInfo) {
-            status = LinkLoadingStatus.error;
+          } else {
+            status = hasOldInfo ? LinkLoadingStatus.idle : LinkLoadingStatus.error;
           }
         });
       }
     });
+    _loadedUrl = url;
     parser.start(url);
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomLinkPreviewBlockComponent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_loadedUrl != url) {
+      _loadedUrl = url;
+      linkInfo = LinkInfo(url: url);
+      status = LinkLoadingStatus.loading;
+      parser.start(url);
+    }
   }
 
   @override
   void dispose() {
     parser.dispose();
+    showActionsNotifier.dispose();
     super.dispose();
   }
 
@@ -132,7 +147,7 @@ class CustomLinkPreviewBlockComponentState
       node: node,
       url: url,
       isHovering: showActions,
-      title: linkInfo.siteName,
+      title: linkInfo.title ?? linkInfo.siteName,
       description: linkInfo.description,
       imageUrl: linkInfo.imageUrl,
       status: status,
@@ -150,9 +165,9 @@ class CustomLinkPreviewBlockComponentState
       children: [
         child,
         if (showActions && UniversalPlatform.isDesktopOrWeb)
-          Positioned(
+          PositionedDirectional(
             top: 12,
-            right: 12,
+            end: 8,
             child: CustomLinkPreviewMenu(
               onMenuShowed: () {
                 isMenuShowing = true;
@@ -167,9 +182,7 @@ class CustomLinkPreviewBlockComponentState
                 setState(() {
                   status = LinkLoadingStatus.loading;
                 });
-                Future.delayed(const Duration(milliseconds: 200), () {
-                  if (mounted) parser.start(url);
-                });
+                parser.start(url);
               },
               node: node,
             ),

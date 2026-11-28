@@ -4,9 +4,9 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/shared/appflowy_network_image.dart';
 import 'package:appflowy/shared/appflowy_network_svg.dart';
 import 'package:appflowy/startup/startup.dart';
-import 'package:appflowy_backend/log.dart';
 import 'package:flutter/material.dart';
 import 'link_parsers/default_parser.dart';
+import 'notion_media_url.dart';
 import 'link_parsers/youtube_parser.dart';
 
 class LinkParser {
@@ -17,28 +17,40 @@ class LinkParser {
     'youtu.be': YoutubeParser(),
   };
 
+  int _requestId = 0;
+  bool _disposed = false;
+
   Future<void> start(String url, {LinkInfoParser? parser}) async {
-    final uri = Uri.tryParse(LinkInfoParser.formatUrl(url)) ?? Uri.parse(url);
-    final data = await LinkInfoCache.get(uri);
-    if (data != null) {
-      refreshLinkInfo(data);
+    if (_disposed) return;
+    final id = ++_requestId;
+    bool active() => !_disposed && id == _requestId;
+    final uri = parseNotionMediaUrl(url, allowMissingScheme: true);
+    if (uri == null) {
+      refreshLinkInfo(LinkInfo(url: url));
+      return;
     }
-
-    final host = uri.host;
-    final currentParser = parser ?? _hostToParsers[host] ?? DefaultParser();
-    await _getLinkInfo(uri, currentParser);
-  }
-
-  Future<LinkInfo?> _getLinkInfo(Uri uri, LinkInfoParser parser) async {
     try {
-      final linkInfo = await parser.parse(uri) ?? LinkInfo(url: '$uri');
-      if (!linkInfo.isEmpty()) await LinkInfoCache.set(uri, linkInfo);
-      refreshLinkInfo(linkInfo);
-      return linkInfo;
-    } catch (e, s) {
-      Log.error('get link info error: ', e, s);
-      refreshLinkInfo(LinkInfo(url: '$uri'));
-      return null;
+      final cached = await LinkInfoCache.get(uri);
+      if (!active()) return;
+      if (cached != null && !cached.isEmpty()) refreshLinkInfo(cached);
+    } catch (_) {
+      // Cache failure must not prevent network loading.
+    }
+    if (!active()) return;
+    try {
+      final currentParser = parser ?? _hostToParsers[uri.host] ?? DefaultParser();
+      final info = await currentParser.parse(uri) ?? LinkInfo(url: '$uri');
+      if (!active()) return;
+      refreshLinkInfo(info);
+      if (!info.isEmpty()) {
+        try {
+          await LinkInfoCache.set(uri, info);
+        } catch (_) {
+          // Cache writes are best effort.
+        }
+      }
+    } catch (_) {
+      if (active()) refreshLinkInfo(LinkInfo(url: '$uri'));
     }
   }
 
@@ -53,6 +65,8 @@ class LinkParser {
   }
 
   void dispose() {
+    _disposed = true;
+    _requestId++;
     _listeners.clear();
   }
 }
@@ -98,7 +112,9 @@ class LinkInfo {
   }
 
   bool isEmpty() {
-    return title == null;
+    return (title?.trim().isEmpty ?? true) &&
+        (siteName?.trim().isEmpty ?? true) &&
+        (description?.trim().isEmpty ?? true);
   }
 
   Widget buildIconWidget({Size size = const Size.square(20.0)}) {

@@ -15,6 +15,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import 'link_embed_menu.dart';
+import '../link_preview/notion_media_url.dart';
 
 class LinkEmbedKeys {
   const LinkEmbedKeys._();
@@ -59,6 +60,7 @@ class LinkEmbedBlockComponentState
   LinkLoadingStatus status = LinkLoadingStatus.loading;
   final parser = LinkParser();
   late LinkInfo linkInfo = LinkInfo(url: url);
+  late String _loadedUrl = url;
 
   final showActionsNotifier = ValueNotifier<bool>(false);
   bool isMenuShowing = false, isHovering = false;
@@ -73,18 +75,31 @@ class LinkEmbedBlockComponentState
           if (hasNewInfo) {
             linkInfo = v;
             status = LinkLoadingStatus.idle;
-          } else if (!hasOldInfo) {
-            status = LinkLoadingStatus.error;
+          } else {
+            status = hasOldInfo ? LinkLoadingStatus.idle : LinkLoadingStatus.error;
           }
         });
       }
     });
+    _loadedUrl = url;
     parser.start(url);
+  }
+
+  @override
+  void didUpdateWidget(covariant LinkEmbedBlockComponent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_loadedUrl != url) {
+      _loadedUrl = url;
+      linkInfo = LinkInfo(url: url);
+      status = LinkLoadingStatus.loading;
+      parser.start(url);
+    }
   }
 
   @override
   void dispose() {
     parser.dispose();
+    showActionsNotifier.dispose();
     super.dispose();
   }
 
@@ -134,11 +149,11 @@ class LinkEmbedBlockComponentState
       child = buildErrorLoadingWidget(context);
     }
     return Container(
-      height: 450,
+      height: (MediaQuery.sizeOf(context).width * .65).clamp(180.0, 360.0).toDouble(),
       key: widgetKey,
       decoration: BoxDecoration(
         color: fillScheme.content,
-        borderRadius: BorderRadius.all(Radius.circular(16)),
+        borderRadius: BorderRadius.all(Radius.circular(8)),
         border: Border.all(color: borderScheme.primary),
       ),
       child: Stack(
@@ -151,9 +166,9 @@ class LinkEmbedBlockComponentState
   }
 
   Widget buildMenu(BuildContext context) {
-    return Positioned(
+    return PositionedDirectional(
       top: 12,
-      right: 12,
+      end: 8,
       child: ValueListenableBuilder<bool>(
         valueListenable: showActionsNotifier,
         builder: (context, showActions, child) {
@@ -167,9 +182,7 @@ class LinkEmbedBlockComponentState
               setState(() {
                 status = LinkLoadingStatus.loading;
               });
-              Future.delayed(const Duration(milliseconds: 200), () {
-                if (mounted) parser.start(url);
-              });
+              parser.start(url);
             },
             onMenuShowed: () {
               isMenuShowing = true;
@@ -188,12 +201,14 @@ class LinkEmbedBlockComponentState
 
   Widget buildContent(BuildContext context) {
     final theme = AppFlowyTheme.of(context), textScheme = theme.textColorScheme;
-    final hasSiteName = linkInfo.siteName?.isNotEmpty ?? false;
+    final title = linkInfo.title ?? linkInfo.siteName;
+    final hasSiteName = title?.isNotEmpty ?? false;
+    final target = parseNotionMediaUrl(url, allowMissingScheme: true);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => afLaunchUrlString(url, addingHttpSchemeWhenFailed: true),
+        onTap: target == null ? null : () => afLaunchUrlString(target.toString()),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -226,7 +241,7 @@ class LinkEmbedBlockComponentState
                       children: [
                         if (hasSiteName) ...[
                           FlowyText(
-                            linkInfo.siteName ?? '',
+                            title ?? '',
                             color: textScheme.primary,
                             fontSize: 14,
                             figmaLineHeight: 20,
@@ -257,6 +272,7 @@ class LinkEmbedBlockComponentState
   Widget buildErrorLoadingWidget(BuildContext context) {
     final theme = AppFlowyTheme.of(context), textScheme = theme.textColorScheme;
     final isLoading = status == LinkLoadingStatus.loading;
+    final target = parseNotionMediaUrl(url, allowMissingScheme: true);
     return isLoading
         ? Center(
             child: SizedBox.square(
@@ -266,10 +282,7 @@ class LinkEmbedBlockComponentState
           )
         : GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: !UniversalPlatform.isMobile
-                ? null
-                : () =>
-                    afLaunchUrlString(url, addingHttpSchemeWhenFailed: true),
+            onTap: target == null ? null : () => afLaunchUrlString(target.toString()),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

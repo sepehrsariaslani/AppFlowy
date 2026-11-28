@@ -2,12 +2,15 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/link_embed
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart';
+import 'notion_media_url.dart';
 
 Future<void> convertUrlPreviewNodeToLink(
   EditorState editorState,
   Node node,
 ) async {
-  if (node.type != LinkPreviewBlockKeys.type) {
+  if (editorState.isDisposed || !editorState.editable ||
+      editorState.getNodeAtPath(node.path)?.id != node.id ||
+      node.type != LinkPreviewBlockKeys.type) {
     return;
   }
 
@@ -36,7 +39,9 @@ Future<void> convertUrlPreviewNodeToMention(
   EditorState editorState,
   Node node,
 ) async {
-  if (node.type != LinkPreviewBlockKeys.type) {
+  if (editorState.isDisposed || !editorState.editable ||
+      editorState.getNodeAtPath(node.path)?.id != node.id ||
+      node.type != LinkPreviewBlockKeys.type) {
     return;
   }
 
@@ -68,7 +73,9 @@ Future<void> removeUrlPreviewLink(
   EditorState editorState,
   Node node,
 ) async {
-  if (node.type != LinkPreviewBlockKeys.type) {
+  if (editorState.isDisposed || !editorState.editable ||
+      editorState.getNodeAtPath(node.path)?.id != node.id ||
+      node.type != LinkPreviewBlockKeys.type) {
     return;
   }
 
@@ -93,34 +100,29 @@ Future<void> convertUrlToLinkPreview(
   String url, {
   String? previewType,
 }) async {
+  if (editorState.isDisposed || !editorState.editable ||
+      !selection.isSingle || selection.isCollapsed ||
+      parseNotionMediaUrl(url, allowMissingScheme: true) == null) return;
   final node = editorState.getNodeAtPath(selection.end.path);
-  if (node == null) {
-    return;
-  }
-  final delta = node.delta;
-  if (delta == null) return;
-  final List<TextInsert> beforeOperations = [], afterOperations = [];
-  int index = 0;
-  for (final insert in delta.whereType<TextInsert>()) {
-    if (index < selection.startIndex) {
-      beforeOperations.add(insert);
-    } else if (index >= selection.endIndex) {
-      afterOperations.add(insert);
-    }
-    index += insert.length;
-  }
+  final delta = node?.delta;
+  if (node == null || delta == null || node.children.isNotEmpty ||
+      node.type != ParagraphBlockKeys.type) return;
+  final start = selection.startIndex;
+  final end = selection.endIndex;
+  if (start < 0 || end > delta.length || start >= end ||
+      editorState.getTextInSelection(selection).join() != url) return;
+  final before = delta.slice(0, start);
+  final after = delta.slice(end, delta.length);
   final transaction = editorState.transaction;
   transaction
     ..deleteNode(node)
     ..insertNodes(node.path.next, [
-      if (beforeOperations.isNotEmpty)
-        paragraphNode(delta: Delta(operations: beforeOperations)),
+      if (!before.isEmpty) paragraphNode(delta: before),
       if (previewType == LinkEmbedKeys.embed)
         linkEmbedNode(url: url)
       else
         linkPreviewNode(url: url),
-      if (afterOperations.isNotEmpty)
-        paragraphNode(delta: Delta(operations: afterOperations)),
+      if (!after.isEmpty) paragraphNode(delta: after),
     ]);
   await editorState.apply(transaction);
 }

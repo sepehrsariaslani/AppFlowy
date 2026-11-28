@@ -1,5 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/shared/patterns/common_patterns.dart';
+import '../link_preview/notion_media_url.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:desktop_drop/desktop_drop.dart';
@@ -138,7 +138,7 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
       return Padding(
         padding: const EdgeInsets.all(12),
         child: SizedBox(
-          height: 32,
+          height: 44,
           child: FlowyButton(
             backgroundColor: Theme.of(context).colorScheme.primary,
             hoverColor:
@@ -161,7 +161,13 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
       child: DropTarget(
         onDragEntered: (_) => setState(() => isDragging = true),
         onDragExited: (_) => setState(() => isDragging = false),
-        onDragDone: (details) => widget.onFilesPicked(details.files),
+        onDragDone: (details) {
+          if (!mounted) return;
+          setState(() => isDragging = false);
+          final files = details.files;
+          if (files.isEmpty) return;
+          widget.onFilesPicked(widget.allowMultipleFiles ? files : [files.first]);
+        },
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -248,7 +254,7 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
         ? result!.files.map((f) => f.xFile).toList()
         : const [];
 
-    widget.onFilesPicked(files);
+    if (mounted && files.isNotEmpty) widget.onFilesPicked(files);
   }
 }
 
@@ -278,7 +284,10 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
         children: [
           FlowyTextField(
             hintText: LocaleKeys.document_plugins_file_networkHint.tr(),
-            onChanged: (value) => inputText = value,
+            onChanged: (value) => setState(() {
+              inputText = value;
+              isUrlValid = true;
+            }),
             onEditingComplete: submit,
           ),
           if (!isUrlValid) ...[
@@ -292,7 +301,7 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
           ],
           const VSpace(16),
           SizedBox(
-            height: 32,
+            height: 44,
             child: FlowyButton(
               backgroundColor: Theme.of(context).colorScheme.primary,
               hoverColor:
@@ -313,12 +322,13 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
   }
 
   void submit() {
-    if (checkUrlValidity(inputText)) {
-      return widget.onSubmit(inputText);
+    final uri = parseNotionMediaUrl(inputText);
+    if (uri != null) {
+      return widget.onSubmit(uri.toString());
     }
 
     setState(() => isUrlValid = false);
   }
 
-  bool checkUrlValidity(String url) => hrefRegex.hasMatch(url);
+  bool checkUrlValidity(String url) => parseNotionMediaUrl(url) != null;
 }

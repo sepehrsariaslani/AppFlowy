@@ -1,5 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/shared/patterns/common_patterns.dart';
+import '../link_preview/notion_media_url.dart';
 import 'package:appflowy/shared/permission/permission_checker.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy_backend/log.dart';
@@ -133,7 +133,7 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
       child: Column(
         children: [
           SizedBox(
-            height: 36,
+            height: 44,
             child: FlowyButton(
               radius: Corners.s8Border,
               backgroundColor: Theme.of(context).colorScheme.primary,
@@ -150,7 +150,7 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
           ),
           const VSpace(16),
           SizedBox(
-            height: 36,
+            height: 44,
             child: FlowyButton(
               radius: Corners.s8Border,
               backgroundColor: Theme.of(context).colorScheme.primary,
@@ -178,9 +178,17 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
       return;
     }
     // on mobile, the users can pick a image file from camera or image library
-    final files = await ImagePicker().pickMultiImage();
+    if (!mounted) return;
+    final picker = ImagePicker();
+    final List<XFile> files;
+    if (widget.allowMultipleFiles) {
+      files = await picker.pickMultiImage();
+    } else {
+      final file = await picker.pickImage(source: ImageSource.gallery);
+      files = file == null ? [] : [file];
+    }
 
-    widget.onFilesPicked(files);
+    if (mounted && files.isNotEmpty) widget.onFilesPicked(files);
   }
 
   Future<void> _uploadFile(BuildContext context) async {
@@ -193,7 +201,7 @@ class _FileUploadLocalState extends State<_FileUploadLocal> {
         ? result!.files.map((f) => f.xFile).toList()
         : const [];
 
-    widget.onFilesPicked(files);
+    if (mounted && files.isNotEmpty) widget.onFilesPicked(files);
   }
 }
 
@@ -223,7 +231,10 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
         children: [
           FlowyTextField(
             hintText: LocaleKeys.document_plugins_file_networkHint.tr(),
-            onChanged: (value) => inputText = value,
+            onChanged: (value) => setState(() {
+              inputText = value;
+              isUrlValid = true;
+            }),
             onEditingComplete: submit,
           ),
           if (!isUrlValid) ...[
@@ -237,7 +248,7 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
           ],
           const VSpace(16),
           SizedBox(
-            height: 36,
+            height: 44,
             child: FlowyButton(
               backgroundColor: Theme.of(context).colorScheme.primary,
               hoverColor:
@@ -258,12 +269,13 @@ class _FileUploadNetworkState extends State<_FileUploadNetwork> {
   }
 
   void submit() {
-    if (checkUrlValidity(inputText)) {
-      return widget.onSubmit(inputText);
+    final uri = parseNotionMediaUrl(inputText);
+    if (uri != null) {
+      return widget.onSubmit(uri.toString());
     }
 
     setState(() => isUrlValid = false);
   }
 
-  bool checkUrlValidity(String url) => hrefRegex.hasMatch(url);
+  bool checkUrlValidity(String url) => parseNotionMediaUrl(url) != null;
 }

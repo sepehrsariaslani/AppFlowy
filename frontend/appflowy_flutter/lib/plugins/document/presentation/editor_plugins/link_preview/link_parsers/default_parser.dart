@@ -4,6 +4,7 @@ import 'package:appflowy_backend/log.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../notion_media_url.dart';
 
 abstract class LinkInfoParser {
   Future<LinkInfo?> parse(
@@ -13,14 +14,7 @@ abstract class LinkInfoParser {
   });
 
   static String formatUrl(String url) {
-    Uri? uri = Uri.tryParse(url);
-    if (uri == null) return url;
-    if (!uri.hasScheme) uri = Uri.tryParse('http://$url');
-    if (uri == null) return url;
-    final isHome = (uri.hasEmptyPath || uri.path == '/') && !uri.hasQuery;
-    final homeUrl = '${uri.scheme}://${uri.host}/';
-    if (isHome) return homeUrl;
-    return '$uri';
+    return parseNotionMediaUrl(url, allowMissingScheme: true)?.toString() ?? url;
   }
 }
 
@@ -32,20 +26,18 @@ class DefaultParser implements LinkInfoParser {
     Map<String, String>? headers,
   }) async {
     try {
-      final isHome = (link.hasEmptyPath || link.path == '/') && !link.hasQuery;
       final http.Response response =
           await http.get(link, headers: headers).timeout(timeout);
       final code = response.statusCode;
-      if (code != 200 && isHome) {
+      if (code != 200) {
         throw Exception('Http request error: $code');
       }
 
       final contentType = response.headers['content-type'];
       final charset = contentType?.split('charset=').lastOrNull;
       String body = '';
-      if (charset == null ||
-          charset.toLowerCase() == 'latin-1' ||
-          charset.toLowerCase() == 'iso-8859-1') {
+      if (charset?.toLowerCase() == 'latin-1' ||
+          charset?.toLowerCase() == 'iso-8859-1') {
         body = latin1.decode(response.bodyBytes);
       } else {
         body = utf8.decode(response.bodyBytes, allowMalformed: true);
@@ -72,8 +64,10 @@ class DefaultParser implements LinkInfoParser {
       String? imageUrl = document
           .querySelector('meta[property="og:image"]')
           ?.attributes['content'];
-      if (imageUrl != null && !imageUrl.startsWith('http')) {
-        imageUrl = link.resolve(imageUrl).toString();
+      if (imageUrl != null) {
+        final imageUri = Uri.tryParse(imageUrl);
+        imageUrl = imageUri == null ? null :
+            parseNotionMediaUrl(link.resolveUri(imageUri).toString())?.toString();
       }
 
       final favicon =

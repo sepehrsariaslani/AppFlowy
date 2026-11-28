@@ -1,5 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
-import 'package:appflowy/shared/patterns/common_patterns.dart';
+import '../../../link_preview/notion_media_url.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +25,10 @@ class _EmbedImageUrlWidgetState extends State<EmbedImageUrlWidget> {
   Widget build(BuildContext context) {
     final textField = FlowyTextField(
       hintText: LocaleKeys.document_imageBlock_embedLink_placeholder.tr(),
-      onChanged: (value) => inputText = value,
+      onChanged: (value) => setState(() {
+              inputText = value;
+              isUrlValid = true;
+            }),
       onEditingComplete: submit,
       textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
             fontSize: 14,
@@ -41,7 +44,7 @@ class _EmbedImageUrlWidgetState extends State<EmbedImageUrlWidget> {
         UniversalPlatform.isDesktop
             ? textField
             : SizedBox(
-                height: 42,
+                height: 44,
                 child: textField,
               ),
         if (!isUrlValid) ...[
@@ -53,7 +56,7 @@ class _EmbedImageUrlWidgetState extends State<EmbedImageUrlWidget> {
         ],
         const VSpace(20),
         SizedBox(
-          height: UniversalPlatform.isMobile ? 36 : 32,
+          height: UniversalPlatform.isMobile ? 44 : 36,
           width: 300,
           child: FlowyButton(
             backgroundColor: Theme.of(context).colorScheme.primary,
@@ -81,12 +84,13 @@ class _EmbedImageUrlWidgetState extends State<EmbedImageUrlWidget> {
   }
 
   void submit() {
-    if (checkUrlValidity(inputText)) {
-      return widget.onSubmit(inputText);
+    final uri = parseNotionMediaUrl(inputText);
+    if (uri != null) {
+      return widget.onSubmit(uri.toString());
     }
 
     setState(() => isUrlValid = false);
   }
 
-  bool checkUrlValidity(String url) => imgUrlRegex.hasMatch(url);
+  bool checkUrlValidity(String url) => parseNotionMediaUrl(url) != null;
 }

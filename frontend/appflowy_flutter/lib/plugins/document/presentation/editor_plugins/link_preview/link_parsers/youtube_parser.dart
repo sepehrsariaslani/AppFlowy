@@ -22,10 +22,12 @@ class YoutubeParser implements LinkInfoParser {
         );
       }
 
-      final requestLink =
-          'https://www.youtube.com/oembed?url=$link&format=json';
+      final requestLink = Uri.https('www.youtube.com', '/oembed', {
+        'url': link.toString(),
+        'format': 'json',
+      });
       final http.Response response = await http
-          .get(Uri.parse(requestLink), headers: headers)
+          .get(requestLink, headers: headers)
           .timeout(timeout);
       final code = response.statusCode;
       if (code != 200) {
