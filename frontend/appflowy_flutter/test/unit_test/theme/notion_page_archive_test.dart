@@ -35,6 +35,15 @@ void main() {
     expect(PageArchiveIndex.hidden(views.reversed).length, 2500);
   });
 
+  test('archive marker is boolean and leaves unrelated metadata intact', () {
+    expect(PageArchiveIndex.archived(page('a','root',extra:'{"notion_archive_v1":"true"}')), isFalse);
+    final extra = <String,dynamic>{'cover':'image', 'full_width':true};
+    PageArchiveIndex.write(extra, true);
+    expect(extra, {'cover':'image','full_width':true,PageArchiveIndex.key:true});
+    PageArchiveIndex.write(extra, false);
+    expect(extra, {'cover':'image','full_width':true});
+  });
+
   test('root, database, and locked pages cannot be archived', () {
     expect(PageArchiveIndex.canArchive(page('root','root')), isFalse);
     final locked = page('a','root')..isLocked = true;

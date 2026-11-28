@@ -260,7 +260,7 @@ class _HomePageState extends State<_HomePage> {
         );
         if (state.currentWorkspace!.workspaceType != WorkspaceTypePB.LocalW) return content;
         final workspaceBloc = context.read<UserWorkspaceBloc>();
-        return PageArchiveHost(key: ValueKey('mobile_archive_$workspaceId'),
+        return PageArchiveHost(key: ValueKey('mobile_archive_$workspaceId'), workspaceId: workspaceId,
           isCurrent: () => !workspaceBloc.isClosed &&
               workspaceBloc.state.currentWorkspace?.workspaceId == workspaceId &&
               workspaceBloc.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW &&

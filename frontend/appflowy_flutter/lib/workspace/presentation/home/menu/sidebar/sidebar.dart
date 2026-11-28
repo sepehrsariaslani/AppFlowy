@@ -217,6 +217,7 @@ class HomeSideBar extends StatelessWidget {
               child: state.currentWorkspace!.workspaceType == WorkspaceTypePB.LocalW
                   ? PageArchiveHost(
                       key: ValueKey(workspaceId),
+                      workspaceId: workspaceId,
                       isCurrent: () {
                         if (!context.mounted) return false;
                         final current = context.read<UserWorkspaceBloc>().state.currentWorkspace;

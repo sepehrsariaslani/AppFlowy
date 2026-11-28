@@ -15,6 +15,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/string_extension.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
@@ -28,9 +29,12 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class MobileViewPageMoreBottomSheet extends StatelessWidget {
-  const MobileViewPageMoreBottomSheet({super.key, required this.view});
+  const MobileViewPageMoreBottomSheet({super.key, required this.view,
+    this.archiveWorkspaceId, this.archiveScopeIsCurrent});
 
   final ViewPB view;
+  final String? archiveWorkspaceId;
+  final bool Function()? archiveScopeIsCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,8 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
         },
         child: ViewPageBottomSheet(
           view: view,
+          archiveAction: archiveWorkspaceId != null && archiveScopeIsCurrent?.call() == true
+              ? (archived) => _setArchived(context, archived) : null,
           onAction: (action, {arguments}) async => _onAction(
             context,
             action,
@@ -59,6 +65,24 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<bool> _setArchived(BuildContext context, bool archived) async {
+    final id = archiveWorkspaceId;
+    final access = context.read<PageAccessLevelBloc>().state;
+    if (id == null || archiveScopeIsCurrent?.call() != true ||
+        access.isLoadingLockStatus || !access.isEditable) return false;
+    final controller = PageArchiveController(workspaceId: id,
+      isCurrent: () => context.mounted && archiveScopeIsCurrent?.call() == true);
+    try {
+      await controller.refresh();
+      if (!context.mounted || !controller.active) return false;
+      final currentAccess = context.read<PageAccessLevelBloc>().state;
+      if (currentAccess.isLoadingLockStatus || !currentAccess.isEditable) return false;
+      return await controller.setArchived(view.id, archived);
+    } finally {
+      controller.dispose();
+    }
   }
 
   Future<void> _onAction(

@@ -6,6 +6,9 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/flowy_mobile_quick_action_button.dart';
 import 'package:appflowy/plugins/shared/share/share_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
+import 'package:appflowy/workspace/application/view/view_bloc.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -56,11 +59,13 @@ class ViewPageBottomSheet extends StatefulWidget {
     required this.view,
     required this.onAction,
     required this.onRename,
+    this.archiveAction,
   });
 
   final ViewPB view;
   final MobileViewBottomSheetBodyActionCallback onAction;
   final void Function(String name) onRename;
+  final Future<bool> Function(bool archived)? archiveAction;
 
   @override
   State<ViewPageBottomSheet> createState() => _ViewPageBottomSheetState();
@@ -75,6 +80,7 @@ class _ViewPageBottomSheetState extends State<ViewPageBottomSheet> {
       case MobileBottomSheetType.view:
         return MobileViewBottomSheetBody(
           view: widget.view,
+          archiveAction: widget.archiveAction,
           onAction: (action, {arguments}) {
             switch (action) {
               case MobileViewBottomSheetBodyAction.rename:
@@ -104,10 +110,12 @@ class MobileViewBottomSheetBody extends StatelessWidget {
     super.key,
     required this.view,
     required this.onAction,
+    this.archiveAction,
   });
 
   final ViewPB view;
   final MobileViewBottomSheetBodyActionCallback onAction;
+  final Future<bool> Function(bool archived)? archiveAction;
 
   @override
   Widget build(BuildContext context) {
@@ -182,6 +190,10 @@ class MobileViewBottomSheetBody extends StatelessWidget {
         ),
         _divider(),
         ..._buildPublishActions(context),
+        if (archiveAction != null) ...[
+          _DocumentArchiveAction(view: view, onChange: archiveAction!),
+          _divider(),
+        ],
 
         MobileQuickActionButton(
           text: LocaleKeys.button_delete.tr(),
@@ -284,6 +296,44 @@ class _LockPageRightIconBuilder extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+class _DocumentArchiveAction extends StatefulWidget {
+  const _DocumentArchiveAction({required this.view, required this.onChange});
+  final ViewPB view;
+  final Future<bool> Function(bool) onChange;
+  @override
+  State<_DocumentArchiveAction> createState() => _DocumentArchiveActionState();
+}
+
+class _DocumentArchiveActionState extends State<_DocumentArchiveAction> {
+  bool _busy = false;
+  @override
+  Widget build(BuildContext context) {
+    final view = context.watch<ViewBloc?>()?.state.view ?? widget.view;
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    if (view.layout != ViewLayoutPB.Document || view.isSpace) return const SizedBox.shrink();
+    final archived = PageArchiveIndex.archived(view);
+    final enabled = !_busy && PageArchiveIndex.canArchive(view) &&
+        access != null && !access.isLoadingLockStatus && access.isEditable;
+    return ListTile(
+      leading: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          : Icon(archived ? Icons.unarchive_outlined : Icons.archive_outlined, size: 20),
+      title: Text((archived ? 'notionUi.restoreArchivePage' : 'notionUi.archivePage').tr()),
+      enabled: enabled,
+      onTap: !enabled ? null : () async {
+        setState(() => _busy = true);
+        final success = await widget.onChange(!archived);
+        if (!mounted) return;
+        setState(() => _busy = false);
+        if (success) Navigator.of(context).pop();
+        showToastNotification(message: (success
+            ? (archived ? 'notionUi.restoreArchiveSuccess' : 'notionUi.archiveSuccess')
+            : 'notionUi.archiveFailure').tr(),
+          type: success ? ToastificationType.success : ToastificationType.error);
+      },
     );
   }
 }

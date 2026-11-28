@@ -12,6 +12,8 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "restoreArchivePage": "بازگرداندن از آرشیو",
+    "restoreArchiveSuccess": "صفحه از آرشیو بازگردانده شد",
     "searchCustomDate": "بازهٔ دلخواه",
     "searchCreatedBy": "ایجادشده توسط",
     "searchEditedBy": "ویرایش‌شده توسط",

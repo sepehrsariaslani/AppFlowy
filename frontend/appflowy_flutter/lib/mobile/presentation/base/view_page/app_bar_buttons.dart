@@ -1,4 +1,6 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/base/mobile_view_page_bloc.dart';
@@ -50,7 +52,7 @@ class MobileViewPageImmersiveAppBar extends StatelessWidget
         title: _buildTitle(context, opacity: opacity),
         leadingWidth: 44,
         leading: Padding(
-          padding: const EdgeInsets.only(top: 4.0, bottom: 4.0, left: 12.0),
+          padding: const EdgeInsetsDirectional.only(top: 4.0, bottom: 4.0, start: 12.0),
           child: _buildAppBarBackButton(context),
         ),
         actions: actions,
@@ -96,9 +98,17 @@ class MobileViewPageMoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppBarButton(
-      padding: const EdgeInsets.only(left: 8, right: 16),
+      padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
       onTap: (context) {
         EditorNotification.exitEditing().post();
+        final workspaceBloc = context.read<UserWorkspaceBloc?>();
+        final share = context.read<ShareBloc>();
+        final workspaceId = workspaceBloc?.state.currentWorkspace?.workspaceId;
+        bool archiveScopeIsCurrent() => context.mounted && workspaceBloc != null && !workspaceBloc.isClosed &&
+            workspaceId != null && workspaceId.isNotEmpty &&
+            workspaceBloc.state.currentWorkspace?.workspaceId == workspaceId &&
+            workspaceBloc.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW &&
+            !share.isClosed && share.state.workspaceId == workspaceId;
 
         showMobileBottomSheet(
           context,
@@ -113,7 +123,9 @@ class MobileViewPageMoreButton extends StatelessWidget {
               BlocProvider.value(value: context.read<ShareBloc>()),
               BlocProvider.value(value: context.read<PageAccessLevelBloc>()),
             ],
-            child: MobileViewPageMoreBottomSheet(view: view),
+            child: MobileViewPageMoreBottomSheet(view: view,
+              archiveWorkspaceId: archiveScopeIsCurrent() ? workspaceId : null,
+              archiveScopeIsCurrent: archiveScopeIsCurrent),
           ),
         );
       },

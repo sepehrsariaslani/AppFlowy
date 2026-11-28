@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/core/notification/folder_notification.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -68,8 +69,15 @@ class PageArchiveIndex {
 
 /// Scoped to the active local workspace. No cloud/guest mutation is exposed.
 class PageArchiveController extends ChangeNotifier {
-  PageArchiveController({required this.isCurrent});
+  PageArchiveController({required this.isCurrent, required this.workspaceId});
   final bool Function() isCurrent;
+  final String workspaceId;
+
+  Future<bool> _scopeConfirmed() async {
+    if (!active || workspaceId.isEmpty) return false;
+    final result = await FolderEventGetCurrentWorkspaceSetting().send();
+    return active && result.fold((setting) => setting.workspaceId == workspaceId, (_) => false);
+  }
 
   bool _disposed = false;
   bool busy = false;
@@ -156,8 +164,9 @@ class PageArchiveController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      if (!await _scopeConfirmed()) return;
       final result = await ViewBackendService.getAllViews();
-      if (!active || revision != _revision) return;
+      if (!await _scopeConfirmed() || revision != _revision) return;
       result.fold((views) => _replace(views.items.toList()),
         (failure) => error = failure.msg);
     } catch (failure) {
@@ -168,19 +177,21 @@ class PageArchiveController extends ChangeNotifier {
   }
 
   Future<bool> setArchived(String id, bool archived) async {
-    if (!active || busy || !loaded) return false;
+    if (!active || busy || !loaded || !_knownIds.contains(id)) return false;
     final revision = ++_revision;
     busy = true;
     error = null;
     notifyListeners();
     try {
+      if (!await _scopeConfirmed()) return false;
       final result = await ViewBackendService.getView(id);
-      if (!active || revision != _revision) return false;
+      if (!await _scopeConfirmed() || revision != _revision) return false;
       final view = result.toNullable();
       if (view == null || !PageArchiveIndex.canArchive(view)) {
         error = 'Page is unavailable or locked';
         return false;
       }
+      if (PageArchiveIndex.archived(view) == archived) return true;
       final updated = await ViewBackendService.updateViewExtra(
         viewId: id,
         update: (extra) {
@@ -194,10 +205,14 @@ class PageArchiveController extends ChangeNotifier {
         return false;
       }
       final current = updated.getOrThrow();
+      if (current.id != id || PageArchiveIndex.archived(current) != archived) {
+        error = 'Archive update could not be verified';
+        return false;
+      }
       // Keep local presentation consistent even if the follow-up read fails.
       _replace([..._views.where((v) => v.id != id), current]);
       final refreshed = await ViewBackendService.getAllViews();
-      if (!active || revision != _revision) return false;
+      if (!await _scopeConfirmed() || revision != _revision) return false;
       refreshed.fold((views) => _replace(views.items.toList()),
         (failure) => error = failure.msg);
       return true;

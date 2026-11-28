@@ -13,8 +13,9 @@ String archiveText(BuildContext context, String en, String fa) =>
     context.locale.languageCode == 'fa' ? fa : en;
 
 class PageArchiveHost extends StatefulWidget {
-  const PageArchiveHost({super.key, required this.isCurrent, required this.child});
+  const PageArchiveHost({super.key, required this.isCurrent, required this.workspaceId, required this.child});
   final bool Function() isCurrent;
+  final String workspaceId;
   final Widget child;
 
   @override
@@ -22,7 +23,7 @@ class PageArchiveHost extends StatefulWidget {
 }
 
 class _PageArchiveHostState extends State<PageArchiveHost> {
-  late final _controller = PageArchiveController(isCurrent: () => widget.isCurrent());
+  late final _controller = PageArchiveController(isCurrent: () => widget.isCurrent(), workspaceId: widget.workspaceId);
 
   @override
   void initState() {

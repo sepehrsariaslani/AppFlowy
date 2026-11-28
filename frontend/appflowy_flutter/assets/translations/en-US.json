@@ -1,5 +1,7 @@
 {
   "notionUi": {
+    "restoreArchivePage": "Restore from archive",
+    "restoreArchiveSuccess": "Page restored from archive",
     "searchCustomDate": "Custom date range",
     "searchCreatedBy": "Created by",
     "searchEditedBy": "Edited by",
