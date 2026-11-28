@@ -1,5 +1,10 @@
 {
   "notionUi": {
+    "pageStyleFontSize": "Text size",
+    "pageStyleLineSpacing": "Line spacing",
+    "pageStyleSmall": "Small",
+    "pageStyleNormal": "Normal",
+    "pageStyleLarge": "Large",
     "shortcutBlock7": "Turn into toggle list",
     "shortcutBlock8": "Turn into code block",
     "shortcutBlock9": "Turn into quote",

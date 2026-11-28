@@ -9,9 +9,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class FullWidthAction extends StatefulWidget {
-  const FullWidthAction({super.key, required this.viewId});
+  const FullWidthAction({super.key, required this.viewId, this.compact = true});
 
   final String viewId;
+  final bool compact;
 
   @override
   State<FullWidthAction> createState() => _FullWidthActionState();
@@ -22,19 +23,32 @@ class _FullWidthActionState extends State<FullWidthAction> {
 
   Future<void> _save(bool value) async {
     if (_saving) return;
+    final viewId = widget.viewId;
+    final bloc = context.read<ViewBloc>();
+    final accessBloc = context.read<PageAccessLevelBloc>();
+    bool current() => mounted && !bloc.isClosed && !accessBloc.isClosed &&
+        bloc.state.view.id == viewId && widget.viewId == viewId &&
+        !accessBloc.state.isLoadingLockStatus && accessBloc.state.isEditable;
+    if (!current()) return;
     setState(() => _saving = true);
     try {
-      if (!await canWriteView(widget.viewId)) {
+      if (!await canWriteView(viewId) || !current()) {
         throw StateError('Page is not writable');
       }
       final result = await ViewBackendService.updateViewExtra(
-        viewId: widget.viewId,
-        update: (extra) => extra[pageFullWidthKey] = value,
+        viewId: viewId,
+        update: (extra) {
+          if (!current()) throw StateError('Page is no longer writable');
+          extra[pageFullWidthKey] = value;
+        },
       );
       if (result.isFailure) throw StateError('Page width update failed');
-      if (!mounted) return;
-      final bloc = context.read<ViewBloc>();
-      if (!bloc.isClosed) bloc.add(ViewEvent.viewDidUpdate(result));
+      final updated = result.getOrThrow();
+      if (updated.id != viewId || pageFullWidth(updated.extra) != value) {
+        throw StateError('Page width update could not be verified');
+      }
+      if (!mounted || bloc.isClosed || bloc.state.view.id != viewId) return;
+      bloc.add(ViewEvent.viewDidUpdate(result));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -52,8 +66,10 @@ class _FullWidthActionState extends State<FullWidthAction> {
     final legacyWidth = context.select((DocumentAppearanceCubit bloc) => bloc.state.width);
     final access = context.watch<PageAccessLevelBloc>().state;
     return SwitchListTile.adaptive(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      dense: widget.compact,
+      contentPadding: EdgeInsets.symmetric(horizontal: widget.compact ? 8 : 12),
+      secondary: _saving ? const SizedBox.square(dimension: 18,
+        child: CircularProgressIndicator(strokeWidth: 2)) : null,
       title: Text('notionParity.fullWidth'.tr(),
         style: Theme.of(context).textTheme.bodyMedium),
       value: pageFullWidth(extra) ?? legacyWidth.isInfinite,

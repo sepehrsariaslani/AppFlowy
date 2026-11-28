@@ -36,7 +36,7 @@
 ## P03 — Block Editor
 - [ ] P03.01 ممیزی بلوک‌ها، slash menu، floating toolbar، inline formatting، markdown، shortcuts. میانبرهای عددی 0–9، تبدیل انتخاب متوالی بلوک‌های متنی هم‌والدِ بدون فرزند، checkbox و تنظیمات میانبرها پیاده شد؛ انتخاب‌های تودرتو/مختلط، سایر میانبرها، اجرای تست و QA بازند.
 - [ ] P03.02 drag/drop/nesting/columns، keyboard selection، clipboard، undo/redo، code و equation.
-- [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon. Full Width مستقل صفحه در منوی دسکتاپ و metadata اضافه شد؛ تست اجرایی/موبایل و alignment باقی است.
+- [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon. Full Width مستقل صفحه در منوی دسکتاپ و Page Style موبایل با metadata مشترک اضافه شد؛ تست اجرایی موبایل/تبلت و alignment باقی است.
 - [ ] P03.04 تکمیل block linking، accessibility، عملکرد سند بزرگ و sync.
 - معیار خروج: سناریوی ایجاد/ویرایش/حذف/انتقال و sync در چند پلتفرم.
 
@@ -245,3 +245,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — P02.03: مسیر موجود UserEventGetMemberInfo (UID) برای نام نویسندگان به کار گرفته شد. cache Rust با session.user_id به‌جای uid عضو هدف، بازگشت پاسخ تازه بعد از TTL و guard account/workspace پس از remote اصلاح شد. انتخابگر نام/شناسه فقط UIDهای صفحات مجاز را در batchهای محدود ۶تایی/۲۴ نام در هر درخواست resolve می‌کند، با fallback شناسه و جست‌وجوی نام‌های دریافت‌شده؛ نام نمایش است و فیلتر همچنان بر شناسهٔ قطعی. تست Rust موجود UpdateView اکنون پاسخ ViewPB را parse و id را assert می‌کند. Cloud runtime و جست‌وجوی چند workspace و archive cloud/native هنوز باز؛ تست‌ها اجرا نشده‌اند.
 
 - ۲۸ نوامبر — انتقال کارهای وابسته به Cloud/server به صف نهایی به درخواست کاربر؛ P03.01 شروع شد. shortcut 0–9، تبدیل چند بلوک متوالی هم‌والد در یک transaction، حفظ delta/selection و پرهیز از تبدیل ساختار تودرتو/مختلط، حفظ ID بلوک‌های هم‌نوع با update/no-op؛ تغییر نوع از مسیر replace بومی editor انجام می‌شود و ID جدید دارد. 7 Toggle، 8 Code، 9 Quote با keys سورس pinned plugin/editor بررسی شدند. راهنمای میانبر به‌روز؛ canonical ترجمه‌های notionUi جدید با assets همگام شد. دو تست اضافه شدند، اجرا نشده. گام بعد: تنظیمات عرض/استایل صفحه موبایل و بازبینی slash menu؛ QA محلی P01/P02 باز.
+
+- ۲۸ نوامبر — P03.03/P01.06b: موبایل Page Style همان FullWidthAction دسکتاپ را با ViewBloc/Appearance/Access provider و حالت غیرفشرده استفاده می‌کند؛ scroll sheet برای پنجره کوچک، بررسی guard قبل/حین update و پاسخ واقعی ViewPB. تغییر اندازه متن/line height با semantic رنگ‌ها، انتخاب، Tooltip و reduced motion، و font picker تودرتو بدون استفاده از context بسته‌شده؛ ترجمه فارسی/انگلیسی در asset و canonical. صفحهٔ واقعی روی موبایل/تبلت و تغییر زنده عرض/Feed نیاز به QA دارد؛ تست runtime اجرا نشده. گام بعد: P03.01 slash menu و toolbar.

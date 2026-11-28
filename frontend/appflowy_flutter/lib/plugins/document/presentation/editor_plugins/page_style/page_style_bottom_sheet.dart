@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_layout.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_util.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
+import 'package:appflowy/workspace/presentation/widgets/more_view_actions/widgets/full_width_action.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -43,6 +44,8 @@ class PageStyleBottomSheet extends StatelessWidget {
           ),
           const VSpace(8.0),
           const PageStyleLayout(),
+          const VSpace(12.0),
+          FullWidthAction(viewId: view.id, compact: false),
           const VSpace(20.0),
           // icon
           FlowyText(

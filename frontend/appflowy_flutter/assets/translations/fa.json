@@ -12,6 +12,11 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "pageStyleFontSize": "اندازه متن",
+    "pageStyleLineSpacing": "فاصله خطوط",
+    "pageStyleSmall": "کوچک",
+    "pageStyleNormal": "عادی",
+    "pageStyleLarge": "بزرگ",
     "shortcutBlock7": "تبدیل به فهرست بازشونده",
     "shortcutBlock8": "تبدیل به بلوک کد",
     "shortcutBlock9": "تبدیل به نقل‌قول",

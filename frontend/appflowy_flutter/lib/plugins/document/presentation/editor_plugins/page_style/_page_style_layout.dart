@@ -12,7 +12,6 @@ import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 
 const kPageStyleLayoutHeight = 52.0;
 
@@ -30,6 +29,7 @@ class PageStyleLayout extends StatelessWidget {
             Row(
               children: [
                 _OptionGroup<PageStyleFontLayout>(
+                  label: 'notionUi.pageStyleFontSize'.tr(),
                   options: const [
                     PageStyleFontLayout.small,
                     PageStyleFontLayout.normal,
@@ -42,6 +42,7 @@ class PageStyleLayout extends StatelessWidget {
                 ),
                 const HSpace(14),
                 _OptionGroup<PageStyleLineHeightLayout>(
+                  label: 'notionUi.pageStyleLineSpacing'.tr(),
                   options: const [
                     PageStyleLineHeightLayout.small,
                     PageStyleLineHeightLayout.normal,
@@ -65,72 +66,65 @@ class PageStyleLayout extends StatelessWidget {
 
 class _OptionGroup<T> extends StatelessWidget {
   const _OptionGroup({
+    required this.label,
     required this.options,
     required this.selectedOption,
     required this.onTap,
   });
 
+  final String label;
   final List<T> options;
   final T selectedOption;
   final void Function(T option) onTap;
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Expanded(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        Material(
           color: context.pageStyleBackgroundColor,
-          borderRadius: const BorderRadius.horizontal(
-            left: Radius.circular(12),
-            right: Radius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(8),
+          child: Row(children: [
+            for (var index = 0; index < options.length; index++)
+              _buildOptionButton(context, _buildSvg(options[index]),
+                ['notionUi.pageStyleSmall', 'notionUi.pageStyleNormal', 'notionUi.pageStyleLarge'][index].tr(),
+                selectedOption == options[index], () => onTap(options[index])),
+          ]),
         ),
-        child: Row(
-          children: options.map((option) {
-            final child = _buildSvg(option);
-            final showLeftCorner = option == options.first;
-            final showRightCorner = option == options.last;
-            return _buildOptionButton(
-              child,
-              showLeftCorner,
-              showRightCorner,
-              selectedOption == option,
-              () => onTap(option),
-            );
-          }).toList(),
-        ),
-      ),
+      ]),
     );
   }
 
-  Widget _buildOptionButton(
-    Widget child,
-    bool showLeftCorner,
-    bool showRightCorner,
-    bool selected,
-    VoidCallback onTap,
-  ) {
+  Widget _buildOptionButton(BuildContext context, Widget child, String size,
+    bool selected, VoidCallback onTap) {
+    final colors = Theme.of(context).colorScheme;
+    final tooltip = '$label: $size';
     return Expanded(
-      child: FeedbackGestureDetector(
-        feedbackType: HapticFeedbackType.medium,
-        onTap: onTap,
-        child: AnimatedContainer(
-          height: kPageStyleLayoutHeight,
-          duration: Durations.medium1,
-          decoration: selected
-              ? ShapeDecoration(
-                  color: const Color(0x141AC3F2),
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(
-                      width: 1.50,
-                      color: Color(0xFF1AC3F2),
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                )
-              : null,
-          alignment: Alignment.center,
-          child: child,
+      child: Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true, selected: selected, label: tooltip,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () { HapticFeedbackType.medium.call(); onTap(); },
+            child: AnimatedContainer(
+              height: kPageStyleLayoutHeight,
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Durations.medium1,
+              decoration: BoxDecoration(
+                color: selected ? colors.secondaryContainer : null,
+                border: Border.all(color: selected ? colors.primary : Colors.transparent),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: IconTheme.merge(
+                data: IconThemeData(color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant),
+                child: child,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -169,26 +163,25 @@ class _FontButton extends StatelessWidget {
       builder: (context, state) {
         final fontFamilyDisplayName =
             (state.fontFamily ?? defaultFontFamily).fontFamilyDisplayName;
-        return GestureDetector(
+        return InkWell(
+          borderRadius: BorderRadius.circular(8),
           onTap: () => _showFontSelector(context),
-          behavior: HitTestBehavior.opaque,
           child: Container(
-            height: kPageStyleLayoutHeight,
+            constraints: const BoxConstraints(minHeight: kPageStyleLayoutHeight),
             decoration: BoxDecoration(
               color: context.pageStyleBackgroundColor,
-              borderRadius: BorderRadius.circular(12.0),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
               children: [
                 const HSpace(16.0),
                 FlowyText(LocaleKeys.titleBar_font.tr()),
-                const Spacer(),
-                FlowyText(
-                  fontFamilyDisplayName,
-                  color: context.pageStyleTextColor,
-                ),
+                const HSpace(8.0),
+                Expanded(child: Text(fontFamilyDisplayName, textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: context.pageStyleTextColor))),
                 const HSpace(6.0),
-                const FlowySvg(FlowySvgs.m_page_style_arrow_right_s),
+                const Icon(Icons.chevron_right, size: 18),
                 const HSpace(12.0),
               ],
             ),
@@ -200,8 +193,7 @@ class _FontButton extends StatelessWidget {
 
   void _showFontSelector(BuildContext context) {
     final pageStyleBloc = context.read<DocumentPageStyleBloc>();
-    context.pop();
-
+    // Keep the style sheet mounted; closing the font picker returns to it.
     showMobileBottomSheet(
       context,
       showDragHandle: true,
