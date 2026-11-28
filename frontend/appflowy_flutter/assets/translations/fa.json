@@ -12,6 +12,10 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "imageCaption": "توضیح تصویر",
+    "imageAddCaption": "افزودن توضیح تصویر",
+    "imageEditCaption": "ویرایش توضیح تصویر",
+    "imageCaptionHint": "توضیح تصویر را بنویسید…",
     "equationPreview": "پیش‌نمایش",
     "equationInvalid": "معادله نامعتبر است؛ ساختار لاتک را بررسی کنید.",
     "equationEmpty": "برای دیدن پیش‌نمایش، معادله را وارد کنید.",

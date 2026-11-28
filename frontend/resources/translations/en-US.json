@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "imageCaption": "Caption",
+    "imageAddCaption": "Add a caption",
+    "imageEditCaption": "Edit caption",
+    "imageCaptionHint": "Describe the image…",
     "equationPreview": "Preview",
     "equationInvalid": "Invalid equation. Check the LaTeX syntax.",
     "equationEmpty": "Enter an equation to see the preview.",

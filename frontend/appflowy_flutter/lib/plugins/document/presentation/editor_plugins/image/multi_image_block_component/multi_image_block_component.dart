@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import '../notion_image_caption.dart';
+
 const kMultiImagePlaceholderKey = 'multiImagePlaceholderKey';
 
 Node multiImageNode({List<ImageBlockData>? images}) => Node(
@@ -36,6 +38,7 @@ class MultiImageBlockKeys {
   /// The value is a MultiImageLayout enum.
   ///
   static const String layout = 'layout';
+  static const String caption = notionImageCaptionKey;
 }
 
 typedef MultiImageBlockComponentMenuBuilder = Widget Function(
@@ -114,7 +117,7 @@ class MultiImageBlockComponentState extends State<MultiImageBlockComponent>
 
   bool alwaysShowMenu = false;
 
-  static const _interceptorKey = 'multi-image-block-interceptor';
+  late final _interceptorKey = 'multi-image-block-interceptor-${node.id}';
 
   late final interceptor = SelectionGestureInterceptor(
     key: _interceptorKey,
@@ -174,6 +177,13 @@ class MultiImageBlockComponentState extends State<MultiImageBlockComponent>
       );
     }
 
+    if (data.images.isNotEmpty) {
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [child, NotionImageCaption(node: node, editorState: editorState)],
+      );
+    }
+
     if (UniversalPlatform.isDesktopOrWeb) {
       child = BlockSelectionContainer(
         node: node,
@@ -220,7 +230,7 @@ class MultiImageBlockComponentState extends State<MultiImageBlockComponent>
                     selectionColor: editorState.editorStyle.selectionColor,
                     child: child!,
                   ),
-                  if (value && data.images.isNotEmpty)
+                  if (value && data.images.isNotEmpty && editorState.editable)
                     widget.menuBuilder!(
                       widget.node,
                       this,

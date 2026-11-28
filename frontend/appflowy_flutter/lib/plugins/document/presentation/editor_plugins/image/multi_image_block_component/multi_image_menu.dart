@@ -30,7 +30,8 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:string_validator/string_validator.dart';
 
-const _interceptorKey = 'add-image';
+import '../notion_image_layout.dart';
+
 
 class MultiImageMenu extends StatefulWidget {
   const MultiImageMenu({
@@ -53,7 +54,8 @@ class MultiImageMenu extends StatefulWidget {
 }
 
 class _MultiImageMenuState extends State<MultiImageMenu> {
-  final gestureInterceptor = SelectionGestureInterceptor(
+  late final _interceptorKey = 'add-image-${widget.node.id}';
+  late final gestureInterceptor = SelectionGestureInterceptor(
     key: _interceptorKey,
     canTap: (details) => false,
   );
@@ -68,7 +70,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
     super.initState();
     editorState = context.read<EditorState>();
     images = MultiImageData.fromJson(
-      widget.node.attributes[MultiImageBlockKeys.images] ?? {},
+      widget.node.attributes[MultiImageBlockKeys.images] ?? [],
     ).images;
   }
 
@@ -83,7 +85,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
   @override
   void didUpdateWidget(covariant MultiImageMenu oldWidget) {
     images = MultiImageData.fromJson(
-      widget.node.attributes[MultiImageBlockKeys.images] ?? {},
+      widget.node.attributes[MultiImageBlockKeys.images] ?? [],
     ).images;
 
     super.didUpdateWidget(oldWidget);
@@ -91,6 +93,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
 
   @override
   Widget build(BuildContext context) {
+    if (images.isEmpty || !editorState.editable) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final layout = MultiImageLayout.fromIntValue(
       widget.node.attributes[MultiImageBlockKeys.layout] ?? 0,
@@ -192,7 +195,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
           // disable the copy link button if the image is hosted on appflowy cloud
           // because the url needs the verification token to be accessible
           if (layout == MultiImageLayout.browser &&
-              !images[widget.indexNotifier.value].url.isAppFlowyCloudUrl) ...[
+              !images[clampNotionImageIndex(widget.indexNotifier.value, images.length)].url.isAppFlowyCloudUrl) ...[
             const HSpace(4),
             MenuBlockButton(
               tooltip: LocaleKeys.editor_copyLink.tr(),
@@ -215,7 +218,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
 
   void copyImageLink() {
     Clipboard.setData(
-      ClipboardData(text: images[widget.indexNotifier.value].url),
+      ClipboardData(text: images[clampNotionImageIndex(widget.indexNotifier.value, images.length)].url),
     );
     showToastNotification(
       message: LocaleKeys.document_plugins_image_copiedToPasteBoard.tr(),
@@ -238,7 +241,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
         userProfile: context.read<DocumentBloc>().state.userProfilePB,
         imageProvider: AFBlockImageProvider(
           images: images,
-          initialIndex: widget.indexNotifier.value,
+          initialIndex: clampNotionImageIndex(widget.indexNotifier.value, images.length),
           onDeleteImage: (index) async {
             final transaction = editorState.transaction;
             final newImages = List<ImageBlockData>.from(images);
@@ -289,15 +292,17 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
         return;
       }
 
-      final transaction = editorState.transaction;
+      if (!mounted || editorState.isDisposed || !editorState.editable) return;
       final newImages =
           await extractAndUploadImages(context, urls, widget.isLocalMode);
-      if (newImages.isEmpty) {
+      if (!mounted || editorState.isDisposed || !editorState.editable ||
+          editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id || newImages.isEmpty) {
         return;
       }
 
-      final imagesJson =
-          [...images, ...newImages].map((i) => i.toJson()).toList();
+      final transaction = editorState.transaction;
+      final merged = [...images, ...newImages];
+      final imagesJson = merged.map((i) => i.toJson()).toList();
       transaction.updateNode(widget.node, {
         MultiImageBlockKeys.images: imagesJson,
         MultiImageBlockKeys.layout:
@@ -305,7 +310,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
       });
 
       await editorState.apply(transaction);
-      setState(() => images = newImages);
+      if (mounted) setState(() => images = merged);
     });
   }
 
@@ -369,7 +374,7 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
     });
 
     await editorState.apply(transaction);
-    setState(() => images = newImages);
+    if (mounted) setState(() => images = newImages);
   }
 }
 

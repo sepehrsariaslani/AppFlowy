@@ -44,7 +44,10 @@ class _ImageGridLayoutState extends State<ImageGridLayout> {
           imageProvider: AFBlockImageProvider(
             images: widget.images,
             initialIndex: index,
-            onDeleteImage: (index) async {
+            onDeleteImage: widget.editorState.editable ? (index) async {
+              if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
+                  widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id ||
+                  index < 0 || index >= widget.images.length) return;
               final transaction = widget.editorState.transaction;
               final newImages = widget.images.toList();
               newImages.removeAt(index);
@@ -64,7 +67,7 @@ class _ImageGridLayoutState extends State<ImageGridLayout> {
               }
 
               await widget.editorState.apply(transaction);
-            },
+            } : null,
           ),
         ),
       );
@@ -128,7 +131,7 @@ class _StaggeredGridBuilderState extends State<StaggeredGridBuilder> {
 
   @override
   void didUpdateWidget(covariant StaggeredGridBuilder oldWidget) {
-    if (widget.images.length != oldWidget.images.length) {
+    if (!identical(widget.images, oldWidget.images)) {
       _splitImages.clear();
       for (int i = 0; i < widget.images.length; i += 4) {
         final end =

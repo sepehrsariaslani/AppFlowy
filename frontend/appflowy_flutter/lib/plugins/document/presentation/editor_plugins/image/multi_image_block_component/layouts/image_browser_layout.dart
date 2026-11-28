@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../image_render.dart';
+import '../../notion_image_layout.dart';
 
 const _thumbnailItemSize = 100.0, _imageHeight = 400.0;
 
@@ -59,6 +60,7 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
 
   @override
   Widget build(BuildContext context) {
+    final currentIndex = clampNotionImageIndex(widget.indexNotifier.value, widget.images.length);
     final gallery = Stack(
       children: [
         Column(
@@ -70,7 +72,7 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
               child: GestureDetector(
                 onDoubleTap: () => _openInteractiveViewer(context),
                 child: ImageRender(
-                  image: widget.images[widget.indexNotifier.value],
+                  image: widget.images[currentIndex],
                   userProfile: _userProfile,
                   fit: BoxFit.contain,
                 ),
@@ -80,7 +82,7 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final maxItems =
-                    (constraints.maxWidth / (_thumbnailItemSize + 4)).floor();
+                    (constraints.maxWidth / (_thumbnailItemSize + 4)).floor().clamp(1, widget.images.length).toInt();
                 final items = widget.images.take(maxItems).toList();
 
                 return Center(
@@ -164,9 +166,12 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
                           child: ThumbnailItem(
                             images: widget.images,
                             index: index,
-                            selectedIndex: widget.indexNotifier.value,
+                            selectedIndex: currentIndex,
+                            editable: widget.editorState.editable,
                             userProfile: _userProfile,
                             onDeleted: () async {
+                              if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
+                                  widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id) return;
                               final transaction =
                                   widget.editorState.transaction;
 
@@ -201,7 +206,7 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
             ),
           ],
         ),
-        Positioned.fill(
+        if (widget.editorState.editable) Positioned.fill(
           child: DropTarget(
             onDragEntered: (_) => setState(() => isDraggingFiles = true),
             onDragExited: (_) => setState(() => isDraggingFiles = false),
@@ -270,8 +275,11 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
           userProfile: _userProfile,
           imageProvider: AFBlockImageProvider(
             images: widget.images,
-            initialIndex: index ?? widget.indexNotifier.value,
-            onDeleteImage: (index) async {
+            initialIndex: clampNotionImageIndex(index ?? widget.indexNotifier.value, widget.images.length),
+            onDeleteImage: widget.editorState.editable ? (index) async {
+              if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
+                  widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id ||
+                  index < 0 || index >= widget.images.length) return;
               final transaction = widget.editorState.transaction;
               final newImages = widget.images.toList();
               newImages.removeAt(index);
@@ -297,23 +305,25 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
               }
 
               await widget.editorState.apply(transaction);
-            },
+            } : null,
           ),
         ),
       );
 
   Future<void> insertLocalImages(List<String?> urls) async {
-    if (urls.isEmpty || urls.every((path) => path?.isEmpty ?? true)) {
+    if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
+        urls.isEmpty || urls.every((path) => path?.isEmpty ?? true)) {
       return;
     }
 
     final isLocalMode = context.read<DocumentBloc>().isLocalMode;
-    final transaction = widget.editorState.transaction;
     final images = await extractAndUploadImages(context, urls, isLocalMode);
-    if (images.isEmpty) {
+    if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable || images.isEmpty ||
+        widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id) {
       return;
     }
 
+    final transaction = widget.editorState.transaction;
     final newImages = [...widget.images, ...images];
     final imagesJson = newImages.map((image) => image.toJson()).toList();
 
@@ -335,6 +345,7 @@ class ThumbnailItem extends StatefulWidget {
     required this.index,
     required this.selectedIndex,
     required this.onDeleted,
+    this.editable = true,
     this.userProfile,
   });
 
@@ -342,6 +353,7 @@ class ThumbnailItem extends StatefulWidget {
   final int index;
   final int selectedIndex;
   final VoidCallback onDeleted;
+  final bool editable;
   final UserProfilePB? userProfile;
 
   @override
@@ -378,9 +390,9 @@ class _ThumbnailItemState extends State<ThumbnailItem> {
                 userProfile: widget.userProfile,
               ),
             ),
-            Positioned(
+            if (widget.editable && isHovering) PositionedDirectional(
               top: 4,
-              right: 4,
+              end: 4,
               child: AnimatedOpacity(
                 opacity: isHovering ? 1 : 0,
                 duration: const Duration(milliseconds: 100),

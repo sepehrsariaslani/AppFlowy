@@ -145,7 +145,7 @@ Help,H,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتا
 HIPAA compliance,H,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 HTML import,H,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Icon picker,I,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
-Image editing and captions,I,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+Image editing and captions,I,ناتمام یا فقط بخشی,Caption بلوک تصویر و گالری و resize تطبیقی ثبت شد؛ caption هر تصویر در گالری، crop و export و QA باز.
 Inbox,I,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Inbox management with Notion Agent,I,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Inline comments,I,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.

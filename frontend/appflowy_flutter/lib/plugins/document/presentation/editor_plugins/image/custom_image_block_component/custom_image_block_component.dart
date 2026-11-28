@@ -25,6 +25,7 @@ import 'package:string_validator/string_validator.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../common.dart';
+import '../notion_image_caption.dart';
 
 const kImagePlaceholderKey = 'imagePlaceholderKey';
 
@@ -59,6 +60,7 @@ class CustomImageBlockKeys {
   ///
   /// The value is a CustomImageType enum.
   static const String imageType = 'image_type';
+  static const String caption = notionImageCaptionKey;
 }
 
 Node customImageNode({
@@ -67,6 +69,7 @@ Node customImageNode({
   double? height,
   double? width,
   CustomImageType type = CustomImageType.local,
+  String? caption,
 }) {
   return Node(
     type: CustomImageBlockKeys.type,
@@ -76,6 +79,7 @@ Node customImageNode({
       CustomImageBlockKeys.height: height,
       CustomImageBlockKeys.width: width,
       CustomImageBlockKeys.imageType: type.toIntValue(),
+      if (caption != null) CustomImageBlockKeys.caption: caption,
     },
   );
 }
@@ -158,11 +162,17 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
 
   bool alwaysShowMenu = false;
 
+  Node? get editableImageNode {
+    if (!mounted || editorState.isDisposed || !editorState.editable) return null;
+    final current = editorState.getNodeAtPath(node.path);
+    return current?.id == node.id ? current : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final node = widget.node;
     final attributes = node.attributes;
-    final src = attributes[CustomImageBlockKeys.url];
+    final src = attributes[CustomImageBlockKeys.url] as String? ?? '';
 
     final alignment = AlignmentExtension.fromString(
       attributes[CustomImageBlockKeys.align] ?? 'center',
@@ -198,16 +208,20 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
             userProfile: context.read<DocumentBloc>().state.userProfilePB,
             imageProvider: AFBlockImageProvider(
               images: [ImageBlockData(url: src, type: imageType)],
-              onDeleteImage: (_) async {
-                final transaction = editorState.transaction..deleteNode(node);
-                await editorState.apply(transaction);
-              },
+              onDeleteImage: editorState.editable ? (_) async {
+                final current = editableImageNode;
+                if (current == null || current.attributes[CustomImageBlockKeys.url] != src) return;
+                await editorState.apply(editorState.transaction..deleteNode(current));
+              } : null,
             ),
           ),
         ),
         onResize: (width) {
+          final current = editableImageNode;
+          if (current == null || current.attributes[CustomImageBlockKeys.url] != src ||
+              !width.isFinite || width <= 0) return;
           final transaction = editorState.transaction
-            ..updateNode(node, {CustomImageBlockKeys.width: width});
+            ..updateNode(current, {CustomImageBlockKeys.width: width});
           editorState.apply(transaction);
         },
       );
@@ -220,6 +234,16 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
         child: child,
       ),
     );
+
+    if (src.isNotEmpty) {
+      child = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          child,
+          NotionImageCaption(node: node, editorState: editorState),
+        ],
+      );
+    }
 
     if (UniversalPlatform.isDesktopOrWeb) {
       child = BlockSelectionContainer(
@@ -282,7 +306,7 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
     } else {
       // show a fixed menu on mobile
       child = MobileBlockActionButtons(
-        showThreeDots: false,
+        showThreeDots: true,
         node: node,
         editorState: editorState,
         extendActionWidgets: _buildExtendActionWidgets(context),

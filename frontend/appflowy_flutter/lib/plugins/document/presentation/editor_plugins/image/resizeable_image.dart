@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -15,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:string_validator/string_validator.dart';
+
+import 'notion_image_layout.dart';
 
 enum ResizableImageState {
   loading,
@@ -51,8 +52,6 @@ class ResizableImage extends StatefulWidget {
   State<ResizableImage> createState() => _ResizableImageState();
 }
 
-const _kImageBlockComponentMinWidth = 30.0;
-
 class _ResizableImageState extends State<ResizableImage> {
   final documentService = DocumentService();
 
@@ -61,6 +60,10 @@ class _ResizableImageState extends State<ResizableImage> {
   Widget? _cacheImage;
 
   late double imageWidth;
+  double _availableWidth = 0;
+  bool _dragging = false;
+
+  double get _displayWidth => clampNotionImageWidth(imageWidth - moveDistance, _availableWidth);
 
   @visibleForTesting
   bool onFocus = false;
@@ -78,21 +81,41 @@ class _ResizableImageState extends State<ResizableImage> {
   }
 
   @override
+  void didUpdateWidget(covariant ResizableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.src != widget.src || oldWidget.type != widget.type) {
+      _cacheImage = null;
+    }
+    if (oldWidget.width != widget.width || oldWidget.src != widget.src ||
+        !widget.editable) {
+      imageWidth = widget.width;
+      moveDistance = 0;
+      _dragging = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: widget.alignment,
-      child: SizedBox(
-        width: max(_kImageBlockComponentMinWidth, imageWidth - moveDistance),
-        height: widget.height,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => onFocus = true),
-          onExit: (_) => setState(() => onFocus = false),
-          child: GestureDetector(
-            onDoubleTap: widget.onDoubleTap,
-            child: _buildResizableImage(context),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _availableWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth : MediaQuery.sizeOf(context).width;
+        return Align(
+          alignment: widget.alignment,
+          child: SizedBox(
+            width: _displayWidth,
+            height: widget.height,
+            child: MouseRegion(
+              onEnter: (_) => setState(() => onFocus = true),
+              onExit: (_) => setState(() => onFocus = false),
+              child: GestureDetector(
+                onDoubleTap: widget.onDoubleTap,
+                child: _buildResizableImage(context),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -102,7 +125,7 @@ class _ResizableImageState extends State<ResizableImage> {
     if (isURL(src)) {
       _cacheImage = FlowyNetworkImage(
         url: widget.src,
-        width: imageWidth - moveDistance,
+        width: _displayWidth,
         userProfilePB: _userProfilePB,
         onImageLoaded: (isImageInCache) {
           if (isImageInCache) {
@@ -148,17 +171,17 @@ class _ResizableImageState extends State<ResizableImage> {
           _buildEdgeGesture(
             context,
             top: 0,
-            left: 5,
+            left: 0,
             bottom: 0,
-            width: 5,
+            width: 16,
             onUpdate: (distance) => setState(() => moveDistance = distance),
           ),
           _buildEdgeGesture(
             context,
             top: 0,
-            right: 5,
+            right: 0,
             bottom: 0,
-            width: 5,
+            width: 16,
             onUpdate: (distance) => setState(() => moveDistance = -distance),
           ),
         ],
@@ -177,7 +200,7 @@ class _ResizableImageState extends State<ResizableImage> {
             child: const CircularProgressIndicator(),
           ),
           SizedBox.fromSize(size: const Size(10, 10)),
-          Text(AppFlowyEditorL10n.current.loading),
+          Flexible(child: Text(AppFlowyEditorL10n.current.loading, overflow: TextOverflow.ellipsis)),
         ],
       ),
     );
@@ -200,10 +223,13 @@ class _ResizableImageState extends State<ResizableImage> {
       width: width,
       child: GestureDetector(
         onHorizontalDragStart: (details) {
+          if (!widget.editable) return;
+          _dragging = true;
+          imageWidth = _displayWidth;
           initialOffset = details.globalPosition.dx;
         },
         onHorizontalDragUpdate: (details) {
-          if (onUpdate != null) {
+          if (_dragging && widget.editable && onUpdate != null) {
             double offset = details.globalPosition.dx - initialOffset;
             if (widget.alignment == Alignment.center) {
               offset *= 2.0;
@@ -212,18 +238,29 @@ class _ResizableImageState extends State<ResizableImage> {
           }
         },
         onHorizontalDragEnd: (details) {
-          imageWidth =
-              max(_kImageBlockComponentMinWidth, imageWidth - moveDistance);
+          if (!_dragging || !widget.editable) return;
+          final width = _displayWidth;
+          setState(() {
+            _dragging = false;
+            imageWidth = width;
+            initialOffset = 0;
+            moveDistance = 0;
+          });
+          widget.onResize(width);
+        },
+        onHorizontalDragCancel: () => setState(() {
+          _dragging = false;
+          imageWidth = widget.width;
           initialOffset = 0;
           moveDistance = 0;
-
-          widget.onResize(imageWidth);
-        },
+        }),
+        behavior: HitTestBehavior.translucent,
         child: MouseRegion(
           cursor: SystemMouseCursors.resizeLeftRight,
-          child: onFocus
+          child: onFocus || _dragging
               ? Center(
                   child: Container(
+                    width: 5,
                     height: 40,
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.5),

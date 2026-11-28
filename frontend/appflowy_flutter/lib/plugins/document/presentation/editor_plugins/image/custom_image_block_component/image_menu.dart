@@ -39,7 +39,7 @@ class ImageMenu extends StatefulWidget {
 }
 
 class _ImageMenuState extends State<ImageMenu> {
-  late final String? url = widget.node.attributes[CustomImageBlockKeys.url];
+  String? get url => widget.node.attributes[CustomImageBlockKeys.url] as String?;
 
   @override
   Widget build(BuildContext context) {
@@ -104,17 +104,18 @@ class _ImageMenuState extends State<ImageMenu> {
   Future<void> copyImageLink() async {
     if (url != null) {
       // paste the image url and the image data
-      final imageData = await captureImage();
-
       try {
+        final source = url!;
+        final imageData = await captureImage();
         // /image
-        await getIt<ClipboardService>().setData(
+        final copied = await getIt<ClipboardService>().trySetData(
           ClipboardServiceData(
-            plainText: url!,
+            plainText: source,
             image: ('png', imageData),
           ),
         );
 
+        if (!copied) throw StateError('clipboard write failed');
         if (mounted) {
           showToastNotification(
             message: LocaleKeys.message_copy_success.tr(),
@@ -132,7 +133,8 @@ class _ImageMenuState extends State<ImageMenu> {
   }
 
   Future<void> deleteImage() async {
-    final node = widget.node;
+    final node = widget.state.editableImageNode;
+    if (node == null) return;
     final editorState = context.read<EditorState>();
     final transaction = editorState.transaction;
     transaction.deleteNode(node);
@@ -157,8 +159,10 @@ class _ImageMenuState extends State<ImageMenu> {
           ],
           onDeleteImage: widget.state.editorState.editable
               ? (_) async {
+                  final current = widget.state.editableImageNode;
+                  if (current == null) return;
                   final transaction = widget.state.editorState.transaction;
-                  transaction.deleteNode(widget.node);
+                  transaction.deleteNode(current);
                   await widget.state.editorState.apply(transaction);
                 }
               : null,
@@ -239,8 +243,13 @@ class _ImageAlignButtonState extends State<_ImageAlignButton> {
   void onAlignChanged(String align) {
     popoverController.close();
 
+    final current = widget.state.editableImageNode;
+    if (current == null) {
+      allowMenuClose();
+      return;
+    }
     final transaction = editorState.transaction;
-    transaction.updateNode(widget.node, {CustomImageBlockKeys.align: align});
+    transaction.updateNode(current, {CustomImageBlockKeys.align: align});
     editorState.apply(transaction);
 
     allowMenuClose();
@@ -287,19 +296,19 @@ class _AlignButtons extends StatelessWidget {
         children: [
           const HSpace(4),
           MenuBlockButton(
-            tooltip: LocaleKeys.document_plugins_optionAction_left,
+            tooltip: LocaleKeys.document_plugins_optionAction_left.tr(),
             iconData: FlowySvgs.align_left_s,
             onTap: () => onAlignChanged(leftAlignmentKey),
           ),
           const _Divider(),
           MenuBlockButton(
-            tooltip: LocaleKeys.document_plugins_optionAction_center,
+            tooltip: LocaleKeys.document_plugins_optionAction_center.tr(),
             iconData: FlowySvgs.align_center_s,
             onTap: () => onAlignChanged(centerAlignmentKey),
           ),
           const _Divider(),
           MenuBlockButton(
-            tooltip: LocaleKeys.document_plugins_optionAction_right,
+            tooltip: LocaleKeys.document_plugins_optionAction_right.tr(),
             iconData: FlowySvgs.align_right_s,
             onTap: () => onAlignChanged(rightAlignmentKey),
           ),
