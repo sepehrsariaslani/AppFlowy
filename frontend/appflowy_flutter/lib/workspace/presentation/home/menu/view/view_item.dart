@@ -616,7 +616,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       if (showActions) {
         children.addAll(widget.rightIconsBuilder!(context, widget.view));
       }
-    } else if (!widget.isFeedback &&
+    }
+    if (!widget.isFeedback &&
+        (widget.rightIconsBuilder == null || widget.spaceType == FolderSpaceType.favorite) &&
         (showActions || widget.enableRightClickContext)) {
       // Keep the existing popover mounted, even with no mouse hover.
       // Invisible buttons neither accept pointer events nor keyboard focus.
@@ -640,7 +642,8 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           ),
         ),
       );
-      if (showActions && widget.view.layout == ViewLayoutPB.Document) {
+      if (showActions && widget.spaceType != FolderSpaceType.favorite &&
+          widget.view.layout == ViewLayoutPB.Document) {
         children.add(const HSpace(2.0));
         children.add(_buildViewAddButton(context));
       }
@@ -666,7 +669,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
             onPointerDown: (event) {
               if (event.buttons == kSecondaryMouseButton &&
                   widget.enableRightClickContext &&
-                  widget.rightIconsBuilder == null) {
+                  (widget.rightIconsBuilder == null || widget.spaceType == FolderSpaceType.favorite)) {
                 viewMoreActionController.showAt(
                   // We add some horizontal offset
                   event.position + Offset(
@@ -703,7 +706,8 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               return KeyEventResult.handled;
             }
           }
-          if (widget.enableRightClickContext && widget.rightIconsBuilder == null &&
+          if (widget.enableRightClickContext &&
+              (widget.rightIconsBuilder == null || widget.spaceType == FolderSpaceType.favorite) &&
               (key == LogicalKeyboardKey.contextMenu ||
                   (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed))) {
             viewMoreActionController.show();

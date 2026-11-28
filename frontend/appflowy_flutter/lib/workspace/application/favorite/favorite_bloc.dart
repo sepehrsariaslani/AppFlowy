@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:appflowy/core/config/kv.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_order.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_service.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/log.dart';
@@ -19,6 +24,8 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
   final _service = FavoriteService();
   final _listener = FavoriteListener();
   bool isReordering = false;
+  int _fetchRevision = 0;
+  static const _orderKey = 'notion.favoriteOrder.v1';
 
   @override
   Future<void> close() async {
@@ -37,13 +44,20 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
             add(const FavoriteEvent.fetchFavorites());
           },
           fetchFavorites: () async {
+            final revision = ++_fetchRevision;
             final result = await _service.readFavorites();
+            final saved = FavoriteOrder.decode(await getIt<KeyValueStorage>().get(_orderKey));
+            if (revision != _fetchRevision || emit.isDone || isClosed) return;
             emit(
               result.fold(
                 (favoriteViews) {
-                  final views = favoriteViews.items.toList();
-                  final pinnedViews =
-                      views.where((v) => v.item.isPinned).toList();
+                  final ids = <String>{};
+                  final views = favoriteViews.items.where((v) => ids.add(v.item.id)).toList();
+                  final pinnedViews = FavoriteOrder.sort(
+                    views.where((v) => v.item.isPinned).toList(),
+                    saved,
+                    (v) => v.item.id,
+                  );
                   final unpinnedViews =
                       views.where((v) => !v.item.isPinned).toList();
                   return state.copyWith(
@@ -53,10 +67,12 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
                     unpinnedViews: unpinnedViews,
                   );
                 },
-                (error) => state.copyWith(
-                  isLoading: false,
-                  views: [],
-                ),
+                (error) {
+                  Log.error(error);
+                  return state.copyWith(
+                    isLoading: false, views: [], pinnedViews: [], unpinnedViews: [],
+                  );
+                },
               ),
             );
           },
@@ -70,6 +86,7 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
             }
 
             await _service.toggleFavorite(view.id);
+            if (!isClosed) add(const FavoriteEvent.fetchFavorites());
           },
           pin: (view) async {
             await _service.pinFavorite(view);
@@ -80,21 +97,29 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
             add(const FavoriteEvent.fetchFavorites());
           },
           reorder: (oldIndex, newIndex) async {
-            /// TODO: this is a workaround to reorder the favorite views
+            if (isReordering) return;
+            final pinned = state.pinnedViews.toList();
+            final reordered = FavoriteOrder.reorder(pinned, oldIndex, newIndex);
+            if (reordered == null) return;
             isReordering = true;
-            final pinnedViews = state.pinnedViews.toList();
-            if (oldIndex < newIndex) newIndex -= 1;
-            final target = pinnedViews.removeAt(oldIndex);
-            pinnedViews.insert(newIndex, target);
-            emit(state.copyWith(pinnedViews: pinnedViews));
-            for (final view in pinnedViews) {
-              await _service.toggleFavorite(view.item.id);
-              await _service.toggleFavorite(view.item.id);
+            ++_fetchRevision;
+            emit(state.copyWith(pinnedViews: reordered));
+            try {
+              final storage = getIt<KeyValueStorage>();
+              final saved = FavoriteOrder.decode(await storage.get(_orderKey));
+              final ids = reordered.map((v) => v.item.id).toList();
+              // IDs are globally unique; preserve the saved order for other
+              // workspaces without changing favorite membership or timestamps.
+              await storage.set(_orderKey, jsonEncode([
+                ...saved.where((id) => !ids.contains(id)),
+                ...ids,
+              ]));
+            } catch (error) {
+              Log.error(error);
+            } finally {
+              isReordering = false;
+              if (!isClosed) add(const FavoriteEvent.fetchFavorites());
             }
-            if (!isClosed) {
-              add(const FavoriteEvent.fetchFavorites());
-            }
-            isReordering = false;
           },
         );
       },
@@ -105,7 +130,7 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
     FlowyResult<RepeatedViewPB, FlowyError> favoriteOrFailed,
     bool didFavorite,
   ) {
-    if (!isReordering) {
+    if (!isClosed && !isReordering) {
       favoriteOrFailed.fold(
         (favorite) => add(const FetchFavorites()),
         (error) => Log.error(error),

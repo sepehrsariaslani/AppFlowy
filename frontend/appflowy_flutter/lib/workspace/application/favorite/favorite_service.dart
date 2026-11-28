@@ -1,12 +1,9 @@
-import 'dart:convert';
-
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:collection/collection.dart';
 
 class FavoriteService {
   Future<FlowyResult<RepeatedFavoriteViewPB, FlowyError>> readFavorites() {
@@ -43,20 +40,16 @@ class FavoriteService {
     bool isPinned,
   ) async {
     try {
-      final current =
-          view.extra.isNotEmpty ? jsonDecode(view.extra) : <String, dynamic>{};
-      final merged = mergeMaps(
-        current,
-        <String, dynamic>{ViewExtKeys.isPinnedKey: isPinned},
-      );
-      await ViewBackendService.updateView(
+      final result = await ViewBackendService.updateViewExtra(
         viewId: view.id,
-        extra: jsonEncode(merged),
+        update: (extra) => extra[ViewExtKeys.isPinnedKey] = isPinned,
+      );
+      return result.fold(
+        (_) => FlowyResult.success(null),
+        (error) => FlowyResult.failure(error),
       );
     } catch (e) {
       return FlowyResult.failure(FlowyError(msg: 'Failed to pin favorite: $e'));
     }
-
-    return FlowyResult.success(null);
   }
 }

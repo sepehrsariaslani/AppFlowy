@@ -41,38 +41,46 @@ class FolderBloc extends Bloc<FolderEvent, FolderState> {
         },
         expandOrUnExpand: (e) async {
           final isExpanded = e.isExpanded ?? !state.isExpanded;
-          await _setFolderExpandStatus(isExpanded);
           emit(state.copyWith(isExpanded: isExpanded));
+          await _setFolderExpandStatus(isExpanded);
         },
       );
     });
   }
 
-  Future<void> _setFolderExpandStatus(bool isExpanded) async {
-    final result = await getIt<KeyValueStorage>().get(KVKeys.expandedViews);
-    var map = {};
-    if (result != null) {
-      map = jsonDecode(result);
-    }
-    if (isExpanded) {
-      // set expand status to true if it's not expanded
-      map[state.type.name] = true;
-    } else {
-      // remove the expand status if it's expanded
-      map.remove(state.type.name);
-    }
-    await getIt<KeyValueStorage>().set(KVKeys.expandedViews, jsonEncode(map));
+  // Folder flags are separate from page expansion IDs. Persist explicit
+  // false values (missing keys retain the legacy default expanded).
+  static Future<void> _tail = Future<void>.value();
+
+  Future<void> _setFolderExpandStatus(bool isExpanded) {
+    final operation = _tail.then((_) async {
+      final storage = getIt<KeyValueStorage>();
+      final map = _decode(await storage.get(KVKeys.expandedFolders));
+      map[state.type.name] = isExpanded;
+      await storage.set(KVKeys.expandedFolders, jsonEncode(map));
+    });
+    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
   }
 
   Future<bool> _getFolderExpandStatus() async {
-    return getIt<KeyValueStorage>().get(KVKeys.expandedViews).then((result) {
-      if (result == null) {
-        return true;
-      }
-      final map = jsonDecode(result);
-      return map[state.type.name] ?? true;
-    });
+    await _tail;
+    final storage = getIt<KeyValueStorage>();
+    final map = _decode(await storage.get(KVKeys.expandedFolders));
+    return map[state.type.name] != false;
   }
+
+  static Map<String, dynamic> _decode(String? raw) {
+    if (raw == null) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on FormatException {
+      return {};
+    }
+    return {};
+  }
+
 }
 
 @freezed

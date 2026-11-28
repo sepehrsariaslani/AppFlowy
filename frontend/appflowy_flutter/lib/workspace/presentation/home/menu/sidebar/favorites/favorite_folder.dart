@@ -3,10 +3,8 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
-import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_menu.dart';
-import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_more_actions.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/favorites/favorite_pin_action.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -52,6 +50,7 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
             child: Column(
               children: [
                 FavoriteHeader(
+                  isExpanded: state.isExpanded,
                   onPressed: () => context
                       .read<FolderBloc>()
                       .add(const FolderEvent.expandOrUnExpand()),
@@ -76,7 +75,7 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
   ) {
     if (!state.isExpanded) return const SizedBox.shrink();
 
-    final favoriteBloc = context.read<FavoriteBloc>();
+    final favoriteBloc = context.watch<FavoriteBloc>();
     final pinnedViews =
         favoriteBloc.state.pinnedViews.map((e) => e.item).toList();
 
@@ -119,7 +118,8 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
       key: ValueKey('${FolderSpaceType.favorite.name} ${view.id}'),
       spaceType: FolderSpaceType.favorite,
       isDraggable: false,
-      isFirstChild: view.id == widget.views.first.id,
+      isFirstChild: widget.views.isNotEmpty && view.id == widget.views.first.id,
+      isHoverEnabled: true,
       isFeedback: false,
       view: view,
       enableRightClickContext: true,
@@ -128,44 +128,37 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
       level: 0,
       isHovered: isHovered,
       rightIconsBuilder: (context, view) => [
-        Listener(
-          child: FavoriteMoreActions(view: view),
-          onPointerDown: (e) {
-            context.read<ViewBloc>().add(const ViewEvent.setIsEditing(true));
-          },
-        ),
-        const HSpace(8.0),
-        Listener(
-          child: FavoritePinAction(view: view),
-          onPointerDown: (e) {
-            context.read<ViewBloc>().add(const ViewEvent.setIsEditing(true));
-          },
-        ),
-        const HSpace(4.0),
+        FavoritePinAction(view: view),
+        const HSpace(4),
       ],
       shouldRenderChildren: false,
       shouldLoadChildViews: false,
       onTertiarySelected: (_, view) => context.read<TabsBloc>().openTab(view),
       onSelected: (_, view) {
-        if (HardwareKeyboard.instance.isControlPressed) {
+        if (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed) {
           context.read<TabsBloc>().openTab(view);
+        } else {
+          context.read<TabsBloc>().openPlugin(view);
         }
-
-        context.read<TabsBloc>().openPlugin(view);
       },
     );
   }
 }
 
 class FavoriteHeader extends StatelessWidget {
-  const FavoriteHeader({super.key, required this.onPressed});
+  const FavoriteHeader({super.key, required this.onPressed, this.isExpanded = true});
+
+  final bool isExpanded;
 
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
-    return AFGhostIconTextButton.primary(
+    return Semantics(
+      expanded: isExpanded,
+      child: AFGhostIconTextButton.primary(
       text: LocaleKeys.sideBar_favorites.tr(),
       mainAxisAlignment: MainAxisAlignment.start,
       size: AFButtonSize.l,
@@ -176,9 +169,13 @@ class FavoriteHeader extends StatelessWidget {
         vertical: 6,
       ),
       borderRadius: theme.borderRadius.s,
-      iconBuilder: (context, isHover, disabled) => const FlowySvg(
-        FlowySvgs.favorite_header_m,
-        blendMode: null,
+      iconBuilder: (context, isHover, disabled) => Icon(
+        isExpanded ? Icons.keyboard_arrow_down :
+            Directionality.of(context) == TextDirection.rtl
+                ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right,
+        size: 16,
+        color: theme.iconColorScheme.secondary,
+      ),
       ),
     );
   }
