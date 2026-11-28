@@ -32,7 +32,7 @@ class MobileDatabaseFieldList extends StatelessWidget {
   Widget build(BuildContext context) {
     return _MobileDatabaseFieldListBody(
       databaseController: databaseController,
-      viewId: context.read<ViewBloc>().state.view.id,
+      viewId: databaseController.viewId,
       canCreate: canCreate,
     );
   }
@@ -59,7 +59,7 @@ class _MobileDatabaseFieldListBody extends StatelessWidget {
       child: BlocBuilder<DatabasePropertyBloc, DatabasePropertyState>(
         builder: (context, state) {
           if (state.fieldContexts.isEmpty) {
-            return const SizedBox.shrink();
+            return canCreate ? _NewDatabaseFieldTile(viewId: viewId) : const SizedBox.shrink();
           }
 
           final fields = [...state.fieldContexts];
@@ -171,7 +171,9 @@ class DatabaseFieldListTile extends StatelessWidget {
         showTopBorder: showTopBorder,
         onTap: () => showEditFieldScreen(context, viewId, fieldInfo),
         onValueChanged: (value) {
-          final newVisibility = fieldInfo.visibility!.toggle();
+          final visibility = fieldInfo.visibility;
+          if (visibility == null) return;
+          final newVisibility = visibility.toggle();
           context.read<DatabasePropertyBloc>().add(
                 DatabasePropertyEvent.setFieldVisibility(
                   fieldInfo.id,
@@ -199,7 +201,7 @@ class _NewDatabaseFieldTile extends StatelessWidget {
         color: Theme.of(context).hintColor,
       ),
       textColor: Theme.of(context).hintColor,
-      onTap: () => mobileCreateFieldWorkflow(context, viewId),
+      onTap: () => mobileCreateFieldWorkflow(context, viewId, includeComputed: true),
     );
   }
 }

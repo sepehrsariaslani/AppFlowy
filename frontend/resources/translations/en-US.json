@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "searchBlocks": "Search blocks or databases",
+    "clearSearch": "Clear search",
+    "databaseSection": "Databases",
+    "blockSection": "Blocks",
     "databaseTable": "Table database",
     "linkDatabase": "Linked database",
     "databaseCreateFailed": "Could not create or link the database.",

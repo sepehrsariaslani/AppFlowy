@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "searchBlocks": "جست‌وجوی بلوک یا دیتابیس",
+    "clearSearch": "پاک کردن جست‌وجو",
+    "databaseSection": "دیتابیس‌ها",
+    "blockSection": "بلوک‌ها",
     "databaseTable": "دیتابیس جدولی",
     "linkDatabase": "دیتابیس مرتبط",
     "databaseCreateFailed": "ساخت یا اتصال دیتابیس انجام نشد.",

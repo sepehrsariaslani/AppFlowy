@@ -57,6 +57,7 @@ class MobileDatabaseControls extends StatelessWidget {
               if (features.contains(MobileDatabaseControlFeatures.sort))
                 _DatabaseControlButton(
                   icon: FlowySvgs.sort_ascending_s,
+                  label: LocaleKeys.grid_settings_sort.tr(),
                   count: context.watch<SortEditorBloc>().state.sorts.length,
                   onTap: () => _showEditSortPanelFromToolbar(
                     context,
@@ -66,6 +67,7 @@ class MobileDatabaseControls extends StatelessWidget {
               if (features.contains(MobileDatabaseControlFeatures.filter))
                 _DatabaseControlButton(
                   icon: FlowySvgs.filter_s,
+                  label: LocaleKeys.grid_settings_filter.tr(),
                   count: context.watch<FilterEditorBloc>().state.filters.length,
                   onTap: () => _showEditFilterPanelFromToolbar(
                     context,
@@ -74,6 +76,7 @@ class MobileDatabaseControls extends StatelessWidget {
                 ),
               _DatabaseControlButton(
                 icon: FlowySvgs.m_field_hide_s,
+                label: LocaleKeys.grid_settings_properties.tr(),
                 onTap: () => _showDatabaseFieldListFromToolbar(
                   context,
                   controller,
@@ -91,39 +94,38 @@ class _DatabaseControlButton extends StatelessWidget {
   const _DatabaseControlButton({
     required this.onTap,
     required this.icon,
+    required this.label,
     this.count = 0,
   });
 
   final VoidCallback onTap;
   final FlowySvgData icon;
+  final String label;
   final int count;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.all(5.0),
-        child: count == 0
-            ? FlowySvg(
-                icon,
-                size: const Size.square(20),
-              )
-            : Row(
-                children: [
-                  FlowySvg(
-                    icon,
-                    size: const Size.square(20),
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const HSpace(2.0),
-                  FlowyText.medium(
-                    count.toString(),
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
-              ),
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true, label: label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              FlowySvg(icon, size: const Size.square(20),
+                color: count > 0 ? colors.primary : colors.onSurface),
+              if (count > 0) ...[
+                const SizedBox(width: 2),
+                Text('$count', style: TextStyle(color: colors.primary)),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -133,6 +135,8 @@ void _showDatabaseFieldListFromToolbar(
   BuildContext context,
   DatabaseController databaseController,
 ) {
+  final access = context.read<PageAccessLevelBloc?>();
+  if (access?.state.isEditable != true) return;
   showTransitionMobileBottomSheet(
     context,
     showHeader: true,
@@ -143,7 +147,7 @@ void _showDatabaseFieldListFromToolbar(
         value: context.read<ViewBloc>(),
         child: MobileDatabaseFieldList(
           databaseController: databaseController,
-          canCreate: false,
+          canCreate: true,
         ),
       );
     },

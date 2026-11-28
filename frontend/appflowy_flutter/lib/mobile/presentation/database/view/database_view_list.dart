@@ -1,4 +1,6 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/database/mobile_database_insertion.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/app_bar/app_bar_actions.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -20,7 +22,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'database_view_layout.dart';
 import 'database_view_quick_actions.dart';
 
 /// [MobileDatabaseViewList] shows a list of all the views in the database and
@@ -60,7 +61,8 @@ class MobileDatabaseViewList extends StatelessWidget {
                     ),
                   ),
                   const VSpace(20),
-                  const MobileNewDatabaseViewButton(),
+                  if (context.watch<PageAccessLevelBloc?>()?.state.isEditable == true && !state.view.isLocked)
+                    const MobileNewDatabaseViewButton(),
                   VSpace(
                     context.bottomSheetPadding(ignoreViewPadding: false),
                   ),
@@ -99,7 +101,7 @@ class _Header extends StatelessWidget {
           children: [
             if (showBackButton)
               const Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: AppBarBackButton(),
               ),
             Align(
@@ -110,13 +112,13 @@ class _Header extends StatelessWidget {
             ),
             useFilledDoneButton
                 ? Align(
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: AppBarFilledDoneButton(
                       onTap: () => onDone(context),
                     ),
                   )
                 : Align(
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: AppBarDoneButton(
                       onTap: () => onDone(context),
                     ),
@@ -242,44 +244,43 @@ class MobileDatabaseViewListButton extends StatelessWidget {
 
 class MobileNewDatabaseViewButton extends StatelessWidget {
   const MobileNewDatabaseViewButton({super.key});
-
   @override
   Widget build(BuildContext context) {
     return FlowyOptionTile.text(
       text: LocaleKeys.grid_settings_createView.tr(),
-      textColor: Theme.of(context).hintColor,
-      leftIcon: FlowySvg(
-        FlowySvgs.add_s,
-        size: const Size.square(20),
-        color: Theme.of(context).hintColor,
-      ),
+      textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      leftIcon: FlowySvg(FlowySvgs.add_s, size: const Size.square(20)),
       onTap: () async {
-        final result =
-            await showMobileBottomSheet<(DatabaseLayoutPB, String, bool, bool, bool, bool)>(
-          context,
-          showDragHandle: true,
-          builder: (_) {
-            return const MobileCreateDatabaseView();
-          },
+        final access = context.read<PageAccessLevelBloc?>();
+        final bloc = context.read<DatabaseTabBarBloc>();
+        if (access?.state.isEditable != true || context.read<ViewBloc>().state.view.isLocked) return;
+        final result = await showMobileBottomSheet<(MobileDatabaseKind, String)>(
+          context, showDragHandle: true,
+          builder: (_) => const MobileCreateDatabaseView(),
         );
-        if (context.mounted && result != null) {
-          if (result.$6) {
-            await context.read<DatabaseTabBarBloc>().createFeedView(
-              result.$2.isEmpty ? 'databaseFeed.name'.tr() : result.$2,
-            );
-          } else if (result.$5) {
-            await context.read<DatabaseTabBarBloc>().createDashboardView(result.$2);
-          } else if (result.$4) {
-            await context.read<DatabaseTabBarBloc>().createChartView(result.$2);
-          } else if (result.$3) {
-            await context
-                .read<DatabaseTabBarBloc>()
-                .createTimelineView(result.$2);
-          } else {
-            context
-                .read<DatabaseTabBarBloc>()
-                .add(DatabaseTabBarEvent.createView(result.$1, result.$2));
-          }
+        if (!context.mounted || bloc.isClosed || result == null ||
+            access?.state.isEditable != true || context.read<ViewBloc>().state.view.isLocked) return;
+        final kind = result.$1;
+        final name = result.$2.isEmpty ? kind.label : result.$2;
+        switch (kind) {
+          case MobileDatabaseKind.table:
+            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Grid, name));
+          case MobileDatabaseKind.board:
+            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Board, name));
+          case MobileDatabaseKind.calendar:
+            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Calendar, name));
+          case MobileDatabaseKind.list:
+            await bloc.createListView(name);
+          case MobileDatabaseKind.gallery:
+            await bloc.createGalleryView(name);
+          case MobileDatabaseKind.timeline:
+            await bloc.createTimelineView(name);
+          case MobileDatabaseKind.feed:
+            await bloc.createFeedView(name);
+          case MobileDatabaseKind.chart:
+            await bloc.createChartView(name);
+          case MobileDatabaseKind.dashboard:
+            await bloc.createDashboardView(name);
         }
       },
     );
@@ -288,28 +289,13 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
 
 class MobileCreateDatabaseView extends StatefulWidget {
   const MobileCreateDatabaseView({super.key});
-
   @override
-  State<MobileCreateDatabaseView> createState() =>
-      _MobileCreateDatabaseViewState();
+  State<MobileCreateDatabaseView> createState() => _MobileCreateDatabaseViewState();
 }
 
 class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
-  late final TextEditingController controller;
-  DatabaseLayoutPB layoutType = DatabaseLayoutPB.Grid;
-  bool timelineMode = false;
-  bool chartMode = false;
-  bool dashboardMode = false;
-  bool feedMode = false;
-
-  @override
-  void initState() {
-    super.initState();
-    controller = TextEditingController(
-      text: LocaleKeys.grid_title_placeholder.tr(),
-    );
-  }
-
+  final controller = TextEditingController();
+  MobileDatabaseKind kind = MobileDatabaseKind.table;
   @override
   void dispose() {
     controller.dispose();
@@ -318,125 +304,56 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    final colors = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .65),
       child: Column(
-      children: [
-        _Header(
-          title: LocaleKeys.grid_settings_createView.tr(),
-          showBackButton: true,
-          useFilledDoneButton: true,
-          onDone: (context) => context.pop(
-            (
-              layoutType,
-              controller.text.trim(),
-              timelineMode,
-              chartMode,
-              dashboardMode,
-              feedMode,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Header(
+            title: LocaleKeys.grid_settings_createView.tr(),
+            showBackButton: true, useFilledDoneButton: true,
+            onDone: (context) => context.pop((kind, controller.text.trim())),
+          ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 12),
+              children: [
+                TextField(
+                  controller: controller,
+                  decoration: InputDecoration(
+                    hintText: LocaleKeys.grid_title_placeholder.tr(),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final candidate in MobileDatabaseKind.values)
+                  ListTile(
+                    minTileHeight: 48,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                    leading: Icon(switch (candidate) {
+                      MobileDatabaseKind.table => Icons.table_chart_outlined,
+                      MobileDatabaseKind.board => Icons.view_kanban_outlined,
+                      MobileDatabaseKind.calendar => Icons.calendar_today_outlined,
+                      MobileDatabaseKind.list => Icons.view_list_outlined,
+                      MobileDatabaseKind.gallery => Icons.photo_library_outlined,
+                      MobileDatabaseKind.timeline => Icons.view_timeline_outlined,
+                      MobileDatabaseKind.feed => Icons.view_stream_outlined,
+                      MobileDatabaseKind.chart => Icons.insert_chart_outlined,
+                      MobileDatabaseKind.dashboard => Icons.dashboard_outlined,
+                    }, size: 20),
+                    title: Text(candidate.label),
+                    trailing: candidate == kind ? Icon(Icons.check, color: colors.primary, size: 20) : null,
+                    selected: candidate == kind,
+                    selectedTileColor: colors.surfaceContainerHighest,
+                    onTap: () => setState(() => kind = candidate),
+                  ),
+              ],
             ),
           ),
-        ),
-        FlowyOptionTile.textField(
-          autofocus: true,
-          controller: controller,
-        ),
-        const VSpace(20),
-        DatabaseViewLayoutPicker(
-          selectedLayout: layoutType,
-          onSelect: (layout) {
-            setState(() {
-              layoutType = layout;
-              timelineMode = false;
-              chartMode = false;
-              dashboardMode = false;
-              feedMode = false;
-            });
-          },
-        ),
-        const VSpace(12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                timelineMode = !timelineMode;
-                if (timelineMode) { chartMode = false; dashboardMode = false; feedMode = false; }
-              }),
-              icon: const Icon(Icons.view_timeline_outlined),
-              label: Text('databaseTimeline.createView'.tr()),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: timelineMode
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        const VSpace(8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                chartMode = !chartMode;
-                if (chartMode) { timelineMode = false; dashboardMode = false; feedMode = false; }
-              }),
-              icon: const Icon(Icons.insert_chart_outlined),
-              label: Text('databaseChart.createView'.tr()),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: chartMode
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        const VSpace(8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                feedMode = !feedMode;
-                if (feedMode) {
-                  timelineMode = false;
-                  chartMode = false;
-                  dashboardMode = false;
-                }
-              }),
-              icon: const Icon(Icons.view_stream_outlined),
-              label: Text('databaseFeed.createView'.tr()),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: feedMode
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-              ),
-            ),
-          ),
-        ),
-        const VSpace(8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() {
-                dashboardMode = !dashboardMode;
-                if (dashboardMode) { timelineMode = false; chartMode = false; feedMode = false; }
-              }),
-              icon: const Icon(Icons.dashboard_outlined),
-              label: Text('databaseDashboard.createView'.tr()),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: dashboardMode ? Theme.of(context).colorScheme.secondaryContainer : null,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
+        ],
+      ),
     );
   }
 }

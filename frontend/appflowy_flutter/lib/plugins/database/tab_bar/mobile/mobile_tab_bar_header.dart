@@ -6,7 +6,6 @@ import 'package:appflowy/mobile/presentation/database/view/database_view_list.da
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
-import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/mobile_database_controls.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
@@ -26,17 +25,9 @@ class MobileTabBarHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(
-        left: GridSize.horizontalHeaderPadding,
-        top: 14.0,
-        right: GridSize.horizontalHeaderPadding - 5.0,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const _DatabaseViewSelectorButton(),
-          const Spacer(),
-          BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 4),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final controls = BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
             builder: (context, state) {
               final currentView = state.tabBars.firstWhereIndexedOrNull(
                 (index, tabBar) => index == state.selectedIndex,
@@ -46,8 +37,8 @@ class MobileTabBarHeader extends StatelessWidget {
                 return const SizedBox.shrink();
               }
 
-              final controller = state
-                  .tabBarControllerByViewId[currentView.viewId]!.controller;
+              final controller = state.tabBarControllerByViewId[currentView.viewId]?.controller;
+              if (controller == null) return const SizedBox.shrink();
               final actions = Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -87,7 +78,7 @@ class MobileTabBarHeader extends StatelessWidget {
                   ),
                 ],
               );
-              if (!isFeedDatabaseView(currentView.view)) return actions;
+              // Check the selected view's access for all layouts.
               return BlocProvider<PageAccessLevelBloc>(
                 key: ValueKey('feed-access-${currentView.viewId}'),
                 create: (_) => PageAccessLevelBloc(view: currentView.view)
@@ -103,9 +94,22 @@ class MobileTabBarHeader extends StatelessWidget {
                 }),
               );
             },
-          ),
-        ],
-      ),
+          );
+        if (constraints.maxWidth < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _DatabaseViewSelectorButton(),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: controls),
+            ],
+          );
+        }
+        return Row(children: [
+          const Expanded(child: _DatabaseViewSelectorButton()),
+          const SizedBox(width: 8),
+          controls,
+        ]);
+      }),
     );
   }
 }
@@ -128,22 +132,20 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
         return TextButton(
           style: ButtonStyle(
             padding: const WidgetStatePropertyAll(
-              EdgeInsets.fromLTRB(12, 8, 8, 8),
+              EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
             ),
             maximumSize: const WidgetStatePropertyAll(Size(200, 48)),
-            minimumSize: const WidgetStatePropertyAll(Size(48, 0)),
+            minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
             shape: const WidgetStatePropertyAll(
               RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(12)),
+                borderRadius: BorderRadius.all(Radius.circular(6)),
               ),
             ),
             backgroundColor: WidgetStatePropertyAll(
-              Theme.of(context).brightness == Brightness.light
-                  ? const Color(0x0F212729)
-                  : const Color(0x0FFFFFFF),
+              Theme.of(context).colorScheme.surfaceContainerLow,
             ),
             overlayColor: WidgetStatePropertyAll(
-              Theme.of(context).colorScheme.secondary,
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
             ),
           ),
           child: Row(
@@ -178,6 +180,8 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
                     BlocProvider<DatabaseTabBarBloc>.value(
                       value: context.read<DatabaseTabBarBloc>(),
                     ),
+                    if (context.read<PageAccessLevelBloc?>() case final access?)
+                      BlocProvider<PageAccessLevelBloc>.value(value: access),
                   ],
                   child: const MobileDatabaseViewList(),
                 );
