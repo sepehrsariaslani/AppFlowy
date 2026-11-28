@@ -40,3 +40,24 @@ Workflow مستقل Design System CI نیاز به ساخت Rust یا Cloud ند
 
 ## نتیجهٔ فعلی CI
 Design System CI run 46135687293: هر دو job شکست خوردند، steps خالی و دریافت log خطای 404 BlobNotFound داشت. Flutter-CI نیز failure است. علت قابل تعیین نیست؛ اجرای محلی ضروری است.
+
+## بیلد آزمایشی روی Mac Apple Silicon (از checkout خودت)
+پروفایل development-mac-arm64 و task appflowy-dev از Makefile همین مخزن هستند. اگر تغییرات محلی داری، قبل از pull آن‌ها را بررسی و حفظ کن؛ از reset --hard یا حذف lockfile استفاده نکن.
+
+```bash
+git status --short
+git pull --ff-only origin main
+git rev-parse --short HEAD
+flutter --version
+rustc --version
+cargo make --version
+cd frontend
+set -o pipefail
+cargo make --profile development-mac-arm64 appflowy-dev 2>&1 | tee /tmp/appflowy-design-build.log
+```
+
+این task ابتدا Rust/FFI و سپس code generation، Flutter build و copy-to-product را انجام می‌دهد. نسخهٔ Flutter در CI پروژه 3.27.4، Rust 1.85.0 و cargo-make 0.37.18 است. در صورت بیلد موفق مسیر product از task copy-to-product-macos یا مسیر build زیر قابل دسترسی است (از frontend):
+```bash
+open appflowy_flutter/build/macos/Build/Products/Debug/AppFlowy.app
+```
+برای اطمینان از اجرای نسخه تازه، نمونهٔ قبلی AppFlowy را با Quit ببند. برای رفع خطا، اولین خطای واقعی و خروجی نسخه‌ها و SHA را ثبت کن. از ارتقای همزمان SDK یا حذف cache/دادهٔ workspace خودداری کن. ابتدا از داده‌های محلی مهم پشتیبان بگیر؛ برای بررسی از workspace آزمایشی استفاده کن. دستور بیلد در این نوبت اجرا نشده است.

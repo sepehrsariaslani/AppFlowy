@@ -156,3 +156,5 @@ flutter build macos --debug
 - P01.07: مسیر مستقل Design System CI با Flutter 3.27.4 برای دو package UI و بدون وابستگی به بیلد Rust/Cloud اضافه شد؛ تست‌ها در سطح package نیز قابل اجرا هستند. [راهنمای QA و ماتریس بازبینی](notion-design-system-qa.fa.md) ثبت شد. تا زمانی که نتیجهٔ واقعی CI، analyze و بیلد و screenshots بررسی نشده، P01 تأییدشده نیست.
 
 - P01.06d — AFBaseButton دارای pressed state و reset در لغو pointer؛ کنترل کلید در FlowyButton فقط هنگام focus مستقیم؛ FlowyIconButton بدون tooltip خالی و با گزینهٔ هدف لمسی مستقل (بدون تغییر اجباری ابعاد سلول‌های جدول)، جهت دکمهٔ block موبایل، reduced motion در toolbar و بستن امن callbackها. تست‌های package افزوده شد؛ CI مستقل run 46135687293 failure، هر دو job steps=[] و log 404 BlobNotFound؛ علت مشخص نیست. P01.07/08 و منوی داخلی Editor هنوز بازند.
+
+- نقطهٔ تحویل برای آزمایش محلی: راهنمای Apple Silicon در notion-design-system-qa.fa.md با task واقعی appflowy-dev و profile development-mac-arm64، ثبت log و مسیر AppFlowy.app. بعد از pull، ابتدا نتیجهٔ بیلد و QA تصاویر را ثبت و خطاها را رفع کن. P01 بسته نیست؛ بازطراحی context menu داخلی موتور و تأیید runtime باقی است.
