@@ -31,7 +31,7 @@ Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از 
 API,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 API rate limits,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 API webhooks,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Archive pages,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Archive pages,A,غایب از این checkout,آرشیو مستقل از Trash در مدل folder پیدا نشد؛ نیاز به backend و sync و visibility بدون حذف داده دارد.
 Asana importer,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Audit log,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Automation conditions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -301,7 +301,7 @@ Templates,T,موجود/معادل در کد,قابلیت معادل یا هم‌
 Time zone support,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Timeline view,T,ناتمام یا فقط بخشی,نمای metadata-based روی Grid؛ ویژگی شروع و ویژگی پایان اختیاری، مقیاس هفته/ماه/سه‌ماهه/سال (ماه‌ها بر اساس تقویم locale)، ناوبری، ساخت صفحهٔ زمان‌دار، جابه‌جایی کارت و تغییر ابتدا/انتهای بازه را دارد. مدل بومی backend هنوز نیست.
 Transcription summary Beta,T,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Trash and restore,T,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
+Trash and restore,T,موجود/معادل در کد,محافظت duplicate action و refresh backend و جستجو desktop و تأیید حذف دائمی mobile؛ تست موجود گسترش یافت و QA باز است.
 Trello importer,T,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Turn into,T,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Two-step verification,T,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

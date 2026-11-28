@@ -4,6 +4,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/widgets.dart';
 import 'package:appflowy/plugins/trash/application/prelude.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,13 @@ class MobileHomeTrashPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) => getIt<TrashBloc>()..add(const TrashEvent.initial()),
-      child: BlocBuilder<TrashBloc, TrashState>(
+      child: BlocConsumer<TrashBloc, TrashState>(
+        listenWhen: (previous, current) => previous.successOrFailure != current.successOrFailure,
+        listener: (context, state) {
+          state.successOrFailure.onFailure((error) => showToastNotification(
+            context: context, message: error.msg, type: ToastificationType.error,
+          ));
+        },
         builder: (context, state) {
           return Scaffold(
             appBar: AppBar(
@@ -230,11 +237,7 @@ class _DeletedFilesListView extends StatelessWidget {
                       context
                           .read<TrashBloc>()
                           .add(TrashEvent.putback(deletedFile.id));
-                      Fluttertoast.showToast(
-                        msg:
-                            '${deletedFile.name} ${LocaleKeys.trash_mobile_isRestored.tr()}',
-                        gravity: ToastGravity.BOTTOM,
-                      );
+
                     },
                   ),
                   IconButton(
@@ -245,13 +248,19 @@ class _DeletedFilesListView extends StatelessWidget {
                       color: theme.colorScheme.onSurface,
                     ),
                     onPressed: () {
-                      context
-                          .read<TrashBloc>()
-                          .add(TrashEvent.delete(deletedFile));
-                      Fluttertoast.showToast(
-                        msg:
-                            '${deletedFile.name} ${LocaleKeys.trash_mobile_isDeleted.tr()}',
-                        gravity: ToastGravity.BOTTOM,
+                      final bloc = context.read<TrashBloc>();
+                      showFlowyMobileConfirmDialog(
+                        context,
+                        title: FlowyText(deletedFile.name),
+                        content: FlowyText(
+                          LocaleKeys.deletePagePrompt_deletePermanentDescription.tr(),
+                        ),
+                        actionButtonTitle: LocaleKeys.disclosureAction_delete.tr(),
+                        actionButtonColor: theme.colorScheme.error,
+                        onActionButtonPressed: () {
+                          if (!bloc.isClosed) bloc.add(TrashEvent.delete(deletedFile));
+                        },
+                        cancelButtonTitle: LocaleKeys.button_cancel.tr(),
                       );
                     },
                   ),

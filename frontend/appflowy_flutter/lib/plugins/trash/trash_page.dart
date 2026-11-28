@@ -28,6 +28,10 @@ class TrashPage extends StatefulWidget {
 
 class _TrashPageState extends State<TrashPage> {
   final ScrollController _scrollController = ScrollController();
+  String _query = '';
+
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
 
   @override
   void dispose() {
@@ -37,16 +41,31 @@ class _TrashPageState extends State<TrashPage> {
 
   @override
   Widget build(BuildContext context) {
-    const horizontalPadding = 80.0;
+    final horizontalPadding = MediaQuery.sizeOf(context).width < 900 ? 20.0 : 48.0;
     return BlocProvider(
       create: (context) => getIt<TrashBloc>()..add(const TrashEvent.initial()),
-      child: BlocBuilder<TrashBloc, TrashState>(
+      child: BlocConsumer<TrashBloc, TrashState>(
+        listenWhen: (previous, current) => previous.successOrFailure != current.successOrFailure,
+        listener: (context, state) {
+          state.successOrFailure.onFailure((error) => showToastNotification(
+            context: context, message: error.msg, type: ToastificationType.error,
+          ));
+        },
         builder: (context, state) {
           return SizedBox.expand(
             child: Column(
               children: [
                 _renderTopBar(context, state),
-                const VSpace(32),
+                const VSpace(12),
+                TextField(
+                  onChanged: (value) => setState(() => _query = value.trim()),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    hintText: LocaleKeys.search_label.tr(),
+                    isDense: true,
+                  ),
+                ),
+                const VSpace(12),
                 _renderTrashList(context, state),
               ],
             ).padding(horizontal: horizontalPadding, vertical: 48),
@@ -58,6 +77,14 @@ class _TrashPageState extends State<TrashPage> {
 
   Widget _renderTrashList(BuildContext context, TrashState state) {
     const barSize = 6.0;
+    final items = state.objects.where((item) =>
+        _normalize(item.name).contains(_normalize(_query))).toList();
+    if (items.isEmpty) {
+      return Expanded(child: Center(child: Text(
+        state.objects.isEmpty ? LocaleKeys.trash_mobile_empty.tr() : '0',
+        style: Theme.of(context).textTheme.bodyMedium,
+      )));
+    }
     return Expanded(
       child: ScrollbarListStack(
         axis: Axis.vertical,
@@ -77,7 +104,7 @@ class _TrashPageState extends State<TrashPage> {
                 controller: _scrollController,
                 slivers: [
                   _renderListHeader(context, state),
-                  _renderListBody(context, state),
+                  _renderListBody(context, state.copyWith(objects: items)),
                 ],
               ),
             ),
@@ -89,16 +116,18 @@ class _TrashPageState extends State<TrashPage> {
 
   Widget _renderTopBar(BuildContext context, TrashState state) {
     return SizedBox(
-      height: 36,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
+        spacing: 6,
         children: [
           FlowyText.semibold(
             LocaleKeys.trash_text.tr(),
             fontSize: FontSizes.s16,
-            color: Theme.of(context).colorScheme.tertiary,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
-          const Spacer(),
           IntrinsicWidth(
             child: FlowyButton(
               text: FlowyText.medium(
@@ -106,7 +135,7 @@ class _TrashPageState extends State<TrashPage> {
                 lineHeight: 1.0,
               ),
               leftIcon: const FlowySvg(FlowySvgs.restore_s),
-              onTap: () => showCancelAndConfirmDialog(
+              onTap: state.objects.isEmpty ? null : () => showCancelAndConfirmDialog(
                 context: context,
                 confirmLabel: LocaleKeys.trash_restore.tr(),
                 title: LocaleKeys.trash_confirmRestoreAll_title.tr(),
@@ -125,7 +154,7 @@ class _TrashPageState extends State<TrashPage> {
                 lineHeight: 1.0,
               ),
               leftIcon: const FlowySvg(FlowySvgs.delete_s),
-              onTap: () => showConfirmDeletionDialog(
+              onTap: state.objects.isEmpty ? null : () => showConfirmDeletionDialog(
                 context: context,
                 name: LocaleKeys.trash_confirmDeleteAll_title.tr(),
                 description: LocaleKeys.trash_confirmDeleteAll_caption.tr(),
@@ -153,6 +182,7 @@ class _TrashPageState extends State<TrashPage> {
         (BuildContext context, int index) {
           final object = state.objects[index];
           return SizedBox(
+            key: ValueKey(object.id),
             height: 42,
             child: TrashCell(
               object: object,

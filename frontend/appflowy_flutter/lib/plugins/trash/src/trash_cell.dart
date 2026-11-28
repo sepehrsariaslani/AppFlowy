@@ -32,6 +32,8 @@ class TrashCell extends StatelessWidget {
             object.name.isEmpty
                 ? LocaleKeys.menuAppHeader_defaultNewPageName.tr()
                 : object.name,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
           ),
         ),
         SizedBox(
@@ -47,6 +49,7 @@ class TrashCell extends StatelessWidget {
           iconColorOnHover: Theme.of(context).colorScheme.onSurface,
           width: TrashSizes.actionIconWidth,
           onPressed: onRestore,
+          tooltipText: LocaleKeys.trash_restore.tr(),
           iconPadding: const EdgeInsets.all(5),
           icon: const FlowySvg(FlowySvgs.restore_s),
         ),
@@ -55,8 +58,9 @@ class TrashCell extends StatelessWidget {
           iconColorOnHover: Theme.of(context).colorScheme.onSurface,
           width: TrashSizes.actionIconWidth,
           onPressed: onDelete,
+          tooltipText: LocaleKeys.trash_deleteAll.tr(),
           iconPadding: const EdgeInsets.all(5),
-          icon: const FlowySvg(FlowySvgs.delete_s),
+          icon: FlowySvg(FlowySvgs.delete_s, color: Theme.of(context).colorScheme.error),
         ),
       ],
     );

@@ -6,7 +6,7 @@
 
 ## وضعیت و نقطهٔ ادامه
 - فاز فعال توسعه: **P02 — Sidebar و Navigation**؛ P01 به نقطهٔ تحویل کد رسیده اما P01.06b/07/08 و تأیید runtime همچنان باز و مستقل هستند.
-- نقطهٔ ادامه: P02.01 QA واقعی tree و Favorites/Recent (کد مسیرهای اصلی آماده است)؛ سپس P02.02 و P02.03. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
+- نقطهٔ ادامه: P02.02 Archive مستقل و QA انتقال/Trash؛ در مسیر توسعه P02.03 Breadcrumb و Tabs، سپس Back/Forward و Search/Mobile. QA فازهای قبلی همچنان باز است. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -25,7 +25,7 @@
 
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
-- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space اصلاح شد؛ Trash و Archive و QA باقی است.
+- [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مستقل و QA/مجوز Cloud باز است.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
@@ -188,3 +188,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — تکمیل Favorites/Recent: FavoriteMenuBloc query را در refresh حفظ می‌کند، پاسخ دیرهنگام را رد می‌کند، ی/ک فارسی و عربی و نیم‌فاصله را در جستجو normalize می‌کند، دستهٔ Today با تاریخ تقویمی محلی محاسبه می‌شود. rename در popup Favorites به backend موجود متصل است حتی اگر popup بسته شود؛ Recent header/row اکشن فشرده ۲۸ و icon واقعی صفحه، وضعیت collapse محلی بر اساس workspace ذخیره می‌شود. integration test موجود recent_history_test.dart برای حضور دو صفحه در sidebar نیز گسترش یافت. هیچ تست اجرایی پاس‌شده گزارش نمی‌شود؛ Flutter CI ناموفق. P02.01 کد مسیرهای اصلی آماده است و QA باقی است؛ P02.02/03 اولویت بعدی.
 
 - ۲۸ نوامبر — P02.02 Move: اعتبارسنجی زنجیرهٔ مقصد، چرخه، root، قفل، trash و sibling در FolderManager Rust تحت همان write lock؛ Dart ViewBloc از backend معتبر استفاده می‌کند و خطای ancestor root را به مانع UI تبدیل نمی‌کند. MoveTo search از مقصدهای غیرسند/قفل‌شده عبور نمی‌کند، ancestry و space واقعی نتیجه جستجو را بررسی و query قبل از load را حفظ می‌کند. مسیر cross-space ابتدا صفحهٔ منتشرشده را کنترل می‌کند و به جای unpublish خودکار قبل از انتقال، نیاز به unpublish صریح دارد؛ تغییر space فقط بعد از success، خطا toast. محدودیت: مجوزهای server/guest و private section و rollback در چند دستگاه نیاز به تست، popup Local هنوز غیرفعال؛ archive مستقل backend ندارد و Trash جایگزین آن نیست. تست Rust/Flutter اجرا نشده.
+
+- ۲۸ نوامبر — P02.02 Trash: TrashBloc محافظت از درخواست تکراری/همزمان و آیتم stale، خواندن دوباره از backend پس از success و کنترل revision اعلان؛ desktop search فارسی، wrap اکشن‌ها، padding تطبیقی، empty state، غیرفعال bulk در لیست خالی، tooltip و رنگ خطا؛ mobile تأیید حذف دائمی تک‌صفحه و عدم نمایش toast موفقیت قبل از نتیجه، خطا از state. تست موجود trash_bloc_test.dart برای duplicate restore/delete توسعه یافت، اجرا نشده. Archive مستقل همچنان غایب است؛ به جای آن Trash استفاده نشده و مدل archive نیاز به مسیر native جداگانه با sync/permission دارد. Move/Trash و QA اجرایی بازند؛ P02.03 اولویت بعدی توسعه است.

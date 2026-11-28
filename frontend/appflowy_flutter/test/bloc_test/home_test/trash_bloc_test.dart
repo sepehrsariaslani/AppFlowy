@@ -80,7 +80,8 @@ void main() {
       assert(trashBloc.state.objects.length == 1);
       assert(trashBloc.state.objects.first.id == deletedView.id);
 
-      // put back
+      // put back; repeated clicks must not restore the same item twice.
+      trashBloc.add(TrashEvent.putback(deletedView.id));
       trashBloc.add(TrashEvent.putback(deletedView.id));
       await blocResponseFuture(millisecond: 1000);
       assert(context.viewBloc.state.view.childViews.length == 3);
@@ -98,8 +99,10 @@ void main() {
       expect(trashBloc.state.objects[1].id, context.allViews[1].id);
       expect(trashBloc.state.objects[2].id, context.allViews[2].id);
 
-      // delete a view permanently
-      trashBloc.add(TrashEvent.delete(trashBloc.state.objects[0]));
+      // delete a view permanently; duplicate actions must not delete another row.
+      final firstTrash = trashBloc.state.objects[0];
+      trashBloc.add(TrashEvent.delete(firstTrash));
+      trashBloc.add(TrashEvent.delete(firstTrash));
       await blocResponseFuture(millisecond: 1000);
       expect(trashBloc.state.objects.length, 2);
 

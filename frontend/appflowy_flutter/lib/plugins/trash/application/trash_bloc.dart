@@ -19,13 +19,21 @@ class TrashBloc extends Bloc<TrashEvent, TrashState> {
 
   final TrashService _service;
   final TrashListener _listener;
+  bool _mutationInProgress = false;
+  bool _initialized = false;
+  int _readRevision = 0;
 
   void _dispatch() {
     on<TrashEvent>((event, emit) async {
       await event.map(
         initial: (e) async {
-          _listener.start(trashUpdated: _listenTrashUpdated);
+          if (!_initialized) {
+            _initialized = true;
+            _listener.start(trashUpdated: _listenTrashUpdated);
+          }
+          final revision = ++_readRevision;
           final result = await _service.readTrash();
+          if (isClosed || emit.isDone || revision != _readRevision) return;
 
           emit(
             result.fold(
@@ -39,38 +47,64 @@ class TrashBloc extends Bloc<TrashEvent, TrashState> {
           );
         },
         didReceiveTrash: (e) async {
+          ++_readRevision;
           emit(state.copyWith(objects: e.trash));
         },
         putback: (e) async {
-          final result = await TrashService.putback(e.trashId);
-          await _handleResult(result, emit);
+          if (!state.objects.any((item) => item.id == e.trashId)) return;
+          await _mutate(() => TrashService.putback(e.trashId), emit);
         },
         delete: (e) async {
-          final result = await _service.deleteViews([e.trash.id]);
-          await _handleResult(result, emit);
+          if (!state.objects.any((item) => item.id == e.trash.id)) return;
+          await _mutate(() => _service.deleteViews([e.trash.id]), emit);
         },
         deleteAll: (e) async {
-          final result = await _service.deleteAll();
-          await _handleResult(result, emit);
+          if (state.objects.isEmpty) return;
+          await _mutate(_service.deleteAll, emit);
         },
         restoreAll: (e) async {
-          final result = await _service.restoreAll();
-          await _handleResult(result, emit);
+          if (state.objects.isEmpty) return;
+          await _mutate(_service.restoreAll, emit);
         },
       );
     });
   }
 
-  Future<void> _handleResult(
-    FlowyResult<dynamic, FlowyError> result,
+  Future<void> _mutate(
+    Future<FlowyResult<void, FlowyError>> Function() action,
     Emitter<TrashState> emit,
   ) async {
-    emit(
-      result.fold(
-        (l) => state.copyWith(successOrFailure: FlowyResult.success(null)),
-        (error) => state.copyWith(successOrFailure: FlowyResult.failure(error)),
-      ),
-    );
+    if (_mutationInProgress) return;
+    _mutationInProgress = true;
+    ++_readRevision;
+    try {
+      final result = await action();
+      if (isClosed || emit.isDone) return;
+      if (result.isFailure) {
+        emit(state.copyWith(successOrFailure: FlowyResult.failure(result.getFailure())));
+        return;
+      }
+      // Acknowledge only successful operations. Re-read authoritative trash
+      // so a delayed notification cannot leave a deleted row on screen.
+      final revision = ++_readRevision;
+      final refreshed = await _service.readTrash();
+      if (isClosed || emit.isDone) return;
+      if (revision == _readRevision) {
+        emit(refreshed.fold(
+          (items) => state.copyWith(objects: items.items,
+              successOrFailure: FlowyResult.success(null)),
+          (error) => state.copyWith(successOrFailure: FlowyResult.failure(error)),
+        ));
+      }
+    } catch (error) {
+      Log.error(error);
+      if (!isClosed && !emit.isDone) {
+        emit(state.copyWith(successOrFailure:
+            FlowyResult.failure(FlowyError(msg: error.toString()))));
+      }
+    } finally {
+      _mutationInProgress = false;
+    }
   }
 
   void _listenTrashUpdated(
@@ -78,7 +112,7 @@ class TrashBloc extends Bloc<TrashEvent, TrashState> {
   ) {
     trashOrFailed.fold(
       (trash) {
-        add(TrashEvent.didReceiveTrash(trash));
+        if (!isClosed) add(TrashEvent.didReceiveTrash(trash));
       },
       (error) {
         Log.error(error);
