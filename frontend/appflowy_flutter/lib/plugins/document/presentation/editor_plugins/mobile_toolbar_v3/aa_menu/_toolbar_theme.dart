@@ -38,6 +38,21 @@ class ToolbarColorExtension extends ThemeExtension<ToolbarColorExtension> {
           ? ToolbarColorExtension.light()
           : ToolbarColorExtension.dark();
 
+  factory ToolbarColorExtension.fromColorScheme(ColorScheme c) => ToolbarColorExtension(
+        toolbarBackgroundColor: c.surface,
+        toolbarItemIconColor: c.onSurface,
+        toolbarItemIconDisabledColor: c.onSurface.withValues(alpha: .38),
+        toolbarItemIconSelectedColor: c.primary,
+        toolbarItemSelectedBackgroundColor: c.primary.withValues(alpha: .12),
+        toolbarMenuBackgroundColor: c.surface,
+        toolbarMenuItemBackgroundColor: c.surfaceContainerHighest,
+        toolbarMenuItemSelectedBackgroundColor: c.primary,
+        toolbarMenuIconColor: c.onSurface,
+        toolbarMenuIconDisabledColor: c.onSurface.withValues(alpha: .38),
+        toolbarMenuIconSelectedColor: c.onPrimary,
+        toolbarShadowColor: c.shadow.withValues(alpha: .16),
+      );
+
   const ToolbarColorExtension({
     required this.toolbarBackgroundColor,
     required this.toolbarItemIconColor,

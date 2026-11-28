@@ -314,8 +314,8 @@ class EditorStyleCustomizer {
     final theme = Theme.of(context);
     final afThemeExtension = AFThemeExtension.of(context);
     return InlineActionsMenuStyle(
-      backgroundColor: theme.cardColor,
-      groupTextColor: afThemeExtension.onBackground.withValues(alpha: .8),
+      backgroundColor: theme.colorScheme.surface,
+      groupTextColor: theme.colorScheme.onSurfaceVariant,
       menuItemTextColor: afThemeExtension.onBackground,
       menuItemSelectedColor: theme.colorScheme.secondary,
       menuItemSelectedTextColor: theme.colorScheme.onSurface,
@@ -464,7 +464,7 @@ class EditorStyleCustomizer {
     child = FlowyTooltip(
       richMessage: tooltipMessage,
       preferBelow: false,
-      verticalOffset: 24,
+      verticalOffset: 12,
       child: child,
     );
 

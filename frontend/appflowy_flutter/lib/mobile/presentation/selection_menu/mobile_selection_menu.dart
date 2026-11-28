@@ -31,6 +31,7 @@ class MobileSelectionMenu extends SelectionMenuService {
   final MobileSelectionMenuStyle style;
 
   OverlayEntry? _selectionMenuEntry;
+  bool _dismissed = false;
   Offset _offset = Offset.zero;
   Alignment _alignment = Alignment.topLeft;
   final int itemCountFilter;
@@ -39,6 +40,7 @@ class MobileSelectionMenu extends SelectionMenuService {
 
   @override
   void dismiss() {
+    _dismissed = true;
     if (_selectionMenuEntry != null) {
       editorState.service.keyboardService?.enable();
       editorState.service.scrollService?.enable();
@@ -55,8 +57,12 @@ class MobileSelectionMenu extends SelectionMenuService {
   Future<void> show() async {
     final completer = Completer<void>();
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      _show();
-      editorState.addScrollViewScrolledListener(_checkPositionAfterScrolling);
+      if (context.mounted && !_dismissed) {
+        _show();
+        if (_selectionMenuEntry != null) {
+          editorState.addScrollViewScrolledListener(_checkPositionAfterScrolling);
+        }
+      }
       completer.complete();
     });
     return completer.future;
@@ -71,9 +77,13 @@ class MobileSelectionMenu extends SelectionMenuService {
 
     _positionNotifier = ValueNotifier(position);
     final showAtTop = position.top != null;
+    final direction = Directionality.of(context);
+    final captured = InheritedTheme.capture(from: context, to: Overlay.of(context, rootOverlay: true).context);
     _selectionMenuEntry = OverlayEntry(
       builder: (context) {
-        return SizedBox(
+        return captured.wrap(Directionality(
+          textDirection: direction,
+          child: SizedBox(
           width: editorWidth,
           height: editorHeight,
           child: GestureDetector(
@@ -134,7 +144,7 @@ class MobileSelectionMenu extends SelectionMenuService {
               ],
             ),
           ),
-        );
+        )));
       },
     );
 
@@ -147,10 +157,12 @@ class MobileSelectionMenu extends SelectionMenuService {
   /// the workaround for: editor auto scrolling that will cause wrong position
   /// of slash menu
   void _checkPositionAfterScrolling() {
+    if (_selectionMenuEntry == null || !context.mounted) return;
     final position = _getCurrentPosition();
     if (position == null) return;
     if (position == _positionNotifier.value) {
       Future.delayed(const Duration(milliseconds: 100)).then((_) {
+        if (_selectionMenuEntry == null || !context.mounted) return;
         final position = _getCurrentPosition();
         if (position == null) return;
         if (position != _positionNotifier.value) {

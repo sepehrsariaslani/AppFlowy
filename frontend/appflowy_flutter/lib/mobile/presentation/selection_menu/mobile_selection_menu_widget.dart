@@ -128,7 +128,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
 
     keepEditorFocusNotifier.increase();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusNode.requestFocus();
+      if (mounted) _focusNode.requestFocus();
     });
 
     keyboardInterceptor = SlashKeyboardServiceInterceptor(
@@ -194,6 +194,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
                   ),
                 ],
                 borderRadius: BorderRadius.circular(6.0),
+                border: Border.all(color: widget.selectionMenuStyle.selectionMenuDividerColor),
               ),
               child: _showingItems.isEmpty
                   ? _buildNoResultsWidget(context)
@@ -228,6 +229,10 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
     }
     final node = editorState.getNodeAtPath(selection.start.path);
     final text = node?.delta?.toPlainText() ?? '';
+    if (startOffset < 0 || endOffset > text.length) {
+      widget.onExit();
+      return;
+    }
     final search = text.substring(startOffset, endOffset);
     keyword = search;
   }
@@ -332,7 +337,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
     final theme = AppFlowyTheme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
+        color: widget.selectionMenuStyle.selectionMenuBackgroundColor,
         boxShadow: [
           BoxShadow(
             blurRadius: 5,
@@ -340,7 +345,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
             color: Colors.black.withValues(alpha: 0.1),
           ),
         ],
-        borderRadius: BorderRadius.circular(12.0),
+        borderRadius: BorderRadius.circular(6.0),
       ),
       child: SizedBox(
         width: 240,
@@ -353,7 +358,7 @@ class _MobileSelectionMenuWidgetState extends State<MobileSelectionMenuWidget> {
               child: Text(
                 LocaleKeys.inlineActions_noResults.tr(),
                 style: TextStyle(
-                  fontSize: 18.0,
+                  fontSize: 13.0,
                   color: theme.textColorScheme.primary,
                 ),
                 textAlign: TextAlign.center,

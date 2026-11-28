@@ -53,8 +53,10 @@ class SlashMenuItemNameBuilder extends StatelessWidget {
     final isMobile = UniversalPlatform.isMobile;
     return FlowyText.regular(
       name,
-      fontSize: isMobile ? 16.0 : 14.0,
-      figmaLineHeight: isMobile ? 22.0 : 20.0,
+      fontSize: isMobile ? 14.0 : 13.0,
+      figmaLineHeight: isMobile ? 20.0 : 18.0,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.start,
       color: isSelected
           ? style.selectionMenuItemSelectedTextColor
           : style.selectionMenuItemTextColor,
@@ -86,7 +88,7 @@ class SlashMenuIconBuilder extends StatelessWidget {
     return SelectableSvgWidget(
       data: data,
       isSelected: isSelected,
-      size: isMobile ? Size.square(20) : null,
+      size: Size.square(isMobile ? 20 : 16),
       style: style,
     );
   }

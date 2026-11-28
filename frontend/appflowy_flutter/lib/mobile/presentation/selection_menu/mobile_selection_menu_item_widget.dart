@@ -24,14 +24,14 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = selectionMenuStyle;
-    final showRightArrow = item is MobileSelectionMenuItem &&
+    final showSubmenu = item is MobileSelectionMenuItem &&
         (item as MobileSelectionMenuItem).isNotEmpty;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: TextButton.icon(
         icon: item.icon(
           editorState,
-          false,
+          isSelected,
           selectionMenuStyle,
         ),
         style: ButtonStyle(
@@ -47,19 +47,23 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
         ),
         label: Row(
           children: [
-            item.nameBuilder?.call(item.name, style, false) ??
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 176), child: item.nameBuilder?.call(item.name, style, isSelected) ??
                 Text(
                   item.name,
                   textAlign: TextAlign.start,
                   style: TextStyle(
                     color: style.selectionMenuItemTextColor,
-                    fontSize: 15.0,
+                    fontSize: 14.0,
                   ),
-                ),
-            if (showRightArrow) ...[
-              Spacer(),
+                  overflow: TextOverflow.ellipsis,
+                )),
+            if (showSubmenu) ...[
+              const SizedBox(width: 8),
               Icon(
-                Icons.keyboard_arrow_right_rounded,
+                Directionality.of(context) == TextDirection.rtl
+                    ? Icons.keyboard_arrow_left_rounded
+                    : Icons.keyboard_arrow_right_rounded,
+                size: 18,
                 color: style.selectionMenuItemRightIconColor,
               ),
             ],
@@ -99,6 +103,28 @@ class MobileSelectionMenuStyle extends SelectionMenuStyle {
   });
 
   final Color selectionMenuItemRightIconColor;
+
+  factory MobileSelectionMenuStyle.fromTheme(ThemeData theme) {
+    final c = theme.colorScheme;
+    return MobileSelectionMenuStyle(
+      selectionMenuBackgroundColor: c.surface,
+      selectionMenuItemTextColor: c.onSurface,
+      selectionMenuItemIconColor: c.onSurfaceVariant,
+      selectionMenuItemSelectedColor: theme.hoverColor,
+      selectionMenuItemRightIconColor: c.onSurfaceVariant,
+      selectionMenuItemSelectedTextColor: c.onSurface,
+      selectionMenuItemSelectedIconColor: c.onSurface,
+      selectionMenuUnselectedLabelColor: c.onSurfaceVariant,
+      selectionMenuDividerColor: c.outlineVariant,
+      selectionMenuLinkBorderColor: c.outline,
+      selectionMenuInvalidLinkColor: c.error,
+      selectionMenuButtonColor: c.primary,
+      selectionMenuButtonTextColor: c.onPrimary,
+      selectionMenuButtonIconColor: c.onPrimary,
+      selectionMenuButtonBorderColor: c.primary,
+      selectionMenuTabIndicatorColor: c.primary,
+    );
+  }
 
   static const MobileSelectionMenuStyle light = MobileSelectionMenuStyle(
     selectionMenuBackgroundColor: Color(0xFFFFFFFF),

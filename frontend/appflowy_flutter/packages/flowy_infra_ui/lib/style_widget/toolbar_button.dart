@@ -18,14 +18,16 @@ class FlowyToolbarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltipMessage = tooltip ?? '';
+    final theme = Theme.of(context);
+    final mobile = theme.platform == TargetPlatform.android || theme.platform == TargetPlatform.iOS;
+    final tooltipMessage = tooltip;
 
     return FlowyTooltip(
       message: tooltipMessage,
       padding: EdgeInsets.zero,
       child: RawMaterialButton(
         clipBehavior: Clip.antiAlias,
-        constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+        constraints: BoxConstraints(minWidth: mobile ? 44 : 30, minHeight: mobile ? 44 : 30),
         hoverElevation: 0,
         highlightElevation: 0,
         padding: EdgeInsets.zero,
@@ -33,10 +35,10 @@ class FlowyToolbarButton extends StatelessWidget {
         hoverColor: Theme.of(context).hoverColor,
         focusColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12),
         splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
+        highlightColor: theme.colorScheme.onSurface.withValues(alpha: .08),
         elevation: 0,
         onPressed: onPressed,
-        child: child,
+        child: Padding(padding: padding, child: child),
       ),
     );
   }

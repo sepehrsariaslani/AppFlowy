@@ -214,3 +214,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ادامهٔ Design System: کنترل‌های قدیمی Flowy به الگوی مشترک نزدیک شدند؛ keyboard/focus/disabled، فیلدهای ورودی و controller lifecycle، جهت و رنگ popup، منوهای گزینه‌ای، نقش‌های فونت و dialog theme دسکتاپ. تست regression افزوده شده، اجرا نشده؛ نسخهٔ editor و Rust دست نخورده‌اند.
 
 - Select/Multi-select tag و GuestTag با گوشه‌های ۴، فونت و spacing فشرده و خوانایی رنگ متناسب با تم هماهنگ شدند؛ RTL popup و کاهش حرکت editor انتخاب نیز اعمال شد. تست کنتراست اجرا نشده.
+
+- P01: طراحی Slash Menu و floating toolbar و mobile selection overlay با تم و RTL یکپارچه شد؛ منوی راست‌کلیک موتور وابسته به API نسخه جدید editor است. تست و بیلد هنوز بازند.

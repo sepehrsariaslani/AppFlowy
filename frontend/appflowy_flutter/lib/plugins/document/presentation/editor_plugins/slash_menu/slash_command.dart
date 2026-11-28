@@ -95,7 +95,6 @@ Future<bool> _showSlashMenu(
 
   final context = editorState.getNodeAtPath(selection.start.path)?.context;
   if (context != null && context.mounted) {
-    final isLight = Theme.of(context).brightness == Brightness.light;
     _selectionMenuService?.dismiss();
     _selectionMenuService = UniversalPlatform.isMobile
         ? MobileSelectionMenu(
@@ -105,9 +104,7 @@ Future<bool> _showSlashMenu(
             deleteSlashByDefault: shouldInsertSlash,
             deleteKeywordsByDefault: deleteKeywordsByDefault,
             singleColumn: singleColumn,
-            style: isLight
-                ? MobileSelectionMenuStyle.light
-                : MobileSelectionMenuStyle.dark,
+            style: MobileSelectionMenuStyle.fromTheme(Theme.of(context)),
             startOffset: editorState.selection?.start.offset ?? 0,
           )
         : SelectionMenu(
@@ -123,9 +120,11 @@ Future<bool> _showSlashMenu(
     // disable the keyboard service
     editorState.service.keyboardService?.disable();
 
-    await _selectionMenuService?.show();
-    // enable the keyboard service
-    editorState.service.keyboardService?.enable();
+    try {
+      await _selectionMenuService?.show();
+    } finally {
+      editorState.service.keyboardService?.enable();
+    }
   }
 
   if (shouldInsertSlash) {

@@ -61,10 +61,6 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
   bool isEmpty = false,
 }) {
   return [
-    // ai
-    if (!isEmpty) continueWritingSlashMenuItem,
-    aiWriterSlashMenuItem,
-
     paragraphSlashMenuItem,
 
     // heading 1-3
@@ -72,14 +68,12 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     heading2SlashMenuItem,
     heading3SlashMenuItem,
 
-    // image
-    imageSlashMenuItem,
-
     // list
     bulletedListSlashMenuItem,
     numberedListSlashMenuItem,
     todoListSlashMenuItem,
 
+    toggleListSlashMenuItem,
     // divider
     dividerSlashMenuItem,
 
@@ -125,8 +119,7 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // code block
     codeBlockSlashMenuItem,
 
-    // toggle list - toggle headings
-    toggleListSlashMenuItem,
+    // toggle headings
     toggleHeading1SlashMenuItem,
     toggleHeading2SlashMenuItem,
     toggleHeading3SlashMenuItem,
@@ -137,7 +130,8 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     // date or reminder
     dateOrReminderSlashMenuItem,
 
-    // photo gallery
+    // media
+    imageSlashMenuItem,
     photoGallerySlashMenuItem,
 
     // file
@@ -145,6 +139,10 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
 
     // sub page
     subPageSlashMenuItem,
+
+    // ai
+    if (!isEmpty) continueWritingSlashMenuItem,
+    aiWriterSlashMenuItem,
   ];
 }
 

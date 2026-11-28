@@ -269,7 +269,7 @@ class MobileAppearance extends BaseAppearance {
           lightIconColor: theme.lightIconColor,
           toolbarHoverColor: theme.toolbarHoverColor,
         ),
-        ToolbarColorExtension.fromBrightness(brightness),
+        ToolbarColorExtension.fromColorScheme(colorTheme),
       ],
     );
   }
