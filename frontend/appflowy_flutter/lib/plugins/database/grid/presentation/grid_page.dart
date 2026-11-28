@@ -464,38 +464,36 @@ class _GridRowsState extends State<_GridRows> {
 
   @override
   Widget build(BuildContext context) {
-    final paddingLeft = context
-            .read<DatabasePluginWidgetBuilderSize?>()
-            ?.paddingLeftWithMaxDocumentWidth ??
-        0.0;
+    final databaseSize = context.watch<DatabasePluginWidgetBuilderSize?>();
+    final paddingLeft = databaseSize?.paddingLeftWithMaxDocumentWidth ?? 0.0;
+    final fields = context.select((GridBloc bloc) => bloc.state.fields);
     Widget child;
     if (widget.shrinkWrap) {
-      child = Scrollbar(
-        controller: widget.scrollController.horizontalController,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+      child = LayoutBuilder(builder: (context, constraints) {
+        final intrinsicWidth = GridLayout.headerWidth(
+          (databaseSize?.horizontalPadding ?? 0) * 3 + paddingLeft,
+          fields,
+        );
+        final width = GridLayout.viewportWidth(intrinsicWidth, constraints.maxWidth,
+          fullWidth: databaseSize?.fullWidth ?? false);
+        return Scrollbar(
           controller: widget.scrollController.horizontalController,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: GridLayout.headerWidth(
-                context
-                            .read<DatabasePluginWidgetBuilderSize>()
-                            .horizontalPadding *
-                        3 +
-                    paddingLeft,
-                context.read<GridBloc>().state.fields,
-              ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            controller: widget.scrollController.horizontalController,
+            child: SizedBox(
+              width: width,
+              child: _shrinkWrapRenderList(context),
             ),
-            child: _shrinkWrapRenderList(context),
           ),
-        ),
-      );
+        );
+      });
     } else {
       child = _WrapScrollView(
         scrollController: widget.scrollController,
         contentWidth: GridLayout.headerWidth(
           context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
-          context.read<GridBloc>().state.fields,
+          fields,
         ),
         child: BlocListener<GridBloc, GridState>(
           listenWhen: (previous, current) =>
@@ -523,7 +521,7 @@ class _GridRowsState extends State<_GridRows> {
     return ListView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         databaseSize?.paddingLeft ?? 0.0,
         0,
         databaseSize?.horizontalPadding ?? 0.0,
@@ -723,7 +721,8 @@ class _WrapScrollView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ScrollbarListStack(
+    final fullWidth = context.watch<DatabasePluginWidgetBuilderSize?>()?.fullWidth ?? false;
+    return LayoutBuilder(builder: (context, constraints) => ScrollbarListStack(
       includeInsets: false,
       axis: Axis.vertical,
       controller: scrollController.verticalController,
@@ -735,11 +734,11 @@ class _WrapScrollView extends StatelessWidget {
         controller: scrollController.horizontalController,
         axis: Axis.horizontal,
         child: SizedBox(
-          width: contentWidth,
+          width: GridLayout.viewportWidth(contentWidth, constraints.maxWidth, fullWidth: fullWidth),
           child: child,
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -769,8 +768,8 @@ class _PositionedCalculationsRowState
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: EdgeInsets.only(
-        left: context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
+      margin: EdgeInsetsDirectional.only(
+        start: context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
       ),
       padding: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(

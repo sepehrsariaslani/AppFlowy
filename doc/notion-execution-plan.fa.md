@@ -143,3 +143,6 @@ flutter build macos --debug
 - [ ] P01.07/08: اعتبارسنجی بصری چهار تصویر گزارش‌شده، RTL و LTR، sidebar و row popup و full page، Feed/Grid با viewport بزرگ و کوچک. CI قبلی ناموفق است.
 
 - [x] اصلاح کد مختصات selection/caret پاراگراف نسبت به RenderParagraph و Stack به جای جابه‌جایی ثابت؛ تست دستی Persian + mixed text و selection پس از wrap لازم است. بلوک‌های heading/list هنوز باید جداگانه تست شوند.
+
+- [x] Grid header/body از viewport در Full Width استفاده می‌کند و بدون کشیدن اجباری ستون‌ها عرض خالی را پوشش می‌دهد؛ padding جهت‌دار. منوی افزودن و ویرایش Property محاسباتی در RowDetail به مسیر مشترک متصل شد؛ FlowyDialog مشترک نیز سطح و border و title فشرده دارد. تست Grid width افزوده شد؛ اجرا نشده.
+- بررسی شاخهٔ upstream editor با نام flutter/3_27_4: ref 159a264 (۴۳ commit جلوتر) نیز در pubspec Flutter >=3.32 و intl ^0.20.2 اعلام می‌کند؛ صرف نام شاخه مجوز ارتقای مستقیم نیست.

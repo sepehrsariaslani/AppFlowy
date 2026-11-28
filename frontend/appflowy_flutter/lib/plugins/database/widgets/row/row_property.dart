@@ -10,6 +10,8 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_detail_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/header/desktop_field_cell.dart';
 import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_field_editor_action.dart';
+import 'package:appflowy/plugins/database/grid/presentation/widgets/header/grid_header.dart' as grid_header;
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/block_action_button.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:collection/collection.dart';
@@ -96,9 +98,18 @@ class RowPropertyList extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: 4.0),
                     child: ToggleHiddenFieldsVisibilityButton(),
                   ),
-                CreateRowFieldButton(
-                  viewId: viewId,
-                  fieldController: fieldController,
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(
+                    width: 164,
+                    height: 30,
+                    child: grid_header.CreateFieldButton(
+                      viewId: viewId,
+                      databaseController: cellBuilder.databaseController,
+                      onFieldCreated: (id) => context.read<RowDetailBloc>()
+                          .add(RowDetailEvent.startEditingNewField(id)),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -200,7 +211,7 @@ class _PropertyCellState extends State<_PropertyCell> {
           listener: (context, state) {
             if (state.editingFieldId == widget.cellContext.fieldId) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                _popoverController.show();
+                if (mounted) _popoverController.show();
               });
             }
           },
@@ -235,6 +246,9 @@ class _PropertyCellState extends State<_PropertyCell> {
         if (fieldInfo == null) {
           return const SizedBox.shrink();
         }
+        final database = widget.cellBuilder.databaseController;
+        final isFormula = database.isFormulaField(fieldInfo.id);
+        final isRollup = database.isRollupField(fieldInfo.id);
         return AppFlowyPopover(
           controller: _popoverController,
           constraints: BoxConstraints.loose(const Size(240, 600)),
@@ -252,6 +266,12 @@ class _PropertyCellState extends State<_PropertyCell> {
             fieldController: widget.fieldController,
             isNewField: context.watch<RowDetailBloc>().state.newFieldId ==
                 widget.cellContext.fieldId,
+            computedLabel: isFormula ? 'notionParity.formula'.tr()
+                : isRollup ? 'notionParity.rollup'.tr() : null,
+            onEditComputed: isFormula || isRollup ? () {
+              PopoverContainer.of(popoverContext).closeAll();
+              editComputedField(context: this.context, controller: database, fieldId: fieldInfo.id);
+            } : null,
           ),
           child: SizedBox(
             width: 140,

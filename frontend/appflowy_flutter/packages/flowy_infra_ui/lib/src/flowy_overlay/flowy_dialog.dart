@@ -48,10 +48,15 @@ class FlowyDialog extends StatelessWidget {
       alignment: alignment,
       insetPadding: insetPadding ?? _defaultInsetPadding,
       contentPadding: EdgeInsets.zero,
-      backgroundColor: backgroundColor ?? Theme.of(context).cardColor,
+      backgroundColor: backgroundColor ?? Theme.of(context).colorScheme.surface,
+      elevation: 3,
       title: title,
+      titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
       shape: shape ??
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
       clipBehavior: Clip.antiAlias,
       children: [
         Material(

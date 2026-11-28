@@ -208,3 +208,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - اصلاح گزارش تصویری: جهت workspace در overlay/row properties و عنوان و صفحهٔ ردیف و تم فشردهٔ دیالوگ Formula/Rollup. آزمون اجرایی باز است.
 
 - اصلاح مختصات caret/selection پاراگراف با adapter روی API عمومی appflowy-editor نسخهٔ pin‌شده؛ offset واقعی RenderParagraph نسبت به Stack و تبدیل معکوس localToGlobal لحاظ شده است. تست اجرایی/بصری انجام نشده؛ بلوک‌های دیگر باید ممیزی شوند.
+
+- تکمیل Grid Full Width با حداقل عرض viewport و نگهداری عرض واقعی ستون‌ها، جهت حاشیهٔ header/body؛ منوی مشترک Property در RowDetail و تم FlowyDialog. تست viewport افزوده ولی اجرا نشده. شاخه flutter/3_27_4 editor هم constraint جدید SDK دارد.

@@ -3,6 +3,7 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
@@ -46,7 +47,7 @@ class _GridHeaderSliverAdaptorState extends State<GridHeaderSliverAdaptor> {
   Widget build(BuildContext context) {
     final fieldController =
         context.read<GridBloc>().databaseController.fieldController;
-    final databaseSize = context.read<DatabasePluginWidgetBuilderSize?>();
+    final databaseSize = context.watch<DatabasePluginWidgetBuilderSize?>();
     final horizontalPadding = databaseSize?.horizontalPadding ?? 0.0;
     final paddingLeft = databaseSize?.paddingLeftWithMaxDocumentWidth ?? 0.0;
     return BlocProvider(
@@ -56,24 +57,29 @@ class _GridHeaderSliverAdaptorState extends State<GridHeaderSliverAdaptor> {
           fieldController: fieldController,
         )..add(const GridHeaderEvent.initial());
       },
-      child: SingleChildScrollView(
+      child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         controller: widget.anchorScrollController,
         child: Padding(
           padding: widget.shrinkWrap
-              ? EdgeInsets.fromLTRB(
+              ? EdgeInsetsDirectional.fromSTEB(
                   horizontalPadding + paddingLeft,
                   0,
                   horizontalPadding,
                   0,
                 )
               : EdgeInsets.zero,
-          child: _GridHeader(
-            viewId: widget.viewId,
-            fieldController: fieldController,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: databaseSize?.fullWidth == true && constraints.maxWidth.isFinite
+                ? (constraints.maxWidth - (widget.shrinkWrap ? horizontalPadding * 2 + paddingLeft : 0)).clamp(0.0, double.infinity).toDouble()
+                : 0),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _GridHeader(viewId: widget.viewId, fieldController: fieldController),
+            ),
           ),
         ),
-      ),
+      )),
     );
   }
 }
@@ -199,9 +205,11 @@ class CreateFieldButton extends StatefulWidget {
     super.key,
     required this.viewId,
     required this.onFieldCreated,
+    this.databaseController,
   });
 
   final String viewId;
+  final DatabaseController? databaseController;
   final void Function(String fieldId) onFieldCreated;
 
   @override
@@ -217,9 +225,9 @@ class _CreateFieldButtonState extends State<CreateFieldButton> {
     try {
       if (!await canWriteView(widget.viewId) || !mounted) return;
       if (type == _ComputedProperty.formula) {
-        await createFormulaField(context: context, viewId: widget.viewId);
+        await createFormulaField(context: context, viewId: widget.viewId, controller: widget.databaseController);
       } else if (type == _ComputedProperty.rollup) {
-        await createRollupField(context: context, viewId: widget.viewId);
+        await createRollupField(context: context, viewId: widget.viewId, controller: widget.databaseController);
       } else if (type is FieldType) {
         final result = await FieldBackendService.createField(
           viewId: widget.viewId,
