@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../notion_block_range.dart';
+import 'column_drop_transaction.dart';
 
 enum HorizontalPosition { left, center, right }
 
@@ -33,7 +34,7 @@ Future<void> dragToMoveNode(
   }
 
   final editorState = context.read<EditorState>();
-  if (!editorState.editable ||
+  if (editorState.isDisposed || !editorState.editable ||
       editorState.getNodeAtPath(node.path)?.id != node.id) return;
   final nodes = draggedNodes ?? selectedSiblingBlocks(editorState, node);
   if (!isLiveSiblingRange(editorState, nodes) ||
@@ -64,104 +65,16 @@ Future<void> dragToMoveNode(
   final sideDrop = horizontalPosition == HorizontalPosition.right ||
       (horizontalPosition == HorizontalPosition.left &&
           verticalPosition == VerticalPosition.middle);
-  // Side-by-side placement for a range is handled separately from a
-  // normal sibling move; do not silently move only its first block.
-  if (sideDrop && nodes.length != 1) return;
-
-  // if the horizontal position is right, creating a column block to contain the target node and the drag node
-  if (horizontalPosition == HorizontalPosition.right) {
-    // 1. if the targetNode is a column block, it means we should create a column block to contain the node and insert the column node to the target node's parent
-    // 2. if the targetNode is not a column block, it means we should create a columns block to contain the target node and the drag node
-    final transaction = editorState.transaction;
-    final targetNodeParent = targetNode.columnsParent;
-
-    if (targetNodeParent != null) {
-      final length = targetNodeParent.children.length;
-      final ratios = targetNodeParent.children
-          .map(
-            (e) =>
-                e.attributes[SimpleColumnBlockKeys.ratio]?.toDouble() ??
-                1.0 / length,
-          )
-          .map((e) => e * length / (length + 1))
-          .toList();
-
-      final columnNode = simpleColumnNode(
-        children: [node.deepCopy()],
-        ratio: 1.0 / (length + 1),
-      );
-      for (final (index, column) in targetNodeParent.children.indexed) {
-        transaction.updateNode(column, {
-          ...column.attributes,
-          SimpleColumnBlockKeys.ratio: ratios[index],
-        });
-      }
-
-      transaction.insertNode(targetNode.path.next, columnNode);
-      transaction.deleteNode(node);
-    } else {
-      final columnsNode = simpleColumnsNode(
-        children: [
-          simpleColumnNode(children: [targetNode.deepCopy()], ratio: 0.5),
-          simpleColumnNode(children: [node.deepCopy()], ratio: 0.5),
-        ],
-      );
-
-      transaction.insertNode(newPath, columnsNode);
-      transaction.deleteNode(targetNode);
-      transaction.deleteNode(node);
-    }
-
-    if (transaction.operations.isNotEmpty) {
-      await editorState.apply(transaction);
-    }
-    return;
-  } else if (horizontalPosition == HorizontalPosition.left &&
-      verticalPosition == VerticalPosition.middle) {
-    // 1. if the target node is a column block, we should create a column block to contain the node and insert the column node to the target node's parent
-    // 2. if the target node is not a column block, we should create a columns block to contain the target node and the drag node
-    final transaction = editorState.transaction;
-    final targetNodeParent = targetNode.columnsParent;
-    if (targetNodeParent != null) {
-      // find the previous sibling node of the target node
-      final length = targetNodeParent.children.length;
-      final ratios = targetNodeParent.children
-          .map(
-            (e) =>
-                e.attributes[SimpleColumnBlockKeys.ratio]?.toDouble() ??
-                1.0 / length,
-          )
-          .map((e) => e * length / (length + 1))
-          .toList();
-      final columnNode = simpleColumnNode(
-        children: [node.deepCopy()],
-        ratio: 1.0 / (length + 1),
-      );
-
-      for (final (index, column) in targetNodeParent.children.indexed) {
-        transaction.updateNode(column, {
-          ...column.attributes,
-          SimpleColumnBlockKeys.ratio: ratios[index],
-        });
-      }
-
-      transaction.insertNode(targetNode.path, columnNode);
-      transaction.deleteNode(node);
-    } else {
-      final columnsNode = simpleColumnsNode(
-        children: [
-          simpleColumnNode(children: [node.deepCopy()], ratio: 0.5),
-          simpleColumnNode(children: [targetNode.deepCopy()], ratio: 0.5),
-        ],
-      );
-
-      transaction.insertNode(newPath, columnsNode);
-      transaction.deleteNode(targetNode);
-      transaction.deleteNode(node);
-    }
-
-    if (transaction.operations.isNotEmpty) {
-      await editorState.apply(transaction);
+  if (sideDrop) {
+    final transaction = buildColumnFromRange(
+      editorState, nodes, targetNode,
+      before: insertColumnBefore(
+        physicalLeft: horizontalPosition == HorizontalPosition.left,
+        rtl: Directionality.of(context) == TextDirection.rtl,
+      ),
+    );
+    if (transaction != null) {
+      await editorState.apply(transaction, skipHistoryDebounce: true);
     }
     return;
   }

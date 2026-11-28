@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'util.dart';
 import '../notion_block_range.dart';
+import 'column_drop_transaction.dart';
 
 class VisualDragArea extends StatelessWidget {
   const VisualDragArea({
@@ -55,7 +56,9 @@ class VisualDragArea extends StatelessWidget {
     final sideDrop = horizontalPosition == HorizontalPosition.right ||
         (horizontalPosition == HorizontalPosition.left &&
             verticalPosition == VerticalPosition.middle);
-    if (sideDrop && nodes.length != 1) return const SizedBox.shrink();
+    if (sideDrop && !canCreateColumnFromRange(editorState, nodes, targetNode)) {
+      return const SizedBox.shrink();
+    }
     if (!sideDrop) {
       final path = horizontalPosition == HorizontalPosition.center &&
               verticalPosition != VerticalPosition.top &&
@@ -72,6 +75,9 @@ class VisualDragArea extends StatelessWidget {
     // 44 is the width of the drag indicator
     final indicatorWidth = min(44.0, globalBlockRect.width / 4);
     final width = max(0.0, globalBlockRect.width - indicatorWidth);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final contentLeft = globalBlockRect.left + (rtl ? 0 : indicatorWidth);
+    final contentRight = globalBlockRect.right - (rtl ? indicatorWidth : 0);
 
     Widget child = Container(
       height: 2,
@@ -86,7 +92,7 @@ class VisualDragArea extends StatelessWidget {
       return Positioned(
         top: globalBlockRect.top,
         height: globalBlockRect.height,
-        left: globalBlockRect.left + indicatorWidth,
+        left: contentLeft,
         child: Container(
           width: 2,
           color: Theme.of(context).colorScheme.primary,
@@ -98,7 +104,7 @@ class VisualDragArea extends StatelessWidget {
       return Positioned(
         top: globalBlockRect.top,
         height: globalBlockRect.height,
-        left: globalBlockRect.right - 2,
+        left: contentRight - 2,
         child: Container(
           width: 2,
           color: Theme.of(context).colorScheme.primary,
@@ -134,7 +140,7 @@ class VisualDragArea extends StatelessWidget {
           ? globalBlockRect.top
           : globalBlockRect.bottom,
       // 44 is the width of the drag indicator
-      left: globalBlockRect.left + indicatorWidth,
+      left: contentLeft,
       child: child,
     );
   }
