@@ -21,12 +21,16 @@ class ViewTabBarItem extends StatefulWidget {
 }
 
 class _ViewTabBarItemState extends State<ViewTabBarItem> {
-  late final ViewListener _viewListener;
+  late ViewListener _viewListener;
   late ViewPB view;
 
   @override
   void initState() {
     super.initState();
+    _listen();
+  }
+
+  void _listen() {
     view = widget.view;
     _viewListener = ViewListener(viewId: widget.view.id);
     _viewListener.start(
@@ -36,6 +40,15 @@ class _ViewTabBarItemState extends State<ViewTabBarItem> {
         }
       },
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant ViewTabBarItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view.id != widget.view.id) {
+      _viewListener.stop();
+      _listen();
+    }
   }
 
   @override
@@ -50,9 +63,9 @@ class _ViewTabBarItemState extends State<ViewTabBarItem> {
       mainAxisAlignment:
           widget.shortForm ? MainAxisAlignment.center : MainAxisAlignment.start,
       children: [
-        if (widget.view.icon.value.isNotEmpty)
+        if (view.icon.value.isNotEmpty)
           RawEmojiIconWidget(
-            emoji: widget.view.icon.toEmojiIconData(),
+            emoji: view.icon.toEmojiIconData(),
             emojiSize: 16,
           ),
         if (!widget.shortForm && view.icon.value.isNotEmpty) const HSpace(6),

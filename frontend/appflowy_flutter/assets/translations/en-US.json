@@ -1,5 +1,9 @@
 {
   "notionUi": {
+    "dragTab": "Drag to reorder tab",
+    "allTabs": "All open tabs",
+    "untitledTab": "Untitled tab",
+    "closeTab": "Close tab",
     "teamSpace": "Team space",
     "privateSpace": "Private",
     "sharedSpace": "Shared",

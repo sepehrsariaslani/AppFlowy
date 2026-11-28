@@ -26,7 +26,7 @@
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مرحلهٔ محلی دسکتاپ پیاده شد؛ Cloud/mobile/native section و QA/مجوز باز است.
-- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh پیاده شد؛ Tabs و history و QA باز است.
+- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh، مدیریت تب‌ها و reorder و منوی همه تب‌ها پیاده شد؛ history و persistence و QA باز است.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
 ## P03 — Block Editor
@@ -200,3 +200,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — fix: رفع تداخل تکرارشدهٔ `TextDirection` در Favorites و Recent. گزارش `build-210c9ea36a37-20261128-162309.log` خطای `Member not found: 'rtl'` را در `favorite_folder.dart:174` و `sidebar_recent_folder.dart:106` ثبت کرد. importهای `easy_localization` در هر دو فایل `TextDirection` را hide می‌کنند؛ اسکن کل Flutter دیگر مورد اجرایی مشابهی پیدا نکرد و `git diff --check` موفق بود. build/test طبق درخواست کاربر تکرار نشد؛ P01.07 باز است و اجرای بعدی build پس از درخواست کاربر لازم است.
 
 - ۲۸ نوامبر — P02.03 Breadcrumb: فیلتر workspace/guest قبل از چیدمان و حفظ اولین صفحهٔ مجاز/صفحهٔ جاری، حالت compact زیر ۴۴۰ logical px با منوی والدها، separator و rename popover منطقی RTL، عنوان و tooltip بخش‌های Team/Private/Shared از fa/en-US notionUi، کنترل unknown بدون throw، refresh با اعلان و debounce/revision و Trash ancestry. دو تست path افزوده؛ اجرا نشده. الزام کاربر: تمام متن‌های جدید UI فارسی و انگلیسی با ترجمهٔ مرکزی؛ فارسی پیش‌فرض سفارشی حفظ شود. Tabs/Back/Forward بعدی؛ QA باز.
+
+- ۲۸ نوامبر — P02.03 Tabs: currentIndex فقط از TabsBloc و ObjectKey برای PageManager در IndexedStack، اصلاح close/closeOthers و انتخاب identity، list copy در reorder/close/open و pin group، عدم جایگزینی pinned با صفحه جدید و reset تب‌های workspace قبلی، cleanup manager بعد frame؛ horizontal ReorderableListView با drag handle و منوی همهٔ تب‌ها، focus/keyboard و close ثابت، آیکون به‌روز؛ fa/en-US کلیدهای جدید و tabMenu فارسی اضافه شدند. ۲ تست logic افزوده، اجرا نشده. تغییر signature TabsEvent.moveTab نیازمند codegen موجود پروژه (فایل freezed در Git نیست) است. workspace switch و focus/drag واقعی و پایداری pinned بین restart و تاریخچهٔ back/forward همچنان باز؛ QA/CI باز.

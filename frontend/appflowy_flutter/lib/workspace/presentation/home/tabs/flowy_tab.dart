@@ -9,6 +9,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
@@ -35,10 +36,35 @@ class FlowyTab extends StatefulWidget {
 
 class _FlowyTabState extends State<FlowyTab> {
   final controller = PopoverController();
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    controller.close();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Semantics(
+      selected: widget.isCurrent,
+      button: true,
+      child: Focus(
+        onFocusChange: (value) => setState(() => _focused = value),
+        onKeyEvent: (node, event) {
+          if (!node.hasPrimaryFocus || event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {
+            widget.onTap();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.contextMenu ||
+              (event.logicalKey == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed)) {
+            controller.show();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: SizedBox(
       width: widget.pageManager.isPinned ? 54 : null,
       child: _wrapInTooltip(
         widget.pageManager.plugin.widgetBuilder.viewName,
@@ -70,7 +96,7 @@ class _FlowyTabState extends State<FlowyTab> {
               value: widget.pageManager.notifier,
               child: Consumer<PageNotifier>(
                 builder: (context, value, _) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  padding: EdgeInsets.symmetric(horizontal: widget.pageManager.isPinned ? 5 : 8),
                   // We use a Listener to avoid gesture detector onPanStart debounce
                   child: Listener(
                     onPointerDown: (event) {
@@ -99,11 +125,15 @@ class _FlowyTabState extends State<FlowyTab> {
                             ),
                             if (!widget.pageManager.isPinned) ...[
                               Visibility(
-                                visible: isHovering,
+                                visible: isHovering || _focused || widget.isCurrent,
+                                maintainState: true,
+                                maintainAnimation: true,
+                                maintainSize: true,
                                 child: SizedBox(
                                   width: 26,
                                   height: 26,
                                   child: FlowyIconButton(
+                                    tooltipText: 'notionUi.closeTab'.tr(),
                                     onPressed: () => _closeTab(context),
                                     icon: const FlowySvg(
                                       FlowySvgs.close_s,
@@ -124,6 +154,8 @@ class _FlowyTabState extends State<FlowyTab> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 

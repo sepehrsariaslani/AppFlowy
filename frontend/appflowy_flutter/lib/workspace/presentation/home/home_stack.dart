@@ -55,7 +55,6 @@ class HomeStack extends StatefulWidget {
 }
 
 class _HomeStackState extends State<HomeStack> with WindowListener {
-  int selectedIndex = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -67,25 +66,23 @@ class _HomeStackState extends State<HomeStack> with WindowListener {
             if (UniversalPlatform.isWindows)
               WindowTitleBar(leftChildren: [_buildToggleMenuButton(context)]),
             Padding(
-              padding: EdgeInsets.only(left: widget.layout.menuSpacing),
+              padding: EdgeInsetsDirectional.only(start: widget.layout.menuSpacing),
               child: TabsManager(
                 onIndexChanged: (index) {
-                  if (selectedIndex != index) {
-                    // Unfocus editor to hide selection toolbar
+                  if (state.currentIndex != index) {
                     FocusScope.of(context).unfocus();
-
                     context.read<TabsBloc>().add(TabsEvent.selectTab(index));
-                    setState(() => selectedIndex = index);
                   }
                 },
               ),
             ),
             Expanded(
               child: IndexedStack(
-                index: selectedIndex,
+                index: state.currentIndex,
                 children: state.pageManagers
                     .map(
                       (pm) => LayoutBuilder(
+                        key: ObjectKey(pm),
                         builder: (context, constraints) {
                           return Row(
                             children: [

@@ -8,6 +8,8 @@ import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/tabs/tab_order.dart';
+import 'package:flutter/widgets.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
@@ -51,7 +53,15 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               _setLatestOpenView();
             }
           },
-          moveTab: () {},
+          moveTab: (oldIndex, newIndex) {
+            final managers = TabOrder.reorder(state.pageManagers, oldIndex, newIndex,
+              (manager) => manager.isPinned);
+            if (managers == null) return;
+            emit(state.copyWith(
+              currentIndex: managers.indexOf(state.currentPageManager),
+              pageManagers: managers,
+            ));
+          },
           closeTab: (String pluginId) {
             final pm = state._pageManagers
                 .firstWhereOrNull((pm) => pm.plugin.id == pluginId);
@@ -59,7 +69,10 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               return;
             }
 
-            emit(state.closeView(pluginId));
+            final previous = state;
+            final next = previous.closeView(pluginId);
+            emit(next);
+            _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
           closeCurrentTab: () {
@@ -67,7 +80,10 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               return;
             }
 
-            emit(state.closeView(state.currentPageManager.plugin.id));
+            final previous = state;
+            final next = previous.closeView(previous.currentPageManager.plugin.id);
+            emit(next);
+            _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
           openTab: (Plugin plugin, ViewPB view) {
@@ -108,89 +124,27 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             }
           },
           closeOtherTabs: (String pluginId) {
-            final pageManagers = [
-              ...state._pageManagers
-                  .where((pm) => pm.plugin.id == pluginId || pm.isPinned),
-            ];
-
-            int newIndex;
-            if (state.currentPageManager.isPinned) {
-              // Retain current index if it's already pinned
-              newIndex = state.currentIndex;
-            } else {
-              final pm = state._pageManagers
-                  .firstWhereOrNull((pm) => pm.plugin.id == pluginId);
-              newIndex = pm != null ? pageManagers.indexOf(pm) : 0;
-            }
-
-            emit(
-              state.copyWith(
-                currentIndex: newIndex,
-                pageManagers: pageManagers,
-              ),
+            final previous = state;
+            final target = previous.pageManagers.firstWhereOrNull((pm) => pm.plugin.id == pluginId);
+            if (target == null) return;
+            final managers = previous.pageManagers.where((pm) => identical(pm, target) || pm.isPinned).toList();
+            final next = previous.copyWith(
+              currentIndex: managers.indexOf(target),
+              pageManagers: managers,
             );
-
+            emit(next);
+            _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
           togglePin: (String pluginId) {
-            final pm = state._pageManagers
-                .firstWhereOrNull((pm) => pm.plugin.id == pluginId);
-            if (pm != null) {
-              final index = state._pageManagers.indexOf(pm);
-
-              int newIndex = state.currentIndex;
-              if (pm.isPinned) {
-                // Unpinning logic
-                final indexOfFirstUnpinnedTab =
-                    state._pageManagers.indexWhere((tab) => !tab.isPinned);
-
-                // Determine the correct insertion point
-                final newUnpinnedIndex = indexOfFirstUnpinnedTab != -1
-                    ? indexOfFirstUnpinnedTab // Insert before the first unpinned tab
-                    : state._pageManagers
-                        .length; // Append at the end if no unpinned tabs exist
-
-                state._pageManagers.removeAt(index);
-
-                final adjustedUnpinnedIndex = newUnpinnedIndex > index
-                    ? newUnpinnedIndex - 1
-                    : newUnpinnedIndex;
-
-                state._pageManagers.insert(adjustedUnpinnedIndex, pm);
-                newIndex = _adjustCurrentIndex(
-                  currentIndex: state.currentIndex,
-                  tabIndex: index,
-                  newIndex: adjustedUnpinnedIndex,
-                );
-              } else {
-                // Pinning logic
-                final indexOfLastPinnedTab =
-                    state._pageManagers.lastIndexWhere((tab) => tab.isPinned);
-                final newPinnedIndex = indexOfLastPinnedTab + 1;
-
-                state._pageManagers.removeAt(index);
-
-                final adjustedPinnedIndex = newPinnedIndex > index
-                    ? newPinnedIndex - 1
-                    : newPinnedIndex;
-
-                state._pageManagers.insert(adjustedPinnedIndex, pm);
-                newIndex = _adjustCurrentIndex(
-                  currentIndex: state.currentIndex,
-                  tabIndex: index,
-                  newIndex: adjustedPinnedIndex,
-                );
-              }
-
-              pm.isPinned = !pm.isPinned;
-
-              emit(
-                state.copyWith(
-                  currentIndex: newIndex,
-                  pageManagers: [...state._pageManagers],
-                ),
-              );
-            }
+            final manager = state.pageManagers.firstWhereOrNull((pm) => pm.plugin.id == pluginId);
+            if (manager == null) return;
+            final selected = state.currentPageManager;
+            final managers = state.pageManagers.where((pm) => !identical(pm, manager)).toList();
+            manager.isPinned = !manager.isPinned;
+            final firstUnpinned = managers.indexWhere((pm) => !pm.isPinned);
+            managers.insert(firstUnpinned < 0 ? managers.length : firstUnpinned, manager);
+            emit(state.copyWith(currentIndex: managers.indexOf(selected), pageManagers: managers));
           },
           openSecondaryPlugin: (plugin, view) {
             state.currentPageManager
@@ -209,25 +163,31 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             _setLatestOpenView();
           },
           switchWorkspace: (workspaceId) {
-            final pluginId = state.currentPageManager.plugin.id;
-
-            // Close all tabs except current
-            final pagesToClose = [
-              ...state._pageManagers
-                  .where((pm) => pm.plugin.id != pluginId && !pm.isPinned),
-            ];
-
-            if (pagesToClose.isNotEmpty) {
-              final newstate = state;
-              for (final pm in pagesToClose) {
-                newstate.closeView(pm.plugin.id);
-              }
-              emit(newstate.copyWith(currentIndex: 0));
-            }
+            // Tabs, including pinned tabs, are scoped to one workspace.
+            final previous = state;
+            final next = TabsState();
+            _lastOpenedPluginId = null;
+            _lastOpenedViewId = null;
+            _lastOpenTime = null;
+            emit(next);
+            _disposeRemoved(previous, next);
+            menuSharedState.latestOpenView = null;
           },
         );
       },
     );
+  }
+
+  void _disposeRemoved(TabsState previous, TabsState next) {
+    final removed = previous.pageManagers.where((pm) => !next.pageManagers.contains(pm)).toList();
+    if (removed.isEmpty) return;
+    // Allow mounted page consumers to detach before disposing notifiers.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final manager in removed) {
+        manager.dispose();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _setLatestOpenView([ViewPB? view]) {
@@ -236,10 +196,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     } else {
       final pageManager = state.currentPageManager;
       final notifier = pageManager.plugin.notifier;
-      if (notifier is ViewPluginNotifier &&
-          menuSharedState.latestOpenView?.id != notifier.view.id) {
-        menuSharedState.latestOpenView = notifier.view;
-      }
+      menuSharedState.latestOpenView = notifier is ViewPluginNotifier ? notifier.view : null;
     }
   }
 
@@ -269,22 +226,6 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     }
   }
 
-  int _adjustCurrentIndex({
-    required int currentIndex,
-    required int tabIndex,
-    required int newIndex,
-  }) {
-    if (tabIndex < currentIndex && newIndex >= currentIndex) {
-      return currentIndex - 1; // Tab moved forward, shift currentIndex back
-    } else if (tabIndex > currentIndex && newIndex <= currentIndex) {
-      return currentIndex + 1; // Tab moved backward, shift currentIndex forward
-    } else if (tabIndex == currentIndex) {
-      return newIndex; // Tab is the current tab, update to newIndex
-    }
-
-    return currentIndex;
-  }
-
   /// Adds a [TabsEvent.openTab] event for the provided [ViewPB]
   void openTab(ViewPB view) =>
       add(TabsEvent.openTab(plugin: view.plugin(), view: view));
@@ -305,7 +246,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
 @freezed
 class TabsEvent with _$TabsEvent {
-  const factory TabsEvent.moveTab() = _MoveTab;
+  const factory TabsEvent.moveTab(int oldIndex, int newIndex) = _MoveTab;
 
   const factory TabsEvent.closeTab(String pluginId) = _CloseTab;
 
@@ -354,7 +295,7 @@ class TabsState {
 
   PageManager get currentPageManager => _pageManagers[currentIndex];
 
-  List<PageManager> get pageManagers => _pageManagers;
+  List<PageManager> get pageManagers => List.unmodifiable(_pageManagers);
 
   bool get isAllPinned => _pageManagers.every((pm) => pm.isPinned);
 
@@ -367,37 +308,20 @@ class TabsState {
     final selectExistingPlugin = _selectPluginIfOpen(plugin.id);
 
     if (selectExistingPlugin == null) {
-      _pageManagers.add(PageManager()..setPlugin(plugin, true));
-
-      return copyWith(
-        currentIndex: pages - 1,
-        pageManagers: [..._pageManagers],
-      );
+      final managers = [..._pageManagers, PageManager()..setPlugin(plugin, true)];
+      return copyWith(currentIndex: managers.length - 1, pageManagers: managers);
     }
 
     return selectExistingPlugin;
   }
 
   TabsState closeView(String pluginId) {
-    // Avoid closing the only open tab
-    if (_pageManagers.length == 1) {
-      return this;
-    }
-
-    _pageManagers.removeWhere((pm) => pm.plugin.id == pluginId);
-
-    /// If currentIndex is greater than the amount of allowed indices
-    /// And the current selected tab isn't the first (index 0)
-    ///   as currentIndex cannot be -1
-    /// Then decrease currentIndex by 1
-    final newIndex = currentIndex > pages - 1 && currentIndex > 0
-        ? currentIndex - 1
-        : currentIndex;
-
-    return copyWith(
-      currentIndex: newIndex,
-      pageManagers: [..._pageManagers],
-    );
+    if (_pageManagers.length <= 1) return this;
+    final index = _pageManagers.indexWhere((pm) => pm.plugin.id == pluginId);
+    if (index < 0 || _pageManagers[index].isPinned) return this;
+    final managers = [..._pageManagers]..removeAt(index);
+    final next = TabOrder.indexAfterClose(currentIndex, index, managers.length);
+    return copyWith(currentIndex: next, pageManagers: managers);
   }
 
   /// This opens a plugin in the current selected tab,
@@ -411,6 +335,10 @@ class TabsState {
     final selectExistingPlugin = _selectPluginIfOpen(plugin.id);
 
     if (selectExistingPlugin == null) {
+      if (currentPageManager.isPinned) {
+        final managers = [..._pageManagers, PageManager()..setPlugin(plugin, setLatest)];
+        return copyWith(currentIndex: managers.length - 1, pageManagers: managers);
+      }
       final pageManagers = [..._pageManagers];
       pageManagers[currentIndex].setPlugin(plugin, setLatest);
 
