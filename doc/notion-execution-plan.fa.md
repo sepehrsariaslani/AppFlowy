@@ -47,7 +47,7 @@
 ## P05 — Formula و Rollup بومی
 - [ ] P05.01 مدل مشترک Collab، protobuf و Rust؛ بررسی نسخه و مهاجرت بدون از دست دادن ID.
 - [ ] P05.02 evaluator نوع‌دار، Relation dependency، cycle detection، cache/invalidation.
-- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ اضافه شد؛ مدل native، تغییر نوع property موجود، سایر نماها و موبایل همچنان بازند.
+- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ و موبایل اضافه شد؛ نوع محاسبه‌ای در Edit Property ستون دسکتاپ نمایش داده و بدون ردیف قابل ویرایش است. مدل native، تغییر نوع property موجود، سایر نماها و ویرایش header موبایل همچنان بازند.
 - معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
 
 ## P06 — Buttons و Templates
@@ -117,6 +117,8 @@
 - ۲۸ نوامبر — style: تکمیل منو، دیالوگ، دراپ‌داون و tooltip مشترک؛ P01.06a و اصلاح P01.03/04. فایل‌های appflowy_ui component/modal/menu/dropdown/popover و flowy_infra_ui/widget/flowy_tooltip.dart؛ تست هدف لمسی و RTL افزوده شد؛ تست و بیلد اجرا نشده‌اند. P01.07 همچنان اولین گام است.
 
 - ۲۸ نوامبر — feat: عرض مستقل صفحه و منوی مشترک Property؛ P01.06b (بخش Material controls)، P03.03 و P05.03 (بخش UI). تست‌های page width و selection controls افزوده شدند؛ اجرا نشده‌اند. مدل metadata محاسبات دست‌نخورده، P01.07/08 و بخش‌های باقی‌مانده بازند.
+
+- ۲۸ نوامبر — feat: یکپارچه‌سازی Property محاسباتی در موبایل و تنظیمات ستون؛ P05.03. منوی افزودن Grid موبایل و Edit Property دسکتاپ با editor واقعی، بدون تغییر مدل Rust. بررسی runtime و تغییر نوع native باز است.
 
 ## فرمان‌های بررسی (از ریشه مخزن)
 ```sh

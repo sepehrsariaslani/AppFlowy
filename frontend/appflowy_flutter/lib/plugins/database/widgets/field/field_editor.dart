@@ -41,6 +41,8 @@ class FieldEditor extends StatefulWidget {
     required this.isNewField,
     this.initialPage = FieldEditorPage.details,
     this.onFieldInserted,
+    this.computedLabel,
+    this.onEditComputed,
   });
 
   final String viewId;
@@ -49,6 +51,8 @@ class FieldEditor extends StatefulWidget {
   final FieldEditorPage initialPage;
   final void Function(String fieldId)? onFieldInserted;
   final bool isNewField;
+  final String? computedLabel;
+  final VoidCallback? onEditComputed;
 
   @override
   State<StatefulWidget> createState() => _FieldEditorState();
@@ -149,6 +153,8 @@ class _FieldEditorState extends State<FieldEditor> {
       child: FieldDetailsEditor(
         viewId: widget.viewId,
         textEditingController: textController,
+        computedLabel: widget.computedLabel,
+        onEditComputed: widget.onEditComputed,
       ),
     );
   }
@@ -384,11 +390,15 @@ class FieldDetailsEditor extends StatefulWidget {
     required this.viewId,
     required this.textEditingController,
     this.onAction,
+    this.computedLabel,
+    this.onEditComputed,
   });
 
   final String viewId;
   final TextEditingController textEditingController;
   final Function()? onAction;
+  final String? computedLabel;
+  final VoidCallback? onEditComputed;
 
   @override
   State<StatefulWidget> createState() => _FieldDetailsEditorState();
@@ -412,14 +422,27 @@ class _FieldDetailsEditorState extends State<FieldDetailsEditor> {
         padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
       ),
       const VSpace(8.0),
-      SwitchFieldButton(popoverMutex: popoverMutex),
-      const TypeOptionSeparator(spacing: 8.0),
-      Flexible(
-        child: FieldTypeOptionEditor(
-          viewId: widget.viewId,
-          popoverMutex: popoverMutex,
+      if (widget.computedLabel != null) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: FlowyButton(
+            text: FlowyText(widget.computedLabel!),
+            leftIcon: const Icon(Icons.functions, size: 16),
+            rightIcon: const Icon(Icons.edit_outlined, size: 16),
+            onTap: widget.onEditComputed,
+          ),
         ),
-      ),
+        const TypeOptionSeparator(spacing: 8.0),
+      ] else ...[
+        SwitchFieldButton(popoverMutex: popoverMutex),
+        const TypeOptionSeparator(spacing: 8.0),
+        Flexible(
+          child: FieldTypeOptionEditor(
+            viewId: widget.viewId,
+            popoverMutex: popoverMutex,
+          ),
+        ),
+      ],
       _addFieldVisibilityToggleButton(),
       _addDuplicateFieldButton(),
       _addDeleteFieldButton(),

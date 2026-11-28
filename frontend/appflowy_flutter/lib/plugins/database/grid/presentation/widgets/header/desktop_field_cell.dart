@@ -5,6 +5,8 @@ import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_field_editor_action.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/shared/icon_emoji_picker/icon_picker.dart';
 import 'package:appflowy/util/field_type_extension.dart';
@@ -94,6 +96,8 @@ class _GridFieldCellState extends State<GridFieldCell> {
             controller: popoverController,
             popupBuilder: (BuildContext context) {
               widget.onEditorOpened();
+              final formula = _databaseController.isFormulaField(widget.fieldInfo.id);
+              final rollup = _databaseController.isRollupField(widget.fieldInfo.id);
               return FieldEditor(
                 viewId: widget.viewId,
                 fieldController: widget.fieldController,
@@ -103,6 +107,14 @@ class _GridFieldCellState extends State<GridFieldCell> {
                     ? FieldEditorPage.details
                     : FieldEditorPage.general,
                 onFieldInserted: widget.onFieldInsertedOnEitherSide,
+                computedLabel: formula ? 'notionParity.formula'.tr()
+                    : rollup ? 'notionParity.rollup'.tr() : null,
+                onEditComputed: formula || rollup ? () {
+                  final fieldId = widget.fieldInfo.id;
+                  PopoverContainer.of(context).closeAll();
+                  editComputedField(context: this.context,
+                    controller: _databaseController, fieldId: fieldId);
+                } : null,
               );
             },
             child: FlowyTooltip(

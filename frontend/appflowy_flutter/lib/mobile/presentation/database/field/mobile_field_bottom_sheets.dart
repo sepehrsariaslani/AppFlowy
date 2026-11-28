@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
+import 'package:appflowy/plugins/database/widgets/formula/rollup_field_actions.dart';
+import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/base/type_option_menu_item.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
@@ -72,20 +76,69 @@ Future<FieldType?> showFieldTypeGridBottomSheet(
   );
 }
 
+enum _MobileComputedType { formula, rollup }
+
+Future<Object?> _showNewPropertyTypes(BuildContext context) =>
+    showModalBottomSheet<Object>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .72,
+        child: ListView(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(LocaleKeys.grid_field_newProperty.tr(),
+                style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final type in mobileSupportedFieldTypes)
+              ListTile(
+                leading: FlowySvg(type.svgData, size: const Size.square(18)),
+                title: Text(type.i18n),
+                onTap: () => Navigator.of(context).pop(type),
+              ),
+            ListTile(
+              leading: const Text('ƒx'),
+              title: Text('notionParity.formula'.tr()),
+              onTap: () => Navigator.of(context).pop(_MobileComputedType.formula),
+            ),
+            ListTile(
+              leading: const Text('Σ'),
+              title: Text('notionParity.rollup'.tr()),
+              onTap: () => Navigator.of(context).pop(_MobileComputedType.rollup),
+            ),
+          ],
+        ),
+      ),
+    );
+
 /// Shows the field type grid and upon selection, allow users to edit the
 /// field's properties and saving it when the user clicks save.
 void mobileCreateFieldWorkflow(
   BuildContext context,
   String viewId, {
   OrderObjectPositionPB? position,
+  bool includeComputed = false,
 }) async {
-  final fieldType = await showFieldTypeGridBottomSheet(
-    context,
-    title: LocaleKeys.grid_field_newProperty.tr(),
-  );
-  if (fieldType == null || !context.mounted) {
+  final selection = includeComputed
+      ? await _showNewPropertyTypes(context)
+      : await showFieldTypeGridBottomSheet(context,
+          title: LocaleKeys.grid_field_newProperty.tr());
+  if (selection == null || !context.mounted) return;
+  if (!await canWriteView(viewId) || !context.mounted) return;
+  if (selection == _MobileComputedType.formula) {
+    await createFormulaField(context: context, viewId: viewId);
     return;
   }
+  if (selection == _MobileComputedType.rollup) {
+    await createRollupField(context: context, viewId: viewId);
+    return;
+  }
+  if (selection is! FieldType) return;
+  final fieldType = selection;
   final optionValues = await context.push<FieldOptionValues>(
     Uri(
       path: MobileNewPropertyScreen.routeName,
@@ -95,7 +148,7 @@ void mobileCreateFieldWorkflow(
       },
     ).toString(),
   );
-  if (optionValues != null) {
+  if (optionValues != null && await canWriteView(viewId)) {
     await optionValues.create(viewId: viewId, position: position);
   }
 }
