@@ -207,7 +207,7 @@ class _NotificationNavigationBarItemIcon extends StatelessWidget {
                 ),
                 if (hasUnreads)
                   const Align(
-                    alignment: Alignment.topRight,
+                    alignment: AlignmentDirectional.topEnd,
                     child: NumberedRedDot.mobile(),
                   ),
               ],
@@ -281,7 +281,7 @@ class _HomePageNavigationBar extends StatelessWidget {
     // close the popup menu
     closePopupMenu();
 
-    final label = _items[bottomBarIndex].label;
+    final label = BottomNavigationBarItemType.values[bottomBarIndex].label;
     if (label == BottomNavigationBarItemType.add.label) {
       // show an add dialog
       mobileCreateNewPageNotifier.value = ViewLayoutPB.Document;

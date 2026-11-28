@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "searchAll": "All results",
+    "searchTitle": "Page titles only",
+    "noFilteredResults": "No results match this filter",
     "newTab": "New tab",
     "reopenTab": "Reopen last closed tab",
     "keyboardShortcuts": "Keyboard shortcuts",

@@ -60,7 +60,7 @@ class _SearchFieldState extends State<SearchField> {
   @override
   void didUpdateWidget(covariant SearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.query != oldWidget.query && (widget.query ?? '').isEmpty && controller.text.trim().isEmpty) {
+    if (widget.query != oldWidget.query && widget.query == null) {
       controller.clear();
     }
   }

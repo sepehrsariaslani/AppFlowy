@@ -15,6 +15,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'page_preview.dart';
 import 'search_result_cell.dart';
+import 'search_filters.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 
 class SearchResultList extends StatefulWidget {
   const SearchResultList({
@@ -34,6 +36,10 @@ class SearchResultList extends StatefulWidget {
 
 class _SearchResultListState extends State<SearchResultList> {
   late final SearchResultListBloc bloc;
+  SearchMatchFilter _filter = SearchMatchFilter.all;
+
+  bool _matches(SearchResultItem item, String query) =>
+      _filter == SearchMatchFilter.all || PersianSearch.matches(item.displayName, query);
 
   @override
   void initState() {
@@ -61,7 +67,9 @@ class _SearchResultListState extends State<SearchResultList> {
         },
         child: BlocBuilder<SearchResultListBloc, SearchResultListState>(
           builder: (context, state) {
-            final hasHoverResult = state.hoveredResult != null;
+            final query = context.watch<CommandPaletteBloc>().state.query ?? '';
+            final hasHoverResult = state.hoveredResult != null && widget.resultItems.any((item) =>
+              item.id == state.hoveredResult!.id && _matches(item, query));
             return LayoutBuilder(
               builder: (context, constrains) {
                 final maxWidth = constrains.maxWidth;
@@ -105,6 +113,7 @@ class _SearchResultListState extends State<SearchResultList> {
     final workspaceState = context.read<UserWorkspaceBloc?>()?.state;
     final showAskingAI =
         workspaceState?.userProfile.workspaceType == WorkspaceTypePB.ServerW;
+    final query = context.watch<CommandPaletteBloc>().state.query ?? '';
     if (widget.resultItems.isEmpty) return const SizedBox.shrink();
     List<SearchResultItem> resultItems = widget.resultItems;
     final hasCachedViews = widget.cachedViews.isNotEmpty;
@@ -113,6 +122,7 @@ class _SearchResultListState extends State<SearchResultList> {
           .where((item) => widget.cachedViews[item.id] != null)
           .toList();
     }
+    resultItems = resultItems.where((item) => _matches(item, query)).toList();
     return ScrollControllerBuilder(
       builder: (context, controller) {
         final hoveredId = bloc.state.hoveredResult?.id;
@@ -137,6 +147,9 @@ class _SearchResultListState extends State<SearchResultList> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _buildSectionHeader(context),
+                        SearchFilters(value: _filter, onChanged: (value) => setState(() => _filter = value)),
+                        if (resultItems.isEmpty)
+                          Padding(padding: const EdgeInsets.all(12), child: Text('notionUi.noFilteredResults'.tr())),
                         ListView.builder(
                           physics: const NeverScrollableScrollPhysics(),
                           shrinkWrap: true,

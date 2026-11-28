@@ -67,6 +67,8 @@ class SearchResponseStream {
 
   bool _disposed = false;
   bool _finished = false;
+  bool _attached = false;
+  final _pending = <Uint8List>[];
   void finish() {
     if (_disposed || _finished) return;
     _finished = true;
@@ -76,12 +78,24 @@ class SearchResponseStream {
     if (_disposed) return;
     _disposed = true;
     _port.close();
+    _pending.clear();
     await _subscription.cancel();
     await _controller.close();
   }
 
   void _onResultsChanged(Uint8List data) {
-    final searchState = SearchStatePB.fromBuffer(data);
+    if (_disposed) return;
+    if (!_attached) {
+      _pending.add(data);
+      return;
+    }
+    final SearchStatePB searchState;
+    try {
+      searchState = SearchStatePB.fromBuffer(data);
+    } catch (_) {
+      finish();
+      return;
+    }
 
     if (searchState.hasResponse()) {
       if (searchState.response.hasSearchResult()) {
@@ -135,6 +149,14 @@ class SearchResponseStream {
     _onSummaries = onSummaries;
     _onLocalItems = onLocalItems;
     _onFinished = onFinished;
-    if (_finished) _onFinished?.call(searchId);
+    if (_disposed) return;
+    _attached = true;
+    final pending = List<Uint8List>.of(_pending);
+    _pending.clear();
+    final finishedBeforeAttach = _finished;
+    for (final data in pending) {
+      _onResultsChanged(data);
+    }
+    if (finishedBeforeAttach) _onFinished?.call(searchId);
   }
 }

@@ -84,6 +84,7 @@ class ShortcutReferenceDialog extends StatelessWidget {
       title: Text('notionUi.keyboardShortcuts'.tr()),
       content: SizedBox(
         width: 440,
+        height: (MediaQuery.sizeOf(context).height * .55).clamp(120.0, 480.0).toDouble(),
         child: ListView.separated(
           shrinkWrap: true,
           itemCount: rows.length,

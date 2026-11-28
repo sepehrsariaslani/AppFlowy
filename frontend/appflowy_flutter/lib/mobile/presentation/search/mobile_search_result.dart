@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'mobile_search_cell.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/search_filters.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 
 class MobileSearchResult extends StatelessWidget {
   const MobileSearchResult({super.key});
@@ -82,8 +84,14 @@ class MobileSearchRecentList extends StatelessWidget {
   }
 }
 
-class MobileSearchResultList extends StatelessWidget {
+class MobileSearchResultList extends StatefulWidget {
   const MobileSearchResultList({super.key});
+  @override
+  State<MobileSearchResultList> createState() => _MobileSearchResultListState();
+}
+
+class _MobileSearchResultListState extends State<MobileSearchResultList> {
+  SearchMatchFilter _filter = SearchMatchFilter.all;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +106,9 @@ class MobileSearchResultList extends StatelessWidget {
           displayItems.where((item) => cachedViews[item.id] != null).toList();
     }
     final hasData = displayItems.isNotEmpty;
+    if (_filter == SearchMatchFilter.title) {
+      displayItems = displayItems.where((item) => PersianSearch.matches(item.displayName, state.query ?? '')).toList();
+    }
 
     if (isSearching && !hasData) {
       return SizedBox(
@@ -122,6 +133,9 @@ class MobileSearchResultList extends StatelessWidget {
               ),
         ),
         const VSpace(4),
+        SearchFilters(value: _filter, onChanged: (value) => setState(() => _filter = value)),
+        if (displayItems.isEmpty)
+          Padding(padding: const EdgeInsets.all(16), child: Text('notionUi.noFilteredResults'.tr())),
         ListView.separated(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

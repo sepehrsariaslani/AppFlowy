@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "searchAll": "همهٔ نتایج",
+    "searchTitle": "فقط عنوان صفحه",
+    "noFilteredResults": "نتیجه‌ای با این فیلتر پیدا نشد",
     "newTab": "تب جدید",
     "reopenTab": "بازگرداندن آخرین تب بسته‌شده",
     "keyboardShortcuts": "میانبرهای صفحه‌کلید",

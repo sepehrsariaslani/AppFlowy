@@ -7,6 +7,7 @@ import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:go_router/go_router.dart';
 
 import 'mobile_search_page.dart';
@@ -41,8 +42,10 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
   void initState() {
     super.initState();
     controller = TextEditingController(text: widget.query);
+    lastText = controller.text;
     controller.addListener(() {
       if (!mounted) return;
+      if (controller.value.isComposingRangeValid && !controller.value.composing.isCollapsed) return;
       if (lastText != controller.text) {
         widget.onChanged?.call(controller.text);
         lastText = controller.text;
@@ -66,16 +69,17 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Container(
-      height: 42,
+      constraints: const BoxConstraints(minHeight: 44),
       margin: EdgeInsets.symmetric(vertical: 8),
-      padding: EdgeInsets.only(left: 4, right: 16),
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 16),
       child: ValueListenableBuilder(
         valueListenable: controller,
         builder: (context, _, __) {
           return Row(
             children: [
-              GestureDetector(
-                onTap: () {
+              IconButton(
+                tooltip: 'notionUi.historyBack'.tr(),
+                onPressed: () {
                   if (lastPage.isEmpty) return;
                   // close the popup menu
                   closePopupMenu();
@@ -97,22 +101,15 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
                     );
                   }
                 },
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: Center(
-                    child: FlowySvg(
-                      FlowySvgs.search_page_arrow_left_m,
-                      size: Size.square(20),
-                      color: theme.iconColorScheme.primary,
-                    ),
-                  ),
-                ),
+                icon: Icon(Directionality.of(context) == TextDirection.rtl
+                    ? Icons.arrow_forward : Icons.arrow_back, size: 20,
+                    color: theme.iconColorScheme.primary),
               ),
               Expanded(
                 child: TextFormField(
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   focusNode: focusNode,
-                  textAlign: TextAlign.left,
+                  textAlign: TextAlign.start,
                   controller: controller,
                   style: theme.textStyle.heading4.standard(
                     color: theme.textColorScheme.primary,
@@ -179,9 +176,12 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
 
   Future<void> makeSureHasFocus() async {
     if (!mounted || focusNode.hasFocus) return;
-    focusNode.requestFocus();
+    // Request once; a repeated callback can steal focus after the user
+    // starts scrolling or switches to another route.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      makeSureHasFocus();
+      if (mounted && bottomNavigationBarItemType.value == BottomNavigationBarItemType.search.label) {
+        focusNode.requestFocus();
+      }
     });
   }
 
