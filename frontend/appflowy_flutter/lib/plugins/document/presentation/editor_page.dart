@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'editor_plugins/context_menu/notion_editor_context_menu.dart';
 import 'editor_plugins/desktop_toolbar/desktop_floating_toolbar.dart';
 import 'editor_plugins/toolbar_item/custom_format_toolbar_items.dart';
 import 'editor_plugins/toolbar_item/custom_hightlight_color_toolbar_item.dart';
@@ -352,7 +353,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     final isEditable =
         context.read<PageAccessLevelBloc?>()?.state.isEditable ?? true;
 
-    final editor = Directionality(
+    Widget editor = Directionality(
       textDirection: textDirection,
       child: AppFlowyEditor(
         editorState: widget.editorState,
@@ -380,8 +381,11 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         // customize the shortcuts
         characterShortcutEvents: characterShortcutEvents,
         commandShortcutEvents: commandShortcuts,
-        // customize the context menu items
-        contextMenuItems: customContextMenuItems,
+        // Desktop uses the app-owned menu; the engine still handles
+        // secondary-click selection. Mobile retains its native behavior.
+        contextMenuItems: UniversalPlatform.isDesktopOrWeb
+            ? const <List<ContextMenuItem>>[]
+            : customContextMenuItems,
         // customize the header and footer.
         header: widget.header,
         autoScrollEdgeOffset: UniversalPlatform.isDesktopOrWeb
@@ -411,9 +415,21 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
     final editorState = widget.editorState;
 
+    if (UniversalPlatform.isDesktopOrWeb) {
+      editor = Directionality(
+        textDirection: textDirection,
+        child: NotionEditorContextMenu(
+          editorState: editorState,
+          canEdit: isEditable,
+          items: customContextMenuItems,
+          child: editor,
+        ),
+      );
+    }
+
     if (UniversalPlatform.isMobile) {
       return AppFlowyMobileToolbar(
-        toolbarHeight: 42.0,
+        toolbarHeight: 50.0,
         editorState: editorState,
         toolbarItemsBuilder: (sel) => buildMobileToolbarItems(editorState, sel),
         child: MobileFloatingToolbar(
