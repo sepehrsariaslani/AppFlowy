@@ -24,7 +24,7 @@
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
 
 ## P02 — Sidebar و Navigation
-- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. resize/RTL/focus/section header و expansion، پیمایش عمودی، Collapse All عمیق و منوی صفحات معمولی پیاده شد؛ Favorites/Recent و منوی سفارشی و QA باز است.
+- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent پیاده شدند؛ تکمیل refresh/search و persistence و QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
@@ -182,3 +182,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — اصلاح تکمیلی P02: DragTargetDetails.offset در Flutter مبدأ feedback است؛ DraggableItem گزینهٔ dragAnchorStrategy با پیش‌فرض قبلی و Page Tree با pointerDragAnchorStrategy دارد تا ناحیه drop براساس نشانگر محاسبه شود. AutoScroller در rebuild بی‌دلیل بازسازی نمی‌شود و هنگام dispose متوقف می‌شود. Up/Home و Down/End سیاست scroll متفاوت دارند. QA واقعی pointer feedback روی desktop/mobile و auto-scroll باز؛ تنظیمات سایر استفاده‌کنندگان پیش‌فرض قبلی را حفظ می‌کند. تست Flutter اجرا نشده.
 
 - ۲۸ نوامبر — P02.01 Favorites: ترتیب pinned در KV محلی با ID و حفظ ترتیب سایر فضاها؛ حذف toggle دوبارهٔ عضویت و timestamp در reorder، محافظت از index و fetch revision، dedup و پاک‌سازی state در خطا؛ pin/unpin با updateViewExtra و نتیجهٔ واقعی backend، کنترل section با chevron و حفظ collapse در expandedFolders مستقل، منوی راست‌کلیک و keyboard مشترک برای Favorites و pin جدا؛ Ctrl/Cmd-click بدون بازکردن دوبارهٔ صفحه. سه تست logic اضافه شد، اجرا نشده. ترتیب pinned عمداً محلی است و sync چند دستگاه ندارد؛ جستجوی More هنوز نیاز به refresh زنده و QA دارد. Recent بعدی.
+
+- ۲۸ نوامبر — P02.01 Recent: sidebar مستقل در Folder و Space با history واقعی CachedRecentService، عنوان collapse، ۸ مورد اولیه و More تا سقف سرویس ۱۰۰، انتخاب و focus/RTL و keyboard و راست‌کلیک، بازکردن تب جدید و حذف مورد/پاک‌سازی history (نه حذف صفحه). CachedRecentService initialization مشترک و generation/revision برای جلوگیری از پاسخ workspace قبلی، reset فوری cache و صف stop listener، dedup و refresh؛ RecentViewsBloc محافظت پاسخ دیرهنگام و preview نامعتبر. Favorites More با تغییر bloc refresh می‌شود؛ حفظ query در refresh و QA باز. محدودیت: تعداد ۸ انتخاب طراحی و ترتیب pinned محلی، Recent collapse فقط در lifecycle، پاک‌سازی حداکثر موارد خوانده‌شده ۱۰۰، backend/permission و sync تست نشده‌اند. Flutter تست/بیلد انجام نشده؛ P02.02 جابه‌جایی/مجوز/archive/trash و P02.03 همچنان باز.

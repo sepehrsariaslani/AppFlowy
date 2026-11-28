@@ -1,5 +1,6 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -33,7 +34,10 @@ class FavoriteMenu extends StatelessWidget {
       child: BlocProvider(
         create: (context) =>
             FavoriteMenuBloc()..add(const FavoriteMenuEvent.initial()),
-        child: BlocBuilder<FavoriteMenuBloc, FavoriteMenuState>(
+        child: BlocListener<FavoriteBloc, FavoriteState>(
+          listenWhen: (previous, current) => previous.views != current.views,
+          listener: (context, _) => context.read<FavoriteMenuBloc>().add(const FavoriteMenuEvent.initial()),
+          child: BlocBuilder<FavoriteMenuBloc, FavoriteMenuState>(
           builder: (context, state) {
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -55,6 +59,7 @@ class FavoriteMenu extends StatelessWidget {
               ],
             );
           },
+          ),
         ),
       ),
     );

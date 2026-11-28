@@ -1,0 +1,232 @@
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/recent/recent_views_bloc.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
+import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
+import 'package:appflowy/workspace/presentation/home/menu/view/page_tree_navigation.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+/// The desktop sidebar uses the same workspace history as the command palette.
+class SidebarRecentFolder extends StatelessWidget {
+  const SidebarRecentFolder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final workspaceId = context.watch<UserWorkspaceBloc>().state.currentWorkspace?.workspaceId;
+    if (workspaceId == null) return const SizedBox.shrink();
+    return BlocProvider(
+      key: ValueKey(workspaceId),
+      create: (_) => RecentViewsBloc()..add(const RecentViewsEvent.initial()),
+      child: const _RecentContents(),
+    );
+  }
+}
+
+class _RecentContents extends StatefulWidget {
+  const _RecentContents();
+
+  @override
+  State<_RecentContents> createState() => _RecentContentsState();
+}
+
+class _RecentContentsState extends State<_RecentContents> {
+  bool _expanded = true;
+  bool _showAll = false;
+  static const _previewCount = 8;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<RecentViewsBloc, RecentViewsState>(
+      builder: (context, state) {
+        final seen = <String>{};
+        final views = state.views.map((e) => e.item)
+            .where((view) => seen.add(view.id)).toList();
+        if (views.isEmpty) return const SizedBox.shrink();
+        final colors = Theme.of(context).colorScheme;
+        final shown = _showAll ? views : views.take(_previewCount);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    expanded: _expanded,
+                    button: true,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.onSurfaceVariant,
+                        padding: const EdgeInsetsDirectional.only(start: 6, end: 4),
+                        alignment: AlignmentDirectional.centerStart,
+                        minimumSize: const Size(0, 30),
+                      ),
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Row(children: [
+                        Icon(_expanded ? Icons.keyboard_arrow_down :
+                            Directionality.of(context) == TextDirection.rtl
+                                ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right,
+                            size: 16),
+                        const SizedBox(width: 4),
+                        Flexible(child: Text(LocaleKeys.sideBar_recent.tr(),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
+                      ]),
+                    ),
+                  ),
+                ),
+                PopupMenuButton<bool>(
+                  tooltip: LocaleKeys.button_clear.tr(),
+                  icon: const Icon(Icons.more_horiz, size: 18),
+                  padding: EdgeInsets.zero,
+                  onSelected: (_) => context.read<RecentViewsBloc>().add(
+                    RecentViewsEvent.removeRecentViews(views.map((v) => v.id).toList()),
+                  ),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: true, child: Text(LocaleKeys.button_clear.tr())),
+                  ],
+                ),
+              ],
+            ),
+            if (_expanded) ...[
+              for (final view in shown)
+                _RecentRow(key: ValueKey(view.id), view: view),
+              if (!_showAll && views.length > _previewCount)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => setState(() => _showAll = true),
+                    child: Text(LocaleKeys.button_more.tr()),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RecentRow extends StatefulWidget {
+  const _RecentRow({super.key, required this.view});
+  final ViewPB view;
+
+  @override
+  State<_RecentRow> createState() => _RecentRowState();
+}
+
+class _RecentRowState extends State<_RecentRow> {
+  final _focus = FocusNode(debugLabel: PageTreeNavigation.rowLabel);
+  final _menu = GlobalKey<PopupMenuButtonState<String>>();
+  bool _focused = false;
+  bool _hovered = false;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _open() {
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed || keyboard.isMetaPressed) {
+      context.read<TabsBloc>().openTab(widget.view);
+    } else {
+      widget.view.id.navigateTo();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ValueListenableBuilder(
+      valueListenable: getIt<MenuSharedState>().notifier,
+      builder: (context, current, _) {
+        final selected = current?.id == widget.view.id;
+        return Semantics(
+          selected: selected,
+          button: true,
+          child: Focus(
+            focusNode: _focus,
+            onFocusChange: (value) => setState(() => _focused = value),
+            onKeyEvent: (_, event) {
+              if (!_focus.hasPrimaryFocus || event is! KeyDownEvent) return KeyEventResult.ignored;
+              final key = event.logicalKey;
+              if (PageTreeNavigation.move(_focus, key)) return KeyEventResult.handled;
+              if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+                _open();
+                return KeyEventResult.handled;
+              }
+              if (key == LogicalKeyboardKey.contextMenu ||
+                  (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed)) {
+                _menu.currentState?.showButtonMenu();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: MouseRegion(
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) => setState(() => _hovered = false),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: selected || _hovered ? Theme.of(context).hoverColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: _focused ? colors.primary : Colors.transparent),
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () { _focus.requestFocus(); _open(); },
+                      onSecondaryTapUp: (_) => _menu.currentState?.showButtonMenu(),
+                      onTertiaryTapDown: (_) => context.read<TabsBloc>().openTab(widget.view),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8, top: 5, bottom: 5),
+                        child: Row(children: [
+                          SizedBox.square(dimension: 16, child: widget.view.defaultIcon()),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(widget.view.nameOrDefault,
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                              color: selected ? colors.onSurface : colors.onSurfaceVariant))),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    key: _menu,
+                    tooltip: LocaleKeys.menuAppHeader_moreButtonToolTip.tr(),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(Icons.more_horiz, size: 16,
+                      color: selected || _hovered || _focused
+                          ? colors.onSurfaceVariant : colors.onSurfaceVariant.withValues(alpha: .5)),
+                    onSelected: (action) {
+                      if (action == 'tab') {
+                        context.read<TabsBloc>().openTab(widget.view);
+                      } else if (action == 'remove') {
+                        context.read<RecentViewsBloc>().add(
+                          RecentViewsEvent.removeRecentViews([widget.view.id]));
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(value: 'tab', child: Text(LocaleKeys.disclosureAction_openNewTab.tr())),
+                      PopupMenuItem(value: 'remove', child: Text(LocaleKeys.button_clear.tr())),
+                    ],
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

@@ -13,6 +13,7 @@ class RecentViewsBloc extends Bloc<RecentViewsEvent, RecentViewsState> {
   }
 
   late final CachedRecentService _service;
+  int _fetchRevision = 0;
 
   @override
   Future<void> close() async {
@@ -35,16 +36,22 @@ class RecentViewsBloc extends Bloc<RecentViewsEvent, RecentViewsState> {
             await _service.updateRecentViews(e.viewIds, false);
           },
           fetchRecentViews: (e) async {
-            emit(
-              state.copyWith(
-                isLoading: false,
-                views: await _service.recentViews(),
-              ),
-            );
+            final revision = ++_fetchRevision;
+            final views = await _service.recentViews();
+            if (isClosed || emit.isDone || revision != _fetchRevision) return;
+            final hovered = state.hoveredView;
+            emit(state.copyWith(
+              isLoading: false,
+              views: views,
+              hoveredView: hovered != null && views.any((v) => v.item.id == hovered.id)
+                  ? hovered : null,
+            ));
           },
           resetRecentViews: (e) async {
+            ++_fetchRevision;
+            emit(state.copyWith(views: [], hoveredView: null, isLoading: true));
             await _service.reset();
-            add(const RecentViewsEvent.fetchRecentViews());
+            if (!isClosed) add(const RecentViewsEvent.fetchRecentViews());
           },
           hoverView: (e) async {
             emit(
@@ -56,8 +63,9 @@ class RecentViewsBloc extends Bloc<RecentViewsEvent, RecentViewsState> {
     );
   }
 
-  void _onRecentViewsUpdated() =>
-      add(const RecentViewsEvent.fetchRecentViews());
+  void _onRecentViewsUpdated() {
+    if (!isClosed) add(const RecentViewsEvent.fetchRecentViews());
+  }
 }
 
 @freezed
