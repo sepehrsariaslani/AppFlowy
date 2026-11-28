@@ -55,6 +55,7 @@ class RowCard extends StatefulWidget {
     this.isCompact = false,
     this.showCover = true,
     this.showDocumentPreview = false,
+    this.galleryImagePreview = false,
     this.documentPreviewRevision = 0,
     this.visiblePropertyIds,
     this.feedMode = false,
@@ -102,6 +103,7 @@ class RowCard extends StatefulWidget {
 
   final bool showCover;
   final bool showDocumentPreview;
+  final bool galleryImagePreview;
   final int documentPreviewRevision;
   final Set<String>? visiblePropertyIds;
   final bool feedMode;
@@ -400,6 +402,7 @@ class _RowCardState extends State<RowCard> {
       viewId: widget.viewId,
       rowMeta: rowMeta,
       feedMode: widget.feedMode,
+      galleryImagePreview: widget.galleryImagePreview,
       expanded: widget.expandedFeedPreview,
       userProfile: widget.userProfile,
       showMedia: widget.showFeedMedia,

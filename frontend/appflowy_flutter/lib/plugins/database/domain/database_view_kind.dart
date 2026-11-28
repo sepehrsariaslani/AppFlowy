@@ -235,12 +235,14 @@ bool isDashboardDatabaseView(ViewPB view) =>
     _hasDatabaseViewKind(view, appFlowyDashboardViewKind);
 
 enum GalleryCardSize { small, medium, large }
+enum GalleryPreviewMode { none, cover, content, image }
 
 class GalleryViewSettings {
   const GalleryViewSettings({
     this.cardSize = GalleryCardSize.medium,
     this.showPageCover = true,
     this.showDocumentPreview = false,
+    this.showImagePreview = false,
     this.visiblePropertyIds,
   });
 
@@ -262,6 +264,7 @@ class GalleryViewSettings {
             ? settings['show_page_cover'] as bool
             : true,
         showDocumentPreview: settings['show_document_preview'] == true,
+        showImagePreview: settings['show_image_preview'] == true,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -274,7 +277,22 @@ class GalleryViewSettings {
   final GalleryCardSize cardSize;
   final bool showPageCover;
   final bool showDocumentPreview;
+  final bool showImagePreview;
   final Set<String>? visiblePropertyIds;
+
+  GalleryPreviewMode get previewMode {
+    if (showDocumentPreview) {
+      return showImagePreview ? GalleryPreviewMode.image : GalleryPreviewMode.content;
+    }
+    return showPageCover ? GalleryPreviewMode.cover : GalleryPreviewMode.none;
+  }
+
+  GalleryViewSettings withPreviewMode(GalleryPreviewMode mode) => copyWith(
+        showPageCover: mode == GalleryPreviewMode.cover,
+        showDocumentPreview: mode == GalleryPreviewMode.content ||
+            mode == GalleryPreviewMode.image,
+        showImagePreview: mode == GalleryPreviewMode.image,
+      );
 
   double get maxCardWidth => switch (cardSize) {
         GalleryCardSize.small => 280,
@@ -292,6 +310,7 @@ class GalleryViewSettings {
     GalleryCardSize? cardSize,
     bool? showPageCover,
     bool? showDocumentPreview,
+    bool? showImagePreview,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
@@ -299,6 +318,7 @@ class GalleryViewSettings {
         cardSize: cardSize ?? this.cardSize,
         showPageCover: showPageCover ?? this.showPageCover,
         showDocumentPreview: showDocumentPreview ?? this.showDocumentPreview,
+        showImagePreview: showImagePreview ?? this.showImagePreview,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -309,6 +329,7 @@ class GalleryViewSettings {
       'card_size': cardSize.name,
       'show_page_cover': showPageCover,
       'show_document_preview': showDocumentPreview,
+      'show_image_preview': showDocumentPreview && showImagePreview,
     };
     if (visiblePropertyIds != null) {
       json['visible_property_ids'] = visiblePropertyIds!.toList();

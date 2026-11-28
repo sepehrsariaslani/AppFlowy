@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -50,9 +51,29 @@ class _GalleryPageState extends State<GalleryPage> {
   )..add(const GridEvent.initial());
   bool _didOpenInitialRow = false;
   final _previewRevisions = <String, int>{};
+  late String _galleryExtra = widget.view.extra;
+  late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
+
+  @override
+  void initState() {
+    super.initState();
+    _viewListener.start(onViewUpdated: (view) {
+      if (!mounted || view.id != widget.view.id || view.extra == _galleryExtra) return;
+      setState(() => _galleryExtra = view.extra);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant GalleryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view.extra != widget.view.extra) {
+      _galleryExtra = widget.view.extra;
+    }
+  }
 
   @override
   void dispose() {
+    unawaited(_viewListener.stop());
     _gridBloc.close();
     super.dispose();
   }
@@ -94,7 +115,7 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   Widget _buildGallery(BuildContext context, GridState state) {
-    final gallerySettings = GalleryViewSettings.fromExtra(widget.view.extra);
+    final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
     final rows = state.rowInfos.take(state.visibleRows).toList();
     final showCreateCard = editable;
@@ -207,6 +228,8 @@ class _GalleryPageState extends State<GalleryPage> {
       showCover: gallerySettings.showPageCover,
       showDocumentPreview:
           !widget.isListView && gallerySettings.showDocumentPreview,
+      galleryImagePreview: !widget.isListView &&
+          gallerySettings.previewMode == GalleryPreviewMode.image,
       documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
     );

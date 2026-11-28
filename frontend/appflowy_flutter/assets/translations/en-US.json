@@ -3711,6 +3711,13 @@
     "sortHint": "The feed follows this view's sort order. For chronological order, select a date property in the sort menu."
   },
   "databaseGallery": {
+    "cardPreview": "Card preview",
+    "previewMode_none": "None",
+    "previewMode_cover": "Page cover",
+    "previewMode_content": "Page text",
+    "previewMode_image": "Page image",
+    "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
+    "searchProperties": "Search properties",
     "name": "Gallery",
     "createView": "Create Gallery view",
     "empty": "There are no pages in this gallery yet.",

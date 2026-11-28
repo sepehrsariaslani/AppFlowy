@@ -38,6 +38,7 @@ class RowDocumentPreview extends StatefulWidget {
     required this.viewId,
     required this.rowMeta,
     this.feedMode = false,
+    this.galleryImagePreview = false,
     this.expanded = false,
     this.userProfile,
     this.showMedia = true,
@@ -46,6 +47,7 @@ class RowDocumentPreview extends StatefulWidget {
   final String viewId;
   final RowMetaPB rowMeta;
   final bool feedMode;
+  final bool galleryImagePreview;
   final bool expanded;
   final UserProfilePB? userProfile;
   final bool showMedia;
@@ -203,7 +205,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       _load();
     } else if (oldWidget.rowMeta.isDocumentEmpty !=
         widget.rowMeta.isDocumentEmpty || oldWidget.expanded != widget.expanded ||
-        oldWidget.showMedia != widget.showMedia) {
+        oldWidget.showMedia != widget.showMedia ||
+        oldWidget.galleryImagePreview != widget.galleryImagePreview ||
+        oldWidget.feedMode != widget.feedMode) {
       _load();
     }
   }
@@ -290,7 +294,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
             '', blocks, truncated);
         } else {
           final text = _extractPreview(document);
-          finish(text.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text, text);
+          final blocks = widget.galleryImagePreview
+              ? _extractFeedBlocks(document, false, true, 12).$1
+              : const <_FeedBlock>[];
+          finish(text.isEmpty && blocks.isEmpty
+              ? _PreviewStatus.noText : _PreviewStatus.text, text, blocks);
         }
       } catch (_) {
         finish(_PreviewStatus.unavailable);
@@ -311,6 +319,24 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (widget.feedMode) return _buildFeedPreview(context);
+    if (widget.galleryImagePreview && _status == _PreviewStatus.text) {
+      // Respect collapsed toggles and reuse Feed's bounded, authenticated
+      // media loader instead of opening arbitrary files or URLs directly.
+      for (final block in _visibleBlocks) {
+        if (block.type == 'image' && block.url != null && block.uploadType != null) {
+          return ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            child: FeedMediaImage(
+              key: ValueKey(block.url),
+              url: block.url!,
+              uploadType: block.uploadType!,
+              userProfile: widget.userProfile,
+              height: 100,
+            ),
+          );
+        }
+      }
+    }
     return Container(
       height: 100,
       width: double.infinity,
@@ -328,7 +354,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
             ),
           ),
         _PreviewStatus.text => Text(
-            _text,
+            _text.isEmpty ? 'databaseGallery.previewNoText'.tr() : _text,
             maxLines: 4,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.start,

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
@@ -25,7 +29,26 @@ class _GalleryViewSettingsPopoverState
   GalleryViewSettings _settings = const GalleryViewSettings();
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _loaded = false;
+  bool _editable = false;
+  String _query = '';
   String? _error;
+
+  bool get _disabled => _isSaving || !_loaded || !_editable;
+
+  Future<bool> _canEdit() async {
+    final id = widget.databaseController.viewId;
+    final view = await ViewBackendService.getView(id);
+    if (view.isFailure || view.getOrThrow().isLocked) return false;
+    final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+      id, failOnLookupError: true,
+    );
+    return access.fold(
+      (level) => level == ShareAccessLevel.fullAccess ||
+          level == ShareAccessLevel.readAndWrite,
+      (_) => false,
+    );
+  }
 
   @override
   void initState() {
@@ -34,41 +57,69 @@ class _GalleryViewSettingsPopoverState
   }
 
   Future<void> _loadSettings() async {
-    final result = await ViewBackendService.getView(
-      widget.databaseController.viewId,
-    );
-    if (!mounted) return;
-    result.fold(
-      (view) {
-        setState(() {
-          _settings = GalleryViewSettings.fromExtra(view.extra);
-          _isLoading = false;
-        });
-      },
-      (_) {
-        setState(() {
-          _error = 'databaseGallery.loadFailed'.tr();
-          _isLoading = false;
-        });
-      },
-    );
+    setState(() {
+      _isLoading = true;
+      _loaded = false;
+      _editable = false;
+      _error = null;
+    });
+    try {
+      final result = await ViewBackendService.getView(
+        widget.databaseController.viewId,
+      );
+      if (result.isFailure) throw StateError('Gallery unavailable');
+      final view = result.getOrThrow();
+      // Never replace malformed metadata with defaults after a failed read.
+      final decoded = view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
+      if (decoded is! Map ||
+          (decoded.containsKey(appFlowyGalleryViewSettingsKey) &&
+           decoded[appFlowyGalleryViewSettingsKey] is! Map)) {
+        throw const FormatException('Invalid gallery metadata');
+      }
+      final editable = await _canEdit();
+      if (!mounted) return;
+      setState(() {
+        _settings = GalleryViewSettings.fromExtra(view.extra);
+        _editable = editable;
+        _loaded = true;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'databaseGallery.loadFailed'.tr();
+        _isLoading = false;
+      });
+    }
   }
 
-  Future<void> _save(GalleryViewSettings settings) async {
-    if (_isSaving) return;
+  Future<void> _save(
+    GalleryViewSettings Function(GalleryViewSettings current) change,
+  ) async {
+    if (_disabled) return;
     setState(() {
       _isSaving = true;
       _error = null;
     });
 
     try {
+      if (!await _canEdit()) {
+        if (mounted) setState(() => _editable = false);
+        throw StateError('Gallery is read-only');
+      }
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.databaseController.viewId,
         update: (extra) {
           final storedSettings = extra[appFlowyGalleryViewSettingsKey];
+          if (extra.containsKey(appFlowyGalleryViewSettingsKey) &&
+              storedSettings is! Map) {
+            throw const FormatException('Invalid gallery metadata');
+          }
           final nextSettings = storedSettings is Map
               ? Map<String, dynamic>.from(storedSettings)
               : <String, dynamic>{};
+          final current = GalleryViewSettings.fromExtra(jsonEncode(extra));
+          final settings = change(current);
           nextSettings.addAll(settings.toJson());
           if (settings.visiblePropertyIds == null) {
             nextSettings.remove('visible_property_ids');
@@ -77,13 +128,10 @@ class _GalleryViewSettingsPopoverState
         },
       );
       if (!mounted) return;
+      if (result.isFailure) throw StateError('Gallery update failed');
       setState(() {
         _isSaving = false;
-        if (result.isFailure) {
-          _error = 'databaseGallery.saveFailed'.tr();
-        } else {
-          _settings = settings;
-        }
+        _settings = GalleryViewSettings.fromExtra(result.getOrThrow().extra);
       });
     } catch (_) {
       if (!mounted) return;
@@ -104,6 +152,20 @@ class _GalleryViewSettingsPopoverState
       );
     }
 
+    if (!_loaded) {
+      return SizedBox(
+        width: widget.useFullWidth ? double.infinity : 280,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(_error ?? 'databaseGallery.loadFailed'.tr()),
+            TextButton(onPressed: _loadSettings,
+              child: Text('databaseGallery.previewRetry'.tr())),
+          ]),
+        ),
+      );
+    }
+
     final availableProperties = widget
         .databaseController.fieldController.fieldInfos
         .where(
@@ -114,8 +176,10 @@ class _GalleryViewSettingsPopoverState
     final selectedPropertyIds = _settings.visiblePropertyIds ??
         availableProperties.map((field) => field.id).toSet();
 
+    final matchingProperties = availableProperties.where((field) =>
+        field.name.toLowerCase().contains(_query.trim().toLowerCase())).toList();
     return SizedBox(
-      width: widget.useFullWidth ? double.infinity : 280,
+      width: widget.useFullWidth ? double.infinity : 300,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: widget.useFullWidth ? 480 : 400),
         child: SingleChildScrollView(
@@ -137,33 +201,32 @@ class _GalleryViewSettingsPopoverState
                       ChoiceChip(
                         label: Text('databaseGallery.${size.name}'.tr()),
                         selected: _settings.cardSize == size,
-                        onSelected: _isSaving
+                        onSelected: _disabled
                             ? null
-                            : (_) => _save(_settings.copyWith(cardSize: size)),
+                            : (_) => _save((current) => current.copyWith(cardSize: size)),
                       ),
                   ],
                 ),
                 const Divider(height: 20),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('databaseGallery.showPageCover'.tr()),
-                  value: _settings.showPageCover,
-                  onChanged: _isSaving || _settings.showDocumentPreview
-                      ? null
-                      : (show) =>
-                          _save(_settings.copyWith(showPageCover: show)),
+                Text('databaseGallery.cardPreview'.tr(),
+                  style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final mode in GalleryPreviewMode.values)
+                      ChoiceChip(
+                        label: Text('databaseGallery.previewMode_${mode.name}'.tr()),
+                        selected: _settings.previewMode == mode,
+                        onSelected: _disabled ? null : (_) =>
+                            _save((current) => current.withPreviewMode(mode)),
+                      ),
+                  ],
                 ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('databaseGallery.showDocumentPreview'.tr()),
-                  subtitle: Text('databaseGallery.documentPreviewHint'.tr()),
-                  value: _settings.showDocumentPreview,
-                  onChanged: _isSaving
-                      ? null
-                      : (show) => _save(
-                            _settings.copyWith(showDocumentPreview: show),
-                          ),
-                ),
+                if (_settings.previewMode == GalleryPreviewMode.image)
+                  Text('databaseGallery.imagePreviewHint'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall),
                 const Divider(height: 20),
                 Row(
                   children: [
@@ -175,10 +238,10 @@ class _GalleryViewSettingsPopoverState
                     ),
                     TextButton(
                       onPressed:
-                          _isSaving || _settings.visiblePropertyIds == null
+                          _disabled || _settings.visiblePropertyIds == null
                               ? null
                               : () => _save(
-                                    _settings.copyWith(
+                                    (current) => current.copyWith(
                                       resetVisiblePropertyIds: true,
                                     ),
                                   ),
@@ -190,13 +253,24 @@ class _GalleryViewSettingsPopoverState
                   'databaseGallery.titleAlwaysVisible'.tr(),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                if (availableProperties.isEmpty)
+                if (availableProperties.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      hintText: 'databaseGallery.searchProperties'.tr(),
+                    ),
+                  ),
+                ],
+                if (matchingProperties.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text('databaseGallery.noVisibleProperties'.tr()),
                   )
                 else
-                  for (final field in availableProperties)
+                  for (final field in matchingProperties)
                     CheckboxListTile.adaptive(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -206,20 +280,18 @@ class _GalleryViewSettingsPopoverState
                         overflow: TextOverflow.ellipsis,
                       ),
                       value: selectedPropertyIds.contains(field.id),
-                      onChanged: _isSaving
+                      onChanged: _disabled
                           ? null
-                          : (visible) {
-                              final next =
-                                  Set<String>.from(selectedPropertyIds);
+                          : (visible) => _save((current) {
+                              final next = Set<String>.from(current.visiblePropertyIds ??
+                                  availableProperties.map((field) => field.id));
                               if (visible ?? false) {
                                 next.add(field.id);
                               } else {
                                 next.remove(field.id);
                               }
-                              _save(
-                                _settings.copyWith(visiblePropertyIds: next),
-                              );
-                            },
+                              return current.copyWith(visiblePropertyIds: next);
+                            }),
                     ),
                 if (_isSaving) ...[
                   const SizedBox(height: 4),
