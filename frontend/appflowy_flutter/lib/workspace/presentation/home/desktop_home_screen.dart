@@ -194,7 +194,7 @@ class DesktopHomeScreen extends StatelessWidget {
     final sliderHoverTrigger = SliderMenuHoverTrigger();
 
     final homeMenuResizer =
-        layout.showMenu ? const SidebarResizer() : const SizedBox.shrink();
+        layout.showMenu ? SidebarResizer(isRtl: layout.isRtl) : const SizedBox.shrink();
     final editPanel = _buildEditPanel(context, layout: layout);
 
     return _layoutWidgets(

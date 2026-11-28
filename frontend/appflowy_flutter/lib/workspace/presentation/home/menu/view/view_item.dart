@@ -34,6 +34,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 typedef ViewItemOnSelected = void Function(BuildContext context, ViewPB view);
@@ -203,7 +204,7 @@ class ViewItem extends StatelessWidget {
                 message: LocaleKeys.space_cannotMovePageToDatabase.tr(),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.forbidden,
-                  child: IgnorePointer(child: child),
+                  child: ExcludeFocus(child: IgnorePointer(child: child)),
                 ),
               ),
             );
@@ -496,6 +497,14 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
   final viewMoreActionController = PopoverController();
 
   bool isIconPickerOpened = false;
+  final _rowFocus = FocusNode(debugLabel: 'Sidebar page');
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _rowFocus.dispose();
+    super.dispose();
+  }
 
   DateTime? _lastClickTime;
   static const _clickThrottleDuration = Duration(milliseconds: 200);
@@ -526,10 +535,14 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       return const SizedBox(height: 4, width: double.infinity);
     }
 
-    if (widget.isFeedback || !widget.isHoverEnabled) {
-      return _buildViewItem(
-        false,
-        !widget.isHoverEnabled ? isSelected : false,
+    if (widget.isFeedback) return _buildViewItem(false);
+    if (!widget.isHoverEnabled) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: isSelected ? Theme.of(context).hoverColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: _buildViewItem(false, isSelected),
       );
     }
 
@@ -579,7 +592,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
     ];
 
     // hover action
-    if (widget.showActions || onHover) {
+    if (widget.showActions || onHover || _focused) {
       if (widget.rightIconsBuilder != null) {
         children.addAll(widget.rightIconsBuilder!(context, widget.view));
       } else {
@@ -608,7 +621,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       }
     }
 
-    final child = GestureDetector(
+    final row = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: _handleViewTap,
       onTertiaryTapDown: (_) =>
@@ -623,13 +636,46 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                   widget.enableRightClickContext) {
                 viewMoreActionController.showAt(
                   // We add some horizontal offset
-                  event.position + const Offset(4, 0),
+                  event.position + Offset(
+                    Directionality.of(context) == TextDirection.rtl ? -4 : 4, 0),
                 );
               }
             },
             behavior: HitTestBehavior.opaque,
             child: Row(children: children),
           ),
+        ),
+      ),
+    );
+
+    final child = widget.isFeedback ? row : Semantics(
+      selected: isSelected,
+      button: true,
+      child: Focus(
+        focusNode: _rowFocus,
+        onFocusChange: (value) {
+          if (mounted) setState(() => _focused = value);
+        },
+        onKeyEvent: (_, event) {
+          if (!_rowFocus.hasPrimaryFocus || event is! KeyDownEvent) {
+            return KeyEventResult.ignored;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.space) {
+            _handleViewTap();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: _focused ? Theme.of(context).colorScheme.primary
+                  : Colors.transparent,
+            ),
+          ),
+          child: row,
         ),
       ),
     );
@@ -671,7 +717,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
       direction: PopoverDirection.rightWithCenterAligned,
       constraints: BoxConstraints.loose(const Size(364, 356)),
       margin: const EdgeInsets.all(0),
-      onClose: () => setState(() => isIconPickerOpened = false),
+      onClose: () {
+        if (mounted) setState(() => isIconPickerOpened = false);
+      },
       child: GestureDetector(
         // prevent the tap event from being passed to the parent widget
         onTap: () {},
@@ -946,28 +994,25 @@ class ViewItemDefaultLeftIcon extends StatelessWidget {
       return HSpace(leftPadding);
     }
 
-    final child = FlowyHover(
-      child: GestureDetector(
-        child: FlowySvg(
-          isExpanded
-              ? FlowySvgs.view_item_expand_s
-              : FlowySvgs.view_item_unexpand_s,
-          size: const Size.square(16.0),
+    final child = Semantics(
+      expanded: isExpanded,
+      button: true,
+      child: FlowyIconButton(
+        width: 16,
+        iconPadding: EdgeInsets.zero,
+        icon: Icon(
+          isExpanded ? Icons.keyboard_arrow_down :
+              Directionality.of(context) == TextDirection.rtl
+                  ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right,
+          size: 16,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-        onTap: () =>
+        onPressed: () =>
             context.read<ViewBloc>().add(ViewEvent.setIsExpanded(!isExpanded)),
       ),
     );
 
-    if (isHovered != null) {
-      return ValueListenableBuilder<bool>(
-        valueListenable: isHovered!,
-        builder: (_, isHovered, child) =>
-            Opacity(opacity: isHovered ? 1.0 : 0.0, child: child),
-        child: child,
-      );
-    }
-
+    // Keep tree disclosure controls visible and keyboard reachable.
     return child;
   }
 }

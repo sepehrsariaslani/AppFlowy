@@ -324,6 +324,7 @@ class _SidebarState extends State<_Sidebar> {
     _scrollController.dispose();
     _scrollOffset.dispose();
     _isHovered.dispose();
+    _muteUpdateButton.dispose();
     super.dispose();
   }
 
@@ -336,8 +337,8 @@ class _SidebarState extends State<_Sidebar> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          border: Border(
-            right: BorderSide(color: Theme.of(context).dividerColor),
+          border: BorderDirectional(
+            end: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
           ),
         ),
         child: Column(
@@ -354,7 +355,7 @@ class _SidebarState extends State<_Sidebar> {
             BlocBuilder<UserWorkspaceBloc, UserWorkspaceState>(
               builder: (context, state) => Container(
                 height: HomeSizes.workspaceSectionHeight,
-                padding: menuHorizontalInset - const EdgeInsets.only(right: 6),
+                padding: const EdgeInsetsDirectional.only(start: 8, end: 2),
                 // if the workspaces are empty, show the user profile instead
                 child: state.isCollabWorkspaceOn && state.workspaces.isNotEmpty
                     ? SidebarWorkspace(userProfile: widget.userProfile)
@@ -422,7 +423,7 @@ class _SidebarState extends State<_Sidebar> {
   }
 
   Widget _renderFolderOrSpace(EdgeInsets menuHorizontalInset) {
-    final spaceState = context.read<SpaceBloc>().state;
+    final spaceState = context.watch<SpaceBloc>().state;
     final workspaceState = context.read<UserWorkspaceBloc>().state;
 
     if (!spaceState.isInitialized) {
@@ -444,9 +445,9 @@ class _SidebarState extends State<_Sidebar> {
             !workspaceState.isCollabWorkspaceOn
         ? Expanded(
             child: Padding(
-              padding: menuHorizontalInset - const EdgeInsets.only(right: 6),
+              padding: const EdgeInsetsDirectional.only(start: 8, end: 2),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsetsDirectional.only(end: 6),
                 controller: _scrollController,
                 physics: const ClampingScrollPhysics(),
                 child: SidebarFolder(
@@ -458,11 +459,11 @@ class _SidebarState extends State<_Sidebar> {
           )
         : Expanded(
             child: Padding(
-              padding: menuHorizontalInset - const EdgeInsets.only(right: 6),
+              padding: const EdgeInsetsDirectional.only(start: 8, end: 2),
               child: FlowyScrollbar(
                 controller: _scrollController,
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsetsDirectional.only(end: 6),
                   controller: _scrollController,
                   physics: const ClampingScrollPhysics(),
                   child: SidebarSpace(
@@ -535,7 +536,9 @@ class _SidebarState extends State<_Sidebar> {
     _scrollDebounce =
         Timer(const Duration(milliseconds: 300), _setScrollStopped);
 
-    _scrollOffset.value = _scrollController.offset;
+    if (_scrollController.hasClients) {
+      _scrollOffset.value = _scrollController.offset;
+    }
   }
 
   void _setScrollStopped() {
@@ -578,7 +581,7 @@ class _SidebarSearchButton extends StatelessWidget {
         },
         leftIcon: const FlowySvg(FlowySvgs.search_s),
         iconPadding: 12.0,
-        margin: const EdgeInsets.only(left: 8.0),
+        margin: const EdgeInsets.symmetric(horizontal: 8.0),
         text: FlowyText.regular(LocaleKeys.search_label.tr()),
       ),
     );

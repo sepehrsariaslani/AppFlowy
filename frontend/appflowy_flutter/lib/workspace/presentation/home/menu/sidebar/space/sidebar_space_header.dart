@@ -75,26 +75,26 @@ class _SidebarSpaceHeaderState extends State<SidebarSpaceHeader> {
       height: HomeSizes.workspaceSectionHeight,
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.all(Radius.circular(4)),
-        color: isHovered ? Theme.of(context).colorScheme.secondary : null,
+        color: isHovered ? Theme.of(context).hoverColor : null,
       ),
       child: Stack(
         alignment: Alignment.center,
         children: [
           ValueListenableBuilder(
             valueListenable: onEditing,
-            builder: (context, onEditing, child) => Positioned(
-              left: 3,
+            builder: (context, onEditing, child) => PositionedDirectional(
+              start: 3,
               top: 3,
               bottom: 3,
-              right: isHovered || onEditing ? 88 : 0,
+              end: isHovered || onEditing ? 88 : 0,
               child: SpacePopup(
                 showCreateButton: true,
                 child: _buildChild(isHovered),
               ),
             ),
           ),
-          Positioned(
-            right: 4,
+          PositionedDirectional(
+            end: 4,
             child: _buildRightIcon(isHovered),
           ),
         ],
@@ -129,8 +129,11 @@ class _SidebarSpaceHeaderState extends State<SidebarSpaceHeader> {
   Widget _buildRightIcon(bool isHovered) {
     return ValueListenableBuilder(
       valueListenable: onEditing,
-      builder: (context, onEditing, child) => Opacity(
-        opacity: isHovered || onEditing ? 1 : 0,
+      builder: (context, onEditing, child) => Visibility(
+        visible: isHovered || onEditing,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
         child: Row(
           children: [
             SpaceMorePopup(

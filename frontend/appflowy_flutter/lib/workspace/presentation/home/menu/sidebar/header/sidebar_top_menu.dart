@@ -8,7 +8,6 @@ import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flowy_infra_ui/widget/flowy_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -86,29 +85,19 @@ class SidebarTopMenu extends StatelessWidget {
     );
     final theme = AppFlowyTheme.of(context);
 
-    return ValueListenableBuilder(
-      valueListenable: isSidebarOnHover,
-      builder: (_, value, ___) => Opacity(
-        opacity: value ? 1 : 0,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(top: 12, end: 6),
-          child: FlowyTooltip(
-            richMessage: textSpan,
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (_) =>
-                  context.read<HomeSettingBloc>().collapseMenu(),
-              child: FlowyHover(
-                child: SizedBox(
-                  width: 24,
-                  child: FlowySvg(
-                    FlowySvgs.double_back_arrow_m,
-                    color: theme.iconColorScheme.secondary,
-                  ),
-                ),
-              ),
-            ),
-          ),
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: 8, end: 4),
+      child: FlowyTooltip(
+        richMessage: textSpan,
+        child: IconButton(
+          onPressed: () => context.read<HomeSettingBloc>().collapseMenu(),
+          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+          padding: EdgeInsets.zero,
+          iconSize: 18,
+          color: theme.iconColorScheme.secondary,
+          icon: Icon(Directionality.of(context) == TextDirection.rtl
+              ? Icons.keyboard_double_arrow_right
+              : Icons.keyboard_double_arrow_left),
         ),
       ),
     );

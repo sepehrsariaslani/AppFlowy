@@ -5,8 +5,8 @@
 این فایل صف اجرایی ایجنت‌هاست؛ [نقشهٔ راه تفصیلی](notion-feature-parity-roadmap.fa.md) تاریخچه و جزئیات فنی را نگه می‌دارد. [CSV ۳۲۶ قابلیت](notion-feature-inventory-326.fa.csv) و [شکاف‌ها](notion-feature-gap-register.fa.md) مرجع پوشش قابلیت‌ها هستند، نه آمار تست runtime. قابلیت‌های نسخهٔ توزیعی AppFlowy که در checkout وجود ندارند نیز جزو دامنه‌اند. قبل از شروع هر فاز، آیتم‌های CSV مرتبط را دوباره از روی کد ممیزی کن؛ پس از پیاده‌سازی وضعیت و شاهد را در CSV و gap register نیز اصلاح کن. عناوین کاتالوگ ثابت‌اند مگر ممیزی جدید مستند شود.
 
 ## وضعیت و نقطهٔ ادامه
-- فاز فعال: **P01 — Design System**؛ تغییرات مشترک جدید در این commit انجام شده‌اند، اما راستی‌آزمایی اجرایی و ممیزی پراکندگی باقی است.
-- نقطهٔ ادامه: P01.07 (تست و رفع مشکل بیلد) و P01.08 (ممیزی بصری/رگرسیون)، با اولویت اعتبارسنجی منوی راست‌کلیک جدید و gesture/clipboard/RTL. پس از تأیید، موارد ثابت P01.06b را ببند؛ P02 هنوز شروع نشود.
+- فاز فعال توسعه: **P02 — Sidebar و Navigation**؛ P01 به نقطهٔ تحویل کد رسیده اما P01.06b/07/08 و تأیید runtime همچنان باز و مستقل هستند.
+- نقطهٔ ادامه: P02.01 تکمیل tree، Favorites/Recent، collapse/resize و context menu؛ سپس P02.02 و P02.03. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -24,7 +24,7 @@
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
 
 ## P02 — Sidebar و Navigation
-- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب.
+- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. بخش اول resize/RTL/focus/section header پیاده شد؛ بخش Recent و QA واقعی باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
@@ -171,3 +171,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — fix: رفع توقف code generation در P01.07. گزارش `build-1b0b401921c0-20261128-144157.log` نشان داد Rust release موفق شد (۷ دقیقه و ۳۳ ثانیه)، سپس اجرای `frontend/scripts/code_generation/generate.sh` با `Permission denied` متوقف شد؛ commit `7a3ff1cb2` مجوز اجرایی سه اسکریپت `generate.sh`، `flowy_icons/generate_flowy_icons.sh` و `freezed/generate_freezed.sh` را از `100755` به `100644` تغییر داده بود. مجوز اجرایی هر سه برگردانده شد؛ بررسی `-x` و `git diff --check` موفق بود. build/test دوباره طبق درخواست کاربر اجرا نشد. P01.07 باز است؛ گام بعد اجرای build محلی پس از درخواست کاربر و ثبت نتیجهٔ واقعی است.
 
 - ۲۸ نوامبر — feat: منوی راست‌کلیک ادیتور با Design System؛ P01.06b/P03.01. در `editor_page.dart` فقط renderer پیش‌فرض desktop/web خاموش شده و انتخاب متن با موتور 5.2.0 باقی است. `notion_editor_context_menu.dart` با Listener غیررقابتی و OverlayPortal، فرمان‌های موجود Copy/Paste/Paste as plain text/Cut، تم مشترک AFMenu، آیکون ۱۶، RTL، محدودیت viewport، Hover و کلیدهای Arrow/Home/End/Enter/Space/Escape و dismiss با تغییر selection/click/scroll؛ حفظ focus و جلوگیری از اجرای selection قدیمی و عملیات نوشتن بدون مجوز. برای موبایل مسیر قبلی حفظ و ارتفاع toolbar از ۴۲ به ۵۰ اصلاح شد تا هدف ۴۴ در والد جا شود. دو تست هندسه اضافه شدند؛ اجرای Flutter، بررسی gesture/clipboard/permission، تعارض با منوی nested و مرورگر، و QA تصویری هنوز انجام نشده است. dependency pin و SDK تغییر نکردند. طراحی context menu متنی در لایه برنامه پیاده شد؛ ارتقای مستقل P03.05 و P01.07/08 باز هستند و فاز هنوز تأییدشده نیست.
+
+- ۲۸ نوامبر — P02.01 شروع به درخواست کاربر، با بدهی تأیید P01.07/08. ممیزی static: FolderBloc/SpaceBloc/ViewBloc، Favorites، منوی صفحه و DnD موجودند؛ Recent در Command Palette و موبایل موجود است؛ بخش Recent مستقل دسکتاپ هنوز بررسی/پیاده نشده. SidebarResizer از مختصات global ثابت و جهت واقعی layout استفاده می‌کند (هدف hit ۶ و خط ۲، رنگ معنایی)، حاشیه/scroll inset جهت‌دار، collapse همیشه قابل دسترسی، FolderHeader دارای disclosure و عنوان منعطف و اکشن جدا، SpaceHeader با PositionedDirectional و کنترل مخفی غیرقابل لمس، ViewItem با نشانگر انتخاب پایدار حین scroll، focus و Enter/Space، chevron جهت‌دار. مدل داده/مجوز/DnD بدون تغییر؛ دو تست محاسبه resize اضافه شد، اجرا نشده. P02.01 باز: Favorites/Recent مستقل، تست واقعی tree/focus، resize/collapse و context menu. P01 هنوز تأییدشده نیست؛ بازبینی واقعی و CI شکست‌خورده مستقل از پیشرفت P02 باقی می‌ماند.
