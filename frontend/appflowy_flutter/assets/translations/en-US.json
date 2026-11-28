@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "shortcutBlock7": "Turn into toggle list",
+    "shortcutBlock8": "Turn into code block",
+    "shortcutBlock9": "Turn into quote",
     "searchAuthorNameOrId": "Author name or ID",
     "searchLoadAuthorNames": "Load more names",
     "restoreArchivePage": "Restore from archive",

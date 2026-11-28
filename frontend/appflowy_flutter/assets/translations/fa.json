@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "shortcutBlock7": "تبدیل به فهرست بازشونده",
+    "shortcutBlock8": "تبدیل به بلوک کد",
+    "shortcutBlock9": "تبدیل به نقل‌قول",
     "searchAuthorNameOrId": "نام یا شناسهٔ نویسنده",
     "searchLoadAuthorNames": "دریافت نام‌های بیشتر",
     "restoreArchivePage": "بازگرداندن از آرشیو",

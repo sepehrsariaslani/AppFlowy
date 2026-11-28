@@ -1,12 +1,15 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/shortcuts/notion_block_shortcuts.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_shortcuts.dart';
-import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_component.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/quote/quote_block_component.dart';
+import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart' show CodeBlockKeys;
+import 'package:appflowy_editor/appflowy_editor.dart' hide QuoteBlockKeys, quoteNode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('numeric shortcuts are registered with valid digit bindings', () {
-    expect(notionBlockShortcuts.length, 7);
+    expect(notionBlockShortcuts.length, 10);
     for (final command in notionBlockShortcuts) {
       expect(command.keybindings.single.keyCode, isPositive);
     }
@@ -34,6 +37,41 @@ void main() {
     expect(toggleToggleListCommand.execute(state), KeyEventResult.handled);
     await Future<void>.delayed(Duration.zero);
     expect(document.root.children.first.attributes[TodoListBlockKeys.checked], true);
+  });
+
+  test('toggle, code and quote preserve text and selection', () async {
+    final document = Document.blank()..insert([0], [paragraphNode(text: 'سلام code')]);
+    final state = EditorState(document: document);
+    addTearDown(state.dispose);
+    final selection = Selection.collapsed(Position(path: [0], offset: 2));
+    state.selection = selection;
+    for (final (index, type) in [(7, ToggleListBlockKeys.type), (8, CodeBlockKeys.type), (9, QuoteBlockKeys.type), (0, ParagraphBlockKeys.type)]) {
+      expect(applyNotionBlockShortcut(state, index), KeyEventResult.handled);
+      await Future<void>.delayed(Duration.zero);
+      final node = document.root.children.first;
+      expect(node.type, type);
+      expect(node.delta!.toPlainText(), 'سلام code');
+      expect(state.selection, selection);
+    }
+  });
+
+  test('multiple sibling blocks convert together without changing existing matching blocks', () async {
+    final document = Document.blank()..insert([0], [
+      paragraphNode(text: 'اول'),
+      headingNode(level: 2, text: 'دوم'),
+      paragraphNode(text: 'سوم'),
+    ]);
+    final state = EditorState(document: document);
+    addTearDown(state.dispose);
+    final middleId = document.root.children.elementAt(1).id;
+    final selection = Selection(start: Position(path: [0], offset: 0), end: Position(path: [2], offset: 2));
+    state.selection = selection;
+    expect(applyNotionBlockShortcut(state, 2), KeyEventResult.handled);
+    await Future<void>.delayed(Duration.zero);
+    expect(document.root.children.map((n) => n.type), everyElement(HeadingBlockKeys.type));
+    expect(document.root.children.map((n) => n.delta!.toPlainText()), ['اول', 'دوم', 'سوم']);
+    expect(document.root.children.elementAt(1).id, middleId);
+    expect(state.selection, selection);
   });
 
   test('read-only editor and nested blocks are not converted', () {

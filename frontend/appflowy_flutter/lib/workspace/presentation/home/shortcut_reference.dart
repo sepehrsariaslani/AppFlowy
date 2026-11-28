@@ -79,6 +79,8 @@ class ShortcutReferenceDialog extends StatelessWidget {
       ('notionUi.shortcutRename', 'F2'),
       ('notionUi.shortcutTabPrevious', '$mod + Page Up'),
       ('notionUi.shortcutTabNext', '$mod + Page Down'),
+      for (var index = 0; index <= 9; index++)
+        ('notionUi.shortcutBlock$index', '$mod + Alt + $index'),
     ];
     return AlertDialog(
       title: Text('notionUi.keyboardShortcuts'.tr()),
