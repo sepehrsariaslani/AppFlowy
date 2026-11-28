@@ -21,7 +21,6 @@ import 'package:appflowy/plugins/util.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
-import 'package:appflowy_backend/protobuf/flowy-user/workspace.pbenum.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -31,7 +30,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
 
-import 'widgets/search_ask_ai_entrance.dart';
 
 class CommandPalette extends InheritedWidget {
   CommandPalette({
@@ -220,8 +218,6 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
   @override
   Widget build(BuildContext context) {
     final workspaceState = context.read<UserWorkspaceBloc?>()?.state;
-    final showAskingAI =
-        workspaceState?.userProfile.workspaceType == WorkspaceTypePB.ServerW;
     return BlocListener<CommandPaletteBloc, CommandPaletteState>(
       listener: (_, state) {
         if (state.askAI && context.mounted) {
@@ -308,7 +304,7 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                               state.combinedResponseItems.values.toList(),
                           resultSummaries: state.resultSummaries,
                         ),
-                      )
+                      ),
                     const Divider(height: 1),
                     const ShortcutFooter(),
                   ],

@@ -14,6 +14,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../command_palette.dart' show NoSearchResultsHint;
 import 'page_preview.dart';
 import 'search_result_cell.dart';
 import 'search_filters.dart';
@@ -176,7 +177,7 @@ class SearchResultListState extends State<SearchResultList> {
                         if (resultItems.isEmpty)
                           Padding(padding: const EdgeInsets.all(12), child: searching
                             ? const Center(child: CircularProgressIndicator.adaptive())
-                            : Text((_filter.active ? 'notionUi.noFilteredResults' : LocaleKeys.search_noResultForSearching).tr())),
+                            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const NoSearchResultsHint()),
                         ListView.builder(
                           physics: const NeverScrollableScrollPhysics(),
                           shrinkWrap: true,

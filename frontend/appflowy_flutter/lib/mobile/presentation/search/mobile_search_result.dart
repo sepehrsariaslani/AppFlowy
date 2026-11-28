@@ -17,6 +17,7 @@ import 'mobile_search_cell.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_filters.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show UserProfilePB;
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
 
 class MobileSearchResult extends StatelessWidget {
   const MobileSearchResult({super.key});
@@ -40,6 +41,7 @@ class MobileSearchRecentList extends StatelessWidget {
     final commandPaletteState = context.read<CommandPaletteBloc>().state;
     final theme = AppFlowyTheme.of(context);
     final trashIdSet = commandPaletteState.trash.map((e) => e.id).toSet();
+    final hidden = PageArchiveIndex.hidden(commandPaletteState.cachedViews.values);
     return BlocProvider(
       create: (context) =>
           RecentViewsBloc()..add(const RecentViewsEvent.initial()),
@@ -47,7 +49,7 @@ class MobileSearchRecentList extends StatelessWidget {
         builder: (context, state) {
           final List<ViewPB> recentViews = state.views
               .map((e) => e.item)
-              .where((e) => !trashIdSet.contains(e.id))
+              .where((e) => !trashIdSet.contains(e.id) && !hidden.contains(e.id) && !PageArchiveIndex.archived(e))
               .toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
