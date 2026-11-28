@@ -56,12 +56,13 @@ class SidebarFolder extends StatelessWidget {
                       ? [
                           // public
                           const VSpace(sectionPadding),
-                          PublicSectionFolder(views: state.section.publicViews),
+                          PublicSectionFolder(views: state.section.publicViews, isHoverEnabled: isHoverEnabled),
 
                           // private
                           const VSpace(sectionPadding),
                           PrivateSectionFolder(
                             views: state.section.privateViews,
+                            isHoverEnabled: isHoverEnabled,
                           ),
                         ]
                       : [
@@ -69,6 +70,7 @@ class SidebarFolder extends StatelessWidget {
                           const VSpace(sectionPadding),
                           PersonalSectionFolder(
                             views: state.section.publicViews,
+                            isHoverEnabled: isHoverEnabled,
                           ),
                         ],
                 );
@@ -83,7 +85,7 @@ class SidebarFolder extends StatelessWidget {
 }
 
 class PrivateSectionFolder extends SectionFolder {
-  PrivateSectionFolder({super.key, required super.views})
+  PrivateSectionFolder({super.key, required super.views, super.isHoverEnabled})
       : super(
           title: LocaleKeys.sideBar_private.tr(),
           spaceType: FolderSpaceType.private,
@@ -93,7 +95,7 @@ class PrivateSectionFolder extends SectionFolder {
 }
 
 class PublicSectionFolder extends SectionFolder {
-  PublicSectionFolder({super.key, required super.views})
+  PublicSectionFolder({super.key, required super.views, super.isHoverEnabled})
       : super(
           title: LocaleKeys.sideBar_workspace.tr(),
           spaceType: FolderSpaceType.public,
@@ -103,7 +105,7 @@ class PublicSectionFolder extends SectionFolder {
 }
 
 class PersonalSectionFolder extends SectionFolder {
-  PersonalSectionFolder({super.key, required super.views})
+  PersonalSectionFolder({super.key, required super.views, super.isHoverEnabled})
       : super(
           title: LocaleKeys.sideBar_personal.tr(),
           spaceType: FolderSpaceType.public,

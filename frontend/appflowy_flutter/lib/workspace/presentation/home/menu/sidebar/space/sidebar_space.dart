@@ -78,7 +78,7 @@ class SidebarSpace extends StatelessWidget {
             // spaces
             if (shouldShowSpaces) ...[
               // spaces
-              const _Space(),
+              _Space(isHoverEnabled: isHoverEnabled),
             ],
 
             const VSpace(200),
@@ -90,7 +90,9 @@ class SidebarSpace extends StatelessWidget {
 }
 
 class _Space extends StatefulWidget {
-  const _Space();
+  const _Space({required this.isHoverEnabled});
+
+  final bool isHoverEnabled;
 
   @override
   State<_Space> createState() => _SpaceState();
@@ -111,6 +113,7 @@ class _SpaceState extends State<_Space> {
   @override
   void dispose() {
     switchToTheNextSpace.removeListener(_switchToNextSpace);
+    switchToSpaceNotifier.removeListener(_switchToSpace);
     isHovered.dispose();
     isExpandedNotifier.dispose();
 
@@ -140,7 +143,11 @@ class _SpaceState extends State<_Space> {
                 layout,
               ),
               onCreateNewSpace: () => _showCreateSpaceDialog(context),
-              onCollapseAllPages: () => isExpandedNotifier.value = true,
+              onCollapseAllPages: () {
+                // Emit a fresh pulse even when the previous command was true.
+                isExpandedNotifier.value = false;
+                isExpandedNotifier.value = true;
+              },
             ),
             if (state.isExpanded)
               MouseRegion(
@@ -156,6 +163,7 @@ class _SpaceState extends State<_Space> {
                   isExpandedNotifier: isExpandedNotifier,
                   space: currentSpace,
                   isHovered: isHovered,
+                  isHoverEnabled: widget.isHoverEnabled,
                   onSelected: (context, view) {
                     if (HardwareKeyboard.instance.isControlPressed) {
                       context.read<TabsBloc>().openTab(view);

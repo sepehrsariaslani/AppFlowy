@@ -601,8 +601,10 @@ class SpacePages extends StatelessWidget {
     this.disableSelectedStatus = false,
     this.onTertiarySelected,
     this.shouldIgnoreView,
+    this.isHoverEnabled = true,
   });
 
+  final bool isHoverEnabled;
   final ViewPB space;
   final ValueNotifier<bool> isHovered;
   final PropertyValueNotifier<bool> isExpandedNotifier;
@@ -641,6 +643,8 @@ class SpacePages extends StatelessWidget {
                     leftPadding: HomeSpaceViewSizes.leftPadding,
                     isFeedback: false,
                     isHovered: isHovered,
+                    isHoverEnabled: isHoverEnabled,
+                    engagedInExpanding: !disableSelectedStatus,
                     enableRightClickContext: !disableSelectedStatus,
                     disableSelectedStatus: disableSelectedStatus,
                     isExpandedNotifier: isExpandedNotifier,

@@ -197,7 +197,7 @@ class ViewItem extends StatelessWidget {
             engagedInExpanding: engagedInExpanding,
           );
 
-          if (shouldIgnoreView?.call(view) == IgnoreViewType.disable) {
+          if (shouldIgnoreView?.call(state.view) == IgnoreViewType.disable) {
             return Opacity(
               opacity: 0.5,
               child: FlowyTooltip(
@@ -297,6 +297,15 @@ class _InnerViewItemState extends State<InnerViewItem> {
   }
 
   @override
+  void didUpdateWidget(covariant InnerViewItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isExpandedNotifier != widget.isExpandedNotifier) {
+      oldWidget.isExpandedNotifier?.removeListener(_collapseAllPages);
+      widget.isExpandedNotifier?.addListener(_collapseAllPages);
+    }
+  }
+
+  @override
   void dispose() {
     widget.isExpandedNotifier?.removeListener(_collapseAllPages);
     super.dispose();
@@ -330,6 +339,10 @@ class _InnerViewItemState extends State<InnerViewItem> {
           disableSelectedStatus: widget.disableSelectedStatus,
           shouldIgnoreView: widget.shouldIgnoreView,
           isSelected: isSelected,
+          hasTreeChildren: widget.shouldRenderChildren &&
+              widget.childViews.isNotEmpty &&
+              widget.leftIconBuilder == null &&
+              !isReferencedDatabaseView(widget.view, widget.parentView),
         );
       },
     );
@@ -355,6 +368,9 @@ class _InnerViewItemState extends State<InnerViewItem> {
           isFeedback: widget.isFeedback,
           isPlaceholder: widget.isPlaceholder,
           isHovered: widget.isHovered,
+          isHoverEnabled: widget.isHoverEnabled,
+          isExpandedNotifier: widget.isExpandedNotifier,
+          height: widget.height,
           leftIconBuilder: widget.leftIconBuilder,
           rightIconsBuilder: widget.rightIconsBuilder,
           extendBuilder: widget.extendBuilder,
@@ -457,8 +473,10 @@ class SingleInnerViewItem extends StatefulWidget {
     required this.disableSelectedStatus,
     required this.shouldIgnoreView,
     required this.isSelected,
+    this.hasTreeChildren = false,
   });
 
+  final bool hasTreeChildren;
   final ViewPB view;
   final ViewPB? parentView;
   final bool isExpanded;
@@ -623,13 +641,19 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
 
     final row = GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: _handleViewTap,
+      onTap: () {
+        if (!widget.isFeedback) _rowFocus.requestFocus();
+        _handleViewTap();
+      },
       onTertiaryTapDown: (_) =>
           widget.onTertiarySelected?.call(context, widget.view),
       child: SizedBox(
         height: widget.height,
         child: Padding(
-          padding: EdgeInsetsDirectional.only(start: widget.level * widget.leftPadding),
+          // Deeply nested pages still need room for their title and actions.
+          padding: EdgeInsetsDirectional.only(
+            start: (widget.level * widget.leftPadding).clamp(0.0, 96.0).toDouble(),
+          ),
           child: Listener(
             onPointerDown: (event) {
               if (event.buttons == kSecondaryMouseButton &&
@@ -650,6 +674,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
 
     final child = widget.isFeedback ? row : Semantics(
       selected: isSelected,
+      expanded: widget.hasTreeChildren ? widget.isExpanded : null,
       button: true,
       child: Focus(
         focusNode: _rowFocus,
@@ -659,6 +684,17 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
         onKeyEvent: (_, event) {
           if (!_rowFocus.hasPrimaryFocus || event is! KeyDownEvent) {
             return KeyEventResult.ignored;
+          }
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final expandKey = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
+          final collapseKey = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+          if (widget.hasTreeChildren &&
+              (event.logicalKey == expandKey || event.logicalKey == collapseKey)) {
+            final expanded = event.logicalKey == expandKey;
+            if (expanded != widget.isExpanded) {
+              context.read<ViewBloc>().add(ViewEvent.setIsExpanded(expanded));
+            }
+            return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.enter ||
               event.logicalKey == LogicalKeyboardKey.space) {

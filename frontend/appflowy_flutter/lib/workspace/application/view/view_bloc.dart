@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:appflowy/core/config/kv.dart';
-import 'package:appflowy/core/config/kv_keys.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_listener.dart';
 import 'package:appflowy/workspace/application/recent/cached_recent_service.dart';
+import 'package:appflowy/workspace/application/view/page_tree_expansion.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/log.dart';
@@ -50,6 +49,8 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
   final bool shouldLoadChildViews;
   final bool engagedInExpanding;
   late ViewExpander expander;
+  int _expansionRevision = 0;
+  static final _expansionStore = PageTreeExpansionStore();
 
   @override
   Future<void> close() async {
@@ -95,22 +96,35 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
                 );
               },
             );
+            final revision = _expansionRevision;
             final isExpanded = await _getViewIsExpanded(view);
-            emit(state.copyWith(isExpanded: isExpanded, view: view));
+            if (emit.isDone || isClosed) return;
+            if (revision == _expansionRevision) {
+              emit(state.copyWith(isExpanded: isExpanded));
+            }
             if (shouldLoadChildViews) {
               await _loadChildViews(emit);
+            } else if (!emit.isDone) {
+              emit(state.copyWith(isLoading: false));
             }
           },
           setIsEditing: (e) {
             emit(state.copyWith(isEditing: e.isEditing));
           },
           setIsExpanded: (e) async {
-            if (e.isExpanded && !state.isExpanded) {
-              await _loadViewsWhenExpanded(emit, true);
-            } else {
-              emit(state.copyWith(isExpanded: e.isExpanded));
+            final revision = ++_expansionRevision;
+            final wasExpanded = state.isExpanded;
+            // Publish intent immediately: a slow fetch must not reopen a
+            // branch that the user has since collapsed.
+            emit(state.copyWith(
+              isExpanded: e.isExpanded,
+              isLoading: e.isExpanded && !wasExpanded && shouldLoadChildViews,
+            ));
+            final saving = _setViewIsExpanded(view, e.isExpanded);
+            if (e.isExpanded && !wasExpanded && shouldLoadChildViews) {
+              await _loadViewsWhenExpanded(emit, revision);
             }
-            await _setViewIsExpanded(view, e.isExpanded);
+            await saving;
           },
           viewDidUpdate: (e) async {
             final result = await ViewBackendService.getView(view.id);
@@ -267,10 +281,20 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
             );
           },
           collapseAllPages: (value) async {
-            for (final childView in view.childViews) {
-              await _setViewIsExpanded(childView, false);
+            ++_expansionRevision;
+            final ids = <String>{};
+            void collect(ViewPB node) {
+              if (!ids.add(node.id)) return;
+              for (final child in node.childViews) {
+                collect(child);
+              }
             }
-            add(const ViewEvent.setIsExpanded(false));
+            collect(state.view);
+            emit(state.copyWith(isExpanded: false, isLoading: false));
+            await _expansionStore.update(
+              getIt<KeyValueStorage>(),
+              {for (final id in ids) id: false},
+            );
           },
           unpublish: (value) async {
             if (value.sync) {
@@ -286,99 +310,59 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
 
   Future<void> _loadViewsWhenExpanded(
     Emitter<ViewState> emit,
-    bool isExpanded,
+    int revision,
   ) async {
-    if (!isExpanded) {
-      emit(
-        state.copyWith(
-          view: view,
-          isExpanded: false,
-          isLoading: false,
-        ),
-      );
-      return;
-    }
-
     final viewsOrFailed =
         await ViewBackendService.getChildViews(viewId: state.view.id);
+    if (emit.isDone || isClosed || revision != _expansionRevision) return;
 
     viewsOrFailed.fold(
       (childViews) {
         state.view.freeze();
-        final viewWithChildViews = state.view.rebuild((b) {
+        final updated = state.view.rebuild((b) {
           b.childViews.clear();
           b.childViews.addAll(childViews);
         });
-        emit(
-          state.copyWith(
-            view: viewWithChildViews,
-            isExpanded: true,
-            isLoading: false,
-          ),
-        );
-      },
-      (error) => emit(
-        state.copyWith(
-          successOrFailure: FlowyResult.failure(error),
-          isExpanded: true,
+        emit(state.copyWith(
+          view: updated,
           isLoading: false,
-        ),
-      ),
+          successOrFailure: FlowyResult.success(null),
+        ));
+      },
+      (error) => emit(state.copyWith(
+        successOrFailure: FlowyResult.failure(error),
+        isLoading: false,
+      )),
     );
   }
 
-  Future<void> _loadChildViews(
-    Emitter<ViewState> emit,
-  ) async {
+  Future<void> _loadChildViews(Emitter<ViewState> emit) async {
+    final revision = _expansionRevision;
     final viewsOrFailed =
         await ViewBackendService.getChildViews(viewId: state.view.id);
+    if (emit.isDone || isClosed || revision != _expansionRevision) return;
 
     viewsOrFailed.fold(
       (childViews) {
         state.view.freeze();
-        final viewWithChildViews = state.view.rebuild((b) {
+        final updated = state.view.rebuild((b) {
           b.childViews.clear();
           b.childViews.addAll(childViews);
         });
-        emit(
-          state.copyWith(
-            view: viewWithChildViews,
-          ),
-        );
+        emit(state.copyWith(view: updated, isLoading: false));
       },
-      (error) => emit(
-        state.copyWith(
-          successOrFailure: FlowyResult.failure(error),
-        ),
-      ),
+      (error) => emit(state.copyWith(
+        successOrFailure: FlowyResult.failure(error),
+        isLoading: false,
+      )),
     );
   }
 
-  Future<void> _setViewIsExpanded(ViewPB view, bool isExpanded) async {
-    final result = await getIt<KeyValueStorage>().get(KVKeys.expandedViews);
-    final Map map;
-    if (result != null) {
-      map = jsonDecode(result);
-    } else {
-      map = {};
-    }
-    if (isExpanded) {
-      map[view.id] = true;
-    } else {
-      map.remove(view.id);
-    }
-    await getIt<KeyValueStorage>().set(KVKeys.expandedViews, jsonEncode(map));
-  }
+  Future<void> _setViewIsExpanded(ViewPB view, bool isExpanded) =>
+      _expansionStore.update(getIt<KeyValueStorage>(), {view.id: isExpanded});
 
-  Future<bool> _getViewIsExpanded(ViewPB view) {
-    return getIt<KeyValueStorage>().get(KVKeys.expandedViews).then((result) {
-      if (result == null) {
-        return false;
-      }
-      final map = jsonDecode(result);
-      return map[view.id] ?? false;
-    });
-  }
+  Future<bool> _getViewIsExpanded(ViewPB view) =>
+      _expansionStore.isExpanded(getIt<KeyValueStorage>(), view.id);
 
   Future<ViewPB?> _updateChildViews(
     ChildViewUpdatePB update,

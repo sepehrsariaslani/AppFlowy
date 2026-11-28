@@ -24,7 +24,7 @@
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
 
 ## P02 — Sidebar و Navigation
-- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. بخش اول resize/RTL/focus/section header پیاده شد؛ بخش Recent و QA واقعی باز است.
+- [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. resize/RTL/focus/section header و پایداری expansion/keyboard شاخه‌ها پیاده شد؛ تکمیل پیمایش عمودی، Collapse All عمیق، context menu، Recent و QA باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
@@ -174,3 +174,5 @@ flutter build macos --debug
 
 - ۲۸ نوامبر — P02.01 شروع به درخواست کاربر، با بدهی تأیید P01.07/08. ممیزی static: FolderBloc/SpaceBloc/ViewBloc، Favorites، منوی صفحه و DnD موجودند؛ Recent در Command Palette و موبایل موجود است؛ بخش Recent مستقل دسکتاپ هنوز بررسی/پیاده نشده. SidebarResizer از مختصات global ثابت و جهت واقعی layout استفاده می‌کند (هدف hit ۶ و خط ۲، رنگ معنایی)، حاشیه/scroll inset جهت‌دار، collapse همیشه قابل دسترسی، FolderHeader دارای disclosure و عنوان منعطف و اکشن جدا، SpaceHeader با PositionedDirectional و کنترل مخفی غیرقابل لمس، ViewItem با نشانگر انتخاب پایدار حین scroll، focus و Enter/Space، chevron جهت‌دار. مدل داده/مجوز/DnD بدون تغییر؛ دو تست محاسبه resize اضافه شد، اجرا نشده. P02.01 باز: Favorites/Recent مستقل، تست واقعی tree/focus، resize/collapse و context menu. P01 هنوز تأییدشده نیست؛ بازبینی واقعی و CI شکست‌خورده مستقل از پیشرفت P02 باقی می‌ماند.
 - ۲۸ نوامبر — fix: رفع خطای Flutter پس از عبور Rust و code generation. گزارش `build-fd0df76b29a8-20261128-152054.log` با `Error: Method not found: 'FlowySvg'` در `mobile_field_bottom_sheets.dart:99` متوقف شد؛ فایل از `flowy_svgs.g.dart` import نداشت. import افزوده شد. بررسی منبع export و `git diff --check` موفق بود؛ build/test دوباره طبق درخواست کاربر اجرا نشد. P01.07 باز است؛ گام بعد build محلی پس از درخواست کاربر و ثبت نتیجهٔ واقعی است.
+
+- ۲۸ نوامبر — P02.01 Page Tree: صف مشترک read-modify-write برای expandedViews با حفظ قالب JSON و بازیابی از JSON نامعتبر، ثبت فوری intent و revision برای جلوگیری از بازشدن شاخه با پاسخ دیرهنگام، اصلاح isLoading و Collapse All روی گره‌های شناخته‌شده و listenerهای mount‌شده؛ انتشار notifier و hover/height به زیرصفحه‌ها، ثبت expander در SpacePages اصلی، pulse تکرارشونده Collapse All، پاک‌سازی listener تعویض فضا، فلش‌های منطقی keyboard در RTL/LTR، semantics expanded و محدودسازی indentation به ۹۶ logical px. سه تست ذخیره‌سازی اضافه شد؛ Flutter اجرا نشده. Collapse All برای فرزندان عمیقِ بارگذاری‌نشده، پیمایش عمودی بین ردیف‌ها و منوی context مستقل از hover همچنان نیاز به تکمیل/QA دارند؛ P02.01 باز است. تغییرات کاربر c3d54e9 حفظ شد.
