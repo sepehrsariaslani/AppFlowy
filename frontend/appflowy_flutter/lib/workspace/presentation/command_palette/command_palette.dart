@@ -11,6 +11,7 @@ import 'package:appflowy/workspace/presentation/command_palette/widgets/search_f
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_results_list.dart';
 import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
+import 'package:appflowy/workspace/presentation/home/shortcut_reference.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
@@ -266,14 +267,9 @@ class CommandPaletteModal extends StatelessWidget {
                       ),
                     ],
                     if (!commandMode && hasQuery && searching && !hasResult)
-                      // Show a loading indicator when searching
-                      Expanded(
-                        child: Center(
-                          child: Center(
-                            child: CircularProgressIndicator.adaptive(),
-                          ),
-                        ),
-                      ),
+                      const Expanded(child: Center(child: CircularProgressIndicator.adaptive())),
+                    const Divider(height: 1),
+                    const ShortcutFooter(),
                   ],
                 ),
               ),
@@ -297,6 +293,9 @@ class _PaletteCommands extends StatelessWidget {
       ('notionUi.historyBack', Icons.undo, () => tabs.add(const TabsEvent.navigateHistory(-1))),
       ('notionUi.historyForward', Icons.redo, () => tabs.add(const TabsEvent.navigateHistory(1))),
       ('notionUi.closeTab', Icons.close, () => tabs.add(const TabsEvent.closeCurrentTab())),
+      ('notionUi.newTab', Icons.tab, () => tabs.add(const TabsEvent.newBlankTab())),
+      if (tabs.closedTabs.last != null)
+        ('notionUi.reopenTab', Icons.restore, () => tabs.add(const TabsEvent.reopenClosedTab())),
       ('trash.text', Icons.delete_outline, () {
         getIt<MenuSharedState>().latestOpenView = null;
         tabs.add(TabsEvent.openPlugin(plugin: makePlugin(pluginType: PluginType.trash)));

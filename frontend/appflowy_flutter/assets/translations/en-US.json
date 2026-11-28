@@ -1,5 +1,18 @@
 {
   "notionUi": {
+    "newTab": "New tab",
+    "reopenTab": "Reopen last closed tab",
+    "keyboardShortcuts": "Keyboard shortcuts",
+    "shortcutNavigate": "Navigate",
+    "shortcutOpen": "Open",
+    "shortcutDismiss": "Dismiss",
+    "shortcutSearch": "Workspace search",
+    "shortcutSidebar": "Toggle sidebar",
+    "shortcutTheme": "Toggle light and dark mode",
+    "shortcutRename": "Rename page",
+    "shortcutTabPrevious": "Previous tab",
+    "shortcutTabNext": "Next tab",
+    "closeDialog": "Close",
     "commandHint": "Type > to run commands",
     "noCommands": "No matching commands",
     "newPage": "New page",

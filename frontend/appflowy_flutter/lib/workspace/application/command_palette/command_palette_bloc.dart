@@ -151,6 +151,10 @@ class CommandPaletteBloc
     _PerformSearch event,
     Emitter<CommandPaletteState> emit,
   ) async {
+    if (event.revision == -1) {
+      add(CommandPaletteEvent.searchChanged(search: event.search));
+      return;
+    }
     if (event.revision != _searchRevision) return;
     if (event.search.isEmpty || event.search.startsWith('>')) return;
     _activeQuery = event.search;
@@ -347,11 +351,11 @@ class CommandPaletteBloc
 class CommandPaletteEvent with _$CommandPaletteEvent {
   const factory CommandPaletteEvent.searchChanged({required String search}) =
       _SearchChanged;
-  const factory CommandPaletteEvent.performSearch({required String search, required int revision}) =
+  const factory CommandPaletteEvent.performSearch({required String search, @Default(-1) int revision}) =
       _PerformSearch;
   const factory CommandPaletteEvent.newSearchStream({
     required SearchResponseStream stream,
-    required int revision,
+    @Default(-1) int revision,
   }) = _NewSearchStream;
   const factory CommandPaletteEvent.resultsChanged({
     required String searchId,
@@ -376,7 +380,7 @@ class CommandPaletteEvent with _$CommandPaletteEvent {
   const factory CommandPaletteEvent.refreshCachedViews() = _RefreshCachedViews;
   const factory CommandPaletteEvent.updateCachedViews({
     required List<ViewPB> views,
-    required int revision,
+    @Default(-1) int revision,
   }) = _UpdateCachedViews;
 }
 

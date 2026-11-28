@@ -54,6 +54,13 @@ class TabsManager extends StatelessWidget {
                   },
                 ),
               ),
+              IconButton(
+                tooltip: 'notionUi.newTab'.tr(),
+                icon: const Icon(Icons.add, size: 18),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                onPressed: () => context.read<TabsBloc>().add(const TabsEvent.newBlankTab()),
+              ),
               PopupMenuButton<int>(
                 tooltip: 'notionUi.allTabs'.tr(),
                 icon: const Icon(Icons.expand_more, size: 18),

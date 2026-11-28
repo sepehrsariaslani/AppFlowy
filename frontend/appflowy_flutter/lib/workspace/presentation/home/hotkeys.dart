@@ -7,6 +7,8 @@ import 'package:appflowy/workspace/application/settings/appearance/appearance_cu
 import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/shared/sidebar_setting.dart';
+import 'package:appflowy/workspace/presentation/command_palette/command_palette.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
@@ -219,9 +221,11 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _registerHotKeys(context);
+  void dispose() {
+    for (final item in items) {
+      hotKeyManager.unregister(item.hotKey);
+    }
+    super.dispose();
   }
 
   @override
@@ -231,6 +235,31 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
     onKeyEvent: (_, event) {
       if (event is! KeyDownEvent) return KeyEventResult.ignored;
       final keyboard = HardwareKeyboard.instance;
+      final primary = Platform.isMacOS ? keyboard.isMetaPressed : keyboard.isControlPressed;
+      final bloc = context.read<TabsBloc>();
+      if (primary && !keyboard.isAltPressed && !(Platform.isMacOS ? keyboard.isControlPressed : keyboard.isMetaPressed)) {
+        final key = event.physicalKey;
+        if (key == PhysicalKeyboardKey.bracketLeft && !keyboard.isShiftPressed) {
+          if (bloc.navigationHistory.canBack) bloc.add(const TabsEvent.navigateHistory(-1));
+          return KeyEventResult.handled;
+        }
+        if (key == PhysicalKeyboardKey.bracketRight && !keyboard.isShiftPressed) {
+          if (bloc.navigationHistory.canForward) bloc.add(const TabsEvent.navigateHistory(1));
+          return KeyEventResult.handled;
+        }
+        if (key == PhysicalKeyboardKey.keyT) {
+          if (keyboard.isShiftPressed) {
+            bloc.add(const TabsEvent.reopenClosedTab());
+          } else {
+            bloc.add(const TabsEvent.newBlankTab());
+            final palette = CommandPalette.maybeOf(context);
+            if (palette != null && !palette.notifier.value.isOpen) {
+              palette.toggle(workspaceBloc: context.read<UserWorkspaceBloc?>());
+            }
+          }
+          return KeyEventResult.handled;
+        }
+      }
       final modifier = keyboard.isAltPressed &&
           (Platform.isMacOS ? keyboard.isMetaPressed : !keyboard.isControlPressed && !keyboard.isMetaPressed) &&
           !keyboard.isShiftPressed;
@@ -238,7 +267,6 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
       final rtl = Directionality.of(context) == TextDirection.rtl;
       final back = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
       final forward = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
-      final bloc = context.read<TabsBloc>();
       if (event.logicalKey == back && bloc.navigationHistory.canBack) {
         bloc.add(const TabsEvent.navigateHistory(-1));
         return KeyEventResult.handled;

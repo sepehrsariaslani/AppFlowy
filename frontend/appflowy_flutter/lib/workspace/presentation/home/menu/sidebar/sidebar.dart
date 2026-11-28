@@ -580,7 +580,7 @@ class _SidebarSearchButton extends StatelessWidget {
             style: context.tooltipTextStyle(),
           ),
           TextSpan(
-            text: Platform.isMacOS ? '⌘+P' : 'Ctrl+P',
+            text: Platform.isMacOS ? '⌘+K / ⌘+P' : 'Ctrl+K / Ctrl+P',
             style: context
                 .tooltipTextStyle()
                 ?.copyWith(color: Theme.of(context).hintColor),

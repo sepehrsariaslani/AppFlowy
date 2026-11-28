@@ -10,6 +10,7 @@ import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/tabs/tab_order.dart';
 import 'package:appflowy/workspace/application/tabs/navigation_history.dart';
+import 'package:appflowy/workspace/application/tabs/closed_tab_history.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/widgets.dart';
@@ -33,6 +34,9 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
   late final MenuSharedState menuSharedState;
   final navigationHistory = NavigationHistory();
+  final closedTabs = ClosedTabHistory();
+  int _workspaceGeneration = 0;
+  bool _reopening = false;
   bool _historyBusy = false;
 
   String? _lastOpenedPluginId;
@@ -42,7 +46,9 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
   @override
   Future<void> close() {
+    ++_workspaceGeneration;
     navigationHistory.dispose();
+    closedTabs.dispose();
     state.dispose();
     return super.close();
   }
@@ -94,6 +100,45 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               _historyBusy = false;
             }
           },
+          newBlankTab: () {
+            // The plugin registry has one blank ID. Reuse an existing empty
+            // tab rather than creating duplicate IDs or a document implicitly.
+            emit(state.openView(BlankPagePlugin()));
+            _lastOpenedPluginId = null;
+            _setLatestOpenView();
+          },
+          reopenClosedTab: () async {
+            if (_reopening) return;
+            final id = closedTabs.last;
+            if (id == null) return;
+            final generation = _workspaceGeneration;
+            _reopening = true;
+            try {
+              final result = await ViewBackendService.getView(id);
+              if (isClosed || emit.isDone || generation != _workspaceGeneration) return;
+              final view = result.toNullable();
+              if (view == null || view.isSpace) {
+                closedTabs.remove(id);
+                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
+                  type: ToastificationType.warning);
+                return;
+              }
+              final plugin = view.plugin();
+              emit(state.openView(plugin));
+              closedTabs.remove(id);
+              _lastOpenedPluginId = null;
+              _setLatestOpenView(view);
+              _expandAncestors(view);
+            } catch (error) {
+              Log.error(error);
+              if (!isClosed && generation == _workspaceGeneration) {
+                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
+                  type: ToastificationType.error);
+              }
+            } finally {
+              _reopening = false;
+            }
+          },
           selectTab: (int index) {
             if (index != state.currentIndex &&
                 index >= 0 &&
@@ -121,6 +166,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             final previous = state;
             final next = previous.closeView(pluginId);
             emit(next);
+            _rememberClosed(previous, next);
             _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
@@ -132,6 +178,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             final previous = state;
             final next = previous.closeView(previous.currentPageManager.plugin.id);
             emit(next);
+            _rememberClosed(previous, next);
             _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
@@ -182,6 +229,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               pageManagers: managers,
             );
             emit(next);
+            _rememberClosed(previous, next);
             _disposeRemoved(previous, next);
             _setLatestOpenView();
           },
@@ -221,11 +269,23 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             emit(next);
             _disposeRemoved(previous, next);
             menuSharedState.latestOpenView = null;
+            ++_workspaceGeneration;
             navigationHistory.clear();
+            closedTabs.clear();
           },
         );
       },
     );
+  }
+
+  void _rememberClosed(TabsState previous, TabsState next) {
+    for (final manager in previous.pageManagers) {
+      if (next.pageManagers.contains(manager)) continue;
+      final notifier = manager.plugin.notifier;
+      if (notifier is ViewPluginNotifier && !notifier.view.isSpace) {
+        closedTabs.record(notifier.view.id);
+      }
+    }
   }
 
   void _disposeRemoved(TabsState previous, TabsState next) {
@@ -298,6 +358,10 @@ class TabsEvent with _$TabsEvent {
   const factory TabsEvent.moveTab(int oldIndex, int newIndex) = _MoveTab;
 
   const factory TabsEvent.navigateHistory(int offset) = _NavigateHistory;
+
+  const factory TabsEvent.newBlankTab() = _NewBlankTab;
+
+  const factory TabsEvent.reopenClosedTab() = _ReopenClosedTab;
 
   const factory TabsEvent.closeTab(String pluginId) = _CloseTab;
 
