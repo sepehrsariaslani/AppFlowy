@@ -7,6 +7,7 @@ import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/plugins/base/emoji/emoji_picker_screen.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
+import 'package:appflowy/plugins/document/application/page_width.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/desktop_cover.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
@@ -254,15 +255,15 @@ class _DocumentCoverWidgetState extends State<DocumentCoverWidget> {
     );
   }
 
-  void _reload() => setState(() {});
+  void _reload() {
+    if (mounted) setState(() {});
+  }
 
   double _calculateIconLeft(BuildContext context, BoxConstraints constraints) {
     final editorState = context.read<EditorState>();
     final appearanceCubit = context.read<DocumentAppearanceCubit>();
 
     final renderBox = editorState.renderBox;
-
-    if (renderBox == null || !renderBox.hasSize) {}
 
     var renderBoxWidth = 0.0;
     if (renderBox != null && renderBox.hasSize) {
@@ -277,7 +278,9 @@ class _DocumentCoverWidgetState extends State<DocumentCoverWidget> {
     }
 
     // if the renderBox width equals to 0, it means the editor is not initialized
-    final preferredWidth = editorState.editorStyle.maxWidth ?? appearanceCubit.state.width;
+    final fullWidth = context.read<PageLayoutWidth?>()?.fullWidth ?? false;
+    final preferredWidth = fullWidth ? double.infinity :
+        editorState.editorStyle.maxWidth ?? appearanceCubit.state.width;
     final availableWidth = renderBoxWidth != 0 ? renderBoxWidth : constraints.maxWidth;
     final editorWidth = min(availableWidth, preferredWidth);
 

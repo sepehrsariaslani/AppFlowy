@@ -19,11 +19,13 @@ class Loading {
 
             if (hasStopped) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                final dialog = loadingContext;
-                if (dialog != null && dialog.mounted && ModalRoute.of(dialog)?.isCurrent == true) {
-                  Navigator.of(dialog).pop();
+                if (context.mounted) {
+                  final route = ModalRoute.of(context);
+                  if (route != null && route.isActive) {
+                    Navigator.of(context).removeRoute(route);
+                  }
                 }
-                loadingContext = null;
+                if (identical(loadingContext, context)) loadingContext = null;
               });
             }
 

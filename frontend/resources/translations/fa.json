@@ -732,7 +732,13 @@
     "urlType": "نشانی وب",
     "mediaType": "فایل و تصویر",
     "addFiles": "افزودن فایل",
-    "removeFile": "حذف فایل"
+    "removeFile": "حذف فایل",
+    "questionTitle": "عنوان سؤال (اختیاری)",
+    "questionDescription": "توضیح سؤال (اختیاری)",
+    "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
+    "reorderQuestion": "تغییر ترتیب سؤال",
+    "preview": "پیش‌نمایش فرم",
+    "previewNotice": "فقط پیش‌نمایش است؛ پاسخ‌ها ذخیره نمی‌شوند."
   },
   "databaseTemplates": {
     "open": "قالب‌های ردیف",
@@ -889,9 +895,19 @@
     "cardWidth": "عرض فید",
     "propertyLayout": "چیدمان ویژگی‌ها",
     "searchProperties": "جست‌وجوی ویژگی‌ها",
-    "openMode": {"center":"پنجرهٔ مرکزی","side":"پنل کناری","fullPage":"صفحهٔ کامل"},
-    "width": {"reading":"عرض مطالعه","wide":"عریض"},
-    "properties": {"compact":"فشرده","stacked":"ستونی"},
+    "openMode": {
+      "center": "پنجرهٔ مرکزی",
+      "side": "پنل کناری",
+      "fullPage": "صفحهٔ کامل"
+    },
+    "width": {
+      "reading": "عرض مطالعه",
+      "wide": "عریض"
+    },
+    "properties": {
+      "compact": "فشرده",
+      "stacked": "ستونی"
+    },
     "referenceBoardPreview": "پیش‌نمایش برد — گروه‌های قابل نمایش",
     "referenceAgendaPreview": "برنامهٔ زمانی تقویم — ردیف‌های تاریخ‌دار",
     "referenceUntitledRow": "بدون عنوان",
@@ -969,7 +985,14 @@
     "previewEmpty": "صفحه محتوایی ندارد",
     "previewNoText": "متنی برای پیش‌نمایش وجود ندارد",
     "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست",
-    "previewRetry": "تلاش دوباره"
+    "previewRetry": "تلاش دوباره",
+    "cardPreview": "پیش‌نمایش کارت",
+    "previewMode_none": "بدون پیش‌نمایش",
+    "previewMode_cover": "جلد صفحه",
+    "previewMode_content": "متن صفحه",
+    "previewMode_image": "تصویر صفحه",
+    "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
+    "searchProperties": "جست‌وجوی ویژگی‌ها"
   },
   "databaseList": {
     "name": "فهرست",
@@ -1150,5 +1173,11 @@
     "op_onDate": "در تاریخ",
     "op_hasOption": "دارای گزینه",
     "op_lacksOption": "فاقد گزینه"
+  },
+  "notionParity": {
+    "fullWidth": "تمام عرض",
+    "formula": "فرمول",
+    "rollup": "رول‌آپ (Rollup)",
+    "saveFailed": "ذخیرهٔ تغییرات انجام نشد."
   }
 }

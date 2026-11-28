@@ -2836,7 +2836,13 @@
     "urlType": "URL",
     "mediaType": "Files and images",
     "addFiles": "Add files",
-    "removeFile": "Remove file"
+    "removeFile": "Remove file",
+    "questionTitle": "Question title (optional)",
+    "questionDescription": "Question description (optional)",
+    "reorderHint": "Drag the handles to change question order.",
+    "reorderQuestion": "Reorder question",
+    "preview": "Preview form",
+    "previewNotice": "Preview only. Answers are not saved."
   },
   "databaseTemplates": {
     "open": "Row templates",
@@ -3650,9 +3656,19 @@
     "cardWidth": "Feed width",
     "propertyLayout": "Property layout",
     "searchProperties": "Search properties",
-    "openMode": {"center":"Center peek","side":"Side panel","fullPage":"Full page"},
-    "width": {"reading":"Reading width","wide":"Wide"},
-    "properties": {"compact":"Compact","stacked":"Stacked"},
+    "openMode": {
+      "center": "Center peek",
+      "side": "Side panel",
+      "fullPage": "Full page"
+    },
+    "width": {
+      "reading": "Reading width",
+      "wide": "Wide"
+    },
+    "properties": {
+      "compact": "Compact",
+      "stacked": "Stacked"
+    },
     "referenceBoardPreview": "Board preview — visible groups",
     "referenceAgendaPreview": "Calendar agenda — dated rows",
     "referenceUntitledRow": "Untitled",
@@ -3730,7 +3746,14 @@
     "previewEmpty": "No page content",
     "previewNoText": "No text to preview",
     "previewUnavailable": "Page preview unavailable",
-    "previewRetry": "Retry preview"
+    "previewRetry": "Retry preview",
+    "cardPreview": "Card preview",
+    "previewMode_none": "None",
+    "previewMode_cover": "Page cover",
+    "previewMode_content": "Page text",
+    "previewMode_image": "Page image",
+    "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
+    "searchProperties": "Search properties"
   },
   "databaseList": {
     "name": "List",
@@ -3911,5 +3934,11 @@
     "op_onDate": "On date",
     "op_hasOption": "Has option",
     "op_lacksOption": "Does not have option"
+  },
+  "notionParity": {
+    "fullWidth": "Full width",
+    "formula": "Formula",
+    "rollup": "Rollup",
+    "saveFailed": "Changes could not be saved."
   }
 }

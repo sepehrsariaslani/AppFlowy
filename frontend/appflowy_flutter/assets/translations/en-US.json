@@ -1,10 +1,4 @@
 {
-  "notionParity": {
-    "fullWidth": "Full width",
-    "formula": "Formula",
-    "rollup": "Rollup",
-    "saveFailed": "Changes could not be saved."
-  },
   "notionUi": {
     "parentPages": "Parent pages",
     "searchSettings": "Search settings",
@@ -2814,12 +2808,6 @@
     "close": "Close",
     "title": "Form title",
     "description": "Description",
-    "questionTitle": "Question title (optional)",
-    "questionDescription": "Question description (optional)",
-    "reorderHint": "Drag the handles to change question order.",
-    "reorderQuestion": "Reorder question",
-    "preview": "Preview form",
-    "previewNotice": "Preview only. Answers are not saved.",
     "successMessage": "After-submission message",
     "chooseFields": "Choose fields to include",
     "showWhen": "Show when",
@@ -2848,7 +2836,13 @@
     "urlType": "URL",
     "mediaType": "Files and images",
     "addFiles": "Add files",
-    "removeFile": "Remove file"
+    "removeFile": "Remove file",
+    "questionTitle": "Question title (optional)",
+    "questionDescription": "Question description (optional)",
+    "reorderHint": "Drag the handles to change question order.",
+    "reorderQuestion": "Reorder question",
+    "preview": "Preview form",
+    "previewNotice": "Preview only. Answers are not saved."
   },
   "databaseTemplates": {
     "open": "Row templates",
@@ -2879,6 +2873,9 @@
     "invalidNumber": "Enter a valid number.",
     "invalidUrl": "Enter a valid web address.",
     "noSupportedFields": "This database has no fields that can be used as template defaults.",
+    "searchRelatedPages": "Search related pages",
+    "noRelatedPages": "No related pages found.",
+    "relatedPagesLoadFailed": "Related database pages could not be loaded.",
     "applyHint": "Choose a template to create a row with these values.",
     "save": "Save template"
   },
@@ -3659,9 +3656,19 @@
     "cardWidth": "Feed width",
     "propertyLayout": "Property layout",
     "searchProperties": "Search properties",
-    "openMode": {"center":"Center peek","side":"Side panel","fullPage":"Full page"},
-    "width": {"reading":"Reading width","wide":"Wide"},
-    "properties": {"compact":"Compact","stacked":"Stacked"},
+    "openMode": {
+      "center": "Center peek",
+      "side": "Side panel",
+      "fullPage": "Full page"
+    },
+    "width": {
+      "reading": "Reading width",
+      "wide": "Wide"
+    },
+    "properties": {
+      "compact": "Compact",
+      "stacked": "Stacked"
+    },
     "referenceBoardPreview": "Board preview — visible groups",
     "referenceAgendaPreview": "Calendar agenda — dated rows",
     "referenceUntitledRow": "Untitled",
@@ -3717,13 +3724,6 @@
     "sortHint": "The feed follows this view's sort order. For chronological order, select a date property in the sort menu."
   },
   "databaseGallery": {
-    "cardPreview": "Card preview",
-    "previewMode_none": "None",
-    "previewMode_cover": "Page cover",
-    "previewMode_content": "Page text",
-    "previewMode_image": "Page image",
-    "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
-    "searchProperties": "Search properties",
     "name": "Gallery",
     "createView": "Create Gallery view",
     "empty": "There are no pages in this gallery yet.",
@@ -3746,12 +3746,48 @@
     "previewEmpty": "No page content",
     "previewNoText": "No text to preview",
     "previewUnavailable": "Page preview unavailable",
-    "previewRetry": "Retry preview"
+    "previewRetry": "Retry preview",
+    "cardPreview": "Card preview",
+    "previewMode_none": "None",
+    "previewMode_cover": "Page cover",
+    "previewMode_content": "Page text",
+    "previewMode_image": "Page image",
+    "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
+    "searchProperties": "Search properties"
   },
   "databaseList": {
     "name": "List",
     "createView": "Create List view",
     "empty": "There are no pages in this list yet."
+  },
+  "databaseTimeline": {
+    "name": "Timeline",
+    "createView": "Create Timeline view",
+    "previousRange": "Previous range",
+    "nextRange": "Next range",
+    "today": "Today",
+    "scale": "Timeline scale",
+    "scale_week": "Week",
+    "scale_month": "Month",
+    "scale_quarter": "Quarter",
+    "scale_year": "Year",
+    "dateProperty": "Start date property",
+    "endDateProperty": "End date property",
+    "noEndDateProperty": "No end date property",
+    "selectDateField": "Select start date",
+    "chooseDateField": "Choose a start date property to show items on the timeline.",
+    "addDateField": "Add a date property to the database before using this timeline.",
+    "dateRangeHint": "Optionally select an end date property. Drag a card to move it; drag either end handle to change its date range.",
+    "resizeStart": "Resize start date",
+    "resizeEnd": "Resize end date",
+    "newPage": "New page today",
+    "refresh": "Refresh dates",
+    "noDate": "No date",
+    "empty": "There are no pages in this range.",
+    "loadMore": "Load more items",
+    "saveFailed": "Timeline settings could not be saved.",
+    "dateSaveFailed": "The date could not be saved. Values were reloaded from the database.",
+    "createFailed": "The page could not be created."
   },
   "databaseChart": {
     "name": "Chart",
@@ -3788,6 +3824,21 @@
     "aggregation_maximum": "Maximum",
     "aggregation_countValues": "Count numeric values",
     "donutIncompatible": "A donut requires non-negative values and a positive total. Showing bars instead."
+  },
+  "notionTemplateButton": {
+    "menuName": "Template button",
+    "defaultLabel": "Insert template",
+    "configure": "Configure template button",
+    "buttonLabel": "Button label",
+    "action": "Button action",
+    "insertContentAction": "Insert content below the button",
+    "createChildPageAction": "Create a child page",
+    "pageTitle": "New page title",
+    "pageContent": "New page content",
+    "templateContent": "Template content",
+    "markdownHint": "Markdown text is inserted as real document blocks.",
+    "insertFailed": "Could not insert the template content.",
+    "createPageFailed": "Could not create the child page."
   },
   "databaseFilterTree": {
     "rootAnd": "All top-level conditions must match",
@@ -3883,5 +3934,11 @@
     "op_onDate": "On date",
     "op_hasOption": "Has option",
     "op_lacksOption": "Does not have option"
+  },
+  "notionParity": {
+    "fullWidth": "Full width",
+    "formula": "Formula",
+    "rollup": "Rollup",
+    "saveFailed": "Changes could not be saved."
   }
 }

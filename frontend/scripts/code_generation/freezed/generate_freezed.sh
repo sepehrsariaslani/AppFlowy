@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Stop on generator failure rather than packaging stale output.
+set -e
+
 # check the cost time
 start_time=$(date +%s)
 
@@ -116,7 +119,7 @@ fi
 # Get the PID of the background process
 build_pid=$!
 
-if [ "$show_loading" = true ]; then
+if [ "$show_loading" = true ] && [ -t 1 ]; then
   # Start the loading animation
   display_loading $build_pid &
 
@@ -124,11 +127,21 @@ if [ "$show_loading" = true ]; then
   loading_pid=$!
 fi
 
-# Wait for the build_runner to finish
-wait $build_pid
-
-# Clear the line
-printf "\r%*s\r" $(($(tput cols))) ""
+# Preserve build_runner exit status, even if an animation is running.
+build_status=0
+wait "$build_pid" || build_status=$?
+if [ -n "${loading_pid:-}" ]; then
+  kill "$loading_pid" 2>/dev/null || true
+  wait "$loading_pid" 2>/dev/null || true
+fi
+if [ -t 1 ]; then
+  cols=$(tput cols 2>/dev/null || echo 80)
+  printf "\r%*s\r" "$cols" ""
+fi
+if [ "$build_status" -ne 0 ]; then
+  echo "Code generation failed (build_runner exit $build_status)." >&2
+  exit "$build_status"
+fi
 
 cd "$original_dir"
 

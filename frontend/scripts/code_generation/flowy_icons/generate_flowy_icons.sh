@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Stop on generator failure rather than packaging stale output.
+set -e
+
 # check the cost time
 start_time=$(date +%s)
 

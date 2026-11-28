@@ -6,7 +6,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_field_editor_action.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/shared/icon_emoji_picker/icon_picker.dart';
 import 'package:appflowy/util/field_type_extension.dart';
@@ -60,7 +60,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
     _bloc = FieldCellBloc(viewId: widget.viewId, fieldInfo: widget.fieldInfo);
     if (widget.isEditing) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        popoverController.show();
+        if (mounted) popoverController.show();
       });
     }
   }
@@ -76,7 +76,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
     }
     if (widget.isEditing) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        popoverController.show();
+        if (mounted) popoverController.show();
       });
     }
     super.didUpdateWidget(oldWidget);
@@ -92,7 +92,9 @@ class _GridFieldCellState extends State<GridFieldCell> {
             triggerActions: PopoverTriggerFlags.none,
             constraints: const BoxConstraints(),
             margin: EdgeInsets.zero,
-            direction: PopoverDirection.bottomWithLeftAligned,
+            direction: Directionality.of(context) == TextDirection.rtl
+                ? PopoverDirection.bottomWithRightAligned
+                : PopoverDirection.bottomWithLeftAligned,
             controller: popoverController,
             popupBuilder: (BuildContext context) {
               widget.onEditorOpened();

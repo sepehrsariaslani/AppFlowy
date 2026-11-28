@@ -61,3 +61,9 @@ cargo make --profile development-mac-arm64 appflowy-dev 2>&1 | tee /tmp/appflowy
 open appflowy_flutter/build/macos/Build/Products/Debug/AppFlowy.app
 ```
 برای اطمینان از اجرای نسخه تازه، نمونهٔ قبلی AppFlowy را با Quit ببند. برای رفع خطا، اولین خطای واقعی و خروجی نسخه‌ها و SHA را ثبت کن. از ارتقای همزمان SDK یا حذف cache/دادهٔ workspace خودداری کن. ابتدا از داده‌های محلی مهم پشتیبان بگیر؛ برای بررسی از workspace آزمایشی استفاده کن. دستور بیلد در این نوبت اجرا نشده است.
+
+## آماده‌سازی بیلد پیش از تحویل
+- منابع canonical ترجمه en-US/fa با assetها ادغام و یکسان شدند؛ کلیدهای جدید notionParity، Gallery و Form و کلیدهای موجود Timeline و Template حفظ شدند؛ هیچ مقدار مشترکی تغییر نکرد.
+- generator اصلی و generatorهای icon/freezed در اولین خطا متوقف می‌شوند؛ وضعیت واقعی build_runner در خروجی pipe/tee حفظ می‌شود، spinner در خروجی غیرترمینال اجرا نمی‌شود و log codegen verbose است.
+- سازگاری APIهای CheckboxThemeData، RadioThemeData، SwitchThemeData، DialogThemeData، ProgressIndicatorThemeData و RawMaterialButton با سورس Flutter 3.27.4 بررسی شد. این بررسی جایگزین analyze نیست.
+- اصلاح محافظت lifecycle در cover/loading/header و Full Width کاور. هیچ بیلدی در این نوبت اجرا نشده است.

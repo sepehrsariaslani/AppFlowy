@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Stop on generator failure rather than packaging stale output.
+set -e
+
 args=("$@")
 
 # check the cost time
@@ -64,7 +67,11 @@ cd ..
 cd freezed
 # Allow execution permissions on CI
 chmod +x ./generate_freezed.sh
-./generate_freezed.sh "${args[@]}" --show-loading --verbose
+if [[ -t 1 ]]; then
+    ./generate_freezed.sh "${args[@]}" --show-loading --verbose
+else
+    ./generate_freezed.sh "${args[@]}" --verbose
+fi
 
 # Return to the original directory
 cd "$original_dir"

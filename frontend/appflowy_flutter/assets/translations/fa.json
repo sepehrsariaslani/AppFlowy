@@ -1,10 +1,4 @@
 {
-  "notionParity": {
-    "fullWidth": "تمام عرض",
-    "formula": "فرمول",
-    "rollup": "رول‌آپ (Rollup)",
-    "saveFailed": "ذخیرهٔ تغییرات انجام نشد."
-  },
   "notionUi": {
     "parentPages": "صفحات والد",
     "searchSettings": "جست‌وجوی تنظیمات",
@@ -710,12 +704,6 @@
     "close": "بستن",
     "title": "عنوان فرم",
     "description": "توضیحات",
-    "questionTitle": "عنوان سؤال (اختیاری)",
-    "questionDescription": "توضیح سؤال (اختیاری)",
-    "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
-    "reorderQuestion": "تغییر ترتیب سؤال",
-    "preview": "پیش‌نمایش فرم",
-    "previewNotice": "فقط پیش‌نمایش است؛ پاسخ‌ها ذخیره نمی‌شوند.",
     "successMessage": "پیام پس از ثبت پاسخ",
     "chooseFields": "فیلدهای فرم را انتخاب کنید",
     "showWhen": "نمایش وقتی که",
@@ -744,7 +732,13 @@
     "urlType": "نشانی وب",
     "mediaType": "فایل و تصویر",
     "addFiles": "افزودن فایل",
-    "removeFile": "حذف فایل"
+    "removeFile": "حذف فایل",
+    "questionTitle": "عنوان سؤال (اختیاری)",
+    "questionDescription": "توضیح سؤال (اختیاری)",
+    "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
+    "reorderQuestion": "تغییر ترتیب سؤال",
+    "preview": "پیش‌نمایش فرم",
+    "previewNotice": "فقط پیش‌نمایش است؛ پاسخ‌ها ذخیره نمی‌شوند."
   },
   "databaseTemplates": {
     "open": "قالب‌های ردیف",
@@ -775,6 +769,9 @@
     "invalidNumber": "یک عدد معتبر وارد کنید.",
     "invalidUrl": "یک نشانی وب معتبر وارد کنید.",
     "noSupportedFields": "این دیتابیس فیلدی برای مقدار پیش‌فرض قالب ندارد.",
+    "searchRelatedPages": "جست‌وجوی صفحه‌های مرتبط",
+    "noRelatedPages": "صفحهٔ مرتبطی پیدا نشد.",
+    "relatedPagesLoadFailed": "صفحه‌های دیتابیس مرتبط بارگذاری نشدند.",
     "applyHint": "برای ساخت یک ردیف با این مقادیر، قالب را انتخاب کنید.",
     "save": "ذخیره قالب"
   },
@@ -898,9 +895,19 @@
     "cardWidth": "عرض فید",
     "propertyLayout": "چیدمان ویژگی‌ها",
     "searchProperties": "جست‌وجوی ویژگی‌ها",
-    "openMode": {"center":"پنجرهٔ مرکزی","side":"پنل کناری","fullPage":"صفحهٔ کامل"},
-    "width": {"reading":"عرض مطالعه","wide":"عریض"},
-    "properties": {"compact":"فشرده","stacked":"ستونی"},
+    "openMode": {
+      "center": "پنجرهٔ مرکزی",
+      "side": "پنل کناری",
+      "fullPage": "صفحهٔ کامل"
+    },
+    "width": {
+      "reading": "عرض مطالعه",
+      "wide": "عریض"
+    },
+    "properties": {
+      "compact": "فشرده",
+      "stacked": "ستونی"
+    },
     "referenceBoardPreview": "پیش‌نمایش برد — گروه‌های قابل نمایش",
     "referenceAgendaPreview": "برنامهٔ زمانی تقویم — ردیف‌های تاریخ‌دار",
     "referenceUntitledRow": "بدون عنوان",
@@ -956,13 +963,6 @@
     "sortHint": "ترتیب فید از مرتب‌سازی همین نما پیروی می‌کند. برای ترتیب زمانی، ویژگی تاریخ را در منوی مرتب‌سازی انتخاب کنید."
   },
   "databaseGallery": {
-    "cardPreview": "پیش‌نمایش کارت",
-    "previewMode_none": "بدون پیش‌نمایش",
-    "previewMode_cover": "جلد صفحه",
-    "previewMode_content": "متن صفحه",
-    "previewMode_image": "تصویر صفحه",
-    "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
-    "searchProperties": "جست‌وجوی ویژگی‌ها",
     "name": "گالری",
     "createView": "ایجاد نمای گالری",
     "empty": "هنوز صفحه‌ای در این گالری نیست.",
@@ -985,12 +985,48 @@
     "previewEmpty": "صفحه محتوایی ندارد",
     "previewNoText": "متنی برای پیش‌نمایش وجود ندارد",
     "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست",
-    "previewRetry": "تلاش دوباره"
+    "previewRetry": "تلاش دوباره",
+    "cardPreview": "پیش‌نمایش کارت",
+    "previewMode_none": "بدون پیش‌نمایش",
+    "previewMode_cover": "جلد صفحه",
+    "previewMode_content": "متن صفحه",
+    "previewMode_image": "تصویر صفحه",
+    "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
+    "searchProperties": "جست‌وجوی ویژگی‌ها"
   },
   "databaseList": {
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
     "empty": "هنوز صفحه‌ای در این فهرست نیست."
+  },
+  "databaseTimeline": {
+    "name": "خط زمانی",
+    "createView": "ایجاد نمای خط زمانی",
+    "previousRange": "بازهٔ قبلی",
+    "nextRange": "بازهٔ بعدی",
+    "today": "امروز",
+    "scale": "مقیاس زمانی",
+    "scale_week": "هفته",
+    "scale_month": "ماه",
+    "scale_quarter": "سه‌ماهه",
+    "scale_year": "سال",
+    "dateProperty": "ویژگی تاریخ شروع",
+    "endDateProperty": "ویژگی تاریخ پایان",
+    "noEndDateProperty": "بدون ویژگی پایان",
+    "selectDateField": "انتخاب تاریخ شروع",
+    "chooseDateField": "برای نمایش خط زمانی، ویژگی تاریخ شروع را انتخاب کنید.",
+    "addDateField": "برای استفاده از خط زمانی، ابتدا یک ویژگی تاریخ به دیتابیس اضافه کنید.",
+    "dateRangeHint": "در صورت نیاز ویژگی تاریخ پایان را هم انتخاب کنید. برای جابه‌جایی کارت آن را بکشید و برای تغییر بازه، دستگیرهٔ ابتدا یا انتهای آن را بکشید.",
+    "resizeStart": "تغییر تاریخ شروع",
+    "resizeEnd": "تغییر تاریخ پایان",
+    "newPage": "صفحهٔ جدید برای امروز",
+    "refresh": "بازخوانی تاریخ‌ها",
+    "noDate": "بدون تاریخ",
+    "empty": "در این بازه صفحه‌ای وجود ندارد.",
+    "loadMore": "بارگیری موارد بیشتر",
+    "saveFailed": "ذخیرهٔ تنظیمات خط زمانی انجام نشد.",
+    "dateSaveFailed": "تاریخ ذخیره نشد؛ مقادیر از پایگاه داده دوباره بارگیری شدند.",
+    "createFailed": "ساخت صفحه انجام نشد."
   },
   "databaseChart": {
     "name": "نمودار",
@@ -1027,6 +1063,21 @@
     "aggregation_maximum": "بیشینه",
     "aggregation_countValues": "شمارش مقادیر عددی",
     "donutIncompatible": "نمودار حلقه‌ای به مقادیر نامنفی و مجموع مثبت نیاز دارد؛ نمودار میله‌ای نمایش داده می‌شود."
+  },
+  "notionTemplateButton": {
+    "menuName": "دکمهٔ قالب",
+    "defaultLabel": "افزودن از قالب",
+    "configure": "تنظیم دکمهٔ قالب",
+    "buttonLabel": "متن دکمه",
+    "action": "عملکرد دکمه",
+    "insertContentAction": "درج محتوا زیر دکمه",
+    "createChildPageAction": "ساخت صفحهٔ زیرمجموعه",
+    "pageTitle": "عنوان صفحهٔ جدید",
+    "pageContent": "محتوای صفحهٔ جدید",
+    "templateContent": "محتوای قالب",
+    "markdownHint": "متن Markdown به بلوک‌های واقعی سند تبدیل می‌شود.",
+    "insertFailed": "درج محتوای قالب انجام نشد.",
+    "createPageFailed": "ساخت صفحهٔ زیرمجموعه انجام نشد."
   },
   "databaseFilterTree": {
     "rootAnd": "همهٔ شرط‌های سطح اصلی باید برقرار باشند",
@@ -1122,5 +1173,11 @@
     "op_onDate": "در تاریخ",
     "op_hasOption": "دارای گزینه",
     "op_lacksOption": "فاقد گزینه"
+  },
+  "notionParity": {
+    "fullWidth": "تمام عرض",
+    "formula": "فرمول",
+    "rollup": "رول‌آپ (Rollup)",
+    "saveFailed": "ذخیرهٔ تغییرات انجام نشد."
   }
 }
