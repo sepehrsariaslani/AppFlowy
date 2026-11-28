@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_field_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
@@ -17,6 +18,7 @@ Future<void> createFormulaField({
     databaseController: databaseController,
   );
   if (draft == null || !context.mounted) return;
+  if (!await canWriteView(viewId) || !context.mounted) return;
 
   final created = await FieldBackendService.createField(
     viewId: viewId,

@@ -1,3 +1,5 @@
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
@@ -7,6 +9,9 @@ import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
 import 'package:appflowy/plugins/database/widgets/formula/rollup_field_actions.dart';
+import 'package:appflowy/plugins/database/widgets/field/field_type_list.dart';
+import 'package:appflowy/util/field_type_extension.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/field_entities.pb.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -187,7 +192,9 @@ class _CellTrailing extends StatelessWidget {
   }
 }
 
-class CreateFieldButton extends StatelessWidget {
+enum _ComputedProperty { formula, rollup }
+
+class CreateFieldButton extends StatefulWidget {
   const CreateFieldButton({
     super.key,
     required this.viewId,
@@ -198,50 +205,80 @@ class CreateFieldButton extends StatelessWidget {
   final void Function(String fieldId) onFieldCreated;
 
   @override
+  State<CreateFieldButton> createState() => _CreateFieldButtonState();
+}
+
+class _CreateFieldButtonState extends State<CreateFieldButton> {
+  bool _creating = false;
+
+  Future<void> _create(Object type) async {
+    if (_creating) return;
+    setState(() => _creating = true);
+    try {
+      if (!await canWriteView(widget.viewId) || !mounted) return;
+      if (type == _ComputedProperty.formula) {
+        await createFormulaField(context: context, viewId: widget.viewId);
+      } else if (type == _ComputedProperty.rollup) {
+        await createRollupField(context: context, viewId: widget.viewId);
+      } else if (type is FieldType) {
+        final result = await FieldBackendService.createField(
+          viewId: widget.viewId,
+          fieldType: type,
+        );
+        if (!mounted) return;
+        result.fold(
+          (field) => widget.onFieldCreated(field.id),
+          (err) {
+            Log.error('Failed to create field: $err');
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              SnackBar(content: Text('notionParity.saveFailed'.tr())),
+            );
+          },
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  PopupMenuItem<Object> _item(Object value, Widget icon, String label) =>
+      PopupMenuItem<Object>(
+        value: value,
+        height: 32,
+        child: Row(children: [
+          SizedBox(width: 20, child: Center(child: icon)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ]),
+      );
+
+  @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: FlowyButton(
-            margin: GridSize.cellContentInsets,
-            radius: BorderRadius.zero,
-            text: FlowyText(
-              lineHeight: 1.0,
-              LocaleKeys.grid_field_newProperty.tr(),
-              overflow: TextOverflow.ellipsis,
-            ),
-            hoverColor: AFThemeExtension.of(context).greyHover,
-            onTap: () async {
-              final result = await FieldBackendService.createField(
-                viewId: viewId,
-              );
-              result.fold(
-                (field) => onFieldCreated(field.id),
-                (err) => Log.error("Failed to create field type option: $err"),
-              );
-            },
-            leftIcon: const FlowySvg(
-              FlowySvgs.add_less_padding_s,
-              size: Size.square(16),
-            ),
-          ),
-        ),
-        FlowyIconButton(
-          tooltipText: 'افزودن فرمول',
-          hoverColor: AFThemeExtension.of(context).greyHover,
-          onPressed: () => createFormulaField(
-            context: context,
-            viewId: viewId,
-          ),
-          icon: const Text('ƒx', style: TextStyle(fontWeight: FontWeight.w600)),
-        ),
-        FlowyIconButton(
-          tooltipText: 'افزودن Rollup',
-          hoverColor: AFThemeExtension.of(context).greyHover,
-          onPressed: () => createRollupField(context: context, viewId: viewId),
-          icon: const Text('Σ', style: TextStyle(fontWeight: FontWeight.w600)),
-        ),
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    return PopupMenuButton<Object>(
+      enabled: !_creating && (access == null ||
+          (!access.isLoadingLockStatus && access.isEditable)),
+      tooltip: LocaleKeys.grid_field_newProperty.tr(),
+      position: PopupMenuPosition.under,
+      onSelected: _create,
+      itemBuilder: (_) => [
+        for (final type in supportedFieldTypes) ...[
+          _item(type, FlowySvg(type.svgData, size: const Size.square(16)), type.i18n),
+          if (type == FieldType.Relation) ...[
+            _item(_ComputedProperty.formula, const Text('ƒx'), 'notionParity.formula'.tr()),
+            _item(_ComputedProperty.rollup, const Text('Σ'), 'notionParity.rollup'.tr()),
+          ],
+        ],
       ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(children: [
+          const FlowySvg(FlowySvgs.add_less_padding_s, size: Size.square(16)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(LocaleKeys.grid_field_newProperty.tr(),
+            overflow: TextOverflow.ellipsis)),
+        ]),
+      ),
     );
   }
 }

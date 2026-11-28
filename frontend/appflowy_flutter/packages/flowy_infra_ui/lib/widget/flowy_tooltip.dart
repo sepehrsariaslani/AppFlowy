@@ -124,7 +124,7 @@ extension FlowyToolTipExtension on BuildContext {
   double tooltipHeight({double? fontSize}) =>
       16.0 / (fontSize ?? tooltipFontSize());
 
-  Color tooltipFontColor() => Theme.of(this).colorScheme.onInverseSurface;
+  Color tooltipFontColor() => Theme.of(this).colorScheme.surface;
 
   TextStyle? tooltipTextStyle({Color? fontColor, double? fontSize}) {
     return Theme.of(this).textTheme.bodyMedium?.copyWith(
@@ -141,5 +141,5 @@ extension FlowyToolTipExtension on BuildContext {
         fontSize: fontSize,
       );
 
-  Color tooltipBackgroundColor() => Theme.of(this).colorScheme.inverseSurface;
+  Color tooltipBackgroundColor() => Theme.of(this).colorScheme.onSurface;
 }

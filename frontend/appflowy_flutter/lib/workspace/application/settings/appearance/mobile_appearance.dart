@@ -1,6 +1,7 @@
 // ThemeData in mobile
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mobile_toolbar_v3/aa_menu/_toolbar_theme.dart';
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/notion_control_themes.dart';
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -51,7 +52,15 @@ class MobileAppearance extends BaseAppearance {
     final onBackground = theme.text;
     final background = theme.surface;
 
+    final controls = NotionControlThemes(colorTheme, mobile: true);
     return ThemeData(
+      checkboxTheme: controls.checkbox,
+      switchTheme: controls.toggle,
+      chipTheme: controls.chip,
+      radioTheme: controls.radio,
+      snackBarTheme: controls.snackBar,
+      progressIndicatorTheme: controls.progress,
+      dividerTheme: DividerThemeData(color: colorTheme.outlineVariant, thickness: 1),
       useMaterial3: false,
       primaryColor: colorTheme.primary, //primary 100
       primaryColorLight: theme.tint9, //primary 80
@@ -73,14 +82,6 @@ class MobileAppearance extends BaseAppearance {
           letterSpacing: 0.05,
         ),
         shadowColor: colorTheme.outlineVariant,
-      ),
-      radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return colorTheme.primary;
-          }
-          return colorTheme.outline;
-        }),
       ),
       // button
       elevatedButtonTheme: ElevatedButtonThemeData(

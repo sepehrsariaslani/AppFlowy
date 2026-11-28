@@ -277,9 +277,9 @@ class _DocumentCoverWidgetState extends State<DocumentCoverWidget> {
     }
 
     // if the renderBox width equals to 0, it means the editor is not initialized
-    final editorWidth = renderBoxWidth != 0
-        ? min(renderBoxWidth, appearanceCubit.state.width)
-        : appearanceCubit.state.width;
+    final preferredWidth = editorState.editorStyle.maxWidth ?? appearanceCubit.state.width;
+    final availableWidth = renderBoxWidth != 0 ? renderBoxWidth : constraints.maxWidth;
+    final editorWidth = min(availableWidth, preferredWidth);
 
     // left padding + editor width + right padding = the width of the editor
     final leftOffset = (constraints.maxWidth - editorWidth) / 2.0 +

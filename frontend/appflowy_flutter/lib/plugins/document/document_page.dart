@@ -2,6 +2,7 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_appearance_cubit.dart';
+import 'package:appflowy/plugins/document/application/page_width.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/banner.dart';
 import 'package:appflowy/plugins/document/presentation/editor_drop_handler.dart';
@@ -164,7 +165,9 @@ class _DocumentPageState extends State<DocumentPage>
       return const SizedBox.shrink();
     }
 
-    final width = context.read<DocumentAppearanceCubit>().state.width;
+    final legacyWidth = context.select((DocumentAppearanceCubit cubit) => cubit.state.width);
+    final extra = context.select((ViewBloc bloc) => bloc.state.view.extra);
+    final width = resolvePageWidth(extra, legacyWidth, EditorStyleCustomizer.readingDocumentWidth);
 
     // avoid the initial selection calculation change when the editorState is not changed
     initialSelection ??= _calculateInitialSelection(editorState);

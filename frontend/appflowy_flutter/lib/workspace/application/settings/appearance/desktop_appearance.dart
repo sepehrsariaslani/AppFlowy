@@ -1,4 +1,5 @@
 import 'package:appflowy/workspace/application/settings/appearance/base_appearance.dart';
+import 'package:appflowy/workspace/application/settings/appearance/notion_control_themes.dart';
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -78,7 +79,15 @@ class DesktopAppearance extends BaseAppearance {
     }
 
     // Due to Desktop version has multiple themes, it relies on the current theme to build the ThemeData
+    final controls = NotionControlThemes(colorScheme, mobile: false);
     return ThemeData(
+      checkboxTheme: controls.checkbox,
+      switchTheme: controls.toggle,
+      chipTheme: controls.chip,
+      radioTheme: controls.radio,
+      snackBarTheme: controls.snackBar,
+      progressIndicatorTheme: controls.progress,
+      dividerTheme: DividerThemeData(color: colorScheme.outlineVariant, thickness: 1),
       visualDensity: VisualDensity.standard,
       useMaterial3: false,
       brightness: brightness,
@@ -122,10 +131,6 @@ class DesktopAppearance extends BaseAppearance {
         ),
       ),
       scaffoldBackgroundColor: theme.surface,
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: colorScheme.primary,
-        contentTextStyle: TextStyle(color: colorScheme.onPrimary),
-      ),
       scrollbarTheme: ScrollbarThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.any(scrollbarInteractiveStates.contains)

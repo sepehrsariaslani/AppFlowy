@@ -18,7 +18,7 @@
 - [x] P01.04 منوی فشردهٔ مشترک، سایهٔ سبک‌تر، Popover با حاشیهٔ معنایی و پشتیبانی از تغییر controller و visible اولیه؛ احترام به کاهش انیمیشن.
 - [x] P01.05 ورودی مشترک AFTextField با radius جدید و مدیریت تعویض controller بدون dispose کردن controller خارجی، حفظ متن هنگام انتقال به controller داخلی، به‌روزرسانی obscureText.
 - [x] P01.06a modal و menu container/section و dropdown و tooltip: سایه/حاشیه/radius/فاصله، کنترل dropdown با صفحه‌کلید، انتخاب قابل تشخیص، تعویض controller و جلوگیری از انتخاب در حالت disabled؛ tooltip از رنگ معنایی Material، محافظت callbackهای portal پس از dispose و فوکوس محدود به خود دکمه. حداقل هدف لمسی ۴۴ در AFBaseButton روی Android/iOS در حد constraints والد.
-- [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag، checkbox/radio/switch، toast، loading/error/empty، dialog، scrollbars، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
+- [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag (بخشی از Chip theme)، toastهای سفارشی، loading/error/empty، dialog، scrollbars، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. Material checkbox/radio/switch/chip/snackbar/progress/divider در هر دو پلتفرم با helper مشترک هماهنگ شده؛ بررسی بصری و کامپوننت‌های سفارشی باز است. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
 - [ ] P01.07 اجرای flutter analyze و تست‌های theme (قدیمی و جدید)، بررسی خطای CI و build حداقل macOS؛ هر خطا را رفع کن و لاگ واقعی را ثبت کن. تست‌های جدید در test/unit_test/theme/notion_shared_components_test.dart.
 - [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. آزمون هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت.
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
@@ -32,7 +32,7 @@
 ## P03 — Block Editor
 - [ ] P03.01 ممیزی بلوک‌ها، slash menu، floating toolbar، inline formatting، markdown، shortcuts.
 - [ ] P03.02 drag/drop/nesting/columns، keyboard selection، clipboard، undo/redo، code و equation.
-- [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon.
+- [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon. Full Width مستقل صفحه در منوی دسکتاپ و metadata اضافه شد؛ تست اجرایی/موبایل و alignment باقی است.
 - [ ] P03.04 تکمیل block linking، accessibility، عملکرد سند بزرگ و sync.
 - معیار خروج: سناریوی ایجاد/ویرایش/حذف/انتقال و sync در چند پلتفرم.
 
@@ -47,7 +47,7 @@
 ## P05 — Formula و Rollup بومی
 - [ ] P05.01 مدل مشترک Collab، protobuf و Rust؛ بررسی نسخه و مهاجرت بدون از دست دادن ID.
 - [ ] P05.02 evaluator نوع‌دار، Relation dependency، cycle detection، cache/invalidation.
-- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation.
+- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ اضافه شد؛ مدل native، تغییر نوع property موجود، سایر نماها و موبایل همچنان بازند.
 - معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
 
 ## P06 — Buttons و Templates
@@ -115,6 +115,8 @@
 - ۲۸ نوامبر — style: یکپارچه‌سازی کامپوننت‌های مشترک و نقشه اجرایی فازها؛ P01.02–05، appflowy_ui و تست‌های theme. تست Flutter و بازبینی تصویری اجرا نشده؛ P01.07 و سپس P01.08 ادامه دارد.
 
 - ۲۸ نوامبر — style: تکمیل منو، دیالوگ، دراپ‌داون و tooltip مشترک؛ P01.06a و اصلاح P01.03/04. فایل‌های appflowy_ui component/modal/menu/dropdown/popover و flowy_infra_ui/widget/flowy_tooltip.dart؛ تست هدف لمسی و RTL افزوده شد؛ تست و بیلد اجرا نشده‌اند. P01.07 همچنان اولین گام است.
+
+- ۲۸ نوامبر — feat: عرض مستقل صفحه و منوی مشترک Property؛ P01.06b (بخش Material controls)، P03.03 و P05.03 (بخش UI). تست‌های page width و selection controls افزوده شدند؛ اجرا نشده‌اند. مدل metadata محاسبات دست‌نخورده، P01.07/08 و بخش‌های باقی‌مانده بازند.
 
 ## فرمان‌های بررسی (از ریشه مخزن)
 ```sh

@@ -8,7 +8,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 
 typedef SelectFieldCallback = void Function(FieldType);
 
-const List<FieldType> _supportedFieldTypes = [
+const List<FieldType> supportedFieldTypes = [
   FieldType.RichText,
   FieldType.Number,
   FieldType.SingleSelect,
@@ -33,7 +33,7 @@ class FieldTypeList extends StatelessWidget with FlowyOverlayDelegate {
 
   @override
   Widget build(BuildContext context) {
-    final cells = _supportedFieldTypes.map((fieldType) {
+    final cells = supportedFieldTypes.map((fieldType) {
       return FieldTypeCell(
         fieldType: fieldType,
         onSelectField: (fieldType) {

@@ -1,4 +1,10 @@
 {
+  "notionParity": {
+    "fullWidth": "Full width",
+    "formula": "Formula",
+    "rollup": "Rollup",
+    "saveFailed": "Changes could not be saved."
+  },
   "notionUi": {
     "parentPages": "Parent pages",
     "searchSettings": "Search settings",

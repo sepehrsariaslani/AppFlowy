@@ -1,4 +1,10 @@
 {
+  "notionParity": {
+    "fullWidth": "تمام عرض",
+    "formula": "فرمول",
+    "rollup": "رول‌آپ (Rollup)",
+    "saveFailed": "ذخیرهٔ تغییرات انجام نشد."
+  },
   "notionUi": {
     "parentPages": "صفحات والد",
     "searchSettings": "جست‌وجوی تنظیمات",
