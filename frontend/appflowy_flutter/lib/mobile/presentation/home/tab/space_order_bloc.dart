@@ -1,7 +1,8 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:appflowy/core/config/kv.dart';
-import 'package:appflowy/core/config/kv_keys.dart';
+import 'package:appflowy/mobile/presentation/home/tab/mobile_tab_preferences.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:bloc/bloc.dart';
@@ -27,90 +28,70 @@ enum MobileSpaceTabType {
       case MobileSpaceTabType.favorites:
         return LocaleKeys.sideBar_favoriteSpace.tr();
       case MobileSpaceTabType.shared:
-        return 'Shared';
+        return 'notionUi.sharedSpace'.tr();
     }
   }
 }
 
 class SpaceOrderBloc extends Bloc<SpaceOrderEvent, SpaceOrderState> {
-  SpaceOrderBloc() : super(const SpaceOrderState()) {
-    on<SpaceOrderEvent>(
-      (event, emit) async {
-        await event.when(
-          initial: () async {
-            final tabsOrder = await _getTabsOrder();
-            final defaultTab = await _getDefaultTab();
-            emit(
-              state.copyWith(
-                tabsOrder: tabsOrder,
-                defaultTab: defaultTab,
-                isLoading: false,
-              ),
-            );
-          },
-          open: (index) async {
-            final tab = state.tabsOrder[index];
-            await _setDefaultTab(tab);
-          },
-          reorder: (from, to) async {
-            final tabsOrder = List.of(state.tabsOrder);
-            tabsOrder.insert(to, tabsOrder.removeAt(from));
-            await _setTabsOrder(tabsOrder);
-            emit(state.copyWith(tabsOrder: tabsOrder));
-          },
-        );
-      },
-    );
-  }
-
-  final _storage = getIt<KeyValueStorage>();
-
-  Future<MobileSpaceTabType> _getDefaultTab() async {
-    try {
-      return await _storage.getWithFormat<MobileSpaceTabType>(
-              KVKeys.lastOpenedSpace, (value) {
-            return MobileSpaceTabType.values[int.parse(value)];
-          }) ??
-          MobileSpaceTabType.spaces;
-    } catch (e) {
-      return MobileSpaceTabType.spaces;
-    }
-  }
-
-  Future<void> _setDefaultTab(MobileSpaceTabType tab) async {
-    await _storage.set(
-      KVKeys.lastOpenedSpace,
-      tab.index.toString(),
-    );
-  }
-
-  Future<List<MobileSpaceTabType>> _getTabsOrder() async {
-    try {
-      return await _storage.getWithFormat<List<MobileSpaceTabType>>(
-              KVKeys.spaceOrder, (value) {
-            final order = jsonDecode(value).cast<int>();
-            if (order.isEmpty) {
-              return MobileSpaceTabType.values;
+  SpaceOrderBloc({String accountId = '', String workspaceId = ''})
+      : _store = MobileTabPreferenceStore(getIt<KeyValueStorage>(),
+          MobileTabPreferenceStore.scopedKey(accountId, workspaceId)),
+        super(const SpaceOrderState()) {
+    on<SpaceOrderEvent>((event, emit) async {
+      await event.when(
+        initial: () async {
+          final revision = ++_revision;
+          try {
+            final snapshot = await _store.read(MobileSpaceTabType.values.length);
+            if (isClosed || emit.isDone || revision != _revision) return;
+            _apply(snapshot, emit);
+          } catch (error) {
+            Log.error(error);
+            if (!isClosed && !emit.isDone && revision == _revision) {
+              emit(state.copyWith(isLoading: false));
             }
-            if (!order.contains(MobileSpaceTabType.shared.index)) {
-              order.add(MobileSpaceTabType.shared.index);
-            }
-            return order
-                .map((e) => MobileSpaceTabType.values[e])
-                .cast<MobileSpaceTabType>()
-                .toList();
-          }) ??
-          MobileSpaceTabType.values;
-    } catch (e) {
-      return MobileSpaceTabType.values;
-    }
+          }
+        },
+        open: (index) {
+          if (state.isLoading) return;
+          final snapshot = _snapshot;
+          final next = snapshot.select(index);
+          if (next.selected == snapshot.selected) return;
+          ++_revision;
+          _apply(next, emit);
+          _save(next);
+        },
+        reorder: (from, to) {
+          if (state.isLoading) return;
+          final snapshot = _snapshot;
+          final next = snapshot.reorder(from, to);
+          if (identical(next, snapshot)) return;
+          ++_revision;
+          _apply(next, emit);
+          _save(next);
+        },
+      );
+    });
   }
 
-  Future<void> _setTabsOrder(List<MobileSpaceTabType> tabsOrder) async {
-    await _storage.set(
-      KVKeys.spaceOrder,
-      jsonEncode(tabsOrder.map((e) => e.index).toList()),
-    );
+  final MobileTabPreferenceStore _store;
+  int _revision = 0;
+
+  MobileTabPreferences get _snapshot => MobileTabPreferences(
+    order: state.tabsOrder.map((tab) => tab.index), selected: state.defaultTab.index,
+    count: MobileSpaceTabType.values.length);
+
+  void _apply(MobileTabPreferences snapshot, Emitter<SpaceOrderState> emit) {
+    emit(state.copyWith(
+      tabsOrder: snapshot.order.map((id) => MobileSpaceTabType.values[id]).toList(),
+      defaultTab: MobileSpaceTabType.values[snapshot.selected],
+      isLoading: false,
+    ));
+  }
+
+  void _save(MobileTabPreferences snapshot) {
+    unawaited(_store.write(snapshot).catchError((Object error) => Log.error(error)));
   }
 }
 

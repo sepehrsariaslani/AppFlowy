@@ -39,6 +39,9 @@ class MobileHomePageTab extends StatefulWidget {
 class _MobileHomePageTabState extends State<MobileHomePageTab>
     with SingleTickerProviderStateMixin {
   TabController? tabController;
+  bool _syncingTab = false;
+  int? _lastIndex;
+  List<MobileSpaceTabType> _renderedOrder = const [];
 
   @override
   void initState() {
@@ -72,7 +75,7 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
                 p.lastCreatedPage?.id != c.lastCreatedPage?.id,
             listener: (context, state) {
               final lastCreatedPage = state.lastCreatedPage;
-              if (lastCreatedPage != null) {
+              if (lastCreatedPage != null && lastCreatedPage.id.isNotEmpty) {
                 context.pushView(
                   lastCreatedPage,
                   tabs: [
@@ -89,7 +92,7 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
                 p.lastCreatedRootView?.id != c.lastCreatedRootView?.id,
             listener: (context, state) {
               final lastCreatedPage = state.lastCreatedRootView;
-              if (lastCreatedPage != null) {
+              if (lastCreatedPage != null && lastCreatedPage.id.isNotEmpty) {
                 context.pushView(
                   lastCreatedPage,
                   tabs: [
@@ -138,28 +141,38 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
   }
 
   void _initTabController(SpaceOrderState state) {
-    if (tabController != null) {
-      return;
+    final selected = state.tabsOrder.indexOf(state.defaultTab);
+    final index = selected < 0 ? 0 : selected;
+    _syncingTab = true;
+    try {
+      _renderedOrder = state.tabsOrder.toList();
+      if (tabController == null) {
+        tabController = TabController(length: state.tabsOrder.length, vsync: this, initialIndex: index);
+        tabController!.addListener(_onTabChange);
+      } else if (tabController!.index != index) {
+        tabController!.index = index;
+      }
+      _lastIndex = index;
+    } finally {
+      _syncingTab = false;
     }
-    tabController = TabController(
-      length: state.tabsOrder.length,
-      vsync: this,
-      initialIndex: state.tabsOrder.indexOf(state.defaultTab),
-    );
-    tabController?.addListener(_onTabChange);
   }
 
   void _onTabChange() {
-    if (tabController == null) {
-      return;
-    }
-    context
-        .read<SpaceOrderBloc>()
-        .add(SpaceOrderEvent.open(tabController!.index));
+    if (!mounted || _syncingTab || tabController == null) return;
+    final index = tabController!.index;
+    if (_lastIndex == index || index < 0 || index >= _renderedOrder.length) return;
+    _lastIndex = index;
+    final bloc = context.read<SpaceOrderBloc>();
+    final mappedIndex = bloc.state.tabsOrder.indexOf(_renderedOrder[index]);
+    if (mappedIndex >= 0) bloc.add(SpaceOrderEvent.open(mappedIndex));
   }
 
   List<Widget> _buildTabs(SpaceOrderState state) {
-    return state.tabsOrder.map((tab) {
+    return state.tabsOrder.map((tab) => KeyedSubtree(key: ValueKey(tab), child: _buildTab(tab))).toList();
+  }
+
+  Widget _buildTab(MobileSpaceTabType tab) {
       switch (tab) {
         case MobileSpaceTabType.recent:
           return const MobileRecentSpace();
@@ -170,8 +183,8 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
             children: [
               MobileHomeSpace(userProfile: widget.userProfile),
               if (showAIFloatingButton)
-                Positioned(
-                  right: 20,
+                PositionedDirectional(
+                  end: 20,
                   bottom: MediaQuery.of(context).padding.bottom + 16,
                   child: FloatingAIEntryV2(),
                 ),
@@ -192,7 +205,6 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
             workspaceId: workspaceId,
           );
       }
-    }).toList();
   }
 
   // quick create new page when clicking the add button in navigation bar

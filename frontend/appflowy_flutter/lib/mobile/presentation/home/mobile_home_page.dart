@@ -30,18 +30,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
-class MobileHomeScreen extends StatelessWidget {
+class MobileHomeScreen extends StatefulWidget {
   const MobileHomeScreen({super.key});
 
   static const routeName = '/home';
 
   @override
+  State<MobileHomeScreen> createState() => _MobileHomeScreenState();
+}
+
+class _MobileHomeScreenState extends State<MobileHomeScreen> {
+  late final _initialWorkspace = Future.wait([
+    FolderEventGetCurrentWorkspaceSetting().send(),
+    getIt<AuthService>().getUser(),
+  ]);
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-      future: Future.wait([
-        FolderEventGetCurrentWorkspaceSetting().send(),
-        getIt<AuthService>().getUser(),
-      ]),
+      future: _initialWorkspace,
       builder: (context, snapshots) {
         if (!snapshots.hasData) {
           return const Center(child: CircularProgressIndicator.adaptive());
@@ -170,9 +177,10 @@ class _HomePageState extends State<_HomePage> {
           previous.currentWorkspace?.workspaceId !=
           current.currentWorkspace?.workspaceId,
       listener: (context, state) {
-        getIt<CachedRecentService>().reset();
+        final changed = mCurrentWorkspace.value?.workspaceId != state.currentWorkspace?.workspaceId;
+        if (changed) getIt<CachedRecentService>().reset();
         mCurrentWorkspace.value = state.currentWorkspace;
-        if (FeatureFlag.search.isOn) {
+        if (changed && FeatureFlag.search.isOn) {
           // Notify command palette that workspace has changed
           context.read<CommandPaletteBloc>().add(
                 CommandPaletteEvent.workspaceChanged(
@@ -184,8 +192,8 @@ class _HomePageState extends State<_HomePage> {
           'workspace_action_result',
           const Duration(milliseconds: 150),
           () {
-            if (context.mounted && identical(context.read<UserWorkspaceBloc>().state, state)) {
-              _showResultDialog(context, state);
+            if (context.mounted) {
+              _showResultDialog(context, context.read<UserWorkspaceBloc>().state);
             }
           },
         );
@@ -216,7 +224,8 @@ class _HomePageState extends State<_HomePage> {
                 providers: [
                   BlocProvider(
                     create: (_) =>
-                        SpaceOrderBloc()..add(const SpaceOrderEvent.initial()),
+                        SpaceOrderBloc(accountId: widget.userProfile.id.toString(), workspaceId: workspaceId)
+                          ..add(const SpaceOrderEvent.initial()),
                   ),
                   BlocProvider(
                     create: (_) => SidebarSectionsBloc()
