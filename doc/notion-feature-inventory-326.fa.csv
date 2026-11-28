@@ -31,7 +31,7 @@ Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از 
 API,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 API rate limits,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 API webhooks,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Archive pages,A,ناتمام یا فقط بخشی,آرشیو مستقل از Trash برای LocalW دسکتاپ با marker پایدار در backend metadata و بازیابی بدون حذف؛ Cloud/mobile و sync/visibility سراسری باز است.
+Archive pages,A,ناتمام یا فقط بخشی,آرشیو مستقل از Trash برای LocalW دسکتاپ با marker پایدار در backend metadata و بازیابی بدون حذف؛ Cloud/mobile و sync/visibility سراسری باز است. refresh رویدادی و تست index عمیق اضافه شد؛ اجرا نشده.
 Asana importer,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Audit log,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Automation conditions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

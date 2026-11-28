@@ -24,7 +24,7 @@ class _PageArchiveHostState extends State<PageArchiveHost> {
   @override
   void initState() {
     super.initState();
-    _controller.refresh();
+    _controller.start();
   }
 
   @override
@@ -86,6 +86,9 @@ class _ArchiveDialog extends StatefulWidget {
 class _ArchiveDialogState extends State<_ArchiveDialog> {
   String _query = '';
 
+  String _normalize(String value) => value.toLowerCase()
+      .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
+
   @override
   Widget build(BuildContext context) {
     final archive = widget.controller;
@@ -94,7 +97,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
       animation: archive,
       builder: (context, _) {
         final pages = archive.archivedPages.where((page) =>
-            page.nameOrDefault.toLowerCase().contains(_query)).toList()
+            _normalize(page.nameOrDefault).contains(_query)).toList()
           ..sort((a,b) => a.nameOrDefault.compareTo(b.nameOrDefault));
         return AlertDialog(
           title: Text(archiveText(context, 'Archived pages', 'صفحات آرشیوشده')),
@@ -107,7 +110,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                     'محتوا و محل اصلی صفحات آرشیوشده حفظ می‌شود.')),
                 const SizedBox(height: 12),
                 TextField(
-                  onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+                  onChanged: (value) => setState(() => _query = _normalize(value.trim())),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText: archiveText(context, 'Search archive', 'جست‌وجوی آرشیو'),
@@ -124,7 +127,9 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                 ],
                 Expanded(
                   child: pages.isEmpty
-                    ? Center(child: Text(archiveText(context, 'No archived pages', 'صفحه‌ای در آرشیو نیست')))
+                    ? Center(child: Text(_query.isNotEmpty
+                        ? archiveText(context, 'No results', 'نتیجه‌ای یافت نشد')
+                        : archiveText(context, 'No archived pages', 'صفحه‌ای در آرشیو نیست')))
                     : ListView.builder(
                       itemCount: pages.length,
                       itemBuilder: (context, index) {

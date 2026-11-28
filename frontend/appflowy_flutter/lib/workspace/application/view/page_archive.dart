@@ -1,8 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:appflowy/core/notification/folder_notification.dart';
 
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/notification.pb.dart';
+import 'package:appflowy_backend/rust_stream.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:flutter/foundation.dart';
 
 /// Archive is a visibility preference on the persisted page, not Trash,
@@ -29,19 +35,29 @@ class PageArchiveIndex {
 
   static Set<String> hidden(Iterable<ViewPB> views) {
     final byId = {for (final view in views) view.id: view};
-    final result = <String>{};
+    final resolved = <String, bool>{};
     for (final view in byId.values) {
-      final visited = <String>{};
+      final path = <String>{};
       ViewPB? node = view;
-      while (node != null && visited.add(node.id)) {
+      bool hidden = false;
+      while (node != null) {
+        final known = resolved[node.id];
+        if (known != null) {
+          hidden = known;
+          break;
+        }
+        if (!path.add(node.id)) break;
         if (archived(node)) {
-          result.add(view.id);
+          hidden = true;
           break;
         }
         node = byId[node.parentViewId];
       }
+      for (final id in path) {
+        resolved[id] = hidden;
+      }
     }
-    return result;
+    return resolved.entries.where((e) => e.value).map((e) => e.key).toSet();
   }
 
   static bool canArchive(ViewPB view) =>
@@ -61,22 +77,80 @@ class PageArchiveController extends ChangeNotifier {
   String? error;
   List<ViewPB> _views = [];
   Set<String> _hidden = {};
+  Set<String> _knownIds = {};
   int _revision = 0;
+  bool _refreshPending = false;
+  Timer? _refreshTimer;
+  StreamSubscription<dynamic>? _subscription;
+
+  void start() {
+    if (!active || _subscription != null) return;
+    final parser = FolderNotificationParser(callback: (type, result) {
+      if (!active || result.isFailure) return;
+      switch (type) {
+        case FolderNotification.DidUpdateView:
+        case FolderNotification.DidUpdateChildViews:
+        case FolderNotification.DidUpdateWorkspaceViews:
+        case FolderNotification.DidUpdateSectionViews:
+        case FolderNotification.DidMoveViewToTrash:
+        case FolderNotification.DidRestoreView:
+        case FolderNotification.DidDeleteView:
+        case FolderNotification.DidUpdateTrash:
+          _scheduleRefresh();
+          break;
+        default:
+          break;
+      }
+    });
+    _subscription = RustStreamReceiver.listen(parser.parse);
+    unawaited(refresh());
+  }
+
+  void _scheduleRefresh() {
+    if (!active) return;
+    _refreshPending = true;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 250), () {
+      _refreshTimer = null;
+      if (!busy && active) {
+        _refreshPending = false;
+        unawaited(refresh());
+      }
+    });
+  }
+
+  void _finish(int revision) {
+    if (!active || revision != _revision) return;
+    busy = false;
+    notifyListeners();
+    if (_refreshPending && _refreshTimer == null) {
+      _refreshPending = false;
+      unawaited(refresh());
+    }
+  }
 
   bool get active => !_disposed && isCurrent();
   List<ViewPB> get archivedPages => List.unmodifiable(
       _views.where(PageArchiveIndex.archived));
-  bool hides(ViewPB view) => _hidden.contains(view.id) || PageArchiveIndex.archived(view);
+  // A fresh authoritative snapshot takes precedence over old favorites or
+  // parent-child protobufs still holding the previous archive marker.
+  bool hides(ViewPB view) => _knownIds.contains(view.id)
+      ? _hidden.contains(view.id) : PageArchiveIndex.archived(view);
   bool hidesId(String id) => _hidden.contains(id);
 
   void _replace(List<ViewPB> views) {
     _views = views;
     _hidden = PageArchiveIndex.hidden(views);
+    _knownIds = views.map((view) => view.id).toSet();
     loaded = true;
   }
 
   Future<void> refresh() async {
-    if (!active || busy) return;
+    if (!active) return;
+    if (busy) {
+      _refreshPending = true;
+      return;
+    }
     final revision = ++_revision;
     busy = true;
     error = null;
@@ -89,10 +163,7 @@ class PageArchiveController extends ChangeNotifier {
     } catch (failure) {
       if (active) error = failure.toString();
     } finally {
-      if (active && revision == _revision) {
-        busy = false;
-        notifyListeners();
-      }
+      _finish(revision);
     }
   }
 
@@ -131,10 +202,7 @@ class PageArchiveController extends ChangeNotifier {
       if (active) error = failure.toString();
       return false;
     } finally {
-      if (active && revision == _revision) {
-        busy = false;
-        notifyListeners();
-      }
+      _finish(revision);
     }
   }
 
@@ -142,6 +210,8 @@ class PageArchiveController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     ++_revision;
+    _refreshTimer?.cancel();
+    unawaited(_subscription?.cancel() ?? Future<void>.value());
     super.dispose();
   }
 }

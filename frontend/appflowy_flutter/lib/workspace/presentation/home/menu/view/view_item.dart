@@ -894,6 +894,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
         archiveAction: archive != null && archive.loaded && !archive.busy &&
             PageArchiveIndex.canArchive(widget.view)
           ? () async {
+              final pageId = widget.view.id;
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
@@ -910,7 +911,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                 ),
               );
               if (confirmed != true || !archive.active) return;
-              final ok = await archive.setArchived(widget.view.id, true);
+              final ok = await archive.setArchived(pageId, true);
               if (!context.mounted) return;
               showToastNotification(context: context,
                 message: ok ? archiveText(context, 'Page archived', 'صفحه آرشیو شد')

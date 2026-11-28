@@ -195,7 +195,9 @@ class FavoriteMoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final favoriteBloc = context.watch<FavoriteBloc>();
     final tabsBloc = context.read<TabsBloc>();
-    final unpinnedViews = favoriteBloc.state.unpinnedViews;
+    final archive = PageArchiveScope.of(context);
+    final unpinnedViews = favoriteBloc.state.unpinnedViews
+        .where((entry) => archive?.hides(entry.item) != true).toList();
     // only show the more button if there are unpinned views
     if (unpinnedViews.isEmpty) {
       return const SizedBox.shrink();

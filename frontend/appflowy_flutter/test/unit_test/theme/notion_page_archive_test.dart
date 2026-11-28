@@ -27,6 +27,14 @@ void main() {
     ]), {'b','c'});
   });
 
+  test('archive index handles a long tree without recursion', () {
+    final views = [page('0', 'root', extra:'{"notion_archive_v1":true}')];
+    for (var i = 1; i < 2500; i++) {
+      views.add(page('$i', '${i - 1}'));
+    }
+    expect(PageArchiveIndex.hidden(views.reversed).length, 2500);
+  });
+
   test('root, database, and locked pages cannot be archived', () {
     expect(PageArchiveIndex.canArchive(page('root','root')), isFalse);
     final locked = page('a','root')..isLocked = true;
