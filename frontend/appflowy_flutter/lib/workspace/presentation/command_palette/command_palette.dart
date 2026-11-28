@@ -14,6 +14,7 @@ import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
 import 'package:appflowy/workspace/presentation/home/shortcut_reference.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/palette_command_list.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
 import 'package:appflowy/plugins/util.dart';
@@ -71,6 +72,7 @@ class CommandPalette extends InheritedWidget {
     UserWorkspaceBloc? workspaceBloc,
     SpaceBloc? spaceBloc,
     HomeSettingBloc? homeSettings,
+    FavoriteBloc? favoriteBloc,
   }) {
     final old = notifier.value;
     notifier.value = CommandPaletteNotifierValue(
@@ -78,6 +80,7 @@ class CommandPalette extends InheritedWidget {
       userWorkspaceBloc: workspaceBloc,
       spaceBloc: spaceBloc,
       homeSettings: homeSettings ?? old.homeSettings,
+      favoriteBloc: favoriteBloc ?? old.favoriteBloc,
     );
   }
 
@@ -136,6 +139,7 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
       _isOpen = true;
       final generation = ++_overlayGeneration;
       final homeSettings = _toggleNotifier.value.homeSettings;
+      final favoriteBloc = _toggleNotifier.value.favoriteBloc;
       final appearance = context.read<AppearanceSettingsCubit>();
       final workspaceBloc = _toggleNotifier.value.userWorkspaceBloc;
       final spaceBloc = _toggleNotifier.value.spaceBloc;
@@ -153,6 +157,7 @@ class _CommandPaletteControllerState extends State<_CommandPaletteController> {
             if (workspaceBloc != null && !workspaceBloc.isClosed) BlocProvider.value(value: workspaceBloc),
             if (spaceBloc != null && !spaceBloc.isClosed) BlocProvider.value(value: spaceBloc),
             if (homeSettings != null && !homeSettings.isClosed) BlocProvider.value(value: homeSettings),
+            if (favoriteBloc != null && !favoriteBloc.isClosed) BlocProvider.value(value: favoriteBloc),
             BlocProvider.value(value: appearance),
           ],
           child: CommandPaletteModal(shortcutBuilder: _buildShortcut),
@@ -210,6 +215,7 @@ class CommandPaletteModal extends StatefulWidget {
 
 class _CommandPaletteModalState extends State<CommandPaletteModal> {
   final _commandsKey = GlobalKey<PaletteCommandListState>();
+  final _resultsKey = GlobalKey<SearchResultListState>();
 
   @override
   Widget build(BuildContext context) {
@@ -258,12 +264,20 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                 child: Column(
                   children: [
                     SearchField(query: state.query, isLoading: searching,
-                      onCommandKey: (key, text) {
-                        if (!text.trim().startsWith('>')) return false;
-                        if (text.trim() != state.query) return key == LogicalKeyboardKey.enter ||
-                            key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.arrowUp ||
-                            key == LogicalKeyboardKey.arrowDown;
-                        return _commandsKey.currentState?.handleKey(key) ?? false;
+                      onPaletteKey: (key, text) {
+                        final query = text.trim();
+                        final enter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+                        final arrow = key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown;
+                        if (query.isEmpty) return false;
+                        if (query != context.read<CommandPaletteBloc>().state.query || query != state.query) {
+                          return enter || arrow;
+                        }
+                        if (query.startsWith('>')) return _commandsKey.currentState?.handleKey(key) ?? (enter || arrow);
+                        if (enter) {
+                          _resultsKey.currentState?.openSelected();
+                          return true;
+                        }
+                        return false;
                       }),
                     if (noQuery)
                       Padding(
@@ -289,6 +303,7 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                     if (!commandMode && hasResult && hasQuery)
                       Flexible(
                         child: SearchResultList(
+                          key: _resultsKey,
                           cachedViews: state.cachedViews,
                           resultItems:
                               state.combinedResponseItems.values.toList(),
@@ -328,6 +343,7 @@ class _PaletteCommands extends StatelessWidget {
     final tabs = getIt<TabsBloc>();
     final home = context.read<HomeSettingBloc?>();
     final appearance = context.read<AppearanceSettingsCubit?>();
+    final favoriteBloc = context.watch<FavoriteBloc?>();
     final workspace = context.watch<UserWorkspaceBloc?>()?.state.currentWorkspace;
     final mod = UniversalPlatform.isMacOS ? '⌘' : 'Ctrl';
     return BlocBuilder<TabsBloc, TabsState>(
@@ -339,6 +355,8 @@ class _PaletteCommands extends StatelessWidget {
           final notifier = current.plugin.notifier;
           final view = notifier is ViewPluginNotifier ? notifier.view : null;
           final hasPage = view != null && !view.isSpace;
+          final favorites = favoriteBloc?.state;
+          final isFavorite = view != null && (favorites?.views.any((entry) => entry.item.id == view.id) ?? false);
           final canUseWorkspace = workspace != null && !tabs.isRestoringSession;
           PaletteCommand command(String id, String label, IconData icon,
             List<String> aliases, VoidCallback action, {bool enabled = true, String? shortcut}) =>
@@ -373,6 +391,11 @@ class _PaletteCommands extends StatelessWidget {
             command('closeOthers', 'tabMenu.closeOthers', Icons.tab_unselected, ['close other tabs', 'بستن سایر تب ها'],
               () => tabs.add(TabsEvent.closeOtherTabs(current.plugin.id)),
               enabled: state.pageManagers.any((manager) => !identical(manager, current) && !manager.isPinned)),
+            command('favorite', isFavorite ? 'tabMenu.unfavorite' : 'tabMenu.favorite',
+              isFavorite ? Icons.star : Icons.star_border, ['favorite', 'unfavorite', 'bookmark', 'علاقه مندی'],
+              () { if (view != null && favoriteBloc != null && !favoriteBloc.isClosed) {
+                favoriteBloc.add(FavoriteEvent.toggle(view));
+              } }, enabled: hasPage && canUseWorkspace && favorites?.isLoading == false),
             command('rename', 'notionUi.shortcutRename', Icons.edit_outlined, ['rename page', 'نام صفحه'],
               () => getIt<RenameViewBloc>().add(const RenameViewEvent.open()),
               enabled: hasPage && view?.isLocked == false, shortcut: 'F2'),
@@ -463,12 +486,14 @@ class CommandPaletteNotifierValue {
     this.userWorkspaceBloc,
     this.spaceBloc,
     this.homeSettings,
+    this.favoriteBloc,
   });
 
   final bool isOpen;
   final UserWorkspaceBloc? userWorkspaceBloc;
   final SpaceBloc? spaceBloc;
   final HomeSettingBloc? homeSettings;
+  final FavoriteBloc? favoriteBloc;
 
   CommandPaletteNotifierValue copyWith({
     bool? isOpen,
@@ -480,6 +505,7 @@ class CommandPaletteNotifierValue {
       userWorkspaceBloc: userWorkspaceBloc ?? this.userWorkspaceBloc,
       spaceBloc: spaceBloc ?? this.spaceBloc,
       homeSettings: homeSettings,
+      favoriteBloc: favoriteBloc,
     );
   }
 }

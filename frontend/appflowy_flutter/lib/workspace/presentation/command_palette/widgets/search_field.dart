@@ -11,11 +11,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class SearchField extends StatefulWidget {
-  const SearchField({super.key, this.query, this.isLoading = false, this.onCommandKey});
+  const SearchField({super.key, this.query, this.isLoading = false, this.onPaletteKey});
 
   final String? query;
   final bool isLoading;
-  final bool Function(LogicalKeyboardKey key, String text)? onCommandKey;
+  final bool Function(LogicalKeyboardKey key, String text)? onPaletteKey;
 
   @override
   State<SearchField> createState() => _SearchFieldState();
@@ -45,7 +45,7 @@ class _SearchFieldState extends State<SearchField> {
     final composing = controller.value.composing;
     if (composing.isValid && !composing.isCollapsed) return KeyEventResult.ignored;
     if (node.hasFocus && event is KeyDownEvent &&
-        widget.onCommandKey?.call(event.logicalKey, controller.text) == true) {
+        widget.onPaletteKey?.call(event.logicalKey, controller.text) == true) {
       return KeyEventResult.handled;
     }
     if (node.hasFocus &&

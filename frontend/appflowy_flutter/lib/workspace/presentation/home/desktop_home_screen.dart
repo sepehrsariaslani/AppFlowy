@@ -148,6 +148,7 @@ class _DesktopHomeScreenState extends State<DesktopHomeScreen> {
                           workspaceBloc: workspaceBloc,
                           spaceBloc: spaceBloc,
                           homeSettings: context.read<HomeSettingBloc>(),
+                          favoriteBloc: context.read<FavoriteBloc>(),
                         );
                       },
                       child: HomeHotKeys(

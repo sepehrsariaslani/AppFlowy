@@ -9,6 +9,7 @@ import 'package:appflowy_backend/protobuf/flowy-search/result.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pbenum.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:collection/collection.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,12 +31,27 @@ class SearchResultList extends StatefulWidget {
   final List<SearchSummaryPB> resultSummaries;
 
   @override
-  State<SearchResultList> createState() => _SearchResultListState();
+  State<SearchResultList> createState() => SearchResultListState();
 }
 
-class _SearchResultListState extends State<SearchResultList> {
+class SearchResultListState extends State<SearchResultList> {
   late final SearchResultListBloc bloc;
   SearchMetadataFilter _filter = const SearchMetadataFilter();
+  bool _opening = false;
+
+  /// Enter from the search field uses the same filtered list as the UI.
+  void openSelected() {
+    if (!mounted || _opening) return;
+    final palette = context.read<CommandPaletteBloc>().state;
+    final query = palette.query ?? '';
+    if (query.isEmpty || query.startsWith('>')) return;
+    final items = widget.resultItems.where((item) =>
+      palette.combinedResponseItems.containsKey(item.id) && _matches(context, item, query)).toList();
+    if (items.isEmpty) return;
+    final hovered = bloc.state.hoveredResult?.id;
+    final selected = items.where((item) => item.id == hovered).firstOrNull ?? items.first;
+    bloc.add(SearchResultListEvent.openPage(pageId: selected.id));
+  }
 
   String? _account(BuildContext context) => context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
 
@@ -63,9 +79,12 @@ class _SearchResultListState extends State<SearchResultList> {
       child: BlocListener<SearchResultListBloc, SearchResultListState>(
         listener: (context, state) {
           final pageId = state.openPageId;
-          final query = context.read<CommandPaletteBloc>().state.query ?? '';
-          if (pageId != null && pageId.isNotEmpty && widget.resultItems.any((item) =>
+          final palette = context.read<CommandPaletteBloc>().state;
+          final query = palette.query ?? '';
+          if (!_opening && pageId != null && pageId.isNotEmpty &&
+              palette.combinedResponseItems.containsKey(pageId) && widget.resultItems.any((item) =>
               item.id == pageId && _matches(context, item, query))) {
+            _opening = true;
             FlowyOverlay.pop(context);
             pageId.navigateTo();
           }
