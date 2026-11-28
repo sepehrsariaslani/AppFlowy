@@ -13,8 +13,18 @@ enum _Choice with AFDropDownMenuMixin {
   final String label;
 }
 
+class _LongChoice with AFDropDownMenuMixin {
+  const _LongChoice(this.label);
+  @override
+  final String label;
+}
+
 void main() {
-  Widget host(Widget child, {bool dark = false, bool rtl = false}) => MaterialApp(
+  Widget host(Widget child, {bool dark = false, bool rtl = false, double scale = 1}) => MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
         theme: ThemeData(platform: TargetPlatform.android),
         home: AppFlowyTheme(
           data: dark
@@ -214,6 +224,106 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.isOpen, isFalse);
     expect(find.text('First'), findsNothing);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('long dropdown scrolls to End and Home at large RTL text scale',
+      (tester) async {
+    final controller = AFPopoverController();
+    final items = List.generate(100, (i) => _LongChoice('گزینه $i'));
+    _LongChoice? selected;
+    await tester.pumpWidget(host(
+      SizedBox(
+        width: 240,
+        child: AFDropDownMenu<_LongChoice>(
+          items: items,
+          selectedItems: const [],
+          emptyLabel: 'انتخاب',
+          controller: controller,
+          onSelected: (value) => selected = value,
+        ),
+      ),
+      dark: true,
+      rtl: true,
+      scale: 2,
+    ));
+    await tester.tap(find.text('انتخاب'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(find.text('گزینه 99').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    expect(find.text('گزینه 0').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, same(items.last));
+    expect(controller.isOpen, isFalse);
+    // Selection restores focus to the trigger: Enter opens it again.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('base button does not dispose a caller-owned focus node',
+      (tester) async {
+    final first = FocusNode();
+    final second = FocusNode();
+    Widget button(FocusNode node) => AFBaseButton(
+      focusNode: node,
+      onTap: () {},
+      padding: EdgeInsets.zero,
+      borderRadius: 4,
+      builder: (_, __, ___) => const Text('Go'),
+    );
+    await tester.pumpWidget(host(button(first)));
+    first.requestFocus();
+    await tester.pump();
+    expect(first.hasPrimaryFocus, isTrue);
+    await tester.pumpWidget(host(button(second)));
+    second.requestFocus();
+    await tester.pump();
+    expect(second.hasPrimaryFocus, isTrue);
+    await tester.pumpWidget(host(const SizedBox()));
+    first.addListener(() {});
+    second.addListener(() {});
+    first.dispose();
+    second.dispose();
+  });
+
+  testWidgets('empty dropdown ignores navigation and can be dismissed',
+      (tester) async {
+    final controller = AFPopoverController();
+    await tester.pumpWidget(host(SizedBox(
+      width: 200,
+      child: AFDropDownMenu<_Choice>(
+        items: const [],
+        selectedItems: const [],
+        emptyLabel: 'Empty',
+        controller: controller,
+        onSelected: (_) => fail('empty menu must not select'),
+      ),
+    )));
+    await tester.tap(find.text('Empty'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(controller.isOpen, isFalse);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(host(const SizedBox()));
     controller.dispose();
   });

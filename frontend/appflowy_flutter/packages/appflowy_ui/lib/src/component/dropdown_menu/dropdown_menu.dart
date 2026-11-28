@@ -46,6 +46,7 @@ class AFDropDownMenu<T extends AFDropDownMenuMixin> extends StatefulWidget {
 class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
     extends State<AFDropDownMenu<T>> {
   late AFPopoverController controller;
+  final _triggerFocus = FocusNode(debugLabel: 'AFDropdown trigger');
   bool get disabled => widget.isDisabled || widget.onSelected == null;
   bool isOpen = false;
 
@@ -77,8 +78,15 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
     });
   }
 
+  void _dismissAndRestoreFocus() {
+    if (!mounted || disabled) return;
+    controller.hide();
+    _triggerFocus.requestFocus();
+  }
+
   @override
   void dispose() {
+    _triggerFocus.dispose();
     controller.removeListener(popoverListener);
     if (widget.controller == null) controller.dispose();
     super.dispose();
@@ -120,17 +128,19 @@ class _AFDropDownMenuState<T extends AFDropDownMenuMixin>
                     if (disabled) return;
                     if ((widget.closeOnSelect == null && !widget.isMultiselect) ||
                         widget.closeOnSelect == true) {
-                      controller.hide();
+                      _dismissAndRestoreFocus();
                     }
                     widget.onSelected?.call(item);
                   },
                   selectedItems: widget.selectedItems,
+                  onDismiss: _dismissAndRestoreFocus,
                   selectedIcon: widget.selectedIcon,
                   isMultiselect: widget.isMultiselect,
                 ),
               );
             },
             child: AFBaseButton(
+              focusNode: _triggerFocus,
               onTap: disabled ? null : controller.toggle,
               disabled: disabled,
               borderRadius: theme.borderRadius.xs,
@@ -278,12 +288,12 @@ class _DropdownButtonContents<T extends AFDropDownMenuMixin>
 }
 
 class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
-    extends StatelessWidget {
+    extends StatefulWidget {
   const _DropdownPopoverContents({
-    super.key,
     required this.items,
     this.selectedItems = const [],
     this.onSelected,
+    required this.onDismiss,
     this.isMultiselect = false,
     this.selectedIcon,
   });
@@ -291,90 +301,214 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
   final List<T> items;
   final List<T> selectedItems;
   final void Function(T? value)? onSelected;
+  final VoidCallback onDismiss;
   final bool isMultiselect;
   final Widget? selectedIcon;
 
   @override
+  State<_DropdownPopoverContents<T>> createState() =>
+      _DropdownPopoverContentsState<T>();
+}
+
+class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
+    extends State<_DropdownPopoverContents<T>> {
+  final _focus = FocusNode(debugLabel: 'AFDropdown options');
+  final _scroll = ScrollController();
+  int _activeIndex = -1;
+  double _rowExtent = 0;
+  double _listPadding = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeIndex = _initialIndex();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _focus.requestFocus();
+      _revealActive();
+    });
+  }
+
+  int _initialIndex() {
+    if (widget.items.isEmpty) return -1;
+    final selected = widget.items.indexWhere(widget.selectedItems.contains);
+    return selected < 0 ? 0 : selected;
+  }
+
+  @override
+  void didUpdateWidget(covariant _DropdownPopoverContents<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.items, widget.items)) {
+      final previous = _activeIndex >= 0 &&
+              _activeIndex < oldWidget.items.length
+          ? oldWidget.items[_activeIndex]
+          : null;
+      final index = widget.items.indexWhere((item) => item == previous);
+      _activeIndex = index < 0 ? _initialIndex() : index;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealActive();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _revealActive() {
+    if (_activeIndex < 0 || !_scroll.hasClients || _rowExtent <= 0) return;
+    final position = _scroll.position;
+    if (!position.hasContentDimensions) return;
+    final top = _listPadding + _activeIndex * _rowExtent;
+    final bottom = top + _rowExtent;
+    var target = position.pixels;
+    if (top < target) {
+      target = top;
+    } else if (bottom > target + position.viewportDimension) {
+      target = bottom - position.viewportDimension;
+    }
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if (target != position.pixels) _scroll.jumpTo(target);
+  }
+
+  void _moveTo(int index) {
+    if (widget.items.isEmpty) return;
+    final next = index.clamp(0, widget.items.length - 1).toInt();
+    setState(() => _activeIndex = next);
+    _revealActive();
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) widget.onDismiss();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _moveTo(_activeIndex + 1);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _moveTo(_activeIndex - 1);
+    } else if (key == LogicalKeyboardKey.home) {
+      _moveTo(0);
+    } else if (key == LogicalKeyboardKey.end) {
+      _moveTo(widget.items.length - 1);
+    } else if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent &&
+          _activeIndex >= 0 &&
+          _activeIndex < widget.items.length) {
+        widget.onSelected?.call(widget.items[_activeIndex]);
+      }
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
+    final style = theme.textStyle.body.standard(
+      color: theme.textColorScheme.primary,
+    );
+    final painter = TextPainter(
+      text: TextSpan(text: 'Mgآ', style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final platform = Theme.of(context).platform;
+    final mobile = platform == TargetPlatform.android ||
+        platform == TargetPlatform.iOS;
+    // Keep a predictable extent for virtualized keyboard scrolling, but
+    // measure the scaled text rather than clipping it to a fixed row height.
+    final contentHeight = painter.height > 20 ? painter.height : 20.0;
+    painter.dispose();
+    final measured = contentHeight + theme.spacing.xs * 2 + 4;
+    final minimum = mobile ? 44.0 : 30.0;
+    final extent = measured > minimum ? measured : minimum;
+    if (_rowExtent != extent || _listPadding != theme.spacing.xs) {
+      _rowExtent = extent;
+      _listPadding = theme.spacing.xs;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _focus.hasFocus) _revealActive();
+      });
+    }
 
-    return FocusScope(
-      autofocus: true,
-      onKeyEvent: (node, event) {
-        if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-          return KeyEventResult.ignored;
-        }
-        final focused = FocusManager.instance.primaryFocus;
-        if (focused == null) return KeyEventResult.ignored;
-        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          focused.nextFocus();
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          focused.previousFocus();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
+    return Focus(
+      focusNode: _focus,
+      descendantsAreTraversable: false,
+      onKeyEvent: _handleKey,
+      onFocusChange: (_) {
+        if (mounted) setState(() {});
       },
       child: ListView.builder(
-        itemCount: items.length,
+        controller: _scroll,
+        itemCount: widget.items.length,
+        itemExtent: _rowExtent,
         physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.all(theme.spacing.xs),
+        padding: EdgeInsets.all(_listPadding),
         shrinkWrap: true,
-        itemBuilder: itemBuilder,
+        itemBuilder: (context, index) => _buildItem(context, index, style),
       ),
     );
   }
 
-  Widget itemBuilder(BuildContext context, int index) {
+  Widget _buildItem(BuildContext context, int index, TextStyle style) {
     final theme = AppFlowyTheme.of(context);
-    final item = items[index];
+    final item = widget.items[index];
+    final selected = widget.selectedItems.contains(item);
+    final active = _focus.hasFocus && _activeIndex == index;
 
     return Semantics(
-      selected: selectedItems.contains(item),
+      selected: selected,
       child: AFBaseButton(
-        autofocus: index == 0,
         padding: EdgeInsets.symmetric(
           vertical: theme.spacing.xs,
           horizontal: theme.spacing.m,
         ),
         borderRadius: theme.borderRadius.xs,
-        borderColor: (context, isHovering, disabled, isFocused) {
-          return Colors.transparent;
-        },
-        builder: (context, _, __) {
-          return Row(
-            spacing: theme.spacing.m,
-            children: [
-              Expanded(
-                child: Text(
-                  item.label,
-                  style: theme.textStyle.body
-                      .standard(color: theme.textColorScheme.primary)
-                      .copyWith(overflow: TextOverflow.ellipsis),
-                ),
+        borderColor: (_, __, ___, focused) =>
+            active || focused
+                ? theme.borderColorScheme.themeThick
+                : Colors.transparent,
+        builder: (context, _, __) => Row(
+          spacing: theme.spacing.m,
+          children: [
+            Expanded(
+              child: Text(
+                item.label,
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (selectedItems.contains(item))
-                selectedIcon ??
-                    Icon(
-                      Icons.check,
-                      color: theme.fillColorScheme.themeThick,
-                      size: 20.0,
-                    ),
-            ],
-          );
-        },
-        backgroundColor: (context, isHovering, _) {
-          if (selectedItems.contains(item) && !isMultiselect) {
+            ),
+            if (selected)
+              widget.selectedIcon ??
+                  Icon(
+                    Icons.check,
+                    color: theme.fillColorScheme.themeThick,
+                    size: 20,
+                  ),
+          ],
+        ),
+        backgroundColor: (_, hovering, __) {
+          if (selected && !widget.isMultiselect) {
             return theme.fillColorScheme.themeSelect;
           }
-          if (isHovering) {
-            return theme.fillColorScheme.contentHover;
-          }
+          if (active || hovering) return theme.fillColorScheme.contentHover;
           return Colors.transparent;
         },
-        onTap: () {
-          onSelected?.call(item);
+        onTap: widget.onSelected == null ? null : () {
+          setState(() => _activeIndex = index);
+          widget.onSelected?.call(item);
         },
       ),
     );

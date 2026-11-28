@@ -28,6 +28,7 @@ class AFBaseButton extends StatefulWidget {
     this.disabled = false,
     this.autofocus = false,
     this.showFocusRing = true,
+    this.focusNode,
   });
 
   final VoidCallback? onTap;
@@ -42,6 +43,9 @@ class AFBaseButton extends StatefulWidget {
   final bool autofocus;
   final bool showFocusRing;
 
+  /// Optional caller-owned focus node, e.g. for returning focus from a menu.
+  final FocusNode? focusNode;
+
   final Widget Function(
     BuildContext context,
     bool isHovering,
@@ -53,10 +57,10 @@ class AFBaseButton extends StatefulWidget {
 }
 
 class _AFBaseButtonState extends State<AFBaseButton> {
-  final FocusNode focusNode = FocusNode();
+  final FocusNode _ownedFocusNode = FocusNode();
+  FocusNode get focusNode => widget.focusNode ?? _ownedFocusNode;
 
   bool isHovering = false;
-  bool isFocused = false;
   bool _pressed = false;
 
   void _setPressed(bool value) {
@@ -65,7 +69,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
   bool get disabled => widget.disabled || widget.onTap == null;
   bool get hovering => !disabled && isHovering;
-  bool get focused => !disabled && isFocused;
+  bool get focused => !disabled && focusNode.hasFocus;
 
   @override
   void didUpdateWidget(covariant AFBaseButton oldWidget) {
@@ -78,7 +82,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
   @override
   void dispose() {
-    focusNode.dispose();
+    _ownedFocusNode.dispose();
     super.dispose();
   }
 
@@ -99,8 +103,8 @@ class _AFBaseButtonState extends State<AFBaseButton> {
       enabled: !disabled,
       child: Focus(
         focusNode: focusNode,
-        onFocusChange: (value) {
-          if (mounted) setState(() => isFocused = value);
+        onFocusChange: (_) {
+          if (mounted) setState(() {});
         },
         autofocus: widget.autofocus && !disabled,
         canRequestFocus: !disabled,
