@@ -1,9 +1,9 @@
-import 'package:appflowy/plugins/document/presentation/editor_plugins/base/toolbar_extension.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
 import 'toolbar_animation.dart';
+import 'toolbar_geometry.dart';
 
 class DesktopFloatingToolbar extends StatefulWidget {
   const DesktopFloatingToolbar({
@@ -12,12 +12,14 @@ class DesktopFloatingToolbar extends StatefulWidget {
     required this.child,
     required this.onDismiss,
     this.enableAnimation = true,
+    required this.textDirection,
   });
 
   final EditorState editorState;
   final Widget child;
   final VoidCallback onDismiss;
   final bool enableAnimation;
+  final TextDirection textDirection;
 
   @override
   State<DesktopFloatingToolbar> createState() => _DesktopFloatingToolbarState();
@@ -26,19 +28,11 @@ class DesktopFloatingToolbar extends StatefulWidget {
 class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
   EditorState get editorState => widget.editorState;
 
-  _Position? position;
   final toolbarController = getIt<FloatingToolbarController>();
 
   @override
   void initState() {
     super.initState();
-    final selection = editorState.selection;
-    if (selection == null || selection.isCollapsed) {
-      return;
-    }
-    final selectionRect = editorState.selectionRects();
-    if (selectionRect.isEmpty) return;
-    position = calculateSelectionMenuOffset(selectionRect.first);
     toolbarController._addCallback(dismiss);
   }
 
@@ -50,55 +44,84 @@ class _DesktopFloatingToolbarState extends State<DesktopFloatingToolbar> {
 
   @override
   Widget build(BuildContext context) {
-    if (position == null) return Container();
-    return Positioned(
-      left: position!.left,
-      top: position!.top,
-      right: position!.right,
-      child: widget.enableAnimation && !(MediaQuery.maybeOf(context)?.disableAnimations ?? false)
-          ? ToolbarAnimationWidget(child: widget.child)
-          : widget.child,
+    final selection = editorState.selection;
+    final editorBox = editorState.renderBox;
+    final overlayBox =
+        Overlay.of(context, rootOverlay: true).context.findRenderObject();
+    if (selection == null ||
+        selection.isCollapsed ||
+        editorBox == null ||
+        !editorBox.attached ||
+        !editorBox.hasSize ||
+        overlayBox is! RenderBox ||
+        !overlayBox.attached ||
+        !overlayBox.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final origin = overlayBox.globalToLocal(editorBox.localToGlobal(Offset.zero));
+    final editorRect = origin & editorBox.size;
+    final overlayRect = Offset.zero & overlayBox.size;
+    final visible = editorRect.intersect(overlayRect);
+    if (visible.width <= 16 || visible.height <= 16) {
+      return const SizedBox.shrink();
+    }
+    final viewport = visible.deflate(4);
+    final overlayOrigin = overlayBox.localToGlobal(Offset.zero);
+    final anchor = visibleToolbarAnchor(
+      viewport,
+      editorState.selectionRects().map((rect) => rect.shift(-overlayOrigin)),
+    );
+    if (anchor == null) return const SizedBox.shrink();
+
+    final child = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: widget.child,
+    );
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    return Positioned.fill(
+      child: Directionality(
+        textDirection: widget.textDirection,
+        child: CustomSingleChildLayout(
+          delegate: _ToolbarLayout(viewport, anchor, widget.textDirection),
+          child: widget.enableAnimation && !reduceMotion
+              ? ToolbarAnimationWidget(child: child)
+              : child,
+        ),
+      ),
     );
   }
 
-  void dismiss() {
-    widget.onDismiss.call();
-  }
-
-  _Position calculateSelectionMenuOffset(
-    Rect rect,
-  ) {
-    const toolbarHeight = 32, topLimit = toolbarHeight + 8;
-    final bool isLongMenu = onlyShowInSingleSelectionAndTextType(editorState);
-    final editorOffset =
-        editorState.renderBox?.localToGlobal(Offset.zero) ?? Offset.zero;
-    final editorSize = editorState.renderBox?.size ?? Size.zero;
-    final menuWidth =
-        isLongMenu ? (isNarrowWindow(editorState) ? 490.0 : 660.0) : 420.0;
-    final editorRect = editorOffset & editorSize;
-    final left = rect.left, leftStart = 50;
-    final top =
-        rect.top < topLimit ? rect.bottom + topLimit : rect.top - topLimit;
-    if (left + menuWidth > editorRect.right) {
-      return _Position(
-        (editorRect.right - menuWidth).clamp(editorRect.left, editorRect.right).toDouble(),
-        top,
-        null,
-      );
-    } else if (rect.left - leftStart > 0) {
-      return _Position(rect.left - leftStart, top, null);
-    } else {
-      return _Position(rect.left, top, null);
-    }
-  }
+  void dismiss() => widget.onDismiss();
 }
 
-class _Position {
-  _Position(this.left, this.top, this.right);
+class _ToolbarLayout extends SingleChildLayoutDelegate {
+  const _ToolbarLayout(this.viewport, this.anchor, this.direction);
 
-  final double? left;
-  final double? top;
-  final double? right;
+  final Rect viewport;
+  final Rect anchor;
+  final TextDirection direction;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: viewport.width,
+        maxHeight: viewport.height,
+      ).enforce(constraints.loosen());
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => toolbarOffset(
+        viewport: viewport,
+        anchor: anchor,
+        toolbar: childSize,
+        direction: direction,
+      );
+
+  @override
+  bool shouldRelayout(covariant _ToolbarLayout oldDelegate) =>
+      viewport != oldDelegate.viewport ||
+      anchor != oldDelegate.anchor ||
+      direction != oldDelegate.direction;
 }
 
 class FloatingToolbarController {
