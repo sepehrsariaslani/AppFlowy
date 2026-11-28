@@ -142,15 +142,16 @@ class _RowEditor extends StatelessWidget {
                           editorState: editorState,
                           styleCustomizer: EditorStyleCustomizer(
                             context: context,
+                            editorState: editorState,
                             padding:
                                 Directionality.of(context) == TextDirection.rtl
                                     ? const EdgeInsets.only(
-                                        left: 54,
-                                        right: 16,
+                                        left: 32,
+                                        right: 52,
                                       )
                                     : const EdgeInsets.only(
-                                        left: 16,
-                                        right: 54,
+                                        left: 52,
+                                        right: 32,
                                       ),
                           ),
                           showParagraphPlaceholder: (editorState, _) =>

@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/application/formula/rollup_field_servi
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'computed_property_dialog_theme.dart';
 
 class RollupDraft {
   const RollupDraft({required this.name, required this.definition});
@@ -20,7 +21,7 @@ Future<RollupDraft?> showRollupEditorDialog({
   String? initialFieldId,
   RollupDefinition? initialDefinition,
 }) {
-  return showDialog<RollupDraft>(
+  return showComputedPropertyDialog<RollupDraft>(
     context: context,
     builder: (context) => _RollupEditorDialog(
       databaseController: databaseController,
@@ -179,9 +180,18 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   Widget build(BuildContext context) {
     final isEditing = widget.initialDefinition != null;
     return AlertDialog(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      elevation: 3,
+      shape: computedPropertyDialogShape(context),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
+      actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
+      titleTextStyle: Theme.of(context).textTheme.titleLarge,
+      contentTextStyle: Theme.of(context).textTheme.bodyMedium,
       title: Text(isEditing ? 'ویرایش Rollup' : 'ساخت ویژگی Rollup'),
       content: SizedBox(
-        width: 520,
+        width: 340,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -192,9 +202,10 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                 TextFormField(
                   controller: _nameController,
                   autofocus: true,
+                  textAlign: TextAlign.start,
+                  style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(
                     labelText: 'نام ویژگی',
-                    border: OutlineInputBorder(),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
                       ? 'نام را وارد کن.'
@@ -205,16 +216,18 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   const Text('برای ساخت Rollup ابتدا یک ویژگی Relation بساز.')
                 else
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    isDense: true,
+                    style: Theme.of(context).textTheme.bodyMedium,
                     value: _relationFieldId,
                     decoration: const InputDecoration(
                       labelText: 'ویژگی ارتباطی',
-                      border: OutlineInputBorder(),
                     ),
                     items: [
                       for (final field in _relationFields)
                         DropdownMenuItem(
                           value: field.id,
-                          child: Text(field.name),
+                          child: Text(field.name, overflow: TextOverflow.ellipsis),
                         ),
                     ],
                     onChanged: (value) {
@@ -243,18 +256,20 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                         return const Text('در دیتابیس مقصد ویژگی‌ای پیدا نشد.');
                       }
                       return DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    isDense: true,
+                    style: Theme.of(context).textTheme.bodyMedium,
                         value: fields.any((field) => field.id == _targetFieldId)
                             ? _targetFieldId
                             : null,
                         decoration: const InputDecoration(
                           labelText: 'ویژگی مقصد',
-                          border: OutlineInputBorder(),
                         ),
                         items: [
                           for (final field in fields)
                             DropdownMenuItem(
                               value: field.id,
-                              child: Text(field.name),
+                              child: Text(field.name, overflow: TextOverflow.ellipsis),
                             ),
                         ],
                         onChanged: (value) => setState(() {
@@ -274,10 +289,12 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<RollupAggregation>(
+                  isExpanded: true,
+                  isDense: true,
+                  style: Theme.of(context).textTheme.bodyMedium,
                   value: _aggregation,
                   decoration: const InputDecoration(
                     labelText: 'محاسبه',
-                    border: OutlineInputBorder(),
                   ),
                   items: [
                     for (final aggregation

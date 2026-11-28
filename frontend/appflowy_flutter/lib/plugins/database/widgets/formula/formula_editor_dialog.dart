@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/application/formula/formula_dependency
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
+import 'computed_property_dialog_theme.dart';
 
 class FormulaDraft {
   const FormulaDraft({required this.name, required this.expression});
@@ -20,7 +21,7 @@ Future<FormulaDraft?> showFormulaEditorDialog({
   String? initialExpression,
   String? initialFieldId,
 }) {
-  return showDialog<FormulaDraft>(
+  return showComputedPropertyDialog<FormulaDraft>(
     context: context,
     builder: (context) => _FormulaEditorDialog(
       databaseController: databaseController,
@@ -159,9 +160,18 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     final theme = Theme.of(context);
     final isEditing = widget.initialExpression != null;
     return AlertDialog(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      elevation: 3,
+      shape: computedPropertyDialogShape(context),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
+      actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
+      titleTextStyle: Theme.of(context).textTheme.titleLarge,
+      contentTextStyle: Theme.of(context).textTheme.bodyMedium,
       title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
       content: SizedBox(
-        width: 560,
+        width: 460,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -172,9 +182,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                 TextFormField(
                   controller: _nameController,
                   autofocus: true,
+                  textAlign: TextAlign.start,
+                  style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(
                     labelText: 'نام ویژگی',
-                    border: OutlineInputBorder(),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
                       ? 'نام را وارد کن.'
@@ -193,10 +204,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   maxLines: 5,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  style: const TextStyle(fontFamily: 'monospace'),
+                  style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'RobotoMono', fontWeight: FontWeight.w400),
                   decoration: const InputDecoration(
                     hintText: 'prop("شناسهٔ ویژگی") * 2',
-                    border: OutlineInputBorder(),
                     alignLabelWithHint: true,
                   ),
                   validator: (value) {

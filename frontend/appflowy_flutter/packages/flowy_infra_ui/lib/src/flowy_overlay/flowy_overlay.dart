@@ -116,9 +116,13 @@ class FlowyOverlay extends StatefulWidget {
     required BuildContext context,
     required WidgetBuilder builder,
   }) async {
+    final direction = Directionality.of(context);
     await showDialog(
       context: context,
-      builder: builder,
+      builder: (_) => Directionality(
+        textDirection: direction,
+        child: Builder(builder: builder),
+      ),
     );
   }
 

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -12,7 +13,7 @@ import 'package:appflowy/plugins/database/widgets/field/field_editor.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/block_action_button.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:collection/collection.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -39,7 +40,9 @@ class RowPropertyList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<RowDetailBloc, RowDetailState>(
+    return Directionality(
+      textDirection: workspaceDirection(context),
+      child: BlocBuilder<RowDetailBloc, RowDetailState>(
       buildWhen: (previous, current) =>
           previous.showHiddenFields != current.showHiddenFields ||
           !listEquals(previous.visibleCells, current.visibleCells),
@@ -103,6 +106,7 @@ class RowPropertyList extends StatelessWidget {
           children: children,
         );
       },
+      ),
     );
   }
 }
@@ -148,7 +152,7 @@ class _PropertyCellState extends State<_PropertyCell> {
     );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 4),
       constraints: const BoxConstraints(minHeight: 30),
       child: MouseRegion(
         onEnter: (event) {
@@ -236,7 +240,9 @@ class _PropertyCellState extends State<_PropertyCell> {
           constraints: BoxConstraints.loose(const Size(240, 600)),
           margin: EdgeInsets.zero,
           triggerActions: PopoverTriggerFlags.none,
-          direction: PopoverDirection.bottomWithLeftAligned,
+          direction: Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.bottomWithRightAligned
+              : PopoverDirection.bottomWithLeftAligned,
           onClose: () => context
               .read<RowDetailBloc>()
               .add(const RowDetailEvent.endEditingField()),
@@ -248,7 +254,7 @@ class _PropertyCellState extends State<_PropertyCell> {
                 widget.cellContext.fieldId,
           ),
           child: SizedBox(
-            width: 160,
+            width: 140,
             height: 30,
             child: Tooltip(
               waitDuration: const Duration(seconds: 1),
@@ -257,6 +263,8 @@ class _PropertyCellState extends State<_PropertyCell> {
               message: localizedDatabaseLabel(fieldInfo.name),
               child: FieldCellButton(
                 field: fieldInfo.field,
+                isFormula: widget.cellBuilder.databaseController.isFormulaField(fieldInfo.id),
+                isRollup: widget.cellBuilder.databaseController.isRollupField(fieldInfo.id),
                 onTap: () => context.read<RowDetailBloc>().add(
                       RowDetailEvent.startEditingField(
                         widget.cellContext.fieldId,

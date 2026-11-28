@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -74,11 +75,15 @@ class _RowDetailPageState extends State<RowDetailPage> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    return FlowyDialog(
+    final direction = workspaceDirection(context);
+    return Directionality(
+      textDirection: direction,
+      child: Builder(builder: (context) => FlowyDialog(
       alignment: widget.sidePeek ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
       insetPadding: widget.sidePeek ? EdgeInsets.zero : null,
-      width: widget.sidePeek ? (size.width * 0.55).clamp(360.0, 760.0).toDouble() : null,
-      height: widget.sidePeek ? size.height * 0.94 : null,
+      width: widget.sidePeek ? (size.width * 0.55).clamp(360.0, 760.0).toDouble()
+          : (size.width - 80).clamp(320.0, 820.0).toDouble(),
+      height: widget.sidePeek ? size.height * 0.94 : size.height * 0.84,
       shape: widget.sidePeek ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero) : null,
       child: ChangeNotifierProvider.value(
         value: dropManagerState,
@@ -115,8 +120,8 @@ class _RowDetailPageState extends State<RowDetailPage> {
                               const VSpace(16),
                               Padding(
                                 padding: const EdgeInsetsDirectional.only(
-                                  start: 40,
-                                  end: 60,
+                                  start: 32,
+                                  end: 32,
                                 ),
                                 child: RowPropertyList(
                                   cellBuilder: cellBuilder,
@@ -126,7 +131,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsetsDirectional.only(start: 40, end: 60),
+                                padding: const EdgeInsetsDirectional.only(start: 32, end: 32),
                                 child: Align(
                                   alignment: AlignmentDirectional.centerStart,
                                   child: RowCommentButton(
@@ -135,12 +140,12 @@ class _RowDetailPageState extends State<RowDetailPage> {
                                   ),
                                 ),
                               ),
-                              const VSpace(20),
+                              const VSpace(12),
                               const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 60),
+                                padding: EdgeInsets.symmetric(horizontal: 32),
                                 child: Divider(height: 1.0),
                               ),
-                              const VSpace(20),
+                              const VSpace(12),
                             ],
                           ),
                         ),
@@ -176,6 +181,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
           ),
         ),
       ),
+      )),
     );
   }
 

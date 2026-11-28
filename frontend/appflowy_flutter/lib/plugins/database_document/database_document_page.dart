@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/related_row_detail_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_detail_bloc.dart';
@@ -55,7 +56,9 @@ class _DatabaseDocumentPageState extends State<DatabaseDocumentPage> {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
+    return Directionality(
+      textDirection: workspaceDirection(context),
+      child: MultiBlocProvider(
       providers: [
         BlocProvider.value(
           value: getIt<ActionNavigationBloc>(),
@@ -104,6 +107,7 @@ class _DatabaseDocumentPageState extends State<DatabaseDocumentPage> {
             ),
           );
         },
+      ),
       ),
     );
   }

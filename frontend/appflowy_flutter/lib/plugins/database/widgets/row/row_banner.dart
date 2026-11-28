@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/application/page_style/document_page_style_bloc.dart';
@@ -617,7 +618,7 @@ class _BannerTitle extends StatelessWidget {
         ];
 
         return Padding(
-          padding: const EdgeInsetsDirectional.only(start: 60),
+          padding: const EdgeInsetsDirectional.fromSTEB(52, 0, 32, 0),
           child: Row(children: children),
         );
       },
@@ -646,7 +647,9 @@ class _TitleSkin extends IEditableTextCellSkin {
         controller: textEditingController,
         focusNode: focusNode,
         autofocus: true,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 28),
+        textDirection: workspaceDirection(context),
+        textAlign: TextAlign.start,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 28, fontWeight: FontWeight.w600, height: 1.3),
         maxLines: null,
         decoration: InputDecoration(
           contentPadding: EdgeInsets.zero,
