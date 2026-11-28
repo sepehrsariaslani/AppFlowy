@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../notion_block_range.dart';
+import '../../undo_redo/notion_history.dart';
 import 'column_drop_transaction.dart';
 
 enum HorizontalPosition { left, center, right }
@@ -74,6 +75,7 @@ Future<void> dragToMoveNode(
       ),
     );
     if (transaction != null) {
+      sealEditorHistory(editorState);
       await editorState.apply(transaction, skipHistoryDebounce: true);
     }
     return;
@@ -90,6 +92,7 @@ Future<void> dragToMoveNode(
 
   final transaction = buildSiblingMove(editorState, nodes, newPath);
   if (transaction == null) return;
+  sealEditorHistory(editorState);
   await editorState.apply(transaction, skipHistoryDebounce: true);
 }
 

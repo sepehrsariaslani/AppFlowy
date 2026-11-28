@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../actions/notion_block_range.dart';
+import '../undo_redo/notion_history.dart';
 import 'clipboard_selection_snapshot.dart';
 import 'clipboard_service.dart';
 import 'custom_copy_command.dart';
@@ -72,6 +73,7 @@ Future<bool> cutCurrentSelection(
     );
     if (transaction == null) return false;
     onBeforeDelete?.call();
+    sealEditorHistory(state);
     await state.apply(transaction, skipHistoryDebounce: true);
   } else {
     onBeforeDelete?.call();

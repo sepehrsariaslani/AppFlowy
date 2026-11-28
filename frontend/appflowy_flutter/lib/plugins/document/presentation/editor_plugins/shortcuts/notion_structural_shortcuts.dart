@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/widgets.dart';
 
 import '../actions/notion_block_range.dart';
+import '../undo_redo/notion_history.dart';
 
 final notionStructuralShortcuts = <CommandShortcutEvent>[
   _shortcut('shortcutMoveBlockUp', 'ctrl+shift+arrow up',
@@ -100,9 +101,10 @@ KeyEventResult moveNotionBlocks(EditorState state, {required bool down}) {
   if (slot == null) return KeyEventResult.handled;
   final transaction = buildSiblingMove(state, nodes, slot);
   if (transaction == null) return KeyEventResult.handled;
-  EditorNotification.dragStart().post();
+  sealEditorHistory(state);
+  EditorNotification.dragStart().post(editorState: state);
   state.apply(transaction, skipHistoryDebounce: true)
-      .whenComplete(() => EditorNotification.dragEnd().post());
+      .whenComplete(() => EditorNotification.dragEnd().post(editorState: state));
   return KeyEventResult.handled;
 }
 
@@ -128,7 +130,8 @@ KeyEventResult duplicateNotionBlocks(EditorState state) {
     return state.selectionType == SelectionType.block
         ? KeyEventResult.handled : KeyEventResult.ignored;
   }
-  EditorNotification.paste().post();
+  sealEditorHistory(state);
+  EditorNotification.paste().post(editorState: state);
   state.apply(transaction, skipHistoryDebounce: true);
   return KeyEventResult.handled;
 }
@@ -138,6 +141,7 @@ KeyEventResult deleteNotionBlocks(EditorState state) {
   final deletion = buildSiblingDeletion(state, _range(state));
   if (deletion != null) {
     deletion.customSelectionType = SelectionType.inline;
+    sealEditorHistory(state);
     state.apply(deletion, skipHistoryDebounce: true);
   }
   return KeyEventResult.handled;

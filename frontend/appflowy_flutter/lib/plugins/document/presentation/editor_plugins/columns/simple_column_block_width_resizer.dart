@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import 'column_resize_logic.dart';
+import '../undo_redo/notion_history.dart';
 
 class SimpleColumnBlockWidthResizer extends StatefulWidget {
   const SimpleColumnBlockWidthResizer({
@@ -116,6 +117,7 @@ class _SimpleColumnBlockWidthResizerState
       // Resize is one persistent operation, not a stream of history entries.
       transaction.afterSelection = widget.editorState.selection;
       transaction.customSelectionType = widget.editorState.selectionType;
+      sealEditorHistory(widget.editorState);
       await widget.editorState.apply(transaction, skipHistoryDebounce: true);
     }
   }

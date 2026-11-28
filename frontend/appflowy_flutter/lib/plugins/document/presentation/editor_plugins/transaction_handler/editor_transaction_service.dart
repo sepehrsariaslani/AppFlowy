@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'mention_transaction_handler.dart';
+import '../undo_redo/notion_history.dart';
 
 final _transactionHandlers = <EditorTransactionHandler>[
   if (FeatureFlag.inlineSubPageMention.isOn) ...[
@@ -53,9 +54,29 @@ class _EditorTransactionServiceState extends State<EditorTransactionService> {
   @override
   void initState() {
     super.initState();
+    _bindEditor();
+  }
+
+  void _bindEditor() {
     transactionSubscription =
         widget.editorState.transactionStream.listen(onEditorTransaction);
-    EditorNotification.addListener(onEditorNotification);
+    EditorNotification.addListener(
+      onEditorNotification, editorState: widget.editorState,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant EditorTransactionService oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.editorState, widget.editorState)) {
+      EditorNotification.removeListener(onEditorNotification);
+      transactionSubscription?.cancel();
+      isUndoRedo = false;
+      isPaste = false;
+      isDraggingNode = false;
+      isTurnInto = false;
+      _bindEditor();
+    }
   }
 
   @override
@@ -71,10 +92,19 @@ class _EditorTransactionServiceState extends State<EditorTransactionService> {
   }
 
   void onEditorNotification(EditorNotificationType type) {
-    if ([EditorNotificationType.undo, EditorNotificationType.redo]
-        .contains(type)) {
+    if (!mounted || widget.editorState.isDisposed) return;
+    if (type == EditorNotificationType.undo || type == EditorNotificationType.redo) {
+      final redo = type == EditorNotificationType.redo;
+      if (!canPerformEditorHistory(widget.editorState, redo: redo)) return;
       isUndoRedo = true;
-    } else if (type == EditorNotificationType.paste) {
+      try {
+        performEditorHistory(widget.editorState, redo: redo);
+      } finally {
+        isUndoRedo = false;
+      }
+      return;
+    }
+    if (type == EditorNotificationType.paste) {
       isPaste = true;
     } else if (type == EditorNotificationType.dragStart) {
       isDraggingNode = true;
@@ -82,18 +112,9 @@ class _EditorTransactionServiceState extends State<EditorTransactionService> {
       isDraggingNode = false;
     } else if (type == EditorNotificationType.turnInto) {
       isTurnInto = true;
-    }
-
-    if (type == EditorNotificationType.undo) {
-      undoCommand.execute(widget.editorState);
-    } else if (type == EditorNotificationType.redo) {
-      redoCommand.execute(widget.editorState);
-    } else if (type == EditorNotificationType.exitEditing &&
-        widget.editorState.selection != null) {
-      // If the editor is disposed, we don't need to reset the selection.
-      if (!widget.editorState.isDisposed) {
-        widget.editorState.selection = null;
-      }
+    } else if (type == EditorNotificationType.exitEditing) {
+      widget.editorState.selectionType = null;
+      widget.editorState.selection = null;
     }
   }
 
@@ -138,7 +159,7 @@ class _EditorTransactionServiceState extends State<EditorTransactionService> {
     final time = event.$1;
     final transaction = event.$2;
 
-    if (time == TransactionTime.before) {
+    if (!mounted || widget.editorState.isDisposed || time == TransactionTime.before) {
       return;
     }
 

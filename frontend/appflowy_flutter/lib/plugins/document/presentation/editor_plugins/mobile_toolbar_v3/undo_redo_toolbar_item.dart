@@ -4,15 +4,18 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.da
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/widgets.dart';
 
+import '../undo_redo/custom_undo_redo_commands.dart';
+import '../undo_redo/notion_history.dart';
+
 final undoToolbarItem = AppFlowyMobileToolbarItem(
   itemBuilder: (context, editorState, _, __, onAction) {
     final theme = ToolbarColorExtension.of(context);
     return AppFlowyMobileToolbarIconItem(
       editorState: editorState,
       shouldListenToToggledStyle: true,
-      enable: () => editorState.undoManager.undoStack.isNonEmpty,
+      enable: () => canPerformEditorHistory(editorState, redo: false),
       iconBuilder: (context) {
-        final canUndo = editorState.undoManager.undoStack.isNonEmpty;
+        final canUndo = canPerformEditorHistory(editorState, redo: false);
         return Container(
           width: 40,
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
@@ -27,7 +30,7 @@ final undoToolbarItem = AppFlowyMobileToolbarItem(
           ),
         );
       },
-      onTap: () => undoCommand.execute(editorState),
+      onTap: () => requestNotionHistory(editorState, redo: false),
     );
   },
 );
@@ -38,9 +41,9 @@ final redoToolbarItem = AppFlowyMobileToolbarItem(
     return AppFlowyMobileToolbarIconItem(
       editorState: editorState,
       shouldListenToToggledStyle: true,
-      enable: () => editorState.undoManager.redoStack.isNonEmpty,
+      enable: () => canPerformEditorHistory(editorState, redo: true),
       iconBuilder: (context) {
-        final canRedo = editorState.undoManager.redoStack.isNonEmpty;
+        final canRedo = canPerformEditorHistory(editorState, redo: true);
         return Container(
           width: 40,
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
@@ -55,7 +58,7 @@ final redoToolbarItem = AppFlowyMobileToolbarItem(
           ),
         );
       },
-      onTap: () => redoCommand.execute(editorState),
+      onTap: () => requestNotionHistory(editorState, redo: true),
     );
   },
 );

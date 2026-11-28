@@ -15,6 +15,7 @@ import 'package:appflowy_editor/appflowy_editor.dart'
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'notion_block_range.dart';
+import '../undo_redo/notion_history.dart';
 
 class BlockActionOptionState {}
 
@@ -39,11 +40,12 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
       if (destination == null) return;
       final move = buildSiblingMove(editorState, nodes, destination);
       if (move == null) return;
-      EditorNotification.dragStart().post();
+      sealEditorHistory(editorState);
+      EditorNotification.dragStart().post(editorState: editorState);
       try {
         await editorState.apply(move, skipHistoryDebounce: true);
       } finally {
-        EditorNotification.dragEnd().post();
+        EditorNotification.dragEnd().post(editorState: editorState);
       }
       return;
     }
@@ -54,7 +56,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         break;
       case OptionAction.duplicate:
         await _duplicateBlock(transaction, node);
-        EditorNotification.paste().post();
+        EditorNotification.paste().post(editorState: editorState);
         break;
       case OptionAction.moveUp:
       case OptionAction.moveDown:
@@ -77,6 +79,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     }
 
     if (transaction.operations.isNotEmpty) {
+      sealEditorHistory(editorState);
       await editorState.apply(transaction, skipHistoryDebounce: true);
     }
   }
@@ -294,7 +297,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     }
 
     // Notify the transaction service that the next apply is from turn into action
-    EditorNotification.turnInto().post();
+    EditorNotification.turnInto().post(editorState: editorState);
 
     final toType = type;
 

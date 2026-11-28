@@ -86,7 +86,7 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
       widget.editorState, widget.blockComponentContext.node,
     );
     _active = true;
-    EditorNotification.dragStart().post();
+    EditorNotification.dragStart().post(editorState: widget.editorState);
     isDraggingAppFlowyEditorBlock.value = true;
     widget.editorState.selectionService.removeDropTarget();
   }
@@ -219,6 +219,6 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
       widget.editorState.scrollService?.stopAutoScroll();
       widget.editorState.selectionService.removeDropTarget();
     }
-    EditorNotification.dragEnd().post();
+    EditorNotification.dragEnd().post(editorState: widget.editorState);
   }
 }

@@ -4,54 +4,38 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// Undo
-///
-/// - support
-///   - desktop
-///   - web
-///
+import 'notion_history.dart';
+
+/// Request a history operation on this editor only. Both desktop commands
+/// and mobile toolbar use the same path so mention handlers receive undo/redo.
+KeyEventResult requestNotionHistory(EditorState state, {required bool redo}) {
+  if (!canPerformEditorHistory(state, redo: redo)) return KeyEventResult.ignored;
+  final event = redo ? const EditorNotification.redo() : const EditorNotification.undo();
+  event.post(editorState: state);
+  return KeyEventResult.handled;
+}
+
+KeyEventResult _shortcutHistory(EditorState state, {required bool redo}) {
+  if (state.isDisposed || !state.editable) return KeyEventResult.ignored;
+  final context = state.document.root.context;
+  if (context == null || !context.mounted) return KeyEventResult.ignored;
+  final shared = context.read<SharedEditorContext>();
+  if (shared.coverTitleFocusNode.hasFocus) return KeyEventResult.ignored;
+  return requestNotionHistory(state, redo: redo);
+}
+
 final CommandShortcutEvent customUndoCommand = CommandShortcutEvent(
   key: 'undo',
   getDescription: () => AppFlowyEditorL10n.current.cmdUndo,
   command: 'ctrl+z',
   macOSCommand: 'cmd+z',
-  handler: (editorState) {
-    final context = editorState.document.root.context;
-    if (context == null) {
-      return KeyEventResult.ignored;
-    }
-    final editorContext = context.read<SharedEditorContext>();
-    if (editorContext.coverTitleFocusNode.hasFocus) {
-      return KeyEventResult.ignored;
-    }
-
-    EditorNotification.undo().post();
-    return KeyEventResult.handled;
-  },
+  handler: (state) => _shortcutHistory(state, redo: false),
 );
 
-/// Redo
-///
-/// - support
-///   - desktop
-///   - web
-///
 final CommandShortcutEvent customRedoCommand = CommandShortcutEvent(
   key: 'redo',
   getDescription: () => AppFlowyEditorL10n.current.cmdRedo,
   command: 'ctrl+y,ctrl+shift+z',
   macOSCommand: 'cmd+shift+z',
-  handler: (editorState) {
-    final context = editorState.document.root.context;
-    if (context == null) {
-      return KeyEventResult.ignored;
-    }
-    final editorContext = context.read<SharedEditorContext>();
-    if (editorContext.coverTitleFocusNode.hasFocus) {
-      return KeyEventResult.ignored;
-    }
-
-    EditorNotification.redo().post();
-    return KeyEventResult.handled;
-  },
+  handler: (state) => _shortcutHistory(state, redo: true),
 );
