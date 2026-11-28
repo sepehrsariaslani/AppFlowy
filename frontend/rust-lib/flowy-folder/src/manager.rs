@@ -947,6 +947,18 @@ impl FolderManager {
       if source_id == root_id || trash.contains(&source_id) {
         return Err(FlowyError::new(ErrorCode::InvalidParams, "Invalid source page"));
       }
+      // A child of a trashed page is also trashed even if it is not
+      // stored as a separate trash entry.
+      let mut source_seen = HashSet::new();
+      let mut source_cursor = current.parent_view_id.clone();
+      while source_cursor != root_id {
+        if source_cursor == source_id || !source_seen.insert(source_cursor.clone()) ||
+            trash.contains(&source_cursor) {
+          return Err(FlowyError::new(ErrorCode::InvalidParams, "Invalid source hierarchy"));
+        }
+        let parent = folder.get_view(&source_cursor).ok_or_else(FlowyError::record_not_found)?;
+        source_cursor = parent.parent_view_id.clone();
+      }
       let mut seen = HashSet::new();
       let mut cursor = destination_id.clone();
       while cursor != root_id {
@@ -980,6 +992,8 @@ impl FolderManager {
         }
       }
       notify_parent_view_did_change(workspace_id, &folder, vec![new_parent_id, old_parent_id]);
+    } else {
+      return Err(FlowyError::record_not_found().with_context("Folder unavailable"));
     }
     Ok(())
   }

@@ -24,9 +24,14 @@ class MobileHomeTrashPage extends StatelessWidget {
       child: BlocConsumer<TrashBloc, TrashState>(
         listenWhen: (previous, current) => previous.successOrFailure != current.successOrFailure,
         listener: (context, state) {
-          state.successOrFailure.onFailure((error) => showToastNotification(
-            context: context, message: error.msg, type: ToastificationType.error,
-          ));
+          state.successOrFailure.fold(
+            (_) {},
+            (error) {
+              showToastNotification(
+                context: context, message: error.msg, type: ToastificationType.error,
+              );
+            },
+          );
         },
         builder: (context, state) {
           return Scaffold(

@@ -512,3 +512,40 @@ async fn move_folder_nested_view(
     .async_send()
     .await;
 }
+
+#[tokio::test]
+async fn move_nested_view_rejects_cycle_and_wrong_sibling() {
+  let test = EventIntegrationTest::new_anon().await;
+  let workspace = test.get_current_workspace().await;
+  let parent = test.create_view(&workspace.id, "Parent".to_owned()).await;
+  let child = test.create_view(&parent.id, "Child".to_owned()).await;
+  let other = test.create_view(&workspace.id, "Other".to_owned()).await;
+  let sibling = test.create_view(&other.id, "Other child".to_owned()).await;
+
+  for (destination, previous) in [
+    (parent.id.clone(), None),
+    (child.id.clone(), None),
+    (other.id.clone(), Some(child.id.clone())),
+    (workspace.id.clone(), Some(sibling.id.clone())),
+  ] {
+    let payload = MoveNestedViewPayloadPB {
+      view_id: parent.id.clone(),
+      new_parent_id: destination,
+      prev_view_id: previous,
+      from_section: None,
+      to_section: None,
+    };
+    let error = EventBuilder::new(test.clone())
+      .event(flowy_folder::event_map::FolderEvent::MoveNestedView)
+      .payload(payload)
+      .async_send()
+      .await
+      .error()
+      .expect("invalid move must fail");
+    assert_eq!(error.code, ErrorCode::InvalidParams);
+    assert_eq!(test.get_view(&parent.id).await.parent_view_id, workspace.id);
+  }
+
+  move_folder_nested_view(test.clone(), child.id.clone(), other.id.clone(), Some(sibling.id)).await;
+  assert_eq!(test.get_view(&child.id).await.parent_view_id, other.id);
+}

@@ -58,7 +58,7 @@ class TrashCell extends StatelessWidget {
           iconColorOnHover: Theme.of(context).colorScheme.onSurface,
           width: TrashSizes.actionIconWidth,
           onPressed: onDelete,
-          tooltipText: LocaleKeys.trash_deleteAll.tr(),
+          tooltipText: LocaleKeys.disclosureAction_delete.tr(),
           iconPadding: const EdgeInsets.all(5),
           icon: FlowySvg(FlowySvgs.delete_s, color: Theme.of(context).colorScheme.error),
         ),

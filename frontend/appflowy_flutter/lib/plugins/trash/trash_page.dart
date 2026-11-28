@@ -47,9 +47,14 @@ class _TrashPageState extends State<TrashPage> {
       child: BlocConsumer<TrashBloc, TrashState>(
         listenWhen: (previous, current) => previous.successOrFailure != current.successOrFailure,
         listener: (context, state) {
-          state.successOrFailure.onFailure((error) => showToastNotification(
-            context: context, message: error.msg, type: ToastificationType.error,
-          ));
+          state.successOrFailure.fold(
+            (_) {},
+            (error) {
+              showToastNotification(
+                context: context, message: error.msg, type: ToastificationType.error,
+              );
+            },
+          );
         },
         builder: (context, state) {
           return SizedBox.expand(
@@ -81,7 +86,8 @@ class _TrashPageState extends State<TrashPage> {
         _normalize(item.name).contains(_normalize(_query))).toList();
     if (items.isEmpty) {
       return Expanded(child: Center(child: Text(
-        state.objects.isEmpty ? LocaleKeys.trash_mobile_empty.tr() : '0',
+        state.objects.isEmpty ? LocaleKeys.trash_mobile_empty.tr() :
+            (context.locale.languageCode == 'fa' ? 'نتیجه‌ای یافت نشد' : 'No results found'),
         style: Theme.of(context).textTheme.bodyMedium,
       )));
     }
