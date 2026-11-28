@@ -35,19 +35,23 @@ class _CopyButton extends StatelessWidget {
             }
 
             final document = Document.blank()
-              ..insert([0], [node.deepCopy()])
-              ..toJson();
-
-            await getIt<ClipboardService>().setData(
-              ClipboardServiceData(
-                plainText: delta.toPlainText(),
-                inAppJson: jsonEncode(document.toJson()),
-              ),
-            );
-
+              ..insert([0], [node.deepCopy()]);
+            var copied = false;
+            try {
+              copied = await getIt<ClipboardService>().trySetData(
+                ClipboardServiceData(
+                  plainText: delta.toPlainText(),
+                  inAppJson: jsonEncode(document.toJson()),
+                ),
+              );
+            } catch (_) {
+              // No clipboard or write failure: never show a success toast.
+            }
             if (context.mounted) {
               showToastNotification(
-                message: LocaleKeys.document_codeBlock_codeCopiedSnackbar.tr(),
+                message: copied
+                    ? LocaleKeys.document_codeBlock_codeCopiedSnackbar.tr()
+                    : 'notionUi.codeCopyFailed'.tr(),
               );
             }
           },

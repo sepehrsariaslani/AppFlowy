@@ -12,6 +12,7 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "codeCopyFailed": "کپی کد انجام نشد",
     "shortcutMoveBlockUp": "انتقال بلوک انتخاب‌شده به بالا",
     "shortcutMoveBlockDown": "انتقال بلوک انتخاب‌شده به پایین",
     "shortcutDuplicateBlock": "تکثیر بلوک",

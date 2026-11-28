@@ -415,8 +415,11 @@ GoRoute _mobileCodeLanguagePickerPageRoute() {
     parentNavigatorKey: AppGlobals.rootNavKey,
     path: MobileCodeLanguagePickerScreen.routeName,
     pageBuilder: (context, state) {
-      return const MaterialExtendedPage(
-        child: MobileCodeLanguagePickerScreen(),
+      final arguments = state.extra;
+      return MaterialExtendedPage(
+        child: MobileCodeLanguagePickerScreen(
+          arguments: arguments is CodeLanguagePickerArguments ? arguments : null,
+        ),
         name: MobileCodeLanguagePickerScreen.routeName,
       );
     },

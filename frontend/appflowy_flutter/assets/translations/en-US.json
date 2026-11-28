@@ -1,5 +1,6 @@
 {
   "notionUi": {
+    "codeCopyFailed": "Could not copy code",
     "shortcutMoveBlockUp": "Move selected blocks up",
     "shortcutMoveBlockDown": "Move selected blocks down",
     "shortcutDuplicateBlock": "Duplicate block",

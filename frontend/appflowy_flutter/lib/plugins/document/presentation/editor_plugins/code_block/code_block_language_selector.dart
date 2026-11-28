@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'code_language_search.dart';
+
 CodeBlockLanguagePickerBuilder codeBlockLanguagePickerBuilder = (
   editorState,
   supportedLanguages,
@@ -65,7 +67,15 @@ class _CodeBlockLanguageSelectorState extends State<CodeBlockLanguageSelector> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.editorState.editableNotifier,
+      builder: (context, editable, _) => _buildSelector(context, editable),
+    );
+  }
+
+  Widget _buildSelector(BuildContext context, bool editable) {
     Widget child = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
@@ -78,10 +88,19 @@ class _CodeBlockLanguageSelectorState extends State<CodeBlockLanguageSelector> {
             fillColor: Colors.transparent,
             hoverColor: Theme.of(context).colorScheme.secondaryContainer,
             onPressed: () async {
+              if (!editable || widget.editorState.isDisposed ||
+                  !widget.editorState.editable) return;
               if (UniversalPlatform.isMobile) {
-                final language = await context
-                    .push<String>(MobileCodeLanguagePickerScreen.routeName);
-                if (language != null) {
+                final language = await context.push<String>(
+                  MobileCodeLanguagePickerScreen.routeName,
+                  extra: CodeLanguagePickerArguments(
+                    languages: List.of(widget.supportedLanguages),
+                    selectedLanguage: widget.language,
+                  ),
+                );
+                if (mounted && language != null && !widget.editorState.isDisposed &&
+                    widget.editorState.editable &&
+                    widget.supportedLanguages.contains(language)) {
                   widget.onLanguageSelected(language);
                 }
               }
@@ -91,10 +110,12 @@ class _CodeBlockLanguageSelectorState extends State<CodeBlockLanguageSelector> {
       ],
     );
 
-    if (UniversalPlatform.isDesktopOrWeb) {
+    if (UniversalPlatform.isDesktopOrWeb && editable) {
       child = AppFlowyPopover(
         controller: controller,
-        direction: PopoverDirection.bottomWithLeftAligned,
+        direction: Directionality.of(context) == TextDirection.rtl
+            ? PopoverDirection.bottomWithRightAligned
+            : PopoverDirection.bottomWithLeftAligned,
         onOpen: widget.onMenuOpen,
         constraints: const BoxConstraints(maxHeight: 300, maxWidth: 200),
         onClose: widget.onMenuClose,
@@ -103,7 +124,11 @@ class _CodeBlockLanguageSelectorState extends State<CodeBlockLanguageSelector> {
           language: widget.language,
           supportedLanguages: widget.supportedLanguages,
           onLanguageSelected: (language) {
-            widget.onLanguageSelected(language);
+            if (mounted && !widget.editorState.isDisposed &&
+                widget.editorState.editable &&
+                widget.supportedLanguages.contains(language)) {
+              widget.onLanguageSelected(language);
+            }
             controller.close();
           },
         ),
@@ -136,10 +161,12 @@ class _LanguageSelectionPopover extends StatefulWidget {
 class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
   final searchController = TextEditingController();
   final focusNode = FocusNode();
-  late List<String> filteredLanguages =
-      widget.supportedLanguages.map((e) => e.capitalize()).toList();
-  late int selectedIndex =
-      widget.supportedLanguages.indexOf(widget.language?.toLowerCase() ?? '');
+  late List<String> filteredLanguages = CodeLanguageSearch(
+    widget.supportedLanguages,
+  ).filter('');
+  late int selectedIndex = CodeLanguageSearch.indexOf(
+    filteredLanguages, widget.language,
+  );
   final ItemScrollController languageListController = ItemScrollController();
 
   @override
@@ -150,7 +177,9 @@ class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
       // focus, this might be an issue with the Flutter framework.
       (_) => Future.delayed(
         const Duration(milliseconds: 100),
-        () => focusNode.requestFocus(),
+        () {
+          if (mounted) focusNode.requestFocus();
+        },
       ),
     );
   }
@@ -179,7 +208,6 @@ class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
           ),
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (intent) {
-              if (selectedIndex < 0) return;
               selectLanguage(selectedIndex);
               return null;
             },
@@ -193,27 +221,37 @@ class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
               autoFocus: false,
               controller: searchController,
               hintText: LocaleKeys.document_codeBlock_searchLanguageHint.tr(),
-              onChanged: (_) => setState(() {
-                filteredLanguages = widget.supportedLanguages
-                    .where(
-                      (e) => e.contains(searchController.text.toLowerCase()),
-                    )
-                    .map((e) => e.capitalize())
-                    .toList();
-                selectedIndex =
-                    widget.supportedLanguages.indexOf(widget.language ?? '');
-              }),
+              onChanged: (_) {
+                setState(() {
+                  filteredLanguages = CodeLanguageSearch(widget.supportedLanguages)
+                      .filter(searchController.text);
+                  final current = CodeLanguageSearch.indexOf(
+                    filteredLanguages, widget.language,
+                  );
+                  selectedIndex = current >= 0 ? current
+                      : filteredLanguages.isEmpty ? -1 : 0;
+                });
+              },
             ),
             const VSpace(8),
-            Flexible(
-              child: SelectableItemListMenu(
-                controller: languageListController,
-                shrinkWrap: true,
-                items: filteredLanguages,
-                selectedIndex: selectedIndex,
-                onSelected: selectLanguage,
+            if (filteredLanguages.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: FlowyText(
+                  LocaleKeys.inlineActions_noResults.tr(),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Flexible(
+                child: SelectableItemListMenu(
+                  controller: languageListController,
+                  shrinkWrap: true,
+                  items: filteredLanguages.map((e) => e.capitalize()).toList(),
+                  selectedIndex: selectedIndex,
+                  onSelected: selectLanguage,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -222,27 +260,29 @@ class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
 
   void onArrowKey(AxisDirection direction) {
     if (filteredLanguages.isEmpty) return;
-    final isUp = direction == AxisDirection.up;
-    if (selectedIndex < 0) {
-      selectedIndex = isUp ? 0 : -1;
-    }
-    final length = filteredLanguages.length;
     setState(() {
-      if (isUp) {
-        selectedIndex = selectedIndex == 0 ? length - 1 : selectedIndex - 1;
-      } else {
-        selectedIndex = selectedIndex == length - 1 ? 0 : selectedIndex + 1;
-      }
+      selectedIndex = CodeLanguageSearch.nextIndex(
+        selectedIndex, filteredLanguages.length,
+        up: direction == AxisDirection.up,
+      );
     });
-    languageListController.scrollTo(
-      index: selectedIndex,
-      alignment: 0.5,
-      duration: const Duration(milliseconds: 300),
-    );
+    if (!languageListController.isAttached || selectedIndex < 0) return;
+    if (MediaQuery.of(context).disableAnimations) {
+      languageListController.jumpTo(index: selectedIndex, alignment: .5);
+    } else {
+      languageListController.scrollTo(
+        index: selectedIndex,
+        alignment: .5,
+        duration: const Duration(milliseconds: 150),
+      );
+    }
   }
 
   void selectLanguage(int index) {
-    widget.onLanguageSelected(filteredLanguages[index]);
+    final value = CodeLanguageSearch.valueAt(filteredLanguages, index);
+    if (value == null || widget.editorState.isDisposed ||
+        !widget.editorState.editable) return;
+    widget.onLanguageSelected(value);
   }
 }
 
