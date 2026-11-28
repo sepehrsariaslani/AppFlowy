@@ -9,6 +9,9 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/expand_views.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/tabs/tab_order.dart';
+import 'package:appflowy/workspace/application/tabs/navigation_history.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/widgets.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
@@ -29,6 +32,8 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   }
 
   late final MenuSharedState menuSharedState;
+  final navigationHistory = NavigationHistory();
+  bool _historyBusy = false;
 
   String? _lastOpenedPluginId;
   String? _lastOpenedViewId;
@@ -37,6 +42,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 
   @override
   Future<void> close() {
+    navigationHistory.dispose();
     state.dispose();
     return super.close();
   }
@@ -44,7 +50,50 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
   void _dispatch() {
     on<TabsEvent>(
       (event, emit) async {
-        event.when(
+        await event.when(
+          navigateHistory: (int offset) async {
+            if (_historyBusy) return;
+            final target = navigationHistory.target(offset);
+            if (target == null) return;
+            final revision = navigationHistory.revision;
+            final source = state.currentPageManager;
+            final sourcePluginId = source.plugin.id;
+            _historyBusy = true;
+            try {
+              final result = await ViewBackendService.getView(target.id);
+              if (isClosed || emit.isDone ||
+                  revision != navigationHistory.revision ||
+                  !identical(source, state.currentPageManager) ||
+                  sourcePluginId != state.currentPageManager.plugin.id) return;
+              final view = result.toNullable();
+              if (view == null || view.isSpace) {
+                showToastNotification(
+                  message: 'notionUi.historyPageUnavailable'.tr(),
+                  type: ToastificationType.warning,
+                );
+                return;
+              }
+              final plugin = view.plugin();
+              source
+                ..hideSecondaryPlugin()
+                ..setSecondaryPlugin(BlankPagePlugin());
+              emit(state.openPlugin(plugin: plugin));
+              navigationHistory.accept(target.index, revision);
+              _lastOpenedPluginId = null;
+              _lastOpenedViewId = null;
+              _lastOpenTime = null;
+              _setLatestOpenView(view, false);
+              _expandAncestors(view);
+            } catch (error) {
+              Log.error(error);
+              if (!isClosed && revision == navigationHistory.revision) {
+                showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(),
+                  type: ToastificationType.error);
+              }
+            } finally {
+              _historyBusy = false;
+            }
+          },
           selectTab: (int index) {
             if (index != state.currentIndex &&
                 index >= 0 &&
@@ -172,6 +221,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             emit(next);
             _disposeRemoved(previous, next);
             menuSharedState.latestOpenView = null;
+            navigationHistory.clear();
           },
         );
       },
@@ -190,13 +240,12 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _setLatestOpenView([ViewPB? view]) {
-    if (view != null) {
-      menuSharedState.latestOpenView = view;
-    } else {
-      final pageManager = state.currentPageManager;
-      final notifier = pageManager.plugin.notifier;
-      menuSharedState.latestOpenView = notifier is ViewPluginNotifier ? notifier.view : null;
+  void _setLatestOpenView([ViewPB? view, bool recordHistory = true]) {
+    final notifier = state.currentPageManager.plugin.notifier;
+    final selected = view ?? (notifier is ViewPluginNotifier ? notifier.view : null);
+    menuSharedState.latestOpenView = selected;
+    if (recordHistory && selected != null && !selected.isSpace) {
+      navigationHistory.record(selected.id);
     }
   }
 
@@ -247,6 +296,8 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
 @freezed
 class TabsEvent with _$TabsEvent {
   const factory TabsEvent.moveTab(int oldIndex, int newIndex) = _MoveTab;
+
+  const factory TabsEvent.navigateHistory(int offset) = _NavigateHistory;
 
   const factory TabsEvent.closeTab(String pluginId) = _CloseTab;
 

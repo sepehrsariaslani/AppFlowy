@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "historyBack": "Previous page",
+    "historyForward": "Next page",
+    "historyPageUnavailable": "This page is unavailable or has been deleted.",
     "dragTab": "Drag to reorder tab",
     "allTabs": "All open tabs",
     "untitledTab": "Untitled tab",

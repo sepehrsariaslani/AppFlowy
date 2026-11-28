@@ -11,6 +11,7 @@ import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:provider/provider.dart';
 import 'package:scaled_app/scaled_app.dart';
@@ -224,7 +225,32 @@ class _HomeHotKeysState extends State<HomeHotKeys> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (_, event) {
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      final keyboard = HardwareKeyboard.instance;
+      final modifier = keyboard.isAltPressed &&
+          (Platform.isMacOS ? keyboard.isMetaPressed : !keyboard.isControlPressed && !keyboard.isMetaPressed) &&
+          !keyboard.isShiftPressed;
+      if (!modifier) return KeyEventResult.ignored;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      final back = rtl ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowLeft;
+      final forward = rtl ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowRight;
+      final bloc = context.read<TabsBloc>();
+      if (event.logicalKey == back && bloc.navigationHistory.canBack) {
+        bloc.add(const TabsEvent.navigateHistory(-1));
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == forward && bloc.navigationHistory.canForward) {
+        bloc.add(const TabsEvent.navigateHistory(1));
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: widget.child,
+  );
 
   void _registerHotKeys(BuildContext context) {
     for (final element in items) {

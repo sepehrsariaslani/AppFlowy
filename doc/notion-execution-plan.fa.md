@@ -6,7 +6,7 @@
 
 ## وضعیت و نقطهٔ ادامه
 - فاز فعال توسعه: **P02 — Sidebar و Navigation**؛ P01 به نقطهٔ تحویل کد رسیده اما P01.06b/07/08 و تأیید runtime همچنان باز و مستقل هستند.
-- نقطهٔ ادامه: P02.02 تکمیل Archive (Cloud/mobile/native و QA انتقال/Trash)؛ در مسیر توسعه P02.03 Breadcrumb و Tabs، سپس Back/Forward و Search/Mobile. QA فازهای قبلی همچنان باز است. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
+- نقطهٔ ادامه: P02.02 تکمیل Archive (Cloud/mobile/native و QA انتقال/Trash)؛ در مسیر توسعه P02.03 Breadcrumb و Tabs و Back/Forward پیاده شدند؛ Search/Command Palette/Mobile بعدی است. QA فازهای قبلی همچنان باز است. همزمان بدهی P01.07/08 (بیلد/QA و context menu) را در اولین محیط قابل اجرا رفع کن. آغاز P02 به درخواست کاربر، نه به معنی تأیید P01.
 - مبنای کد پیش از این مرحله: f6eb770 (Gallery: چهار حالت پیش‌نمایش، جست‌وجوی property و محافظت metadata). CI قبلی شکست خورد و لاگ‌ها 404 بودند؛ علت مشخص نشده است.
 - فازهای بعدی با ترتیب زیر اجرا شوند؛ کار نیمه‌تمام بدون دلیل مستند رها نشود.
 - علامت [x] به معنای تغییر کد/مستند ثبت‌شده است؛ فقط وقتی آزمون‌های لازم پاس شوند وضعیت فاز «تأییدشده» است.
@@ -26,7 +26,7 @@
 ## P02 — Sidebar و Navigation
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مرحلهٔ محلی دسکتاپ پیاده شد؛ Cloud/mobile/native section و QA/مجوز باز است.
-- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh، مدیریت تب‌ها و reorder و منوی همه تب‌ها پیاده شد؛ history و persistence و QA باز است.
+- [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh، مدیریت تب‌ها و reorder و منوی همه تب‌ها و تاریخچه session Back/Forward پیاده شد؛ Search/Command Palette/Mobile و persistence و QA باز است.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
 ## P03 — Block Editor
@@ -202,3 +202,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — P02.03 Breadcrumb: فیلتر workspace/guest قبل از چیدمان و حفظ اولین صفحهٔ مجاز/صفحهٔ جاری، حالت compact زیر ۴۴۰ logical px با منوی والدها، separator و rename popover منطقی RTL، عنوان و tooltip بخش‌های Team/Private/Shared از fa/en-US notionUi، کنترل unknown بدون throw، refresh با اعلان و debounce/revision و Trash ancestry. دو تست path افزوده؛ اجرا نشده. الزام کاربر: تمام متن‌های جدید UI فارسی و انگلیسی با ترجمهٔ مرکزی؛ فارسی پیش‌فرض سفارشی حفظ شود. Tabs/Back/Forward بعدی؛ QA باز.
 
 - ۲۸ نوامبر — P02.03 Tabs: currentIndex فقط از TabsBloc و ObjectKey برای PageManager در IndexedStack، اصلاح close/closeOthers و انتخاب identity، list copy در reorder/close/open و pin group، عدم جایگزینی pinned با صفحه جدید و reset تب‌های workspace قبلی، cleanup manager بعد frame؛ horizontal ReorderableListView با drag handle و منوی همهٔ تب‌ها، focus/keyboard و close ثابت، آیکون به‌روز؛ fa/en-US کلیدهای جدید و tabMenu فارسی اضافه شدند. ۲ تست logic افزوده، اجرا نشده. تغییر signature TabsEvent.moveTab نیازمند codegen موجود پروژه (فایل freezed در Git نیست) است. workspace switch و focus/drag واقعی و پایداری pinned بین restart و تاریخچهٔ back/forward همچنان باز؛ QA/CI باز.
+
+- ۲۸ نوامبر — P02.03 Back/Forward: تاریخچهٔ session به‌ازای workspace با ۱۰۰ ID، حذف تکرار مجاور و شاخه forward بعد از navigation جدید، reset در switchWorkspace، lookup مجدد backend و محافظت revision/current plugin در برابر پاسخ دیرهنگام؛ دکمه‌های قبلی/بعدی RTL و متن fa/en، Alt+فلش منطقی در Windows/Linux و Cmd+Alt+فلش در macOS (در صورت عبور event از editor). سه تست logic اضافه شد، اجرا نشده. تغییر event نیازمند codegen؛ history ذخیره بین اجراها ندارد، صفحه ناموجود پیام خطا دارد ولی skip خودکار ندارد. Search/Command Palette/Mobile، QA و native archive باقی است.

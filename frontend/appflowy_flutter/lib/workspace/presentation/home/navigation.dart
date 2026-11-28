@@ -3,9 +3,10 @@ import 'dart:io';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_stack.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra_ui/style_widget/icon_button.dart';
 import 'package:flowy_infra_ui/style_widget/text.dart';
@@ -48,6 +49,7 @@ class FlowyNavigation extends StatelessWidget {
         child: Row(
           children: [
             _renderCollapse(context),
+            const NavigationHistoryButtons(),
             Selector<NavigationNotifier, List<NavigationItem>>(
               selector: (context, notifier) => notifier.navigationItems,
               builder: (ctx, items, child) => Expanded(
@@ -163,6 +165,42 @@ class FlowyNavigation extends StatelessWidget {
       return items;
     }
   }
+}
+
+class NavigationHistoryButtons extends StatelessWidget {
+  const NavigationHistoryButtons({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final bloc = context.read<TabsBloc>();
+    final history = bloc.navigationHistory;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return AnimatedBuilder(
+      animation: history,
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _button(context, 'notionUi.historyBack'.tr(),
+            rtl ? Icons.arrow_forward : Icons.arrow_back, history.canBack,
+            () => bloc.add(const TabsEvent.navigateHistory(-1))),
+          _button(context, 'notionUi.historyForward'.tr(),
+            rtl ? Icons.arrow_back : Icons.arrow_forward, history.canForward,
+            () => bloc.add(const TabsEvent.navigateHistory(1))),
+          const SizedBox(width: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _button(BuildContext context, String tooltip, IconData icon,
+      bool enabled, VoidCallback action) => IconButton(
+    tooltip: tooltip,
+    icon: Icon(icon, size: 16),
+    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+    padding: EdgeInsets.zero,
+    onPressed: enabled ? action : null,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 }
 
 class NaviItemWidget extends StatelessWidget {

@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "historyBack": "صفحهٔ قبلی",
+    "historyForward": "صفحهٔ بعدی",
+    "historyPageUnavailable": "این صفحه در دسترس نیست یا حذف شده است.",
     "dragTab": "برای جابه‌جایی تب بکشید",
     "allTabs": "همهٔ تب‌های باز",
     "untitledTab": "تب بدون عنوان",
