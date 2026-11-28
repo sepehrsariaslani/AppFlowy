@@ -1,0 +1,50 @@
+name: Design System CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/appflowy_flutter/packages/appflowy_ui/**'
+      - 'frontend/appflowy_flutter/packages/flowy_infra_ui/**'
+      - 'frontend/appflowy_flutter/packages/flowy_infra/**'
+      - 'frontend/appflowy_flutter/packages/flowy_svg/**'
+      - 'frontend/appflowy_flutter/packages/appflowy_popover/**'
+      - '.github/workflows/design_system_ci.yaml'
+  pull_request:
+    paths:
+      - 'frontend/appflowy_flutter/packages/**'
+      - '.github/workflows/design_system_ci.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-system-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  component-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: appflowy_ui
+            test: notion_shared_components_test.dart
+          - package: flowy_infra_ui
+            test: notion_legacy_controls_test.dart
+    defaults:
+      run:
+        working-directory: frontend/appflowy_flutter/packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+      - name: Resolve package dependencies
+        run: flutter pub get
+      - name: Run independent UI regression tests
+        run: flutter test test/${{ matrix.test }}

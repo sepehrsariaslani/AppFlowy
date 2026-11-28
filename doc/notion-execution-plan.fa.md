@@ -152,3 +152,5 @@ flutter build macos --debug
 - ۲۸ نوامبر — P01.06b: Select/Multi-select tags در Grid/Row/Feed/Card از هندسهٔ مشترک فشرده و کنتراست خوانا استفاده می‌کنند؛ رنگ ذخیره‌شده تغییر نکرده، جهت popup و فاصلهٔ RTL و کاهش حرکت در editor رعایت شد؛ GuestTag نیز هماهنگ شد. تست کنتراست افزوده شد، اجرا نشده. context menu خود editor از وابستگی خارجی می‌آید و هنوز باز است؛ CI prepare هر سه سیستم‌عامل failure و test jobs skipped.
 
 - P01.06c — Slash Menu و toolbar: ترتیب بلوک‌های پایه قبل از AI، اندازه متن ۱۳/۱۴ و آیکون ۱۶/۲۰، تم معنایی موبایل و انتخاب‌ها، chevron جهت‌دار، انتقال RTL و تم به overlay و محافظت lifecycle، toolbar compact و pressed state. ContextMenu بالادست 5.2.0 صرفاً items را می‌پذیرد و builder ندارد؛ بازطراحی کامل آن در P03.05 پس از ارتقای editor. هیچ تست اجرایی هنوز تأیید نشده است.
+
+- P01.07: مسیر مستقل Design System CI با Flutter 3.27.4 برای دو package UI و بدون وابستگی به بیلد Rust/Cloud اضافه شد؛ تست‌ها در سطح package نیز قابل اجرا هستند. [راهنمای QA و ماتریس بازبینی](notion-design-system-qa.fa.md) ثبت شد. تا زمانی که نتیجهٔ واقعی CI، analyze و بیلد و screenshots بررسی نشده، P01 تأییدشده نیست.
