@@ -18,6 +18,11 @@ final notionStructuralShortcuts = <CommandShortcutEvent>[
     (state) => extendNotionBlockSelection(state, down: false)),
   _shortcut('shortcutExtendBlockDown', 'shift+arrow down', 'shift+arrow down',
     (state) => extendNotionBlockSelection(state, down: true)),
+  _shortcut('shortcutIndentBlocks', 'tab', 'tab',
+    (state) => nestNotionBlocks(state, outdent: false)),
+  _shortcut('shortcutOutdentBlocks', 'shift+tab', 'shift+tab',
+    (state) => nestNotionBlocks(state, outdent: true)),
+  _shortcut('shortcutSelectSiblingBlocks', 'ctrl+a', 'cmd+a', selectAllNotionSiblingBlocks),
   _shortcut('shortcutDeleteBlock', 'backspace,shift+backspace',
     'backspace,shift+backspace', deleteNotionBlocks),
 ];
@@ -144,5 +149,41 @@ KeyEventResult deleteNotionBlocks(EditorState state) {
     sealEditorHistory(state);
     state.apply(deletion, skipHistoryDebounce: true);
   }
+  return KeyEventResult.handled;
+}
+
+/// Respect native typing, code indentation and table navigation outside block mode.
+KeyEventResult nestNotionBlocks(EditorState state, {required bool outdent}) {
+  if (state.isDisposed || state.selectionType != SelectionType.block) {
+    return KeyEventResult.ignored;
+  }
+  final nodes = _range(state);
+  final destination = notionNestingSlot(state, nodes, outdent: outdent);
+  if (destination == null) return KeyEventResult.handled;
+  final transaction = buildSiblingMove(state, nodes, destination);
+  if (transaction == null) return KeyEventResult.handled;
+  sealEditorHistory(state);
+  EditorNotification.dragStart().post(editorState: state);
+  state.apply(transaction, skipHistoryDebounce: true)
+      .whenComplete(() => EditorNotification.dragEnd().post(editorState: state));
+  return KeyEventResult.handled;
+}
+
+/// Ctrl/Cmd+A in block mode selects only the current sibling scope; normal
+/// inline Ctrl/Cmd+A remains owned by the editor's text-selection command.
+KeyEventResult selectAllNotionSiblingBlocks(EditorState state) {
+  if (state.isDisposed || state.selectionType != SelectionType.block) {
+    return KeyEventResult.ignored;
+  }
+  final nodes = _range(state);
+  if (nodes.isEmpty) return KeyEventResult.handled;
+  final parent = nodes.first.parent;
+  if (parent == null || parent.children.isEmpty ||
+      !parent.children.every(canMoveBlock)) return KeyEventResult.handled;
+  state.updateSelectionWithReason(
+    _selectionForPaths(parent.children.first, parent.children.last),
+    customSelectionType: SelectionType.block,
+    reason: SelectionUpdateReason.uiEvent,
+  );
   return KeyEventResult.handled;
 }

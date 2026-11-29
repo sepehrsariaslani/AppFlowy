@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "shortcutIndentBlocks": "تورفتگی بلوک‌های انتخاب‌شده",
+    "shortcutOutdentBlocks": "کاهش تورفتگی بلوک‌های انتخاب‌شده",
+    "shortcutSelectSiblingBlocks": "انتخاب تمام بلوک‌های هم‌سطح",
     "imageCrop": "برش تصویر",
     "cropHorizontal": "برش افقی",
     "cropVertical": "برش عمودی",

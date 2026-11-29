@@ -34,6 +34,8 @@ class _BlockOptionButtonState extends State<BlockOptionButton> {
   // for example, when the user is selecting the color, the turn into option
   // should not be shown.
   final mutex = PopoverMutex();
+  bool _preserveSelection = false;
+  Selection? _openedSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -107,14 +109,22 @@ class _BlockOptionButtonState extends State<BlockOptionButton> {
   }
 
   void _onPopoverBuilder() {
+    _preserveSelection = false;
+    _openedSelection = widget.editorState.selection;
     keepEditorFocusNotifier.increase();
     widget.blockComponentState.alwaysShowActions = true;
   }
 
   void _onPopoverClosed(BuildContext context) {
+    final preserve = _preserveSelection;
+    final openedSelection = _openedSelection;
+    final editor = widget.editorState;
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      widget.editorState.selectionType = null;
-      widget.editorState.selection = null;
+      if (!mounted || editor.isDisposed || editor != widget.editorState) return;
+      if (!preserve && editor.selection == openedSelection) {
+        editor.selectionType = null;
+        editor.selection = null;
+      }
       widget.blockComponentState.alwaysShowActions = false;
     });
 
@@ -130,6 +140,7 @@ class _BlockOptionButtonState extends State<BlockOptionButton> {
       return;
     }
 
+    _preserveSelection = true;
     context.read<BlockActionOptionCubit>().handleAction(
           action.inner,
           widget.blockComponentContext.node,

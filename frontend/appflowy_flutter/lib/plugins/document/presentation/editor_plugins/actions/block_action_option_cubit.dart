@@ -93,6 +93,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     if (deletion == null) return;
     transaction.operations = deletion.operations.toList();
     transaction.afterSelection = deletion.afterSelection;
+    transaction.customSelectionType = SelectionType.inline;
   }
 
   Future<void> _duplicateBlock(Transaction transaction, Node node) async {
@@ -292,9 +293,16 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     bool keepSelection = false,
   }) async {
     final selection = editorState.selection;
-    if (selection == null) {
+    if (editorState.isDisposed || !editorState.editable || selection == null ||
+        editorState.getNodeAtPath(node.path)?.id != node.id) {
       return false;
     }
+    final start = selection.normalized.start.path;
+    final end = selection.normalized.end.path;
+    // Do not flatten unrelated branches by filtering only by depth.
+    // A selected ancestor with its own descendants remains a valid target.
+    if (start.isEmpty || end.isEmpty ||
+        (!start.parent.equals(end.parent) && !start.isAncestorOf(end))) return false;
 
     // Notify the transaction service that the next apply is from turn into action
     EditorNotification.turnInto().post(editorState: editorState);
@@ -306,6 +314,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         .getNodesInSelection(selection.normalized)
         .where((e) => e.path.length == node.path.length)
         .toList();
+    if (selectedNodes.isEmpty || !isLiveSiblingRange(editorState, selectedNodes)) return false;
     Log.info('turnIntoBlock selectedNodes $selectedNodes');
 
     // try to turn into a single toggle heading block

@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "shortcutIndentBlocks": "Indent selected blocks",
+    "shortcutOutdentBlocks": "Outdent selected blocks",
+    "shortcutSelectSiblingBlocks": "Select all sibling blocks",
     "imageCrop": "Crop image",
     "cropHorizontal": "Horizontal crop",
     "cropVertical": "Vertical crop",

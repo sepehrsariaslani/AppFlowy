@@ -13,14 +13,7 @@ enum HorizontalPosition { left, center, right }
 
 enum VerticalPosition { top, middle, bottom }
 
-List<String> nodeTypesThatCanContainChildNode = [
-  ParagraphBlockKeys.type,
-  BulletedListBlockKeys.type,
-  NumberedListBlockKeys.type,
-  QuoteBlockKeys.type,
-  TodoListBlockKeys.type,
-  ToggleListBlockKeys.type,
-];
+final List<String> nodeTypesThatCanContainChildNode = notionNestableBlockTypes.toList(growable: false);
 
 Future<void> dragToMoveNode(
   BuildContext context, {

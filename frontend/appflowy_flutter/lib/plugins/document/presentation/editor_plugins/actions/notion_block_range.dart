@@ -1,5 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
-import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy_editor/appflowy_editor.dart' hide QuoteBlockKeys, quoteNode;
 
 /// A block range is a contiguous run of siblings, including their subtrees.
 /// A partial selection spanning different parents is never silently flattened.
@@ -57,6 +57,12 @@ bool canMoveSiblingBlocks(EditorState state, List<Node> nodes, Path destination)
       parent.type == SimpleTableRowBlockKeys.type ||
       parent.type == TableBlockKeys.type ||
       parent.type == TableCellBlockKeys.type || parent.isInTable) return false;
+  final sourceParent = nodes.first.parent;
+  // A regular sibling move may not leave a column without an editable child.
+  // Column side-drop has its own placeholder-aware transaction builder.
+  if (sourceParent?.type == SimpleColumnBlockKeys.type &&
+      sourceParent!.children.length == nodes.length &&
+      !nodes.first.path.parent.equals(destination.parent)) return false;
   for (final node in nodes) {
     if (node.path.isAncestorOf(destination)) return false;
   }
@@ -118,4 +124,37 @@ Transaction? buildSiblingDeletion(EditorState state, List<Node> nodes) {
     );
   }
   return transaction;
+}
+
+/// Text containers whose children are rendered by the existing editor.
+const notionNestableBlockTypes = <String>{
+  ParagraphBlockKeys.type,
+  BulletedListBlockKeys.type,
+  NumberedListBlockKeys.type,
+  QuoteBlockKeys.type,
+  TodoListBlockKeys.type,
+  ToggleListBlockKeys.type,
+};
+
+/// Indent a contiguous sibling range below its previous sibling. Outdent
+/// immediately after its parent; do not flatten columns or table structures.
+/// The original nodes and their subtrees move together, retaining IDs.
+Path? notionNestingSlot(EditorState state, List<Node> nodes, {required bool outdent}) {
+  if (!state.editable || !isLiveSiblingRange(state, nodes) ||
+      nodes.any((node) => !canMoveBlock(node))) return null;
+  final first = nodes.first;
+  final parent = first.parent;
+  if (parent == null) return null;
+  if (outdent) {
+    if (parent.path.isEmpty || !notionNestableBlockTypes.contains(parent.type) ||
+        !canMoveBlock(parent)) return null;
+    final destination = parent.path.next;
+    return canMoveSiblingBlocks(state, nodes, destination) ? destination : null;
+  }
+  final index = first.path.last;
+  if (index == 0) return null;
+  final previous = parent.children[index - 1];
+  if (!notionNestableBlockTypes.contains(previous.type) || !canMoveBlock(previous)) return null;
+  final destination = previous.path.child(previous.children.length);
+  return canMoveSiblingBlocks(state, nodes, destination) ? destination : null;
 }
