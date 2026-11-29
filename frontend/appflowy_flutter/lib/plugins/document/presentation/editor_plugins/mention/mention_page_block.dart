@@ -510,7 +510,7 @@ class _MentionPageBlockContent extends StatelessWidget {
     return [];
   }
 
-  String _getDisplayText(
+  static String _getDisplayText(
     BuildContext context,
     ViewPB view,
     String? blockContent,
@@ -540,7 +540,7 @@ class _MentionPageBlockContent extends StatelessWidget {
   // if the block is from another doc,
   // 1. block content is not empty, display the **view name and block content**.
   // 2. block content is empty, display the **view name**.
-  bool _shouldDisplayViewName(
+  static bool _shouldDisplayViewName(
     BuildContext context,
     String viewId,
     String? blockContent,
@@ -551,7 +551,7 @@ class _MentionPageBlockContent extends StatelessWidget {
     return true;
   }
 
-  bool _isSameDocument(BuildContext context, String viewId) {
+  static bool _isSameDocument(BuildContext context, String viewId) {
     final currentViewId = context.read<DocumentBloc?>()?.documentId;
     return viewId == currentViewId;
   }
@@ -622,16 +622,27 @@ class _MobileMentionPageBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Semantics(
+      link: true,
+      label: _MentionPageBlockContent._getDisplayText(
+        context,
+        view,
+        content,
+      ),
       onTap: handleTap,
-      onDoubleTap: handleDoubleTap,
-      behavior: HitTestBehavior.opaque,
-      child: _MentionPageBlockContent(
-        view: view,
-        content: content,
-        textStyle: textStyle,
-        showTrashHint: showTrashHint,
-        isChildPage: isChildPage,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: handleTap,
+          onDoubleTap: handleDoubleTap,
+          behavior: HitTestBehavior.opaque,
+          child: _MentionPageBlockContent(
+            view: view,
+            content: content,
+            textStyle: textStyle,
+            showTrashHint: showTrashHint,
+            isChildPage: isChildPage,
+          ),
+        ),
       ),
     );
   }
@@ -656,17 +667,28 @@ class _DesktopMentionPageBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Semantics(
+      link: true,
+      label: _MentionPageBlockContent._getDisplayText(
+        context,
+        view,
+        content,
+      ),
       onTap: handleTap,
-      behavior: HitTestBehavior.opaque,
-      child: FlowyHover(
-        cursor: SystemMouseCursors.click,
-        child: _MentionPageBlockContent(
-          view: view,
-          content: content,
-          textStyle: textStyle,
-          showTrashHint: showTrashHint,
-          isChildPage: isChildPage,
+      child: ExcludeSemantics(
+        child: GestureDetector(
+          onTap: handleTap,
+          behavior: HitTestBehavior.opaque,
+          child: FlowyHover(
+            cursor: SystemMouseCursors.click,
+            child: _MentionPageBlockContent(
+              view: view,
+              content: content,
+              textStyle: textStyle,
+              showTrashHint: showTrashHint,
+              isChildPage: isChildPage,
+            ),
+          ),
         ),
       ),
     );

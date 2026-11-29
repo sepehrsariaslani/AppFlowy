@@ -60,6 +60,7 @@ class MobileBlockActionButtons extends StatelessWidget {
               FlowySvgs.three_dots_s,
             ),
             width: 20.0,
+            tooltipText: LocaleKeys.document_plugins_action.tr(),
             ensureMinimumTouchTarget: true,
             onPressed: () => _showBottomSheet(context),
           ),

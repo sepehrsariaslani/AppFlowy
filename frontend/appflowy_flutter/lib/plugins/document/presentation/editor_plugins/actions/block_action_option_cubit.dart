@@ -2,6 +2,7 @@ import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/shared/share/constants.dart';
 import 'package:appflowy/plugins/trash/application/prelude.dart';
@@ -251,7 +252,8 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     }
 
     final context = editorState.document.root.context;
-    final viewId = context?.read<DocumentBloc>().documentId;
+    final documentBloc = context?.read<DocumentBloc?>();
+    final viewId = documentBloc?.documentId;
     if (viewId == null) {
       return;
     }
@@ -269,13 +271,20 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     }
 
     final blockIds = nodes.map((e) => e.id);
-    final links = blockIds.map(
-      (e) => ShareConstants.buildShareUrl(
+    final links = blockIds.map((blockId) {
+      if (documentBloc?.isLocalMode == true) {
+        return LocalBlockLink.build(
+          workspaceId: workspaceId,
+          pageId: viewId,
+          blockId: blockId,
+        );
+      }
+      return ShareConstants.buildShareUrl(
         workspaceId: workspaceId,
         viewId: viewId,
-        blockId: e,
-      ),
-    );
+        blockId: blockId,
+      );
+    });
 
     await getIt<ClipboardService>().setData(
       ClipboardServiceData(plainText: links.join('\n')),
@@ -293,7 +302,9 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     bool keepSelection = false,
   }) async {
     final selection = editorState.selection;
-    if (editorState.isDisposed || !editorState.editable || selection == null ||
+    if (editorState.isDisposed ||
+        !editorState.editable ||
+        selection == null ||
         editorState.getNodeAtPath(node.path)?.id != node.id) {
       return false;
     }
