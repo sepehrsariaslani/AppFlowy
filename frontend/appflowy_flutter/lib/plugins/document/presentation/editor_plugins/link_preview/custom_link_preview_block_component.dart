@@ -42,7 +42,8 @@ class CustomLinkPreviewBlockComponentBuilder extends BlockComponentBuilder {
   @override
   BlockComponentValidate get validate =>
       (node) => node.attributes[LinkPreviewBlockKeys.url] is String &&
-          (node.attributes[LinkPreviewBlockKeys.url] as String).isNotEmpty;
+          ((node.attributes[LinkPreviewBlockKeys.url] as String).isNotEmpty ||
+              node.attributes[LinkEmbedKeys.previewType] == LinkEmbedKeys.embed);
 }
 
 class CustomLinkPreviewBlockComponent extends BlockComponentStatefulWidget {

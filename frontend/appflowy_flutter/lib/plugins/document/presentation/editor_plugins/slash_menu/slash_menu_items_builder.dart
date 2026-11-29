@@ -139,6 +139,7 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     imageSlashMenuItem,
     photoGallerySlashMenuItem,
     videoSlashMenuItem,
+    embedSlashMenuItem,
 
     // file
     fileSlashMenuItem,

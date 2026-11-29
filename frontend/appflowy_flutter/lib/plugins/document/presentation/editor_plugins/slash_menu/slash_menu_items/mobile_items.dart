@@ -96,6 +96,7 @@ MobileSelectionMenuItem fileAndMediaMobileSlashMenuItem =
     buildImageSlashMenuItem(svg: FlowySvgs.slash_menu_image_m),
     photoGallerySlashMenuItem,
     videoSlashMenuItem,
+    embedSlashMenuItem,
     fileSlashMenuItem,
   ],
 );

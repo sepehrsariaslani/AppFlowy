@@ -26,6 +26,7 @@ import 'package:universal_platform/universal_platform.dart';
 
 import '../common.dart';
 import '../notion_image_caption.dart';
+import '../notion_image_crop.dart';
 
 const kImagePlaceholderKey = 'imagePlaceholderKey';
 
@@ -161,6 +162,34 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
       ValueNotifier<ResizableImageState>(ResizableImageState.loading);
 
   bool alwaysShowMenu = false;
+  bool _cropping = false;
+
+  bool get canCrop => !editorState.isDisposed && editorState.editable &&
+      context.read<DocumentBloc>().isLocalMode &&
+      node.attributes[CustomImageBlockKeys.imageType] == CustomImageType.local.toIntValue() &&
+      (node.attributes[CustomImageBlockKeys.url] as String? ?? '').isNotEmpty;
+
+  Future<void> cropImage() async {
+    if (_cropping || !canCrop) return;
+    final current = editableImageNode;
+    if (current == null) return;
+    final original = current.attributes[CustomImageBlockKeys.url] as String;
+    final document = context.read<DocumentBloc>();
+    _cropping = true;
+    try {
+      final result = await showNotionImageCrop(context, original, document.state.userProfilePB);
+      if (result == null || !mounted) return;
+      final target = editableImageNode;
+      if (target == null || target.id != current.id ||
+          target.attributes[CustomImageBlockKeys.url] != original || !canCrop) return;
+      await editorState.apply(editorState.transaction..updateNode(target, {
+        CustomImageBlockKeys.url: result,
+        CustomImageBlockKeys.height: null,
+      }));
+    } finally {
+      _cropping = false;
+    }
+  }
 
   Node? get editableImageNode {
     if (!mounted || editorState.isDisposed || !editorState.editable) return null;
@@ -241,6 +270,15 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
         children: [
           child,
           NotionImageCaption(node: node, editorState: editorState),
+          if (canCrop)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: cropImage,
+                icon: const Icon(Icons.crop, size: 16),
+                label: Text('notionUi.imageCrop'.tr()),
+              ),
+            ),
         ],
       );
     }

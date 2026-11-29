@@ -36,7 +36,7 @@ class MobileBlockActionButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!UniversalPlatform.isMobile) {
+    if (!UniversalPlatform.isMobile || editorState.isDisposed || !editorState.editable) {
       return child;
     }
 
@@ -69,6 +69,8 @@ class MobileBlockActionButtons extends StatelessWidget {
   }
 
   void _showBottomSheet(BuildContext context) {
+    if (editorState.isDisposed || !editorState.editable ||
+        editorState.getNodeAtPath(node.path)?.id != node.id) return;
     // close the keyboard
     editorState.updateSelectionWithReason(null, extraInfo: {});
 
@@ -84,22 +86,25 @@ class MobileBlockActionButtons extends StatelessWidget {
           onAction: (action) async {
             context.pop();
 
+            if (editorState.isDisposed || !editorState.editable) return;
+            final current = editorState.getNodeAtPath(node.path);
+            if (current == null || current.id != node.id) return;
             final transaction = editorState.transaction;
             switch (action) {
               case BlockActionBottomSheetType.delete:
-                transaction.deleteNode(node);
+                transaction.deleteNode(current);
                 break;
               case BlockActionBottomSheetType.duplicate:
                 transaction.insertNode(
-                  node.path.next,
-                  node.deepCopy(),
+                  current.path.next,
+                  current.deepCopy(),
                 );
                 break;
               case BlockActionBottomSheetType.insertAbove:
               case BlockActionBottomSheetType.insertBelow:
                 final path = action == BlockActionBottomSheetType.insertAbove
-                    ? node.path
-                    : node.path.next;
+                    ? current.path
+                    : current.path.next;
                 transaction
                   ..insertNode(
                     path,

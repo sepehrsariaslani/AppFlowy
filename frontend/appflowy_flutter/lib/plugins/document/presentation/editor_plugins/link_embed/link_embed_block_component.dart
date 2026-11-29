@@ -1,4 +1,3 @@
-import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/callout/callout_block_component.dart';
@@ -13,6 +12,8 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:universal_platform/universal_platform.dart';
+import 'package:url_launcher/url_launcher.dart' as launcher;
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 
 import 'link_embed_menu.dart';
 import '../link_preview/notion_media_url.dart';
@@ -64,6 +65,42 @@ class LinkEmbedBlockComponentState
 
   final showActionsNotifier = ValueNotifier<bool>(false);
   bool isMenuShowing = false, isHovering = false;
+  bool _editingUrl = false;
+
+  Future<void> _editUrl() async {
+    final editor = context.read<EditorState>();
+    if (_editingUrl || editor.isDisposed || !editor.editable) return;
+    final original = url;
+    final id = node.id;
+    _editingUrl = true;
+    try {
+      final result = await showDialog<String>(context: context,
+        builder: (_) => _EmbedUrlDialog(initial: original));
+      if (!mounted || result == null || editor.isDisposed || !editor.editable) return;
+      final current = editor.getNodeAtPath(node.path);
+      if (current == null || current.id != id ||
+          current.attributes[LinkPreviewBlockKeys.url] != original ||
+          current.attributes[LinkEmbedKeys.previewType] != LinkEmbedKeys.embed) return;
+      await editor.apply(editor.transaction..updateNode(current, {LinkPreviewBlockKeys.url: result}));
+    } finally {
+      _editingUrl = false;
+    }
+  }
+
+  Future<void> _open(Uri target) async {
+    // Only explicit activation opens a native browser; no automatic webview or injected JS.
+    bool opened = false;
+    try {
+      if (UniversalPlatform.isMobile && target.scheme == 'https' &&
+          await launcher.supportsLaunchMode(launcher.LaunchMode.inAppWebView)) {
+        opened = await launcher.launchUrl(target, mode: launcher.LaunchMode.inAppWebView);
+      }
+      if (!opened) opened = await launcher.launchUrl(target, mode: launcher.LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened && mounted) {
+      showToastNotification(message: 'notionUi.embedOpenFailed'.tr());
+    }
+  }
 
   @override
   void initState() {
@@ -82,7 +119,7 @@ class LinkEmbedBlockComponentState
       }
     });
     _loadedUrl = url;
-    parser.start(url);
+    if (url.isNotEmpty) parser.start(url);
   }
 
   @override
@@ -92,7 +129,7 @@ class LinkEmbedBlockComponentState
       _loadedUrl = url;
       linkInfo = LinkInfo(url: url);
       status = LinkLoadingStatus.loading;
-      parser.start(url);
+      if (url.isNotEmpty) parser.start(url);
     }
   }
 
@@ -141,6 +178,20 @@ class LinkEmbedBlockComponentState
     final theme = AppFlowyTheme.of(context),
         fillScheme = theme.fillColorScheme,
         borderScheme = theme.borderColorScheme;
+    final editor = context.read<EditorState>();
+    final editable = !editor.isDisposed && editor.editable;
+    final target = parseNotionMediaUrl(url, allowMissingScheme: true);
+    if (url.isEmpty) {
+      return Container(
+        key: widgetKey,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: borderScheme.primary)),
+        child: editable ? OutlinedButton.icon(onPressed: _editUrl,
+          icon: const Icon(Icons.link), label: Text('notionUi.embedAddLink'.tr()))
+          : Text('notionUi.embedAddLink'.tr()),
+      );
+    }
     Widget child;
     final isIdle = status == LinkLoadingStatus.idle;
     if (isIdle) {
@@ -149,7 +200,7 @@ class LinkEmbedBlockComponentState
       child = buildErrorLoadingWidget(context);
     }
     return Container(
-      height: (MediaQuery.sizeOf(context).width * .65).clamp(180.0, 360.0).toDouble(),
+      height: (MediaQuery.sizeOf(context).width * .65).clamp(240.0, 420.0).toDouble(),
       key: widgetKey,
       decoration: BoxDecoration(
         color: fillScheme.content,
@@ -158,7 +209,19 @@ class LinkEmbedBlockComponentState
       ),
       child: Stack(
         children: [
-          child,
+          Column(children: [
+            Expanded(child: child),
+            Padding(padding: const EdgeInsets.all(8), child: Wrap(
+              spacing: 8, runSpacing: 4, alignment: WrapAlignment.center,
+              children: [
+                if (target != null) OutlinedButton.icon(onPressed: () => _open(target),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text('notionUi.embedOpen'.tr())),
+                if (editable) TextButton(onPressed: _editUrl,
+                  child: Text('notionUi.embedEditLink'.tr())),
+              ],
+            )),
+          ]),
           buildMenu(context),
         ],
       ),
@@ -208,7 +271,7 @@ class LinkEmbedBlockComponentState
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: target == null ? null : () => afLaunchUrlString(target.toString()),
+        onTap: target == null ? null : () => _open(target),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -282,7 +345,7 @@ class LinkEmbedBlockComponentState
           )
         : GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: target == null ? null : () => afLaunchUrlString(target.toString()),
+            onTap: target == null ? null : () => _open(target),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -333,4 +396,50 @@ class LinkEmbedBlockComponentState
 
   @override
   EdgeInsets get boxPadding => padding;
+}
+
+class _EmbedUrlDialog extends StatefulWidget {
+  const _EmbedUrlDialog({required this.initial});
+  final String initial;
+  @override
+  State<_EmbedUrlDialog> createState() => _EmbedUrlDialogState();
+}
+
+class _EmbedUrlDialogState extends State<_EmbedUrlDialog> {
+  late final TextEditingController _controller;
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initial);
+  }
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final uri = parseNotionMediaUrl(_controller.text);
+    return AlertDialog(
+      scrollable: true,
+      title: Text('notionUi.embedAddLink'.tr()),
+      content: SizedBox(width: 380, child: TextField(
+        autofocus: true,
+        controller: _controller,
+        textDirection: TextDirection.ltr,
+        keyboardType: TextInputType.url,
+        decoration: InputDecoration(hintText: 'https://example.com',
+          errorText: _controller.text.isNotEmpty && uri == null
+            ? LocaleKeys.document_plugins_file_networkUrlInvalid.tr() : null),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) { if (uri != null) Navigator.pop(context, uri.toString()); },
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context),
+          child: Text(LocaleKeys.button_cancel.tr())),
+        FilledButton(onPressed: uri == null ? null : () => Navigator.pop(context, uri.toString()),
+          child: Text(LocaleKeys.button_done.tr())),
+      ],
+    );
+  }
 }

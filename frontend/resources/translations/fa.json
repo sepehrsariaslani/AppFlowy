@@ -1,5 +1,13 @@
 {
   "notionUi": {
+    "imageCrop": "برش تصویر",
+    "cropHorizontal": "برش افقی",
+    "cropVertical": "برش عمودی",
+    "cropFailed": "برش این تصویر امکان‌پذیر نیست؛ از تصویر محلی پشتیبانی‌شده استفاده کنید.",
+    "embedAddLink": "افزودن لینک تعبیه‌شده",
+    "embedOpen": "باز کردن صفحه وب",
+    "embedEditLink": "ویرایش لینک تعبیه‌شده",
+    "embedOpenFailed": "باز کردن این لینک امکان‌پذیر نیست.",
     "videoBlock": "ویدئو",
     "videoOpenLink": "باز کردن لینک",
     "videoAddLink": "افزودن لینک ویدئو",

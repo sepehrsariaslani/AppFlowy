@@ -1,5 +1,13 @@
 {
   "notionUi": {
+    "imageCrop": "Crop image",
+    "cropHorizontal": "Horizontal crop",
+    "cropVertical": "Vertical crop",
+    "cropFailed": "Unable to crop this image. Use a supported local image.",
+    "embedAddLink": "Add embed link",
+    "embedOpen": "Open web page",
+    "embedEditLink": "Edit embed link",
+    "embedOpenFailed": "Unable to open this link.",
     "videoBlock": "Video",
     "videoOpenLink": "Open link",
     "videoAddLink": "Add video link",

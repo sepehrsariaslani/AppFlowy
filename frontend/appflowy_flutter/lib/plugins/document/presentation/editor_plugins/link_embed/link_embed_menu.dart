@@ -13,6 +13,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import 'link_embed_block_component.dart';
+import '../link_preview/notion_media_url.dart';
 
 class LinkEmbedMenu extends StatefulWidget {
   const LinkEmbedMenu({
@@ -45,7 +46,8 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
 
   Node get node => widget.node;
   EditorState get editorState => widget.editorState;
-  bool get editable => editorState.editable;
+  bool get editable => !editorState.isDisposed && editorState.editable &&
+      editorState.getNodeAtPath(node.path)?.id == node.id;
 
   String get url => node.attributes[LinkPreviewBlockKeys.url] ?? '';
 
@@ -152,6 +154,7 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
                 figmaLineHeight: 20,
               ),
               onTap: () {
+                if (!editable) return;
                 if (command == LinkEmbedConvertCommand.toBookmark) {
                   final transaction = editorState.transaction;
                   transaction.updateNode(node, {
@@ -231,10 +234,9 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
   }
 
   void showTurnIntoMenu() {
-    keepEditorFocusNotifier.increase();
-    turnIntoController.show();
+    if (!editable || isTurnIntoShowing) return;
     checkToShowMenu();
-    turnIntoMenuNum++;
+    turnIntoController.show();
     if (isMoreOptionShowing) closeMoreOptionMenu();
   }
 
@@ -244,10 +246,9 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
   }
 
   void showMoreOptionMenu() {
-    keepEditorFocusNotifier.increase();
-    moreOptionController.show();
+    if (!editable || isMoreOptionShowing) return;
     checkToShowMenu();
-    moreOptionNum++;
+    moreOptionController.show();
     if (isTurnIntoShowing) closeTurnIntoMenu();
   }
 
@@ -277,9 +278,11 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
   }
 
   void onEmbedMenuCommand(LinkEmbedMenuCommand command) {
+    if (!editable) return;
     switch (command) {
       case LinkEmbedMenuCommand.openLink:
-        afLaunchUrlString(url, addingHttpSchemeWhenFailed: true);
+        final target = parseNotionMediaUrl(url, allowMissingScheme: true);
+        if (target != null) afLaunchUrlString(target.toString());
         break;
       case LinkEmbedMenuCommand.replace:
         final box = moreOptionButtonKey.currentContext?.findRenderObject()
