@@ -22,3 +22,4 @@ export 'sub_page_item.dart';
 export 'template_button_item.dart';
 export 'todo_list_item.dart';
 export 'toggle_list_item.dart';
+export 'video_item.dart';

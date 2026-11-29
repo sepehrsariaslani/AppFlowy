@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import '../notion_image_caption.dart';
+import 'package:collection/collection.dart';
 
 const kMultiImagePlaceholderKey = 'multiImagePlaceholderKey';
 
@@ -180,7 +181,11 @@ class MultiImageBlockComponentState extends State<MultiImageBlockComponent>
     if (data.images.isNotEmpty) {
       child = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [child, NotionImageCaption(node: node, editorState: editorState)],
+        children: [
+          child,
+          _GalleryCaptions(node: node, editor: editorState, images: data.images),
+          NotionImageCaption(node: node, editorState: editorState),
+        ],
       );
     }
 
@@ -381,4 +386,51 @@ enum MultiImageLayout {
         browser => FlowySvgs.photo_layout_browser_s,
         grid => FlowySvgs.photo_layout_grid_s,
       };
+}
+
+/// A compact, numbered caption list works for both browser and grid layouts.
+class _GalleryCaptions extends StatelessWidget {
+  const _GalleryCaptions({required this.node, required this.editor, required this.images});
+  final Node node;
+  final EditorState editor;
+  final List<ImageBlockData> images;
+
+  Future<void> _edit(BuildContext context, int index) async {
+    if (editor.isDisposed || !editor.editable) return;
+    final snapshot = images.map((image) => image.toJson()).toList();
+    final value = await showDialog<String>(context: context,
+      builder: (_) => NotionCaptionDialog(initial: images[index].caption));
+    if (!context.mounted || value == null || editor.isDisposed || !editor.editable) return;
+    final current = editor.getNodeAtPath(node.path);
+    if (current == null || current.id != node.id ||
+        !const DeepCollectionEquality().equals(snapshot, current.attributes[MultiImageBlockKeys.images])) return;
+    final updated = snapshot.map((image) => Map<String, dynamic>.from(image)).toList();
+    if (value.isEmpty) {
+      updated[index].remove('caption');
+    } else {
+      updated[index]['caption'] = value;
+    }
+    await editor.apply(editor.transaction..updateNode(current, {MultiImageBlockKeys.images: updated}));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editable = !editor.isDisposed && editor.editable;
+    if (!editable && images.every((image) => image.caption.isEmpty)) return const SizedBox.shrink();
+    return ExpansionTile(
+      title: Text('notionUi.galleryImageCaptions'.tr()),
+      initiallyExpanded: images.any((image) => image.caption.isNotEmpty),
+      children: [
+        for (var index = 0; index < images.length; index++)
+          if (editable || images[index].caption.isNotEmpty)
+            ListTile(
+              dense: true,
+              leading: Text('${index + 1}'),
+              title: Text(images[index].caption.isEmpty
+                  ? 'notionUi.imageAddCaption'.tr() : images[index].caption),
+              onTap: editable ? () => _edit(context, index) : null,
+            ),
+      ],
+    );
+  }
 }

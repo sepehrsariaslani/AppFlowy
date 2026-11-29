@@ -32,7 +32,7 @@ class _NotionImageCaptionState extends State<NotionImageCaption> {
     try {
       final value = await showDialog<String>(
         context: context,
-        builder: (_) => _CaptionDialog(initial: original),
+        builder: (_) => NotionCaptionDialog(initial: original),
       );
       if (!mounted || editor != widget.editorState || !_editable ||
           value == null || value == original) return;
@@ -74,15 +74,15 @@ class _NotionImageCaptionState extends State<NotionImageCaption> {
   }
 }
 
-class _CaptionDialog extends StatefulWidget {
-  const _CaptionDialog({required this.initial});
+class NotionCaptionDialog extends StatefulWidget {
+  const NotionCaptionDialog({required this.initial});
   final String initial;
 
   @override
-  State<_CaptionDialog> createState() => _CaptionDialogState();
+  State<NotionCaptionDialog> createState() => NotionCaptionDialogState();
 }
 
-class _CaptionDialogState extends State<_CaptionDialog> {
+class NotionCaptionDialogState extends State<NotionCaptionDialog> {
   late final TextEditingController _controller;
 
   @override

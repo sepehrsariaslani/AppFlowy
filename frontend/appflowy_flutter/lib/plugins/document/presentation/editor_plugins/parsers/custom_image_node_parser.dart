@@ -6,6 +6,14 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import '../image/custom_image_block_component/custom_image_block_component.dart';
+import '../image/notion_image_caption.dart';
+
+String notionMarkdownImage(String url, String caption) {
+  final alt = caption.replaceAll(r'\\', r'\\\\').replaceAll('[', r'\[')
+      .replaceAll(']', r'\]').replaceAll(RegExp(r'[\r\n]+'), ' ');
+  final target = url.replaceAll(' ', '%20').replaceAll('(', '%28').replaceAll(')', '%29');
+  return '![$alt]($target)';
+}
 
 class CustomImageNodeParser extends NodeParser {
   const CustomImageNodeParser();
@@ -18,7 +26,7 @@ class CustomImageNodeParser extends NodeParser {
     assert(node.children.isEmpty);
     final url = node.attributes[CustomImageBlockKeys.url];
     assert(url != null);
-    return '![]($url)\n';
+    return '${notionMarkdownImage(url, notionImageCaption(node))}\n';
   }
 }
 
@@ -43,10 +51,10 @@ class CustomImageNodeFileParser extends NodeParser {
           ArchiveFile(p.join(dirPath, p.basename(url)), bytes.length, bytes),
         ),
       );
-      return '![](${p.join(dirPath, p.basename(url))})\n';
+      return '${notionMarkdownImage(p.join(dirPath, p.basename(url)), notionImageCaption(node))}\n';
     }
     assert(url != null);
-    return '![]($url)\n';
+    return '${notionMarkdownImage(url, notionImageCaption(node))}\n';
   }
 }
 
@@ -66,6 +74,7 @@ class CustomMultiImageNodeFileParser extends NodeParser {
     final List<String> markdownImages = [];
     for (final image in images) {
       final String url = image['url'] ?? '';
+      final caption = image['caption'] is String ? image['caption'] as String : '';
       if (url.isEmpty) continue;
       final hasFile = File(url).existsSync();
       if (hasFile) {
@@ -74,9 +83,9 @@ class CustomMultiImageNodeFileParser extends NodeParser {
         files.add(
           Future.value(ArchiveFile(filePath, bytes.length, bytes)),
         );
-        markdownImages.add('![]($filePath)');
+        markdownImages.add(notionMarkdownImage(filePath, caption));
       } else {
-        markdownImages.add('![]($url)');
+        markdownImages.add(notionMarkdownImage(url, caption));
       }
     }
     return markdownImages.join('\n');

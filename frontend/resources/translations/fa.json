@@ -1,5 +1,11 @@
 {
   "notionUi": {
+    "videoBlock": "ویدئو",
+    "videoOpenLink": "باز کردن لینک",
+    "videoAddLink": "افزودن لینک ویدئو",
+    "videoEditLink": "ویرایش لینک ویدئو",
+    "videoExternalHint": "این لینک در مرورگر باز می‌شود. فایل‌های مستقیم ویدئو در برنامه پخش می‌شوند.",
+    "galleryImageCaptions": "توضیحات هر تصویر",
     "imageCaption": "توضیح تصویر",
     "imageAddCaption": "افزودن توضیح تصویر",
     "imageEditCaption": "ویرایش توضیح تصویر",

@@ -33,12 +33,14 @@ class FeedPlaybackRequest {
     required this.viewId, required this.rowId, required this.name,
     required this.url, required this.uploadType, required this.kind,
     this.documentId, this.blockId, this.fieldId, this.fileId, this.profile,
+    this.standaloneDocument = false,
   });
   final String viewId, rowId, name, url;
   final String? documentId, blockId, fieldId, fileId;
   final FileUploadTypePB uploadType;
   final FeedPlaybackKind kind;
   final UserProfilePB? profile;
+  final bool standaloneDocument;
 
   static const _audio = {'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus'};
   static const _video = {'.mp4', '.m4v', '.mov', '.mkv', '.webm', '.avi'};
@@ -82,6 +84,28 @@ class FeedPlaybackRequest {
     final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
       viewId, failOnLookupError: true,
     );
+    if (view.isFailure || access.isFailure) {
+      throw const FeedPlaybackException(FeedPlaybackFailure.forbidden);
+    }
+    if (standaloneDocument) {
+      if (documentId != viewId || blockId == null || rowId.isNotEmpty) {
+        throw const FeedPlaybackException(FeedPlaybackFailure.forbidden);
+      }
+      final dataResult = await DocumentService().getDocument(documentId: viewId);
+      final data = dataResult.fold((value) => value, (_) => null);
+      final block = data?.blocks[blockId];
+      if (block == null || block.ty != 'video') {
+        throw const FeedPlaybackException(FeedPlaybackFailure.forbidden);
+      }
+      final attributes = jsonDecode(block.data);
+      if (attributes is! Map || attributes['url'] != url ||
+          (attributes['url_type'] ?? 1) != 1 ||
+          uploadType != FileUploadTypePB.NetworkFile ||
+          kind != FeedPlaybackKind.video) {
+        throw const FeedPlaybackException(FeedPlaybackFailure.forbidden);
+      }
+      return;
+    }
     final result = await RowBackendService(viewId: viewId).getRowMeta(rowId);
     final row = result.fold((value) => value, (_) => null);
     if (view.isFailure || access.isFailure || row == null) {

@@ -1,5 +1,11 @@
 {
   "notionUi": {
+    "videoBlock": "Video",
+    "videoOpenLink": "Open link",
+    "videoAddLink": "Add video link",
+    "videoEditLink": "Edit video link",
+    "videoExternalHint": "This link opens in your browser. Direct video files can play in the app.",
+    "galleryImageCaptions": "Individual image captions",
     "imageCaption": "Caption",
     "imageAddCaption": "Add a caption",
     "imageEditCaption": "Edit caption",
