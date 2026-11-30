@@ -14,6 +14,7 @@ const appFlowyChartViewKind = 'chart';
 const appFlowyDashboardViewKind = 'dashboard';
 const appFlowyDashboardViewSettingsKey = 'appflowy_dashboard_view_settings';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
+const appFlowyListViewSettingsKey = 'appflowy_list_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
 
@@ -446,8 +447,39 @@ bool isFeedDatabaseView(ViewPB view) =>
     view.layout == ViewLayoutPB.Grid &&
     _hasDatabaseViewKind(view, appFlowyFeedViewKind);
 
+enum ListRowDensity { compact, comfortable }
+
+class ListViewSettings {
+  const ListViewSettings({this.rowDensity = ListRowDensity.compact});
+
+  factory ListViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const ListViewSettings();
+      final settings = decoded[appFlowyListViewSettingsKey];
+      if (settings is! Map) return const ListViewSettings();
+      return ListViewSettings(
+        rowDensity: ListRowDensity.values.firstWhere(
+          (density) => density.name == settings['row_density'],
+          orElse: () => ListRowDensity.compact,
+        ),
+      );
+    } on FormatException {
+      return const ListViewSettings();
+    }
+  }
+
+  final ListRowDensity rowDensity;
+
+  ListViewSettings copyWith({ListRowDensity? rowDensity}) =>
+      ListViewSettings(rowDensity: rowDensity ?? this.rowDensity);
+
+  Map<String, Object?> toJson() => {'row_density': rowDensity.name};
+}
+
 String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,
+      appFlowyListViewSettingsKey: const ListViewSettings().toJson(),
     });
 
 enum TimelineScale { week, month, quarter, year }

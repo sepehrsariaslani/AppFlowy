@@ -73,6 +73,8 @@ class _GalleryPageState extends State<GalleryPage> {
   final Map<String, GroupController> _groupControllers = {};
   final Map<String, int> _groupVisibleCounts = {};
   late String _galleryExtra = widget.view.extra;
+  late ListViewSettings _listSettings =
+      ListViewSettings.fromExtra(widget.view.extra);
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late final GroupCallbacks _groupCallbacks = GroupCallbacks(
     onGroupByField: _replaceGroups,
@@ -87,7 +89,10 @@ class _GalleryPageState extends State<GalleryPage> {
     widget.databaseController.addListener(onGroupChanged: _groupCallbacks);
     _viewListener.start(onViewUpdated: (view) {
       if (!mounted || view.id != widget.view.id || view.extra == _galleryExtra) return;
-      setState(() => _galleryExtra = view.extra);
+      setState(() {
+        _galleryExtra = view.extra;
+        _listSettings = ListViewSettings.fromExtra(view.extra);
+      });
     });
   }
 
@@ -96,6 +101,7 @@ class _GalleryPageState extends State<GalleryPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.view.extra != widget.view.extra) {
       _galleryExtra = widget.view.extra;
+      _listSettings = ListViewSettings.fromExtra(widget.view.extra);
     }
   }
 
@@ -190,13 +196,16 @@ class _GalleryPageState extends State<GalleryPage> {
     }
 
     if (widget.isListView) {
+      final rowSpacing = _listSettings.rowDensity == ListRowDensity.comfortable
+          ? 8.0
+          : 4.0;
       return ListView.separated(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 24),
         shrinkWrap: widget.shrinkWrap,
         physics:
             widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
         itemCount: itemCount,
-        separatorBuilder: (_, __) => const SizedBox(height: 4),
+        separatorBuilder: (_, __) => SizedBox(height: rowSpacing),
         itemBuilder: (context, index) {
           if (index < rows.length) {
             final rowMeta =
@@ -273,7 +282,12 @@ class _GalleryPageState extends State<GalleryPage> {
       final groupChildren = <Widget>[];
       if (widget.isListView) {
         groupChildren.addAll(visibleRows.map((rowMeta) => Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
+              padding: EdgeInsetsDirectional.fromSTEB(
+                16,
+                0,
+                16,
+                _listSettings.rowDensity == ListRowDensity.comfortable ? 8 : 4,
+              ),
               child: _buildRowCard(
                 context,
                 rowMeta,
@@ -447,6 +461,14 @@ class _GalleryPageState extends State<GalleryPage> {
     final isSelecting = selectionController?.isSelecting == true;
     final isSelected =
         selectionController?.selectedRowIds.contains(rowMeta.id) == true;
+    final comfortableListRow =
+        widget.isListView &&
+        _listSettings.rowDensity == ListRowDensity.comfortable;
+    final minRowHeight = !widget.isListView
+        ? 0.0
+        : UniversalPlatform.isMobile
+            ? (comfortableListRow ? 56.0 : 48.0)
+            : (comfortableListRow ? 44.0 : 36.0);
 
     final card = RowCard(
       key: ValueKey('gallery_row_${rowMeta.id}'),
@@ -468,8 +490,10 @@ class _GalleryPageState extends State<GalleryPage> {
       styleConfiguration: RowCardStyleConfiguration(
         cellStyleMap: desktopBoardCardCellStyleMap(context),
         showAccessory: false,
-        cardPadding: EdgeInsets.symmetric(horizontal: widget.isListView ? 8 : 10,
-          vertical: widget.isListView ? 4 : 10),
+        cardPadding: EdgeInsets.symmetric(
+          horizontal: widget.isListView ? 8 : 10,
+          vertical: widget.isListView ? (comfortableListRow ? 8 : 4) : 10,
+        ),
         hoverStyle: HoverStyle(
           hoverColor: Theme.of(context).hoverColor,
           foregroundColorOnHover: AFThemeExtension.of(context).onBackground,
@@ -508,7 +532,12 @@ class _GalleryPageState extends State<GalleryPage> {
                 )
               : null,
         ),
-        Expanded(child: card),
+        Expanded(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minRowHeight),
+            child: card,
+          ),
+        ),
       ],
     );
   }
