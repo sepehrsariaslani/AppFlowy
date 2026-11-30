@@ -238,7 +238,8 @@ class _GalleryPageState extends State<GalleryPage> {
     required bool editable,
   }) {
     final groups = _groups.where((group) {
-      return group.isVisible || group.isDefault;
+      return (group.isVisible || group.isDefault) &&
+          (!group.isDefault || !gallerySettings.hideUngrouped);
     }).toList();
     final children = <Widget>[];
     for (var index = 0; index < groups.length; index++) {

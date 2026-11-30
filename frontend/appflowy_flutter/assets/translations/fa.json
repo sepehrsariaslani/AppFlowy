@@ -1130,7 +1130,8 @@
     "previewMode_content": "متن صفحه",
     "previewMode_image": "تصویر صفحه",
     "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
-    "searchProperties": "جست‌وجوی ویژگی‌ها"
+    "searchProperties": "جست‌وجوی ویژگی‌ها",
+    "showUngrouped": "نمایش موارد بدون گروه"
   },
   "databaseList": {
     "name": "فهرست",

@@ -187,6 +187,8 @@ class _GalleryViewSettingsPopoverState
         .toSet();
     final selectedPropertyIds = _settings.visiblePropertyIds ??
         defaultVisiblePropertyIds;
+    final isGrouped = widget.databaseController.fieldController.fieldInfos
+        .any((field) => field.isGroupField);
 
     final normalizedQuery = _query.trim().toLowerCase();
     final matchingProperties = availableProperties
@@ -280,6 +282,22 @@ class _GalleryViewSettingsPopoverState
                                   ),
                         ),
                     ],
+                  ),
+                  const Divider(height: 20),
+                ],
+                if (isGrouped) ...[
+                  CheckboxListTile.adaptive(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('databaseGallery.showUngrouped'.tr()),
+                    value: !_settings.hideUngrouped,
+                    onChanged: _disabled
+                        ? null
+                        : (show) => _save(
+                              (current) => current.copyWith(
+                                hideUngrouped: !(show ?? false),
+                              ),
+                            ),
                   ),
                   const Divider(height: 20),
                 ],

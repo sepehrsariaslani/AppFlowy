@@ -44,12 +44,14 @@ void main() {
         .copyWith(
           visiblePropertyIds: {'status', 'due'},
           openMode: DatabasePageOpenMode.side,
+          hideUngrouped: true,
         );
     final extra = jsonDecode(view.extra) as Map<String, dynamic>;
     extra[appFlowyGalleryViewSettingsKey] = selected.toJson();
     final restored = GalleryViewSettings.fromExtra(jsonEncode(extra));
     expect(restored.visiblePropertyIds, {'status', 'due'});
     expect(restored.openMode, DatabasePageOpenMode.side);
+    expect(restored.hideUngrouped, isTrue);
     expect(
       GalleryViewSettings.fromExtra(listDatabaseViewExtra()).openMode,
       DatabasePageOpenMode.center,
@@ -61,6 +63,10 @@ void main() {
     expect(
       restored.copyWith(resetVisiblePropertyIds: true).openMode,
       DatabasePageOpenMode.side,
+    );
+    expect(
+      restored.copyWith(resetVisiblePropertyIds: true).hideUngrouped,
+      isTrue,
     );
     expect(
       read(restored.copyWith(visiblePropertyIds: <String>{}).toJson())

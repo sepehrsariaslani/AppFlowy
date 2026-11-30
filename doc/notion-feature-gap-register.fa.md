@@ -316,7 +316,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property، Center/Side/Full page و گروه‌بندی Rust با سربرگ گروه روی metadata/layout موجود افزوده شده، اما native List و visibility مستقل گروه و QA باز است)
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust و نمایش/پنهان‌کردن گروه بدون مقدار در metadata خود view افزوده شده، اما native List و visibility مستقل گروه و QA باز است)
 - Link previews
 - Linked view of data source
 - Live database data
@@ -558,6 +558,8 @@
 
 - ۳۰ نوامبر — P04.01: Gallery/List حالت Center/Side/Full page را در metadata همان view ذخیره می‌کنند؛ دسکتاپ Side را به `RowDetailPage` و Full page را پس از بازخوانی دسترسی/قفل به `DatabaseDocumentPlugin` وصل می‌کند؛ موبایل Full page را با route جزئیات باز می‌کند و Side را به Center تبدیل می‌کند. metadata قدیمی `side_peek` مهاجرت می‌شود. تست serialization/مهاجرت نوشته و اجرا نشده؛ grouping، native List و QA بازند.
 
-- ۳۰ نوامبر — P04.01: انتخاب Group by برای Gallery/List از تنظیمات نمای Grid-backed فعال شد؛ گروه‌ها، ردیف‌های زندهٔ هر گروه و visibility موجود در group model مصرف می‌شوند و سربرگ‌ها قابل‌بستن‌اند. آزمون انتخاب action نوشته اما اجرا نشده؛ تنظیم hide-ungrouped مستقل، pagination گروهی، native List و QA بازند.
+- ۳۰ نوامبر — P04.01: انتخاب Group by برای Gallery/List از تنظیمات نمای Grid-backed فعال شد؛ گروه‌ها، ردیف‌های زندهٔ هر گروه و visibility موجود در group model مصرف می‌شوند و سربرگ‌ها قابل‌بستن‌اند. آزمون انتخاب action نوشته اما اجرا نشده؛ pagination گروهی، native List و QA بازند.
 
 - ۳۰ نوامبر — P04.01: visibility property در Gallery/List به metadata همان view محدود شد؛ تنظیمات همهٔ propertyهای غیراصلی از جمله موارد پنهان در Grid را می‌بیند و انتخاب explicit بر visibility سراسری غلبه می‌کند؛ مقدار پیش‌فرض با visibility فعلی Grid همگام است. تست منطق انتخاب نوشته شده و اجرا نشده؛ QA و کنترل‌های مستقل در viewهای دیگر بازند.
+
+- ۳۰ نوامبر — P04.01: Gallery/List هنگام فعال بودن group by گزینهٔ نمایش گروه بدون مقدار دارند؛ وضعیت به metadata همان view ذخیره می‌شود و layout setting Board تغییر نمی‌کند. تست round-trip نوشته شده و اجرا نشده؛ pagination گروهی، native List و QA بازند.

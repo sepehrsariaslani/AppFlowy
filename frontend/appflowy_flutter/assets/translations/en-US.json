@@ -3879,7 +3879,8 @@
     "previewMode_content": "Page text",
     "previewMode_image": "Page image",
     "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
-    "searchProperties": "Search properties"
+    "searchProperties": "Search properties",
+    "showUngrouped": "Show ungrouped items"
   },
   "databaseList": {
     "name": "List",

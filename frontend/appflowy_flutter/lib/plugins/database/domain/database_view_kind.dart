@@ -246,6 +246,7 @@ class GalleryViewSettings {
     this.showImagePreview = false,
     this.visiblePropertyIds,
     this.openMode = DatabasePageOpenMode.center,
+    this.hideUngrouped = false,
   });
 
   factory GalleryViewSettings.fromExtra(String rawExtra) {
@@ -280,6 +281,7 @@ class GalleryViewSettings {
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
         openMode: openMode,
+        hideUngrouped: settings['hide_ungrouped'] == true,
       );
     } on FormatException {
       return const GalleryViewSettings();
@@ -292,6 +294,7 @@ class GalleryViewSettings {
   final bool showImagePreview;
   final Set<String>? visiblePropertyIds;
   final DatabasePageOpenMode openMode;
+  final bool hideUngrouped;
 
   GalleryPreviewMode get previewMode {
     if (showDocumentPreview) {
@@ -327,6 +330,7 @@ class GalleryViewSettings {
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
     DatabasePageOpenMode? openMode,
+    bool? hideUngrouped,
   }) =>
       GalleryViewSettings(
         cardSize: cardSize ?? this.cardSize,
@@ -337,6 +341,7 @@ class GalleryViewSettings {
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
         openMode: openMode ?? this.openMode,
+        hideUngrouped: hideUngrouped ?? this.hideUngrouped,
       );
 
   Map<String, Object?> toJson() {
@@ -346,6 +351,7 @@ class GalleryViewSettings {
       'show_document_preview': showDocumentPreview,
       'show_image_preview': showDocumentPreview && showImagePreview,
       'open_mode': openMode.name,
+      'hide_ungrouped': hideUngrouped,
     };
     if (visiblePropertyIds != null) {
       json['visible_property_ids'] = visiblePropertyIds!.toList();
