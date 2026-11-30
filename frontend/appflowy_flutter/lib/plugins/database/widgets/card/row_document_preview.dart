@@ -99,7 +99,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       if (!current() || row == null || row.documentId != documentId ||
           documentId.isEmpty || row.isDocumentEmpty) return null;
       final source = await ViewBackendService.getView(documentId);
-      if (source.isFailure) return null;
+      if (source.isFailure || !await canRead(documentId)) return null;
       final result = await DocumentService().getDocument(documentId: documentId);
       final document = result.fold((value) => value, (_) => null);
       final persisted = document?.blocks[blockId];
@@ -144,7 +144,10 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       if (row == null || row.documentId != documentId || row.isDocumentEmpty ||
           !current()) return false;
       final docView = await ViewBackendService.getView(documentId);
-      if (docView.isFailure) return false;
+      final docAccess = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+        documentId, failOnLookupError: true,
+      );
+      if (docView.isFailure || docAccess.isFailure) return false;
       final doc = await DocumentService().getDocument(documentId: documentId);
       final value = doc.fold((value) => value, (_) => null);
       final persisted = value?.blocks[block.blockId!];
@@ -278,6 +281,17 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         if (viewResult.isFailure) {
           finish(_PreviewStatus.unavailable);
           return;
+        }
+        if (widget.feedMode) {
+          final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+            latestRow.documentId,
+            failOnLookupError: true,
+          );
+          if (!current()) return;
+          if (access.isFailure) {
+            finish(_PreviewStatus.unavailable);
+            return;
+          }
         }
         final result = await DocumentService().getDocument(
           documentId: latestRow.documentId,

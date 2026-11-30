@@ -97,7 +97,11 @@ class _FeedAttachmentState extends State<FeedAttachment> {
     if (documentId == null) return true;
     if (row.documentId != documentId || row.isDocumentEmpty) return false;
     final doc = await ViewBackendService.getView(documentId);
-    return !doc.isFailure;
+    if (doc.isFailure) return false;
+    final documentAccess = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+      documentId, failOnLookupError: true,
+    );
+    return !documentAccess.isFailure;
   }
 
   String _fileName() {
