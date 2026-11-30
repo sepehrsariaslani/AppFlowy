@@ -1023,6 +1023,37 @@
     "quickJumpAction": "رفتن",
     "duplicateEvent": "ایجاد نسخهٔ کپی از رویداد"
   },
+  "datePicker": {
+    "clearDate": "پاک‌کردن تاریخ",
+    "dateFormat": "قالب نمایش تاریخ",
+    "dateTimeFormatTooltip": "برای تغییر قالب تاریخ و ساعت به تنظیمات بروید",
+    "includeTime": "افزودن ساعت",
+    "isRange": "تاریخ پایان",
+    "reminderLabel": "یادآور",
+    "reminderOptions": {
+      "none": "هیچ‌کدام",
+      "atTimeOfEvent": "هنگام رویداد",
+      "fiveMinsBefore": "۵ دقیقه قبل",
+      "tenMinsBefore": "۱۰ دقیقه قبل",
+      "fifteenMinsBefore": "۱۵ دقیقه قبل",
+      "thirtyMinsBefore": "۳۰ دقیقه قبل",
+      "oneHourBefore": "یک ساعت قبل",
+      "twoHoursBefore": "دو ساعت قبل",
+      "onDayOfEvent": "روز رویداد",
+      "oneDayBefore": "یک روز قبل",
+      "twoDaysBefore": "دو روز قبل",
+      "oneWeekBefore": "یک هفته قبل",
+      "custom": "سفارشی"
+    },
+    "selectReminder": "انتخاب یادآور",
+    "timeFormat": "قالب نمایش ساعت"
+  },
+  "relativeDates": {
+    "oneWeek": "یک هفته",
+    "today": "امروز",
+    "tomorrow": "فردا",
+    "yesterday": "دیروز"
+  },
   "errorDialog": {
     "title": "خطای @:appName",
     "howToFixFallback": "بابت مشکل پیش آمده متأسفیم! مشکل و شرح آن را در صفحه GitHub ما ارسال کنید.",
