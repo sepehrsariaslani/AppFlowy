@@ -47,6 +47,7 @@ pub trait DocumentSnapshotService: Send + Sync {
   fn get_document_snapshot_metas(
     &self,
     document_id: &str,
+    limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>>;
   fn get_document_snapshot(
     &self,
@@ -409,7 +410,7 @@ impl DocumentManager {
   pub async fn get_document_snapshot_meta(
     &self,
     document_id: &Uuid,
-    _limit: usize,
+    limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMetaPB>> {
     // Snapshot metadata is available only for a document opened in the
     // authenticated workspace. This mirrors the authorization gate used by
@@ -417,7 +418,7 @@ impl DocumentManager {
     self.editable_document(document_id).await?;
     let metas = self
       .snapshot_service
-      .get_document_snapshot_metas(document_id.to_string().as_str())?
+      .get_document_snapshot_metas(document_id.to_string().as_str(), limit)?
       .into_iter()
       .map(|meta| DocumentSnapshotMetaPB {
         snapshot_id: meta.snapshot_id,
