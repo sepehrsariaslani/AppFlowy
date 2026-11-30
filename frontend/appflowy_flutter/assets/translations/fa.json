@@ -1149,6 +1149,9 @@
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
     "layout": "نمایش فهرست",
+    "rowDensity": "تراکم ردیف‌ها",
+    "rowDensity_compact": "فشرده",
+    "rowDensity_comfortable": "راحت",
     "loadFailed": "تنظیمات فهرست بارگیری نشد.",
     "saveFailed": "تنظیمات فهرست ذخیره نشد.",
     "empty": "هنوز صفحه‌ای در این فهرست نیست."

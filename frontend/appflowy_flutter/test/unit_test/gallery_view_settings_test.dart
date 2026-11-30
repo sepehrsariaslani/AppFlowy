@@ -94,6 +94,17 @@ void main() {
     );
   });
 
+  test('mobile List open-mode choices omit the unsupported side peek', () {
+    expect(
+      galleryListOpenModes(isMobile: true),
+      [DatabasePageOpenMode.center, DatabasePageOpenMode.fullPage],
+    );
+    expect(
+      galleryListOpenModes(isMobile: false),
+      DatabasePageOpenMode.values,
+    );
+  });
+
   test('grid settings expose the display controls when explicitly enabled', () {
     expect(
       actionsForDatabaseLayout(DatabaseLayoutPB.Grid, showGallerySettings: true),

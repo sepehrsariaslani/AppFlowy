@@ -29,6 +29,7 @@ class GalleryViewSettingsPopover extends StatefulWidget {
 class _GalleryViewSettingsPopoverState
     extends State<GalleryViewSettingsPopover> {
   GalleryViewSettings _settings = const GalleryViewSettings();
+  ListViewSettings _listSettings = const ListViewSettings();
   bool _isLoading = true;
   bool _isSaving = false;
   bool _loaded = false;
@@ -81,13 +82,16 @@ class _GalleryViewSettingsPopoverState
           view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
       if (decoded is! Map ||
           (decoded.containsKey(appFlowyGalleryViewSettingsKey) &&
-              decoded[appFlowyGalleryViewSettingsKey] is! Map)) {
+              decoded[appFlowyGalleryViewSettingsKey] is! Map) ||
+          (decoded.containsKey(appFlowyListViewSettingsKey) &&
+              decoded[appFlowyListViewSettingsKey] is! Map)) {
         throw const FormatException('Invalid gallery metadata');
       }
       final editable = await _canEdit();
       if (!mounted) return;
       setState(() {
         _settings = GalleryViewSettings.fromExtra(view.extra);
+        _listSettings = ListViewSettings.fromExtra(view.extra);
         _editable = editable;
         _loaded = true;
         _isLoading = false;
@@ -97,6 +101,50 @@ class _GalleryViewSettingsPopoverState
       setState(() {
         _error = _loadFailedMessage;
         _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _saveListDensity(ListRowDensity rowDensity) async {
+    if (_disabled || !_isList) return;
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+
+    try {
+      if (!await _canEdit()) {
+        if (mounted) setState(() => _editable = false);
+        throw StateError('List view is read-only');
+      }
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.databaseController.viewId,
+        update: (extra) {
+          final storedSettings = extra[appFlowyListViewSettingsKey];
+          if (extra.containsKey(appFlowyListViewSettingsKey) &&
+              storedSettings is! Map) {
+            throw const FormatException('Invalid List metadata');
+          }
+          final nextSettings = storedSettings is Map
+              ? Map<String, dynamic>.from(storedSettings)
+              : <String, dynamic>{};
+          nextSettings.addAll(
+            ListViewSettings(rowDensity: rowDensity).toJson(),
+          );
+          extra[appFlowyListViewSettingsKey] = nextSettings;
+        },
+      );
+      if (!mounted) return;
+      if (result.isFailure) throw StateError('List update failed');
+      setState(() {
+        _isSaving = false;
+        _listSettings = ListViewSettings.fromExtra(result.getOrThrow().extra);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = _saveFailedMessage;
       });
     }
   }
@@ -205,6 +253,29 @@ class _GalleryViewSettingsPopoverState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_isList) ...[
+                  Text(
+                    'databaseList.rowDensity'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final density in ListRowDensity.values)
+                        ChoiceChip(
+                          label: Text(
+                            'databaseList.rowDensity_${density.name}'.tr(),
+                          ),
+                          selected: _listSettings.rowDensity == density,
+                          onSelected: _disabled
+                              ? null
+                              : (_) => _saveListDensity(density),
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                ],
                 if (!_isList) ...[
                   Text(
                     'databaseGallery.cardSize'.tr(),
@@ -258,7 +329,7 @@ class _GalleryViewSettingsPopoverState
                     ),
                   const Divider(height: 20),
                 ],
-                if (!UniversalPlatform.isMobile) ...[
+                if (!UniversalPlatform.isMobile || _isList) ...[
                   Text(
                     'databaseFeed.openPagesIn'.tr(),
                     style: Theme.of(context).textTheme.labelLarge,
@@ -267,7 +338,9 @@ class _GalleryViewSettingsPopoverState
                   Wrap(
                     spacing: 6,
                     children: [
-                      for (final mode in DatabasePageOpenMode.values)
+                      for (final mode in galleryListOpenModes(
+                        isMobile: UniversalPlatform.isMobile,
+                      ))
                         ChoiceChip(
                           label: Text(
                             'databaseFeed.openMode.${mode.name}'.tr(),
