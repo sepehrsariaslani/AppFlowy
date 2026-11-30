@@ -303,7 +303,7 @@
 - Form builder (پیش‌نمایش تعاملی از تنظیمات ذخیره‌نشده بدون ایجاد ردیف؛ انتشار عمومی و اعلان پاسخ هنوز نیست)
 - Form customization (عنوان و توضیح مستقل و ترتیب کشیدنی سؤال‌ها در metadata نما؛ برندینگ کامل و انتشار عمومی هنوز نیست)
 - Form questions (عنوان سفارشی با fallback به نام property و توضیح اختیاری؛ نوع‌های پاسخ داخلی موجود؛ URL پاسخ داخلی فقط http/https می‌پذیرد و host بدون scheme را به https تفسیر می‌کند؛ فرم عمومی هنوز نیست)
-- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و `id()`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و پشتیبانی backend هنوز محدود است)
+- Formula (فرمول‌های درون‌ردیفی با شناسهٔ ثابت property، توابع `let`/`lets` و `id()`، زنجیرهٔ متدهای متن/فهرست و دسترسی `current.prop()` به propertyهای عادی Relation؛ ذخیره در metadata همان view است و marker افزایشی نسخهٔ ۱ هنگام save می‌گیرد؛ metadata بی‌نسخه legacy خوانده می‌شود و نسخهٔ ناشناخته بارگذاری/بازنویسی نمی‌شود؛ تعارض تعریف یک property میان نماها باید در مهاجرت تشخیص داده شود و پشتیبانی backend هنوز محدود است)
 - Formula editor (پنجرهٔ ساخت/ویرایش، درج ارجاع property و انتخاب property مقصد Relation دارد؛ ارجاع Formula همان ردیف با بررسی چرخه اضافه شده؛ ورودی Rollup همان ردیف افزوده شد؛ همهٔ توابع و Rollup تودرتوی مقصد هنوز نیستند)
 - Freeze columns
 - Full-width pages
@@ -371,7 +371,7 @@
 
 ### R
 
-- Rollup (اتصال Relation به یک property مقصد و محاسبهٔ نمایش مقدار، شمارش، درصد خالی، آمار عددی و بازه/قدیمی‌ترین/جدیدترین تاریخ؛ مدل بومی و استفاده در فیلتر/مرتب‌سازی backend هنوز نیست)
+- Rollup (اتصال Relation به یک property مقصد و محاسبهٔ نمایش مقدار، شمارش، درصد خالی، آمار عددی و بازه/قدیمی‌ترین/جدیدترین تاریخ؛ ذخیرهٔ جدید Relation، مقصد و نوع aggregation را بازبینی می‌کند و marker افزایشی نسخهٔ ۱ می‌گیرد؛ metadata بی‌نسخه legacy خوانده می‌شود و نسخهٔ ناشناخته بازنویسی نمی‌شود، اما مدل بومی و استفاده در فیلتر/مرتب‌سازی backend هنوز نیست)
 - Restricted member
 - Role-based access
 - Row page templates
@@ -413,6 +413,7 @@
 
 - مدل view دیتابیس در `frontend/rust-lib/flowy-database2/src/entities/setting_entities.rs` فقط `Grid`، `Board` و `Calendar` دارد.
 - نوع‌های فیلد در `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` هنوز Formula و Rollup نیستند؛ پیاده‌سازی شخصی هر دو روی property متنی و `ViewPB.extra` کار می‌کند. Formula از propertyهای همان ردیف و با `current.prop()` از propertyهای معمولی ردیف‌های Relation استفاده می‌کند؛ Rollup از Relation برای خواندن propertyهای مقصد استفاده می‌کند. خروجی Formula و Rollup در Formula دیگر همان ردیف قابل استفاده است؛ در فیلتر/مرتب‌سازی backend و Rollup تودرتوی مقصد هنوز مصرف نمی‌شود. `Summary` در مدل بومی همچنان فیلد AI است.
+- `FieldType` محلی با `ProtoBuf_Enum` و `serde_repr` عددی است و مقدارهای ۰ تا ۱۴ را نگه می‌دارد؛ مقدار ناشناخته در تبدیل محلی فعلی به `RichText` برمی‌گردد. `collab-database` از revision `4dfccef` در AppFlowy-Collab pin شده و enum سمت Collab باید هم‌زمان گسترش یابد. افزودن نوع محاسبه‌ای باید شماره‌های فعلی و شناسهٔ property را ثابت نگه دارد و type option، cell codec، evaluator/query، filter/sort/group/footer و Flutter renderer را هماهنگ کند. `switch_to_field_type` قبل از ثبت type جدید، type option را transform می‌کند؛ برای همین نمی‌توان آن را migration بدون‌افت فرض کرد. تعریف فعلی زیر metadata هر view است؛ `databaseComputedFieldsVersion=1` اکنون فقط schema فعلی mapها را علامت می‌زند، نسخهٔ غایب/۰ legacy خوانده می‌شود و نسخهٔ ناشناخته load/save نمی‌شود. خوانندگان dashboard، Feed preview و انتخاب مقصد Rollup هنوز صرفاً IDهای computed را از mapهای فعلی استخراج می‌کنند و باید پیش از تغییر format/version بعدی هماهنگ شوند. مهاجرت به تعریف مشترک دیتابیس باید همهٔ viewها را بخواند و تعارض تعریف‌های یک `field_id` را حل کند؛ محتوای سلول‌های متنی قبلی نیز باید برای rollback حفظ شود. تست قرارداد شماره‌ها و fallback، به‌علاوه تست marker نسخه، افزوده شده‌اند؛ تغییر مرحلهٔ قبل جلوی ذخیرهٔ جدید Rollup با Relation/property حذف‌شده یا aggregation ناسازگار را می‌گیرد، اما metadata موجود تبدیل نمی‌شود و race و اعتبارسنجی backend باز است.
 - فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
 - سازندهٔ قالب ردیف در `frontend/appflowy_flutter/lib/plugins/database/templates/presentation/database_templates_dialog.dart` بدنهٔ Markdown را به `DocumentDataPB` تبدیل می‌کند؛ `frontend/rust-lib/flowy-folder/src/manager.rs` حالا initial data را هنگام ساخت orphan document به handler سند می‌دهد.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.

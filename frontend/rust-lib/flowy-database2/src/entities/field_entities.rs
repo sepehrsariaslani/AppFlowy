@@ -572,6 +572,49 @@ impl From<&FieldType> for i64 {
   }
 }
 
+#[cfg(test)]
+mod field_type_contract_tests {
+  use super::FieldType;
+
+  #[test]
+  fn field_type_wire_discriminants_remain_stable() {
+    let legacy_types = [
+      (FieldType::RichText, 0_u8),
+      (FieldType::Number, 1),
+      (FieldType::DateTime, 2),
+      (FieldType::SingleSelect, 3),
+      (FieldType::MultiSelect, 4),
+      (FieldType::Checkbox, 5),
+      (FieldType::URL, 6),
+      (FieldType::Checklist, 7),
+      (FieldType::LastEditedTime, 8),
+      (FieldType::CreatedTime, 9),
+      (FieldType::Relation, 10),
+      (FieldType::Summary, 11),
+      (FieldType::Translate, 12),
+      (FieldType::Time, 13),
+      (FieldType::Media, 14),
+    ];
+
+    for (field_type, wire_value) in legacy_types {
+      assert_eq!(field_type as u8, wire_value);
+      assert_eq!(FieldType::from(wire_value), field_type);
+      assert_eq!(FieldType::from(i64::from(wire_value)), field_type);
+
+      let serialized = serde_json::to_string(&field_type).unwrap();
+      assert_eq!(serialized, wire_value.to_string());
+      let decoded: FieldType = serde_json::from_str(&serialized).unwrap();
+      assert_eq!(decoded, field_type);
+    }
+  }
+
+  #[test]
+  fn unknown_field_type_values_keep_legacy_text_fallback() {
+    assert_eq!(FieldType::from(u8::MAX), FieldType::RichText);
+    assert_eq!(FieldType::from(i64::MAX), FieldType::RichText);
+  }
+}
+
 #[derive(Debug, Clone, Default, ProtoBuf)]
 pub struct DuplicateFieldPayloadPB {
   #[pb(index = 1)]
