@@ -1054,6 +1054,29 @@
     "tomorrow": "فردا",
     "yesterday": "دیروز"
   },
+  "blockPlaceholders": {
+    "bulletList": "فهرست نشانه‌دار",
+    "heading": "عنوان {}",
+    "numberList": "فهرست شماره‌دار",
+    "quote": "نقل‌قول",
+    "todoList": "فهرست کارهای انجام‌دادنی"
+  },
+  "breadcrumbs": {
+    "label": "مسیر پیمایش"
+  },
+  "favorite": {
+    "addToSidebar": "سنجاق‌کردن به نوار کناری",
+    "noFavorite": "صفحهٔ برگزیده‌ای ندارید",
+    "noFavoriteHintText": "برای افزودن صفحه به علاقه‌مندی‌ها، آن را به سمت چپ بکشید.",
+    "removeFromSidebar": "برداشتن از نوار کناری"
+  },
+  "lockPage": {
+    "lockPage": "قفل شده",
+    "lockTooltip": "صفحه برای جلوگیری از ویرایش ناخواسته قفل شده است. برای بازکردن قفل کلیک کنید.",
+    "lockedOperationTooltip": "صفحه برای جلوگیری از ویرایش ناخواسته قفل شده است.",
+    "pageLockedToast": "صفحه قفل است. تا زمانی که قفل آن باز نشود، نمی‌توانید ویرایش کنید.",
+    "reLockPage": "قفل‌کردن دوباره"
+  },
   "errorDialog": {
     "title": "خطای @:appName",
     "howToFixFallback": "بابت مشکل پیش آمده متأسفیم! مشکل و شرح آن را در صفحه GitHub ما ارسال کنید.",
