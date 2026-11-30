@@ -1337,12 +1337,25 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       };
 
   bool _isValidUrl(String value) {
-    final normalized =
-        value.startsWith('http://') || value.startsWith('https://')
-            ? value
-            : 'https://$value';
+    final trimmed = value.trim();
+    if (trimmed.isEmpty || RegExp(r'\s').hasMatch(trimmed)) return false;
+
+    final hasWebScheme = RegExp(r'^https?://', caseSensitive: false)
+        .hasMatch(trimmed);
+    final hasOtherScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
+        .hasMatch(trimmed);
+    final looksLikeHostAndPort =
+        RegExp(r'^[^:/?#]+:\d+(?:[/?#]|$)').hasMatch(trimmed);
+    if (hasOtherScheme && !hasWebScheme && !looksLikeHostAndPort) {
+      return false;
+    }
+
+    final normalized = hasWebScheme ? trimmed : 'https://$trimmed';
     final uri = Uri.tryParse(normalized);
-    return uri != null && uri.host.isNotEmpty;
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.hasAuthority &&
+        uri.host.isNotEmpty;
   }
 
   String _normalizeNumber(String value) {

@@ -68,10 +68,11 @@
 - معیار خروج: مکان واقعی با دادهٔ ذخیره‌شده؛ عدم افشای مکان/کلید بدون مجوز.
 
 ## P08 — Forms و انتشار عمومی
-- [ ] P08.01 فرم داخلی: schema، conditional logic، attachment، preview، validation.
+- [ ] P08.01 فرم داخلی: schema، conditional logic، attachment، preview، validation. فرم موجود metadata همان view را مصرف می‌کند و پاسخ‌ها را در ردیف دیتابیس ثبت می‌کند؛ اعتبارسنجی URL پاسخ داخلی اکنون schemeهای غیر وب را رد و دامنه/host:port بدون scheme را با HTTPS می‌پذیرد. ساخت standalone و انتشار عمومی خارج از دامنه‌اند؛ QA/تست فرم همچنان باز است.
 - [ ] P08.02 backend public token، anonymous/authenticated، revoke/rate limit، ضد سوءاستفاده.
 - [ ] P08.03 branding، پیام تأیید، notifications، response analytics، موبایل.
 - معیار خروج: ارسال واقعی بدون دورزدن مجوز و پاسخ تکراری کنترل‌شده؛ آزمایش self-host.
+- ۱ دسامبر — P08.01: ممیزی فرم داخلی در `database_form_dialog.dart`؛ اعتبارسنجی URL پاسخ اکنون schemeهای غیر وب را رد می‌کند و دامنه/host:port بدون scheme را می‌پذیرد. فایل‌های تغییرکرده: همین فایل، این برنامه، `notion-feature-inventory-326.fa.csv` و `notion-feature-gap-register.fa.md`. تست، analyze و build به‌دلیل ترتیب اجرای ثبت‌شدهٔ پروژه اجرا نشدند؛ runtime و QA مجوز باز است. گام بعد: پوشش regression در نوبت QA برنامه‌ریزی‌شده و ادامهٔ ممیزی validation/conditional logic؛ P08.01 کامل نیست.
 
 ## P09 — Synced Blocks و Wiki
 - [ ] P09.01 shared block identity/reference، sync، حذف/قطع ارتباط و conflict.
