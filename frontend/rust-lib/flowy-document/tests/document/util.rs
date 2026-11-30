@@ -257,7 +257,11 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     todo!()
   }
 
-  fn get_document_snapshot(&self, _snapshot_id: &str) -> FlowyResult<DocumentSnapshotData> {
+  fn get_document_snapshot(
+    &self,
+    _document_id: &str,
+    _snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotData> {
     todo!()
   }
 }

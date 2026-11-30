@@ -79,9 +79,9 @@
 - معیار خروج: چند سند با محتوای مشترک و دسترسی معتبر؛ no cross-workspace leakage.
 
 ## P10 — Version History و Collaboration
-- [ ] P10.01 snapshots/version diff و restore با مجوز و سیاست retention.
-- [ ] P10.02 inline/thread comments، mentions، suggested edits و حل/بازگشایی.
-- [ ] P10.03 notifications/inbox، حضور همکار، permissions و audit trail.
+- [ ] P10.01 snapshots/version diff و restore با مجوز و سیاست retention. Rust برای هر سندِ باز snapshot محلی در SQLite نگه می‌دارد (حداکثر ۵ مورد برای هر object)، اما رابط مرور تاریخچه، diff، restore و سیاست retention قابل‌تنظیم وجود ندارد. خواندن metadata و داده اکنون به سند باز و زوج شناسهٔ سند/snapshot مقید است؛ سرور و Cloud باید جداگانه بررسی شوند.
+- [ ] P10.02 inline/thread comments، mentions، suggested edits و حل/بازگشایی. بحث ردیف با پاسخ و ویرایش/حذف/حل در Local موجود است؛ Cloud به افزونهٔ خصوصی نیاز دارد و نظر inline سند، mention و suggested edit هنوز وجود ندارد.
+- [ ] P10.03 notifications/inbox، حضور همکار، permissions و audit trail؛ اعلان realtime و audit trail به قرارداد و سرویس سمت سرور نیاز دارند.
 - معیار خروج: آزمایش دو کاربر و تعارض sync/restore بدون از دست رفتن داده.
 
 ## P11 — Automations
@@ -333,3 +333,4 @@ flutter build macos --debug
 - ۱ دسامبر — feat: انتخاب و حذف گروهی Gallery/List؛ P04.03. در `gallery_page.dart` حالت انتخاب مشترک Grid برای کارت‌ها و گروه‌ها اضافه شد؛ انتخاب با checkbox یا لمس کارت، شمارش و تأیید حذف از ابزار مشترک انجام می‌شود و شناسه‌های stale پاک می‌شوند. مجوز و قفل از مسیر مشترک دوباره بررسی می‌شود؛ ترجمهٔ موجود استفاده شد. `git diff --check` و بازبینی کد؛ تست، analyze، build و QA اجرا نشده‌اند. گام بعد: ادامهٔ شکاف‌های نماهای دیتابیس و بررسی انتخاب گروه‌بندی‌شده در QA.
 - ۱ دسامبر — fix: بازبینی دسترسی محتوای سند Feed؛ P04.02. در `row_document_preview.dart` و `feed_attachment.dart` پیش از خواندن سند، بازکردن ارجاع یا لینک و دانلود پیوست، نتیجهٔ lookup سطح دسترسی سند نیز بررسی می‌شود؛ خطای lookup عملیات را متوقف می‌کند. قرارداد فعلی برای کاربر غایب در فهرست اشتراک مقدار readOnly بازمی‌گرداند، بنابراین این بررسی اثبات مستقل مجوز خواندن نیست؛ `getView` و مجوز backend همچنان اهمیت دارند. `git diff --check` بررسی شد؛ تست، analyze، build، QA و کنترل واقعی Cloud اجرا نشده‌اند. گام بعد: ادامهٔ رندر و دسترسی Feed و آزمون با کاربر مهمان.
 - ۱ دسامبر — fix: دسترس‌پذیری انتخاب تنظیمات؛ P01.06b. `settings_radio_select.dart` گزینه‌ها را با semantics انتخاب و keyboard و حداقل ارتفاع ۴۴ نمایش می‌دهد؛ `mobile_setting_item_widget.dart` حداقل ارتفاع ۴۸ برای گزینهٔ موبایل دارد. `settings_radio_select_test.dart` افزوده شد؛ تست/analyze/build و QA اجرا نشده‌اند، `git diff --check` بررسی شد. گام بعد: بررسی سایر تنظیمات و اجرای تست در مرحلهٔ QA.
+- ۱ دسامبر — fix: محدوده و پیوند snapshot سند؛ P10.01. در `DocumentManager` خواندن فهرست و داده فقط برای سند باز مجاز است؛ بازیابی snapshot اکنون snapshot ID و document ID را با هم به SQLite می‌دهد، SQL هر دو را فیلتر می‌کند و `object_id` واقعی سند برمی‌گردد. تست/analyze/build اجرا نشده‌اند؛ `git diff --check` بررسی شد. رابط تاریخچه/diff/restore و اعتبارسنجی Cloud/server همچنان بازند؛ گام بعد: طراحی UI بازیابی غیرمخرب و آزمون دسترسی در مسیرهای محلی و self-host.

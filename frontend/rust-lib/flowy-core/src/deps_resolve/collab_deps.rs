@@ -52,7 +52,7 @@ impl SnapshotPersistence for SnapshotDBImpl {
 #[diesel(table_name = collab_snapshot)]
 pub(crate) struct CollabSnapshotRow {
   pub(crate) id: String,
-  object_id: String,
+  pub(crate) object_id: String,
   title: String,
   desc: String,
   collab_type: String,
@@ -167,11 +167,13 @@ impl CollabSnapshotSql {
   }
 
   pub(crate) fn get_snapshot(
-    object_id: &str,
+    document_id: &str,
+    snapshot_id: &str,
     conn: &mut SqliteConnection,
   ) -> Option<CollabSnapshotRow> {
     let sql = dsl::collab_snapshot
-      .filter(dsl::id.eq(object_id))
+      .filter(dsl::id.eq(snapshot_id))
+      .filter(dsl::object_id.eq(document_id))
       .into_boxed();
 
     sql
