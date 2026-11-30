@@ -12,8 +12,9 @@ import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
-import 'package:appflowy/plugins/database/grid/presentation/chart_filter_dialog.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_cell_subscriptions.dart';
+import 'package:appflowy/plugins/database/grid/presentation/chart_filter_dialog.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -1109,11 +1110,16 @@ class _ChartPageState extends State<ChartPage> {
 
   void _syncCellListeners(GridState state, List<FieldInfo> fields) {
     final expected = <String, CellContext>{};
-    for (final row in state.rowInfos) {
-      for (final field in fields) {
-        final cellContext = CellContext(fieldId: field.id, rowId: row.rowId);
-        expected['${row.rowId}:${field.id}'] = cellContext;
-      }
+    final subscriptions = chartCellSubscriptions(
+      usesSharedGridBloc: widget.sharedGridBloc != null,
+      rowIds: state.rowInfos.map((row) => row.rowId),
+      fieldIds: fields.map((field) => field.id),
+    );
+    for (final subscription in subscriptions) {
+      expected[subscription.key] = CellContext(
+        fieldId: subscription.fieldId,
+        rowId: subscription.rowId,
+      );
     }
 
     final removed = _cellListeners.keys
