@@ -49,8 +49,9 @@ Path _pathAfterDelete(Path path, DeleteOperation operation) {
 /// in the same transaction. Do not attach live linked-list nodes to wrappers
 /// before the transaction is applied.
 Transaction? buildColumnFromRange(
-  EditorState state, List<Node> nodes, Node target, {required bool before},
-) {
+  EditorState state, List<Node> nodes, Node target, {
+  required bool before,
+}) {
   if (!canCreateColumnFromRange(state, nodes, target)) return null;
   final transaction = state.transaction;
   final copies = nodes.map((node) => node.deepCopy()).toList();

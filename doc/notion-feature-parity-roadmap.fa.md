@@ -163,6 +163,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - پایداری پیوند: parser ورودی UTF-8 نامعتبر را رد می‌کند (چهار تست parser موفق)؛ هویت mention شامل شناسهٔ بلوک است و deltaهای پیاپی پیش از تبدیل ناهم‌زمان ترکیب می‌شوند. رخداد Inserted با delta کامل برای بازیابی text ID اضافه شد؛ حذف و Undo واقعی نیازمند QA است. گردآوری Outline تنها headingهای قابل نمایش را نگه می‌دارد؛ دو تست ترتیب و سند ۵۰۰۰ پاراگرافی موفق شدند؛ benchmark و پیمایش کل سند همچنان باز است. sync و صفحه‌خوان و navigation واقعی بررسی نشده‌اند.
 - مسیر کپی/چسباندن لینک `appflowy-local:` برای صفحه و بلوک در workspace جاری در checkout موجود است؛ paste workspace، قابل‌خواندن‌بودن صفحه و snapshot انتخاب را پیش از درج بررسی می‌کند. این نشانی deep-link سیستم‌عامل یا قابل‌استفاده روی دستگاه دیگر نیست.
 - پیوندهای صفحه در mention با نقش link و عنوان قابل‌خواندن برای semantics عرضه می‌شوند؛ دکمهٔ عملیات بلوک موبایل tooltip ترجمه‌شده دارد. بررسی runtime، صفحه‌خوان در Android/iOS، performance سند بزرگ و sync انجام نشده است.
+- ۳۰ نوامبر: بیلد Release مک روی `8a0ea2cac964` پس از موفقیت Rust در build_runner به‌خاطر ویرگول اضافی در امضای `buildColumnFromRange` و `addListener` متوقف شد. نحو هر دو امضا در `column_drop_transaction.dart` و `editor_notification.dart` اصلاح شد؛ نتیجهٔ بیلد commit اصلاحی هنوز باز است.
 - نتیجه: شکاف کپی لینک Local تا حدی بسته شد؛ P03.04 باز می‌ماند تا QA و موارد performance/sync انجام شوند.
 
 ### تجربهٔ کاربری Feed با الهام از Notion

@@ -56,8 +56,9 @@ class EditorNotification {
   }
 
   static void addListener(
-    ValueChanged<EditorNotificationType> listener, {EditorState? editorState},
-  ) {
+    ValueChanged<EditorNotificationType> listener, {
+    EditorState? editorState,
+  }) {
     _listeners[listener] = editorState;
   }
 
