@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
@@ -11,6 +13,7 @@ import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_board/appflowy_board.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
@@ -54,6 +57,22 @@ class BoardBloc extends Bloc<BoardEvent, BoardState> {
 
   FieldController get fieldController => databaseController.fieldController;
   String get viewId => databaseController.viewId;
+
+  Future<bool> _canEditView() async {
+    final viewResult = await ViewBackendService.getView(viewId);
+    final view = viewResult.fold((view) => view, (_) => null);
+    if (view == null || view.isLocked) return false;
+
+    final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+      viewId,
+      failOnLookupError: true,
+    );
+    return access.fold(
+      (level) => level == ShareAccessLevel.fullAccess ||
+          level == ShareAccessLevel.readAndWrite,
+      (_) => false,
+    );
+  }
 
   DatabaseCallbacks? _databaseCallbacks;
   DatabaseLayoutSettingCallbacks? _layoutSettingsCallback;
@@ -239,8 +258,10 @@ class BoardBloc extends Bloc<BoardEvent, BoardState> {
             );
           },
           deleteCards: (groupedRowIds) async {
-            final rowIds = groupedRowIds.map((e) => e.rowId).toList();
-            await RowBackendService.deleteRows(viewId, rowIds);
+            if (groupedRowIds.isEmpty || !await _canEditView()) return;
+            final rowIds = groupedRowIds.map((e) => e.rowId).toSet().toList();
+            final result = await RowBackendService.deleteRows(viewId, rowIds);
+            result.fold((_) {}, Log.error);
           },
           moveGroupToAdjacentGroup: (groupedRowId, toPrevious) async {
             final fromRow =

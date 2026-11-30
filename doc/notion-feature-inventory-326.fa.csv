@@ -43,7 +43,7 @@ Basic blocks,B,موجود/معادل در کد,قابلیت معادل یا هم
 Block action,B,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.  حفظ selection پس از عملیات و guard تبدیل cross-parent؛ QA باز.
 Block drag and drop,B,موجود/معادل در کد,جابجایی range متوالی و nesting و ایجاد ستون گروهی با guard و RTL؛ QA و persistence و حفظ شناسهٔ side drop باز.  قرارداد مشترک nesting با shortcut و guard ستون خالی؛ QA باز.
 Block styling,B,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
-Board view,B,موجود/معادل در کد,گروه‌بندی بومی؛ حالت Center/Side/Full page و visibility propertyهای کارت per-view در metadata؛ تنظیم propertyها در دسکتاپ/موبایل و حذف گروهی کارت‌های چندانتخاب‌شده؛ bulk edit و runtime/QA باز است.
+Board view,B,موجود/معادل در کد,گروه‌بندی بومی؛ حالت Center/Side/Full page و visibility propertyهای کارت per-view؛ تنظیم propertyها در دسکتاپ/موبایل؛ انتخاب چند کارت در دسکتاپ و موبایل و حذف گروهی با بازبینی قفل/مجوز؛ bulk edit و runtime/QA باز است.
 Booking links,B,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Breadcrumb,B,ناتمام یا فقط بخشی,مسیر تطبیقی با فیلتر مهمان و workspace و ترجمه فارسی و refresh رویدادی؛ QA اجرایی باز است.
 Bulk Editor,B,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

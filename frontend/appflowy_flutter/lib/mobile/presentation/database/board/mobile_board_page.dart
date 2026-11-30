@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/mobi
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_board/appflowy_board.dart';
@@ -112,6 +113,90 @@ class _BoardContent extends StatefulWidget {
 
 class _BoardContentState extends State<_BoardContent> {
   late final ScrollController scrollController;
+  final Set<GroupedRowId> _selectedCards = {};
+  bool _selectionMode = false;
+
+  void _toggleSelection(GroupedRowId groupedRowId) {
+    setState(() {
+      if (!_selectedCards.add(groupedRowId)) {
+        _selectedCards.remove(groupedRowId);
+      }
+    });
+  }
+
+  void _clearSelection() {
+    if (!mounted || _selectedCards.isEmpty) return;
+    setState(() => _selectedCards.clear());
+  }
+
+  void _setSelectionMode(bool enabled) {
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = enabled;
+      if (!enabled) _selectedCards.clear();
+    });
+  }
+
+  void _deleteSelectedCards(BuildContext context) {
+    final selectedCards = List<GroupedRowId>.of(_selectedCards);
+    if (selectedCards.isEmpty) return;
+    NavigatorOkCancelDialog(
+      message: selectedCards.length == 1
+          ? LocaleKeys.grid_row_deleteCardPrompt.tr()
+          : 'grid.row.deleteSelectedCardsPrompt'.tr(),
+      onOkPressed: () {
+        if (!mounted || !context.mounted) return;
+        context.read<BoardBloc>().add(BoardEvent.deleteCards(selectedCards));
+        _clearSelection();
+      },
+    ).show(context);
+  }
+
+  Widget _buildSelectionBar(BuildContext context, {required bool canDelete}) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'board.selectedCardsCount'.tr(args: ['${_selectedCards.length}']),
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+          ),
+          IconButton(
+            tooltip: 'board.clearSelection'.tr(),
+            onPressed: _selectedCards.isEmpty ? null : _clearSelection,
+            icon: const Icon(Icons.close),
+          ),
+          IconButton(
+            tooltip: LocaleKeys.grid_row_delete.tr(),
+            onPressed: canDelete ? () => _deleteSelectedCards(context) : null,
+            icon: const Icon(Icons.delete_outline),
+          ),
+          IconButton(
+            tooltip: 'board.doneSelecting'.tr(),
+            onPressed: () => _setSelectionMode(false),
+            icon: const Icon(Icons.check),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectCardsButton({required bool enabled}) {
+    if (!enabled) return const SizedBox.shrink();
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+        child: TextButton.icon(
+          onPressed: () => _setSelectionMode(true),
+          icon: const Icon(Icons.checklist),
+          label: Text('board.selectCards'.tr()),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -152,35 +237,46 @@ class _BoardContentState extends State<_BoardContent> {
                     ?.canCreateNewGroup ??
                 false;
             final showHiddenGroups = state.hiddenGroups.isNotEmpty;
-            return AppFlowyBoard(
-              scrollController: scrollController,
-              controller: context.read<BoardBloc>().boardController,
-              groupConstraints:
-                  BoxConstraints.tightFor(width: screenWidth * 0.7),
-              config: config,
-              leading: showHiddenGroups
-                  ? MobileHiddenGroupsColumn(
-                      padding: config.groupHeaderPadding,
-                    )
-                  : const HSpace(16),
-              trailing: showCreateGroupButton && isEditable
-                  ? const MobileBoardTrailing()
-                  : const HSpace(16),
-              headerBuilder: (_, groupData) {
-                return IgnorePointer(
-                  ignoring: !isEditable,
-                  child: GroupCardHeader(
-                    groupData: groupData,
+            return Column(
+              children: [
+                if (_selectionMode)
+                  _buildSelectionBar(context, canDelete: isEditable),
+                if (!_selectionMode)
+                  _buildSelectCardsButton(enabled: isEditable),
+                Expanded(
+                  child: AppFlowyBoard(
+                    scrollController: scrollController,
+                    controller: context.read<BoardBloc>().boardController,
+                    groupConstraints:
+                        BoxConstraints.tightFor(width: screenWidth * 0.7),
+                    config: config,
+                    leading: showHiddenGroups
+                        ? MobileHiddenGroupsColumn(
+                            padding: config.groupHeaderPadding,
+                          )
+                        : const HSpace(16),
+                    trailing: showCreateGroupButton && isEditable
+                        ? const MobileBoardTrailing()
+                        : const HSpace(16),
+                    headerBuilder: (_, groupData) {
+                      return IgnorePointer(
+                        ignoring: !isEditable,
+                        child: GroupCardHeader(
+                          groupData: groupData,
+                        ),
+                      );
+                    },
+                    footerBuilder: _buildFooter,
+                    cardBuilder: (_, column, columnItem) => _buildCard(
+                      context: context,
+                      afGroupData: column,
+                      afGroupItem: columnItem,
+                      cardMargin: config.cardMargin,
+                      isEditable: isEditable,
+                    ),
                   ),
-                );
-              },
-              footerBuilder: _buildFooter,
-              cardBuilder: (_, column, columnItem) => _buildCard(
-                context: context,
-                afGroupData: column,
-                afGroupItem: columnItem,
-                cardMargin: config.cardMargin,
-              ),
+                ),
+              ],
             );
           },
         );
@@ -231,11 +327,17 @@ class _BoardContentState extends State<_BoardContent> {
     required AppFlowyGroupData afGroupData,
     required AppFlowyGroupItem afGroupItem,
     required EdgeInsets cardMargin,
+    required bool isEditable,
   }) {
     final boardBloc = context.read<BoardBloc>();
     final groupItem = afGroupItem as GroupItem;
     final groupData = afGroupData.customData as GroupData;
     final rowMeta = groupItem.row;
+    final groupedRowId = GroupedRowId(
+      rowId: rowMeta.id,
+      groupId: groupData.group.groupId,
+    );
+    final isSelected = _selectedCards.contains(groupedRowId);
 
     final cellBuilder =
         CardCellBuilder(databaseController: boardBloc.databaseController);
@@ -247,54 +349,84 @@ class _BoardContentState extends State<_BoardContent> {
     return Container(
       key: ValueKey(groupItemId),
       margin: cardMargin,
-      decoration: _makeBoxDecoration(context),
-      child: BlocProvider.value(
-        value: boardBloc,
-        child: IgnorePointer(
-          ignoring: isLocked,
-          child: RowCard(
-            fieldController: boardBloc.fieldController,
-            rowMeta: rowMeta,
-            viewId: boardBloc.viewId,
-            rowCache: boardBloc.rowCache,
-            groupingFieldId: groupItem.fieldInfo.id,
-            isEditing: false,
-            cellBuilder: cellBuilder,
-            onTap: (context) {
-              context.push(
-                MobileRowDetailPage.routeName,
-                extra: {
-                  MobileRowDetailPage.argRowId: rowMeta.id,
-                  MobileRowDetailPage.argDatabaseController:
-                      context.read<BoardBloc>().databaseController,
+      decoration: _makeBoxDecoration(context, selected: isSelected),
+      child: Stack(
+        children: [
+          BlocProvider.value(
+            value: boardBloc,
+            child: IgnorePointer(
+              ignoring: isLocked,
+              child: RowCard(
+                fieldController: boardBloc.fieldController,
+                rowMeta: rowMeta,
+                viewId: boardBloc.viewId,
+                rowCache: boardBloc.rowCache,
+                groupingFieldId: groupItem.fieldInfo.id,
+                isEditing: false,
+                cellBuilder: cellBuilder,
+                onTap: (context) {
+                  if (_selectionMode) {
+                    if (isEditable) _toggleSelection(groupedRowId);
+                    return;
+                  }
+                  context.push(
+                    MobileRowDetailPage.routeName,
+                    extra: {
+                      MobileRowDetailPage.argRowId: rowMeta.id,
+                      MobileRowDetailPage.argDatabaseController:
+                          context.read<BoardBloc>().databaseController,
+                    },
+                  );
                 },
-              );
-            },
-            onStartEditing: () {},
-            onEndEditing: () {},
-            styleConfiguration: RowCardStyleConfiguration(
-              cellStyleMap: mobileBoardCardCellStyleMap(context),
-              showAccessory: false,
+                onStartEditing: () {},
+                onEndEditing: () {},
+                styleConfiguration: RowCardStyleConfiguration(
+                  cellStyleMap: mobileBoardCardCellStyleMap(context),
+                  showAccessory: false,
+                ),
+                userProfile: boardBloc.userProfile,
+              ),
             ),
-            userProfile: boardBloc.userProfile,
           ),
-        ),
+          if (isSelected)
+            PositionedDirectional(
+              top: 8,
+              end: 8,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  BoxDecoration _makeBoxDecoration(BuildContext context) {
+  BoxDecoration _makeBoxDecoration(
+    BuildContext context, {
+    required bool selected,
+  }) {
     final themeMode = context.read<AppearanceSettingsCubit>().state.themeMode;
     return BoxDecoration(
       color: AFThemeExtension.of(context).background,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
-      border: themeMode == ThemeMode.light
+      border: themeMode == ThemeMode.light || selected
           ? Border.fromBorderSide(
               BorderSide(
-                color: Theme.of(context)
-                    .colorScheme
-                    .outline
-                    .withValues(alpha: 0.5),
+                color: selected
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context)
+                        .colorScheme
+                        .outline
+                        .withValues(alpha: 0.5),
               ),
             )
           : null,
