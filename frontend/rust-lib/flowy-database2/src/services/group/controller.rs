@@ -140,6 +140,9 @@ where
     no_status_group
       .rows
       .retain(|row| !deleted_row_ids.contains(&row.id));
+    if !deleted_row_ids.is_empty() {
+      no_status_group.bump_rows_revision();
+    }
     changeset.deleted_rows.extend(deleted_row_ids);
     Some(changeset)
   }

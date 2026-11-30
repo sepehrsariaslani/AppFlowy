@@ -1337,6 +1337,39 @@ impl DatabaseEditor {
   }
 
   #[tracing::instrument(level = "trace", skip_all, err)]
+  pub async fn load_group_summaries(
+    &self,
+    view_id: &str,
+  ) -> FlowyResult<RepeatedGroupSummaryPB> {
+    let view = self.database_views.get_or_init_view_editor(view_id).await?;
+    let items = view.v_load_group_summaries().await.unwrap_or_default();
+    Ok(RepeatedGroupSummaryPB { items })
+  }
+
+  #[tracing::instrument(level = "trace", skip_all, err)]
+  pub async fn load_group_rows_page(
+    &self,
+    view_id: &str,
+    group_id: &str,
+    offset: usize,
+    limit: usize,
+    revision: &str,
+  ) -> FlowyResult<GroupRowsPagePB> {
+    if limit == 0 {
+      return Err(FlowyError::from(ErrorCode::InvalidParams));
+    }
+    let view = self.database_views.get_or_init_view_editor(view_id).await?;
+    view
+      .v_get_group_rows_page(
+        group_id,
+        offset,
+        limit.min(MAX_GROUP_ROWS_PAGE_SIZE as usize),
+        revision,
+      )
+      .await
+  }
+
+  #[tracing::instrument(level = "trace", skip_all, err)]
   pub async fn get_group(&self, view_id: &str, group_id: &str) -> FlowyResult<GroupPB> {
     let view = self.database_views.get_or_init_view_editor(view_id).await?;
     let group = view.v_get_group(group_id).await?;

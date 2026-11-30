@@ -59,6 +59,8 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          .event(DatabaseEvent::MoveGroup, move_group_handler)
          .event(DatabaseEvent::MoveGroupRow, move_group_row_handler)
          .event(DatabaseEvent::GetGroups, get_groups_handler)
+         .event(DatabaseEvent::GetGroupSummaries, get_group_summaries_handler)
+         .event(DatabaseEvent::GetGroupRowsPage, get_group_rows_page_handler)
          .event(DatabaseEvent::GetGroup, get_group_handler)
          .event(DatabaseEvent::UpdateGroup, update_group_handler)
          .event(DatabaseEvent::CreateGroup, create_group_handler)
@@ -288,6 +290,14 @@ pub enum DatabaseEvent {
 
   #[event(input = "DatabaseViewIdPB", output = "RepeatedGroupPB")]
   GetGroups = 100,
+
+  /// Returns group headers and counts without eagerly transferring row metadata.
+  #[event(input = "DatabaseViewIdPB", output = "RepeatedGroupSummaryPB")]
+  GetGroupSummaries = 116,
+
+  /// Returns one bounded page of row metadata for a group revision.
+  #[event(input = "GroupRowsPagePayloadPB", output = "GroupRowsPagePB")]
+  GetGroupRowsPage = 117,
 
   #[event(input = "DatabaseGroupIdPB", output = "GroupPB")]
   GetGroup = 101,

@@ -106,6 +106,118 @@ impl std::convert::From<GroupData> for GroupPB {
   }
 }
 
+/// A group header for consumers that fetch row metadata separately.
+#[derive(Debug, Default, Clone, ProtoBuf)]
+pub struct GroupSummaryPB {
+  #[pb(index = 1)]
+  pub field_id: String,
+
+  #[pb(index = 2)]
+  pub group_id: String,
+
+  #[pb(index = 3)]
+  pub is_default: bool,
+
+  #[pb(index = 4)]
+  pub is_visible: bool,
+
+  #[pb(index = 5)]
+  pub row_count: i32,
+
+  /// Opaque token for the current membership and ordering of this group's rows.
+  #[pb(index = 6)]
+  pub revision: String,
+}
+
+#[derive(Debug, Default, Clone, ProtoBuf)]
+pub struct RepeatedGroupSummaryPB {
+  #[pb(index = 1)]
+  pub items: Vec<GroupSummaryPB>,
+}
+
+pub const MAX_GROUP_ROWS_PAGE_SIZE: i32 = 50;
+
+#[derive(Debug, Default, Clone, ProtoBuf)]
+pub struct GroupRowsPagePayloadPB {
+  #[pb(index = 1)]
+  pub view_id: String,
+
+  #[pb(index = 2)]
+  pub group_id: String,
+
+  #[pb(index = 3)]
+  pub offset: i32,
+
+  #[pb(index = 4)]
+  pub limit: i32,
+
+  #[pb(index = 5)]
+  pub revision: String,
+}
+
+pub struct GroupRowsPageParams {
+  pub view_id: String,
+  pub group_id: String,
+  pub offset: usize,
+  pub limit: usize,
+  pub revision: String,
+}
+
+impl TryInto<GroupRowsPageParams> for GroupRowsPagePayloadPB {
+  type Error = ErrorCode;
+
+  fn try_into(self) -> Result<GroupRowsPageParams, Self::Error> {
+    let view_id = NotEmptyStr::parse(self.view_id)
+      .map_err(|_| ErrorCode::DatabaseViewIdIsEmpty)?
+      .0;
+    let group_id = NotEmptyStr::parse(self.group_id)
+      .map_err(|_| ErrorCode::GroupIdIsEmpty)?
+      .0;
+    let revision = NotEmptyStr::parse(self.revision)
+      .map_err(|_| ErrorCode::InvalidParams)?
+      .0;
+    if self.offset < 0 || self.limit <= 0 {
+      return Err(ErrorCode::InvalidParams);
+    }
+
+    Ok(GroupRowsPageParams {
+      view_id,
+      group_id,
+      offset: self.offset as usize,
+      limit: self.limit.min(MAX_GROUP_ROWS_PAGE_SIZE) as usize,
+      revision,
+    })
+  }
+}
+
+#[derive(Debug, Default, Clone, ProtoBuf)]
+pub struct GroupRowsPagePB {
+  #[pb(index = 1)]
+  pub group_id: String,
+
+  #[pb(index = 2)]
+  pub offset: i32,
+
+  #[pb(index = 3)]
+  pub limit: i32,
+
+  #[pb(index = 4)]
+  pub rows: Vec<RowMetaPB>,
+
+  #[pb(index = 5)]
+  pub row_count: i32,
+
+  #[pb(index = 6)]
+  pub revision: String,
+
+  #[pb(index = 7)]
+  pub has_more: bool,
+
+  /// If true the caller must discard cached pages and fetch a fresh summary.
+  #[pb(index = 8)]
+  pub is_stale: bool,
+}
+
 #[derive(Eq, PartialEq, ProtoBuf, Debug, Default, Clone)]
 pub struct GroupByFieldPayloadPB {
   #[pb(index = 1)]
