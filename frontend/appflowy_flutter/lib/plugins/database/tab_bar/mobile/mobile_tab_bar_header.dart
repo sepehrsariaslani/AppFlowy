@@ -4,6 +4,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/database/view/database_view_list.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/board/presentation/board_view_settings.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_open_mode_settings.dart';
@@ -78,9 +79,14 @@ class MobileTabBarHeader extends StatelessWidget {
                         showHeader: true,
                         showCloseButton: true,
                         title: 'databaseFeed.openPagesIn'.tr(),
-                        builder: (_) => MobileOpenModeSettings(
-                          viewId: currentView.viewId,
-                        ),
+                        builder: (_) =>
+                            currentView.layout == ViewLayoutPB.Board
+                                ? BoardViewSettingsPanel(
+                                    databaseController: controller,
+                                  )
+                                : MobileOpenModeSettings(
+                                    viewId: currentView.viewId,
+                                  ),
                       ),
                     ),
                     const HSpace(4),

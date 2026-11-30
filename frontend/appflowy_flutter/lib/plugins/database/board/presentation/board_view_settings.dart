@@ -5,6 +5,7 @@ import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -15,7 +16,10 @@ import 'package:universal_platform/universal_platform.dart';
 const appFlowyBoardViewSettingsKey = 'appflowy_board_view_settings';
 
 class BoardViewSettings {
-  const BoardViewSettings({this.openMode = DatabasePageOpenMode.center});
+  const BoardViewSettings({
+    this.openMode = DatabasePageOpenMode.center,
+    this.visiblePropertyIds,
+  });
 
   factory BoardViewSettings.fromExtra(String rawExtra) {
     try {
@@ -28,6 +32,11 @@ class BoardViewSettings {
           (mode) => mode.name == settings['open_mode'],
           orElse: () => DatabasePageOpenMode.center,
         ),
+        visiblePropertyIds: settings['visible_property_ids'] is List
+            ? (settings['visible_property_ids'] as List)
+                .whereType<String>()
+                .toSet()
+            : null,
       );
     } on FormatException {
       return const BoardViewSettings();
@@ -36,7 +45,28 @@ class BoardViewSettings {
 
   final DatabasePageOpenMode openMode;
 
-  Map<String, Object?> toJson() => {'open_mode': openMode.name};
+  /// Null means follow the database's default property visibility.
+  final Set<String>? visiblePropertyIds;
+
+  BoardViewSettings copyWith({
+    DatabasePageOpenMode? openMode,
+    Set<String>? visiblePropertyIds,
+    bool resetVisiblePropertyIds = false,
+  }) =>
+      BoardViewSettings(
+        openMode: openMode ?? this.openMode,
+        visiblePropertyIds: resetVisiblePropertyIds
+            ? null
+            : visiblePropertyIds ?? this.visiblePropertyIds,
+      );
+
+  Map<String, Object?> toJson() {
+    final json = <String, Object?>{'open_mode': openMode.name};
+    if (visiblePropertyIds != null) {
+      json['visible_property_ids'] = visiblePropertyIds!.toList();
+    }
+    return json;
+  }
 }
 
 class BoardViewSettingsButton extends StatefulWidget {
@@ -60,7 +90,7 @@ class _BoardViewSettingsButtonState extends State<BoardViewSettingsButton> {
     if (UniversalPlatform.isMobile) return const SizedBox.shrink();
     return AppFlowyPopover(
       controller: _controller,
-      constraints: BoxConstraints.loose(const Size(280, 240)),
+      constraints: BoxConstraints.loose(const Size(360, 460)),
       direction: PopoverDirection.bottomWithCenterAligned,
       offset: const Offset(0, 8),
       triggerActions: PopoverTriggerFlags.none,
@@ -76,30 +106,31 @@ class _BoardViewSettingsButtonState extends State<BoardViewSettingsButton> {
           onPressed: _controller.show,
         ),
       ),
-      popupBuilder: (_) => _BoardViewSettingsPanel(
+      popupBuilder: (_) => BoardViewSettingsPanel(
         databaseController: widget.databaseController,
       ),
     );
   }
 }
 
-class _BoardViewSettingsPanel extends StatefulWidget {
-  const _BoardViewSettingsPanel({required this.databaseController});
+class BoardViewSettingsPanel extends StatefulWidget {
+  const BoardViewSettingsPanel({required this.databaseController});
 
   final DatabaseController databaseController;
 
   @override
-  State<_BoardViewSettingsPanel> createState() =>
+  State<BoardViewSettingsPanel> createState() =>
       _BoardViewSettingsPanelState();
 }
 
-class _BoardViewSettingsPanelState extends State<_BoardViewSettingsPanel> {
+class _BoardViewSettingsPanelState extends State<BoardViewSettingsPanel> {
   BoardViewSettings _settings = const BoardViewSettings();
   bool _loading = true;
   bool _saving = false;
   bool _editable = false;
   bool _loaded = false;
   String? _error;
+  String _fieldQuery = '';
 
   bool get _disabled => _loading || _saving || !_loaded || !_editable;
 
@@ -162,7 +193,37 @@ class _BoardViewSettingsPanelState extends State<_BoardViewSettingsPanel> {
     }
   }
 
-  Future<void> _save(DatabasePageOpenMode mode) async {
+  Future<void> _save(DatabasePageOpenMode mode) => _saveSettings(
+        (current) => current.copyWith(openMode: mode),
+      );
+
+  Future<void> _setField(String fieldId, bool visible) {
+    final fields = widget.databaseController.fieldController.fieldInfos
+        .where((field) => !field.isPrimary && !field.isGroupField);
+    final selected = _settings.visiblePropertyIds == null
+        ? fields
+            .where((field) => field.visibility?.isVisibleState() ?? false)
+            .map((field) => field.id)
+            .toSet()
+        : Set<String>.from(_settings.visiblePropertyIds!);
+    if (visible) {
+      selected.add(fieldId);
+    } else {
+      selected.remove(fieldId);
+    }
+    final ids = selected.toList()..sort();
+    return _saveSettings(
+      (current) => current.copyWith(visiblePropertyIds: ids.toSet()),
+    );
+  }
+
+  Future<void> _resetPropertyVisibility() => _saveSettings(
+        (current) => current.copyWith(resetVisiblePropertyIds: true),
+      );
+
+  Future<void> _saveSettings(
+    BoardViewSettings Function(BoardViewSettings current) change,
+  ) async {
     if (_disabled) return;
     setState(() {
       _saving = true;
@@ -184,7 +245,12 @@ class _BoardViewSettingsPanelState extends State<_BoardViewSettingsPanel> {
           final next = stored is Map
               ? Map<String, dynamic>.from(stored)
               : <String, dynamic>{};
-          next.addAll(BoardViewSettings(openMode: mode).toJson());
+          final current = BoardViewSettings.fromExtra(jsonEncode(extra));
+          final updated = change(current);
+          if (updated.visiblePropertyIds == null) {
+            next.remove('visible_property_ids');
+          }
+          next.addAll(updated.toJson());
           extra[appFlowyBoardViewSettingsKey] = next;
         },
       );
@@ -229,6 +295,21 @@ class _BoardViewSettingsPanelState extends State<_BoardViewSettingsPanel> {
         ),
       );
     }
+    final fields = widget.databaseController.fieldController.fieldInfos
+        .where((field) => !field.isPrimary && !field.isGroupField)
+        .where((field) => field.name
+            .toLowerCase()
+            .contains(_fieldQuery.trim().toLowerCase()))
+        .toList();
+    final defaultVisible = widget.databaseController.fieldController.fieldInfos
+        .where((field) =>
+            !field.isPrimary &&
+            !field.isGroupField &&
+            (field.visibility?.isVisibleState() ?? false))
+        .map((field) => field.id)
+        .toSet();
+    final selectedProperties =
+        _settings.visiblePropertyIds ?? defaultVisible;
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -250,6 +331,62 @@ class _BoardViewSettingsPanelState extends State<_BoardViewSettingsPanel> {
                   onSelected: _disabled ? null : (_) => _save(mode),
                 ),
             ],
+          ),
+          const Divider(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'databaseGallery.propertiesOnCard'.tr(),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+              TextButton(
+                onPressed: _disabled || _settings.visiblePropertyIds == null
+                    ? null
+                    : _resetPropertyVisibility,
+                child: Text('databaseGallery.resetProperties'.tr()),
+              ),
+            ],
+          ),
+          Text(
+            'databaseGallery.titleAlwaysVisible'.tr(),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: (value) => setState(() => _fieldQuery = value),
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search, size: 18),
+              hintText: 'databaseGallery.searchProperties'.tr(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 180),
+            child: fields.isEmpty
+                ? Text('databaseGallery.noVisibleProperties'.tr())
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final field in fields)
+                        CheckboxListTile.adaptive(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            field.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          value: selectedProperties.contains(field.id),
+                          onChanged: _disabled
+                              ? null
+                              : (value) =>
+                                  _setField(field.id, value ?? false),
+                        ),
+                    ],
+                  ),
           ),
           if (!_editable)
             Padding(

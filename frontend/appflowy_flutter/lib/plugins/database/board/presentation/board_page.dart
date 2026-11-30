@@ -324,6 +324,8 @@ class _BoardContentState extends State<_BoardContent> {
     final horizontalPadding =
         context.read<DatabasePluginWidgetBuilderSize?>()?.horizontalPadding ??
             0.0;
+    final visiblePropertyIds =
+        BoardViewSettings.fromExtra(_currentView.extra).visiblePropertyIds;
     return MultiBlocListener(
       listeners: [
         BlocListener<BoardBloc, BoardState>(
@@ -453,6 +455,7 @@ class _BoardContentState extends State<_BoardContent> {
                             notifier: widget.focusScope,
                             cellBuilder: cellBuilder,
                             compactMode: compactMode,
+                            visiblePropertyIds: visiblePropertyIds,
                             onOpenCard: (rowMeta) => _openCard(
                               context: context,
                               databaseController: lockStatusContext
@@ -630,6 +633,7 @@ class _BoardCard extends StatefulWidget {
     required this.cellBuilder,
     required this.notifier,
     required this.compactMode,
+    required this.visiblePropertyIds,
     required this.onOpenCard,
   });
 
@@ -639,6 +643,7 @@ class _BoardCard extends StatefulWidget {
   final CardCellBuilder cellBuilder;
   final BoardFocusScope notifier;
   final bool compactMode;
+  final Set<String>? visiblePropertyIds;
   final void Function(RowMetaPB) onOpenCard;
 
   @override
@@ -747,6 +752,8 @@ class _BoardCardState extends State<_BoardCard> {
             viewId: boardBloc.viewId,
             rowCache: rowCache,
             groupingFieldId: widget.groupItem.fieldInfo.id,
+            visiblePropertyIds: widget.visiblePropertyIds,
+            forcePrimary: true,
             isEditing: _isEditing,
             cellBuilder: widget.cellBuilder,
             onTap: (context) => widget.onOpenCard(

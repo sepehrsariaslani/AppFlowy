@@ -58,6 +58,8 @@ class GalleryPage extends StatefulWidget {
 }
 
 class _GalleryPageState extends State<GalleryPage> {
+  static const _groupPageSize = 24;
+
   late final GridBloc _gridBloc = GridBloc(
     view: widget.view,
     databaseController: widget.databaseController,
@@ -67,6 +69,7 @@ class _GalleryPageState extends State<GalleryPage> {
   final _previewRevisions = <String, int>{};
   final List<GroupPB> _groups = [];
   final Map<String, GroupController> _groupControllers = {};
+  final Map<String, int> _groupVisibleCounts = {};
   late String _galleryExtra = widget.view.extra;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late final GroupCallbacks _groupCallbacks = GroupCallbacks(
@@ -247,6 +250,67 @@ class _GalleryPageState extends State<GalleryPage> {
       final field = _gridBloc.databaseController.fieldController
           .getField(group.fieldId);
       if (field == null) continue;
+      final visibleCount = (_groupVisibleCounts[group.groupId] ?? _groupPageSize)
+          .clamp(0, group.rows.length)
+          .toInt();
+      final visibleRows = group.rows.take(visibleCount).toList();
+      final groupChildren = <Widget>[];
+      if (widget.isListView) {
+        groupChildren.addAll(visibleRows.map((rowMeta) => Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
+              child: _buildRowCard(
+                context,
+                rowMeta,
+                gallerySettings: gallerySettings,
+              ),
+            )));
+      } else {
+        groupChildren.add(LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = ((constraints.maxWidth + 12) /
+                    (gallerySettings.maxCardWidth + 12))
+                .floor()
+                .clamp(1, 12);
+            final cardWidth =
+                (constraints.maxWidth - (columns - 1) * 12) / columns;
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final rowMeta in visibleRows)
+                    SizedBox(
+                      width: cardWidth,
+                      height: gallerySettings.cardHeight,
+                      child: _buildRowCard(
+                        context,
+                        rowMeta,
+                        gallerySettings: gallerySettings,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ));
+      }
+      if (visibleCount < group.rows.length) {
+        groupChildren.add(Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() {
+                _groupVisibleCounts[group.groupId] =
+                    visibleCount + _groupPageSize;
+              }),
+              icon: const Icon(Icons.expand_more),
+              label: Text('databaseGallery.loadMore'.tr()),
+            ),
+          ),
+        ));
+      }
       children.add(
         ExpansionTile(
           key: PageStorageKey<String>('gallery_group_${group.groupId}'),
@@ -262,48 +326,7 @@ class _GalleryPageState extends State<GalleryPage> {
               Text('${group.rows.length}'),
             ],
           ),
-          children: [
-            if (widget.isListView)
-              ...group.rows.map((rowMeta) => Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
-                    child: _buildRowCard(
-                      context,
-                      rowMeta,
-                      gallerySettings: gallerySettings,
-                    ),
-                  ))
-            else
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = ((constraints.maxWidth + 12) /
-                          (gallerySettings.maxCardWidth + 12))
-                      .floor()
-                      .clamp(1, 12);
-                  final cardWidth = (constraints.maxWidth -
-                          (columns - 1) * 12) /
-                      columns;
-                  return Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        for (final rowMeta in group.rows)
-                          SizedBox(
-                            width: cardWidth,
-                            height: gallerySettings.cardHeight,
-                            child: _buildRowCard(
-                              context,
-                              rowMeta,
-                              gallerySettings: gallerySettings,
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-          ],
+          children: groupChildren,
         ),
       );
     }
@@ -343,6 +366,8 @@ class _GalleryPageState extends State<GalleryPage> {
     _groups
       ..clear()
       ..addAll(groups);
+    final groupIds = groups.map((group) => group.groupId).toSet();
+    _groupVisibleCounts.removeWhere((groupId, _) => !groupIds.contains(groupId));
     for (final group in groups) {
       _listenToGroup(group);
     }
@@ -386,6 +411,9 @@ class _GalleryPageState extends State<GalleryPage> {
       unawaited(_groupControllers.remove(groupId)?.dispose());
     }
     _groups.removeWhere((group) => groupIds.contains(group.groupId));
+    for (final groupId in groupIds) {
+      _groupVisibleCounts.remove(groupId);
+    }
     if (mounted) setState(() {});
   }
 
