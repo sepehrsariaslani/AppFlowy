@@ -12,3 +12,24 @@ double? chartDonutShare(double? value, double total) {
   }
   return value / total;
 }
+
+bool chartDonutLabelFits({
+  required double sweepRadians,
+  required double radius,
+  required double ringThickness,
+  required double labelWidth,
+  required double labelHeight,
+}) {
+  final dimensions = [
+    sweepRadians,
+    radius,
+    ringThickness,
+    labelWidth,
+    labelHeight,
+  ];
+  if (dimensions.any((value) => !value.isFinite || value < 0)) return false;
+  return sweepRadians > 0 &&
+      radius > 0 &&
+      ringThickness >= labelHeight + 4 &&
+      sweepRadians * radius >= labelWidth + 8;
+}

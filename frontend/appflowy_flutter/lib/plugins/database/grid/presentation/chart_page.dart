@@ -693,6 +693,9 @@ class _ChartPageState extends State<ChartPage> {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
+    final percentFormat = NumberFormat.percentPattern(
+      Localizations.localeOf(context).toString(),
+    )..maximumFractionDigits = 1;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 20),
       child: Column(
@@ -715,8 +718,11 @@ class _ChartPageState extends State<ChartPage> {
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
+                  donutLabelColor: Theme.of(context).colorScheme.onSurface,
+                  surfaceColor: Theme.of(context).colorScheme.surface,
                   textDirection: Directionality.of(context),
                   formatValue: numberFormat.format,
+                  formatPercent: percentFormat.format,
                 ),
               ),
             ),
@@ -1414,8 +1420,11 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.colors,
     required this.gridColor,
     required this.labelColor,
+    required this.donutLabelColor,
+    required this.surfaceColor,
     required this.textDirection,
     required this.formatValue,
+    required this.formatPercent,
   });
 
   final List<_ChartPoint> points;
@@ -1425,8 +1434,11 @@ class _DatabaseChartPainter extends CustomPainter {
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
+  final Color donutLabelColor;
+  final Color surfaceColor;
   final TextDirection textDirection;
   final String Function(num) formatValue;
+  final String Function(num) formatPercent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1576,14 +1588,14 @@ class _DatabaseChartPainter extends CustomPainter {
       width: side,
       height: side,
     );
-    final total = points.fold<double>(
-      0,
-      (sum, point) => sum + math.max(point.values.first ?? 0.0, 0.0),
-    );
+    final total = chartDonutTotal(points.map((point) => point.values.first));
     if (total <= 0) return;
+    final strokeWidth = side * (1 - donutHoleSize.holeRatio) /
+        (1 + donutHoleSize.holeRatio);
     var startAngle = -math.pi / 2;
     for (var index = 0; index < points.length; index++) {
-      final sweep = math.pi * 2 * math.max(points[index].values.first ?? 0.0, 0.0) / total;
+      final value = math.max(points[index].values.first ?? 0.0, 0.0);
+      final sweep = math.pi * 2 * value / total;
       canvas.drawArc(
         rect,
         startAngle,
@@ -1592,12 +1604,80 @@ class _DatabaseChartPainter extends CustomPainter {
         Paint()
           ..color = colors[index % colors.length]
           ..style = PaintingStyle.stroke
-          ..strokeWidth = side * (1 - donutHoleSize.holeRatio) /
-              (1 + donutHoleSize.holeRatio)
+          ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.butt,
       );
+      final share = chartDonutShare(value, total);
+      if (share != null) {
+        _paintDonutPercentageLabel(
+          canvas,
+          center: rect.center,
+          radius: side / 2,
+          startAngle: startAngle,
+          sweep: sweep,
+          ringThickness: strokeWidth,
+          label: formatPercent(share),
+        );
+      }
       startAngle += sweep;
     }
+  }
+
+  void _paintDonutPercentageLabel(
+    Canvas canvas, {
+    required Offset center,
+    required double radius,
+    required double startAngle,
+    required double sweep,
+    required double ringThickness,
+    required String label,
+  }) {
+    const fontSize = 10.0;
+    const fontWeight = FontWeight.w600;
+    final textDirection = this.textDirection;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          color: donutLabelColor,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+        ),
+      ),
+      textDirection: textDirection,
+    )..layout();
+    if (!chartDonutLabelFits(
+      sweepRadians: sweep,
+      radius: radius,
+      ringThickness: ringThickness,
+      labelWidth: textPainter.width,
+      labelHeight: textPainter.height,
+    )) {
+      return;
+    }
+
+    final outlinePainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5
+            ..color = surfaceColor,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+        ),
+      ),
+      textDirection: textDirection,
+    )..layout();
+    final angle = startAngle + sweep / 2;
+    final labelCenter = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+    final offset = Offset(
+      labelCenter.dx - textPainter.width / 2,
+      labelCenter.dy - textPainter.height / 2,
+    );
+    outlinePainter.paint(canvas, offset);
+    textPainter.paint(canvas, offset);
   }
 
   @override
@@ -1609,5 +1689,8 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.donutHoleSize != donutHoleSize ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
-      oldDelegate.labelColor != labelColor;
+      oldDelegate.labelColor != labelColor ||
+      oldDelegate.donutLabelColor != donutLabelColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.formatPercent != formatPercent;
 }

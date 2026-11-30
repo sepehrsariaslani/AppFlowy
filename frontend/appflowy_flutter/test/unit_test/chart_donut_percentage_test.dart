@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,6 +20,39 @@ void main() {
       expect(chartDonutShare(double.infinity, 10), isNull);
       expect(chartDonutShare(2, 0), isNull);
       expect(chartDonutShare(2, double.infinity), isNull);
+    });
+
+    test('only paints labels when the segment and ring can fit the text', () {
+      expect(
+        chartDonutLabelFits(
+          sweepRadians: math.pi / 2,
+          radius: 100,
+          ringThickness: 20,
+          labelWidth: 30,
+          labelHeight: 12,
+        ),
+        isTrue,
+      );
+      expect(
+        chartDonutLabelFits(
+          sweepRadians: .2,
+          radius: 100,
+          ringThickness: 20,
+          labelWidth: 30,
+          labelHeight: 12,
+        ),
+        isFalse,
+      );
+      expect(
+        chartDonutLabelFits(
+          sweepRadians: math.pi / 2,
+          radius: 100,
+          ringThickness: 15,
+          labelWidth: 30,
+          labelHeight: 12,
+        ),
+        isFalse,
+      );
     });
   });
 }

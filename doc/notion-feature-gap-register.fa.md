@@ -281,7 +281,7 @@
 - Database performance optimization
 - Database search
 - Database templates
-- Donut charts (legend درصد سهم محلی هر بخش را نشان می‌دهد؛ اندازهٔ حفره در سه سطح per-view/per-card ذخیره می‌شود؛ برچسب درصد روی خود بخش و مرتب‌سازی دستی هنوز نیست)
+- Donut charts (legend و بخش‌های دارای فضای کافی درصد سهم را نشان می‌دهند؛ اندازهٔ حفره در سه سطح per-view/per-card ذخیره می‌شود؛ label بخش‌های بسیار کوچک و مرتب‌سازی دستی باقی است)
 - Duplicate view
 
 ### E
