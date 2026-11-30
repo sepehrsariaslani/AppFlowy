@@ -253,11 +253,16 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
   fn get_document_snapshot_metas(
     &self,
     _document_id: &str,
+    _limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
     todo!()
   }
 
-  fn get_document_snapshot(&self, _snapshot_id: &str) -> FlowyResult<DocumentSnapshotData> {
+  fn get_document_snapshot(
+    &self,
+    _document_id: &str,
+    _snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotData> {
     todo!()
   }
 }

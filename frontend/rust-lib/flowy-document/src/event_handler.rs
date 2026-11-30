@@ -258,7 +258,10 @@ pub(crate) async fn get_snapshot_data_handler(
 ) -> DataResult<DocumentSnapshotPB, FlowyError> {
   let manager = upgrade_document(manager)?;
   let params = data.into_inner();
-  let snapshot = manager.get_document_snapshot(&params.snapshot_id).await?;
+  let document_id = Uuid::from_str(&params.object_id)?;
+  let snapshot = manager
+    .get_document_snapshot(&document_id, &params.snapshot_id)
+    .await?;
   data_result_ok(snapshot)
 }
 

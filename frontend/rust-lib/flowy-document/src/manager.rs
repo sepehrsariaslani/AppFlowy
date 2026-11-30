@@ -47,8 +47,13 @@ pub trait DocumentSnapshotService: Send + Sync {
   fn get_document_snapshot_metas(
     &self,
     document_id: &str,
+    limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>>;
-  fn get_document_snapshot(&self, snapshot_id: &str) -> FlowyResult<DocumentSnapshotData>;
+  fn get_document_snapshot(
+    &self,
+    document_id: &str,
+    snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotData>;
 }
 
 pub struct DocumentManager {
@@ -405,11 +410,15 @@ impl DocumentManager {
   pub async fn get_document_snapshot_meta(
     &self,
     document_id: &Uuid,
-    _limit: usize,
+    limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMetaPB>> {
+    // Snapshot metadata is available only for a document opened in the
+    // authenticated workspace. This mirrors the authorization gate used by
+    // the editor before showing document data.
+    self.editable_document(document_id).await?;
     let metas = self
       .snapshot_service
-      .get_document_snapshot_metas(document_id.to_string().as_str())?
+      .get_document_snapshot_metas(document_id.to_string().as_str(), limit)?
       .into_iter()
       .map(|meta| DocumentSnapshotMetaPB {
         snapshot_id: meta.snapshot_id,
@@ -421,15 +430,23 @@ impl DocumentManager {
     Ok(metas)
   }
 
-  pub async fn get_document_snapshot(&self, snapshot_id: &str) -> FlowyResult<DocumentSnapshotPB> {
+  pub async fn get_document_snapshot(
+    &self,
+    document_id: &Uuid,
+    snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotPB> {
+    self.editable_document(document_id).await?;
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(snapshot_id)
-      .map(|snapshot| DocumentSnapshotPB {
-        object_id: snapshot.object_id,
-        encoded_v1: snapshot.encoded_v1,
-      })?;
-    Ok(snapshot)
+      .get_document_snapshot(document_id.to_string().as_str(), snapshot_id)?;
+    if snapshot.object_id != document_id.to_string() {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot does not belong to the requested document"));
+    }
+    Ok(DocumentSnapshotPB {
+      object_id: snapshot.object_id,
+      encoded_v1: snapshot.encoded_v1,
+    })
   }
 
   #[instrument(level = "debug", skip_all, err)]

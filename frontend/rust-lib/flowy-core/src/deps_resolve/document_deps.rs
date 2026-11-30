@@ -46,11 +46,12 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
   fn get_document_snapshot_metas(
     &self,
     document_id: &str,
+    limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
-    CollabSnapshotSql::get_all_snapshots(document_id, &mut db).map(|rows| {
+    CollabSnapshotSql::get_all_snapshots(document_id, limit, &mut db).map(|rows| {
       rows
         .into_iter()
         .map(|row| DocumentSnapshotMeta {
@@ -62,13 +63,17 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
     })
   }
 
-  fn get_document_snapshot(&self, snapshot_id: &str) -> FlowyResult<DocumentSnapshotData> {
+  fn get_document_snapshot(
+    &self,
+    document_id: &str,
+    snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotData> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
-    CollabSnapshotSql::get_snapshot(snapshot_id, &mut db)
+    CollabSnapshotSql::get_snapshot(document_id, snapshot_id, &mut db)
       .map(|row| DocumentSnapshotData {
-        object_id: row.id,
+        object_id: row.object_id,
         encoded_v1: row.data,
       })
       .ok_or(
