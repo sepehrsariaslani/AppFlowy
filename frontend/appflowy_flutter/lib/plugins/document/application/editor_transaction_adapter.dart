@@ -107,6 +107,33 @@ class TransactionAdapter {
     }
   }
 
+  /// Submit prepared insert actions and observe each backend response.
+  /// Text and block actions are separate requests and are not atomic.
+  Future<bool> applyInsertChecked(List<BlockActionWrapper> actions) async {
+    if (actions.isEmpty ||
+        actions.any(
+          (action) =>
+              action.blockActionPB.action != BlockActionTypePB.Insert ||
+              action.textDeltaType == TextDeltaType.update,
+        )) {
+      return false;
+    }
+    for (final action in filterTextDeltaActions(actions)) {
+      final payload = action.textDeltaPayloadPB!;
+      final result = await documentService.createExternalText(
+        documentId: payload.documentId,
+        textId: payload.textId,
+        delta: payload.delta,
+      );
+      if (result.isFailure) return false;
+    }
+    final result = await documentService.applyAction(
+      documentId: documentId,
+      actions: filterBlockActions(actions),
+    );
+    return result.isSuccess;
+  }
+
   List<BlockActionWrapper> transactionToBlockActions(
     Transaction transaction,
     EditorState editorState,

@@ -622,19 +622,13 @@ class _SaveToPageButtonState extends State<SaveToPageButton> {
     BuildContext context,
     String documentId,
   ) async {
-    final saved = await ChatEditDocumentService.addMessagesToPage(
+    final result = await ChatEditDocumentService.addMessagesToPage(
       documentId,
       [widget.textMessage],
     );
-    if (!saved) {
-      showSaveMessageFailureToast();
-      return null;
-    }
+    if (!showChatInsertResult(result)) return null;
     await Future.delayed(const Duration(milliseconds: 500));
     final view = await ViewBackendService.getView(documentId).toNullable();
-    if (context.mounted) {
-      showSaveMessageSuccessToast(context, view);
-    }
     return view;
   }
 

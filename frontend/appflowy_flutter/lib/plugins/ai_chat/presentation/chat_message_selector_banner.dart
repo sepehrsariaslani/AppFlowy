@@ -244,19 +244,13 @@ class _SaveToPageButtonState extends State<SaveToPageButton> {
       ...bloc.state.selectedMessages.whereType<TextMessage>(),
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-    final saved = await ChatEditDocumentService.addMessagesToPage(
+    final result = await ChatEditDocumentService.addMessagesToPage(
       documentId,
       selectedMessages,
     );
-    if (!saved) {
-      showSaveMessageFailureToast();
-      return null;
-    }
+    if (!showChatInsertResult(result)) return null;
     await Future.delayed(const Duration(milliseconds: 500));
     final view = await ViewBackendService.getView(documentId).toNullable();
-    if (context.mounted) {
-      showSaveMessageSuccessToast(context, view);
-    }
 
     bloc.add(const ChatSelectMessageEvent.reset());
 

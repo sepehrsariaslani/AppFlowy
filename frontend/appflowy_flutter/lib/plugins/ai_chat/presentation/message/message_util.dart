@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.dart';
 import 'package:appflowy/mobile/application/mobile_router.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
@@ -58,9 +59,22 @@ void showSaveMessageSuccessToast(BuildContext context, ViewPB? view) {
   );
 }
 
-void showSaveMessageFailureToast() {
-  showToastNotification(
-    message: 'notionUi.chatSaveFailed'.tr(),
-    type: ToastificationType.error,
-  );
+bool showChatInsertResult(ChatInsertResult result) {
+  switch (result) {
+    case ChatInsertResult.rejected:
+      showToastNotification(
+        message: 'notionUi.chatSaveFailed'.tr(),
+        type: ToastificationType.error,
+      );
+      return false;
+    case ChatInsertResult.uncertain:
+      showToastNotification(
+        message: 'notionUi.chatSaveUncertain'.tr(),
+        type: ToastificationType.error,
+      );
+      return false;
+    case ChatInsertResult.accepted:
+      showToastNotification(message: 'notionUi.chatSaveAccepted'.tr());
+      return true;
+  }
 }
