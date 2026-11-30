@@ -223,7 +223,7 @@ Page layout,P,ناتمام یا فقط بخشی,بخشی از جریان در ک
 Page links,P,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Page management,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Page permission defaults,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Page verification,P,ناتمام یا فقط بخشی,وضعیت بازبینی در `View.extra` با تاریخ انقضای اختیاری و شناسهٔ پایدار کاربر ثبت می‌شود؛ کنترل موجود فقط lock/`isEditable` است و انقضا سمت سرور، مجوز owner-only و sync/runtime هنوز تأیید نشده.
+Page verification,P,ناتمام یا فقط بخشی,وضعیت بازبینی در `View.extra` با تاریخ انقضای اختیاری و شناسهٔ پایدار کاربر ثبت می‌شود؛ به‌روزرسانی‌های محلی همان view در Dart isolate صف می‌شوند. کنترل موجود فقط lock/`isEditable` است و انقضا سمت سرور، مجوز owner-only و sync/runtime هنوز تأیید نشده.
 Participant identification Beta,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Permissions,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود. کنترل اعتبار مقصد/قفل/چرخه در موتور انتقال تقویت شد؛ مجوز Cloud همچنان نیاز به بررسی دارد. شاهد regression test برای چرخه و sibling اضافه شد؛ اجرا نشده.
 Presence indicators,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
