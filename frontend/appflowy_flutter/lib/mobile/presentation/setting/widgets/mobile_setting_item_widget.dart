@@ -31,7 +31,9 @@ class MobileSettingItem extends StatelessWidget {
         subtitle: subtitle,
         trailing: trailing,
         onTap: onTap,
-        visualDensity: VisualDensity.compact,
+        // Settings are navigation controls; keep a reliable mobile touch
+        // target even when the rest of the settings layout is compact.
+        minTileHeight: 48,
         contentPadding: EdgeInsets.zero,
       ),
     );
