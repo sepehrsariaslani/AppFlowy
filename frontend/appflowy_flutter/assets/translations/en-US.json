@@ -2492,6 +2492,10 @@
     },
     "referencedCalendarPrefix": "View of",
     "quickJumpYear": "Jump to",
+    "quickJumpTitle": "Jump to date",
+    "quickJumpMonthLabel": "Month",
+    "quickJumpYearLabel": "Year",
+    "quickJumpAction": "Go",
     "duplicateEvent": "Duplicate event"
   },
   "errorDialog": {

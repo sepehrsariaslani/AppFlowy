@@ -281,9 +281,9 @@ class FirstDayOfWeek extends StatelessWidget {
       popupBuilder: (context) {
         final symbols =
             DateFormat.EEEE(context.locale.toLanguageTag()).dateSymbols;
-        // starts from sunday
-        const len = 2;
-        final items = symbols.WEEKDAYS.take(len).indexed.map((entry) {
+        // DateSymbols weekday indexes start on Sunday and end on Saturday.
+        final len = symbols.WEEKDAYS.length;
+        final items = symbols.WEEKDAYS.indexed.map((entry) {
           return StartFromButton(
             title: entry.$2,
             dayIndex: entry.$1,
