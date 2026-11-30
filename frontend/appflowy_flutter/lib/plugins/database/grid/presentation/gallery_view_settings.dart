@@ -329,7 +329,7 @@ class _GalleryViewSettingsPopoverState
                     ),
                   const Divider(height: 20),
                 ],
-                if (!UniversalPlatform.isMobile) ...[
+                if (!UniversalPlatform.isMobile || _isList) ...[
                   Text(
                     'databaseFeed.openPagesIn'.tr(),
                     style: Theme.of(context).textTheme.labelLarge,
@@ -338,7 +338,9 @@ class _GalleryViewSettingsPopoverState
                   Wrap(
                     spacing: 6,
                     children: [
-                      for (final mode in DatabasePageOpenMode.values)
+                      for (final mode in galleryListOpenModes(
+                        isMobile: UniversalPlatform.isMobile,
+                      ))
                         ChoiceChip(
                           label: Text(
                             'databaseFeed.openMode.${mode.name}'.tr(),
