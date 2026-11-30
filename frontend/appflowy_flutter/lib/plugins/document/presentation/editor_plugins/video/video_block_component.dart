@@ -5,7 +5,7 @@ import 'package:appflowy/plugins/database/widgets/card/feed_playback_source.dart
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 

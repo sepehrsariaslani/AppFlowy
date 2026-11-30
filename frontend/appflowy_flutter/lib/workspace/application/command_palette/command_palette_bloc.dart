@@ -115,7 +115,7 @@ class CommandPaletteBloc
     _refreshCachedViews();
   }
 
-  FutureOr<void> _onUpdateCachedViews(
+  void _onUpdateCachedViews(
     _UpdateCachedViews event,
     Emitter<CommandPaletteState> emit,
   ) {
@@ -173,7 +173,7 @@ class CommandPaletteBloc
     });
   }
 
-  FutureOr<void> _onNewSearchStream(
+  void _onNewSearchStream(
     _NewSearchStream event,
     Emitter<CommandPaletteState> emit,
   ) {
