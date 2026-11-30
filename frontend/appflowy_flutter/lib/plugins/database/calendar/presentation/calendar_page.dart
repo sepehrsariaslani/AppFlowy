@@ -1,8 +1,9 @@
+import 'dart:async';
+
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
-import 'package:appflowy/mobile/presentation/database/card/card.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dart';
@@ -25,9 +26,8 @@ import 'package:go_router/go_router.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:universal_platform/universal_platform.dart';
 
-import '../../application/row/row_controller.dart';
-import '../../widgets/row/row_detail.dart';
 import 'calendar_day.dart';
+import 'calendar_row_navigation.dart';
 import 'layout/sizes.dart';
 import 'toolbar/calendar_setting_bar.dart';
 
@@ -120,6 +120,9 @@ class _CalendarPageState extends State<CalendarPage> {
     'اسفند',
   ];
 
+  // Jalali weekday names are ordered Saturday through Friday. The user-facing
+  // week-start setting is stored as Sunday=0 / Monday=1, so rotate this list
+  // when rendering the calendar header.
   static const _weekDayNames = [
     'شنبه',
     'یکشنبه',
@@ -212,11 +215,11 @@ class _CalendarPageState extends State<CalendarPage> {
               listenWhen: (p, c) => p.openRow != c.openRow,
               listener: (context, state) {
                 if (state.openRow != null) {
-                  showEventDetails(
+                  unawaited(openCalendarRow(
                     context: context,
                     databaseController: _calendarBloc.databaseController,
                     rowMeta: state.openRow!,
-                  );
+                  ));
                 }
               },
             ),
@@ -234,6 +237,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   return _buildCalendar(
                     context,
                     _eventController,
+                    state.settings,
                   );
                 },
               );
@@ -247,6 +251,7 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget _buildCalendar(
     BuildContext context,
     EventController<CalendarDayEvent> eventController,
+    CalendarLayoutSettingPB? settings,
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -269,6 +274,13 @@ class _CalendarPageState extends State<CalendarPage> {
             ? 600.0
             : (constraints.maxHeight.isFinite ? constraints.maxHeight : 600.0);
         final month = _monthAtPage(_currentPageIndex);
+        final firstDayOfWeek = _firstDayOfWeek(settings);
+        final showWeekends = settings?.showWeekends ?? true;
+        final isRtl = Directionality.of(context) == TextDirection.rtl;
+        final visibleColumns = _visibleWeekdayOffsets(
+          firstDayOfWeek,
+          showWeekends,
+        );
         return SizedBox(
           height: height,
           child: Padding(
@@ -279,13 +291,15 @@ class _CalendarPageState extends State<CalendarPage> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    for (final day in _weekDayNames)
+                    for (final column in visibleColumns)
                       Expanded(
                         child: Center(
                           child: Padding(
                             padding: CalendarSize.daysOfWeekInsets,
                             child: FlowyText.regular(
-                              day,
+                              _weekDayNames[
+                                (firstDayOfWeek + 1 + column) % 7
+                              ],
                               fontSize: 9,
                               color: Theme.of(context).hintColor,
                             ),
@@ -308,6 +322,9 @@ class _CalendarPageState extends State<CalendarPage> {
                         context,
                         _monthAtPage(index),
                         eventController,
+                        firstDayOfWeek: firstDayOfWeek,
+                        showWeekends: showWeekends,
+                        isRtl: isRtl,
                       ),
                     ),
                   ),
@@ -323,21 +340,28 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget _buildJalaliMonth(
     BuildContext context,
     Jalali month,
-    EventController<CalendarDayEvent> eventController,
-  ) {
+    EventController<CalendarDayEvent> eventController, {
+    required int firstDayOfWeek,
+    required bool showWeekends,
+    required bool isRtl,
+  }) {
     final firstDay = Jalali(month.year, month.month, 1).toDateTime();
-    final leadingDays = (firstDay.weekday + 1) % 7;
+    final firstWeekday = firstDay.weekday % 7;
+    final leadingDays = (firstWeekday - firstDayOfWeek + 7) % 7;
     final gridStart = DateTime(
       firstDay.year,
       firstDay.month,
       firstDay.day - leadingDays,
     );
+    final visibleColumns =
+        _visibleWeekdayOffsets(firstDayOfWeek, showWeekends);
 
     return Column(
       children: List.generate(6, (row) {
         return Expanded(
           child: Row(
-            children: List.generate(7, (column) {
+            children: List.generate(visibleColumns.length, (visibleColumn) {
+              final column = visibleColumns[visibleColumn];
               final cellIndex = row * 7 + column;
               final date = gridStart.add(Duration(days: cellIndex));
               final jalaliDate = Jalali.fromDateTime(date);
@@ -353,7 +377,12 @@ class _CalendarPageState extends State<CalendarPage> {
                   events,
                   _isSameDay(dateOnly, DateTime.now()),
                   isInMonth,
-                  _cellPosition(row, column),
+                  _cellPosition(
+                    row,
+                    visibleColumn,
+                    visibleColumns.length,
+                    isRtl: isRtl,
+                  ),
                 ),
               );
             }),
@@ -363,20 +392,42 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  CellPosition _cellPosition(int row, int column) {
+  CellPosition _cellPosition(
+    int row,
+    int column,
+    int columnCount, {
+    required bool isRtl,
+  }) {
+    final isRightEdge = isRtl ? column == 0 : column == columnCount - 1;
+    final isLeftEdge = isRtl ? column == columnCount - 1 : column == 0;
     if (row == 0) {
-      if (column == 0) return CellPosition.topRight;
-      if (column == 6) return CellPosition.topLeft;
+      if (isRightEdge) return CellPosition.topRight;
+      if (isLeftEdge) return CellPosition.topLeft;
       return CellPosition.top;
     }
     if (row == 5) {
-      if (column == 0) return CellPosition.bottomRight;
-      if (column == 6) return CellPosition.bottomLeft;
+      if (isRightEdge) return CellPosition.bottomRight;
+      if (isLeftEdge) return CellPosition.bottomLeft;
       return CellPosition.bottom;
     }
-    if (column == 0) return CellPosition.right;
-    if (column == 6) return CellPosition.left;
+    if (isRightEdge) return CellPosition.right;
+    if (isLeftEdge) return CellPosition.left;
     return CellPosition.middle;
+  }
+
+  int _firstDayOfWeek(CalendarLayoutSettingPB? settings) {
+    final configured = settings?.firstDayOfWeek ?? 0;
+    // The setting menu currently supports Sunday (0) and Monday (1).
+    return configured == 1 ? 1 : 0;
+  }
+
+  List<int> _visibleWeekdayOffsets(int firstDayOfWeek, bool showWeekends) {
+    return List.generate(7, (index) => index).where((column) {
+      if (showWeekends) return true;
+      final weekday = (firstDayOfWeek + column) % 7;
+      // The current Jalali calendar marks Saturday and Friday as weekends.
+      return weekday != 6 && weekday != 5;
+    }).toList();
   }
 
   bool _isSameDay(DateTime first, DateTime second) =>
@@ -574,32 +625,6 @@ String _persianDigits(String value) {
   });
 }
 
-void showEventDetails({
-  required BuildContext context,
-  required DatabaseController databaseController,
-  required RowMetaPB rowMeta,
-}) {
-  final rowController = RowController(
-    rowMeta: rowMeta,
-    viewId: databaseController.viewId,
-    rowCache: databaseController.rowCache,
-  );
-
-  FlowyOverlay.show(
-    context: context,
-    builder: (BuildContext overlayContext) {
-      return BlocProvider.value(
-        value: context.read<UserWorkspaceBloc>(),
-        child: RowDetailPage(
-          rowController: rowController,
-          databaseController: databaseController,
-          userProfile: context.read<CalendarBloc>().userProfile,
-        ),
-      );
-    },
-  );
-}
-
 class UnscheduledEventsButton extends StatefulWidget {
   const UnscheduledEventsButton({super.key, required this.databaseController});
 
@@ -666,8 +691,12 @@ class _UnscheduledEventsButtonState extends State<UnscheduledEventsButton> {
                 ),
               ],
               child: UnscheduleEventsList(
-                databaseController: widget.databaseController,
                 unscheduleEvents: state.unscheduleEvents,
+                onOpenRow: (row) => openCalendarRow(
+                  context: context,
+                  databaseController: widget.databaseController,
+                  rowMeta: row,
+                ),
               ),
             ),
           );
@@ -686,8 +715,12 @@ class _UnscheduledEventsButtonState extends State<UnscheduledEventsButton> {
                 LocaleKeys.calendar_settings_unscheduledEventsTitle.tr(),
               ),
               UnscheduleEventsList(
-                databaseController: widget.databaseController,
                 unscheduleEvents: events,
+                onOpenRow: (row) => openCalendarRow(
+                  context: context,
+                  databaseController: widget.databaseController,
+                  rowMeta: row,
+                ),
               ),
             ],
           );
@@ -699,11 +732,11 @@ class UnscheduleEventsList extends StatelessWidget {
   const UnscheduleEventsList({
     super.key,
     required this.unscheduleEvents,
-    required this.databaseController,
+    required this.onOpenRow,
   });
 
   final List<CalendarEventPB> unscheduleEvents;
-  final DatabaseController databaseController;
+  final Future<void> Function(RowMetaPB row) onOpenRow;
 
   @override
   Widget build(BuildContext context) {
@@ -722,21 +755,10 @@ class UnscheduleEventsList extends StatelessWidget {
         (event) => UnscheduledEventCell(
           event: event,
           onPressed: () {
+            unawaited(onOpenRow(event.rowMeta));
             if (UniversalPlatform.isMobile) {
-              context.push(
-                MobileRowDetailPage.routeName,
-                extra: {
-                  MobileRowDetailPage.argRowId: event.rowMeta.id,
-                  MobileRowDetailPage.argDatabaseController: databaseController,
-                },
-              );
               context.pop();
             } else {
-              showEventDetails(
-                context: context,
-                rowMeta: event.rowMeta,
-                databaseController: databaseController,
-              );
               PopoverContainer.of(context).close();
             }
           },

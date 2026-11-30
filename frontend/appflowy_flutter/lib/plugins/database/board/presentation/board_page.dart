@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/database/board/mobile_board_page.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/board/application/board_actions_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/board/presentation/widgets/board_column_header.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/tab_bar/desktop/setting_menu.dart';
@@ -15,6 +20,12 @@ import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/card/card_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
+import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
+import 'package:appflowy/startup/plugin/plugin.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/shared/conditional_listenable_builder.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/util/field_type_extension.dart';
@@ -34,6 +45,7 @@ import '../../widgets/card/card.dart';
 import '../../widgets/cell/card_cell_builder.dart';
 import '../application/board_bloc.dart';
 import 'toolbar/board_setting_bar.dart';
+import 'board_view_settings.dart';
 import 'widgets/board_focus_scope.dart';
 import 'widgets/board_hidden_groups.dart';
 import 'widgets/board_shortcut_container.dart';
@@ -260,6 +272,8 @@ class _BoardContentState extends State<_BoardContent> {
   final ScrollController scrollController = ScrollController();
   final AppFlowyBoardScrollController scrollManager =
       AppFlowyBoardScrollController();
+  late ViewPB _currentView = widget.view;
+  late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
 
   final config = const AppFlowyBoardConfig(
     groupMargin: EdgeInsets.symmetric(horizontal: 6),
@@ -278,8 +292,30 @@ class _BoardContentState extends State<_BoardContent> {
       context.read<BoardBloc>().databaseController;
 
   @override
+  void initState() {
+    super.initState();
+    _viewListener.start(onViewUpdated: (view) {
+      if (!mounted || view.id != _currentView.id ||
+          view.extra == _currentView.extra) {
+        return;
+      }
+      setState(() => _currentView = view);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _BoardContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view.id != widget.view.id ||
+        oldWidget.view.extra != widget.view.extra) {
+      _currentView = widget.view;
+    }
+  }
+
+  @override
   void dispose() {
     scrollController.dispose();
+    unawaited(_viewListener.stop());
     super.dispose();
   }
 
@@ -301,6 +337,7 @@ class _BoardContentState extends State<_BoardContent> {
                   context: context,
                   databaseController:
                       context.read<BoardBloc>().databaseController,
+                  view: _currentView,
                   rowMeta: value.rowMeta,
                 );
               },
@@ -316,6 +353,7 @@ class _BoardContentState extends State<_BoardContent> {
                   context: context,
                   databaseController:
                       context.read<BoardBloc>().databaseController,
+                  view: _currentView,
                   rowMeta: value.rowMeta,
                 );
               },
@@ -420,6 +458,7 @@ class _BoardContentState extends State<_BoardContent> {
                               databaseController: lockStatusContext
                                   .read<BoardBloc>()
                                   .databaseController,
+                              view: _currentView,
                               rowMeta: rowMeta,
                             ),
                           ),
@@ -890,15 +929,37 @@ class _BoardTrailingState extends State<BoardTrailing> {
 void _openCard({
   required BuildContext context,
   required DatabaseController databaseController,
+  required ViewPB view,
   required RowMetaPB rowMeta,
 }) {
+  unawaited(_openCardAsync(
+    context: context,
+    databaseController: databaseController,
+    view: view,
+    rowMeta: rowMeta,
+  ));
+}
+
+Future<void> _openCardAsync({
+  required BuildContext context,
+  required DatabaseController databaseController,
+  required ViewPB view,
+  required RowMetaPB rowMeta,
+}) async {
+  final openMode = BoardViewSettings.fromExtra(view.extra).openMode;
+  if (openMode == DatabasePageOpenMode.fullPage &&
+      await _openDatabasePage(context, view, rowMeta)) {
+    return;
+  }
+  if (!context.mounted) return;
+
   final rowController = RowController(
     rowMeta: rowMeta,
     viewId: databaseController.viewId,
     rowCache: databaseController.rowCache,
   );
 
-  FlowyOverlay.show(
+  await FlowyOverlay.show(
     context: context,
     builder: (_) => BlocProvider.value(
       value: context.read<UserWorkspaceBloc>(),
@@ -906,7 +967,90 @@ void _openCard({
         databaseController: databaseController,
         rowController: rowController,
         userProfile: context.read<BoardBloc>().userProfile,
+        sidePeek: openMode == DatabasePageOpenMode.side &&
+            !UniversalPlatform.isMobile,
       ),
     ),
   );
+}
+
+Future<bool> _openDatabasePage(
+  BuildContext context,
+  ViewPB view,
+  RowMetaPB rowMeta,
+) async {
+  try {
+    final currentViewResult = await ViewBackendService.getView(view.id);
+    final currentView = currentViewResult.fold((value) => value, (_) => null);
+    if (currentView == null || currentView.isLocked) return false;
+
+    final accessRepository = RustPageAccessLevelRepositoryImpl();
+    Future<bool> canWrite(String viewId) async {
+      final access = await accessRepository.getAccessLevel(
+        viewId,
+        failOnLookupError: true,
+      );
+      return access.fold(
+        (level) => level == ShareAccessLevel.fullAccess ||
+            level == ShareAccessLevel.readAndWrite,
+        (_) => false,
+      );
+    }
+
+    if (!await canWrite(view.id)) return false;
+    final latestRowResult =
+        await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
+    final latestRow = latestRowResult.fold((value) => value, (_) => null);
+    if (latestRow == null ||
+        latestRow.documentId.isEmpty ||
+        latestRow.isDocumentEmpty ||
+        latestRow.documentId != rowMeta.documentId) {
+      return false;
+    }
+
+    final databaseResult =
+        await DatabaseViewBackendService(viewId: view.id).getDatabaseId();
+    final databaseId = databaseResult.fold((value) => value, (_) => null);
+    if (databaseId == null) return false;
+
+    final documentResult = await ViewBackendService.getView(latestRow.documentId);
+    final document = documentResult.fold((value) => value, (_) => null);
+    if (document == null ||
+        document.isLocked ||
+        !await canWrite(latestRow.documentId)) {
+      return false;
+    }
+
+    final freshRowResult =
+        await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
+    final freshRow = freshRowResult.fold((value) => value, (_) => null);
+    final freshViewResult = await ViewBackendService.getView(view.id);
+    final freshView = freshViewResult.fold((value) => value, (_) => null);
+    if (!context.mounted ||
+        freshRow == null ||
+        freshRow.documentId != latestRow.documentId ||
+        freshView == null ||
+        freshView.isLocked ||
+        !await canWrite(view.id)) {
+      return false;
+    }
+
+    getIt<TabsBloc>().add(
+      TabsEvent.openPlugin(
+        plugin: DatabaseDocumentPlugin(
+          data: DatabaseDocumentContext(
+            view: freshView,
+            databaseId: databaseId,
+            rowId: latestRow.id,
+            documentId: latestRow.documentId,
+          ),
+          pluginType: PluginType.databaseDocument,
+        ),
+        setLatest: false,
+      ),
+    );
+    return true;
+  } catch (_) {
+    return false;
+  }
 }

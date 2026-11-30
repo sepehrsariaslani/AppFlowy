@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/filter_button.dart';
@@ -43,6 +44,10 @@ class CalendarSettingBar extends StatelessWidget {
               children: [
                 DatabaseTemplatesActionButton(
                   controller: databaseController,
+                ),
+                const HSpace(2),
+                CalendarOpenModeSettingsButton(
+                  databaseController: databaseController,
                 ),
                 const HSpace(2),
                 FilterButton(

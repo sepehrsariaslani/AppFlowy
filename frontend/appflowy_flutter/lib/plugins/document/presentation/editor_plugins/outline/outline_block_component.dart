@@ -280,14 +280,72 @@ class OutlineItemWidget extends StatelessWidget {
   }
 
   void scrollToBlock(BuildContext context) {
+    unawaited(_scrollToBlock(context));
+  }
+
+  Future<void> _scrollToBlock(BuildContext context) async {
     final editorState = context.read<EditorState>();
-    final editorScrollController = context.read<EditorScrollController>();
-    editorScrollController.itemScrollController.jumpTo(
-      index: node.path.first,
-      alignment: 0.5,
-    );
+    final path = node.path;
+    if (editorState.isDisposed || path.isEmpty ||
+        editorState.getNodeAtPath(path)?.id != node.id) {
+      return;
+    }
+
+    // The outline also lists headings inside toggles. Reveal every collapsed
+    // ancestor first so the destination can actually be brought into view.
+    final collapsedAncestors = <Node>[];
+    for (var depth = 1; depth < path.length; depth++) {
+      final ancestor = editorState.getNodeAtPath(path.sublist(0, depth));
+      if (ancestor?.type == ToggleListBlockKeys.type &&
+          ancestor?.attributes[ToggleListBlockKeys.collapsed] == true) {
+        collapsedAncestors.add(ancestor!);
+      }
+    }
+    if (collapsedAncestors.isNotEmpty) {
+      // A read-only editor cannot reveal hidden children without changing the
+      // stored toggle state. Avoid moving the caret to an invisible heading.
+      if (!editorState.editable) return;
+      final transaction = editorState.transaction;
+      for (final ancestor in collapsedAncestors) {
+        transaction.updateNode(
+          ancestor,
+          {ToggleListBlockKeys.collapsed: false},
+        );
+      }
+      await editorState.apply(transaction);
+    }
+
+    if (!context.mounted || editorState.isDisposed ||
+        editorState.getNodeAtPath(path)?.id != node.id) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!context.mounted || editorState.isDisposed) return;
+
+    final targetNode = editorState.getNodeAtPath(path);
+    if (targetNode == null || targetNode.id != node.id) return;
+    final targetContext = targetNode.key.currentContext;
+    if (targetContext != null) {
+      await Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    } else {
+      context.read<EditorScrollController>().itemScrollController.jumpTo(
+            index: path.first,
+            alignment: 0.5,
+          );
+    }
+
+    if (!context.mounted || editorState.isDisposed ||
+        editorState.getNodeAtPath(path)?.id != node.id) {
+      return;
+    }
+
     editorState.selection = Selection.collapsed(
-      Position(path: node.path, offset: node.delta?.length ?? 0),
+      Position(path: path, offset: targetNode.delta?.length ?? 0),
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/board/presentation/board_view_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/filter_button.dart';
@@ -52,6 +53,10 @@ class BoardSettingBar extends StatelessWidget {
                   const HSpace(2),
                   ViewDatabaseButton(view: databaseController.view),
                 ],
+                const HSpace(2),
+                BoardViewSettingsButton(
+                  databaseController: databaseController,
+                ),
                 const HSpace(2),
                 SettingButton(
                   databaseController: databaseController,

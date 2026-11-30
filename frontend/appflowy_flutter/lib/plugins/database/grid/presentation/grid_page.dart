@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_page.dart';
@@ -16,11 +19,17 @@ import 'package:appflowy/plugins/database/grid/presentation/widgets/calculations
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/grid_setting_bar.dart';
 import 'package:appflowy/plugins/database/tab_bar/desktop/setting_menu.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
+import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
+import 'package:appflowy/startup/plugin/plugin.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -43,6 +52,7 @@ import 'widgets/footer/grid_footer.dart';
 import 'widgets/header/grid_header.dart';
 import 'widgets/row/row.dart';
 import 'widgets/shortcuts.dart';
+import 'widgets/toolbar/grid_view_settings.dart';
 
 class ToggleExtensionNotifier extends ChangeNotifier {
   bool _isToggled = false;
@@ -229,6 +239,7 @@ class _GridPageState extends State<GridPage> {
                 child: GridPageContent(
                   key: ValueKey(widget.view.id),
                   view: widget.view,
+                  openRow: _openRow,
                   shrinkWrap: widget.shrinkWrap,
                 ),
               ),
@@ -242,31 +253,132 @@ class _GridPageState extends State<GridPage> {
 
   void _openRow(BuildContext context, String rowId) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final gridBloc = context.read<GridBloc>();
-      final rowCache = gridBloc.rowCache;
-      final rowMeta = rowCache.getRow(rowId)?.rowMeta;
-      if (rowMeta == null) {
-        return;
+      unawaited(_openRowWithSettings(context, rowId));
+    });
+  }
+
+  Future<void> _openRowWithSettings(BuildContext context, String rowId) async {
+    if (!context.mounted) return;
+    final gridBloc = context.read<GridBloc>();
+    final rowCache = gridBloc.rowCache;
+    final rowMeta = rowCache.getRow(rowId)?.rowMeta;
+    if (rowMeta == null) return;
+
+    final viewResult = await ViewBackendService.getView(widget.view.id);
+    if (!context.mounted) return;
+    final currentView = viewResult.fold((view) => view, (_) => null);
+    final openMode = currentView == null
+        ? DatabasePageOpenMode.center
+        : GridViewSettings.fromExtra(currentView.extra).openMode;
+
+    if (!widget.shrinkWrap && openMode == DatabasePageOpenMode.fullPage &&
+        await _openDatabasePage(context, widget.view, rowMeta)) {
+      return;
+    }
+    if (!context.mounted) return;
+
+    final rowController = RowController(
+      viewId: widget.view.id,
+      rowMeta: rowMeta,
+      rowCache: rowCache,
+    );
+
+    FlowyOverlay.show(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: context.read<UserWorkspaceBloc>(),
+        child: RowDetailPage(
+          databaseController: context.read<GridBloc>().databaseController,
+          rowController: rowController,
+          userProfile: context.read<GridBloc>().userProfile,
+          sidePeek: !widget.shrinkWrap &&
+              openMode == DatabasePageOpenMode.side,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _openDatabasePage(
+    BuildContext context,
+    ViewPB view,
+    RowMetaPB rowMeta,
+  ) async {
+    try {
+      final latestViewResult = await ViewBackendService.getView(view.id);
+      final latestView = latestViewResult.fold((value) => value, (_) => null);
+      if (latestView == null || latestView.isLocked) return false;
+
+      final accessRepository = RustPageAccessLevelRepositoryImpl();
+      Future<bool> canWrite(String viewId) async {
+        final access = await accessRepository.getAccessLevel(
+          viewId,
+          failOnLookupError: true,
+        );
+        return access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+              level == ShareAccessLevel.readAndWrite,
+          (_) => false,
+        );
       }
 
-      final rowController = RowController(
-        viewId: widget.view.id,
-        rowMeta: rowMeta,
-        rowCache: rowCache,
-      );
+      if (!await canWrite(view.id)) return false;
+      final latestRowResult =
+          await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
+      final latestRow = latestRowResult.fold((row) => row, (_) => null);
+      if (latestRow == null || latestRow.documentId.isEmpty ||
+          latestRow.isDocumentEmpty ||
+          latestRow.documentId != rowMeta.documentId) {
+        return false;
+      }
 
-      FlowyOverlay.show(
-        context: context,
-        builder: (_) => BlocProvider.value(
-          value: context.read<UserWorkspaceBloc>(),
-          child: RowDetailPage(
-            databaseController: context.read<GridBloc>().databaseController,
-            rowController: rowController,
-            userProfile: context.read<GridBloc>().userProfile,
+      final databaseResult =
+          await DatabaseViewBackendService(viewId: view.id).getDatabaseId();
+      final databaseId = databaseResult.fold((value) => value, (_) => null);
+      if (databaseId == null) return false;
+
+      final documentResult = await ViewBackendService.getView(
+        latestRow.documentId,
+      );
+      final document = documentResult.fold((value) => value, (_) => null);
+      if (document == null || document.isLocked ||
+          !await canWrite(latestRow.documentId)) {
+        return false;
+      }
+
+      final freshViewResult = await ViewBackendService.getView(view.id);
+      final freshView = freshViewResult.fold((value) => value, (_) => null);
+      final freshDocumentResult =
+          await ViewBackendService.getView(latestRow.documentId);
+      final freshDocument =
+          freshDocumentResult.fold((value) => value, (_) => null);
+      final freshRowResult =
+          await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
+      final freshRow = freshRowResult.fold((value) => value, (_) => null);
+      if (!context.mounted || freshView == null || freshView.isLocked ||
+          freshDocument == null || freshDocument.isLocked ||
+          freshRow == null || freshRow.documentId != latestRow.documentId ||
+          !await canWrite(view.id) || !await canWrite(latestRow.documentId)) {
+        return false;
+      }
+
+      getIt<TabsBloc>().add(
+        TabsEvent.openPlugin(
+          plugin: DatabaseDocumentPlugin(
+            data: DatabaseDocumentContext(
+              view: freshView,
+              databaseId: databaseId,
+              rowId: latestRow.id,
+              documentId: latestRow.documentId,
+            ),
+            pluginType: PluginType.databaseDocument,
           ),
+          setLatest: false,
         ),
       );
-    });
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void listener(BuildContext context, GridState state) {
@@ -286,25 +398,7 @@ class _GridPageState extends State<GridPage> {
                 widget.view.id;
 
         if (state.openRowDetail && state.createdRow != null && isCurrentView) {
-          final rowController = RowController(
-            viewId: widget.view.id,
-            rowMeta: state.createdRow!,
-            rowCache: context.read<GridBloc>().rowCache,
-          );
-          unawaited(
-            FlowyOverlay.show(
-              context: context,
-              builder: (_) => BlocProvider.value(
-                value: context.read<UserWorkspaceBloc>(),
-                child: RowDetailPage(
-                  databaseController:
-                      context.read<GridBloc>().databaseController,
-                  rowController: rowController,
-                  userProfile: context.read<GridBloc>().userProfile,
-                ),
-              ),
-            ),
-          );
+          _openRow(context, state.createdRow!.id);
           context.read<GridBloc>().add(const GridEvent.resetCreatedRow());
         }
       },
@@ -316,10 +410,12 @@ class GridPageContent extends StatefulWidget {
   const GridPageContent({
     super.key,
     required this.view,
+    required this.openRow,
     this.shrinkWrap = false,
   });
 
   final ViewPB view;
+  final void Function(BuildContext, String) openRow;
   final bool shrinkWrap;
 
   @override
@@ -358,6 +454,7 @@ class _GridPageContentState extends State<GridPageContent> {
         _GridRows(
           viewId: widget.view.id,
           scrollController: _scrollController,
+          openRow: widget.openRow,
           shrinkWrap: widget.shrinkWrap,
         ),
       ],
@@ -400,11 +497,13 @@ class _GridRows extends StatefulWidget {
   const _GridRows({
     required this.viewId,
     required this.scrollController,
+    required this.openRow,
     this.shrinkWrap = false,
   });
 
   final String viewId;
   final GridScrollController scrollController;
+  final void Function(BuildContext, String) openRow;
 
   /// When [shrinkWrap] is active, the Grid will show items according to
   /// GridState.visibleRows and will not have a vertical scroll area.
@@ -670,28 +769,8 @@ class _GridRowsState extends State<_GridRows> {
         rowCache: rowCache,
       ),
       cellBuilder: EditableCellBuilder(databaseController: databaseController),
-      openDetailPage: (rowDetailContext) => FlowyOverlay.show(
-        context: rowDetailContext,
-        builder: (_) {
-          final rowMeta = rowCache.getRow(rowId)?.rowMeta;
-          if (rowMeta == null) {
-            return const SizedBox.shrink();
-          }
-
-          return BlocProvider.value(
-            value: context.read<UserWorkspaceBloc>(),
-            child: RowDetailPage(
-              rowController: RowController(
-                viewId: viewId,
-                rowMeta: rowMeta,
-                rowCache: rowCache,
-              ),
-              databaseController: databaseController,
-              userProfile: context.read<GridBloc>().userProfile,
-            ),
-          );
-        },
-      ),
+      openDetailPage: (rowDetailContext) =>
+          widget.openRow(rowDetailContext, rowId),
     );
 
     if (animation != null) {

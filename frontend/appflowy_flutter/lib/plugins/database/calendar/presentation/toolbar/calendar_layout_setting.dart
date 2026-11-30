@@ -120,6 +120,7 @@ class _CalendarLayoutSettingState extends State<CalendarLayoutSetting> {
   ) {
     final List<CalendarLayoutSettingAction> settings = [
       CalendarLayoutSettingAction.layoutField,
+      CalendarLayoutSettingAction.showWeekends,
     ];
 
     switch (layoutSettings.layoutTy) {

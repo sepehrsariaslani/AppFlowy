@@ -17,7 +17,6 @@ import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
-import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/card/feed_ui.dart';
@@ -522,6 +521,7 @@ class _FeedPageState extends State<FeedPage> {
       feedMode: true,
       expandedFeedPreview: expanded,
       feedCompactProperties: settings.propertyLayout == FeedPropertyLayout.compact,
+      visiblePropertyIds: settings.visiblePropertyIds,
       feedOnOpen: expanded ? null : () => unawaited(_openRow(context, row.id)),
       feedOnRead: expanded ? null : () => unawaited(_openRow(context, row.id, readOnly: true)),
       feedDiscussionExpanded: !expanded && _discussionRowId == row.id,
@@ -873,7 +873,6 @@ class _FeedSettingsDialog extends StatefulWidget {
 
 class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
   late FeedViewSettings _settings = FeedViewSettings.fromExtra(widget.initialView.extra);
-  final Map<String, bool> _savedVisibility = {};
   bool _saving = false;
   bool _failed = false;
   String _fieldQuery = '';
@@ -890,7 +889,7 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
   }
 
   void _fieldsChanged(List<FieldInfo> _) {
-    if (mounted) setState(() => _savedVisibility.clear());
+    if (mounted) setState(() {});
   }
 
   @override
@@ -934,13 +933,42 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
   Future<void> _setField(String fieldId, bool visible) => _write(() async {
     final field = widget.controller.fieldController.getField(fieldId);
     if (field == null || field.isPrimary) return false;
-    final result = await FieldSettingsBackendService(viewId: widget.initialView.id)
-        .updateFieldSettings(
-          fieldId: fieldId,
-          fieldVisibility: visible ? FieldVisibility.AlwaysShown : FieldVisibility.AlwaysHidden,
-        );
+    final fields = widget.controller.fieldController.fieldInfos
+        .where((candidate) => !candidate.isPrimary);
+    final selected = _settings.visiblePropertyIds == null
+        ? fields
+            .where((candidate) => candidate.visibility?.isVisibleState() ?? false)
+            .map((candidate) => candidate.id)
+            .toSet()
+        : Set<String>.from(_settings.visiblePropertyIds!);
+    if (visible) {
+      selected.add(fieldId);
+    } else {
+      selected.remove(fieldId);
+    }
+    final selectedIds = selected.toList()..sort();
+    return _setPresentation('visible_property_ids', selectedIds);
+  });
+
+  Future<void> _resetPropertyVisibility() => _write(() async {
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: widget.initialView.id,
+      update: (extra) {
+        final raw = extra[appFlowyFeedViewSettingsKey];
+        if (extra.containsKey(appFlowyFeedViewSettingsKey) && raw is! Map) {
+          throw const FormatException('Invalid feed metadata');
+        }
+        final settings = raw is Map
+            ? Map<String, dynamic>.from(raw)
+            : <String, dynamic>{};
+        settings.remove('visible_property_ids');
+        extra[appFlowyFeedViewSettingsKey] = settings;
+      },
+    );
     if (result.isFailure) return false;
-    if (mounted) setState(() => _savedVisibility[fieldId] = visible);
+    if (mounted) setState(() => _settings = FeedViewSettings.fromExtra(
+      result.fold((view) => view.extra, (_) => widget.initialView.extra),
+    ));
     return true;
   });
 
@@ -1017,8 +1045,15 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
               onChanged: _disabled ? null : (value) => _setPresentation('show_media', value),
             ),
             const Divider(),
-            Text('databaseGallery.propertiesOnCard'.tr(),
-              style: Theme.of(context).textTheme.titleSmall),
+            Row(children: [
+              Expanded(child: Text('databaseGallery.propertiesOnCard'.tr(),
+                style: Theme.of(context).textTheme.titleSmall)),
+              TextButton(
+                onPressed: _disabled || _settings.visiblePropertyIds == null
+                    ? null : _resetPropertyVisibility,
+                child: Text('databaseGallery.resetProperties'.tr()),
+              ),
+            ]),
             Text('databaseGallery.titleAlwaysVisible'.tr()),
             const SizedBox(height: 8),
             TextField(onChanged: (value) => setState(() => _fieldQuery = value),
@@ -1029,7 +1064,8 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: Text(field.name),
-                value: _savedVisibility[field.id] ?? (field.visibility?.isVisibleState() ?? false),
+                value: _settings.visiblePropertyIds?.contains(field.id) ??
+                    (field.visibility?.isVisibleState() ?? false),
                 onChanged: _disabled ? null : (value) => _setField(field.id, value ?? false),
               ),
             const Divider(),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -11,17 +12,25 @@ import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
+import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
+import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_card_detail_screen.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/startup/plugin/plugin.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
 import 'package:appflowy/workspace/presentation/widgets/date_picker/widgets/reminder_selector.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/util/int64_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -33,7 +42,9 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/material.dart' hide Card;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 class TimelinePage extends StatefulWidget {
   const TimelinePage({
@@ -65,6 +76,7 @@ class _TimelinePageState extends State<TimelinePage> {
     shrinkWrapped: widget.shrinkWrap,
   )..add(const GridEvent.initial());
   late TimelineViewSettings _settings;
+  late DatabasePageOpenMode _openMode;
   late DateTime _rangeStart;
   final ScrollController _chartScrollController = ScrollController();
   final Map<String, _TimelineDateRange?> _dateByRowId = {};
@@ -83,6 +95,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void initState() {
     super.initState();
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
+    _openMode = _readOpenMode(widget.view.extra);
     _rangeStart = _startForScale(DateTime.now(), _settings.scale);
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
@@ -385,6 +398,33 @@ class _TimelinePageState extends State<TimelinePage> {
                 : null,
             icon: const Icon(Icons.add, size: 18),
             label: Text('databaseTimeline.newPage'.tr()),
+          ),
+          PopupMenuButton<DatabasePageOpenMode>(
+            enabled: editable,
+            tooltip: 'databaseFeed.openPagesIn'.tr(),
+            onSelected: _saveOpenMode,
+            itemBuilder: (_) => DatabasePageOpenMode.values
+                .map(
+                  (mode) => PopupMenuItem<DatabasePageOpenMode>(
+                    value: mode,
+                    child: Row(
+                      children: [
+                        if (mode == _openMode)
+                          const Icon(Icons.check, size: 18)
+                        else
+                          const SizedBox(width: 18),
+                        const SizedBox(width: 8),
+                        Text('databaseFeed.openMode.${mode.name}'.tr()),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+            child: OutlinedButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text('databaseFeed.openPagesIn'.tr()),
+            ),
           ),
           IconButton(
             tooltip: 'databaseTimeline.refresh'.tr(),
@@ -1227,30 +1267,29 @@ class _TimelinePageState extends State<TimelinePage> {
       _dateByRowId.clear();
       _loadingRows.clear();
     });
-    final result = await ViewBackendService.updateViewExtra(
-      viewId: widget.view.id,
-      update: (extra) {
-        extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-        extra[appFlowyTimelineViewSettingsKey] = newSettings.toJson();
-      },
-    );
-    result.fold(
-      (_) => _loadVisibleDates(_gridBloc.state),
-      (_) {
-        if (mounted) {
-          setState(() {
-            _settings = previousSettings;
-            _dateByRowId.clear();
-            _loadingRows.clear();
-            _dateLoadGeneration++;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
-          );
-          _loadVisibleDates(_gridBloc.state);
-        }
-      },
-    );
+    try {
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.view.id,
+        update: (extra) {
+          extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
+          _mergeTimelineSettings(extra, newSettings.toJson());
+        },
+      );
+      if (result.isFailure) throw StateError('Timeline settings failed');
+      _loadVisibleDates(_gridBloc.state);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _settings = previousSettings;
+        _dateByRowId.clear();
+        _loadingRows.clear();
+        _dateLoadGeneration++;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
+      );
+      _loadVisibleDates(_gridBloc.state);
+    }
   }
 
   Future<void> _createRowOnDate(
@@ -1282,24 +1321,195 @@ class _TimelinePageState extends State<TimelinePage> {
       final rowCache = _gridBloc.rowCache;
       final rowMeta = rowCache.getRow(rowId)?.rowMeta;
       if (rowMeta == null) return;
-      unawaited(
-        FlowyOverlay.show(
-          context: context,
-          builder: (_) => BlocProvider.value(
-            value: context.read<UserWorkspaceBloc>(),
-            child: RowDetailPage(
-              databaseController: widget.databaseController,
-              rowController: RowController(
-                viewId: widget.view.id,
-                rowMeta: rowMeta,
-                rowCache: rowCache,
-              ),
-              userProfile: _gridBloc.userProfile,
-            ),
+      unawaited(_openRowNow(context, rowMeta));
+    });
+  }
+
+  Future<void> _openRowNow(BuildContext context, RowMetaPB rowMeta) async {
+    final mode = _openMode;
+    if (mode == DatabasePageOpenMode.fullPage &&
+        UniversalPlatform.isMobile && rowMeta.documentId.isNotEmpty &&
+        !rowMeta.isDocumentEmpty) {
+      await context.push(
+        MobileRowDetailPage.routeName,
+        extra: {
+          MobileRowDetailPage.argRowId: rowMeta.id,
+          MobileRowDetailPage.argDatabaseController: widget.databaseController,
+        },
+      );
+      return;
+    }
+    if (mode == DatabasePageOpenMode.fullPage &&
+        await _openDatabasePage(context, rowMeta)) {
+      return;
+    }
+    if (!mounted || !context.mounted) return;
+
+    await FlowyOverlay.show(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: context.read<UserWorkspaceBloc>(),
+        child: RowDetailPage(
+          databaseController: widget.databaseController,
+          rowController: RowController(
+            viewId: widget.view.id,
+            rowMeta: rowMeta,
+            rowCache: _gridBloc.rowCache,
           ),
+          userProfile: _gridBloc.userProfile,
+          sidePeek: mode == DatabasePageOpenMode.side &&
+              !UniversalPlatform.isMobile,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _openDatabasePage(
+    BuildContext context,
+    RowMetaPB rowMeta,
+  ) async {
+    try {
+      Future<bool> canWrite(String viewId) async {
+        final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+          viewId,
+          failOnLookupError: true,
+        );
+        return access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+              level == ShareAccessLevel.readAndWrite,
+          (_) => false,
+        );
+      }
+
+      final currentViewResult = await ViewBackendService.getView(widget.view.id);
+      final currentView = currentViewResult.fold((view) => view, (_) => null);
+      if (currentView == null || !isTimelineDatabaseView(currentView) ||
+          currentView.isLocked ||
+          !await canWrite(currentView.id)) {
+        return false;
+      }
+
+      final latestRowResult =
+          await RowBackendService(viewId: widget.view.id).getRowMeta(rowMeta.id);
+      final latestRow = latestRowResult.fold((row) => row, (_) => null);
+      if (latestRow == null || latestRow.documentId.isEmpty ||
+          latestRow.isDocumentEmpty ||
+          latestRow.documentId != rowMeta.documentId) {
+        return false;
+      }
+
+      final databaseResult =
+          await DatabaseViewBackendService(viewId: widget.view.id).getDatabaseId();
+      final databaseId = databaseResult.fold((id) => id, (_) => null);
+      if (databaseId == null) return false;
+
+      final documentResult = await ViewBackendService.getView(latestRow.documentId);
+      final document = documentResult.fold((view) => view, (_) => null);
+      if (document == null || document.isLocked ||
+          !await canWrite(latestRow.documentId)) {
+        return false;
+      }
+
+      final freshRowResult =
+          await RowBackendService(viewId: widget.view.id).getRowMeta(rowMeta.id);
+      final freshRow = freshRowResult.fold((row) => row, (_) => null);
+      final freshViewResult = await ViewBackendService.getView(widget.view.id);
+      final freshView = freshViewResult.fold((view) => view, (_) => null);
+      if (!mounted || !context.mounted || freshRow == null ||
+          freshRow.documentId != latestRow.documentId || freshView == null ||
+          freshView.isLocked || !await canWrite(freshView.id)) {
+        return false;
+      }
+
+      getIt<TabsBloc>().add(
+        TabsEvent.openPlugin(
+          plugin: DatabaseDocumentPlugin(
+            data: DatabaseDocumentContext(
+              view: freshView,
+              databaseId: databaseId,
+              rowId: latestRow.id,
+              documentId: latestRow.documentId,
+            ),
+            pluginType: PluginType.databaseDocument,
+          ),
+          setLatest: false,
         ),
       );
-    });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _saveOpenMode(DatabasePageOpenMode mode) async {
+    if (mode == _openMode) return;
+    final previous = _openMode;
+    setState(() => _openMode = mode);
+    var saved = false;
+    try {
+      final currentViewResult = await ViewBackendService.getView(widget.view.id);
+      final currentView = currentViewResult.fold((view) => view, (_) => null);
+      if (currentView != null && isTimelineDatabaseView(currentView) &&
+          !currentView.isLocked) {
+        final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+          currentView.id,
+          failOnLookupError: true,
+        );
+        final canEdit = access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+              level == ShareAccessLevel.readAndWrite,
+          (_) => false,
+        );
+        if (canEdit) {
+          final result = await ViewBackendService.updateViewExtra(
+            viewId: widget.view.id,
+            update: (extra) {
+              extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
+              _mergeTimelineSettings(extra, {'open_mode': mode.name});
+            },
+          );
+          saved = result.isSuccess;
+        }
+      }
+    } catch (_) {
+      saved = false;
+    }
+    if (!saved && mounted) {
+      setState(() => _openMode = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
+      );
+    }
+  }
+
+  DatabasePageOpenMode _readOpenMode(String extra) {
+    try {
+      final decoded = extra.isEmpty ? const {} : jsonDecode(extra);
+      if (decoded is! Map) return DatabasePageOpenMode.center;
+      final settings = decoded[appFlowyTimelineViewSettingsKey];
+      if (settings is! Map) return DatabasePageOpenMode.center;
+      return DatabasePageOpenMode.values.firstWhere(
+        (mode) => mode.name == settings['open_mode'],
+        orElse: () => DatabasePageOpenMode.center,
+      );
+    } on FormatException {
+      return DatabasePageOpenMode.center;
+    }
+  }
+
+  void _mergeTimelineSettings(
+    Map<String, dynamic> extra,
+    Map<String, Object?> updates,
+  ) {
+    final raw = extra[appFlowyTimelineViewSettingsKey];
+    if (extra.containsKey(appFlowyTimelineViewSettingsKey) && raw is! Map) {
+      throw const FormatException('Invalid timeline settings');
+    }
+    final settings = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
+    settings.addAll(updates);
+    extra[appFlowyTimelineViewSettingsKey] = settings;
   }
 
   void _moveRange(int step) {
@@ -1324,27 +1534,26 @@ class _TimelinePageState extends State<TimelinePage> {
     });
     _jumpChartToStart();
 
-    final result = await ViewBackendService.updateViewExtra(
-      viewId: widget.view.id,
-      update: (extra) {
-        extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-        extra[appFlowyTimelineViewSettingsKey] = newSettings.toJson();
-      },
-    );
-    result.fold(
-      (_) {},
-      (_) {
-        if (!mounted) return;
-        setState(() {
-          _settings = previousSettings;
-          _rangeStart = previousRangeStart;
-        });
-        _jumpChartToStart();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
-        );
-      },
-    );
+    try {
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.view.id,
+        update: (extra) {
+          extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
+          _mergeTimelineSettings(extra, newSettings.toJson());
+        },
+      );
+      if (result.isFailure) throw StateError('Timeline settings failed');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _settings = previousSettings;
+        _rangeStart = previousRangeStart;
+      });
+      _jumpChartToStart();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
+      );
+    }
   }
 
   void _jumpChartToStart() {

@@ -376,6 +376,7 @@ class FeedViewSettings {
     this.openMode = FeedOpenMode.center,
     this.cardWidth = FeedCardWidth.reading,
     this.propertyLayout = FeedPropertyLayout.compact,
+    this.visiblePropertyIds,
   });
 
   factory FeedViewSettings.fromExtra(String raw) {
@@ -400,6 +401,11 @@ class FeedViewSettings {
           (layout) => layout.name == settings['property_layout'],
           orElse: () => FeedPropertyLayout.compact,
         ),
+        visiblePropertyIds: settings['visible_property_ids'] is List
+            ? (settings['visible_property_ids'] as List)
+                .whereType<String>()
+                .toSet()
+            : null,
       );
     } on FormatException {
       return const FeedViewSettings();
@@ -412,15 +418,23 @@ class FeedViewSettings {
   final FeedOpenMode openMode;
   final FeedCardWidth cardWidth;
   final FeedPropertyLayout propertyLayout;
+  /// Null means follow the database's default property visibility.
+  final Set<String>? visiblePropertyIds;
 
-  Map<String, Object?> toJson() => {
-    'show_cover': showCover,
-    'show_content': showContent,
-    'show_media': showMedia,
-    'open_mode': openMode.name,
-    'card_width': cardWidth.name,
-    'property_layout': propertyLayout.name,
-  };
+  Map<String, Object?> toJson() {
+    final json = <String, Object?>{
+      'show_cover': showCover,
+      'show_content': showContent,
+      'show_media': showMedia,
+      'open_mode': openMode.name,
+      'card_width': cardWidth.name,
+      'property_layout': propertyLayout.name,
+    };
+    if (visiblePropertyIds != null) {
+      json['visible_property_ids'] = visiblePropertyIds!.toList();
+    }
+    return json;
+  }
 }
 
 String feedDatabaseViewExtra() => jsonEncode({
