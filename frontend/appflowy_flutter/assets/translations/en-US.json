@@ -3025,13 +3025,18 @@
   "wikiVerification": {
     "pageReview": "Page review",
     "verified": "Verified",
+    "expired": "Expired · review needed",
     "needsReview": "Needs review",
     "markVerified": "Mark as verified",
     "markNeedsReview": "Mark as needing review",
+    "setExpiration": "Set verification expiration",
+    "clearExpiration": "Remove verification expiration",
     "clearStatus": "Clear review status",
     "verifiedBy": "Verified by {}",
     "requestedBy": "Requested by {}",
     "verifiedOn": "Verified on {}",
+    "expiresOn": "Verification expires on {}",
+    "expirationInvalid": "The verification expiration date is invalid.",
     "updateFailed": "Could not update the page review status. Try again."
   },
   "pageBacklinks": {

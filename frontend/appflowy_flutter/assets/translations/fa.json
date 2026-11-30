@@ -954,13 +954,18 @@
   "wikiVerification": {
     "pageReview": "بازبینی صفحه",
     "verified": "تأییدشده",
+    "expired": "منقضی‌شده · نیازمند بازبینی",
     "needsReview": "نیازمند بازبینی",
     "markVerified": "علامت‌گذاری به‌عنوان تأییدشده",
     "markNeedsReview": "علامت‌گذاری برای بازبینی",
+    "setExpiration": "تنظیم تاریخ انقضای تأیید",
+    "clearExpiration": "برداشتن تاریخ انقضای تأیید",
     "clearStatus": "پاک‌کردن وضعیت بازبینی",
     "verifiedBy": "تأییدشده توسط {}",
     "requestedBy": "درخواست بازبینی توسط {}",
     "verifiedOn": "تأییدشده در {}",
+    "expiresOn": "تأیید در {} منقضی می‌شود",
+    "expirationInvalid": "تاریخ انقضای تأیید معتبر نیست.",
     "updateFailed": "وضعیت بازبینی صفحه تغییر نکرد. دوباره تلاش کنید."
   },
   "pageBacklinks": {
