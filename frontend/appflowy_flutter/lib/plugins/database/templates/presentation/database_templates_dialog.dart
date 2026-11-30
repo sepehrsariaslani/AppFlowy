@@ -294,6 +294,40 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     );
   }
 
+  Future<void> _duplicateTemplate(_DatabaseRowTemplate template) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
+
+    final copySuffix = 'databaseTemplates.copySuffix'.tr();
+    final baseName = '${template.name} ($copySuffix)';
+    var duplicateName = baseName;
+    var copyNumber = 2;
+    while (_templates.any((item) => item.name == duplicateName)) {
+      duplicateName = '$baseName $copyNumber';
+      copyNumber++;
+    }
+
+    var duplicateId = nanoid(8);
+    while (_templates.any((item) => item.id == duplicateId)) {
+      duplicateId = nanoid(8);
+    }
+
+    final duplicate = _DatabaseRowTemplate(
+      id: duplicateId,
+      name: duplicateName,
+      description: template.description,
+      bodyMarkdown: template.bodyMarkdown,
+      values: {
+        for (final entry in template.values.entries)
+          entry.key: entry.value is List
+              ? List<dynamic>.from(entry.value as List)
+              : entry.value,
+      },
+    );
+    await _persistTemplates([..._templates, duplicate]);
+  }
+
   Future<void> _createRowFromTemplate(_DatabaseRowTemplate template) async {
     if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
       return;
@@ -568,6 +602,8 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                                       onSelected: (action) {
                                         if (action == 'edit') {
                                           _createOrEditTemplate(template);
+                                        } else if (action == 'duplicate') {
+                                          _duplicateTemplate(template);
                                         } else if (action == 'delete') {
                                           _deleteTemplate(template);
                                         }
@@ -577,6 +613,12 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                                           value: 'edit',
                                           child: Text(
                                             'databaseTemplates.edit'.tr(),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'duplicate',
+                                          child: Text(
+                                            'databaseTemplates.duplicate'.tr(),
                                           ),
                                         ),
                                         PopupMenuItem(

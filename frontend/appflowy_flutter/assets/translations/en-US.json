@@ -2999,6 +2999,8 @@
     "deletePrompt": "Delete this template?",
     "delete": "Delete",
     "edit": "Edit",
+    "duplicate": "Duplicate template",
+    "copySuffix": "copy",
     "newTitle": "Create row template",
     "editTitle": "Edit row template",
     "name": "Template name",

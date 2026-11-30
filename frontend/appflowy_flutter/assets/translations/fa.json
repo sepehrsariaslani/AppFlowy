@@ -908,6 +908,8 @@
     "deletePrompt": "این قالب حذف شود؟",
     "delete": "حذف",
     "edit": "ویرایش",
+    "duplicate": "تکثیر قالب",
+    "copySuffix": "کپی",
     "newTitle": "ساخت قالب ردیف",
     "editTitle": "ویرایش قالب ردیف",
     "name": "نام قالب",
