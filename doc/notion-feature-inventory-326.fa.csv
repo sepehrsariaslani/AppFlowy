@@ -6,7 +6,7 @@ Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌ه�
 Agent connected-app actions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent instructions,A,غایب از این checkout,در مسیرهای AI همین checkout، تنظیم agent با دستورهای دائمی مستقل پیدا نشد.
 Agent knowledge,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Agent MCP tools,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Agent MCP tools,A,غایب از این checkout,client پایه در flowy-ai/src/mcp وجود دارد اما ماژول در lib.rs غیرفعال است؛ مجوز و اجرای ابزار agent موجود نیست.
 Agent Orchestration,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent permissions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent run history,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -14,7 +14,7 @@ Agent sharing and templates,A,غایب از این checkout,در مسیرهای 
 Agent templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent triggers,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI Autofill,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-AI chat history,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ ماندگاری و همگام‌سازی در runtime و Cloud بررسی نشده است.
 AI connectors,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI editing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -26,7 +26,7 @@ AI properties,A,ناتمام یا فقط بخشی,بخشی از جریان در 
 AI Q&A New,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI translation,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI web search,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-AI writing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+AI writing,A,ناتمام یا فقط بخشی,تکمیل متن و درج دستی پیام در سند موجود است؛ کنترل مجوز و قفل افزوده شد؛ persistence و QA بازند.
 Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 API,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 API rate limits,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -34,7 +34,7 @@ API webhooks,A,غایب از این checkout,در مسیرهای متناظر ک
 Archive pages,A,ناتمام یا فقط بخشی,آرشیو مستقل از Trash برای LocalW دسکتاپ با marker پایدار در backend metadata و بازیابی بدون حذف؛ Cloud/mobile و sync/visibility سراسری باز است. refresh رویدادی و تست index عمیق اضافه شد؛ اجرا نشده. آرشیو local موبایل و دسکتاپ با بازیابی؛ Cloud/native و QA باز. فرمان آرشیو و بازیابی داخل سند موبایل، پاسخ واقعی UpdateView؛ QA باز.
 Asana importer,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Audit log,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Automation conditions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Automation conditions,A,غایب از این checkout,اعلان‌های داخلی دیتابیس وجود دارند؛ schema و evaluator شرط automation در مسیرهای بررسی‌شده یافت نشد.
 Availability sharing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Backlinks,B,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Backups,B,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -86,7 +86,7 @@ Dashboard widgets,D,ناتمام یا فقط بخشی,حداکثر ۸ کارت �
 Data loss prevention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data residency,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data retention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Database automations,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Database automations,D,غایب از این checkout,notification تغییر ردیف یا سلول موتور پایدار و صف قابل بازیابی نیست؛ سند ممیزی P11/P13 را ببینید.
 Database events,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Database export to CSV,D,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Database performance optimization,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

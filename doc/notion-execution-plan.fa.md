@@ -89,6 +89,7 @@
 - معیار خروج: آزمایش دو کاربر و تعارض sync/restore بدون از دست رفتن داده.
 
 ## P11 — Automations
+- ممیزی و ترتیب وابستگی‌ها: [P11/P13](notion-p11-p13-audit.fa.md). notification دیتابیس موتور پایدار نیست؛ schema، مجوز و صف سرور پیش‌نیاز اجرای واقعی‌اند.
 - [ ] P11.01 schema trigger/condition/action و builder قابل اعتبارسنجی.
 - [ ] P11.02 engine/server، scheduling، retry/idempotency، log و stop.
 - [ ] P11.03 database actions، notification، webhook/email با secrets و مجوز محدود.
@@ -101,6 +102,7 @@
 - معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
 
 ## P13 — AI و Agents
+- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج دستی پیام در صفحه بررسی مجوز/قفل و خطای بارگیری دارد؛ تأیید ذخیرهٔ پایدار، QA و کنترل سرور بازند.
 - [ ] P13.01 مدل محلی/ابری، scope و permissions، citations، search و chat history.
 - [ ] P13.02 agent builder، instructions، tools، trigger، runs/log و cancel.
 - [ ] P13.03 autofill، AI editing، meeting/action items، memory و opt-in.
@@ -345,3 +347,7 @@ flutter build macos --debug
 - ۱ دسامبر — feat: انقضای تأیید صفحه و انتساب پایدار؛ P09.02. نوار بازبینی سند می‌تواند تاریخ انقضای تأیید بگیرد؛ پس از پایان روز انتخاب‌شده وضعیت «منقضی/نیازمند بازبینی» نمایش می‌دهد. تاریخ با `showAppFlowyDatePicker` (جلالی در فارسی) انتخاب می‌شود؛ `verified_by_user_id` و `review_requested_by_user_id` کنار نام snapshot ذخیره می‌شوند. تغییر فقط `View.extra` را به‌روزرسانی می‌کند و محتوای بلوک سند را تغییر نمی‌دهد؛ مجوز همان قفل و `isEditable` فعلی است، owner-only یا انقضای سمت سرور فراهم نیست. تست، analyze/build، sync بین دستگاه و QA مجوز اجرا نشده‌اند. synced blocks هنوز نیازمند مدل/قرارداد backend هستند.
 - ۱ دسامبر — fix: محدوده و پیوند snapshot سند؛ P10.01. در `DocumentManager` خواندن فهرست و داده فقط برای سند باز مجاز است؛ بازیابی snapshot اکنون snapshot ID و document ID را با هم به SQLite می‌دهد، SQL هر دو را فیلتر می‌کند و `object_id` واقعی سند برمی‌گردد. تست/analyze/build اجرا نشده‌اند؛ `git diff --check` بررسی شد. رابط تاریخچه/diff/restore و اعتبارسنجی Cloud/server همچنان بازند؛ گام بعد: طراحی UI بازیابی غیرمخرب و آزمون دسترسی در مسیرهای محلی و self-host.
 - ۱ دسامبر — feat: ترتیب و سقف فهرست snapshot محلی؛ P10.01. metadata به ترتیب timestamp و شناسه، تازه‌ترین‌به‌قدیمی‌ترین برمی‌گردد؛ query سقف پنج مورد هم‌راستا با retention فعلی دارد و خطای SQLite را به‌جای panic برمی‌گرداند. تست/analyze/build اجرا نشده‌اند؛ `git diff --check` بررسی شد. UI تاریخچه/diff/restore و Cloud/server همچنان بازند.
+
+- ۱ دسامبر — fix: محافظت درج پاسخ AI در سند؛ P13. ممیزی P11/P13 و ترتیب وابستگی‌ها در `doc/notion-p11-p13-audit.fa.md` ثبت شد. `chat_edit_document_service.dart` پیش از درج view، قفل و سطح دسترسی را بازخوانی می‌کند و انتظار خطای بارگیری را پایان می‌دهد؛ سه مسیر رابط نتیجهٔ شکست را نمایش می‌دهند و ترجمهٔ فارسی/انگلیسی دارد. موفقیت editor اثبات persistence نیست؛ backend و QA بازند. `git diff --check` و بازبینی ایستا؛ تست، analyze و build طبق درخواست اجرا نشده‌اند.
+
+- ۱ دسامبر — fix: دریافت پاسخ درج پیام AI؛ P13. `editor_transaction_adapter.dart` مسیر جداگانه‌ای برای انتظار پاسخ تمام درخواست‌های متن و بلوک دارد؛ `chat_edit_document_service.dart` سپس شناسه‌های بلوک را در سند باز Rust بازخوانی می‌کند. خطا پس از آغاز ارسال «نامشخص» اعلام می‌شود تا کاربر پیش از تکرار صفحه را بررسی کند؛ پذیرش سند باز تأیید flush دیسک یا sync نیست. درخواست‌ها اتمی نیستند و متن‌های بی‌ارجاع در شکست میانی و هم‌زمانی نیاز به قرارداد backend دارند. فایل‌های رابط پیام و ترجمه‌های فارسی/انگلیسی به‌روز شدند. تست/analyze/build و QA مطابق درخواست اجرا نشده‌اند.
