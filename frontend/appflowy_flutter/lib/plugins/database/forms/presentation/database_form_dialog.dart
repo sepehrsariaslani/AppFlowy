@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -10,6 +11,7 @@ import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
+import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -1067,6 +1069,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
+  Future<bool> _canWriteFormView() async {
+    final viewId = widget.controller.viewId;
+    if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
+
+    // Match PageAccessLevelBloc's legacy behavior when fine-grained sharing is
+    // disabled, while still refreshing the target view's lock state.
+    try {
+      final view = (await ViewBackendService.getView(viewId)).toNullable();
+      return view != null && !view.isLocked;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _saveFormConfiguration() async {
     if (_isPreview) return;
     final title = _titleController.text.trim();
@@ -1090,6 +1106,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _isSaving = true;
       _error = null;
     });
+
+    if (!await _canWriteFormView()) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
 
     final configuration = _formConfiguration();
     final result = await ViewBackendService.updateViewExtra(
@@ -1123,6 +1148,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _isSubmitting = true;
       _error = null;
     });
+
+    if (!await _canWriteFormView()) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
 
     RowMetaPB? row;
     try {

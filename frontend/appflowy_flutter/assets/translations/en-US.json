@@ -2966,6 +2966,7 @@
     "titleRequired": "Enter a title for the form.",
     "chooseOneField": "Include at least one field in the form.",
     "saveFailed": "Could not save the form. Try again.",
+    "permissionChanged": "Edit access to this database changed or could not be verified. No changes were made.",
     "submitFailed": "Could not save your response. Try again.",
     "rollbackFailed": "Your response could not be saved completely. A partial row may remain.",
     "textType": "Text",
