@@ -792,23 +792,47 @@
   "calendar": {
     "menuName": "تقویم",
     "defaultNewCalendarTitle": "بدون عنوان",
+    "newEventButtonTooltip": "افزودن رویداد جدید",
     "navigation": {
       "today": "امروز",
       "jumpToday": "برو به امروز",
       "previousMonth": "ماه قبل",
-      "nextMonth": "ماه بعد"
+      "nextMonth": "ماه بعد",
+      "views": {
+        "day": "روز",
+        "week": "هفته",
+        "month": "ماه",
+        "year": "سال"
+      }
+    },
+    "mobileEventScreen": {
+      "emptyTitle": "هنوز رویدادی نیست",
+      "emptyBody": "برای افزودن رویدادی به این روز، دکمهٔ + را لمس کنید."
     },
     "settings": {
       "showWeekNumbers": "نمایش اعداد هفته",
-      "showWeekends": "نمایش تعطیلات آخر هفته",
+      "showWeekends": "نمایش روزهای آخر هفته",
       "firstDayOfWeek": "شروع هفته در",
       "layoutDateField": "طرح‌بندی تقویم با",
+      "changeLayoutDateField": "تغییر فیلد تاریخ چیدمان",
       "noDateTitle": "بدون تاریخ",
       "clickToAdd": "برای افزودن به تقویم کلیک کنید",
-      "name": "طرح‌بندی تقویم",
-      "noDateHint": "رویدادهای برنامه‌ریزی نشده در اینجا نشان داده می‌شوند"
+      "noDateHint": {
+        "zero": "رویدادهای زمان‌بندی‌نشده اینجا نمایش داده می‌شوند",
+        "one": "{count} رویداد زمان‌بندی‌نشده",
+        "other": "{count} رویداد زمان‌بندی‌نشده"
+      },
+      "unscheduledEventsTitle": "رویدادهای زمان‌بندی‌نشده",
+      "name": "تنظیمات تقویم",
+      "clickToOpen": "برای باز کردن رکورد کلیک کنید"
     },
-    "referencedCalendarPrefix": "نمای"
+    "referencedCalendarPrefix": "نمای",
+    "quickJumpYear": "رفتن به سال",
+    "quickJumpTitle": "رفتن به تاریخ",
+    "quickJumpMonthLabel": "ماه",
+    "quickJumpYearLabel": "سال",
+    "quickJumpAction": "رفتن",
+    "duplicateEvent": "ایجاد نسخهٔ کپی از رویداد"
   },
   "errorDialog": {
     "title": "خطای @:appName",
