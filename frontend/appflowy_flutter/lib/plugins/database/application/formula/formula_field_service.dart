@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -35,6 +36,7 @@ class FormulaFieldService {
               : null,
         );
         extra[_metadataKey] = definitions;
+        ComputedFieldMetadata.markCurrent(extra);
       },
     );
 

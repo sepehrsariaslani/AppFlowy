@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -131,7 +132,16 @@ class DatabaseController {
     try {
       final decoded = jsonDecode(rawExtra);
       if (decoded is! Map) return;
-      final formulas = decoded['databaseFormulaFields'];
+      final metadata = Map<String, dynamic>.from(decoded);
+      if (!ComputedFieldMetadata.canRead(metadata)) {
+        Log.error(
+          'Unsupported computed database metadata version: '
+          '${metadata[ComputedFieldMetadata.versionKey]}',
+        );
+        return;
+      }
+
+      final formulas = metadata['databaseFormulaFields'];
       if (formulas is Map) {
         _formulaFields
           ..clear()
@@ -140,7 +150,7 @@ class DatabaseController {
                 .map((fieldId, formula) => MapEntry(fieldId, '$formula')),
           );
       }
-      final rollups = decoded['databaseRollupFields'];
+      final rollups = metadata['databaseRollupFields'];
       if (rollups is Map) {
         for (final entry in Map<String, dynamic>.from(rollups).entries) {
           final definition = RollupDefinition.fromJson(entry.value);

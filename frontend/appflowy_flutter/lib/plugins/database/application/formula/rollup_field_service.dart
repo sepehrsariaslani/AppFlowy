@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
@@ -45,6 +46,7 @@ class RollupFieldService {
         }
         definitions[fieldId] = definition.toJson();
         extra[_metadataKey] = definitions;
+        ComputedFieldMetadata.markCurrent(extra);
       },
     );
 
