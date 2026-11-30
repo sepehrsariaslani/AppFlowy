@@ -303,7 +303,7 @@
 
 ### G
 
-- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود، پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها و Gallery بومی در نسخه‌های دیگر نیست)
+- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت، visibility مستقل هر view، Center/Side/Full page و group by Rust در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود، پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها و Gallery بومی و QA در نسخه‌های دیگر نیست)
 - Google Drive embed
 - Guest management controls
 
@@ -559,3 +559,5 @@
 - ۳۰ نوامبر — P04.01: Gallery/List حالت Center/Side/Full page را در metadata همان view ذخیره می‌کنند؛ دسکتاپ Side را به `RowDetailPage` و Full page را پس از بازخوانی دسترسی/قفل به `DatabaseDocumentPlugin` وصل می‌کند؛ موبایل Full page را با route جزئیات باز می‌کند و Side را به Center تبدیل می‌کند. metadata قدیمی `side_peek` مهاجرت می‌شود. تست serialization/مهاجرت نوشته و اجرا نشده؛ grouping، native List و QA بازند.
 
 - ۳۰ نوامبر — P04.01: انتخاب Group by برای Gallery/List از تنظیمات نمای Grid-backed فعال شد؛ گروه‌ها، ردیف‌های زندهٔ هر گروه و visibility موجود در group model مصرف می‌شوند و سربرگ‌ها قابل‌بستن‌اند. آزمون انتخاب action نوشته اما اجرا نشده؛ تنظیم hide-ungrouped مستقل، pagination گروهی، native List و QA بازند.
+
+- ۳۰ نوامبر — P04.01: visibility property در Gallery/List به metadata همان view محدود شد؛ تنظیمات همهٔ propertyهای غیراصلی از جمله موارد پنهان در Grid را می‌بیند و انتخاب explicit بر visibility سراسری غلبه می‌کند؛ مقدار پیش‌فرض با visibility فعلی Grid همگام است. تست منطق انتخاب نوشته شده و اجرا نشده؛ QA و کنترل‌های مستقل در viewهای دیگر بازند.

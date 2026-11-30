@@ -122,18 +122,22 @@ class RowCard extends StatefulWidget {
 
 class _RowCardState extends State<RowCard> {
   final popoverController = PopoverController();
-  late final CardBloc _cardBloc;
+  late CardBloc _cardBloc;
 
   @override
   void initState() {
     super.initState();
+    _cardBloc = _createCardBloc();
+  }
+
+  CardBloc _createCardBloc() {
     final rowController = RowController(
       viewId: widget.viewId,
       rowMeta: widget.rowMeta,
       rowCache: widget.rowCache,
     );
 
-    _cardBloc = CardBloc(
+    return CardBloc(
       fieldController: widget.fieldController,
       viewId: widget.viewId,
       groupFieldId: widget.groupingFieldId,
@@ -141,11 +145,20 @@ class _RowCardState extends State<RowCard> {
       rowController: rowController,
       feedMode: widget.feedMode,
       forcePrimary: widget.forcePrimary,
+      visiblePropertyIds: widget.visiblePropertyIds,
     )..add(const CardEvent.initial());
   }
 
   @override
   void didUpdateWidget(covariant oldWidget) {
+    if (!_samePropertySelection(
+      oldWidget.visiblePropertyIds,
+      widget.visiblePropertyIds,
+    )) {
+      final previous = _cardBloc;
+      _cardBloc = _createCardBloc();
+      previous.close();
+    }
     if (widget.isEditing != _cardBloc.state.isEditing) {
       _cardBloc.add(CardEvent.setIsEditing(widget.isEditing));
     }
@@ -437,6 +450,11 @@ class _RowCardState extends State<RowCard> {
         )
         .toList();
   }
+}
+
+bool _samePropertySelection(Set<String>? first, Set<String>? second) {
+  if (first == null || second == null) return first == null && second == null;
+  return first.length == second.length && first.containsAll(second);
 }
 
 class _CardContent extends StatelessWidget {

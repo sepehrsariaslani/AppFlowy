@@ -179,13 +179,14 @@ class _GalleryViewSettingsPopoverState
 
     final availableProperties = widget
         .databaseController.fieldController.fieldInfos
-        .where(
-          (field) =>
-              !field.isPrimary && (field.visibility?.isVisibleState() ?? false),
-        )
+        .where((field) => !field.isPrimary)
         .toList();
+    final defaultVisiblePropertyIds = availableProperties
+        .where((field) => field.visibility?.isVisibleState() ?? false)
+        .map((field) => field.id)
+        .toSet();
     final selectedPropertyIds = _settings.visiblePropertyIds ??
-        availableProperties.map((field) => field.id).toSet();
+        defaultVisiblePropertyIds;
 
     final normalizedQuery = _query.trim().toLowerCase();
     final matchingProperties = availableProperties
@@ -340,7 +341,7 @@ class _GalleryViewSettingsPopoverState
                           ? null
                           : (visible) => _save((current) {
                               final next = Set<String>.from(current.visiblePropertyIds ??
-                                  availableProperties.map((field) => field.id));
+                                  defaultVisiblePropertyIds);
                               if (visible ?? false) {
                                 next.add(field.id);
                               } else {

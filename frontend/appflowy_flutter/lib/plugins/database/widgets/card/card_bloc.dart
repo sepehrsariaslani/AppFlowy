@@ -23,6 +23,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
     required this.rowController,
     this.feedMode = false,
     this.forcePrimary = false,
+    this.visiblePropertyIds,
   }) : super(
           CardState.initial(
             _makeCells(
@@ -31,6 +32,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
               rowController,
               feedMode: feedMode,
               forcePrimary: forcePrimary,
+              visiblePropertyIds: visiblePropertyIds,
             ),
             isEditing,
             rowController.rowMeta,
@@ -46,6 +48,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
   final RowController rowController;
   final bool feedMode;
   final bool forcePrimary;
+  final Set<String>? visiblePropertyIds;
 
   VoidCallback? _rowCallback;
 
@@ -92,7 +95,9 @@ class CardBloc extends Bloc<CardEvent, CardState> {
         if (!isClosed) {
           final cells =
               _makeCells(fieldController, groupFieldId, rowController,
-                  feedMode: feedMode, forcePrimary: forcePrimary);
+                  feedMode: feedMode,
+                  forcePrimary: forcePrimary,
+                  visiblePropertyIds: visiblePropertyIds);
           add(CardEvent.didReceiveCells(cells, reason));
         }
       },
@@ -111,15 +116,23 @@ List<CellMeta> _makeCells(
   RowController rowController, {
   bool feedMode = false,
   bool forcePrimary = false,
+  Set<String>? visiblePropertyIds,
 }) {
-  // Only show the non-hidden cells and cells that aren't of the grouping field
+  // Apply view-specific visibility when supplied; otherwise use database field
+  // visibility. Cards always omit their grouping field.
   final cellContext = rowController.loadCells();
 
   cellContext.removeWhere((cellContext) {
     final fieldInfo = fieldController.getField(cellContext.fieldId);
     return fieldInfo == null ||
-        (!((feedMode || forcePrimary) && fieldInfo.isPrimary) &&
-            !(fieldInfo.visibility?.isVisibleState() ?? false)) ||
+        !isCardPropertyVisible(
+          fieldId: cellContext.fieldId,
+          isPrimary: fieldInfo.isPrimary,
+          forcePrimary: forcePrimary,
+          feedMode: feedMode,
+          globallyVisible: fieldInfo.visibility?.isVisibleState() ?? false,
+          visiblePropertyIds: visiblePropertyIds,
+        ) ||
         (groupFieldId != null && cellContext.fieldId == groupFieldId);
   });
   if (feedMode || forcePrimary) {
@@ -136,6 +149,18 @@ List<CellMeta> _makeCells(
         ),
       )
       .toList();
+}
+
+bool isCardPropertyVisible({
+  required String fieldId,
+  required bool isPrimary,
+  required bool forcePrimary,
+  required bool feedMode,
+  required bool globallyVisible,
+  Set<String>? visiblePropertyIds,
+}) {
+  if ((feedMode || forcePrimary) && isPrimary) return true;
+  return visiblePropertyIds?.contains(fieldId) ?? globallyVisible;
 }
 
 @freezed
