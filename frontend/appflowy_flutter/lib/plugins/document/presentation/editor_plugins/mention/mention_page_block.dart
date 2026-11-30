@@ -533,6 +533,18 @@ class _MentionPageBlockContent extends StatelessWidget {
         : blockContent;
   }
 
+  static String _semanticsLabel(
+    BuildContext context,
+    ViewPB view,
+    String? content,
+    bool showTrashHint,
+  ) {
+    final text = _getDisplayText(context, view, content);
+    return showTrashHint
+        ? '$text ${LocaleKeys.document_mention_trashHint.tr()}'
+        : text;
+  }
+
   // display the view name or not
   // if the block is from the same doc,
   // 1. block content is not empty, display the **block content only**.
@@ -624,10 +636,11 @@ class _MobileMentionPageBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       link: true,
-      label: _MentionPageBlockContent._getDisplayText(
+      label: _MentionPageBlockContent._semanticsLabel(
         context,
         view,
         content,
+        showTrashHint,
       ),
       onTap: handleTap,
       child: ExcludeSemantics(
@@ -669,10 +682,11 @@ class _DesktopMentionPageBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       link: true,
-      label: _MentionPageBlockContent._getDisplayText(
+      label: _MentionPageBlockContent._semanticsLabel(
         context,
         view,
         content,
+        showTrashHint,
       ),
       onTap: handleTap,
       child: ExcludeSemantics(

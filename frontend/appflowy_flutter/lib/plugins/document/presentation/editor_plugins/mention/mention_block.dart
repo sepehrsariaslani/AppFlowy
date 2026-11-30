@@ -122,7 +122,7 @@ class MentionBlock extends StatelessWidget {
         final String? blockId = mention[MentionBlockKeys.blockId] as String?;
 
         return MentionPageBlock(
-          key: ValueKey(pageId),
+          key: ValueKey((pageId, blockId)),
           editorState: editorState,
           pageId: pageId,
           blockId: blockId,

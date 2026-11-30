@@ -38,6 +38,10 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
               blockContent = await _getBlockContent();
             }
 
+            // The mention may have been removed or retargeted while the
+            // backend was loading. Do not install listeners on a closed bloc.
+            if (isClosed || emit.isDone) return;
+
             emit(
               state.copyWith(
                 view: view,
@@ -100,15 +104,22 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
   BlockPB? _block;
   String? _blockTextId;
   Delta? _initialDelta;
+  int _contentGeneration = 0;
 
   void _startListeningView() {
     _viewListener = ViewListener(viewId: pageId)
       ..start(
-        onViewUpdated: (view) => add(
-          MentionPageEvent.didUpdateViewStatus(view: view, isDeleted: false),
-        ),
-        onViewDeleted: (_) =>
-            add(const MentionPageEvent.didUpdateViewStatus(isDeleted: true)),
+        onViewUpdated: (view) {
+          if (!isClosed) {
+            add(MentionPageEvent.didUpdateViewStatus(
+                view: view, isDeleted: false));
+          }
+        },
+        onViewDeleted: (_) {
+          if (!isClosed) {
+            add(const MentionPageEvent.didUpdateViewStatus(isDeleted: true));
+          }
+        },
       );
   }
 
@@ -191,8 +202,14 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
               if (event.id == _blockTextId) {
                 if (event.command == DeltaTypePB.Updated) {
                   _updateBlockContent(event.value);
+                } else if (event.command == DeltaTypePB.Inserted) {
+                  _restoreBlockContent(event.value);
                 } else if (event.command == DeltaTypePB.Removed) {
-                  add(const MentionPageEvent.didUpdateBlockContent(''));
+                  _contentGeneration++;
+                  _initialDelta = null;
+                  if (!isClosed) {
+                    add(const MentionPageEvent.didUpdateBlockContent(''));
+                  }
                 }
               }
             }
@@ -209,11 +226,30 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
     try {
       final incremental = Delta.fromJson(jsonDecode(deltaJson));
       final delta = _initialDelta!.compose(incremental);
-      final content = await _convertDeltaToText(delta);
-      add(MentionPageEvent.didUpdateBlockContent(content));
-      _initialDelta = delta;
+      // Compose every update immediately, even when resolving mention names
+      // requires asynchronous backend calls. Only the newest result may paint.
+      await _publishBlockContent(delta);
     } catch (e) {
       Log.error('failed to update block content: $e');
+    }
+  }
+
+  Future<void> _restoreBlockContent(String deltaJson) async {
+    try {
+      // Map insertion carries the complete YText delta. Undo can reinsert a
+      // deleted block using the same text ID, so resume incremental updates.
+      await _publishBlockContent(Delta.fromJson(jsonDecode(deltaJson)));
+    } catch (e) {
+      Log.error('failed to restore block content: $e');
+    }
+  }
+
+  Future<void> _publishBlockContent(Delta delta) async {
+    _initialDelta = delta;
+    final generation = ++_contentGeneration;
+    final content = await _convertDeltaToText(delta);
+    if (!isClosed && generation == _contentGeneration) {
+      add(MentionPageEvent.didUpdateBlockContent(content));
     }
   }
 }

@@ -51,7 +51,17 @@ class LocalBlockLink {
       return null;
     }
 
-    final segments = uri.pathSegments;
+    // Uri.tryParse validates URI syntax but decoding percent-encoded path and
+    // query components can still throw on malformed UTF-8 from the clipboard.
+    // A bad link must fall through to ordinary paste instead of aborting it.
+    final List<String> segments;
+    final Map<String, List<String>> query;
+    try {
+      segments = uri.pathSegments;
+      query = uri.queryParametersAll;
+    } on FormatException {
+      return null;
+    }
     if (segments.length != 4 ||
         segments[0] != 'workspace' ||
         segments[1].isEmpty ||
@@ -60,7 +70,6 @@ class LocalBlockLink {
       return null;
     }
 
-    final query = uri.queryParametersAll;
     if (query.keys.any((key) => key != 'blockId') ||
         (query['blockId']?.length ?? 0) > 1) {
       return null;

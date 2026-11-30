@@ -57,5 +57,18 @@ void main() {
         isNull,
       );
     });
+
+    test('rejects malformed UTF-8 in path or query without throwing', () {
+      expect(
+        LocalBlockLink.tryParse('appflowy-local:/workspace/%FF/page/page-2'),
+        isNull,
+      );
+      expect(
+        LocalBlockLink.tryParse(
+          'appflowy-local:/workspace/workspace-1/page/page-2?blockId=%FF',
+        ),
+        isNull,
+      );
+    });
   });
 }

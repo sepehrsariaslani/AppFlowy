@@ -128,6 +128,8 @@
 
 - ۲۹ نوامبر — feat/fix: پیوند محلی بلوک و دسترس‌پذیری mention؛ P03.04. لینک `appflowy-local:` فقط در workspace جاری کپی/چسبانده می‌شود؛ paste پیش از درج workspace و page قابل‌خواندن و snapshot selection را بررسی می‌کند. پیوندهای صفحه semantics link و نام خوانا دارند و دکمهٔ عملیات بلوک موبایل tooltip ترجمه‌شده دارد. تست موجود `local_block_link_test.dart` بررسی و اجرا نشد؛ هیچ analyzer/build/runtime QA اجرا نشد. گام بعد: بازبینی دسترسی پلتفرمی، performance سند بزرگ و sync؛ deep-link و cross-device باز بمانند.
 
+- ۳۰ نوامبر — fix: پایداری لینک و فهرست مطالب؛ P03.04. `LocalBlockLink` ورودی دارای UTF-8 نامعتبر را بدون قطع paste رد می‌کند (۴ تست parser با Flutter موفق). `mention_block.dart` مقصد بلوک را در هویت widget لحاظ می‌کند؛ `mention_page_bloc.dart` deltaهای پیاپی را پیش از انتظار برای نام mention ترکیب می‌کند، نتیجهٔ قدیمی یا حذف‌شده را اعمال نمی‌کند و ثبت listener پس از بسته‌شدن را متوقف می‌کند؛ راهنمای Trash به متن صفحه‌خوان افزوده شد. `outline_headings.dart` فهرست همهٔ بلوک‌ها را در هر پیمایش موقتاً کپی نمی‌کند؛ دو تست ترتیب تودرتو و سند ۵۰۰۰ پاراگرافی موفق شدند. سه فایل تست theme با ۷ تست موفق شدند؛ تحلیل هدفمند لینک و menu بدون خطا و هشدار، با یک تذکر style در mobile_block_action_buttons انجام شد؛ تحلیل جداگانهٔ mention به دلیل فشار منابع متوقف شد. رفتار sync، صفحه‌خوان، پیمایش سند بزرگ و تعامل واقعی نیازمند QA هستند؛ benchmark باز است. گام بعد: QA واقعی و sync.
+
 ## فرمان‌های بررسی (از ریشه مخزن)
 ```sh
 git status

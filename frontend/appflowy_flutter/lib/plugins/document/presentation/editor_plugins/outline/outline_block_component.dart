@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'outline_headings.dart';
+
 class OutlineBlockKeys {
   const OutlineBlockKeys._();
 
@@ -234,42 +236,18 @@ class _OutlineBlockWidgetState extends State<OutlineBlockWidget>
   }
 
   (_OutlineBlockStatus, Iterable<Node>) getHeadingNodes() {
-    final nodes = NodeIterator(
-      document: editorState.document,
-      startNode: editorState.document.root,
-    ).toList();
     final level = node.attributes[OutlineBlockKeys.depth] ?? maxVisibleDepth;
-    var headings = nodes.where(
-      (e) => _isHeadingNode(e),
+    final result = collectOutlineHeadings(
+      editorState.document,
+      level is num ? level : maxVisibleDepth,
     );
-    if (headings.isEmpty) {
+    if (!result.hasHeadings) {
       return (_OutlineBlockStatus.noHeadings, []);
     }
-    headings = headings.where(
-      (e) =>
-          (e.type == HeadingBlockKeys.type &&
-              e.attributes[HeadingBlockKeys.level] <= level) ||
-          (e.type == ToggleListBlockKeys.type &&
-              e.attributes[ToggleListBlockKeys.level] <= level),
-    );
-    if (headings.isEmpty) {
+    if (result.visible.isEmpty) {
       return (_OutlineBlockStatus.noMatchHeadings, []);
     }
-    return (_OutlineBlockStatus.success, headings);
-  }
-
-  bool _isHeadingNode(Node node) {
-    if (node.type == HeadingBlockKeys.type && node.delta?.isNotEmpty == true) {
-      return true;
-    }
-
-    if (node.type == ToggleListBlockKeys.type &&
-        node.delta?.isNotEmpty == true &&
-        node.attributes[ToggleListBlockKeys.level] != null) {
-      return true;
-    }
-
-    return false;
+    return (_OutlineBlockStatus.success, result.visible);
   }
 }
 
