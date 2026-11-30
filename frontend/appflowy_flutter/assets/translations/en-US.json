@@ -338,7 +338,8 @@
     "databaseFromV010": "Database from v0.1.0",
     "notionZip": "Notion Exported Zip File",
     "csv": "CSV",
-    "database": "Database"
+    "database": "Database",
+    "importFailed": "Import failed. Check the file format and try again."
   },
   "emojiIconPicker": {
     "iconUploader": {

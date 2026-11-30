@@ -19,6 +19,13 @@
 ## شکاف‌های مهم برای ساخت روی شاخهٔ خودمان
 
 - بهینه‌سازی listener نمودار Dashboard در کد افزوده شده؛ اثر اعلان‌های ویرایش سلول، sync و کارایی روی دادهٔ واقعی نیازمند QA است.
+### ممیزی P12/P14/P15 — تکمیل ۱ دسامبر ۲۰۲۶
+
+- **P12 تقویم مستقل:** Calendar موجود یک view روی دیتابیس است؛ route تقویم workspace و تجمیع چند data source پیدا نشد. Notion Calendar، چند تقویم، رزرو/اشتراک availability و اپ موبایل تقویم همچنان غایب‌اند. شروع محلی می‌تواند از adapter دادهٔ دیتابیس استفاده کند؛ Google/Outlook sync، timezone/recurrence بین سرویس‌ها، conflict، booking و notification تا آماده‌شدن API/OAuth و backend باز می‌مانند.
+- **P14 API و تبادل:** پنل محلی `.md`/`.txt`، `.csv` و `.afdb` می‌پذیرد؛ مسیر CSV در backend سقف ۵۰۰ ردیف دارد. خروجی سند Markdown به ZIP و HTML و خروجی دیتابیس CSV در مسیر Share حاضر است. importerهای عمومی Confluence/Google Docs/Word/Trello/Asana/Monday/Evernote/Quip و ZIP/universal در موجودی غایب‌اند؛ Notion ZIP مسیر جداگانهٔ import دارد و معادل یک API عمومی نیست. API/SDK عمومی، auth scoped، rate limit، webhook، اتصال OAuth و sync خارجی نیازمند سرویس هستند. در پنل Import نتیجهٔ خطا نادیده گرفته می‌شد؛ این نوبت پیام خطای محلی و پاک‌سازی spinner اضافه کرد، اما پذیرش runtime هنوز بررسی نشده است.
+- **P15 Sites و Enterprise:** Notion Sites چندصفحه‌ای، دامنهٔ سفارشی، SEO/analytics و کنترل‌های SSO/SCIM/MFA، audit، retention، legal hold و DLP در این checkout کامل نیستند. این‌ها باید با authorization، هویت و policy قابل‌اعتماد در backend اعمال شوند؛ UI یا دادهٔ local نمی‌تواند جایگزین enforcement شود.
+- **وابستگی پیشنهادی:** پایهٔ محلی تقویم و فایل‌تبادل → API/scoped auth و revoke/audit → OAuth و secret store → sync خارجی با mapping/conflict → Calendar provider و سپس booking/availability → سرویس publish/hosting و Sites → نقش‌ها/SSO/SCIM و policyهای audit/retention/DLP → ممیزی و پذیرش P15.04 با deployment واقعی. موارد Cloud تا آن زمان باز بمانند.
+
 - حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.
 - Gallery/List هم انتخاب چند ردیف و حذف گروهی از نوار مشترک دارند؛ عملکرد انتخاب در گروه‌های چندصفحه‌ای و موبایل هنوز QA نشده است.
 - API Rust additive برای Gallery/List اضافه شد: summary/count و صفحهٔ حداکثر ۵۰تایی با revision و stale response. UI هنوز استفاده نمی‌کند؛ `GetGroups` همهٔ `GroupPB.rows` را می‌فرستد و اعلان‌های زندهٔ گروه index مطلق در لیست کامل دارند. اتصال initial summary/page و invalidation listener در `doc/database-view-pagination-contract.fa.md` باز است.

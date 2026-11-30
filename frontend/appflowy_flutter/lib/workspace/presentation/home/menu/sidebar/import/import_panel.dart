@@ -112,8 +112,9 @@ class _ImportPanelState extends State<ImportPanel> {
                           color: Theme.of(context).colorScheme.tertiary,
                         ),
                         onTap: () async {
-                          await _importFile(widget.parentViewId, e);
-                          if (context.mounted) {
+                          final shouldClose =
+                              await _importFile(widget.parentViewId, e);
+                          if (shouldClose && context.mounted) {
                             FlowyOverlay.pop(context);
                           }
                         },
@@ -139,83 +140,112 @@ class _ImportPanelState extends State<ImportPanel> {
     );
   }
 
-  Future<void> _importFile(String parentViewId, ImportType importType) async {
-    final result = await getIt<FilePickerService>().pickFiles(
-      type: FileType.custom,
-      allowMultiple: importType.allowMultiSelect,
-      allowedExtensions: importType.allowedExtensions,
-    );
-    if (result == null || result.files.isEmpty) {
-      return;
-    }
-
-    showLoading.value = true;
-
-    final importValues = <ImportItemPayloadPB>[];
-    for (final file in result.files) {
-      final path = file.path;
-      if (path == null) {
-        continue;
+  Future<bool> _importFile(String parentViewId, ImportType importType) async {
+    try {
+      final result = await getIt<FilePickerService>().pickFiles(
+        type: FileType.custom,
+        allowMultiple: importType.allowMultiSelect,
+        allowedExtensions: importType.allowedExtensions,
+      );
+      if (result == null || result.files.isEmpty) {
+        return true;
       }
-      final name = p.basenameWithoutExtension(path);
 
-      switch (importType) {
-        case ImportType.historyDatabase:
-          final data = await File(path).readAsString();
-          importValues.add(
-            ImportItemPayloadPB.create()
-              ..name = name
-              ..data = utf8.encode(data)
-              ..viewLayout = ViewLayoutPB.Grid
-              ..importType = ImportTypePB.HistoryDatabase,
-          );
-          break;
-        case ImportType.historyDocument:
-        case ImportType.markdownOrText:
-          final data = await File(path).readAsString();
-          final bytes = _documentDataFrom(importType, data);
-          if (bytes != null) {
+      showLoading.value = true;
+
+      final importValues = <ImportItemPayloadPB>[];
+      for (final file in result.files) {
+        final path = file.path;
+        if (path == null) {
+          continue;
+        }
+        final name = p.basenameWithoutExtension(path);
+
+        switch (importType) {
+          case ImportType.historyDatabase:
+            final data = await File(path).readAsString();
             importValues.add(
               ImportItemPayloadPB.create()
                 ..name = name
-                ..data = bytes
-                ..viewLayout = ViewLayoutPB.Document
-                ..importType = ImportTypePB.Markdown,
+                ..data = utf8.encode(data)
+                ..viewLayout = ViewLayoutPB.Grid
+                ..importType = ImportTypePB.HistoryDatabase,
             );
-          }
-          break;
-        case ImportType.csv:
-          final data = await File(path).readAsString();
-          importValues.add(
-            ImportItemPayloadPB.create()
-              ..name = name
-              ..data = utf8.encode(data)
-              ..viewLayout = ViewLayoutPB.Grid
-              ..importType = ImportTypePB.CSV,
+            break;
+          case ImportType.historyDocument:
+          case ImportType.markdownOrText:
+            final data = await File(path).readAsString();
+            final bytes = _documentDataFrom(importType, data);
+            if (bytes != null) {
+              importValues.add(
+                ImportItemPayloadPB.create()
+                  ..name = name
+                  ..data = bytes
+                  ..viewLayout = ViewLayoutPB.Document
+                  ..importType = ImportTypePB.Markdown,
+              );
+            }
+            break;
+          case ImportType.csv:
+            final data = await File(path).readAsString();
+            importValues.add(
+              ImportItemPayloadPB.create()
+                ..name = name
+                ..data = utf8.encode(data)
+                ..viewLayout = ViewLayoutPB.Grid
+                ..importType = ImportTypePB.CSV,
+            );
+            break;
+          case ImportType.afDatabase:
+            final data = await File(path).readAsString();
+            importValues.add(
+              ImportItemPayloadPB.create()
+                ..name = name
+                ..data = utf8.encode(data)
+                ..viewLayout = ViewLayoutPB.Grid
+                ..importType = ImportTypePB.AFDatabase,
+            );
+            break;
+        }
+      }
+
+      if (importValues.isNotEmpty) {
+        final importResult = await ImportBackendService.importPages(
+          parentViewId,
+          importValues,
+        );
+        if (importResult.isFailure) {
+          Log.error(
+            'Failed to import selected files: ${importResult.getFailure()}',
           );
-          break;
-        case ImportType.afDatabase:
-          final data = await File(path).readAsString();
-          importValues.add(
-            ImportItemPayloadPB.create()
-              ..name = name
-              ..data = utf8.encode(data)
-              ..viewLayout = ViewLayoutPB.Grid
-              ..importType = ImportTypePB.AFDatabase,
-          );
-          break;
+          _showImportFailure();
+          return false;
+        }
+      }
+
+      if (mounted) {
+        widget.importCallback(importType, '', null);
+      }
+      return true;
+    } catch (error, stackTrace) {
+      Log.error('Failed to import selected files', error, stackTrace);
+      _showImportFailure();
+      return false;
+    } finally {
+      if (mounted) {
+        showLoading.value = false;
       }
     }
+  }
 
-    if (importValues.isNotEmpty) {
-      await ImportBackendService.importPages(
-        parentViewId,
-        importValues,
-      );
+  void _showImportFailure() {
+    if (!mounted) {
+      return;
     }
-
-    showLoading.value = false;
-    widget.importCallback(importType, '', null);
+    showToastNotification(
+      message: 'importPanel.importFailed'.tr(),
+      type: ToastificationType.error,
+    );
   }
 }
 
