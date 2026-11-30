@@ -592,7 +592,8 @@
       "copyProperty": "ویژگی در کلیپ‌بورد کپی شد.",
       "count": "شمارش",
       "newRow": "سطر جدید",
-      "action": "اعمال"
+      "action": "اعمال",
+      "deleteSelectedCardsPrompt": "آیا مطمئن هستید کارت‌های انتخاب‌شده حذف شوند؟ این کار برگشت‌پذیر نیست."
     },
     "selectOption": {
       "create": "ایجاد",

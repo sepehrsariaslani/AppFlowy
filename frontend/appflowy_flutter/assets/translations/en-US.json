@@ -1815,6 +1815,7 @@
       "drag": "Drag to move",
       "deleteRowPrompt": "Are you sure you want to delete this row? This action cannot be undone.",
       "deleteCardPrompt": "Are you sure you want to delete this card? This action cannot be undone.",
+      "deleteSelectedCardsPrompt": "Are you sure you want to delete the selected cards? This action cannot be undone.",
       "dragAndClick": "Drag to move, click to open menu",
       "insertRecordAbove": "Insert record above",
       "insertRecordBelow": "Insert record below",

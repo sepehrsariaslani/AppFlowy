@@ -147,14 +147,16 @@ class BoardShortcutContainer extends StatelessWidget {
   }
 
   bool _removeHandler(BuildContext context) {
-    if (focusScope.value.length != 1) {
-      return false;
-    }
+    final selectedCards = List<GroupedRowId>.of(focusScope.value);
+    if (selectedCards.isEmpty) return false;
 
     NavigatorOkCancelDialog(
-      message: LocaleKeys.grid_row_deleteCardPrompt.tr(),
+      message: selectedCards.length == 1
+          ? LocaleKeys.grid_row_deleteCardPrompt.tr()
+          : 'grid.row.deleteSelectedCardsPrompt'.tr(),
       onOkPressed: () {
-        context.read<BoardBloc>().add(BoardEvent.deleteCards(focusScope.value));
+        context.read<BoardBloc>().add(BoardEvent.deleteCards(selectedCards));
+        focusScope.clear();
       },
     ).show(context);
 
