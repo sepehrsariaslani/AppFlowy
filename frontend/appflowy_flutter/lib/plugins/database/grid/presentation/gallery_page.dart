@@ -8,6 +8,8 @@ import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_ca
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/board/application/group_controller.dart';
+import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
@@ -63,12 +65,21 @@ class _GalleryPageState extends State<GalleryPage> {
   )..add(const GridEvent.initial());
   bool _didOpenInitialRow = false;
   final _previewRevisions = <String, int>{};
+  final List<GroupPB> _groups = [];
+  final Map<String, GroupController> _groupControllers = {};
   late String _galleryExtra = widget.view.extra;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
+  late final GroupCallbacks _groupCallbacks = GroupCallbacks(
+    onGroupByField: _replaceGroups,
+    onUpdateGroup: _updateGroups,
+    onDeleteGroup: _deleteGroups,
+    onInsertGroup: _insertGroup,
+  );
 
   @override
   void initState() {
     super.initState();
+    widget.databaseController.addListener(onGroupChanged: _groupCallbacks);
     _viewListener.start(onViewUpdated: (view) {
       if (!mounted || view.id != widget.view.id || view.extra == _galleryExtra) return;
       setState(() => _galleryExtra = view.extra);
@@ -85,6 +96,11 @@ class _GalleryPageState extends State<GalleryPage> {
 
   @override
   void dispose() {
+    widget.databaseController.removeListener(onGroupChanged: _groupCallbacks);
+    for (final controller in _groupControllers.values) {
+      unawaited(controller.dispose());
+    }
+    _groupControllers.clear();
     unawaited(_viewListener.stop());
     _gridBloc.close();
     super.dispose();
@@ -130,6 +146,14 @@ class _GalleryPageState extends State<GalleryPage> {
     final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
     final rows = state.rowInfos.take(state.visibleRows).toList();
+    if (_groups.isNotEmpty) {
+      return _buildGroupedGallery(
+        context,
+        state,
+        gallerySettings: gallerySettings,
+        editable: editable,
+      );
+    }
     final showCreateCard = editable;
     final showLoadMoreCard = state.visibleRows < state.rowInfos.length;
     final itemCount =
@@ -205,6 +229,170 @@ class _GalleryPageState extends State<GalleryPage> {
         return _buildLoadMoreCard(context);
       },
     );
+  }
+
+  Widget _buildGroupedGallery(
+    BuildContext context,
+    GridState state, {
+    required GalleryViewSettings gallerySettings,
+    required bool editable,
+  }) {
+    final groups = _groups.where((group) {
+      return group.isVisible || group.isDefault;
+    }).toList();
+    final children = <Widget>[];
+    for (var index = 0; index < groups.length; index++) {
+      final group = groups[index];
+      final field = _gridBloc.databaseController.fieldController
+          .getField(group.fieldId);
+      if (field == null) continue;
+      children.add(
+        ExpansionTile(
+          key: PageStorageKey<String>('gallery_group_${group.groupId}'),
+          initiallyExpanded: true,
+          tilePadding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  group.generateGroupName(_gridBloc.databaseController),
+                ),
+              ),
+              Text('${group.rows.length}'),
+            ],
+          ),
+          children: [
+            if (widget.isListView)
+              ...group.rows.map((rowMeta) => Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
+                    child: _buildRowCard(
+                      context,
+                      rowMeta,
+                      gallerySettings: gallerySettings,
+                    ),
+                  ))
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = ((constraints.maxWidth + 12) /
+                          (gallerySettings.maxCardWidth + 12))
+                      .floor()
+                      .clamp(1, 12);
+                  final cardWidth = (constraints.maxWidth -
+                          (columns - 1) * 12) /
+                      columns;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final rowMeta in group.rows)
+                          SizedBox(
+                            width: cardWidth,
+                            height: gallerySettings.cardHeight,
+                            child: _buildRowCard(
+                              context,
+                              rowMeta,
+                              gallerySettings: gallerySettings,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (editable) {
+      children.add(Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+        child: _buildCreateCard(context, compact: widget.isListView),
+      ));
+    }
+    if (state.visibleRows < state.rowInfos.length) {
+      children.add(_buildLoadMoreCard(context));
+    }
+    if (children.isEmpty) {
+      return Center(
+        child: Text(
+          widget.isListView
+              ? 'databaseList.empty'.tr()
+              : 'databaseGallery.empty'.tr(),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 8, 24),
+      shrinkWrap: widget.shrinkWrap,
+      physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+      children: children,
+    );
+  }
+
+  void _replaceGroups(List<GroupPB> groups) {
+    for (final controller in _groupControllers.values) {
+      unawaited(controller.dispose());
+    }
+    _groupControllers.clear();
+    _groups
+      ..clear()
+      ..addAll(groups);
+    for (final group in groups) {
+      _listenToGroup(group);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _listenToGroup(GroupPB group) {
+    late final GroupController controller;
+    controller = GroupController(
+      group: group,
+      delegate: _GalleryGroupControllerDelegate(),
+      onGroupChanged: (updatedGroup) {
+        if (!identical(_groupControllers[group.groupId], controller)) return;
+        final index = _groups.indexWhere(
+          (existing) => existing.groupId == updatedGroup.groupId,
+        );
+        if (index == -1) return;
+        _groups[index] = updatedGroup;
+        if (mounted) setState(() {});
+      },
+    );
+    _groupControllers[group.groupId] = controller;
+    controller.startListening();
+  }
+
+  void _updateGroups(List<GroupPB> groups) {
+    for (final group in groups) {
+      final index = _groups.indexWhere(
+        (existing) => existing.groupId == group.groupId,
+      );
+      if (index != -1) {
+        _groups[index] = group;
+        _groupControllers[group.groupId]?.group = group;
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _deleteGroups(List<String> groupIds) {
+    for (final groupId in groupIds) {
+      unawaited(_groupControllers.remove(groupId)?.dispose());
+    }
+    _groups.removeWhere((group) => groupIds.contains(group.groupId));
+    if (mounted) setState(() {});
+  }
+
+  void _insertGroup(InsertedGroupPB inserted) {
+    final index = inserted.index.clamp(0, _groups.length).toInt();
+    _groups.insert(index, inserted.group);
+    _listenToGroup(inserted.group);
+    if (mounted) setState(() {});
   }
 
   Widget _buildRowCard(
@@ -456,4 +644,21 @@ class _GalleryPageState extends State<GalleryPage> {
       _previewRevisions[rowId] = (_previewRevisions[rowId] ?? 0) + 1;
     });
   }
+}
+
+class _GalleryGroupControllerDelegate implements GroupControllerDelegate {
+  @override
+  bool hasGroup(String groupId) => true;
+
+  @override
+  void removeRow(GroupPB group, RowId rowId) {}
+
+  @override
+  void insertRow(GroupPB group, RowMetaPB row, int? index) {}
+
+  @override
+  void updateRow(GroupPB group, RowMetaPB row) {}
+
+  @override
+  void addNewRow(GroupPB group, RowMetaPB row, int? index) {}
 }

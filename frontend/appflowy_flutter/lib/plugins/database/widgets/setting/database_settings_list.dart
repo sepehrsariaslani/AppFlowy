@@ -88,6 +88,8 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(
       return [
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
+        if (showGallerySettings && !UniversalPlatform.isMobile)
+          DatabaseSettingAction.showGroup,
         if (showGallerySettings) DatabaseSettingAction.showGalleryLayout,
       ];
     default:

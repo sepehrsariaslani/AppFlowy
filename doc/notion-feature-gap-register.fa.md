@@ -316,7 +316,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property و Center/Side/Full page روی metadata view افزوده شده، اما native List و grouping و QA باز است)
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property، Center/Side/Full page و گروه‌بندی Rust با سربرگ گروه روی metadata/layout موجود افزوده شده، اما native List و visibility مستقل گروه و QA باز است)
 - Link previews
 - Linked view of data source
 - Live database data
@@ -557,3 +557,5 @@
 - ۳۰ نوامبر — P04.01: List از popover تنظیم Gallery فقط کنترل propertyهای کارت را نمایش می‌دهد؛ تنظیمات در metadata همان view ذخیره و عنوان اصلی در کارت حفظ می‌شود. اکشن از منوی دسکتاپ و header موبایل در دسترس است؛ تست‌های serialization و انتخاب action نوشته شده‌اند ولی اجرا نشده‌اند. نوع ذخیره‌شده همچنان Grid است؛ native List، grouping، peek و QA بازند.
 
 - ۳۰ نوامبر — P04.01: Gallery/List حالت Center/Side/Full page را در metadata همان view ذخیره می‌کنند؛ دسکتاپ Side را به `RowDetailPage` و Full page را پس از بازخوانی دسترسی/قفل به `DatabaseDocumentPlugin` وصل می‌کند؛ موبایل Full page را با route جزئیات باز می‌کند و Side را به Center تبدیل می‌کند. metadata قدیمی `side_peek` مهاجرت می‌شود. تست serialization/مهاجرت نوشته و اجرا نشده؛ grouping، native List و QA بازند.
+
+- ۳۰ نوامبر — P04.01: انتخاب Group by برای Gallery/List از تنظیمات نمای Grid-backed فعال شد؛ گروه‌ها، ردیف‌های زندهٔ هر گروه و visibility موجود در group model مصرف می‌شوند و سربرگ‌ها قابل‌بستن‌اند. آزمون انتخاب action نوشته اما اجرا نشده؛ تنظیم hide-ungrouped مستقل، pagination گروهی، native List و QA بازند.

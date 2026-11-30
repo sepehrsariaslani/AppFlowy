@@ -94,8 +94,16 @@ void main() {
       contains(DatabaseSettingAction.showGalleryLayout),
     );
     expect(
+      actionsForDatabaseLayout(DatabaseLayoutPB.Grid, showGallerySettings: true),
+      contains(DatabaseSettingAction.showGroup),
+    );
+    expect(
       actionsForDatabaseLayout(DatabaseLayoutPB.Grid),
       isNot(contains(DatabaseSettingAction.showGalleryLayout)),
+    );
+    expect(
+      actionsForDatabaseLayout(DatabaseLayoutPB.Grid),
+      isNot(contains(DatabaseSettingAction.showGroup)),
     );
   });
 }

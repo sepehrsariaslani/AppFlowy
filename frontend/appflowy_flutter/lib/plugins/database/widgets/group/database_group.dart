@@ -44,7 +44,8 @@ class DatabaseGroupList extends StatelessWidget {
             (field) => field.fieldType.canBeGroup && field.isGroupField,
           );
           final showHideUngroupedToggle =
-              field?.fieldType != FieldType.Checkbox;
+              databaseController.databaseLayoutSetting?.hasBoard() == true &&
+                  field?.fieldType != FieldType.Checkbox;
 
           DateGroupConfigurationPB? config;
           if (field != null) {

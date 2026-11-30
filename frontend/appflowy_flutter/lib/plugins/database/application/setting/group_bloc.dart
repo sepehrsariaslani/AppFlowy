@@ -22,7 +22,9 @@ class DatabaseGroupBloc extends Bloc<DatabaseGroupEvent, DatabaseGroupState> {
           DatabaseGroupState.initial(
             viewId,
             databaseController.fieldController.fieldInfos,
-            databaseController.databaseLayoutSetting!.board,
+            databaseController.databaseLayoutSetting?.hasBoard() == true
+                ? databaseController.databaseLayoutSetting!.board
+                : BoardLayoutSettingPB(),
             databaseController.fieldController.groupSettings,
           ),
         ) {
