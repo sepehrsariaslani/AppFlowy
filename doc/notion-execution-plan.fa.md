@@ -85,6 +85,7 @@
 - معیار خروج: آزمایش دو کاربر و تعارض sync/restore بدون از دست رفتن داده.
 
 ## P11 — Automations
+- ممیزی و ترتیب وابستگی‌ها: [P11/P13](notion-p11-p13-audit.fa.md). notification دیتابیس موتور پایدار نیست؛ schema، مجوز و صف سرور پیش‌نیاز اجرای واقعی‌اند.
 - [ ] P11.01 schema trigger/condition/action و builder قابل اعتبارسنجی.
 - [ ] P11.02 engine/server، scheduling، retry/idempotency، log و stop.
 - [ ] P11.03 database actions، notification، webhook/email با secrets و مجوز محدود.
@@ -97,6 +98,7 @@
 - معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
 
 ## P13 — AI و Agents
+- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج دستی پیام در صفحه بررسی مجوز/قفل و خطای بارگیری دارد؛ تأیید ذخیرهٔ پایدار، QA و کنترل سرور بازند.
 - [ ] P13.01 مدل محلی/ابری، scope و permissions، citations، search و chat history.
 - [ ] P13.02 agent builder، instructions، tools، trigger، runs/log و cancel.
 - [ ] P13.03 autofill، AI editing، meeting/action items، memory و opt-in.
@@ -333,3 +335,5 @@ flutter build macos --debug
 - ۱ دسامبر — feat: انتخاب و حذف گروهی Gallery/List؛ P04.03. در `gallery_page.dart` حالت انتخاب مشترک Grid برای کارت‌ها و گروه‌ها اضافه شد؛ انتخاب با checkbox یا لمس کارت، شمارش و تأیید حذف از ابزار مشترک انجام می‌شود و شناسه‌های stale پاک می‌شوند. مجوز و قفل از مسیر مشترک دوباره بررسی می‌شود؛ ترجمهٔ موجود استفاده شد. `git diff --check` و بازبینی کد؛ تست، analyze، build و QA اجرا نشده‌اند. گام بعد: ادامهٔ شکاف‌های نماهای دیتابیس و بررسی انتخاب گروه‌بندی‌شده در QA.
 - ۱ دسامبر — fix: بازبینی دسترسی محتوای سند Feed؛ P04.02. در `row_document_preview.dart` و `feed_attachment.dart` پیش از خواندن سند، بازکردن ارجاع یا لینک و دانلود پیوست، نتیجهٔ lookup سطح دسترسی سند نیز بررسی می‌شود؛ خطای lookup عملیات را متوقف می‌کند. قرارداد فعلی برای کاربر غایب در فهرست اشتراک مقدار readOnly بازمی‌گرداند، بنابراین این بررسی اثبات مستقل مجوز خواندن نیست؛ `getView` و مجوز backend همچنان اهمیت دارند. `git diff --check` بررسی شد؛ تست، analyze، build، QA و کنترل واقعی Cloud اجرا نشده‌اند. گام بعد: ادامهٔ رندر و دسترسی Feed و آزمون با کاربر مهمان.
 - ۱ دسامبر — fix: دسترس‌پذیری انتخاب تنظیمات؛ P01.06b. `settings_radio_select.dart` گزینه‌ها را با semantics انتخاب و keyboard و حداقل ارتفاع ۴۴ نمایش می‌دهد؛ `mobile_setting_item_widget.dart` حداقل ارتفاع ۴۸ برای گزینهٔ موبایل دارد. `settings_radio_select_test.dart` افزوده شد؛ تست/analyze/build و QA اجرا نشده‌اند، `git diff --check` بررسی شد. گام بعد: بررسی سایر تنظیمات و اجرای تست در مرحلهٔ QA.
+
+- ۱ دسامبر — fix: محافظت درج پاسخ AI در سند؛ P13. ممیزی P11/P13 و ترتیب وابستگی‌ها در `doc/notion-p11-p13-audit.fa.md` ثبت شد. `chat_edit_document_service.dart` پیش از درج view، قفل و سطح دسترسی را بازخوانی می‌کند و انتظار خطای بارگیری را پایان می‌دهد؛ سه مسیر رابط نتیجهٔ شکست را نمایش می‌دهند و ترجمهٔ فارسی/انگلیسی دارد. موفقیت editor اثبات persistence نیست؛ backend و QA بازند. `git diff --check` و بازبینی ایستا؛ تست، analyze و build طبق درخواست اجرا نشده‌اند.

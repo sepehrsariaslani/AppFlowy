@@ -12,6 +12,7 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "chatSaveFailed": "ذخیرهٔ پیام‌ها در این صفحه ممکن نشد. دسترسی را بررسی و دوباره تلاش کنید.",
     "shortcutIndentBlocks": "تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutOutdentBlocks": "کاهش تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutSelectSiblingBlocks": "انتخاب تمام بلوک‌های هم‌سطح",

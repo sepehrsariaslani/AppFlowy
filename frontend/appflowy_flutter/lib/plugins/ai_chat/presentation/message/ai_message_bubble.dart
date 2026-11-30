@@ -437,11 +437,15 @@ class ChatAIMessagePopup extends StatelessWidget {
           return;
         }
 
-        await ChatEditDocumentService.addMessagesToPage(
+        final saved = await ChatEditDocumentService.addMessagesToPage(
           selectedView.id,
           [message as TextMessage],
         );
 
+        if (!saved) {
+          showSaveMessageFailureToast();
+          return;
+        }
         if (context.mounted) {
           context.pop();
           openPageFromMessage(context, selectedView);

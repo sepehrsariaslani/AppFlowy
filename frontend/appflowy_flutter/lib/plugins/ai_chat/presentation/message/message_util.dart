@@ -57,3 +57,10 @@ void showSaveMessageSuccessToast(BuildContext context, ViewPB? view) {
     ),
   );
 }
+
+void showSaveMessageFailureToast() {
+  showToastNotification(
+    message: 'notionUi.chatSaveFailed'.tr(),
+    type: ToastificationType.error,
+  );
+}

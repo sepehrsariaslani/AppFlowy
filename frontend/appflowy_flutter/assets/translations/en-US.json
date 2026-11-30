@@ -1,5 +1,6 @@
 {
   "notionUi": {
+    "chatSaveFailed": "Could not save messages to this page. Check access and try again.",
     "shortcutIndentBlocks": "Indent selected blocks",
     "shortcutOutdentBlocks": "Outdent selected blocks",
     "shortcutSelectSiblingBlocks": "Select all sibling blocks",
