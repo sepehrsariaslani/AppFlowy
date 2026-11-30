@@ -50,9 +50,9 @@
 - معیار خروج: persistence، sync، access، real data، empty/error states؛ هر view در desktop/mobile.
 
 ## P05 — Formula و Rollup بومی
-- [ ] P05.01 مدل مشترک Collab، protobuf و Rust؛ بررسی نسخه و مهاجرت بدون از دست دادن ID.
-- [ ] P05.02 evaluator نوع‌دار، Relation dependency، cycle detection، cache/invalidation.
-- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ و موبایل اضافه شد؛ نوع محاسبه‌ای در Edit Property ستون دسکتاپ نمایش داده و بدون ردیف قابل ویرایش است. مدل native، تغییر نوع property موجود، سایر نماها و ویرایش header موبایل همچنان بازند.
+- [ ] P05.01 مدل مشترک Collab، protobuf و Rust؛ بررسی نسخه و مهاجرت بدون از دست دادن ID. ممیزی محلی: `FieldType` در Rust اکنون شماره‌های ۰ تا ۱۴ دارد و Formula/Rollup در آن نیست؛ پیاده‌سازی فعلی ستون `RichText` را نگه می‌دارد و تعریف را زیر `databaseFormulaFields`/`databaseRollupFields` در `ViewPB.extra` همان نما می‌گذارد. برای مدل بومی باید شماره‌های موجود و `field_id` ثابت بمانند، شمارهٔ تازه فقط افزوده شود، دادهٔ سلول‌های متنی قبلی حفظ و تعریف‌های همهٔ نماهای هر دیتابیس جمع‌آوری شوند؛ تعارض تعریف یک شناسه میان نماها باید پیش از مهاجرت حل شود. پیش از پشتیبانی Collab و سرویس‌های Cloud/کلاینت قدیمی هیچ داده‌ای تبدیل نشود.
+- [ ] P05.02 evaluator نوع‌دار، Relation dependency، cycle detection، cache/invalidation. ارزیاب Flutter و خروجی نوع‌دار Rollup برای Formula همان ردیف موجود است؛ نتیجه در cell یا backend query نوشته نمی‌شود. بهبود محلی این مرحله: `RollupFieldService.save` وجود فعلی Relation/property مقصد و سازگاری aggregation عدد/تاریخ را دوباره بررسی می‌کند و تعارض هم‌زمان Formula/Rollup روی یک شناسه را نمی‌پذیرد. تعریف‌های قدیمی تبدیل یا پاک نمی‌شوند؛ اعتبارسنجی سمت backend و حل race همگام‌سازی باز است.
+- [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ و موبایل اضافه شد؛ نوع محاسبه‌ای در Edit Property ستون دسکتاپ نمایش داده و بدون ردیف قابل ویرایش است. مدل native، تغییر نوع property موجود، سایر نماها و ویرایش header موبایل همچنان بازند. مرحلهٔ فعلی فقط guard ذخیرهٔ Rollup محلی را افزوده و اجرای تست/analyze/build به زمان QA گروهی موکول است.
 - معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
 
 ## P06 — Buttons و Templates

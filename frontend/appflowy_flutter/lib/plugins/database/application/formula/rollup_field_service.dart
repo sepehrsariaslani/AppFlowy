@@ -22,6 +22,14 @@ class RollupFieldService {
     required String fieldId,
     required RollupDefinition definition,
   }) async {
+    final validationError = await _definitionValidationError(
+      databaseController: databaseController,
+      definition: definition,
+    );
+    if (validationError != null) {
+      return FlowyResult.failure(FlowyError(msg: validationError));
+    }
+
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
@@ -29,6 +37,12 @@ class RollupFieldService {
         final definitions = rawDefinitions is Map
             ? Map<String, dynamic>.from(rawDefinitions)
             : <String, dynamic>{};
+        final rawFormulas = extra['databaseFormulaFields'];
+        if (rawFormulas is Map && rawFormulas.containsKey(fieldId)) {
+          throw const FormatException(
+            'این ویژگی هم‌زمان به‌عنوان Formula تعریف شده است.',
+          );
+        }
         definitions[fieldId] = definition.toJson();
         extra[_metadataKey] = definitions;
       },
@@ -41,6 +55,49 @@ class RollupFieldService {
       },
       FlowyResult.failure,
     );
+  }
+
+  static Future<String?> _definitionValidationError({
+    required DatabaseController databaseController,
+    required RollupDefinition definition,
+  }) async {
+    final relationField = databaseController.fieldController
+        .getField(definition.relationFieldId);
+    if (relationField == null ||
+        relationField.fieldType != FieldType.Relation) {
+      return 'ویژگی ارتباطی انتخاب‌شده دیگر در دسترس نیست.';
+    }
+
+    try {
+      final targetFields = await targetFieldsForRelation(
+        databaseController: databaseController,
+        relationFieldId: definition.relationFieldId,
+      );
+      final matchingFields = targetFields
+          .where((field) => field.id == definition.targetFieldId)
+          .toList(growable: false);
+      if (matchingFields.isEmpty) {
+        return 'ویژگی مقصد انتخاب‌شده دیگر در دیتابیس مرتبط وجود ندارد.';
+      }
+
+      final targetType = matchingFields.single.fieldType;
+      if (definition.aggregation.requiresNumbers &&
+          targetType != FieldType.Number) {
+        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی عددی معتبر است.';
+      }
+      if (definition.aggregation.requiresDates &&
+          targetType != FieldType.DateTime &&
+          targetType != FieldType.CreatedTime &&
+          targetType != FieldType.LastEditedTime) {
+        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی تاریخ معتبر است.';
+      }
+    } on FormatException catch (error) {
+      return error.message.toString();
+    } catch (_) {
+      return 'ویژگی مقصد Rollup قابل بررسی نیست.';
+    }
+
+    return null;
   }
 
   static Future<List<FieldInfo>> targetFieldsForRelation({
