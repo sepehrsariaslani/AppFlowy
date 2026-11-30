@@ -53,6 +53,12 @@ class GridRowSelectionController extends ChangeNotifier {
     _selectedRowIds.removeAll(staleRows);
     notifyListeners();
   }
+
+  void completeDeletion(Iterable<String> rowIds) {
+    _selectedRowIds.removeAll(rowIds);
+    if (_selectedRowIds.isEmpty) _isSelecting = false;
+    notifyListeners();
+  }
 }
 
 class GridRowSelectionScope extends InheritedNotifier<GridRowSelectionController> {
@@ -103,8 +109,8 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
     }
   }
 
-  Future<void> _deleteSelectedRows() async {
-    if (_deleting || widget.controller.selectedRowIds.isEmpty) return;
+  Future<void> _deleteSelectedRows(Set<String> confirmedRowIds) async {
+    if (_deleting || confirmedRowIds.isEmpty) return;
     setState(() => _deleting = true);
     try {
       if (!await _canDelete()) {
@@ -116,8 +122,12 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         return;
       }
 
+      if (!mounted) return;
       final viewId = context.read<GridBloc>().viewId;
-      final rowIds = widget.controller.selectedRowIds.toList();
+      final rowIds = confirmedRowIds
+          .intersection(widget.controller.selectedRowIds)
+          .toList();
+      if (rowIds.isEmpty) return;
       final result = await RowBackendService.deleteRows(viewId, rowIds);
       if (!mounted) return;
       if (result.isFailure) {
@@ -126,7 +136,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         );
         return;
       }
-      widget.controller.finish();
+      widget.controller.completeDeletion(rowIds);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -139,14 +149,15 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
   }
 
   void _confirmDelete() {
-    if (_deleting || widget.controller.selectedRowIds.isEmpty) return;
+    final confirmedRowIds = widget.controller.selectedRowIds;
+    if (_deleting || confirmedRowIds.isEmpty) return;
     showCancelAndDeleteDialog(
       context: context,
       title: 'grid.row.delete'.tr(),
       description: 'grid.row.deleteSelectedRowsPrompt'.tr(),
       confirmLabel: 'grid.row.delete'.tr(),
       closeOnAction: true,
-      onDelete: () => unawaited(_deleteSelectedRows()),
+      onDelete: () => unawaited(_deleteSelectedRows(confirmedRowIds)),
     );
   }
 

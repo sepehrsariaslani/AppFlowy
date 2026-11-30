@@ -291,7 +291,7 @@ Synced blocks,S,غایب از این checkout,در مسیرهای متناظر �
 Tabbed view,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Table,T,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Table of contents,T,موجود/معادل در کد,گردآوری عنوان‌ها با یک پیمایش و بدون کپی همهٔ بلوک‌ها انجام می‌شود؛ دو تست ترتیب تودرتو و سند ۵۰۰۰ پاراگرافی موفق شدند. benchmark و QA رابط و sync باز است.
-Table view,T,ناتمام یا فقط بخشی,Grid در desktop/mobile انتخاب چند ردیف و حذف تأییدشده با بازبینی مجدد قفل/مجوز و یک درخواست DeleteRows دارد؛ bulk edit، تست و QA runtime باز است.
+Table view,T,ناتمام یا فقط بخشی,Grid در desktop/mobile انتخاب چند ردیف و حذف تأییدشده با بازبینی مجدد قفل/مجوز و یک درخواست DeleteRows دارد؛ درخواست به انتخاب زمان تأیید محدود است؛ bulk edit، تست و QA runtime باز است.
 Tabs Beta,T,ناتمام یا فقط بخشی,تب‌های دسکتاپ AppFlowy با reorder و pin و reopen و نوار دائمی و انتخاب بر اساس identity موجودند؛ parity و persistence و QA باز است. بازیابی محلی تب‌های باز و pin و انتخاب فعال به تفکیک account/workspace اضافه شد؛ QA باز. پایداری ترتیب/انتخاب تب‌های home موبایل per account/workspace و RTL؛ QA باز. تاریخچهٔ دائمی Back/Forward و closed tabs در snapshot مجاز؛ QA باز.
 Teamspaces,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Template buttons,T,ناتمام یا فقط بخشی,بلوک دکمه می‌تواند blockهای Markdown درج کند یا صفحهٔ زیرمجموعه با محتوای اولیه بسازد؛ چند action زنجیره‌ای، تغییر property و triggerهای Notion هنوز نیست.
