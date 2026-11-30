@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -95,6 +97,38 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   bool get _isBusy =>
       _savingTemplateId != null || _isPersisting || _isEditingTemplate;
 
+  Future<bool> _ensureCanEditView() async {
+    String? errorKey;
+    try {
+      final viewResult =
+          await ViewBackendService.getView(widget.controller.viewId);
+      final view = viewResult.fold((value) => value, (_) => null);
+      if (view == null) {
+        errorKey = 'databaseTemplates.permissionCheckFailed';
+      } else if (view.isLocked) {
+        errorKey = 'databaseTemplates.permissionDenied';
+      } else {
+        final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+          view.id,
+          failOnLookupError: true,
+        );
+        errorKey = access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+                  level == ShareAccessLevel.readAndWrite
+              ? null
+              : 'databaseTemplates.permissionDenied',
+          (_) => 'databaseTemplates.permissionCheckFailed',
+        );
+      }
+    } catch (_) {
+      errorKey = 'databaseTemplates.permissionCheckFailed';
+    }
+
+    if (errorKey == null) return true;
+    if (mounted) setState(() => _error = errorKey!.tr());
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -165,6 +199,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
       _error = null;
     });
     try {
+      if (!await _ensureCanEditView()) return;
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.controller.viewId,
         update: (extra) {
@@ -260,10 +295,18 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   }
 
   Future<void> _createRowFromTemplate(_DatabaseRowTemplate template) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
     setState(() {
       _savingTemplateId = template.id;
       _error = null;
     });
+
+    if (!await _ensureCanEditView()) {
+      if (mounted) setState(() => _savingTemplateId = null);
+      return;
+    }
 
     RowMetaPB? row;
     try {
