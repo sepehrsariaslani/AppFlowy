@@ -1,6 +1,10 @@
 import 'dart:convert';
 
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/widgets/setting/database_setting_action.dart';
+import 'package:appflowy/plugins/database/widgets/setting/database_settings_list.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/setting_entities.pbenum.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,5 +35,36 @@ void main() {
       expect(next.showImagePreview, mode == GalleryPreviewMode.image);
       expect(next.showPageCover, mode == GalleryPreviewMode.cover);
     }
+  });
+
+  test('list property selection survives serialization and can be reset', () {
+    final view = ViewPB()..extra = listDatabaseViewExtra();
+    expect(isListDatabaseView(view), isTrue);
+    final selected = const GalleryViewSettings()
+        .copyWith(visiblePropertyIds: {'status', 'due'});
+    final extra = jsonDecode(view.extra) as Map<String, dynamic>;
+    extra[appFlowyGalleryViewSettingsKey] = selected.toJson();
+    final restored = GalleryViewSettings.fromExtra(jsonEncode(extra));
+    expect(restored.visiblePropertyIds, {'status', 'due'});
+    expect(
+      restored.copyWith(resetVisiblePropertyIds: true).visiblePropertyIds,
+      isNull,
+    );
+    expect(
+      read(restored.copyWith(visiblePropertyIds: <String>{}).toJson())
+          .visiblePropertyIds,
+      isEmpty,
+    );
+  });
+
+  test('grid settings expose the display controls when explicitly enabled', () {
+    expect(
+      actionsForDatabaseLayout(DatabaseLayoutPB.Grid, showGallerySettings: true),
+      contains(DatabaseSettingAction.showGalleryLayout),
+    );
+    expect(
+      actionsForDatabaseLayout(DatabaseLayoutPB.Grid),
+      isNot(contains(DatabaseSettingAction.showGalleryLayout)),
+    );
   });
 }

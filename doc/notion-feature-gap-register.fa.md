@@ -316,7 +316,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نسخهٔ فهرست کارت‌محور در اپ شخصی؛ نوع ذخیره‌شده Grid است و تنظیمات propertyهای نمای Notion هنوز نیست)
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم propertyهای کارت به metadata view افزوده شده، اما native List و grouping/peek و QA هنوز باز است)
 - Link previews
 - Linked view of data source
 - Live database data
@@ -553,3 +553,5 @@
 - ۲۹ نوامبر — feat: Crop محلی غیرمخرب و مسیر Embed؛ P03.03/P01.06b. Crop تک‌تصویر managed local با پیش‌نمایش و دو بازه، کنترل ابعاد/حجم و فایل PNG جدید؛ اصل برای undo حفظ می‌شود، Cloud/remote/gallery و مدیریت فایل‌های orphan باز. Embed مستقیم از slash موبایل/دسکتاپ با placeholder و URL معتبر، بازکردن صریح HTTPS در مرورگر داخلی موبایل در صورت پشتیبانی و مرورگر خارجی fallback؛ iframe داخل سند هنوز پیاده نشده و dependency native جدید اضافه نشد. guard مشترک mobile block actions و منوی embed. تست geometry و parse چهار ترجمه اضافه شد؛ Flutter/analyze/build و runtime و Rust/undo/export باز. گام بعد QA و ادامهٔ P03.01/P03.04؛ embed inline و crop پیشرفته در شکاف‌ها باز بمانند.
 
 - ۲۹ نوامبر — feat: میانبر nesting و انتخاب گروهی؛ P03.01/P03.02. Tab/Shift+Tab فقط block mode و sibling range زنده، indent به انتهای فرزندان sibling قبلی و outdent پس از والد، بدون flatten یا تغییر ID؛ محدودیت جدول/ستون و جلوگیری از خالی‌کردن ستون در move معمولی. Ctrl/Cmd+A در block mode انتخاب هم‌والد، رفتار inline/table/code دست‌نخورده. قرارداد container مشترک drag و shortcut؛ منوی بلوک selection حاصل عملیات را حفظ می‌کند و guard تبدیل cross-parent اضافه شد. سه تست و چهار ترجمه parse شدند؛ Flutter/analyze/build، Undo واقعی و QA keyboard/IME اجرا نشدند. گام بعد P03.04 block linking و ممیزی دسترسی/کارایی؛ Embed inline و QA رسانه مستقل بازند.
+
+- ۳۰ نوامبر — P04.01: List از popover تنظیم Gallery فقط کنترل propertyهای کارت را نمایش می‌دهد؛ تنظیمات در metadata همان view ذخیره و عنوان اصلی در کارت حفظ می‌شود. اکشن از منوی دسکتاپ و header موبایل در دسترس است؛ تست‌های serialization و انتخاب action نوشته شده‌اند ولی اجرا نشده‌اند. نوع ذخیره‌شده همچنان Grid است؛ native List، grouping، peek و QA بازند.

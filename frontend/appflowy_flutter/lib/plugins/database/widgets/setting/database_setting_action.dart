@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/toolbar/calendar_layout_setting.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
@@ -91,7 +92,10 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
           hoverColor: Theme.of(context).hoverColor,
           radius: BorderRadius.circular(4),
           text: FlowyText(
-            title(),
+            this == DatabaseSettingAction.showGalleryLayout &&
+                    isListDatabaseView(databaseController.view)
+                ? 'databaseList.layout'.tr()
+                : title(),
             lineHeight: 1.0,
             color: AFThemeExtension.of(context).textColor,
           ),

@@ -42,9 +42,12 @@ class MobileTabBarHeader extends StatelessWidget {
               final actions = Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (isGalleryDatabaseView(currentView.view)) ...[
+                  if (isGalleryDatabaseView(currentView.view) ||
+                      isListDatabaseView(currentView.view)) ...[
                     FlowyIconButton(
-                      tooltipText: 'databaseGallery.layout'.tr(),
+                      tooltipText: isListDatabaseView(currentView.view)
+                          ? 'databaseList.layout'.tr()
+                          : 'databaseGallery.layout'.tr(),
                       width: 36,
                       height: 36,
                       icon: const Icon(Icons.tune, size: 20),
@@ -52,7 +55,9 @@ class MobileTabBarHeader extends StatelessWidget {
                         context,
                         showHeader: true,
                         showCloseButton: true,
-                        title: 'databaseGallery.layout'.tr(),
+                        title: isListDatabaseView(currentView.view)
+                            ? 'databaseList.layout'.tr()
+                            : 'databaseGallery.layout'.tr(),
                         builder: (_) => GalleryViewSettingsPopover(
                           databaseController: controller,
                           useFullWidth: true,

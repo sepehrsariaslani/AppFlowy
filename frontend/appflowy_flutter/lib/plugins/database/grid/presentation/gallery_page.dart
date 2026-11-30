@@ -225,13 +225,14 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
       userProfile: _gridBloc.userProfile,
       isCompact: widget.isListView,
-      showCover: gallerySettings.showPageCover,
+      showCover: !widget.isListView && gallerySettings.showPageCover,
       showDocumentPreview:
           !widget.isListView && gallerySettings.showDocumentPreview,
       galleryImagePreview: !widget.isListView &&
           gallerySettings.previewMode == GalleryPreviewMode.image,
       documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
+      forcePrimary: true,
     );
   }
 

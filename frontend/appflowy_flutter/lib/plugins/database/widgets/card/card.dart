@@ -58,6 +58,7 @@ class RowCard extends StatefulWidget {
     this.galleryImagePreview = false,
     this.documentPreviewRevision = 0,
     this.visiblePropertyIds,
+    this.forcePrimary = false,
     this.feedMode = false,
     this.expandedFeedPreview = false,
     this.showFeedMedia = true,
@@ -106,6 +107,9 @@ class RowCard extends StatefulWidget {
   final bool galleryImagePreview;
   final int documentPreviewRevision;
   final Set<String>? visiblePropertyIds;
+  /// Gallery and list cards keep the primary field visible even if hidden in
+  /// the underlying grid, and use it as the title cell.
+  final bool forcePrimary;
   final bool feedMode;
   final bool expandedFeedPreview;
   final bool showFeedMedia;
@@ -136,6 +140,7 @@ class _RowCardState extends State<RowCard> {
       isEditing: widget.isEditing,
       rowController: rowController,
       feedMode: widget.feedMode,
+      forcePrimary: widget.forcePrimary,
     )..add(const CardEvent.initial());
   }
 

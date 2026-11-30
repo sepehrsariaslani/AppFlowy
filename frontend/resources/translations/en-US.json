@@ -3884,6 +3884,9 @@
   "databaseList": {
     "name": "List",
     "createView": "Create List view",
+    "layout": "List display",
+    "loadFailed": "List settings could not be loaded.",
+    "saveFailed": "List settings could not be saved.",
     "empty": "There are no pages in this list yet."
   },
   "databaseTimeline": {

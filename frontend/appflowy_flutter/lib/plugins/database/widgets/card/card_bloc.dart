@@ -22,6 +22,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
     required bool isEditing,
     required this.rowController,
     this.feedMode = false,
+    this.forcePrimary = false,
   }) : super(
           CardState.initial(
             _makeCells(
@@ -29,6 +30,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
               groupFieldId,
               rowController,
               feedMode: feedMode,
+              forcePrimary: forcePrimary,
             ),
             isEditing,
             rowController.rowMeta,
@@ -43,6 +45,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
   final String viewId;
   final RowController rowController;
   final bool feedMode;
+  final bool forcePrimary;
 
   VoidCallback? _rowCallback;
 
@@ -89,7 +92,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
         if (!isClosed) {
           final cells =
               _makeCells(fieldController, groupFieldId, rowController,
-                  feedMode: feedMode);
+                  feedMode: feedMode, forcePrimary: forcePrimary);
           add(CardEvent.didReceiveCells(cells, reason));
         }
       },
@@ -107,6 +110,7 @@ List<CellMeta> _makeCells(
   String? groupFieldId,
   RowController rowController, {
   bool feedMode = false,
+  bool forcePrimary = false,
 }) {
   // Only show the non-hidden cells and cells that aren't of the grouping field
   final cellContext = rowController.loadCells();
@@ -114,11 +118,11 @@ List<CellMeta> _makeCells(
   cellContext.removeWhere((cellContext) {
     final fieldInfo = fieldController.getField(cellContext.fieldId);
     return fieldInfo == null ||
-        (!(feedMode && fieldInfo.isPrimary) &&
+        (!((feedMode || forcePrimary) && fieldInfo.isPrimary) &&
             !(fieldInfo.visibility?.isVisibleState() ?? false)) ||
         (groupFieldId != null && cellContext.fieldId == groupFieldId);
   });
-  if (feedMode) {
+  if (feedMode || forcePrimary) {
     final index = cellContext.indexWhere((cell) =>
         fieldController.getField(cell.fieldId)?.isPrimary == true);
     if (index > 0) cellContext.insert(0, cellContext.removeAt(index));

@@ -37,7 +37,8 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
     final cells = actionsForDatabaseLayout(
       widget.databaseController.databaseLayout,
       showGallerySettings:
-          isGalleryDatabaseView(widget.databaseController.view),
+          isGalleryDatabaseView(widget.databaseController.view) ||
+          isListDatabaseView(widget.databaseController.view),
     )
         .where((action) => !isFeed || action == DatabaseSettingAction.showProperties)
         .map(

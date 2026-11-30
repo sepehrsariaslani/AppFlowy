@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
+import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
@@ -35,6 +36,11 @@ class _GalleryViewSettingsPopoverState
   String? _error;
 
   bool get _disabled => _isSaving || !_loaded || !_editable;
+  bool get _isList => isListDatabaseView(widget.databaseController.view);
+  String get _loadFailedMessage =>
+      (_isList ? 'databaseList.loadFailed' : 'databaseGallery.loadFailed').tr();
+  String get _saveFailedMessage =>
+      (_isList ? 'databaseList.saveFailed' : 'databaseGallery.saveFailed').tr();
 
   Future<bool> _canEdit() async {
     final id = widget.databaseController.viewId;
@@ -70,10 +76,11 @@ class _GalleryViewSettingsPopoverState
       if (result.isFailure) throw StateError('Gallery unavailable');
       final view = result.getOrThrow();
       // Never replace malformed metadata with defaults after a failed read.
-      final decoded = view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
+      final decoded =
+          view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
       if (decoded is! Map ||
           (decoded.containsKey(appFlowyGalleryViewSettingsKey) &&
-           decoded[appFlowyGalleryViewSettingsKey] is! Map)) {
+              decoded[appFlowyGalleryViewSettingsKey] is! Map)) {
         throw const FormatException('Invalid gallery metadata');
       }
       final editable = await _canEdit();
@@ -87,7 +94,7 @@ class _GalleryViewSettingsPopoverState
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'databaseGallery.loadFailed'.tr();
+        _error = _loadFailedMessage;
         _isLoading = false;
       });
     }
@@ -137,7 +144,7 @@ class _GalleryViewSettingsPopoverState
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _error = 'databaseGallery.saveFailed'.tr();
+        _error = _saveFailedMessage;
       });
     }
   }
@@ -158,8 +165,9 @@ class _GalleryViewSettingsPopoverState
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(_error ?? 'databaseGallery.loadFailed'.tr()),
-            TextButton(onPressed: _loadSettings,
+            Text(_error ?? _loadFailedMessage),
+            TextButton(
+              onPressed: _loadSettings,
               child: Text('databaseGallery.previewRetry'.tr())),
           ]),
         ),
@@ -176,8 +184,10 @@ class _GalleryViewSettingsPopoverState
     final selectedPropertyIds = _settings.visiblePropertyIds ??
         availableProperties.map((field) => field.id).toSet();
 
-    final matchingProperties = availableProperties.where((field) =>
-        field.name.toLowerCase().contains(_query.trim().toLowerCase())).toList();
+    final normalizedQuery = _query.trim().toLowerCase();
+    final matchingProperties = availableProperties
+        .where((field) => field.name.toLowerCase().contains(normalizedQuery))
+        .toList();
     return SizedBox(
       width: widget.useFullWidth ? double.infinity : 300,
       child: ConstrainedBox(
@@ -189,50 +199,66 @@ class _GalleryViewSettingsPopoverState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'databaseGallery.cardSize'.tr(),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final size in GalleryCardSize.values)
-                      ChoiceChip(
-                        label: Text('databaseGallery.${size.name}'.tr()),
-                        selected: _settings.cardSize == size,
-                        onSelected: _disabled
-                            ? null
-                            : (_) => _save((current) => current.copyWith(cardSize: size)),
-                      ),
-                  ],
-                ),
-                const Divider(height: 20),
-                Text('databaseGallery.cardPreview'.tr(),
-                  style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final mode in GalleryPreviewMode.values)
-                      ChoiceChip(
-                        label: Text('databaseGallery.previewMode_${mode.name}'.tr()),
-                        selected: _settings.previewMode == mode,
-                        onSelected: _disabled ? null : (_) =>
-                            _save((current) => current.withPreviewMode(mode)),
-                      ),
-                  ],
-                ),
-                if (_settings.previewMode == GalleryPreviewMode.image)
-                  Text('databaseGallery.imagePreviewHint'.tr(),
-                    style: Theme.of(context).textTheme.bodySmall),
-                const Divider(height: 20),
+                if (!_isList) ...[
+                  Text(
+                    'databaseGallery.cardSize'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final size in GalleryCardSize.values)
+                        ChoiceChip(
+                          label: Text('databaseGallery.${size.name}'.tr()),
+                          selected: _settings.cardSize == size,
+                          onSelected: _disabled
+                              ? null
+                              : (_) => _save(
+                                    (current) =>
+                                        current.copyWith(cardSize: size),
+                                  ),
+                        ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  Text(
+                    'databaseGallery.cardPreview'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final mode in GalleryPreviewMode.values)
+                        ChoiceChip(
+                          label: Text(
+                            'databaseGallery.previewMode_${mode.name}'.tr(),
+                          ),
+                          selected: _settings.previewMode == mode,
+                          onSelected: _disabled
+                              ? null
+                              : (_) => _save(
+                                    (current) => current.withPreviewMode(mode),
+                                  ),
+                        ),
+                    ],
+                  ),
+                  if (_settings.previewMode == GalleryPreviewMode.image)
+                    Text(
+                      'databaseGallery.imagePreviewHint'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  const Divider(height: 20),
+                ],
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        'databaseGallery.propertiesOnCard'.tr(),
+                        _isList
+                            ? LocaleKeys.grid_settings_properties.tr()
+                            : 'databaseGallery.propertiesOnCard'.tr(),
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                     ),

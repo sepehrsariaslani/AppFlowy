@@ -1123,6 +1123,9 @@
   "databaseList": {
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
+    "layout": "نمایش فهرست",
+    "loadFailed": "تنظیمات فهرست بارگیری نشد.",
+    "saveFailed": "تنظیمات فهرست ذخیره نشد.",
     "empty": "هنوز صفحه‌ای در این فهرست نیست."
   },
   "databaseTimeline": {
