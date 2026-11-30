@@ -239,6 +239,11 @@ enum GalleryCardSize { small, medium, large }
 enum GalleryPreviewMode { none, cover, content, image }
 enum DatabasePageOpenMode { center, side, fullPage }
 
+List<DatabasePageOpenMode> galleryListOpenModes({required bool isMobile}) =>
+    isMobile
+        ? const [DatabasePageOpenMode.center, DatabasePageOpenMode.fullPage]
+        : DatabasePageOpenMode.values;
+
 class GalleryViewSettings {
   const GalleryViewSettings({
     this.cardSize = GalleryCardSize.medium,
