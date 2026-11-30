@@ -9,10 +9,11 @@ import 'package:flutter_math_fork/flutter_math.dart';
 /// reference resolution, file operations or template execution.
 class FeedDocumentItem {
   const FeedDocumentItem(this.type, this.text, this.depth, {this.level = 2,
-    this.checked = false});
+    this.checked = false, this.unsupported = false});
   final String type, text;
   final int depth, level;
   final bool checked;
+  final bool unsupported;
 }
 
 class FeedDocumentSnapshot {
@@ -79,17 +80,67 @@ FeedDocumentSnapshot extractFeedDocumentSnapshot(DocumentDataPB document) {
         'link_preview', 'sub_page', 'grid', 'board', 'calendar',
         'outline', 'template_button', 'toggle_list',
       }.contains(block.ty);
-      if (text.trim().isEmpty && !marker) continue;
+      final unsupported = feedBlockNeedsFallback(block.ty);
+      if (!feedSnapshotShouldRetainBlock(
+        type: block.ty,
+        text: text,
+        hasMarker: marker,
+      )) {
+        continue;
+      }
       characters += text.runes.length;
       final level = data['level'];
       items.add(FeedDocumentItem(block.ty, text, depth,
-        level: level is int ? level : 2, checked: data['checked'] == true));
+        level: level is int ? level : 2,
+        checked: data['checked'] == true,
+        unsupported: unsupported));
     } catch (_) {
       // Malformed attributes are never rendered verbatim.
     }
   }
   return FeedDocumentSnapshot(List.unmodifiable(items), truncated || pending.isNotEmpty);
 }
+
+bool feedBlockNeedsFallback(String type) => !const {
+      'paragraph',
+      'page',
+      'text',
+      'heading',
+      'bulleted_list',
+      'numbered_list',
+      'todo_list',
+      'toggle_list',
+      'quote',
+      'callout',
+      'code',
+      'code_block',
+      'math_equation',
+      'divider',
+      'image',
+      'multi_image',
+      'file',
+      'video',
+      'audio',
+      'link_preview',
+      'sub_page',
+      'grid',
+      'board',
+      'calendar',
+      'outline',
+      'template_button',
+      'simple_column',
+      'simple_columns',
+      'simple_table',
+      'simple_table_row',
+      'simple_table_cell',
+    }.contains(type);
+
+bool feedSnapshotShouldRetainBlock({
+  required String type,
+  required String text,
+  required bool hasMarker,
+}) =>
+    text.trim().isNotEmpty || hasMarker || feedBlockNeedsFallback(type);
 
 class FeedDocumentSnapshotPage extends StatelessWidget {
   const FeedDocumentSnapshotPage({super.key, required this.items});
@@ -112,6 +163,30 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
   }
 
   Widget _item(BuildContext context, ThemeData theme, FeedDocumentItem item) {
+    if (item.unsupported) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'databaseFeed.unsupportedBlock'.tr(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (item.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              SelectableText(item.text, style: theme.textTheme.bodyMedium),
+            ],
+          ],
+        ),
+      );
+    }
     if (item.type == 'divider') return const Divider();
     if (item.type == 'math_equation') {
       return SingleChildScrollView(scrollDirection: Axis.horizontal,

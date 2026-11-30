@@ -9,6 +9,31 @@ void main() {
     expect(feedBoundedText('[{"insert":"abc"}]', 2), 'ab');
     expect(feedBoundedText({'insert': 'abc'}, 5), '');
   });
+  test('unsupported blocks are retained as explicit reader fallbacks', () {
+    expect(feedBlockNeedsFallback('paragraph'), isFalse);
+    expect(feedBlockNeedsFallback('heading'), isFalse);
+    expect(feedBlockNeedsFallback('grid'), isFalse);
+    expect(feedBlockNeedsFallback('simple_columns'), isFalse);
+    expect(feedBlockNeedsFallback('simple_table_cell'), isFalse);
+    expect(feedBlockNeedsFallback('column'), isTrue);
+    expect(feedBlockNeedsFallback('unknown_custom_block'), isTrue);
+    expect(
+      feedSnapshotShouldRetainBlock(
+        type: 'unknown_custom_block',
+        text: '',
+        hasMarker: false,
+      ),
+      isTrue,
+    );
+    expect(
+      feedSnapshotShouldRetainBlock(
+        type: 'paragraph',
+        text: '  ',
+        hasMarker: false,
+      ),
+      isFalse,
+    );
+  });
   test('YouTube oEmbed accepts only canonical public video IDs', () {
     const id = 'dQw4w9WgXcQ';
     for (final url in [

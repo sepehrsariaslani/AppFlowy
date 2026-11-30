@@ -43,7 +43,7 @@
 
 ## P04 — Database Views (Table, Board, Calendar, Timeline, Gallery, List, Feed, Chart, Dashboard)
 - [ ] P04.01 ممیزی نماهای موجود؛ Gallery/List properties، card preview، peek، grouping. List از popover تنظیم Gallery فقط کنترل propertyهای ردیف را می‌گیرد؛ تنظیمات در `extra` همان view ذخیره می‌شود و عنوان اصلی همیشه نمایش داده می‌شود. انتخاب property هر Gallery/List از visibility سراسری ستون مستقل است و property مخفی در دیتابیس را می‌تواند فقط در همان view نشان دهد. حالت بازشدن Center/Side/Full page در metadata ذخیره شده؛ دسکتاپ Side به RowDetailPage و Full page پس از بازبینی قفل/دسترسی/ردیف به DatabaseDocumentPlugin می‌رود؛ موبایل در Full page از مسیر MobileRowDetailPage و Side فعلاً از Center استفاده می‌کند. انتخاب Group by در تنظیمات Gallery/List به گروه‌بندی Rust متصل شد و گروه‌ها با اعلان زنده و سربرگ‌های باز/بسته‌شونده نمایش می‌یابند؛ نمایش گروه‌های بدون مقدار هم در metadata هر view ذخیره می‌شود؛ native List و QA بازند.
-- [ ] P04.02 Feed: UX، رسانه، نظرات، peek، reader و edit با مجوز؛ backend افزونهٔ Cloud و محدودیت‌ها.
+- [ ] P04.02 Feed: UX، رسانه، نظرات، peek، reader و edit با مجوز؛ backend افزونهٔ Cloud و محدودیت‌ها. پیش‌نمایش محدود صفحهٔ فرزند اکنون بلوک‌های ناشناخته را با fallback ترجمه‌شده نشان می‌دهد و متن قابل‌استخراج را حفظ می‌کند؛ رندر بومی همهٔ بلوک‌ها، استقرار Cloud و QA بازند.
 - [ ] P04.03 Table/Board/Calendar/Timeline: multi-select، bulk edit، group، drag/resize، frozen columns، row detail، RTL.
 - [ ] P04.04 Chart/Dashboard: series، data source، aggregation، فیلتر، layout و performance.
 - [ ] P04.05 چندمنبعی و linked view، فیلتر/Sort/group، قفل و native view compatibility.
@@ -319,3 +319,5 @@ flutter build macos --debug
 - ۳۰ نوامبر — feat: visibility مستقل property در کارت؛ P04.01. فهرست تنظیمات Gallery/List propertyهای پنهان در دیتابیس را هم نشان می‌دهد؛ انتخاب صریح هر view بر visibility سراسری غلبه می‌کند، مقدار پیش‌فرض همچنان از وضعیت ستون پیروی می‌کند و عنوان اصلی اجباری است. چهار آزمون منطق visibility نوشته شده‌اند اما اجرا نشده‌اند؛ کنترل visibility در viewهای دیگر و QA باز است.
 
 - ۳۰ نوامبر — feat: نمایش گروه‌های بدون مقدار در Gallery/List؛ P04.01. گزینهٔ فارسی/انگلیسی هنگام فعال بودن Group by نمایان است، وضعیت `hide_ungrouped` را در metadata همان view ذخیره می‌کند و renderer گروه پیش‌فرض را بر همان اساس پنهان/نمایان می‌کند؛ رفتار Board مستقل باقی می‌ماند. آزمون round-trip تنظیم نوشته شده و اجرا نشده؛ Flutter/analyze/build و QA بازند.
+
+- ۳۰ نوامبر — fix: fallback بلوک‌های ناشناخته در پیش‌نمایش Feed؛ P04.02. پیش‌نمایش محدود صفحهٔ فرزند بلوک ناشناخته/خالی را دیگر بی‌صدا حذف نمی‌کند؛ fallback ترجمه‌شده نشان داده می‌شود و متن در صورت وجود حفظ می‌شود. صفحهٔ اصلی Feed reader قبلاً fallback مشابه داشت؛ تست پوشش انواع شناخته‌شده/ناشناخته نوشته شده اما اجرا نشده؛ رندر واقعی همهٔ انواع، Flutter/analyze/build و QA بازند.
