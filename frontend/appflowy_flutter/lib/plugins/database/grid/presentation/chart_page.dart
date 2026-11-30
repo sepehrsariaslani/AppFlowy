@@ -330,6 +330,37 @@ class _ChartPageState extends State<ChartPage> {
                   : null,
             ),
           ),
+          if (_settings.chartType == DatabaseChartType.donut) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 165,
+              child: DropdownButtonFormField<DatabaseChartDonutHoleSize>(
+                value: _settings.donutHoleSize,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.donutHoleSize'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final size in DatabaseChartDonutHoleSize.values)
+                    DropdownMenuItem(
+                      value: size,
+                      child: Text('databaseChart.donutHoleSize_${size.name}'.tr()),
+                    ),
+                ],
+                onChanged: editable
+                    ? (size) {
+                        if (size != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(donutHoleSize: size),
+                          ));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+          ],
           if (_settings.chartType != DatabaseChartType.number) ...[
             const SizedBox(width: 10),
             SizedBox(
@@ -680,6 +711,7 @@ class _ChartPageState extends State<ChartPage> {
                   points: points,
                   seriesCount: series.length,
                   chartType: chartType,
+                  donutHoleSize: _settings.donutHoleSize,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
@@ -1378,6 +1410,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.points,
     required this.seriesCount,
     required this.chartType,
+    required this.donutHoleSize,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
@@ -1388,6 +1421,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final List<_ChartPoint> points;
   final int seriesCount;
   final DatabaseChartType chartType;
+  final DatabaseChartDonutHoleSize donutHoleSize;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
@@ -1558,7 +1592,8 @@ class _DatabaseChartPainter extends CustomPainter {
         Paint()
           ..color = colors[index % colors.length]
           ..style = PaintingStyle.stroke
-          ..strokeWidth = side * .2
+          ..strokeWidth = side * (1 - donutHoleSize.holeRatio) /
+              (1 + donutHoleSize.holeRatio)
           ..strokeCap = StrokeCap.butt,
       );
       startAngle += sweep;
@@ -1571,6 +1606,7 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
+      oldDelegate.donutHoleSize != donutHoleSize ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor;

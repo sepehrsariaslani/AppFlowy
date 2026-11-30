@@ -23,6 +23,16 @@ enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
 
 enum DatabaseChartDateBucket { day, month, year }
 
+enum DatabaseChartDonutHoleSize { small, medium, large }
+
+extension DatabaseChartDonutHoleSizeRatio on DatabaseChartDonutHoleSize {
+  double get holeRatio => switch (this) {
+    DatabaseChartDonutHoleSize.small => .5,
+    DatabaseChartDonutHoleSize.medium => 2 / 3,
+    DatabaseChartDonutHoleSize.large => .8,
+  };
+}
+
 class ChartMetric {
   const ChartMetric(this.fieldId, this.aggregation);
 
@@ -52,6 +62,7 @@ class ChartViewSettings {
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
+    this.donutHoleSize = DatabaseChartDonutHoleSize.medium,
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
   });
@@ -99,6 +110,10 @@ class ChartViewSettings {
           (candidate) => candidate.name == settings['date_bucket'],
           orElse: () => DatabaseChartDateBucket.month,
         ),
+        donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
+          (candidate) => candidate.name == settings['donut_hole_size'],
+          orElse: () => DatabaseChartDonutHoleSize.medium,
+        ),
       );
   }
 
@@ -107,6 +122,7 @@ class ChartViewSettings {
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
+  final DatabaseChartDonutHoleSize donutHoleSize;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
 
@@ -118,6 +134,7 @@ class ChartViewSettings {
     DatabaseChartType? chartType,
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
+    DatabaseChartDonutHoleSize? donutHoleSize,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
   }) =>
@@ -129,6 +146,7 @@ class ChartViewSettings {
         chartType: chartType ?? this.chartType,
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
+        donutHoleSize: donutHoleSize ?? this.donutHoleSize,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
       );
@@ -139,6 +157,7 @@ class ChartViewSettings {
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
+        'donut_hole_size': donutHoleSize.name,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
       };
