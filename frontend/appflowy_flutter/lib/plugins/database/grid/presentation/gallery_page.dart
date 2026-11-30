@@ -152,7 +152,6 @@ class _GalleryPageState extends State<GalleryPage> {
     if (_groups.isNotEmpty) {
       return _buildGroupedGallery(
         context,
-        state,
         gallerySettings: gallerySettings,
         editable: editable,
       );
@@ -235,8 +234,7 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   Widget _buildGroupedGallery(
-    BuildContext context,
-    GridState state, {
+    BuildContext context, {
     required GalleryViewSettings gallerySettings,
     required bool editable,
   }) {
@@ -336,9 +334,6 @@ class _GalleryPageState extends State<GalleryPage> {
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
         child: _buildCreateCard(context, compact: widget.isListView),
       ));
-    }
-    if (state.visibleRows < state.rowInfos.length) {
-      children.add(_buildLoadMoreCard(context));
     }
     if (children.isEmpty) {
       return Center(
