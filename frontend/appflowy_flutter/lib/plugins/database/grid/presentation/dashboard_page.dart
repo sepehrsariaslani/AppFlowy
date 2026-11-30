@@ -288,7 +288,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     await _replaceCard(card.id, (item) => item.copyWith(
       sourceViewId: selected, clearSource: selected == widget.view.id,
       chart: ChartViewSettings(chartType: item.chart.chartType,
-        aggregation: item.chart.aggregation, dateBucket: item.chart.dateBucket),
+        aggregation: item.chart.aggregation, dateBucket: item.chart.dateBucket,
+        donutHoleSize: item.chart.donutHoleSize),
     ));
   }
 
