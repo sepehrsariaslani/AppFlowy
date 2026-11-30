@@ -2993,6 +2993,8 @@
     "saveFailed": "Could not save the template. Try again.",
     "createFailed": "Could not create a row from this template. Try again.",
     "rollbackFailed": "The row could not be created completely. A partial row may remain.",
+    "permissionDenied": "You do not have permission to edit this database.",
+    "permissionCheckFailed": "Could not verify edit permission; the action was not performed.",
     "deleteTitle": "Delete template",
     "deletePrompt": "Delete this template?",
     "delete": "Delete",
