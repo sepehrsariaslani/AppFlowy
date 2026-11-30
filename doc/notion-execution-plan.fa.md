@@ -1,6 +1,6 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
-تاریخ: ۳۰ نوامبر ۲۰۲۶ — شاخهٔ اصلی: main
+تاریخ: ۱ دسامبر ۲۰۲۶ — شاخهٔ اصلی: main
 
 این فایل صف اجرایی ایجنت‌هاست؛ [نقشهٔ راه تفصیلی](notion-feature-parity-roadmap.fa.md) تاریخچه و جزئیات فنی را نگه می‌دارد. [CSV ۳۲۶ قابلیت](notion-feature-inventory-326.fa.csv) و [شکاف‌ها](notion-feature-gap-register.fa.md) مرجع پوشش قابلیت‌ها هستند، نه آمار تست runtime. قابلیت‌های نسخهٔ توزیعی AppFlowy که در checkout وجود ندارند نیز جزو دامنه‌اند. قبل از شروع هر فاز، آیتم‌های CSV مرتبط را دوباره از روی کد ممیزی کن؛ پس از پیاده‌سازی وضعیت و شاهد را در CSV و gap register نیز اصلاح کن. عناوین کاتالوگ ثابت‌اند مگر ممیزی جدید مستند شود.
 
@@ -74,9 +74,10 @@
 - معیار خروج: ارسال واقعی بدون دورزدن مجوز و پاسخ تکراری کنترل‌شده؛ آزمایش self-host.
 
 ## P09 — Synced Blocks و Wiki
-- [ ] P09.01 shared block identity/reference، sync، حذف/قطع ارتباط و conflict.
-- [ ] P09.02 wiki layout، owner، verification و expiration، backlinks.
+- [ ] P09.01 shared block identity/reference، sync، حذف/قطع ارتباط و conflict. ممیزی کد: `appflowy-local:` فقط پیوند ناوبری درون workspace است؛ شناسه/مرجع بلوک مشترک، propagation ویرایش، unlink/delete semantics و حل تعارض وجود ندارد.
+- [ ] P09.02 wiki layout، owner، verification و expiration، backlinks. نوار بازبینی صفحه و backlinks محلی موجودند؛ تاریخ انقضای اختیاری و شناسهٔ پایدار تأییدکننده در `View.extra` افزوده شد. wiki layout/هویت مالک و مجوز owner-only هنوز مدل یا مسیر اجرایی ندارند.
 - معیار خروج: چند سند با محتوای مشترک و دسترسی معتبر؛ no cross-workspace leakage.
+- وابستگی و محدودیت: وضعیت بازبینی و تاریخ انقضا فقط metadata صفحه‌اند؛ انقضا در UI اعمال می‌شود، مجوز سروری نیست. ماندگاری و نمایش آن روی دستگاه/کاربر دیگر به همگام‌شدن `View.extra` در backend وابسته است و هنوز runtime آزمایش نشده. `updateViewExtra` فعلی خواندن-سپس-نوشتن است، پس تعارض هم‌زمان بین نویسندگان metadata به تراکنش/CAS backend نیاز دارد. backlinks فقط `Document`های workspace فعال را lazily می‌خواند؛ خطاها را به‌عنوان نتیجهٔ ناقص نشان می‌دهد، اما آزمایش مجوز چندکاربره و نبود نشت بین workspaceها باز است. synced blocks برای انتشار چندسندی به قرارداد backend برای reference identity، ACL مقصد، propagation، حذف/قطع اتصال و تعارض نیاز دارد.
 
 ## P10 — Version History و Collaboration
 - [ ] P10.01 snapshots/version diff و restore با مجوز و سیاست retention.
@@ -333,3 +334,4 @@ flutter build macos --debug
 - ۱ دسامبر — feat: انتخاب و حذف گروهی Gallery/List؛ P04.03. در `gallery_page.dart` حالت انتخاب مشترک Grid برای کارت‌ها و گروه‌ها اضافه شد؛ انتخاب با checkbox یا لمس کارت، شمارش و تأیید حذف از ابزار مشترک انجام می‌شود و شناسه‌های stale پاک می‌شوند. مجوز و قفل از مسیر مشترک دوباره بررسی می‌شود؛ ترجمهٔ موجود استفاده شد. `git diff --check` و بازبینی کد؛ تست، analyze، build و QA اجرا نشده‌اند. گام بعد: ادامهٔ شکاف‌های نماهای دیتابیس و بررسی انتخاب گروه‌بندی‌شده در QA.
 - ۱ دسامبر — fix: بازبینی دسترسی محتوای سند Feed؛ P04.02. در `row_document_preview.dart` و `feed_attachment.dart` پیش از خواندن سند، بازکردن ارجاع یا لینک و دانلود پیوست، نتیجهٔ lookup سطح دسترسی سند نیز بررسی می‌شود؛ خطای lookup عملیات را متوقف می‌کند. قرارداد فعلی برای کاربر غایب در فهرست اشتراک مقدار readOnly بازمی‌گرداند، بنابراین این بررسی اثبات مستقل مجوز خواندن نیست؛ `getView` و مجوز backend همچنان اهمیت دارند. `git diff --check` بررسی شد؛ تست، analyze، build، QA و کنترل واقعی Cloud اجرا نشده‌اند. گام بعد: ادامهٔ رندر و دسترسی Feed و آزمون با کاربر مهمان.
 - ۱ دسامبر — fix: دسترس‌پذیری انتخاب تنظیمات؛ P01.06b. `settings_radio_select.dart` گزینه‌ها را با semantics انتخاب و keyboard و حداقل ارتفاع ۴۴ نمایش می‌دهد؛ `mobile_setting_item_widget.dart` حداقل ارتفاع ۴۸ برای گزینهٔ موبایل دارد. `settings_radio_select_test.dart` افزوده شد؛ تست/analyze/build و QA اجرا نشده‌اند، `git diff --check` بررسی شد. گام بعد: بررسی سایر تنظیمات و اجرای تست در مرحلهٔ QA.
+- ۱ دسامبر — feat: انقضای تأیید صفحه و انتساب پایدار؛ P09.02. نوار بازبینی سند می‌تواند تاریخ انقضای تأیید بگیرد؛ پس از پایان روز انتخاب‌شده وضعیت «منقضی/نیازمند بازبینی» نمایش می‌دهد. تاریخ با `showAppFlowyDatePicker` (جلالی در فارسی) انتخاب می‌شود؛ `verified_by_user_id` و `review_requested_by_user_id` کنار نام snapshot ذخیره می‌شوند. تغییر فقط `View.extra` را به‌روزرسانی می‌کند و محتوای بلوک سند را تغییر نمی‌دهد؛ مجوز همان قفل و `isEditable` فعلی است، owner-only یا انقضای سمت سرور فراهم نیست. تست، analyze/build، sync بین دستگاه و QA مجوز اجرا نشده‌اند. synced blocks هنوز نیازمند مدل/قرارداد backend هستند.
