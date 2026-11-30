@@ -19,6 +19,9 @@
 ## شکاف‌های مهم برای ساخت روی شاخهٔ خودمان
 
 - بهینه‌سازی listener نمودار Dashboard در کد افزوده شده؛ اثر اعلان‌های ویرایش سلول، sync و کارایی روی دادهٔ واقعی نیازمند QA است.
+- حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.
+- Gallery/List هم انتخاب چند ردیف و حذف گروهی از نوار مشترک دارند؛ عملکرد انتخاب در گروه‌های چندصفحه‌ای و موبایل هنوز QA نشده است.
+- API Rust additive برای Gallery/List اضافه شد: summary/count و صفحهٔ حداکثر ۵۰تایی با revision و stale response. UI هنوز استفاده نمی‌کند؛ `GetGroups` همهٔ `GroupPB.rows` را می‌فرستد و اعلان‌های زندهٔ گروه index مطلق در لیست کامل دارند. اتصال initial summary/page و invalidation listener در `doc/database-view-pagination-contract.fa.md` باز است.
 
 - حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.
 - Gallery/List هم انتخاب چند ردیف و حذف گروهی از نوار مشترک دارند؛ تراکم ردیف List اکنون فشرده/راحت و per-view است و تنظیم از metadata همان view persistence دارد. List موبایل از تنظیمات نما Center/Full page را انتخاب می‌کند؛ Side در موبایل در Center باز می‌شود. عملکرد انتخاب در گروه‌های چندصفحه‌ای و موبایل هنوز QA نشده است.
@@ -310,7 +313,7 @@
 
 ### G
 
-- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت، visibility مستقل هر view، Center/Side/Full page و group by Rust در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود، پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها و Gallery بومی و QA در نسخه‌های دیگر نیست)
+- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت، visibility مستقل هر view، Center/Side/Full page و group by Rust در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود؛ API summary/page نسخه‌دار Rust اضافه شده اما UI هنوز به آن وصل نیست و `GetGroups` همهٔ ردیف‌های گروه را می‌فرستد؛ پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها، Gallery بومی و QA در نسخه‌های دیگر نیست)
 - Google Drive embed
 - Guest management controls
 

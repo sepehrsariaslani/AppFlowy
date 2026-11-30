@@ -6,6 +6,7 @@ use collab_database::views::{GroupMap, GroupMapBuilder, GroupSettingBuilder, Gro
 use serde::{Deserialize, Serialize};
 use std::fmt::Display;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct GroupSetting {
@@ -104,7 +105,11 @@ pub struct GroupData {
   pub is_default: bool,
   pub is_visible: bool,
   pub(crate) rows: Vec<Row>,
+  rows_revision_epoch: u64,
+  rows_revision: u64,
 }
+
+static NEXT_GROUP_ROWS_REVISION: AtomicU64 = AtomicU64::new(1);
 
 impl Display for GroupData {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -121,7 +126,17 @@ impl GroupData {
       is_default,
       is_visible,
       rows: vec![],
+      rows_revision_epoch: NEXT_GROUP_ROWS_REVISION.fetch_add(1, Ordering::Relaxed),
+      rows_revision: 0,
     }
+  }
+
+  pub(crate) fn rows_revision(&self) -> String {
+    format!("{}:{}", self.rows_revision_epoch, self.rows_revision)
+  }
+
+  pub(crate) fn bump_rows_revision(&mut self) {
+    self.rows_revision = self.rows_revision.wrapping_add(1);
   }
 
   pub fn contains_row(&self, row_id: &RowId) -> bool {
@@ -140,6 +155,7 @@ impl GroupData {
       None => {},
       Some(pos) => {
         self.rows.remove(pos);
+        self.bump_rows_revision();
       },
     }
   }
@@ -149,6 +165,7 @@ impl GroupData {
     tracing::trace!("[Database Group]: Add row:{} to group:{}", row.id, self.id);
     if !self.rows.iter().any(|r| r.id == row.id) {
       self.rows.push(row);
+      self.bump_rows_revision();
     }
   }
 
@@ -162,6 +179,7 @@ impl GroupData {
     );
     if index < self.rows.len() {
       self.rows.insert(index, row);
+      self.bump_rows_revision();
     } else {
       tracing::error!(
         "Insert row index:{} beyond the bounds:{},",
