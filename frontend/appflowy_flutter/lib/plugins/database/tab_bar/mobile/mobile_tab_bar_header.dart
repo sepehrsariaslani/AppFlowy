@@ -86,6 +86,7 @@ class MobileTabBarHeader extends StatelessWidget {
                                   )
                                 : MobileOpenModeSettings(
                                     viewId: currentView.viewId,
+                                    databaseController: controller,
                                   ),
                       ),
                     ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/database/board/presentation/board_view_settings.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/toolbar/grid_view_settings.dart';
@@ -14,9 +15,14 @@ import 'package:flutter/material.dart';
 /// Mobile access to open-mode preferences for views whose settings live in
 /// desktop toolbars. Gallery, List and Feed expose their own settings.
 class MobileOpenModeSettings extends StatefulWidget {
-  const MobileOpenModeSettings({super.key, required this.viewId});
+  const MobileOpenModeSettings({
+    super.key,
+    required this.viewId,
+    required this.databaseController,
+  });
 
   final String viewId;
+  final DatabaseController databaseController;
 
   static bool supports(ViewPB view) => _settingsKey(view) != null;
 
@@ -30,6 +36,7 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
   bool _loading = true;
   bool _saving = false;
   bool _editable = false;
+  ViewLayoutPB? _layout;
   String? _error;
 
   bool get _disabled => _loading || _saving || !_editable;
@@ -66,6 +73,7 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
       if (!mounted) return;
       setState(() {
         _mode = mode;
+        _layout = view.layout;
         _editable = editable;
         _loading = false;
       });
@@ -157,6 +165,13 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
                 ),
             ],
           ),
+          if (_layout == ViewLayoutPB.Calendar) ...[
+            const Divider(height: 20),
+            CalendarPropertyVisibilitySettings(
+              databaseController: widget.databaseController,
+              useFullWidth: true,
+            ),
+          ],
           if (!_editable)
             Padding(
               padding: const EdgeInsets.only(top: 8),

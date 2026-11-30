@@ -54,7 +54,7 @@ Button trigger,B,غایب از این checkout,در مسیرهای متناظر 
 Calculations,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Calendar command menu,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Calendar mobile apps,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Calendar view,C,موجود/معادل در کد,حالت Center/Side/Full page در metadata و نوار ابزار دسکتاپ دارد؛ موبایل تنظیم آن را نمایش می‌دهد؛ شروع هفته و نمایش آخرهفته در چیدمان ماه اعمال می‌شود؛ runtime/QA باز است. این معادل Notion Calendar مستقل نیست.
+Calendar view,C,موجود/معادل در کد,حالت Center/Side/Full page در metadata و نوار ابزار دسکتاپ دارد؛ موبایل تنظیم آن را نمایش می‌دهد؛ شروع هفته و نمایش آخرهفته در چیدمان ماه اعمال می‌شود؛ propertyهای کارت رویداد به‌صورت مستقل per-view در دسکتاپ/موبایل ذخیره و زنده نمایش داده می‌شوند؛ runtime/QA باز است. این معادل Notion Calendar مستقل نیست.
 Chart axes and colors,C,ناتمام یا فقط بخشی,محور مقدار و رنگ‌های سازگار با پوسته خودکار رسم می‌شوند؛ انتخاب دستی رنگ، محور چندگانه و تنظیمات پیشرفته هنوز نیست.
 Chart view,C,ناتمام یا فقط بخشی,نمای نمودار متصل به دیتابیس با نوع میله‌ای/خطی/حلقه‌ای/عدد (KPI)، گروه‌بندی و شمارش ردیف یا جمع/میانگین/کمینه/بیشینه/شمارش مقدار عددی اضافه شده؛ نمودار میله‌ای/خطی تا چهار سری عددی با تجمیع مستقل دارد؛ فیلتر مستقل AND/OR تخت روی متن/عدد/تاریخ/انتخاب/چک‌باکس/URL اضافه شد؛ فیلترهای تودرتو و property محاسبه‌ای و امکانات پیشرفتهٔ Notion هنوز نیست.
 Closed access,C,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -232,7 +232,7 @@ Private access,P,ناتمام یا فقط بخشی,بخشی از جریان در
 Profile New,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Property defaults,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Property edited trigger,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Property visibility,P,ناتمام یا فقط بخشی,Gallery/List/Feed می‌توانند visibility propertyهای کارت را مستقل از جدول اصلی در metadata همان view انتخاب و بازنشانی کنند؛ QA/runtime و کنترل‌های سایر نماها باز است.
+Property visibility,P,ناتمام یا فقط بخشی,Gallery/List/Feed/Board/Calendar می‌توانند visibility propertyهای کارت را مستقل از جدول اصلی در metadata همان view انتخاب و بازنشانی کنند؛ کنترل Calendar/Board در دسکتاپ و موبایل موجود است؛ Timeline و سایر کارت‌ها، QA/runtime باز است.
 Public integrations,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Public page publishing,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Public sharing restrictions,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

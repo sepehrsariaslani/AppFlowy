@@ -18,6 +18,28 @@ import '../application/calendar_bloc.dart';
 import 'calendar_event_editor.dart';
 import 'calendar_row_navigation.dart';
 
+class CalendarCardPropertyVisibility extends InheritedWidget {
+  const CalendarCardPropertyVisibility({
+    super.key,
+    required this.visiblePropertyIds,
+    required super.child,
+  });
+
+  final Set<String>? visiblePropertyIds;
+
+  static Set<String>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<
+          CalendarCardPropertyVisibility>()?.visiblePropertyIds;
+
+  @override
+  bool updateShouldNotify(CalendarCardPropertyVisibility oldWidget) {
+    final oldIds = oldWidget.visiblePropertyIds;
+    final newIds = visiblePropertyIds;
+    if (oldIds == null || newIds == null) return oldIds != newIds;
+    return oldIds.length != newIds.length || !oldIds.containsAll(newIds);
+  }
+}
+
 class EventCard extends StatefulWidget {
   const EventCard({
     super.key,
@@ -79,6 +101,8 @@ class _EventCardState extends State<EventCard> {
       viewId: viewId,
       rowCache: rowCache,
       isEditing: false,
+      visiblePropertyIds: CalendarCardPropertyVisibility.of(context),
+      forcePrimary: true,
       cellBuilder: cellBuilder,
       isCompact: true,
       onTap: (context) {
