@@ -127,19 +127,6 @@ class _CalendarPageState extends State<CalendarPage> {
     'اسفند',
   ];
 
-  // Jalali weekday names are ordered Saturday through Friday. The user-facing
-  // week-start setting is stored as Sunday=0 / Monday=1, so rotate this list
-  // when rendering the calendar header.
-  static const _weekDayNames = [
-    'شنبه',
-    'یکشنبه',
-    'دوشنبه',
-    'سه‌شنبه',
-    'چهارشنبه',
-    'پنجشنبه',
-    'جمعه',
-  ];
-
   static const _lastCalendarPage = (3177 - 1) * 12 + 9;
 
   @override
@@ -333,6 +320,7 @@ class _CalendarPageState extends State<CalendarPage> {
         final month = _monthAtPage(_currentPageIndex);
         final firstDayOfWeek = _firstDayOfWeek(settings);
         final showWeekends = settings?.showWeekends ?? true;
+        final weekDayNames = _localizedWeekDayNames(context);
         final isRtl = Directionality.of(context) == TextDirection.rtl;
         final visibleColumns = _visibleWeekdayOffsets(
           firstDayOfWeek,
@@ -354,9 +342,7 @@ class _CalendarPageState extends State<CalendarPage> {
                           child: Padding(
                             padding: CalendarSize.daysOfWeekInsets,
                             child: FlowyText.regular(
-                              _weekDayNames[
-                                (firstDayOfWeek + 1 + column) % 7
-                              ],
+                              weekDayNames[(firstDayOfWeek + column) % 7],
                               fontSize: 9,
                               color: Theme.of(context).hintColor,
                             ),
@@ -474,8 +460,17 @@ class _CalendarPageState extends State<CalendarPage> {
 
   int _firstDayOfWeek(CalendarLayoutSettingPB? settings) {
     final configured = settings?.firstDayOfWeek ?? 0;
-    // The setting menu currently supports Sunday (0) and Monday (1).
-    return configured == 1 ? 1 : 0;
+    // Values follow DateTime.weekday % 7: Sunday=0 through Saturday=6.
+    return configured >= 0 && configured < 7 ? configured : 0;
+  }
+
+  List<String> _localizedWeekDayNames(BuildContext context) {
+    final formatter = DateFormat.E(context.locale.toLanguageTag());
+    final sunday = DateTime(2024, 1, 7);
+    return List.generate(
+      7,
+      (offset) => formatter.format(sunday.add(Duration(days: offset))),
+    );
   }
 
   List<int> _visibleWeekdayOffsets(int firstDayOfWeek, bool showWeekends) {

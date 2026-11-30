@@ -281,9 +281,7 @@ class FirstDayOfWeek extends StatelessWidget {
       popupBuilder: (context) {
         final symbols =
             DateFormat.EEEE(context.locale.toLanguageTag()).dateSymbols;
-        // starts from sunday
-        const len = 2;
-        final items = symbols.WEEKDAYS.take(len).indexed.map((entry) {
+        final items = symbols.WEEKDAYS.indexed.map((entry) {
           return StartFromButton(
             title: entry.$2,
             dayIndex: entry.$1,
@@ -296,13 +294,13 @@ class FirstDayOfWeek extends StatelessWidget {
         }).toList();
 
         return SizedBox(
-          width: 100,
+          width: 180,
           child: ListView.separated(
             shrinkWrap: true,
             itemBuilder: (_, index) => items[index],
             separatorBuilder: (_, __) =>
                 VSpace(GridSize.typeOptionSeparatorHeight),
-            itemCount: len,
+            itemCount: items.length,
           ),
         );
       },
