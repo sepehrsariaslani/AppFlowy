@@ -14,6 +14,7 @@ import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
@@ -32,6 +33,7 @@ import 'package:appflowy/workspace/application/action_navigation/action_navigati
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/util/int64_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -77,8 +79,11 @@ class _TimelinePageState extends State<TimelinePage> {
   )..add(const GridEvent.initial());
   late TimelineViewSettings _settings;
   late DatabasePageOpenMode _openMode;
+  late ViewPB _currentView = widget.view;
+  late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late DateTime _rangeStart;
   final ScrollController _chartScrollController = ScrollController();
+  final PopoverController _propertySettingsController = PopoverController();
   final Map<String, _TimelineDateRange?> _dateByRowId = {};
   final Set<String> _loadingRows = {};
   bool _didOpenInitialRow = false;
@@ -96,6 +101,21 @@ class _TimelinePageState extends State<TimelinePage> {
     super.initState();
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
     _openMode = _readOpenMode(widget.view.extra);
+    _viewListener.start(onViewUpdated: (view) {
+      if (!mounted || view.id != _currentView.id ||
+          view.extra == _currentView.extra) {
+        return;
+      }
+      setState(() {
+        _currentView = view;
+        final newSettings = TimelineViewSettings.fromExtra(view.extra);
+        if (newSettings.scale != _settings.scale) {
+          _rangeStart = _startForScale(_rangeStart, newSettings.scale);
+        }
+        _settings = newSettings;
+        _openMode = _readOpenMode(view.extra);
+      });
+    });
     _rangeStart = _startForScale(DateTime.now(), _settings.scale);
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
@@ -124,10 +144,26 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   @override
+  void didUpdateWidget(covariant TimelinePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.view.id != widget.view.id ||
+        oldWidget.view.extra != widget.view.extra) {
+      _currentView = widget.view;
+      final newSettings = TimelineViewSettings.fromExtra(widget.view.extra);
+      if (newSettings.scale != _settings.scale) {
+        _rangeStart = _startForScale(_rangeStart, newSettings.scale);
+      }
+      _settings = newSettings;
+      _openMode = _readOpenMode(widget.view.extra);
+    }
+  }
+
+  @override
   void dispose() {
     widget.databaseController.removeListener(
       onDatabaseChanged: _databaseCallbacks,
     );
+    unawaited(_viewListener.stop());
     _chartScrollController.dispose();
     _gridBloc.close();
     super.dispose();
@@ -426,6 +462,24 @@ class _TimelinePageState extends State<TimelinePage> {
               label: Text('databaseFeed.openPagesIn'.tr()),
             ),
           ),
+          if (!UniversalPlatform.isMobile)
+            AppFlowyPopover(
+              controller: _propertySettingsController,
+              constraints: BoxConstraints.loose(const Size(360, 460)),
+              direction: PopoverDirection.bottomWithCenterAligned,
+              offset: const Offset(0, 8),
+              triggerActions: PopoverTriggerFlags.none,
+              child: IconButton(
+                tooltip: 'databaseGallery.propertiesOnCard'.tr(),
+                onPressed: _propertySettingsController.show,
+                icon: const Icon(Icons.tune),
+              ),
+              popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
+                databaseController: widget.databaseController,
+                settingsKey: appFlowyTimelineViewSettingsKey,
+                defaultVisiblePropertyIds: const <String>{},
+              ),
+            ),
           IconButton(
             tooltip: 'databaseTimeline.refresh'.tr(),
             onPressed: selectedField == null ? null : _refreshDates,
@@ -1098,7 +1152,9 @@ class _TimelinePageState extends State<TimelinePage> {
         userProfile: _gridBloc.userProfile,
         isCompact: true,
         showCover: false,
-        visiblePropertyIds: primaryField == null ? null : {primaryField.id},
+        forcePrimary: true,
+        visiblePropertyIds: _settings.visiblePropertyIds ??
+            (primaryField == null ? null : {primaryField.id}),
       ),
     );
   }
@@ -1272,7 +1328,15 @@ class _TimelinePageState extends State<TimelinePage> {
         viewId: widget.view.id,
         update: (extra) {
           extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-          _mergeTimelineSettings(extra, newSettings.toJson());
+          final updates = newSettings.toJson()
+            ..remove('visible_property_ids');
+          _mergeTimelineSettings(
+            extra,
+            updates,
+            removeKeys: newSettings.endDateFieldId == null
+                ? const {'end_date_field_id'}
+                : const {},
+          );
         },
       );
       if (result.isFailure) throw StateError('Timeline settings failed');
@@ -1500,6 +1564,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _mergeTimelineSettings(
     Map<String, dynamic> extra,
     Map<String, Object?> updates,
+    {Set<String> removeKeys = const {}},
   ) {
     final raw = extra[appFlowyTimelineViewSettingsKey];
     if (extra.containsKey(appFlowyTimelineViewSettingsKey) && raw is! Map) {
@@ -1509,6 +1574,7 @@ class _TimelinePageState extends State<TimelinePage> {
         ? Map<String, dynamic>.from(raw)
         : <String, dynamic>{};
     settings.addAll(updates);
+    settings.removeWhere((key, _) => removeKeys.contains(key));
     extra[appFlowyTimelineViewSettingsKey] = settings;
   }
 
@@ -1539,7 +1605,9 @@ class _TimelinePageState extends State<TimelinePage> {
         viewId: widget.view.id,
         update: (extra) {
           extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-          _mergeTimelineSettings(extra, newSettings.toJson());
+          final updates = newSettings.toJson()
+            ..remove('visible_property_ids');
+          _mergeTimelineSettings(extra, updates);
         },
       );
       if (result.isFailure) throw StateError('Timeline settings failed');

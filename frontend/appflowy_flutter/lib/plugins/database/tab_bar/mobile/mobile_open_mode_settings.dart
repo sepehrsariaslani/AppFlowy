@@ -37,6 +37,7 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
   bool _saving = false;
   bool _editable = false;
   ViewLayoutPB? _layout;
+  bool _isTimeline = false;
   String? _error;
 
   bool get _disabled => _loading || _saving || !_editable;
@@ -74,6 +75,7 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
       setState(() {
         _mode = mode;
         _layout = view.layout;
+        _isTimeline = isTimelineDatabaseView(view);
         _editable = editable;
         _loading = false;
       });
@@ -165,10 +167,15 @@ class _MobileOpenModeSettingsState extends State<MobileOpenModeSettings> {
                 ),
             ],
           ),
-          if (_layout == ViewLayoutPB.Calendar) ...[
+          if (_layout == ViewLayoutPB.Calendar || _isTimeline) ...[
             const Divider(height: 20),
-            CalendarPropertyVisibilitySettings(
+            DatabaseCardPropertyVisibilitySettings(
               databaseController: widget.databaseController,
+              settingsKey: _isTimeline
+                  ? appFlowyTimelineViewSettingsKey
+                  : appFlowyCalendarViewSettingsKey,
+              defaultVisiblePropertyIds:
+                  _isTimeline ? const <String>{} : null,
               useFullWidth: true,
             ),
           ],

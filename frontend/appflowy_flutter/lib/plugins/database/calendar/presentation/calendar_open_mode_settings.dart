@@ -267,7 +267,7 @@ class _CalendarOpenModeSettingsPanelState
             ],
           ),
           const Divider(height: 20),
-          CalendarPropertyVisibilitySettings(
+          DatabaseCardPropertyVisibilitySettings(
             databaseController: widget.databaseController,
           ),
           if (!_editable)
@@ -292,33 +292,38 @@ class _CalendarOpenModeSettingsPanelState
   }
 }
 
-/// Per-view visibility controls for properties shown on calendar event cards.
+/// Per-view visibility controls for properties shown on database cards.
 /// A null selection follows the database's normal property visibility.
-class CalendarPropertyVisibilitySettings extends StatefulWidget {
-  const CalendarPropertyVisibilitySettings({
+class DatabaseCardPropertyVisibilitySettings extends StatefulWidget {
+  const DatabaseCardPropertyVisibilitySettings({
     super.key,
     required this.databaseController,
+    this.settingsKey = appFlowyCalendarViewSettingsKey,
+    this.defaultVisiblePropertyIds,
     this.useFullWidth = false,
   });
 
   final DatabaseController databaseController;
+  final String settingsKey;
+  final Set<String>? defaultVisiblePropertyIds;
   final bool useFullWidth;
 
   @override
-  State<CalendarPropertyVisibilitySettings> createState() =>
-      _CalendarPropertyVisibilitySettingsState();
+  State<DatabaseCardPropertyVisibilitySettings> createState() =>
+      _DatabaseCardPropertyVisibilitySettingsState();
 }
 
-class _CalendarPropertyVisibilitySettingsState
-    extends State<CalendarPropertyVisibilitySettings> {
-  CalendarViewSettings _settings = const CalendarViewSettings();
+class _DatabaseCardPropertyVisibilitySettingsState
+    extends State<DatabaseCardPropertyVisibilitySettings> {
+  Set<String>? _visiblePropertyIds;
   bool _loading = true;
   bool _saving = false;
   bool _editable = false;
+  bool _loaded = false;
   String? _error;
   String _fieldQuery = '';
 
-  bool get _disabled => _loading || _saving || !_editable;
+  bool get _disabled => _loading || _saving || !_loaded || !_editable;
 
   Future<bool> _canEdit() async {
     final result = await ViewBackendService.getView(
@@ -340,6 +345,7 @@ class _CalendarPropertyVisibilitySettingsState
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _loaded = false;
       _error = null;
     });
     try {
@@ -347,18 +353,25 @@ class _CalendarPropertyVisibilitySettingsState
         widget.databaseController.viewId,
       );
       final view = result.fold((value) => value, (_) => null);
-      if (view == null) throw StateError('Calendar view is unavailable');
+      if (view == null) throw StateError('Database view is unavailable');
       final decoded = view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
       if (decoded is! Map ||
-          (decoded.containsKey(appFlowyCalendarViewSettingsKey) &&
-              decoded[appFlowyCalendarViewSettingsKey] is! Map)) {
-        throw const FormatException('Invalid calendar settings');
+          (decoded.containsKey(widget.settingsKey) &&
+              decoded[widget.settingsKey] is! Map)) {
+        throw const FormatException('Invalid database view settings');
       }
+      final settings = decoded[widget.settingsKey];
+      final rawVisiblePropertyIds = settings is Map
+          ? settings['visible_property_ids']
+          : null;
       final editable = await _canEdit();
       if (!mounted) return;
       setState(() {
-        _settings = CalendarViewSettings.fromExtra(view.extra);
+        _visiblePropertyIds = rawVisiblePropertyIds is List
+            ? rawVisiblePropertyIds.whereType<String>().toSet()
+            : null;
         _editable = editable;
+        _loaded = true;
         _loading = false;
       });
     } catch (_) {
@@ -371,6 +384,7 @@ class _CalendarPropertyVisibilitySettingsState
   }
 
   Set<String> get _defaultVisiblePropertyIds =>
+      widget.defaultVisiblePropertyIds ??
       widget.databaseController.fieldController.fieldInfos
           .where((field) =>
               !field.isPrimary &&
@@ -381,7 +395,7 @@ class _CalendarPropertyVisibilitySettingsState
 
   Future<void> _setField(String fieldId, bool visible) {
     final selected = Set<String>.from(
-      _settings.visiblePropertyIds ?? _defaultVisiblePropertyIds,
+      _visiblePropertyIds ?? _defaultVisiblePropertyIds,
     );
     if (visible) {
       selected.add(fieldId);
@@ -402,15 +416,15 @@ class _CalendarPropertyVisibilitySettingsState
     try {
       if (!await _canEdit()) {
         if (mounted) setState(() => _editable = false);
-        throw StateError('Calendar view is read-only');
+        throw StateError('Database view is read-only');
       }
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.databaseController.viewId,
         update: (extra) {
-          final stored = extra[appFlowyCalendarViewSettingsKey];
-          if (extra.containsKey(appFlowyCalendarViewSettingsKey) &&
+          final stored = extra[widget.settingsKey];
+          if (extra.containsKey(widget.settingsKey) &&
               stored is! Map) {
-            throw const FormatException('Invalid calendar settings');
+            throw const FormatException('Invalid database view settings');
           }
           final next = stored is Map
               ? Map<String, dynamic>.from(stored)
@@ -420,13 +434,22 @@ class _CalendarPropertyVisibilitySettingsState
           } else {
             next['visible_property_ids'] = visiblePropertyIds.toList()..sort();
           }
-          extra[appFlowyCalendarViewSettingsKey] = next;
+          extra[widget.settingsKey] = next;
         },
       );
-      if (result.isFailure) throw StateError('Calendar settings could not be saved');
+      if (result.isFailure) {
+        throw StateError('Database view settings could not be saved');
+      }
       if (!mounted) return;
       setState(() {
-        _settings = CalendarViewSettings.fromExtra(result.getOrThrow().extra);
+        final decoded = jsonDecode(result.getOrThrow().extra);
+        final settings = decoded is Map ? decoded[widget.settingsKey] : null;
+        final rawVisiblePropertyIds = settings is Map
+            ? settings['visible_property_ids']
+            : null;
+        _visiblePropertyIds = rawVisiblePropertyIds is List
+            ? rawVisiblePropertyIds.whereType<String>().toSet()
+            : null;
         _saving = false;
       });
     } catch (_) {
@@ -452,14 +475,28 @@ class _CalendarPropertyVisibilitySettingsState
         child: Center(child: CircularProgressIndicator.adaptive()),
       );
     }
+    if (!_loaded) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error ?? 'notionParity.saveFailed'.tr()),
+            TextButton(
+              onPressed: _load,
+              child: Text('databaseGallery.previewRetry'.tr()),
+            ),
+          ],
+        ),
+      );
+    }
     final fields = widget.databaseController.fieldController.fieldInfos
         .where((field) => !field.isPrimary && !field.isGroupField)
         .where((field) => field.name
             .toLowerCase()
             .contains(_fieldQuery.trim().toLowerCase()))
         .toList();
-    final selected =
-        _settings.visiblePropertyIds ?? _defaultVisiblePropertyIds;
+    final selected = _visiblePropertyIds ?? _defaultVisiblePropertyIds;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,7 +510,7 @@ class _CalendarPropertyVisibilitySettingsState
               ),
             ),
             TextButton(
-              onPressed: _disabled || _settings.visiblePropertyIds == null
+              onPressed: _disabled || _visiblePropertyIds == null
                   ? null
                   : _resetVisibility,
               child: Text('databaseGallery.resetProperties'.tr()),

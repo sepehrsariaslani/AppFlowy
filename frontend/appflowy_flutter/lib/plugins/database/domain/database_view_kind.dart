@@ -457,6 +457,7 @@ class TimelineViewSettings {
     this.dateFieldId,
     this.endDateFieldId,
     this.scale = TimelineScale.month,
+    this.visiblePropertyIds,
   });
 
   factory TimelineViewSettings.fromExtra(String rawExtra) {
@@ -467,6 +468,7 @@ class TimelineViewSettings {
       if (settings is! Map) return const TimelineViewSettings();
       final dateFieldId = settings['date_field_id'];
       final endDateFieldId = settings['end_date_field_id'];
+      final rawVisiblePropertyIds = settings['visible_property_ids'];
       final scale = TimelineScale.values.firstWhere(
         (candidate) => candidate.name == settings['scale'],
         orElse: () => TimelineScale.month,
@@ -475,6 +477,9 @@ class TimelineViewSettings {
         dateFieldId: dateFieldId is String ? dateFieldId : null,
         endDateFieldId: endDateFieldId is String ? endDateFieldId : null,
         scale: scale,
+        visiblePropertyIds: rawVisiblePropertyIds is List
+            ? rawVisiblePropertyIds.whereType<String>().toSet()
+            : null,
       );
     } on FormatException {
       return const TimelineViewSettings();
@@ -484,24 +489,32 @@ class TimelineViewSettings {
   final String? dateFieldId;
   final String? endDateFieldId;
   final TimelineScale scale;
+  final Set<String>? visiblePropertyIds;
 
   TimelineViewSettings copyWith({
     String? dateFieldId,
     String? endDateFieldId,
     bool clearEndDateFieldId = false,
     TimelineScale? scale,
+    Set<String>? visiblePropertyIds,
+    bool resetVisiblePropertyIds = false,
   }) =>
       TimelineViewSettings(
         dateFieldId: dateFieldId ?? this.dateFieldId,
         endDateFieldId:
             clearEndDateFieldId ? null : endDateFieldId ?? this.endDateFieldId,
         scale: scale ?? this.scale,
+        visiblePropertyIds: resetVisiblePropertyIds
+            ? null
+            : visiblePropertyIds ?? this.visiblePropertyIds,
       );
 
   Map<String, Object?> toJson() => {
         if (dateFieldId != null) 'date_field_id': dateFieldId,
         if (endDateFieldId != null) 'end_date_field_id': endDateFieldId,
         'scale': scale.name,
+        if (visiblePropertyIds != null)
+          'visible_property_ids': visiblePropertyIds!.toList()..sort(),
       };
 }
 
