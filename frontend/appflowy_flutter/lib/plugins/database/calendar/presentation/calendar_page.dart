@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dar
 import 'package:appflowy/plugins/database/calendar/application/unschedule_event_bloc.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_event_card.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
+import 'package:appflowy/plugins/database/calendar/presentation/calendar_row_selection.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/tab_bar/desktop/setting_menu.dart';
@@ -104,6 +105,7 @@ class CalendarPage extends StatefulWidget {
 
 class _CalendarPageState extends State<CalendarPage> {
   final _eventController = EventController<CalendarDayEvent>();
+  final _rowSelectionController = CalendarRowSelectionController();
   late final CalendarBloc _calendarBloc;
   late ViewPB _currentView = widget.view;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
@@ -170,6 +172,7 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   void dispose() {
     _jalaliPageController.dispose();
+    _rowSelectionController.dispose();
     unawaited(_viewListener.stop());
     _calendarBloc.close();
     super.dispose();
@@ -177,96 +180,124 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
-    return CalendarCardPropertyVisibility(
-      visiblePropertyIds:
-          CalendarViewSettings.fromExtra(_currentView.extra).visiblePropertyIds,
-      child: CalendarControllerProvider(
-        controller: _eventController,
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider<CalendarBloc>.value(
-              value: _calendarBloc,
-            ),
-            BlocProvider(
-              create: (context) => PageAccessLevelBloc(view: widget.view)
-                ..add(
-                  PageAccessLevelEvent.initial(),
-                ),
-            ),
-          ],
-          child: MultiBlocListener(
-            listeners: [
-              BlocListener<CalendarBloc, CalendarState>(
-                listenWhen: (p, c) => p.initialEvents != c.initialEvents,
-                listener: (context, state) {
-                  _eventController.removeWhere((_) => true);
-                  _eventController.addAll(state.initialEvents);
-                },
+    return CalendarRowSelectionScope(
+      controller: _rowSelectionController,
+      child: CalendarCardPropertyVisibility(
+        visiblePropertyIds: CalendarViewSettings.fromExtra(
+          _currentView.extra,
+        ).visiblePropertyIds,
+        child: CalendarControllerProvider(
+          controller: _eventController,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<CalendarBloc>.value(
+                value: _calendarBloc,
               ),
-              BlocListener<CalendarBloc, CalendarState>(
-                listenWhen: (p, c) => p.deleteEventIds != c.deleteEventIds,
-                listener: (context, state) {
-                  _eventController.removeWhere(
-                    (element) =>
-                        state.deleteEventIds.contains(element.event!.eventId),
+              BlocProvider(
+                create: (context) => PageAccessLevelBloc(view: widget.view)
+                  ..add(
+                    PageAccessLevelEvent.initial(),
+                  ),
+              ),
+            ],
+            child: MultiBlocListener(
+              listeners: [
+                BlocListener<CalendarBloc, CalendarState>(
+                  listenWhen: (previous, current) =>
+                      previous.allEvents != current.allEvents,
+                  listener: (_, state) => _rowSelectionController.retainRows(
+                    state.allEvents.map((event) => event.eventId).toSet(),
+                  ),
+                ),
+                BlocListener<CalendarBloc, CalendarState>(
+                  listenWhen: (p, c) => p.initialEvents != c.initialEvents,
+                  listener: (context, state) {
+                    _eventController.removeWhere((_) => true);
+                    _eventController.addAll(state.initialEvents);
+                  },
+                ),
+                BlocListener<CalendarBloc, CalendarState>(
+                  listenWhen: (p, c) => p.deleteEventIds != c.deleteEventIds,
+                  listener: (context, state) {
+                    _eventController.removeWhere(
+                      (element) => state.deleteEventIds
+                          .contains(element.event!.eventId),
+                    );
+                  },
+                ),
+                BlocListener<CalendarBloc, CalendarState>(
+                  // Event create by click the + button or double click on the
+                  // calendar
+                  listenWhen: (p, c) => p.newEvent != c.newEvent,
+                  listener: (context, state) {
+                    if (state.newEvent != null) {
+                      _eventController.add(state.newEvent!);
+                    }
+                  },
+                ),
+                BlocListener<CalendarBloc, CalendarState>(
+                  // When an event is rescheduled
+                  listenWhen: (p, c) => p.updateEvent != c.updateEvent,
+                  listener: (context, state) {
+                    if (state.updateEvent != null) {
+                      _eventController.removeWhere(
+                        (element) =>
+                            element.event!.eventId ==
+                            state.updateEvent!.event!.eventId,
+                      );
+                      _eventController.add(state.updateEvent!);
+                    }
+                  },
+                ),
+                BlocListener<CalendarBloc, CalendarState>(
+                  listenWhen: (p, c) => p.openRow != c.openRow,
+                  listener: (context, state) {
+                    if (state.openRow != null) {
+                      unawaited(openCalendarRow(
+                        context: context,
+                        databaseController: _calendarBloc.databaseController,
+                        rowMeta: state.openRow!,
+                      ));
+                    }
+                  },
+                ),
+              ],
+              child: BlocBuilder<CalendarBloc, CalendarState>(
+                builder: (context, state) {
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: widget.databaseController.isLoading,
+                    builder: (_, value, ___) {
+                      if (value) {
+                        return const Center(
+                          child: CircularProgressIndicator.adaptive(),
+                        );
+                      }
+
+                      final calendar = _buildCalendar(
+                        context,
+                        _eventController,
+                        state.settings,
+                      );
+                      if (widget.shrinkWrap) return calendar;
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          CalendarRowSelectionToolbar(
+                            controller: _rowSelectionController,
+                            canSelectRows: context
+                                    .watch<PageAccessLevelBloc?>()
+                                    ?.state
+                                    .isEditable ==
+                                true,
+                          ),
+                          Expanded(child: calendar),
+                        ],
+                      );
+                    },
                   );
                 },
               ),
-              BlocListener<CalendarBloc, CalendarState>(
-                // Event create by click the + button or double click on the
-                // calendar
-                listenWhen: (p, c) => p.newEvent != c.newEvent,
-                listener: (context, state) {
-                  if (state.newEvent != null) {
-                    _eventController.add(state.newEvent!);
-                  }
-                },
-              ),
-              BlocListener<CalendarBloc, CalendarState>(
-                // When an event is rescheduled
-                listenWhen: (p, c) => p.updateEvent != c.updateEvent,
-                listener: (context, state) {
-                  if (state.updateEvent != null) {
-                    _eventController.removeWhere(
-                      (element) =>
-                          element.event!.eventId ==
-                          state.updateEvent!.event!.eventId,
-                    );
-                    _eventController.add(state.updateEvent!);
-                  }
-                },
-              ),
-              BlocListener<CalendarBloc, CalendarState>(
-                listenWhen: (p, c) => p.openRow != c.openRow,
-                listener: (context, state) {
-                  if (state.openRow != null) {
-                    unawaited(openCalendarRow(
-                      context: context,
-                      databaseController: _calendarBloc.databaseController,
-                      rowMeta: state.openRow!,
-                    ));
-                  }
-                },
-              ),
-            ],
-            child: BlocBuilder<CalendarBloc, CalendarState>(
-              builder: (context, state) {
-                return ValueListenableBuilder<bool>(
-                  valueListenable: widget.databaseController.isLoading,
-                  builder: (_, value, ___) {
-                    if (value) {
-                      return const Center(
-                        child: CircularProgressIndicator.adaptive(),
-                      );
-                    }
-                    return _buildCalendar(
-                      context,
-                      _eventController,
-                      state.settings,
-                    );
-                  },
-                );
-              },
             ),
           ),
         ),
@@ -636,6 +667,8 @@ class _CalendarPageState extends State<CalendarPage> {
         events: events,
         date: date,
         rowCache: _calendarBloc.rowCache,
+        selectionController: _rowSelectionController,
+        canSelectRows: isEditable,
         onCreateEvent: (date) =>
             _calendarBloc.add(CalendarEvent.createEvent(date)),
         position: position,

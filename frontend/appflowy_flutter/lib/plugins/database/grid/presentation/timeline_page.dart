@@ -16,6 +16,7 @@ import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
@@ -83,6 +84,8 @@ class _TimelinePageState extends State<TimelinePage> {
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late DateTime _rangeStart;
   final ScrollController _chartScrollController = ScrollController();
+  final GridRowSelectionController _rowSelectionController =
+      GridRowSelectionController();
   final PopoverController _propertySettingsController = PopoverController();
   final Map<String, _TimelineDateRange?> _dateByRowId = {};
   final Set<String> _loadingRows = {};
@@ -165,39 +168,43 @@ class _TimelinePageState extends State<TimelinePage> {
     );
     unawaited(_viewListener.stop());
     _chartScrollController.dispose();
+    _rowSelectionController.dispose();
     _gridBloc.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<GridBloc>.value(value: _gridBloc),
-        BlocProvider(
-          create: (_) => PageAccessLevelBloc(view: widget.view)
-            ..add(PageAccessLevelEvent.initial()),
-        ),
-      ],
-      child: BlocListener<ActionNavigationBloc, ActionNavigationState>(
-        listener: (context, state) {
-          final action = state.action;
-          if (action?.type == ActionType.openRow &&
-              action?.objectId == widget.view.id) {
-            final rowId = action!.arguments?[ActionArgumentKeys.rowId];
-            if (rowId != null) _openRow(context, rowId);
-          }
-        },
-        child: BlocConsumer<GridBloc, GridState>(
-          listener: _onGridStateChanged,
-          builder: (context, state) => state.loadingState.map(
-            idle: (_) => const SizedBox.shrink(),
-            loading: (_) => const Center(
-              child: CircularProgressIndicator.adaptive(),
-            ),
-            finish: (result) => result.successOrFail.fold(
-              (_) => _buildTimeline(context, state),
-              (error) => Center(child: AppFlowyErrorPage(error: error)),
+    return GridRowSelectionScope(
+      controller: _rowSelectionController,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<GridBloc>.value(value: _gridBloc),
+          BlocProvider(
+            create: (_) => PageAccessLevelBloc(view: widget.view)
+              ..add(PageAccessLevelEvent.initial()),
+          ),
+        ],
+        child: BlocListener<ActionNavigationBloc, ActionNavigationState>(
+          listener: (context, state) {
+            final action = state.action;
+            if (action?.type == ActionType.openRow &&
+                action?.objectId == widget.view.id) {
+              final rowId = action!.arguments?[ActionArgumentKeys.rowId];
+              if (rowId != null) _openRow(context, rowId);
+            }
+          },
+          child: BlocConsumer<GridBloc, GridState>(
+            listener: _onGridStateChanged,
+            builder: (context, state) => state.loadingState.map(
+              idle: (_) => const SizedBox.shrink(),
+              loading: (_) => const Center(
+                child: CircularProgressIndicator.adaptive(),
+              ),
+              finish: (result) => result.successOrFail.fold(
+                (_) => _buildTimeline(context, state),
+                (error) => Center(child: AppFlowyErrorPage(error: error)),
+              ),
             ),
           ),
         ),
@@ -240,6 +247,8 @@ class _TimelinePageState extends State<TimelinePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!widget.shrinkWrap)
+          GridRowSelectionToolbar(controller: _rowSelectionController),
         _buildToolbar(
           context,
           dateFields,
@@ -785,7 +794,10 @@ class _TimelinePageState extends State<TimelinePage> {
     required _TimelineDateRange range,
     required bool editable,
   }) {
+    final selectionController =
+        GridRowSelectionScope.maybeOf(context) ?? _rowSelectionController;
     final card = _buildRowCard(context, rowMeta);
+    if (selectionController.isSelecting) return card;
     if (!editable) return card;
 
     return Stack(
@@ -1123,43 +1135,95 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta) {
+    final selectionController =
+        GridRowSelectionScope.maybeOf(context) ?? _rowSelectionController;
     final databaseController = _gridBloc.databaseController;
     final primaryField = databaseController.fieldController.fieldInfos
         .firstWhereOrNull((field) => field.isPrimary);
+    final isSelecting = selectionController.isSelecting;
+    final isSelected =
+        selectionController.selectedRowIds.contains(rowMeta.id);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Directionality(
       textDirection: Directionality.of(context),
-      child: RowCard(
-        key: ValueKey('timeline_row_${rowMeta.id}'),
-        fieldController: databaseController.fieldController,
-        rowMeta: rowMeta,
-        viewId: widget.view.id,
-        rowCache: _gridBloc.rowCache,
-        isEditing: false,
-        cellBuilder: CardCellBuilder(databaseController: databaseController),
-        onTap: (_) => _openRow(context, rowMeta.id),
-        onStartEditing: () {},
-        onEndEditing: () {},
-        styleConfiguration: RowCardStyleConfiguration(
-          cellStyleMap: desktopBoardCardCellStyleMap(context),
-          showAccessory: false,
-          cardPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          hoverStyle: HoverStyle(
-            hoverColor:
-                Theme.of(context).colorScheme.primary.withValues(alpha: .1),
-            foregroundColorOnHover: AFThemeExtension.of(context).onBackground,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          RowCard(
+            key: ValueKey('timeline_row_${rowMeta.id}'),
+            fieldController: databaseController.fieldController,
+            rowMeta: rowMeta,
+            viewId: widget.view.id,
+            rowCache: _gridBloc.rowCache,
+            isEditing: false,
+            cellBuilder: CardCellBuilder(
+              databaseController: databaseController,
+            ),
+            onTap: (_) {
+              if (isSelecting) {
+                selectionController.toggle(rowMeta.id);
+              } else {
+                _openRow(context, rowMeta.id);
+              }
+            },
+            onStartEditing: () {},
+            onEndEditing: () {},
+            styleConfiguration: RowCardStyleConfiguration(
+              cellStyleMap: desktopBoardCardCellStyleMap(context),
+              showAccessory: false,
+              cardPadding: isSelecting
+                  ? EdgeInsets.fromLTRB(
+                      isRtl ? 8 : 32,
+                      4,
+                      isRtl ? 32 : 8,
+                      4,
+                    )
+                  : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              hoverStyle: HoverStyle(
+                hoverColor:
+                    Theme.of(context).colorScheme.primary.withValues(alpha: .1),
+                foregroundColorOnHover:
+                    AFThemeExtension.of(context).onBackground,
+              ),
+            ),
+            userProfile: _gridBloc.userProfile,
+            isCompact: true,
+            showCover: false,
+            forcePrimary: true,
+            visiblePropertyIds: _settings.visiblePropertyIds ??
+                (primaryField == null ? null : {primaryField.id}),
           ),
-        ),
-        userProfile: _gridBloc.userProfile,
-        isCompact: true,
-        showCover: false,
-        forcePrimary: true,
-        visiblePropertyIds: _settings.visiblePropertyIds ??
-            (primaryField == null ? null : {primaryField.id}),
+          if (isSelecting)
+            PositionedDirectional(
+              start: 4,
+              top: 2,
+              child: Semantics(
+                label: 'grid.row.selectRow'.tr(),
+                checked: isSelected,
+                button: true,
+                onTap: () => selectionController.toggle(rowMeta.id),
+                child: IgnorePointer(
+                  child: Icon(
+                    isSelected
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank,
+                    size: 22,
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
   void _onGridStateChanged(BuildContext context, GridState state) {
+    _rowSelectionController.retainRows(
+      state.rowInfos.map((row) => row.rowId).toSet(),
+    );
     state.loadingState.whenOrNull(
       finish: (result) {
         result.fold(

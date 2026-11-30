@@ -5,7 +5,9 @@ import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/calendar_card_cell_style.dart';
+import 'package:appflowy/plugins/database/calendar/presentation/calendar_row_selection.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/size.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -87,6 +89,11 @@ class _EventCardState extends State<EventCard> {
     if (rowInfo == null) {
       return const SizedBox.shrink();
     }
+    final selectionController = CalendarRowSelectionScope.maybeOf(context);
+    final isSelecting = selectionController?.isSelecting == true;
+    final isSelected = selectionController?.selectedRowIds
+            .contains(widget.event.eventId) ==
+        true;
 
     final cellBuilder = CardCellBuilder(
       databaseController: widget.databaseController,
@@ -106,7 +113,9 @@ class _EventCardState extends State<EventCard> {
       cellBuilder: cellBuilder,
       isCompact: true,
       onTap: (context) {
-        if (UniversalPlatform.isMobile) {
+        if (isSelecting) {
+          selectionController!.toggle(widget.event.eventId);
+        } else if (UniversalPlatform.isMobile) {
           unawaited(openCalendarRow(
             context: context,
             databaseController: widget.databaseController,
@@ -134,13 +143,52 @@ class _EventCardState extends State<EventCard> {
       color: Theme.of(context).colorScheme.surface,
       border: Border.fromBorderSide(
         BorderSide(
-          color: Theme.of(context).dividerColor,
-          width: 1,
+          color: isSelected
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).dividerColor,
+          width: isSelected ? 2 : 1,
         ),
       ),
       borderRadius: Corners.s6Border,
       boxShadow: const [],
     );
+
+    Widget cardBody = Padding(
+      padding: widget.padding,
+      child: Material(
+        color: Colors.transparent,
+        child: DecoratedBox(
+          decoration: decoration,
+          child: card,
+        ),
+      ),
+    );
+
+    if (isSelecting) {
+      cardBody = Row(
+        children: [
+          SizedBox(
+            width: UniversalPlatform.isMobile ? 48 : 40,
+            height: 48,
+            child: Center(
+              child: Checkbox.adaptive(
+                value: isSelected,
+                semanticLabel: 'grid.row.selectRow'.tr(),
+                visualDensity: UniversalPlatform.isMobile
+                    ? VisualDensity.standard
+                    : VisualDensity.compact,
+                materialTapTargetSize: UniversalPlatform.isMobile
+                    ? MaterialTapTargetSize.padded
+                    : MaterialTapTargetSize.shrinkWrap,
+                onChanged: (_) =>
+                    selectionController!.toggle(widget.event.eventId),
+              ),
+            ),
+          ),
+          Expanded(child: cardBody),
+        ],
+      );
+    }
 
     card = AppFlowyPopover(
       triggerActions: PopoverTriggerFlags.none,
@@ -178,19 +226,10 @@ class _EventCardState extends State<EventCard> {
           ),
         );
       },
-      child: Padding(
-        padding: widget.padding,
-        child: Material(
-          color: Colors.transparent,
-          child: DecoratedBox(
-            decoration: decoration,
-            child: card,
-          ),
-        ),
-      ),
+      child: cardBody,
     );
 
-    if (widget.isDraggable) {
+    if (widget.isDraggable && !isSelecting) {
       return Draggable<CalendarDayEvent>(
         data: widget.event,
         feedback: Container(

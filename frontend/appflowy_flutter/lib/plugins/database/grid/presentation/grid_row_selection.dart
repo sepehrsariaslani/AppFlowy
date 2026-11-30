@@ -152,16 +152,18 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
 
   @override
   Widget build(BuildContext context) {
+    final controller =
+        GridRowSelectionScope.maybeOf(context) ?? widget.controller;
     final editable =
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
-    final isSelecting = widget.controller.isSelecting;
-    final selectedCount = widget.controller.selectedRowIds.length;
+    final isSelecting = controller.isSelecting;
+    final selectedCount = controller.selectedRowIds.length;
 
     if (!isSelecting) {
       return Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(
-          onPressed: editable ? widget.controller.start : null,
+          onPressed: editable ? controller.start : null,
           icon: const Icon(Icons.checklist, size: 18),
           label: Text('grid.row.selectRows'.tr()),
         ),
@@ -178,7 +180,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
               .tr(args: [selectedCount.toString()])),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),
-            onPressed: _deleting ? null : widget.controller.clearSelection,
+            onPressed: _deleting ? null : controller.clearSelection,
             icon: const Icon(Icons.deselect),
           ),
           IconButton(
@@ -192,7 +194,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
                 : const Icon(Icons.delete_outline),
           ),
           TextButton(
-            onPressed: _deleting ? null : widget.controller.finish,
+            onPressed: _deleting ? null : controller.finish,
             child: Text('grid.row.doneSelecting'.tr()),
           ),
         ],

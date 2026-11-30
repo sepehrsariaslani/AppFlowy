@@ -507,6 +507,10 @@ GoRoute _mobileCalendarEventsPageRoute() {
           events: args[MobileCalendarEventsScreen.calendarEventsKey],
           rowCache: args[MobileCalendarEventsScreen.calendarRowCacheKey],
           viewId: args[MobileCalendarEventsScreen.calendarViewIdKey],
+          selectionController:
+              args[MobileCalendarEventsScreen.calendarSelectionControllerKey],
+          canSelectRows:
+              args[MobileCalendarEventsScreen.calendarCanSelectRowsKey],
         ),
         name: MobileCalendarEventsScreen.routeName,
       );
