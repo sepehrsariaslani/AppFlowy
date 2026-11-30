@@ -316,7 +316,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم propertyهای کارت به metadata view افزوده شده، اما native List و grouping/peek و QA هنوز باز است)
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property و side peek دسکتاپ روی metadata view افزوده شده، اما native List و grouping و رفتار موبایل و QA باز است)
 - Link previews
 - Linked view of data source
 - Live database data
@@ -555,3 +555,5 @@
 - ۲۹ نوامبر — feat: میانبر nesting و انتخاب گروهی؛ P03.01/P03.02. Tab/Shift+Tab فقط block mode و sibling range زنده، indent به انتهای فرزندان sibling قبلی و outdent پس از والد، بدون flatten یا تغییر ID؛ محدودیت جدول/ستون و جلوگیری از خالی‌کردن ستون در move معمولی. Ctrl/Cmd+A در block mode انتخاب هم‌والد، رفتار inline/table/code دست‌نخورده. قرارداد container مشترک drag و shortcut؛ منوی بلوک selection حاصل عملیات را حفظ می‌کند و guard تبدیل cross-parent اضافه شد. سه تست و چهار ترجمه parse شدند؛ Flutter/analyze/build، Undo واقعی و QA keyboard/IME اجرا نشدند. گام بعد P03.04 block linking و ممیزی دسترسی/کارایی؛ Embed inline و QA رسانه مستقل بازند.
 
 - ۳۰ نوامبر — P04.01: List از popover تنظیم Gallery فقط کنترل propertyهای کارت را نمایش می‌دهد؛ تنظیمات در metadata همان view ذخیره و عنوان اصلی در کارت حفظ می‌شود. اکشن از منوی دسکتاپ و header موبایل در دسترس است؛ تست‌های serialization و انتخاب action نوشته شده‌اند ولی اجرا نشده‌اند. نوع ذخیره‌شده همچنان Grid است؛ native List، grouping، peek و QA بازند.
+
+- ۳۰ نوامبر — P04.01: Gallery/List حالت Center peek و Side panel را در metadata همان view ذخیره می‌کنند و روی دسکتاپ Side panel را به `RowDetailPage` موجود وصل می‌کنند؛ تنظیم در موبایل پنهان است و بازشدن مرکزی قبلی را حفظ می‌کند. تست serialization نوشته شد و اجرا نشده؛ full page default، native List، grouping و QA همچنان باز است.

@@ -22,6 +22,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/material.dart' hide Card;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 class GalleryPage extends StatefulWidget {
   const GalleryPage({
@@ -317,6 +318,7 @@ class _GalleryPageState extends State<GalleryPage> {
       final rowCache = context.read<GridBloc>().rowCache;
       final rowMeta = rowCache.getRow(rowId)?.rowMeta;
       if (rowMeta == null) return;
+      final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
 
       unawaited(
         FlowyOverlay.show(
@@ -331,6 +333,7 @@ class _GalleryPageState extends State<GalleryPage> {
                 rowCache: rowCache,
               ),
               userProfile: context.read<GridBloc>().userProfile,
+              sidePeek: gallerySettings.sidePeek && !UniversalPlatform.isMobile,
             ),
           ),
         ).then((_) {

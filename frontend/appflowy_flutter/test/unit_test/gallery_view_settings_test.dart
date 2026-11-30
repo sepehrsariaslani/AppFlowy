@@ -41,14 +41,23 @@ void main() {
     final view = ViewPB()..extra = listDatabaseViewExtra();
     expect(isListDatabaseView(view), isTrue);
     final selected = const GalleryViewSettings()
-        .copyWith(visiblePropertyIds: {'status', 'due'});
+        .copyWith(visiblePropertyIds: {'status', 'due'}, sidePeek: true);
     final extra = jsonDecode(view.extra) as Map<String, dynamic>;
     extra[appFlowyGalleryViewSettingsKey] = selected.toJson();
     final restored = GalleryViewSettings.fromExtra(jsonEncode(extra));
     expect(restored.visiblePropertyIds, {'status', 'due'});
+    expect(restored.sidePeek, isTrue);
+    expect(
+      GalleryViewSettings.fromExtra(listDatabaseViewExtra()).sidePeek,
+      isFalse,
+    );
     expect(
       restored.copyWith(resetVisiblePropertyIds: true).visiblePropertyIds,
       isNull,
+    );
+    expect(
+      restored.copyWith(resetVisiblePropertyIds: true).sidePeek,
+      isTrue,
     );
     expect(
       read(restored.copyWith(visiblePropertyIds: <String>{}).toJson())

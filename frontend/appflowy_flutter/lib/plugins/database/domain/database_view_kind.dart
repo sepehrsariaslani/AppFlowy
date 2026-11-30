@@ -244,6 +244,7 @@ class GalleryViewSettings {
     this.showDocumentPreview = false,
     this.showImagePreview = false,
     this.visiblePropertyIds,
+    this.sidePeek = false,
   });
 
   factory GalleryViewSettings.fromExtra(String rawExtra) {
@@ -268,6 +269,7 @@ class GalleryViewSettings {
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
+        sidePeek: settings['side_peek'] == true,
       );
     } on FormatException {
       return const GalleryViewSettings();
@@ -279,6 +281,7 @@ class GalleryViewSettings {
   final bool showDocumentPreview;
   final bool showImagePreview;
   final Set<String>? visiblePropertyIds;
+  final bool sidePeek;
 
   GalleryPreviewMode get previewMode {
     if (showDocumentPreview) {
@@ -313,6 +316,7 @@ class GalleryViewSettings {
     bool? showImagePreview,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
+    bool? sidePeek,
   }) =>
       GalleryViewSettings(
         cardSize: cardSize ?? this.cardSize,
@@ -322,6 +326,7 @@ class GalleryViewSettings {
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
+        sidePeek: sidePeek ?? this.sidePeek,
       );
 
   Map<String, Object?> toJson() {
@@ -330,6 +335,7 @@ class GalleryViewSettings {
       'show_page_cover': showPageCover,
       'show_document_preview': showDocumentPreview,
       'show_image_preview': showDocumentPreview && showImagePreview,
+      'side_peek': sidePeek,
     };
     if (visiblePropertyIds != null) {
       json['visible_property_ids'] = visiblePropertyIds!.toList();

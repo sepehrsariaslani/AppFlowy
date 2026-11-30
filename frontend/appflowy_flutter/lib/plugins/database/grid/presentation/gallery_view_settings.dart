@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/database/widgets/setting/field_visibility_exten
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:universal_platform/universal_platform.dart';
 
 class GalleryViewSettingsPopover extends StatefulWidget {
   const GalleryViewSettingsPopover({
@@ -250,6 +251,38 @@ class _GalleryViewSettingsPopoverState
                       'databaseGallery.imagePreviewHint'.tr(),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                  const Divider(height: 20),
+                ],
+                if (!UniversalPlatform.isMobile) ...[
+                  Text(
+                    'databaseFeed.openPagesIn'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: Text('databaseFeed.openMode.center'.tr()),
+                        selected: !_settings.sidePeek,
+                        onSelected: _disabled
+                            ? null
+                            : (_) => _save(
+                                  (current) =>
+                                      current.copyWith(sidePeek: false),
+                                ),
+                      ),
+                      ChoiceChip(
+                        label: Text('databaseFeed.openMode.side'.tr()),
+                        selected: _settings.sidePeek,
+                        onSelected: _disabled
+                            ? null
+                            : (_) => _save(
+                                  (current) => current.copyWith(sidePeek: true),
+                                ),
+                      ),
+                    ],
+                  ),
                   const Divider(height: 20),
                 ],
                 Row(
