@@ -1,11 +1,12 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_selection_snapshot.dart';
-import 'package:appflowy/shared/patterns/common_patterns.dart';
+import 'package:appflowy/env/cloud_env.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
-import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 
+import 'cloud_block_link.dart';
 import 'local_block_link.dart';
 
 extension PasteFromBlockLink on EditorState {
@@ -18,49 +19,40 @@ extension PasteFromBlockLink on EditorState {
     if (snapshot == null || !editable) return false;
 
     final localLink = LocalBlockLink.tryParse(sharePageLink);
-    if (localLink != null) {
+    final link = localLink ??
+        (getIt.isRegistered<AppFlowyCloudSharedEnv>()
+            ? parseCloudBlockLink(
+                sharePageLink,
+                getIt<AppFlowyCloudSharedEnv>()
+                    .appflowyCloudConfig
+                    .base_web_domain,
+              )
+            : null);
+    if (link != null) {
       final workspace = await FolderEventReadCurrentWorkspace().send();
       if (!snapshot.isCurrent(this)) return false;
       final workspaceId = workspace.fold((value) => value.id, (_) => '');
-      if (workspaceId.isEmpty || workspaceId != localLink.workspaceId) {
+      if (workspaceId.isEmpty || workspaceId != link.workspaceId) {
         return false;
       }
 
       // Do not create a mention to a page the current workspace cannot read.
-      final page = await ViewBackendService.getView(localLink.pageId);
+      final page = await ViewBackendService.getView(link.pageId);
       if (!snapshot.isCurrent(this) || page.isFailure) return false;
+      final currentWorkspace = await FolderEventReadCurrentWorkspace().send();
+      if (!snapshot.isCurrent(this) ||
+          currentWorkspace.fold((value) => value.id, (_) => '') !=
+              workspaceId) {
+        return false;
+      }
 
       return _insertPageMention(
         snapshot,
-        pageId: localLink.pageId,
-        blockId: localLink.blockId,
+        pageId: link.pageId,
+        blockId: link.blockId,
       );
     }
-
-    // Check if the link matches the existing cloud share-link format.
-    final match = appflowySharePageLinkRegex.firstMatch(sharePageLink);
-
-    if (match == null) {
-      return false;
-    }
-
-    final workspaceId = match.group(1);
-    final pageId = match.group(2);
-    final blockId = match.group(3);
-
-    if (workspaceId == null || pageId == null) {
-      Log.error(
-        'Failed to extract information from block link: $sharePageLink',
-      );
-      return false;
-    }
-
-    if (!snapshot.isCurrent(this)) return false;
-    return _insertPageMention(
-      snapshot,
-      pageId: pageId,
-      blockId: blockId,
-    );
+    return false;
   }
 
   Future<bool> _insertPageMention(

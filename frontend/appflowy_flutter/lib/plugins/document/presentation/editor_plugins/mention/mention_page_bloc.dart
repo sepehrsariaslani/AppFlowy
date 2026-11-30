@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/application/document_listener.dart';
@@ -14,6 +13,8 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+
+import 'mention_block_text_tracker.dart';
 
 part 'mention_page_bloc.freezed.dart';
 
@@ -85,6 +86,7 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
 
   @override
   Future<void> close() {
+    _textTracker?.dispose();
     _viewListener?.stop();
     _trashListener?.close();
     _documentListener?.stop();
@@ -104,15 +106,19 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
   BlockPB? _block;
   String? _blockTextId;
   Delta? _initialDelta;
-  int _contentGeneration = 0;
+  MentionBlockTextTracker? _textTracker;
 
   void _startListeningView() {
     _viewListener = ViewListener(viewId: pageId)
       ..start(
         onViewUpdated: (view) {
           if (!isClosed) {
-            add(MentionPageEvent.didUpdateViewStatus(
-                view: view, isDeleted: false));
+            add(
+              MentionPageEvent.didUpdateViewStatus(
+                view: view,
+                isDeleted: false,
+              ),
+            );
           }
         },
         onViewDeleted: (_) {
@@ -194,63 +200,27 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
       return;
     }
 
+    _textTracker = MentionBlockTextTracker(
+      initialDelta: _initialDelta!,
+      render: _convertDeltaToText,
+      onContent: (content) {
+        if (!isClosed) add(MentionPageEvent.didUpdateBlockContent(content));
+      },
+      onError: (error) => Log.error('failed to update block content: $error'),
+    );
+
     _documentListener = DocumentListener(id: pageId)
       ..start(
         onDocEventUpdate: (docEvent) {
           for (final block in docEvent.events) {
             for (final event in block.event) {
               if (event.id == _blockTextId) {
-                if (event.command == DeltaTypePB.Updated) {
-                  _updateBlockContent(event.value);
-                } else if (event.command == DeltaTypePB.Inserted) {
-                  _restoreBlockContent(event.value);
-                } else if (event.command == DeltaTypePB.Removed) {
-                  _contentGeneration++;
-                  _initialDelta = null;
-                  if (!isClosed) {
-                    add(const MentionPageEvent.didUpdateBlockContent(''));
-                  }
-                }
+                _textTracker?.handle(event.command, event.value);
               }
             }
           }
         },
       );
-  }
-
-  Future<void> _updateBlockContent(String deltaJson) async {
-    if (_initialDelta == null || _block == null) {
-      return;
-    }
-
-    try {
-      final incremental = Delta.fromJson(jsonDecode(deltaJson));
-      final delta = _initialDelta!.compose(incremental);
-      // Compose every update immediately, even when resolving mention names
-      // requires asynchronous backend calls. Only the newest result may paint.
-      await _publishBlockContent(delta);
-    } catch (e) {
-      Log.error('failed to update block content: $e');
-    }
-  }
-
-  Future<void> _restoreBlockContent(String deltaJson) async {
-    try {
-      // Map insertion carries the complete YText delta. Undo can reinsert a
-      // deleted block using the same text ID, so resume incremental updates.
-      await _publishBlockContent(Delta.fromJson(jsonDecode(deltaJson)));
-    } catch (e) {
-      Log.error('failed to restore block content: $e');
-    }
-  }
-
-  Future<void> _publishBlockContent(Delta delta) async {
-    _initialDelta = delta;
-    final generation = ++_contentGeneration;
-    final content = await _convertDeltaToText(delta);
-    if (!isClosed && generation == _contentGeneration) {
-      add(MentionPageEvent.didUpdateBlockContent(content));
-    }
   }
 }
 

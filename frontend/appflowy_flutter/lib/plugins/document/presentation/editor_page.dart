@@ -233,30 +233,52 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
   void _scrollToSelectionIfNeeded() {
     final initialSelection = widget.initialSelection;
     final path = initialSelection?.start.path;
-    if (path == null) {
+    final editorState = widget.editorState;
+    if (path == null || path.isEmpty || editorState.isDisposed) {
       return;
     }
+    final initialNode = editorState.getNodeAtPath(path);
+    if (initialNode == null) return;
+    final initialNodeId = initialNode.id;
+    final originalSelection = editorState.selection;
+
+    bool isCurrentTarget() =>
+        mounted &&
+        identical(widget.editorState, editorState) &&
+        !editorState.isDisposed &&
+        editorState.getNodeAtPath(path)?.id == initialNodeId;
 
     // on desktop, using jumpTo to scroll to the selection.
     // on mobile, using scrollTo to scroll to the selection, because using jumpTo will break the scroll notification metrics.
     if (UniversalPlatform.isDesktop) {
+      if (!isCurrentTarget() ||
+          !editorScrollController.itemScrollController.isAttached) {
+        return;
+      }
       editorScrollController.itemScrollController.jumpTo(
         index: path.first,
         alignment: 0.5,
       );
-      widget.editorState.updateSelectionWithReason(
+      editorState.updateSelectionWithReason(
         initialSelection,
       );
     } else {
       const delayDuration = Duration(milliseconds: 250);
       const animationDuration = Duration(milliseconds: 400);
+      var appliedInitialSelection = false;
       Future.delayed(delayDuration, () {
+        if (!isCurrentTarget() ||
+            editorState.selection != originalSelection ||
+            !editorScrollController.itemScrollController.isAttached) {
+          return;
+        }
+        appliedInitialSelection = true;
         editorScrollController.itemScrollController.scrollTo(
           index: path.first,
           duration: animationDuration,
           curve: Curves.easeInOut,
         );
-        widget.editorState.updateSelectionWithReason(
+        editorState.updateSelectionWithReason(
           initialSelection,
           extraInfo: {
             selectionExtraInfoDoNotAttachTextService: true,
@@ -265,8 +287,13 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         );
       }).then((_) {
         Future.delayed(animationDuration, () {
-          widget.editorState.selectionType = SelectionType.inline;
-          widget.editorState.selectionExtraInfo = null;
+          if (!appliedInitialSelection ||
+              !isCurrentTarget() ||
+              editorState.selection != initialSelection) {
+            return;
+          }
+          editorState.selectionType = SelectionType.inline;
+          editorState.selectionExtraInfo = null;
         });
       });
     }
