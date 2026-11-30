@@ -41,28 +41,50 @@ void main() {
     final view = ViewPB()..extra = listDatabaseViewExtra();
     expect(isListDatabaseView(view), isTrue);
     final selected = const GalleryViewSettings()
-        .copyWith(visiblePropertyIds: {'status', 'due'}, sidePeek: true);
+        .copyWith(
+          visiblePropertyIds: {'status', 'due'},
+          openMode: DatabasePageOpenMode.side,
+        );
     final extra = jsonDecode(view.extra) as Map<String, dynamic>;
     extra[appFlowyGalleryViewSettingsKey] = selected.toJson();
     final restored = GalleryViewSettings.fromExtra(jsonEncode(extra));
     expect(restored.visiblePropertyIds, {'status', 'due'});
-    expect(restored.sidePeek, isTrue);
+    expect(restored.openMode, DatabasePageOpenMode.side);
     expect(
-      GalleryViewSettings.fromExtra(listDatabaseViewExtra()).sidePeek,
-      isFalse,
+      GalleryViewSettings.fromExtra(listDatabaseViewExtra()).openMode,
+      DatabasePageOpenMode.center,
     );
     expect(
       restored.copyWith(resetVisiblePropertyIds: true).visiblePropertyIds,
       isNull,
     );
     expect(
-      restored.copyWith(resetVisiblePropertyIds: true).sidePeek,
-      isTrue,
+      restored.copyWith(resetVisiblePropertyIds: true).openMode,
+      DatabasePageOpenMode.side,
     );
     expect(
       read(restored.copyWith(visiblePropertyIds: <String>{}).toJson())
           .visiblePropertyIds,
       isEmpty,
+    );
+
+    extra[appFlowyGalleryViewSettingsKey] = const GalleryViewSettings(
+      openMode: DatabasePageOpenMode.fullPage,
+    ).toJson();
+    expect(
+      GalleryViewSettings.fromExtra(jsonEncode(extra)).openMode,
+      DatabasePageOpenMode.fullPage,
+    );
+  });
+
+  test('gallery settings migrate the earlier side peek metadata', () {
+    final extra = jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyListViewKind,
+      appFlowyGalleryViewSettingsKey: {'side_peek': true},
+    });
+    expect(
+      GalleryViewSettings.fromExtra(extra).openMode,
+      DatabasePageOpenMode.side,
     );
   });
 

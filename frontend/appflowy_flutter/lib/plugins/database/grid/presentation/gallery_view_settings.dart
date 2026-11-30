@@ -129,6 +129,8 @@ class _GalleryViewSettingsPopoverState
           final current = GalleryViewSettings.fromExtra(jsonEncode(extra));
           final settings = change(current);
           nextSettings.addAll(settings.toJson());
+          // Migrate metadata written by the earlier boolean Side Peek setting.
+          nextSettings.remove('side_peek');
           if (settings.visiblePropertyIds == null) {
             nextSettings.remove('visible_property_ids');
           }
@@ -262,25 +264,20 @@ class _GalleryViewSettingsPopoverState
                   Wrap(
                     spacing: 6,
                     children: [
-                      ChoiceChip(
-                        label: Text('databaseFeed.openMode.center'.tr()),
-                        selected: !_settings.sidePeek,
-                        onSelected: _disabled
-                            ? null
-                            : (_) => _save(
-                                  (current) =>
-                                      current.copyWith(sidePeek: false),
-                                ),
-                      ),
-                      ChoiceChip(
-                        label: Text('databaseFeed.openMode.side'.tr()),
-                        selected: _settings.sidePeek,
-                        onSelected: _disabled
-                            ? null
-                            : (_) => _save(
-                                  (current) => current.copyWith(sidePeek: true),
-                                ),
-                      ),
+                      for (final mode in DatabasePageOpenMode.values)
+                        ChoiceChip(
+                          label: Text(
+                            'databaseFeed.openMode.${mode.name}'.tr(),
+                          ),
+                          selected: _settings.openMode == mode,
+                          onSelected: _disabled
+                              ? null
+                              : (_) => _save(
+                                    (current) => current.copyWith(
+                                      openMode: mode,
+                                    ),
+                                  ),
+                        ),
                     ],
                   ),
                   const Divider(height: 20),

@@ -1,19 +1,29 @@
 import 'dart:async';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_card_detail_screen.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
+import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/startup/plugin/plugin.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -22,6 +32,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
 import 'package:flutter/material.dart' hide Card;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 class GalleryPage extends StatefulWidget {
@@ -313,12 +324,29 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   void _openRow(BuildContext context, String rowId) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final rowCache = context.read<GridBloc>().rowCache;
       final rowMeta = rowCache.getRow(rowId)?.rowMeta;
       if (rowMeta == null) return;
       final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
+
+      if (gallerySettings.openMode == DatabasePageOpenMode.fullPage) {
+        if (UniversalPlatform.isMobile) {
+          await context.push(
+            MobileRowDetailPage.routeName,
+            extra: {
+              MobileRowDetailPage.argRowId: rowMeta.id,
+              MobileRowDetailPage.argDatabaseController:
+                  context.read<GridBloc>().databaseController,
+            },
+          );
+          if (mounted) _refreshPreview(rowId);
+          return;
+        }
+
+        if (await _openDatabasePage(context, rowMeta)) return;
+      }
 
       unawaited(
         FlowyOverlay.show(
@@ -333,16 +361,99 @@ class _GalleryPageState extends State<GalleryPage> {
                 rowCache: rowCache,
               ),
               userProfile: context.read<GridBloc>().userProfile,
-              sidePeek: gallerySettings.sidePeek && !UniversalPlatform.isMobile,
+              sidePeek: gallerySettings.openMode == DatabasePageOpenMode.side &&
+                  !UniversalPlatform.isMobile,
             ),
           ),
         ).then((_) {
-          if (!mounted) return;
-          setState(() {
-            _previewRevisions[rowId] = (_previewRevisions[rowId] ?? 0) + 1;
-          });
+          if (mounted) _refreshPreview(rowId);
         }),
       );
+    });
+  }
+
+  Future<bool> _openDatabasePage(
+    BuildContext context,
+    RowMetaPB rowMeta,
+  ) async {
+    try {
+      final currentViewResult = await ViewBackendService.getView(widget.view.id);
+      final currentView = currentViewResult.fold((view) => view, (_) => null);
+      if (currentView == null || currentView.isLocked) return false;
+
+      final accessRepository = RustPageAccessLevelRepositoryImpl();
+      Future<bool> canWrite(String viewId) async {
+        final access = await accessRepository.getAccessLevel(
+          viewId,
+          failOnLookupError: true,
+        );
+        return access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+              level == ShareAccessLevel.readAndWrite,
+          (_) => false,
+        );
+      }
+
+      if (!await canWrite(widget.view.id)) return false;
+      final latestRowResult =
+          await RowBackendService(viewId: widget.view.id).getRowMeta(rowMeta.id);
+      final latestRow = latestRowResult.fold((row) => row, (_) => null);
+      if (latestRow == null ||
+          latestRow.documentId.isEmpty ||
+          latestRow.isDocumentEmpty ||
+          latestRow.documentId != rowMeta.documentId) {
+        return false;
+      }
+
+      final databaseResult = await DatabaseViewBackendService(
+        viewId: widget.view.id,
+      ).getDatabaseId();
+      final databaseId = databaseResult.fold((id) => id, (_) => null);
+      if (databaseId == null) return false;
+
+      final documentResult = await ViewBackendService.getView(
+        latestRow.documentId,
+      );
+      final document = documentResult.fold((view) => view, (_) => null);
+      if (document == null || document.isLocked ||
+          !await canWrite(latestRow.documentId)) {
+        return false;
+      }
+
+      final freshRowResult =
+          await RowBackendService(viewId: widget.view.id).getRowMeta(rowMeta.id);
+      final freshRow = freshRowResult.fold((row) => row, (_) => null);
+      final freshViewResult = await ViewBackendService.getView(widget.view.id);
+      final freshView = freshViewResult.fold((view) => view, (_) => null);
+      if (!mounted || !context.mounted || freshRow == null ||
+          freshRow.documentId != latestRow.documentId || freshView == null ||
+          freshView.isLocked || !await canWrite(widget.view.id)) {
+        return false;
+      }
+
+      getIt<TabsBloc>().add(
+        TabsEvent.openPlugin(
+          plugin: DatabaseDocumentPlugin(
+            data: DatabaseDocumentContext(
+              view: freshView,
+              databaseId: databaseId,
+              rowId: latestRow.id,
+              documentId: latestRow.documentId,
+            ),
+            pluginType: PluginType.databaseDocument,
+          ),
+          setLatest: false,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _refreshPreview(String rowId) {
+    setState(() {
+      _previewRevisions[rowId] = (_previewRevisions[rowId] ?? 0) + 1;
     });
   }
 }

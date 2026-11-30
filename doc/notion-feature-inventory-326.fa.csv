@@ -162,7 +162,7 @@ Line charts,L,ناتمام یا فقط بخشی,نمودار خطی دسته‌�
 Link previews,L,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود. پیش‌نمایش واکنش‌گرا/اعتبارسنجی URL و guard چرخهٔ درخواست یا picker ثبت شد؛ QA باز.
 Link to page block,L,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Linked view of data source,L,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-List view,L,ناتمام یا فقط بخشی,نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ propertyهای کارت و side peek دسکتاپ از metadata view تنظیم می‌شوند، اما native List و grouping و رفتار موبایل و QA هنوز بازند.
+List view,L,ناتمام یا فقط بخشی,نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ propertyهای کارت و حالت Center/Side/Full page از metadata view تنظیم می‌شوند، اما native List و grouping و QA هنوز بازند.
 Live collaboration,L,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Live database data,L,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Localization,L,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.

@@ -236,6 +236,7 @@ bool isDashboardDatabaseView(ViewPB view) =>
 
 enum GalleryCardSize { small, medium, large }
 enum GalleryPreviewMode { none, cover, content, image }
+enum DatabasePageOpenMode { center, side, fullPage }
 
 class GalleryViewSettings {
   const GalleryViewSettings({
@@ -244,7 +245,7 @@ class GalleryViewSettings {
     this.showDocumentPreview = false,
     this.showImagePreview = false,
     this.visiblePropertyIds,
-    this.sidePeek = false,
+    this.openMode = DatabasePageOpenMode.center,
   });
 
   factory GalleryViewSettings.fromExtra(String rawExtra) {
@@ -254,10 +255,19 @@ class GalleryViewSettings {
       final settings = decoded[appFlowyGalleryViewSettingsKey];
       if (settings is! Map) return const GalleryViewSettings();
       final sizeName = settings['card_size'];
+      final rawOpenMode = settings['open_mode'];
       final size = GalleryCardSize.values.firstWhere(
         (candidate) => candidate.name == sizeName,
         orElse: () => GalleryCardSize.medium,
       );
+      final openMode = rawOpenMode is String
+          ? DatabasePageOpenMode.values.firstWhere(
+              (candidate) => candidate.name == rawOpenMode,
+              orElse: () => DatabasePageOpenMode.center,
+            )
+          : settings['side_peek'] == true
+              ? DatabasePageOpenMode.side
+              : DatabasePageOpenMode.center;
       final rawVisiblePropertyIds = settings['visible_property_ids'];
       return GalleryViewSettings(
         cardSize: size,
@@ -269,7 +279,7 @@ class GalleryViewSettings {
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
-        sidePeek: settings['side_peek'] == true,
+        openMode: openMode,
       );
     } on FormatException {
       return const GalleryViewSettings();
@@ -281,7 +291,7 @@ class GalleryViewSettings {
   final bool showDocumentPreview;
   final bool showImagePreview;
   final Set<String>? visiblePropertyIds;
-  final bool sidePeek;
+  final DatabasePageOpenMode openMode;
 
   GalleryPreviewMode get previewMode {
     if (showDocumentPreview) {
@@ -316,7 +326,7 @@ class GalleryViewSettings {
     bool? showImagePreview,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
-    bool? sidePeek,
+    DatabasePageOpenMode? openMode,
   }) =>
       GalleryViewSettings(
         cardSize: cardSize ?? this.cardSize,
@@ -326,7 +336,7 @@ class GalleryViewSettings {
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
-        sidePeek: sidePeek ?? this.sidePeek,
+        openMode: openMode ?? this.openMode,
       );
 
   Map<String, Object?> toJson() {
@@ -335,7 +345,7 @@ class GalleryViewSettings {
       'show_page_cover': showPageCover,
       'show_document_preview': showDocumentPreview,
       'show_image_preview': showDocumentPreview && showImagePreview,
-      'side_peek': sidePeek,
+      'open_mode': openMode.name,
     };
     if (visiblePropertyIds != null) {
       json['visible_property_ids'] = visiblePropertyIds!.toList();
