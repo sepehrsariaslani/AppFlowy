@@ -281,7 +281,7 @@
 - Database performance optimization
 - Database search
 - Database templates
-- Donut charts (نوع حلقه‌ای با رنگ‌بندی خودکار هست؛ نمایش درصد/برچسب روی بخش و تنظیم حلقه نیست)
+- Donut charts (legend درصد سهم محلی هر بخش را نشان می‌دهد؛ برچسب درصد روی خود بخش، تنظیم اندازهٔ حلقه و مرتب‌سازی دستی هنوز نیست)
 - Duplicate view
 
 ### E

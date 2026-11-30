@@ -8,10 +8,11 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller.dart'
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
+import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
-import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_cell_subscriptions.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_filter_dialog.dart';
@@ -708,6 +709,23 @@ class _ChartPageState extends State<ChartPage> {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
+    final donutTotal = chartType == DatabaseChartType.donut
+        ? chartDonutTotal(points.map((point) => point.values.first))
+        : null;
+    final percentFormat = donutTotal == null
+        ? null
+        : (NumberFormat.percentPattern(
+            Localizations.localeOf(context).toString(),
+          )..maximumFractionDigits = 1);
+    String pointValueLabel(_ChartPoint point) {
+      final value = point.values.first;
+      final formattedValue = value == null ? '—' : numberFormat.format(value);
+      final share = donutTotal == null ? null : chartDonutShare(value, donutTotal);
+      final formattedShare = share == null || percentFormat == null
+          ? ''
+          : ' (${percentFormat.format(share)})';
+      return '${point.label}: $formattedValue$formattedShare';
+    }
     if (series.length > 1) {
       return Column(children: [
         Wrap(spacing: 16, runSpacing: 8, children: [
@@ -751,7 +769,7 @@ class _ChartPageState extends State<ChartPage> {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '${points[index].label}: ${points[index].values.first == null ? '—' : numberFormat.format(points[index].values.first!)}',
+                    pointValueLabel(points[index]),
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
