@@ -171,9 +171,9 @@ class MobileURLEditor extends StatelessWidget {
             textStyle: Theme.of(context).textTheme.bodyMedium,
             keyboardType: TextInputType.url,
             hintTextConstraints: const BoxConstraints(maxHeight: 52),
-            error: context.watch<URLCellBloc>().state.isValid
+            errorText: context.watch<URLCellBloc>().state.isValid
                 ? null
-                : const SizedBox.shrink(),
+                : 'databaseForm.invalidUrl'.tr(),
             onChanged: (_) {
               if (textEditingController.value.composing.isCollapsed) {
                 context
