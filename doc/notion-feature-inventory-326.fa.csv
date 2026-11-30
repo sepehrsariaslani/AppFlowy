@@ -28,9 +28,9 @@ AI translation,A,ناتمام یا فقط بخشی,بخشی از جریان در
 AI web search,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI writing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-API,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-API rate limits,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-API webhooks,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+API,A,غایب از این checkout,رویدادها و Protobuf داخلی اپ وجود دارند اما API عمومی SDK و auth scoped در مسیرهای متناظر این checkout پیدا نشد.
+API rate limits,A,غایب از این checkout,قرارداد rate limit و enforcement سمت سرویس برای API عمومی پیدا نشد.
+API webhooks,A,غایب از این checkout,مدیریت subscription و delivery/retry webhook سمت سرویس پیدا نشد.
 Archive pages,A,ناتمام یا فقط بخشی,آرشیو مستقل از Trash برای LocalW دسکتاپ با marker پایدار در backend metadata و بازیابی بدون حذف؛ Cloud/mobile و sync/visibility سراسری باز است. refresh رویدادی و تست index عمیق اضافه شد؛ اجرا نشده. آرشیو local موبایل و دسکتاپ با بازیابی؛ Cloud/native و QA باز. فرمان آرشیو و بازیابی داخل سند موبایل، پاسخ واقعی UpdateView؛ QA باز.
 Asana importer,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Audit log,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -54,7 +54,7 @@ Button trigger,B,غایب از این checkout,در مسیرهای متناظر 
 Calculations,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Calendar command menu,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Calendar mobile apps,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Calendar view,C,ناتمام یا فقط بخشی,حالت Center/Side/Full page در metadata و نوار ابزار دسکتاپ دارد؛ موبایل تنظیم آن را نمایش می‌دهد؛ شروع هفته و نمایش آخرهفته در چیدمان ماه اعمال می‌شود؛ propertyهای کارت رویداد به‌صورت مستقل per-view در دسکتاپ/موبایل ذخیره و زنده نمایش داده می‌شوند؛ انتخاب چند رویداد و حذف تأییدشده با بازبینی قفل/مجوز در دسکتاپ و موبایل افزوده شد؛ runtime/QA باز است. این معادل Notion Calendar مستقل نیست.
+Calendar view,C,ناتمام یا فقط بخشی,view تقویم وابسته به دیتابیس است؛ Center/Side/Full page و تنظیم شروع هفته/آخرهفته و property کارت و انتخاب چند رویداد در desktop/mobile دارد؛ تقویم workspace و تجمیع چند منبع وجود ندارد؛ runtime/QA باز است و این معادل Notion Calendar مستقل نیست.
 Chart axes and colors,C,ناتمام یا فقط بخشی,محور مقدار و رنگ‌های سازگار با پوسته خودکار رسم می‌شوند؛ انتخاب دستی رنگ، محور چندگانه و تنظیمات پیشرفته هنوز نیست.
 Chart view,C,ناتمام یا فقط بخشی,نمای نمودار متصل به دیتابیس با نوع میله‌ای/خطی/حلقه‌ای/عدد (KPI)، گروه‌بندی و شمارش ردیف یا جمع/میانگین/کمینه/بیشینه/شمارش مقدار عددی اضافه شده؛ نمودار میله‌ای/خطی تا چهار سری عددی با تجمیع مستقل دارد؛ فیلتر مستقل AND/OR تخت روی متن/عدد/تاریخ/انتخاب/چک‌باکس/URL اضافه شد؛ فیلترهای تودرتو و property محاسبه‌ای و امکانات پیشرفتهٔ Notion هنوز نیست.
 Closed access,C,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -75,7 +75,7 @@ Contrast support,C,غایب از این checkout,در مسیرهای متناظ�
 Copy link to block,C,ناتمام یا فقط بخشی,کپی/چسباندن لینک Local و دامنهٔ وب Cloud و self-host با کنترل workspace جاری و دسترسی صفحه در کد موجود است؛ ۵ تست EditorState با backend شبیه‌سازی‌شده شامل Undo/Redo محلی موفق شدند. لینک Local deep-link سیستم‌عامل یا قابل‌بازشدن روی دستگاه دیگر نیست؛ clipboard سیستم و sync واقعی هنوز QA نشده‌اند.
 Creation controls,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Credit management,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
-CSV importer,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
+CSV importer,C,موجود/معادل در کد,پنل محلی CSV را به import backend می‌فرستد؛ backend واردکردن بیش از ۵۰۰ ردیف را رد می‌کند؛ پیام شکست پنل اصلاح شد ولی runtime هنوز تأیید نشده است.
 Custom Agents,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom domains,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom emoji uploads,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -88,7 +88,7 @@ Data residency,D,غایب از این checkout,در مسیرهای متناظر 
 Data retention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Database automations,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Database events,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Database export to CSV,D,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
+Database export to CSV,D,موجود/معادل در کد,گزینهٔ CSV در Share از export backend استفاده می‌کند؛ runtime/QA پلتفرم هنوز لازم است.
 Database performance optimization,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Database properties,D,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Database search,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -172,7 +172,7 @@ Login methods,L,ناتمام یا فقط بخشی,بخشی از جریان در 
 Loom embed,L,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Map embed,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Map view,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Markdown import,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+Markdown import,M,ناتمام یا فقط بخشی,پنل محلی فایل‌های md/txt را به سند تبدیل می‌کند؛ importerهای HTML و universal یا سرویس‌دهنده‌های دیگر غایب‌اند؛ runtime/QA باز است.
 Markdown shortcuts,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 MCP,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 MCP connections,M,ناتمام یا فقط بخشی,زیرساخت client برای MCP در Rust هست؛ مدیریت/فهرست اتصال‌های گستردهٔ Notion معادلش نیست.
@@ -202,7 +202,7 @@ Notification settings,N,ناتمام یا فقط بخشی,بخشی از جریا
 Notifications,N,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Notion Agent,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Notion Agents app,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Notion Calendar,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Notion Calendar,N,غایب از این checkout,Calendar فعلی view دیتابیس است؛ کلاینت مستقل تقویم و اتصال providerها پیدا نشد.
 Notion CLI,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Notion Sites,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Number charts,N,ناتمام یا فقط بخشی,کارت KPI عددی بدون گروه‌بندی از ردیف‌های واقعی همان نما و شمارش ردیف یا جمع/میانگین/کمینه/بیشینه/شمارش مقدار عددی ساخته می‌شود؛ Dashboard چندکارت با انتخاب منبع مستقل هر KPI اضافه شد؛ ترکیب چند منبع در یک KPI هنوز نیست.

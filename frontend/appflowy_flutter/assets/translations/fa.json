@@ -245,7 +245,8 @@
     "documentFromV010": "سند از نسخه 0.1.0",
     "databaseFromV010": "پایگاه داده از نسخه 0.1.0",
     "csv": "CSV",
-    "database": "پایگاه داده"
+    "database": "پایگاه داده",
+    "importFailed": "درون‌ریزی انجام نشد؛ قالب فایل را بررسی کنید و دوباره تلاش کنید."
   },
   "disclosureAction": {
     "rename": "تغییر نام",
