@@ -3981,7 +3981,9 @@
     "templateContent": "Template content",
     "markdownHint": "Markdown text is inserted as real document blocks.",
     "insertFailed": "Could not insert the template content.",
-    "createPageFailed": "Could not create the child page."
+    "createPageFailed": "Could not create the child page.",
+    "permissionDenied": "Page access was denied or could not be verified; the action was stopped.",
+    "createPageRollbackFailed": "The page reference was not saved and cleanup failed; an unlinked page may remain."
   },
   "databaseFilterTree": {
     "rootAnd": "All top-level conditions must match",
