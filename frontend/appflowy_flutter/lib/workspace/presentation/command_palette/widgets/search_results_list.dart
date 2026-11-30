@@ -1,7 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/command_palette/command_palette_bloc.dart';
-import 'package:appflowy/workspace/application/command_palette/search_result_list_bloc.dart';
+import 'package:appflowy/workspace/application/command_palette/search_result_list_bloc.dart' as search_result;
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_ask_ai_entrance.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -32,11 +32,11 @@ class SearchResultList extends StatefulWidget {
   final List<SearchSummaryPB> resultSummaries;
 
   @override
-  State<SearchResultList> createState() => _SearchResultListWidgetState();
+  State<SearchResultList> createState() => SearchResultListState();
 }
 
-class _SearchResultListWidgetState extends State<SearchResultList> {
-  late final SearchResultListBloc bloc;
+class SearchResultListState extends State<SearchResultList> {
+  late final search_result.SearchResultListBloc bloc;
   SearchMetadataFilter _filter = const SearchMetadataFilter();
   bool _opening = false;
 
@@ -51,7 +51,7 @@ class _SearchResultListWidgetState extends State<SearchResultList> {
     if (items.isEmpty) return;
     final hovered = bloc.state.hoveredResult?.id;
     final selected = items.where((item) => item.id == hovered).firstOrNull ?? items.first;
-    bloc.add(SearchResultListEvent.openPage(pageId: selected.id));
+    bloc.add(search_result.SearchResultListEvent.openPage(pageId: selected.id));
   }
 
   String? _account(BuildContext context) => context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
@@ -64,7 +64,7 @@ class _SearchResultListWidgetState extends State<SearchResultList> {
   @override
   void initState() {
     super.initState();
-    bloc = SearchResultListBloc();
+    bloc = search_result.SearchResultListBloc();
   }
 
   @override
@@ -77,7 +77,8 @@ class _SearchResultListWidgetState extends State<SearchResultList> {
   Widget build(BuildContext context) {
     return BlocProvider.value(
       value: bloc,
-      child: BlocListener<SearchResultListBloc, SearchResultListState>(
+      child: BlocListener<search_result.SearchResultListBloc,
+          search_result.SearchResultListState>(
         listener: (context, state) {
           final pageId = state.openPageId;
           final palette = context.read<CommandPaletteBloc>().state;
@@ -90,7 +91,8 @@ class _SearchResultListWidgetState extends State<SearchResultList> {
             pageId.navigateTo();
           }
         },
-        child: BlocBuilder<SearchResultListBloc, SearchResultListState>(
+        child: BlocBuilder<search_result.SearchResultListBloc,
+            search_result.SearchResultListState>(
           builder: (context, state) {
             final query = context.watch<CommandPaletteBloc>().state.query ?? '';
             final hasHoverResult = state.hoveredResult != null && widget.resultItems.any((item) =>
@@ -216,7 +218,8 @@ class SearchCellPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<SearchResultListBloc, SearchResultListState>(
+    return BlocBuilder<search_result.SearchResultListBloc,
+        search_result.SearchResultListState>(
       builder: (context, state) {
         final hoverdId = state.hoveredResult?.id ?? '';
         final commandPaletteState = context.read<CommandPaletteBloc>().state;
