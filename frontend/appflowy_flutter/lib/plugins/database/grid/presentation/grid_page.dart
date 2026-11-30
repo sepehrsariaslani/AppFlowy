@@ -46,6 +46,7 @@ import '../../tab_bar/tab_bar_view.dart';
 import '../../widgets/row/row_detail.dart';
 import '../application/grid_bloc.dart';
 import 'grid_scroll.dart';
+import 'grid_row_selection.dart';
 import 'layout/layout.dart';
 import 'layout/sizes.dart';
 import 'widgets/footer/grid_footer.dart';
@@ -423,6 +424,7 @@ class GridPageContent extends StatefulWidget {
 }
 
 class _GridPageContentState extends State<GridPageContent> {
+  final _rowSelectionController = GridRowSelectionController();
   final _scrollController = GridScrollController(
     scrollGroupController: LinkedScrollControllerGroup(),
   );
@@ -437,27 +439,39 @@ class _GridPageContentState extends State<GridPageContent> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _rowSelectionController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _GridHeader(
-          headerScrollController: headerScrollController,
-          editable: context.read<PageAccessLevelBloc>().state.isEditable,
-          shrinkWrap: widget.shrinkWrap,
+    return GridRowSelectionScope(
+      controller: _rowSelectionController,
+      child: BlocListener<GridBloc, GridState>(
+        listenWhen: (previous, current) => previous.rowInfos != current.rowInfos,
+        listener: (_, state) => _rowSelectionController.retainRows(
+          state.rowInfos.map((row) => row.rowId).toSet(),
         ),
-        _GridRows(
-          viewId: widget.view.id,
-          scrollController: _scrollController,
-          openRow: widget.openRow,
-          shrinkWrap: widget.shrinkWrap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!widget.shrinkWrap)
+              GridRowSelectionToolbar(controller: _rowSelectionController),
+            _GridHeader(
+              headerScrollController: headerScrollController,
+              editable: context.read<PageAccessLevelBloc>().state.isEditable,
+              shrinkWrap: widget.shrinkWrap,
+            ),
+            _GridRows(
+              viewId: widget.view.id,
+              scrollController: _scrollController,
+              openRow: widget.openRow,
+              shrinkWrap: widget.shrinkWrap,
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

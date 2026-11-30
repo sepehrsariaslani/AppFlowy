@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/sort_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
@@ -68,7 +69,7 @@ class GridRow extends StatelessWidget {
       child: _RowEnterRegion(
         child: Row(
           children: [
-            _RowLeading(viewId: viewId, index: index),
+            _RowLeading(viewId: viewId, rowId: rowId, index: index),
             rowContent,
           ],
         ),
@@ -88,10 +89,12 @@ class GridRow extends StatelessWidget {
 class _RowLeading extends StatefulWidget {
   const _RowLeading({
     required this.viewId,
+    required this.rowId,
     required this.index,
   });
 
   final String viewId;
+  final RowId rowId;
   final int index;
 
   @override
@@ -103,6 +106,24 @@ class _RowLeadingState extends State<_RowLeading> {
 
   @override
   Widget build(BuildContext context) {
+    final selectionController = GridRowSelectionScope.maybeOf(context);
+    if (selectionController?.isSelecting == true) {
+      return SizedBox(
+        width: context
+            .read<DatabasePluginWidgetBuilderSize>()
+            .horizontalPadding,
+        child: Center(
+          child: Checkbox.adaptive(
+            value: selectionController!.selectedRowIds.contains(widget.rowId),
+            semanticLabel: 'grid.row.selectRow'.tr(),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            onChanged: (_) => selectionController.toggle(widget.rowId),
+          ),
+        ),
+      );
+    }
+
     return AppFlowyPopover(
       controller: popoverController,
       triggerActions: PopoverTriggerFlags.none,

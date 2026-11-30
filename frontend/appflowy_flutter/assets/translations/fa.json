@@ -594,7 +594,13 @@
       "newRow": "سطر جدید",
       "deleteCardPrompt": "آیا مطمئن هستید این کارت حذف شود؟ این کار برگشت‌پذیر نیست.",
       "action": "اعمال",
-      "deleteSelectedCardsPrompt": "آیا مطمئن هستید کارت‌های انتخاب‌شده حذف شوند؟ این کار برگشت‌پذیر نیست."
+      "deleteSelectedCardsPrompt": "آیا مطمئن هستید کارت‌های انتخاب‌شده حذف شوند؟ این کار برگشت‌پذیر نیست.",
+      "selectRows": "انتخاب ردیف‌ها",
+      "selectedRowsCount": "{} ردیف انتخاب شد",
+      "clearSelection": "پاک‌کردن انتخاب",
+      "doneSelecting": "پایان انتخاب",
+      "deleteSelectedRowsPrompt": "آیا مطمئن هستید ردیف‌های انتخاب‌شده حذف شوند؟ این کار برگشت‌پذیر نیست.",
+      "selectRow": "انتخاب ردیف"
     },
     "selectOption": {
       "create": "ایجاد",

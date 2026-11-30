@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/field/field_controller.dar
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
@@ -42,6 +43,11 @@ class _MobileGridHeaderState extends State<MobileGridHeader> {
         context.read<GridBloc>().databaseController.fieldController;
     final isEditable =
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+    final isSelecting =
+        GridRowSelectionScope.maybeOf(context)?.isSelecting ?? false;
+    final leadingPadding = isSelecting
+        ? GridRowSelectionController.selectionLeadingWidth
+        : GridSize.horizontalHeaderPadding;
     return BlocProvider(
       create: (context) {
         return GridHeaderBloc(
@@ -60,19 +66,22 @@ class _MobileGridHeaderState extends State<MobileGridHeader> {
                   children: [
                     Positioned(
                       top: 0,
-                      left: GridSize.horizontalHeaderPadding + 24,
-                      right: GridSize.horizontalHeaderPadding + 24,
+                      left: leadingPadding + 24,
+                      right: leadingPadding + 24,
                       child: _divider(),
                     ),
                     Positioned(
                       bottom: 0,
-                      left: GridSize.horizontalHeaderPadding,
-                      right: GridSize.horizontalHeaderPadding,
+                      left: leadingPadding,
+                      right: leadingPadding,
                       child: _divider(),
                     ),
                     SizedBox(
                       height: _kGridHeaderHeight,
-                      width: getMobileGridContentWidth(state.fields),
+                      width: getMobileGridContentWidth(
+                        state.fields,
+                        leadingPadding: leadingPadding,
+                      ),
                     ),
                   ],
                 ),
@@ -87,6 +96,7 @@ class _MobileGridHeaderState extends State<MobileGridHeader> {
                 viewId: widget.viewId,
                 fieldController: fieldController,
                 scrollController: widget.reorderableController,
+                leadingPadding: leadingPadding,
               ),
             ),
           ),
@@ -109,11 +119,13 @@ class _GridHeader extends StatefulWidget {
     required this.viewId,
     required this.fieldController,
     required this.scrollController,
+    required this.leadingPadding,
   });
 
   final String viewId;
   final FieldController fieldController;
   final ScrollController scrollController;
+  final double leadingPadding;
 
   @override
   State<_GridHeader> createState() => _GridHeaderState();
@@ -151,7 +163,7 @@ class _GridHeaderState extends State<_GridHeader> {
             child: child,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: GridSize.horizontalHeaderPadding,
+            horizontal: widget.leadingPadding,
           ),
           header: firstField != null
               ? MobileFieldButton.first(

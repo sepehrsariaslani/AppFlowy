@@ -7,8 +7,10 @@ import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/mobile_cell_container.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../layout/sizes.dart';
@@ -62,9 +64,25 @@ class _MobileGridRowState extends State<MobileGridRow> {
       ),
       child: BlocBuilder<RowBloc, RowState>(
         builder: (context, state) {
+          final selectionController = GridRowSelectionScope.maybeOf(context);
+          final isSelecting = selectionController?.isSelecting == true;
           return Row(
             children: [
-              SizedBox(width: GridSize.horizontalHeaderPadding),
+              if (isSelecting)
+                SizedBox(
+                  width: GridRowSelectionController.selectionLeadingWidth,
+                  height: GridRowSelectionController.selectionLeadingWidth,
+                  child: Center(
+                    child: Checkbox.adaptive(
+                      value: selectionController!.selectedRowIds
+                          .contains(widget.rowId),
+                      semanticLabel: 'grid.row.selectRow'.tr(),
+                      onChanged: (_) => selectionController.toggle(widget.rowId),
+                    ),
+                  ),
+                )
+              else
+                SizedBox(width: GridSize.horizontalHeaderPadding),
               Expanded(
                 child: RowContent(
                   fieldController: widget.databaseController.fieldController,

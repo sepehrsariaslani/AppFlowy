@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+class GridRowSelectionController extends ChangeNotifier {
+  static const double selectionLeadingWidth = 48;
+
+  bool _isSelecting = false;
+  final Set<String> _selectedRowIds = {};
+
+  bool get isSelecting => _isSelecting;
+  Set<String> get selectedRowIds => Set.unmodifiable(_selectedRowIds);
+
+  void start() {
+    if (_isSelecting) return;
+    _isSelecting = true;
+    notifyListeners();
+  }
+
+  void finish() {
+    if (!_isSelecting && _selectedRowIds.isEmpty) return;
+    _isSelecting = false;
+    _selectedRowIds.clear();
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (_selectedRowIds.isEmpty) return;
+    _selectedRowIds.clear();
+    notifyListeners();
+  }
+
+  void toggle(String rowId) {
+    if (!_isSelecting) return;
+    if (!_selectedRowIds.add(rowId)) _selectedRowIds.remove(rowId);
+    notifyListeners();
+  }
+
+  void retainRows(Set<String> rowIds) {
+    final staleRows = _selectedRowIds
+        .where((rowId) => !rowIds.contains(rowId))
+        .toList();
+    if (staleRows.isEmpty) return;
+    _selectedRowIds.removeAll(staleRows);
+    notifyListeners();
+  }
+}
+
+class GridRowSelectionScope extends InheritedNotifier<GridRowSelectionController> {
+  const GridRowSelectionScope({
+    super.key,
+    required GridRowSelectionController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static GridRowSelectionController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GridRowSelectionScope>()
+          ?.notifier;
+}
+
+class GridRowSelectionToolbar extends StatefulWidget {
+  const GridRowSelectionToolbar({
+    super.key,
+    required this.controller,
+  });
+
+  final GridRowSelectionController controller;
+
+  @override
+  State<GridRowSelectionToolbar> createState() =>
+      _GridRowSelectionToolbarState();
+}
+
+class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
+  bool _deleting = false;
+
+  Future<bool> _canDelete() async {
+    try {
+      final viewId = context.read<GridBloc>().viewId;
+      final result = await ViewBackendService.getView(viewId);
+      final view = result.fold((value) => value, (_) => null);
+      if (view == null || view.isLocked) return false;
+      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+        viewId,
+        failOnLookupError: true,
+      );
+      return access.fold(
+        (level) => level == ShareAccessLevel.fullAccess ||
+            level == ShareAccessLevel.readAndWrite,
+        (_) => false,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _deleteSelectedRows() async {
+    if (_deleting || widget.controller.selectedRowIds.isEmpty) return;
+    setState(() => _deleting = true);
+    try {
+      if (!await _canDelete()) {
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text('databaseFeed.readOnly'.tr())),
+          );
+        }
+        return;
+      }
+
+      final viewId = context.read<GridBloc>().viewId;
+      final rowIds = widget.controller.selectedRowIds.toList();
+      final result = await RowBackendService.deleteRows(viewId, rowIds);
+      if (!mounted) return;
+      if (result.isFailure) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('notionParity.saveFailed'.tr())),
+        );
+        return;
+      }
+      widget.controller.finish();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('notionParity.saveFailed'.tr())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  void _confirmDelete() {
+    if (_deleting || widget.controller.selectedRowIds.isEmpty) return;
+    showCancelAndDeleteDialog(
+      context: context,
+      title: 'grid.row.delete'.tr(),
+      description: 'grid.row.deleteSelectedRowsPrompt'.tr(),
+      confirmLabel: 'grid.row.delete'.tr(),
+      closeOnAction: true,
+      onDelete: () => unawaited(_deleteSelectedRows()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editable =
+        context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+    final isSelecting = widget.controller.isSelecting;
+    final selectedCount = widget.controller.selectedRowIds.length;
+
+    if (!isSelecting) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: editable ? widget.controller.start : null,
+          icon: const Icon(Icons.checklist, size: 18),
+          label: Text('grid.row.selectRows'.tr()),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 8, 4),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          Text('grid.row.selectedRowsCount'
+              .tr(args: [selectedCount.toString()])),
+          IconButton(
+            tooltip: 'grid.row.clearSelection'.tr(),
+            onPressed: _deleting ? null : widget.controller.clearSelection,
+            icon: const Icon(Icons.deselect),
+          ),
+          IconButton(
+            tooltip: 'grid.row.delete'.tr(),
+            onPressed: _deleting || selectedCount == 0 ? null : _confirmDelete,
+            icon: _deleting
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                  )
+                : const Icon(Icons.delete_outline),
+          ),
+          TextButton(
+            onPressed: _deleting ? null : widget.controller.finish,
+            child: Text('grid.row.doneSelecting'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+}
