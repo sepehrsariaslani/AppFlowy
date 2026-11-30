@@ -13,6 +13,7 @@ import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
@@ -59,6 +60,7 @@ class GalleryPage extends StatefulWidget {
 
 class _GalleryPageState extends State<GalleryPage> {
   static const _groupPageSize = 24;
+  final _rowSelectionController = GridRowSelectionController();
 
   late final GridBloc _gridBloc = GridBloc(
     view: widget.view,
@@ -104,6 +106,7 @@ class _GalleryPageState extends State<GalleryPage> {
       unawaited(controller.dispose());
     }
     _groupControllers.clear();
+    _rowSelectionController.dispose();
     unawaited(_viewListener.stop());
     _gridBloc.close();
     super.dispose();
@@ -111,33 +114,48 @@ class _GalleryPageState extends State<GalleryPage> {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<GridBloc>.value(value: _gridBloc),
-        BlocProvider(
-          create: (_) => PageAccessLevelBloc(view: widget.view)
-            ..add(PageAccessLevelEvent.initial()),
-        ),
-      ],
-      child: BlocListener<ActionNavigationBloc, ActionNavigationState>(
-        listener: (context, state) {
-          final action = state.action;
-          if (action?.type == ActionType.openRow &&
-              action?.objectId == widget.view.id) {
-            final rowId = action!.arguments?[ActionArgumentKeys.rowId];
-            if (rowId != null) _openRow(context, rowId);
-          }
-        },
-        child: BlocConsumer<GridBloc, GridState>(
-          listener: _onGridStateChanged,
-          builder: (context, state) => state.loadingState.map(
-            idle: (_) => const SizedBox.shrink(),
-            loading: (_) => const Center(
-              child: CircularProgressIndicator.adaptive(),
-            ),
-            finish: (result) => result.successOrFail.fold(
-              (_) => _buildGallery(context, state),
-              (error) => Center(child: AppFlowyErrorPage(error: error)),
+    return GridRowSelectionScope(
+      controller: _rowSelectionController,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<GridBloc>.value(value: _gridBloc),
+          BlocProvider(
+            create: (_) => PageAccessLevelBloc(view: widget.view)
+              ..add(PageAccessLevelEvent.initial()),
+          ),
+        ],
+        child: BlocListener<ActionNavigationBloc, ActionNavigationState>(
+          listener: (context, state) {
+            final action = state.action;
+            if (action?.type == ActionType.openRow &&
+                action?.objectId == widget.view.id) {
+              final rowId = action!.arguments?[ActionArgumentKeys.rowId];
+              if (rowId != null) _openRow(context, rowId);
+            }
+          },
+          child: BlocConsumer<GridBloc, GridState>(
+            listener: _onGridStateChanged,
+            builder: (context, state) => state.loadingState.map(
+              idle: (_) => const SizedBox.shrink(),
+              loading: (_) => const Center(
+                child: CircularProgressIndicator.adaptive(),
+              ),
+              finish: (result) => result.successOrFail.fold(
+                (_) {
+                  final gallery = _buildGallery(context, state);
+                  if (widget.shrinkWrap) return gallery;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      GridRowSelectionToolbar(
+                        controller: _rowSelectionController,
+                      ),
+                      Expanded(child: gallery),
+                    ],
+                  );
+                },
+                (error) => Center(child: AppFlowyErrorPage(error: error)),
+              ),
             ),
           ),
         ),
@@ -425,8 +443,12 @@ class _GalleryPageState extends State<GalleryPage> {
     required GalleryViewSettings gallerySettings,
   }) {
     final databaseController = _gridBloc.databaseController;
+    final selectionController = GridRowSelectionScope.maybeOf(context);
+    final isSelecting = selectionController?.isSelecting == true;
+    final isSelected =
+        selectionController?.selectedRowIds.contains(rowMeta.id) == true;
 
-    return RowCard(
+    final card = RowCard(
       key: ValueKey('gallery_row_${rowMeta.id}'),
       fieldController: databaseController.fieldController,
       rowMeta: rowMeta,
@@ -434,7 +456,13 @@ class _GalleryPageState extends State<GalleryPage> {
       rowCache: _gridBloc.rowCache,
       isEditing: false,
       cellBuilder: CardCellBuilder(databaseController: databaseController),
-      onTap: (_) => _openRow(context, rowMeta.id),
+      onTap: (_) {
+        if (isSelecting) {
+          selectionController!.toggle(rowMeta.id);
+        } else {
+          _openRow(context, rowMeta.id);
+        }
+      },
       onStartEditing: () {},
       onEndEditing: () {},
       styleConfiguration: RowCardStyleConfiguration(
@@ -457,6 +485,31 @@ class _GalleryPageState extends State<GalleryPage> {
       documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
       forcePrimary: true,
+    );
+
+    return Row(
+      children: [
+        SizedBox(
+          width: isSelecting ? (UniversalPlatform.isMobile ? 48 : 40) : 0,
+          height: isSelecting ? 48 : 0,
+          child: isSelecting
+              ? Center(
+                  child: Checkbox.adaptive(
+                    value: isSelected,
+                    semanticLabel: 'grid.row.selectRow'.tr(),
+                    visualDensity: UniversalPlatform.isMobile
+                        ? VisualDensity.standard
+                        : VisualDensity.compact,
+                    materialTapTargetSize: UniversalPlatform.isMobile
+                        ? MaterialTapTargetSize.padded
+                        : MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (_) => selectionController!.toggle(rowMeta.id),
+                  ),
+                )
+              : null,
+        ),
+        Expanded(child: card),
+      ],
     );
   }
 
@@ -515,6 +568,9 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   void _onGridStateChanged(BuildContext context, GridState state) {
+    final currentRowIds = state.rowInfos.map((rowInfo) => rowInfo.rowId).toSet()
+      ..addAll(_groups.expand((group) => group.rows.map((row) => row.id)));
+    _rowSelectionController.retainRows(currentRowIds);
     state.loadingState.whenOrNull(
       finish: (result) {
         result.fold(
