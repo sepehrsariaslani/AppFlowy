@@ -3,6 +3,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/widgets/widgets.dart';
 import 'package:appflowy/plugins/trash/application/prelude.dart';
+import 'package:appflowy/plugins/trash/application/trash_search.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -12,10 +13,24 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:go_router/go_router.dart';
 
-class MobileHomeTrashPage extends StatelessWidget {
+class MobileHomeTrashPage extends StatefulWidget {
   const MobileHomeTrashPage({super.key});
 
   static const routeName = '/trash';
+
+  @override
+  State<MobileHomeTrashPage> createState() => _MobileHomeTrashPageState();
+}
+
+class _MobileHomeTrashPageState extends State<MobileHomeTrashPage> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +49,8 @@ class MobileHomeTrashPage extends StatelessWidget {
           );
         },
         builder: (context, state) {
+          final filtered = TrashSearch.filter(state.objects, _query,
+              LocaleKeys.menuAppHeader_defaultNewPageName.tr());
           return Scaffold(
             appBar: AppBar(
               title: Text(LocaleKeys.trash_text.tr()),
@@ -75,9 +92,39 @@ class MobileHomeTrashPage extends StatelessWidget {
                       ),
               ],
             ),
-            body: state.objects.isEmpty
-                ? const _EmptyTrashBin()
-                : _DeletedFilesListView(state),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (value) => setState(() => _query = value),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        hintText: LocaleKeys.search_label.tr(),
+                        suffixIcon: _query.isEmpty ? null : IconButton(
+                          tooltip: LocaleKeys.button_clear.tr(),
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _search.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: state.objects.isEmpty
+                        ? const _EmptyTrashBin()
+                        : filtered.isEmpty
+                            ? Center(child: Text(context.locale.languageCode == 'fa'
+                                ? 'نتیجه‌ای یافت نشد' : 'No results found'))
+                            : _DeletedFilesListView(state.copyWith(objects: filtered)),
+                  ),
+                ],
+              ),
+            ),
           );
         },
       ),
@@ -219,7 +266,9 @@ class _DeletedFilesListView extends StatelessWidget {
                 color: theme.colorScheme.onSurface,
               ),
               title: Text(
-                deletedFile.name,
+                deletedFile.name.trim().isEmpty
+                    ? LocaleKeys.menuAppHeader_defaultNewPageName.tr()
+                    : deletedFile.name,
                 style: theme.textTheme.labelMedium
                     ?.copyWith(color: theme.colorScheme.onSurface),
               ),
@@ -233,6 +282,7 @@ class _DeletedFilesListView extends StatelessWidget {
                 children: [
                   IconButton(
                     splashRadius: 20,
+                    tooltip: LocaleKeys.trash_restore.tr(),
                     icon: FlowySvg(
                       FlowySvgs.m_restore_m,
                       size: const Size.square(24),
@@ -247,6 +297,7 @@ class _DeletedFilesListView extends StatelessWidget {
                   ),
                   IconButton(
                     splashRadius: 20,
+                    tooltip: LocaleKeys.disclosureAction_delete.tr(),
                     icon: FlowySvg(
                       FlowySvgs.m_delete_m,
                       size: const Size.square(24),
