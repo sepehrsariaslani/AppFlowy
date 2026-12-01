@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller.dart'
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_category_colors.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
@@ -835,11 +836,17 @@ class _ChartPageState extends State<ChartPage> {
             !points.any((point) => (point.values.first ?? 0) > 0));
     final chartType =
         donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
+    final colorScheme = Theme.of(context).colorScheme;
     final colors = _chartColors(
-      Theme.of(context).colorScheme,
+      colorScheme,
       donutPalette: chartType == DatabaseChartType.donut
           ? _settings.donutPalette
           : DatabaseChartDonutPalette.primary,
+    );
+    final donutCategoryColors = _resolveDonutCategoryColors(
+      colorScheme,
+      points,
+      chartType,
     );
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -866,6 +873,7 @@ class _ChartPageState extends State<ChartPage> {
                   seriesCount: series.length,
                   chartType: chartType,
                   donutHoleSize: _settings.donutHoleSize,
+                  donutCategoryColors: donutCategoryColors,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
@@ -930,6 +938,7 @@ class _ChartPageState extends State<ChartPage> {
               chartType,
               editable: editable,
               canReorderDonutCategories: canReorderDonutCategories,
+              donutCategoryColors: donutCategoryColors,
             )),
           ),
         ],
@@ -975,6 +984,7 @@ class _ChartPageState extends State<ChartPage> {
     DatabaseChartType chartType, {
     required bool editable,
     required bool canReorderDonutCategories,
+    required Map<String, Color> donutCategoryColors,
   }) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -1005,13 +1015,14 @@ class _ChartPageState extends State<ChartPage> {
           for (var index = 0; index < points.length; index++)
             Row(
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: colors[(points[index].colorIndex ?? index) % colors.length],
-                    borderRadius: BorderRadius.circular(3),
-                  ),
+                _buildDonutColorPicker(
+                  context,
+                  points: points,
+                  index: index,
+                  editable: editable,
+                  automaticColor:
+                      colors[(points[index].colorIndex ?? index) % colors.length],
+                  selectedColor: donutCategoryColors[points[index].categoryKey],
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -1077,16 +1088,28 @@ class _ChartPageState extends State<ChartPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: chartType == DatabaseChartType.line
-                        ? colors.first
-                        : colors[(points[index].colorIndex ?? index) % colors.length],
-                    borderRadius: BorderRadius.circular(3),
+                if (chartType == DatabaseChartType.donut)
+                  _buildDonutColorPicker(
+                    context,
+                    points: points,
+                    index: index,
+                    editable: editable,
+                    automaticColor: colors[
+                      (points[index].colorIndex ?? index) % colors.length
+                    ],
+                    selectedColor: donutCategoryColors[points[index].categoryKey],
+                  )
+                else
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: chartType == DatabaseChartType.line
+                          ? colors.first
+                          : colors[(points[index].colorIndex ?? index) % colors.length],
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
-                ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -1100,6 +1123,88 @@ class _ChartPageState extends State<ChartPage> {
           ),
       ],
     );
+  }
+
+  Widget _buildDonutColorPicker(
+    BuildContext context, {
+    required List<_ChartPoint> points,
+    required int index,
+    required bool editable,
+    required Color automaticColor,
+    required Color? selectedColor,
+  }) {
+    Widget swatch(Color color) => Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        );
+
+    final visibleColor = selectedColor ?? automaticColor;
+    if (!editable) return swatch(visibleColor);
+
+    final colorScheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: PopupMenuButton<DatabaseChartDonutCategoryColor>(
+        tooltip: 'databaseChart.donutCategoryColor'.tr(
+          args: [points[index].label],
+        ),
+        onSelected: (color) => unawaited(
+          _setDonutCategoryColor(points, index, color),
+        ),
+        itemBuilder: (context) => [
+          for (final color in DatabaseChartDonutCategoryColor.values)
+            PopupMenuItem(
+              value: color,
+              child: Row(
+                children: [
+                  swatch(
+                    _donutColorForChoice(colorScheme, color) ??
+                        automaticColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Text('databaseChart.donutCategoryColor_${color.name}'.tr()),
+                ],
+              ),
+            ),
+        ],
+        child: Center(child: swatch(visibleColor)),
+      ),
+    );
+  }
+
+  Color? _donutColorForChoice(
+    ColorScheme colorScheme,
+    DatabaseChartDonutCategoryColor color,
+  ) =>
+      switch (color) {
+        DatabaseChartDonutCategoryColor.automatic => null,
+        DatabaseChartDonutCategoryColor.primary => colorScheme.primary,
+        DatabaseChartDonutCategoryColor.secondary => colorScheme.secondary,
+        DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
+      };
+
+  Map<String, Color> _resolveDonutCategoryColors(
+    ColorScheme colorScheme,
+    List<_ChartPoint> points,
+    DatabaseChartType chartType,
+  ) {
+    if (chartType != DatabaseChartType.donut) return const {};
+    final colors = <String, Color>{};
+    for (final point in points) {
+      final selected = _settings.donutCategoryColors[point.categoryKey];
+      if (selected == null ||
+          selected == DatabaseChartDonutCategoryColor.automatic) {
+        continue;
+      }
+      final color = _donutColorForChoice(colorScheme, selected);
+      if (color != null) colors[point.categoryKey] = color;
+    }
+    return Map.unmodifiable(colors);
   }
 
   List<FieldInfo> _groupFields(List<FieldInfo> fields) => _filterFields(fields)
@@ -1139,6 +1244,7 @@ class _ChartPageState extends State<ChartPage> {
     final totals = <String, List<_ChartAccumulator>>{};
     final members = <String, Set<String>>{};
     final dateOrder = <String, int>{};
+    final categoryColorKeys = <String, String>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
     for (final row in _includedRows(state)) {
       final values = _cellValuesByRowId[row.rowId];
@@ -1150,8 +1256,21 @@ class _ChartPageState extends State<ChartPage> {
         if (bucket == null) continue;
         dateOrder[bucket.label] = bucket.order;
         labels = [bucket.label];
+        categoryColorKeys.putIfAbsent(
+          bucket.label,
+          () => donutCategoryColorKey(groupField.id, bucket.colorIdentity),
+        );
       } else {
         labels = _categoryLabels(category, groupField.fieldType);
+        for (final label in labels) {
+          categoryColorKeys.putIfAbsent(
+            label,
+            () => donutCategoryColorKey(
+              groupField.id,
+              _categoryColorIdentity(category, groupField.fieldType, label),
+            ),
+          );
+        }
       }
       for (final label in labels.toSet()) {
         members.putIfAbsent(label, () => <String>{}).add(row.rowId);
@@ -1180,7 +1299,13 @@ class _ChartPageState extends State<ChartPage> {
       });
     }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
-        _ChartPoint(entry.key, values(entry.value), rowIds: members[entry.key] ?? const {});
+        _ChartPoint(
+          entry.key,
+          values(entry.value),
+          categoryKey: categoryColorKeys[entry.key] ??
+              donutCategoryColorKey(groupField.id, 'label:${entry.key}'),
+          rowIds: members[entry.key] ?? const {},
+        );
     final List<_ChartPoint> points;
     final categoryLimit = _settings.chartType == DatabaseChartType.donut ? 12 : 40;
     if (sorted.length <= categoryLimit) {
@@ -1196,6 +1321,7 @@ class _ChartPageState extends State<ChartPage> {
       }
       points = [...sorted.take(categoryLimit - 1).map(point),
         _ChartPoint('databaseChart.other'.tr(), values(other),
+          categoryKey: donutCategoryColorKey(groupField.id, 'aggregate:other'),
           rowIds: {for (final entry in sorted.skip(categoryLimit - 1)) ...?members[entry.key]})];
     }
     final pointsWithStableColors = [
@@ -1203,6 +1329,7 @@ class _ChartPageState extends State<ChartPage> {
         _ChartPoint(
           points[index].label,
           points[index].values,
+          categoryKey: points[index].categoryKey,
           colorIndex: index,
           rowIds: points[index].rowIds,
         ),
@@ -1228,6 +1355,26 @@ class _ChartPageState extends State<ChartPage> {
     return pointsWithStableColors;
   }
 
+  String _categoryColorIdentity(Object? value, FieldType type, String label) {
+    if (value is CheckboxCellDataPB) return 'checkbox:${value.isChecked}';
+    if (type == FieldType.Checkbox) return 'checkbox:false';
+    if (value is SelectOptionCellDataPB) {
+      final option = value.selectOptions.firstWhereOrNull(
+        (candidate) => candidate.name.trim() == label,
+      );
+      if (option != null) {
+        return option.id.isNotEmpty
+            ? 'select-option:${option.id}'
+            : 'label:${option.name.trim()}';
+      }
+      return 'empty';
+    }
+    if (value == null || (value is String && value.trim().isEmpty)) {
+      return 'empty';
+    }
+    return 'label:$label';
+  }
+
   Future<void> _moveDonutCategory(
     List<_ChartPoint> points,
     int fromIndex,
@@ -1243,7 +1390,30 @@ class _ChartPageState extends State<ChartPage> {
     await _saveSettings(_settings.copyWith(donutCategoryOrder: nextOrder));
   }
 
-  ({String label, int order})? _dateCategory(
+  Future<void> _setDonutCategoryColor(
+    List<_ChartPoint> points,
+    int index,
+    DatabaseChartDonutCategoryColor color,
+  ) async {
+    if (_settings.chartType != DatabaseChartType.donut ||
+        !_canEdit ||
+        _isSavingSettings ||
+        index < 0 ||
+        index >= points.length) {
+      return;
+    }
+    final nextColors = updateDonutCategoryColor(
+      current: _settings.donutCategoryColors,
+      visibleCategoryKeys: points.map((point) => point.categoryKey).toList(),
+      categoryKey: points[index].categoryKey,
+      color: color,
+    );
+    await _saveSettings(
+      _settings.copyWith(donutCategoryColors: nextColors),
+    );
+  }
+
+  ({String label, int order, String colorIdentity})? _dateCategory(
     BuildContext context,
     Object? value,
   ) {
@@ -1260,26 +1430,36 @@ class _ChartPageState extends State<ChartPage> {
           DatabaseChartDateBucket.day => (
               label: formatAppFlowyDate(context, date),
               order: jalali.year * 10000 + jalali.month * 100 + jalali.day,
+              colorIdentity:
+                  'day:${date.year}-${date.month}-${date.day}',
             ),
           DatabaseChartDateBucket.month => (
               label: '${jalali.formatter.mN} $year',
               order: jalali.year * 100 + jalali.month,
+              colorIdentity: 'month:jalali:${jalali.year}:${jalali.month}',
             ),
-          DatabaseChartDateBucket.year => (label: year, order: jalali.year),
+          DatabaseChartDateBucket.year => (
+              label: year,
+              order: jalali.year,
+              colorIdentity: 'year:jalali:${jalali.year}',
+            ),
         };
       }
       return switch (_settings.dateBucket) {
         DatabaseChartDateBucket.day => (
             label: formatAppFlowyDate(context, date),
             order: date.year * 10000 + date.month * 100 + date.day,
+            colorIdentity: 'day:${date.year}-${date.month}-${date.day}',
           ),
         DatabaseChartDateBucket.month => (
             label: DateFormat.yMMM(locale).format(date),
             order: date.year * 100 + date.month,
+            colorIdentity: 'month:gregorian:${date.year}:${date.month}',
           ),
         DatabaseChartDateBucket.year => (
             label: DateFormat.y(locale).format(date),
             order: date.year,
+            colorIdentity: 'year:gregorian:${date.year}',
           ),
       };
     } catch (_) {
@@ -1755,9 +1935,16 @@ class _ChartSeries {
 }
 
 class _ChartPoint {
-  const _ChartPoint(this.label, this.values, {this.colorIndex, this.rowIds = const {}});
+  const _ChartPoint(
+    this.label,
+    this.values, {
+    required this.categoryKey,
+    this.colorIndex,
+    this.rowIds = const {},
+  });
   final String label;
   final List<double?> values;
+  final String categoryKey;
   final int? colorIndex;
   final Set<String> rowIds;
 }
@@ -1768,6 +1955,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.seriesCount,
     required this.chartType,
     required this.donutHoleSize,
+    required this.donutCategoryColors,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
@@ -1785,6 +1973,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final int seriesCount;
   final DatabaseChartType chartType;
   final DatabaseChartDonutHoleSize donutHoleSize;
+  final Map<String, Color> donutCategoryColors;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
@@ -2043,7 +2232,8 @@ class _DatabaseChartPainter extends CustomPainter {
         sweep,
         false,
         Paint()
-          ..color = colors[(points[index].colorIndex ?? index) % colors.length]
+          ..color = donutCategoryColors[points[index].categoryKey] ??
+              colors[(points[index].colorIndex ?? index) % colors.length]
           ..style = PaintingStyle.stroke
           ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.butt,
@@ -2149,6 +2339,7 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
       oldDelegate.donutHoleSize != donutHoleSize ||
+      oldDelegate.donutCategoryColors != donutCategoryColors ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
