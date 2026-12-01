@@ -180,6 +180,8 @@ class TemplateButtonBlockComponentWidgetState
 
   Future<void> _runAction() async {
     if (_isRunningAction || !editorState.editable) return;
+    final buttonId = node.id;
+    final selectedAction = action;
     setState(() => _isRunningAction = true);
     try {
       final parentViewId = context.read<DocumentBloc>().documentId;
@@ -190,14 +192,14 @@ class TemplateButtonBlockComponentWidgetState
         return;
       }
 
-      if (action == TemplateButtonAction.createChildPage) {
-        await _createChildPage(parentViewId);
+      if (selectedAction == TemplateButtonAction.createChildPage) {
+        await _createChildPage(parentViewId, buttonId);
       } else {
-        await _insertTemplate();
+        await _insertTemplate(buttonId);
       }
     } catch (_) {
       _showActionError(
-        action == TemplateButtonAction.createChildPage
+        selectedAction == TemplateButtonAction.createChildPage
             ? 'notionTemplateButton.createPageFailed'
             : 'notionTemplateButton.insertFailed',
       );
@@ -224,7 +226,7 @@ class TemplateButtonBlockComponentWidgetState
         .toList();
   }
 
-  Future<void> _insertTemplate() async {
+  Future<void> _insertTemplate(String buttonId) async {
     try {
       final nodes = _markdownNodes();
       if (nodes.isEmpty) {
@@ -232,7 +234,11 @@ class TemplateButtonBlockComponentWidgetState
         return;
       }
 
-      final insertPath = node.path.next;
+      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      if (currentNode == null || !editorState.editable) {
+        throw StateError('Template button is no longer available.');
+      }
+      final insertPath = currentNode.path.next;
       final transaction = editorState.transaction
         ..insertNodes(insertPath, nodes)
         ..afterSelection = Selection.collapsed(
@@ -247,7 +253,7 @@ class TemplateButtonBlockComponentWidgetState
     }
   }
 
-  Future<void> _createChildPage(String parentViewId) async {
+  Future<void> _createChildPage(String parentViewId, String buttonId) async {
     if (pageTitle.trim().isEmpty) {
       await showEditingDialog();
       return;
@@ -271,15 +277,17 @@ class TemplateButtonBlockComponentWidgetState
       if (createdView == null) throw StateError('Child page creation failed.');
       if (!mounted) throw StateError('Template editor was closed.');
 
-      final currentNode = _findNodeById(editorState.document.root, node.id);
-      if (currentNode == null) throw StateError('Template button was removed.');
-
       // The parent permission may have changed while the page was created.
       final canEdit = await canWriteView(parentViewId);
       if (!mounted) throw StateError('Template editor was closed.');
       if (!canEdit) {
         failureKey = 'notionTemplateButton.permissionDenied';
         throw StateError('Parent page is no longer writable.');
+      }
+
+      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      if (currentNode == null || !editorState.editable) {
+        throw StateError('Template button is no longer available.');
       }
 
       pageReference = Node(

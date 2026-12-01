@@ -2991,6 +2991,8 @@
     "previewNotice": "Preview only. Answers are not saved."
   },
   "databaseTemplates": {
+    "changedElsewhere": "Templates changed elsewhere. Reload to continue; your unsaved changes will be discarded.",
+    "reloadAfterConflict": "Discard and reload",
     "open": "Row templates",
     "title": "Database templates",
     "new": "New template",

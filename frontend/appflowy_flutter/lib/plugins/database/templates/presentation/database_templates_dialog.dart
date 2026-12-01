@@ -83,10 +83,12 @@ class DatabaseTemplatesDialog extends StatefulWidget {
 
 class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   List<_DatabaseRowTemplate> _templates = [];
+  String _loadedTemplatesJson = '[]';
   List<_DatabaseRowTemplate>? _pendingTemplates;
   bool _isLoading = true;
   bool _isPersisting = false;
   bool _isEditingTemplate = false;
+  bool _templatesConflict = false;
   bool _loadFailed = false;
   String? _savingTemplateId;
   String? _error;
@@ -158,6 +160,12 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
       final rawTemplates =
           root is Map ? root[_databaseTemplatesExtraKey] : null;
+      if (rawTemplates != null && rawTemplates is! List) {
+        throw const FormatException('Invalid database templates');
+      }
+      if (rawTemplates is List && rawTemplates.any((item) => item is! Map)) {
+        throw const FormatException('Invalid database template entry');
+      }
       final templates = rawTemplates is List
           ? rawTemplates
               .whereType<Map>()
@@ -170,6 +178,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           : <_DatabaseRowTemplate>[];
       setState(() {
         _templates = templates;
+        _loadedTemplatesJson = jsonEncode(rawTemplates ?? []);
         _isLoading = false;
         _loadFailed = false;
         _error = null;
@@ -193,26 +202,43 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
 
   Future<void> _persistTemplates(List<_DatabaseRowTemplate> templates) async {
     if (_isBusy) return;
+    final expectedTemplatesJson = _loadedTemplatesJson;
+    final nextTemplates =
+        templates.map((template) => template.toJson()).toList();
+    var templatesChanged = false;
     setState(() {
       _isPersisting = true;
       _pendingTemplates = templates;
+      _templatesConflict = false;
       _error = null;
     });
     try {
       if (!await _ensureCanEditView()) return;
+      if (!mounted) return;
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.controller.viewId,
         update: (extra) {
-          extra[_databaseTemplatesExtraKey] =
-              templates.map((template) => template.toJson()).toList();
+          if (jsonEncode(extra[_databaseTemplatesExtraKey] ?? []) !=
+              expectedTemplatesJson) {
+            templatesChanged = true;
+            throw const FormatException('Database templates changed');
+          }
+          extra[_databaseTemplatesExtraKey] = nextTemplates;
         },
       );
       if (!mounted) return;
       if (result.isFailure) {
-        setState(() => _error = 'databaseTemplates.saveFailed'.tr());
+        setState(() {
+          _templatesConflict = templatesChanged;
+          _error = (templatesChanged
+                  ? 'databaseTemplates.changedElsewhere'
+                  : 'databaseTemplates.saveFailed')
+              .tr();
+        });
       } else {
         setState(() {
           _templates = templates;
+          _loadedTemplatesJson = jsonEncode(nextTemplates);
           _pendingTemplates = null;
         });
       }
@@ -228,6 +254,16 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   Future<void> _retryPendingSave() async {
     final pending = _pendingTemplates;
     if (pending != null) await _persistTemplates(pending);
+  }
+
+  void _reloadAfterConflict() {
+    setState(() {
+      _pendingTemplates = null;
+      _templatesConflict = false;
+      _isLoading = true;
+      _error = null;
+    });
+    _loadTemplates();
   }
 
   Future<void> _createOrEditTemplate([_DatabaseRowTemplate? template]) async {
@@ -341,6 +377,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
       if (mounted) setState(() => _savingTemplateId = null);
       return;
     }
+    if (!mounted) return;
 
     RowMetaPB? row;
     try {
@@ -650,8 +687,15 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                         ),
                         if (_pendingTemplates != null)
                           TextButton(
-                            onPressed: _isBusy ? null : _retryPendingSave,
-                            child: Text('databaseTemplates.retrySave'.tr()),
+                            onPressed: _isBusy
+                                ? null
+                                : _templatesConflict
+                                    ? _reloadAfterConflict
+                                    : _retryPendingSave,
+                            child: Text((_templatesConflict
+                                    ? 'databaseTemplates.reloadAfterConflict'
+                                    : 'databaseTemplates.retrySave')
+                                .tr()),
                           ),
                       ],
                     ),
