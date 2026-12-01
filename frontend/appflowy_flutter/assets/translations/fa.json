@@ -1500,7 +1500,20 @@
     "loadMore": "بارگیری موارد بیشتر",
     "saveFailed": "ذخیرهٔ تنظیمات خط زمانی انجام نشد.",
     "dateSaveFailed": "تاریخ ذخیره نشد؛ مقادیر از پایگاه داده دوباره بارگیری شدند.",
-    "createFailed": "ساخت صفحه انجام نشد."
+    "createFailed": "ساخت صفحه انجام نشد.",
+    "showTaskTable": "نمایش جدول",
+    "hideTaskTable": "مخفی کردن جدول",
+    "searchTasks": "جست‌وجوی وظایف",
+    "searchTaskTitles": "جست‌وجوی عنوان وظایف",
+    "dateReadFailed": "خواندن تاریخ {count} ردیف ناموفق بود.",
+    "retry": "تلاش دوباره",
+    "manageInCalendar": "مدیریت در تقویم",
+    "goToDate": "رفتن به تاریخ",
+    "layoutSettings": "تنظیمات چیدمان",
+    "showProperties": "نمایش ویژگی‌ها",
+    "createTask": "جدید",
+    "undatedRowsCount": "بدون تاریخ ({count}{more})"
+
   },
   "databaseChart": {
     "name": "نمودار",

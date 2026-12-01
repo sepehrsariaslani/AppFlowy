@@ -412,11 +412,13 @@ class _TimelinePageState extends State<TimelinePage> {
           child: TextField(autofocus: true, onChanged: (value) {
             setState(() => _searchQuery = value.trim());
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
-          }, decoration: const InputDecoration(hintText: 'جست‌وجوی عنوان وظایف', prefixIcon: Icon(Icons.search), isDense: true))),
+          }, decoration: InputDecoration(hintText: 'databaseTimeline.searchTaskTitles'.tr(), prefixIcon: const Icon(Icons.search), isDense: true))),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
         if (_dateReadErrors.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-          Expanded(child: Text('خواندن تاریخ ${_persianDigits(_dateReadErrors.length.toString())} ردیف ناموفق بود.')),
-          TextButton(onPressed: _refreshDates, child: const Text('تلاش مجدد')),
+          Expanded(child: Text('databaseTimeline.dateReadFailed'.tr(namedArgs: {
+            'count': _localizedCount(context, _dateReadErrors.length),
+          }))),
+          TextButton(onPressed: _refreshDates, child: Text('databaseTimeline.retry'.tr())),
         ])),
         if (selectedField == null)
           if (widget.shrinkWrap)
@@ -471,7 +473,7 @@ class _TimelinePageState extends State<TimelinePage> {
         padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
         child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            IconButton(tooltip: _showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول',
+            IconButton(tooltip: _showTaskTable ? 'databaseTimeline.hideTaskTable'.tr() : 'databaseTimeline.showTaskTable'.tr(),
               onPressed: _savingTableVisibility || _savingLayout ? null : () => _toggleTaskTable(editable),
               icon: Icon(_showTaskTable ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left, size: 18)),
             if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
@@ -479,7 +481,7 @@ class _TimelinePageState extends State<TimelinePage> {
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
               style: Theme.of(context).textTheme.bodySmall),
             PopupMenuButton<TimelineScale>(
-              enabled: !_savingLayout && !_savingScale && _activeDateDrag == null && _creationAnchor == null, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
+              enabled: !_savingLayout && !_savingScale && _activeDateDrag == null && _creationAnchor == null, tooltip: 'databaseTimeline.scale'.tr(), onSelected: (scale) => _saveScale(scale, editable: editable),
               itemBuilder: (_) => [for (final scale in TimelineScale.values)
                 PopupMenuItem(value: scale, child: Row(children: [
                   SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
@@ -488,21 +490,21 @@ class _TimelinePageState extends State<TimelinePage> {
               child: Padding(padding: const EdgeInsets.all(8), child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(_scaleLabel(_settings.scale)), const Icon(Icons.expand_more, size: 16),
               ]))),
-            IconButton(tooltip: 'بازه قبلی', onPressed: () => _moveRange(-1), icon: const Icon(Icons.chevron_left, size: 20)),
-            TextButton(onPressed: () => _goToDate(DateTime.now()), child: const Text('امروز')),
-            IconButton(tooltip: 'بازه بعدی', onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
+            IconButton(tooltip: 'databaseTimeline.previousRange'.tr(), onPressed: () => _moveRange(-1), icon: const Icon(Icons.chevron_left, size: 20)),
+            TextButton(onPressed: () => _goToDate(DateTime.now()), child: Text('databaseTimeline.today'.tr())),
+            IconButton(tooltip: 'databaseTimeline.nextRange'.tr(), onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
             TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
-              child: Text('بدون تاریخ (${_persianDigits(undatedRows.length.toString())}${moreDates ? '+' : ''})')),
-            IconButton(tooltip: 'جست‌وجوی وظایف', icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
+              child: Text(_undatedRowsLabel(context, undatedRows.length, moreDates))),
+            IconButton(tooltip: 'databaseTimeline.searchTasks'.tr(), icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
               onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; })),
             TextButton.icon(onPressed: _calendarBusy ? null : _openCalendar,
-              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: const Text('مدیریت در تقویم')),
-            IconButton(tooltip: 'رفتن به تاریخ', icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: Text('databaseTimeline.manageInCalendar'.tr())),
+            IconButton(tooltip: 'databaseTimeline.goToDate'.tr(), icon: const Icon(Icons.calendar_today_outlined, size: 18),
               onPressed: () async {
                 final date = await _pickDate(_rangeStart);
                 if (mounted && date != null) _goToDate(date);
               }),
-            IconButton(tooltip: 'تنظیمات چیدمان', icon: const Icon(Icons.tune, size: 20),
+            IconButton(tooltip: 'databaseTimeline.layoutSettings'.tr(), icon: const Icon(Icons.tune, size: 20),
               onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
             if (!UniversalPlatform.isMobile)
               AppFlowyPopover(
@@ -511,7 +513,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 direction: PopoverDirection.bottomWithCenterAligned,
                 offset: const Offset(0, 8),
                 triggerActions: PopoverTriggerFlags.none,
-                child: IconButton(tooltip: 'نمایش ویژگی‌ها', onPressed: _propertySettingsController.show, icon: const Icon(Icons.visibility_outlined, size: 18)),
+                child: IconButton(tooltip: 'databaseTimeline.showProperties'.tr(), onPressed: _propertySettingsController.show, icon: const Icon(Icons.visibility_outlined, size: 18)),
                 popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
                   databaseController: widget.databaseController,
                   settingsKey: appFlowyTimelineViewSettingsKey,
@@ -520,7 +522,7 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             FilledButton.icon(onPressed: editable && selectedField != null && !_creatingRow
                 ? () => _createRowOnDate(context, selectedField, _startOfDay(DateTime.now())) : null,
-              icon: const Icon(Icons.add, size: 16), label: const Text('جدید')),
+              icon: const Icon(Icons.add, size: 16), label: Text('databaseTimeline.createTask'.tr())),
           ])),
     );
   }
@@ -613,7 +615,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final primary = _gridBloc.state.fields.firstWhereOrNull((f) => f.isPrimary);
     final titles = <String, Future<String>>{};
     await showDatabaseFeatureDialog<void>(context: pageContext, builder: (dialogContext) => AlertDialog(
-      title: Text('بدون تاریخ (${_persianDigits(rows.length.toString())}${more ? '+' : ''})'),
+      title: Text(_undatedRowsLabel(context, rows.length, more)),
       content: SizedBox(width: 440, height: 360, child: Column(children: [
         if (more) const Text('شمارش مربوط به ردیف‌های بارگیری‌شده است.'),
         Expanded(child: rows.isEmpty ? const Center(child: Text('وظیفه بدون تاریخ در این بخش نیست.'))
@@ -2302,6 +2304,17 @@ class _TimelinePageState extends State<TimelinePage> {
       first.year == second.year &&
       first.month == second.month &&
       first.day == second.day;
+
+  String _undatedRowsLabel(BuildContext context, int count, bool more) =>
+      'databaseTimeline.undatedRowsCount'.tr(namedArgs: {
+        'count': _localizedCount(context, count),
+        'more': more ? '+' : '',
+      });
+
+  String _localizedCount(BuildContext context, int count) =>
+      context.locale.languageCode == 'fa'
+          ? _persianDigits(count.toString())
+          : count.toString();
 
   String _persianDigits(String value) => TimelineCalendar.digits(value);
 

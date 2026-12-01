@@ -3976,7 +3976,20 @@
     "loadMore": "Load more items",
     "saveFailed": "Timeline settings could not be saved.",
     "dateSaveFailed": "The date could not be saved. Values were reloaded from the database.",
-    "createFailed": "The page could not be created."
+    "createFailed": "The page could not be created.",
+    "showTaskTable": "Show task table",
+    "hideTaskTable": "Hide task table",
+    "searchTasks": "Search tasks",
+    "searchTaskTitles": "Search task titles",
+    "dateReadFailed": "Could not read dates for {count} rows.",
+    "retry": "Retry",
+    "manageInCalendar": "Manage in Calendar",
+    "goToDate": "Go to date",
+    "layoutSettings": "Layout settings",
+    "showProperties": "Show properties",
+    "createTask": "New",
+    "undatedRowsCount": "No date ({count}{more})"
+
   },
   "databaseChart": {
     "name": "Chart",
