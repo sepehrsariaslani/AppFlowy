@@ -5,6 +5,8 @@ import 'package:appflowy/mobile/presentation/database/board/board.dart';
 import 'package:appflowy/mobile/presentation/database/board/widgets/group_card_header.dart';
 import 'package:appflowy/mobile/presentation/database/card/card.dart';
 import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_board.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/board/application/board_bloc.dart';
@@ -274,7 +276,22 @@ class _BoardContentState extends State<_BoardContent> {
                 if (!_selectionMode)
                   _buildSelectCardsButton(enabled: isEditable),
                 Expanded(
-                  child: AppFlowyBoard(
+                  child: SubgroupView(
+                    key: ValueKey('mobile_board_subgroup_${context.read<BoardBloc>().viewId}'),
+                    controller: context.read<BoardBloc>().databaseController,
+                    builder: (context, field, hideEmpty) {
+                      if (field != null) {
+                        return SubgroupBoard(
+                          key: ValueKey('mobile_board_secondary_${context.read<BoardBloc>().viewId}'),
+                          bloc: context.read<BoardBloc>(),
+                          field: field, hideEmpty: hideEmpty,
+                          cardBuilder: (context, column, item) => _buildCard(
+                            context: context, afGroupData: column, afGroupItem: item,
+                            cardMargin: config.cardMargin, isEditable: isEditable,
+                          ),
+                        );
+                      }
+                      return AppFlowyBoard(
                     scrollController: scrollController,
                     controller: context.read<BoardBloc>().boardController,
                     groupConstraints:
@@ -304,6 +321,8 @@ class _BoardContentState extends State<_BoardContent> {
                       cardMargin: config.cardMargin,
                       isEditable: isEditable,
                     ),
+                  );
+                    },
                   ),
                 ),
               ],

@@ -13,6 +13,8 @@ import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/board/application/board_actions_bloc.dart';
 import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_board.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -331,7 +333,41 @@ class _BoardContentState extends State<_BoardContent> {
               );
             },
           ),
-        Expanded(child: board),
+        Expanded(child: SubgroupView(
+          key: ValueKey('board_subgroup_${widget.view.id}'),
+          controller: databaseController,
+          builder: (context, field, hideEmpty) {
+            if (field == null) return board;
+            return SubgroupBoard(
+              key: ValueKey('board_secondary_${widget.view.id}'),
+              bloc: context.read<BoardBloc>(),
+              field: field, hideEmpty: hideEmpty,
+              cardBuilder: (context, group, item) => BlocProvider(
+                create: (_) => PageAccessLevelBloc(
+                  view: widget.view, ignorePageAccessLevel: true,
+                )..add(PageAccessLevelEvent.initial()),
+                child: BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
+                  builder: (context, state) => IgnorePointer(
+                    ignoring: !state.isEditable,
+                    child: _BoardCard(
+                      afGroupData: group,
+                      groupItem: item,
+                      boardConfig: config,
+                      notifier: widget.focusScope,
+                      cellBuilder: cellBuilder,
+                      compactMode: databaseController.compactModeNotifier.value,
+                      visiblePropertyIds: BoardViewSettings.fromExtra(_currentView.extra).visiblePropertyIds,
+                      onOpenCard: (rowMeta) => _openCard(
+                        context: context, databaseController: databaseController,
+                        view: _currentView, rowMeta: rowMeta,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        )),
       ],
     );
   }
