@@ -127,6 +127,7 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
 
     // code block
     codeBlockSlashMenuItem,
+    mermaidSlashMenuItem,
 
     // toggle headings
     toggleHeading1SlashMenuItem,

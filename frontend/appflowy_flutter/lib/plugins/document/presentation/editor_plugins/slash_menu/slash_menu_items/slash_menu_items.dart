@@ -10,6 +10,7 @@ export 'file_item.dart';
 export 'heading_items.dart';
 export 'image_item.dart';
 export 'math_equation_item.dart';
+export 'mermaid_item.dart';
 export 'numbered_list_item.dart';
 export 'outline_item.dart';
 export 'paragraph_item.dart';

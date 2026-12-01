@@ -128,6 +128,7 @@ MobileSelectionMenuItem advancedMobileSlashMenuItem = MobileSelectionMenuItem(
   nameBuilder: slashMenuItemNameBuilder,
   children: [
     codeBlockSlashMenuItem,
+    mermaidSlashMenuItem,
     mathEquationSlashMenuItem,
     templateButtonSlashMenuItem,
   ],

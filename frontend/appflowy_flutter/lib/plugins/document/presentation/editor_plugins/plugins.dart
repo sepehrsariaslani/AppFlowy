@@ -43,6 +43,7 @@ export 'keyboard_interceptor/keyboard_interceptor.dart';
 export 'link_preview/custom_link_preview.dart';
 export 'link_preview/link_preview_menu.dart';
 export 'math_equation/math_equation_block_component.dart';
+export 'mermaid/mermaid_block_component.dart';
 export 'math_equation/mobile_math_equation_toolbar_item.dart';
 export 'mention/mention_block.dart';
 export 'mobile_floating_toolbar/custom_mobile_floating_toolbar.dart';

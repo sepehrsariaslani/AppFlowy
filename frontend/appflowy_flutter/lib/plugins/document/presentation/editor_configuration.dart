@@ -383,6 +383,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
       context,
       configuration,
     ),
+    MermaidBlockKeys.type: MermaidBlockComponentBuilder(
+      configuration: configuration,
+    ),
     TemplateButtonBlockKeys.type: TemplateButtonBlockComponentBuilder(
       configuration: configuration,
     ),
