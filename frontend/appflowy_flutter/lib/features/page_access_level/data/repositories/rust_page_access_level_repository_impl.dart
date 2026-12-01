@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/data/repositories/page_access_level_repository.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/page_read_access_policy.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/util/extensions.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -162,11 +163,12 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
     );
   }
 
-  /// Confirms that the current user has a path to read [pageId].
+  /// Performs a client-side read guard for [pageId].
   ///
   /// Unlike [getAccessLevel], this does not treat the legacy read-only
-  /// fallback for an unlisted user as proof of access. Lookup errors and a
-  /// missing explicit share fail closed.
+  /// fallback for an unlisted user as proof of access. Lookup errors, public
+  /// snapshot state, inherited children, and a missing direct share fail
+  /// closed. Server authorization remains required when page data is read.
   Future<bool> canReadPage(String pageId) async {
     try {
       final user =
@@ -184,31 +186,49 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
 
       if (user.userAuthType == AuthTypePB.Local ||
           user.workspaceType == WorkspaceTypePB.LocalW) {
-        return true;
+        return PageReadAccessPolicy.allows(
+          principal: user.userAuthType == AuthTypePB.Local
+              ? PageReadPrincipal.localUser
+              : PageReadPrincipal.localWorkspace,
+          hasCloudListedRoot: false,
+          currentLookupHasShareEntry: false,
+        );
       }
 
       final view = (await getView(pageId)).toNullable();
       if (view == null) return false;
-      if (view.createdBy == user.id) return true;
+      final isPageCreator = view.createdBy == user.id;
+      if (isPageCreator) {
+        return PageReadAccessPolicy.allows(
+          principal: PageReadPrincipal.pageOwner,
+          hasCloudListedRoot: false,
+          currentLookupHasShareEntry: false,
+        );
+      }
 
       final sectionType = (await getSectionType(pageId)).toNullable();
-      if (sectionType == null) return false;
-      if (sectionType == SharedSectionType.public &&
-          workspace.role != AFRolePB.Guest) {
-        return true;
-      }
+      // Public/inherited snapshot status is not sufficient here. Cloud
+      // workspaces must list a direct root in the current section lookup.
+      if (sectionType != SharedSectionType.shared) return false;
 
       final sharedUsers = await FolderEventGetSharedUsers(
         GetSharedUsersPayloadPB(viewId: pageId),
       ).send();
       final userEmail = user.email.trim().toLowerCase();
       if (userEmail.isEmpty) return false;
-      return sharedUsers.fold(
+      final currentLookupHasShareEntry = sharedUsers.fold(
         (result) => result.items.any(
           (sharedUser) =>
               sharedUser.email.trim().toLowerCase() == userEmail,
         ),
         (_) => false,
+      );
+      return PageReadAccessPolicy.allows(
+        principal: workspace.role == AFRolePB.Guest
+            ? PageReadPrincipal.guest
+            : PageReadPrincipal.member,
+        hasCloudListedRoot: true,
+        currentLookupHasShareEntry: currentLookupHasShareEntry,
       );
     } catch (error) {
       Log.error('Failed to check page read access for $pageId: $error');

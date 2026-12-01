@@ -1584,7 +1584,8 @@ impl FolderManager {
     }
 
     // Permission decisions must not use a SQLite snapshot: it may predate a
-    // revocation. Refresh first; an unavailable Cloud endpoint fails closed.
+    // revocation. Query Cloud first; server-side freshness is not guaranteed by
+    // the pinned DTO and remains a contract gate.
     let details = self
       .cloud_service()?
       .get_shared_page_details(&workspace_id, page_id)
@@ -2388,8 +2389,8 @@ impl FolderManager {
       return Ok(RepeatedSharedViewResponsePB { shared_views: vec![] });
     }
 
-    // The local table can be stale after a remote revoke. Only a fresh Cloud
-    // response may be returned as share evidence; cache it after success.
+    // The local table can be stale after a remote revoke. Use the authenticated
+    // Cloud response rather than that cache; the API has no freshness marker.
     let response = self
       .cloud_service()?
       .get_shared_views(&workspace_id)
@@ -2503,16 +2504,13 @@ impl FolderManager {
     }
 
     // Neither a cached SpacePermission nor inferred child inheritance proves
-    // current access. Only a fresh Cloud root explicitly naming this view is
-    // evidence until the backend exposes an effective ACL for descendants.
-    let shared_pages = self.get_shared_pages().await?;
-    if is_explicitly_shared_root(&shared_pages.shared_views, view_id) {
-      return Ok(SharedViewSectionPB::SharedSection);
-    }
-
-    // Public/inherited status from the folder snapshot is not authorization.
-    // Keep this fail-closed until Cloud returns a fresh effective ACL.
-    Ok(SharedViewSectionPB::PrivateSection)
+    // access. Only a Cloud lookup explicitly naming this root is considered;
+    // the API still lacks a freshness marker and effective child ACL.
+    let shared_roots = self
+      .get_shared_pages()
+      .await
+      .map(|response| response.shared_views);
+    section_from_cloud_root_lookup(shared_roots, view_id)
   }
 
   fn flatten_child_views(views: &[ViewPB], flattened_views: &mut Vec<ViewPB>) {
@@ -2534,6 +2532,20 @@ fn is_explicitly_shared_root(shared_views: &[SharedViewPB], view_id: &str) -> bo
   shared_views
     .iter()
     .any(|shared_view| shared_view.view.id == view_id)
+}
+
+fn section_from_cloud_root_lookup(
+  shared_roots: FlowyResult<Vec<SharedViewPB>>,
+  view_id: &str,
+) -> FlowyResult<SharedViewSectionPB> {
+  let shared_roots = shared_roots?;
+  Ok(if is_explicitly_shared_root(&shared_roots, view_id) {
+    SharedViewSectionPB::SharedSection
+  } else {
+    // Public/inherited status from the folder snapshot is not authorization.
+    // Keep this fail-closed until Cloud returns an effective ACL with freshness.
+    SharedViewSectionPB::PrivateSection
+  })
 }
 
 fn resolve_actual_view_section(
@@ -2574,9 +2586,10 @@ fn resolve_actual_view_section(
 #[cfg(test)]
 mod view_section_ancestry_tests {
   use super::{
-    is_explicitly_shared_root, resolve_actual_view_section, SharedViewPB, SharedViewSectionPB,
-    ViewPB,
+    is_explicitly_shared_root, resolve_actual_view_section, section_from_cloud_root_lookup,
+    SharedViewPB, SharedViewSectionPB, ViewPB,
   };
+  use flowy_error::FlowyError;
   use std::collections::HashMap;
 
   type ParentMap = HashMap<String, (String, Option<bool>)>;
@@ -2656,6 +2669,34 @@ mod view_section_ancestry_tests {
 
     assert!(is_explicitly_shared_root(&roots, "shared-root"));
     assert!(!is_explicitly_shared_root(&roots, "inherited-child"));
+  }
+
+  #[test]
+  fn nested_child_from_snapshot_is_not_authoritative() {
+    let mut root = shared_root("shared-root");
+    root.view.child_views.push(ViewPB {
+      id: "nested-child".to_string(),
+      ..Default::default()
+    });
+
+    assert_eq!(
+      section_from_cloud_root_lookup(Ok(vec![root]), "nested-child").unwrap(),
+      SharedViewSectionPB::PrivateSection,
+    );
+  }
+
+  #[test]
+  fn revoked_root_missing_from_current_cloud_result_is_private() {
+    let section = section_from_cloud_root_lookup(Ok(vec![]), "revoked-page").unwrap();
+
+    assert_eq!(section, SharedViewSectionPB::PrivateSection);
+  }
+
+  #[test]
+  fn cloud_error_is_propagated() {
+    let result = section_from_cloud_root_lookup(Err(FlowyError::internal()), "page");
+
+    assert!(result.is_err());
   }
 }
 
