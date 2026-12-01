@@ -86,9 +86,9 @@ class _CardEnterRegion extends StatelessWidget {
         final List<Widget> children = [
           child,
           if (onEnter && shouldBuildAccessory)
-            Positioned(
+            PositionedDirectional(
               top: 7.0,
-              right: 7.0,
+              end: 7.0,
               child: CardAccessoryContainer(
                 accessories: accessories,
                 onTapAccessory: onTapAccessory,
