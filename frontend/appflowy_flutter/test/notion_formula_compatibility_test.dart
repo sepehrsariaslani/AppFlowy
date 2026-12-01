@@ -182,6 +182,19 @@ void main() {
       expect(() => evaluate('style("x", "invalid")'), throwsFormatException);
     });
 
+    test('Notion block comments do not change formula results or dependencies', () {
+      const source = '/* prop("ignored") */ prop("قیمت") + /* now() */ 2';
+      final bound = evaluator.bindPropertyNames(source, {'price-id': 'قیمت'});
+      expect(bound, '/* prop("ignored") */ prop("price-id") + /* now() */ 2');
+      expect(evaluator.referencedFieldIds(bound), {'price-id'});
+      expect(evaluator.isTimeDependent(bound), isFalse);
+      expect(evaluator.evaluate(bound, propertyValue: (_) => 10), 12);
+      expect(evaluate('"/* text */"'), '/* text */');
+      expect(evaluator.isTimeDependent('"now()"'), isFalse);
+      expect(evaluator.isTimeDependent('now()'), isTrue);
+      expect(() => evaluate('1 /* unfinished'), throwsFormatException);
+    });
+
     test('incorrect function arity still reports an error', () {
       expect(() => evaluate('"12".toNumber(1)'), throwsFormatException);
       expect(() => evaluate('toNumber()'), throwsFormatException);
