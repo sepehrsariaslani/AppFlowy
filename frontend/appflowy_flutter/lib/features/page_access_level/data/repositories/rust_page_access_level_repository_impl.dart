@@ -68,6 +68,7 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   Future<FlowyResult<ShareAccessLevel, FlowyError>> getAccessLevel(
     String pageId, {
     bool failOnLookupError = false,
+    bool requireExplicitGrant = false,
   }) async {
     final userResult = await UserBackendService.getCurrentUserProfile();
     final user = userResult.fold(
@@ -130,6 +131,14 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
     }
 
     final email = user.email;
+    if (requireExplicitGrant && email.isEmpty) {
+      return FlowyResult.failure(
+        FlowyError(
+          code: ErrorCode.UserUnauthorized,
+          msg: 'No account email for page access lookup',
+        ),
+      );
+    }
 
     final request = GetSharedUsersPayloadPB(
       viewId: pageId,
@@ -137,12 +146,18 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
     final result = await FolderEventGetSharedUsers(request).send();
     return result.fold(
       (success) {
-        final accessLevel = success.items
-                .firstWhereOrNull(
-                  (item) => item.email == email,
-                )
-                ?.accessLevel
-                .shareAccessLevel ??
+        final sharedUser = success.items.firstWhereOrNull(
+          (item) => item.email == email,
+        );
+        if (requireExplicitGrant && sharedUser == null) {
+          return FlowyResult.failure(
+            FlowyError(
+              code: ErrorCode.UserUnauthorized,
+              msg: 'No explicit page access found',
+            ),
+          );
+        }
+        final accessLevel = sharedUser?.accessLevel.shareAccessLevel ??
             ShareAccessLevel.readOnly;
 
         Log.debug('current user access level: $accessLevel, in page: $pageId');
@@ -156,7 +171,9 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
 
         // Legacy screens preserve their read-only fallback. Feed can opt out
         // when permission lookup fails rather than continue showing cached data.
-        if (failOnLookupError) return FlowyResult.failure(failure);
+        if (failOnLookupError || requireExplicitGrant) {
+          return FlowyResult.failure(failure);
+        }
         return FlowyResult.success(ShareAccessLevel.readOnly);
       },
     );
