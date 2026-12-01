@@ -1,3 +1,5 @@
+import 'package:appflowy/plugins/database/domain/location.dart';
+
 /// Validation for explicit coordinates embedded in common map links.
 ///
 /// This only inspects the supplied URL string. It does not resolve a provider,
@@ -75,10 +77,10 @@ MapUrlCoordinateStatus? _validateValues(
 ) {
   final lat = double.tryParse(latitude ?? '');
   final lon = double.tryParse(longitude ?? '');
-  if (lat == null || lon == null || !lat.isFinite || !lon.isFinite) {
+  if (lat == null || lon == null) {
     return MapUrlCoordinateStatus.invalid;
   }
-  return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+  return Location.tryCreate(latitude: lat, longitude: lon) != null
       ? MapUrlCoordinateStatus.valid
       : MapUrlCoordinateStatus.invalid;
 }
