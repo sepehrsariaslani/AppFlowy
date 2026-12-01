@@ -21,11 +21,13 @@ class TextCardCellStyle extends CardCellStyle {
     required this.textStyle,
     required this.titleTextStyle,
     this.maxLines = 1,
+    this.showPageIcon = true,
   });
 
   final TextStyle textStyle;
   final TextStyle titleTextStyle;
   final int? maxLines;
+  final bool showPageIcon;
 }
 
 class TextCardCell extends CardCell<TextCardCellStyle> with EditableCell {
@@ -136,6 +138,7 @@ class _TextCellState extends State<TextCardCell> {
   }
 
   Widget? _buildIcon(TextCellState state) {
+    if (!widget.style.showPageIcon) return null;
     if (state.emoji?.value.isNotEmpty ?? false) {
       return FlowyText.emoji(
         optimizeEmojiAlign: true,
