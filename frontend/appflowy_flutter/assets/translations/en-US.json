@@ -3950,7 +3950,11 @@
     "rowDensity_comfortable": "Comfortable",
     "loadFailed": "List settings could not be loaded.",
     "saveFailed": "List settings could not be saved.",
-    "empty": "There are no pages in this list yet."
+    "empty": "There are no pages in this list yet.",
+    "previewLoading": "Loading page preview…",
+    "previewEmpty": "This page has no content.",
+    "previewNoText": "No text is available to preview.",
+    "previewUnavailable": "Page preview is unavailable."
   },
   "databaseTimeline": {
     "name": "Timeline",
