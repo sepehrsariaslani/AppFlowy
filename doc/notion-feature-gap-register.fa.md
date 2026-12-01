@@ -339,7 +339,7 @@
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
 - List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ ردیف موبایل semantics button و عمل screen-reader دارد؛ native List در Rust، visibility مستقل گروه و QA باز است) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است.
 - Link previews
-- Linked view of data source
+- Linked view of data source (ردیف CSV ۱۶۴؛ partial. درج دسکتاپ و موبایل هر دو view تازه‌ای روی Database مشترک می‌سازند، اما دسکتاپ `ViewPB.extra` را نمی‌فرستد و مسیر موبایل آن را خام کپی می‌کند. extra شامل کلیدهای نامرتبط و metadata حساس به دامنه مثل archive، فرم/قالب، Formula/Rollup و تنظیمات Dashboard/Chart است؛ پس کپی خام قرارداد امنی نیست. `database_id` در meta/ext است. Rust برای Grid dependency metadata را clone نمی‌کند و Board/Calendar تنظیمات layout خود را resolve می‌کنند. فعلاً هیچ کلیدی از extra مجاز انتقال نیست؛ marker نوع view و settings دقیق همان renderer/layout فقط candidate آینده پس از تعریف رفتار مقصد و تست منفی است. archive، form/template، Formula/Rollup، Dashboard/Chart نامرتبط و کلید ناشناخته ممنوع‌اند. قرارداد sync filter/sort/group هنوز تعریف نشده؛ ویجت linked در Dashboard (P04.04) قابلیت جداگانه است.)
 - Live database data
 - Locked views
 - Login methods
