@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
+import 'package:appflowy/plugins/database/domain/chart_field_eligibility.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
@@ -189,10 +190,20 @@ class _ChartPageState extends State<ChartPage> {
     );
   }
 
-  List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) =>
-      !(widget.databaseController?.isFormulaField(field.id) ?? false) &&
-      !(widget.databaseController?.isRollupField(field.id) ?? false) &&
-      !widget.sourceComputedFieldIds.contains(field.id)).toList();
+  List<FieldInfo> _filterFields(List<FieldInfo> fields) =>
+      fields.where((field) {
+        final controller = widget.databaseController;
+        final isComputed =
+            (controller?.isFormulaField(field.id) ?? false) ||
+            (controller?.isRollupField(field.id) ?? false) ||
+            widget.sourceComputedFieldIds.contains(field.id);
+        return isChartFieldSelectable(
+          fieldType: field.fieldType,
+          isComputed: isComputed,
+          protectRichText:
+              controller?.shouldProtectRichTextField(field.id) ?? false,
+        );
+      }).toList();
 
   void _onComputedFieldsChanged() {
     if (!mounted) return;
