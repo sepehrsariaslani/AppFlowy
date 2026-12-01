@@ -613,7 +613,7 @@ fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {
   let mut visited = HashSet::with_capacity(SNAPSHOT_PREVIEW_MAX_BLOCKS);
   let mut visited_text_ids = HashSet::with_capacity(SNAPSHOT_PREVIEW_MAX_BLOCKS);
   let mut preview = String::new();
-  let mut written_chars = 0;
+  let mut written_chars: usize = 0;
   let mut is_truncated = false;
 
   while let Some(block_id) = pending.pop() {
@@ -670,7 +670,7 @@ fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {
       continue;
     };
     let mut block_text = String::new();
-    let mut block_chars = 0;
+    let mut block_chars: usize = 0;
     for operation in delta.iter().take(SNAPSHOT_PREVIEW_MAX_DELTA_OPS) {
       if operation.insert.is_empty() {
         continue;
@@ -718,6 +718,40 @@ fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {
     is_truncated = true;
   }
   (preview, is_truncated)
+}
+
+#[cfg(test)]
+mod snapshot_preview_tests {
+  use super::*;
+
+  #[test]
+  fn truncates_preview_at_unicode_character_limit() {
+    let mut data = default_document_data(&Uuid::new_v4().to_string());
+    let text_block = data
+      .blocks
+      .values()
+      .find(|block| block.external_type.as_deref() == Some("text"))
+      .expect("default document has a text block");
+    let text_id = text_block
+      .external_id
+      .clone()
+      .expect("default text block has an external ID");
+    let source = "🙂".repeat(SNAPSHOT_PREVIEW_MAX_TEXT_CHARS + 1);
+    data
+      .meta
+      .text_map
+      .as_mut()
+      .expect("default document has a text map")
+      .insert(
+        text_id,
+        serde_json::json!([{ "insert": source }]).to_string(),
+      );
+
+    let (preview, is_truncated) = bounded_snapshot_text(&data);
+
+    assert_eq!(preview, "🙂".repeat(SNAPSHOT_PREVIEW_MAX_TEXT_CHARS));
+    assert!(is_truncated);
+  }
 }
 
 async fn doc_state_from_document_data(
