@@ -74,7 +74,10 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   @override
   void didUpdateWidget(covariant AFBaseButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (disabled) _pressed = false;
+    if (disabled) {
+      _pressed = false;
+      isHovering = false;
+    }
     if (disabled && focusNode.hasPrimaryFocus) {
       focusNode.unfocus();
     }
@@ -101,6 +104,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
     return Semantics(
       button: true,
       enabled: !disabled,
+      onTap: disabled ? null : widget.onTap,
       child: Focus(
         focusNode: focusNode,
         onFocusChange: (_) {
@@ -123,12 +127,15 @@ class _AFBaseButtonState extends State<AFBaseButton> {
         },
         child: MouseRegion(
           cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
-          onEnter: (_) => setState(() => isHovering = true),
+          onEnter: (_) {
+            if (!disabled) setState(() => isHovering = true);
+          },
           onExit: (_) => setState(() => isHovering = false),
           child: GestureDetector(
             onTapDown: disabled ? null : (_) => _setPressed(true),
             onTapUp: disabled ? null : (_) => _setPressed(false),
             onTapCancel: disabled ? null : () => _setPressed(false),
+            excludeFromSemantics: true,
             onTap: disabled ? null : widget.onTap,
             behavior: HitTestBehavior.opaque,
             child: DecoratedBox(
@@ -188,7 +195,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
     }
 
     if (focused) {
-      return theme.borderColorScheme.themeThick.withAlpha(128);
+      return Theme.of(context).colorScheme.primary;
     }
 
     return Colors.transparent;
