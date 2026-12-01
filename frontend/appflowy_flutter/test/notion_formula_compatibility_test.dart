@@ -47,6 +47,59 @@ void main() {
       expect(() => evaluate('id("not-a-page")'), throwsFormatException);
     });
 
+    test('local property names bind to stable IDs and round trip', () {
+      const fields = {'price-id': 'قیمت', 'count-id': 'تعداد'};
+      const source = 'prop("قیمت") * prop("تعداد")';
+      final bound = evaluator.bindPropertyNames(source, fields);
+      expect(bound, 'prop("price-id") * prop("count-id")');
+      expect(evaluator.displayPropertyNames(bound, fields), source);
+      expect(
+        evaluator.displayPropertyNames(bound, {
+          'price-id': 'قیمت جدید',
+          'count-id': 'تعداد',
+        }),
+        'prop("قیمت جدید") * prop("تعداد")',
+      );
+      expect(
+        evaluator.evaluate(
+          bound,
+          propertyValue: (id) => {'price-id': 20, 'count-id': 3}[id],
+        ),
+        60,
+      );
+    });
+
+    test('binding ignores string literals and related page references', () {
+      const source = r'prop("Tasks").map(current.prop("remote")) + "prop(\"Tasks\")"';
+      final bound = evaluator.bindPropertyNames(source, {'rel-id': 'Tasks'});
+      expect(
+        bound,
+        r'prop("rel-id").map(current.prop("remote")) + "prop(\"Tasks\")"',
+      );
+      expect(evaluator.referencedFieldIds(bound), {'rel-id'});
+    });
+
+    test('quoted property names and ambiguous names are handled safely', () {
+      const name = r'قیمت "ویژه" \ واحد';
+      final source = 'prop(' +
+          FormulaExpressionEvaluator.quotePropertyReference(name) +
+          ')';
+      expect(evaluator.bindPropertyNames(source, {'a': name}), 'prop("a")');
+      expect(evaluator.displayPropertyNames('prop("a")', {'a': name}), source);
+      expect(
+        () => evaluator.bindPropertyNames('prop("قیمت")', {'a': 'قیمت', 'b': 'قیمت'}),
+        throwsFormatException,
+      );
+      expect(
+        () => evaluator.bindPropertyNames('prop("missing")', {'a': 'قیمت'}),
+        throwsFormatException,
+      );
+      expect(
+        evaluator.displayPropertyNames('prop("a")', {'a': 'قیمت', 'b': 'قیمت'}),
+        'prop("a")',
+      );
+    });
+
     test('incorrect function arity still reports an error', () {
       expect(() => evaluate('"12".toNumber(1)'), throwsFormatException);
       expect(() => evaluate('toNumber()'), throwsFormatException);
