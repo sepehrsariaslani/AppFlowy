@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/database/widgets/card/container/accessory.dart';
 import 'package:appflowy/plugins/database/widgets/card/container/card_container.dart';
+import 'package:appflowy/plugins/database/widgets/card/container/mobile_row_card_tap_target.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,37 @@ void main() {
 
     final accessoryRect = tester.getRect(find.byType(CardAccessoryContainer));
     expect(accessoryRect.left, closeTo(rowRect.left + 7, 1));
+  });
+
+  testWidgets('mobile row exposes a button role with its existing tap action',
+      (tester) async {
+    final semantics = SemanticsTester(tester);
+    addTearDown(semantics.dispose);
+    var activationCount = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MobileRowCardTapTarget(
+            onTap: () => activationCount++,
+            child: const Text('Mobile List row'),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      semantics,
+      includesNodeWith(
+        label: 'Mobile List row',
+        isButton: true,
+        hasTapAction: true,
+      ),
+    );
+
+    await tester.tap(find.text('Mobile List row'));
+    await tester.pump();
+    expect(activationCount, 1);
   });
 }
 

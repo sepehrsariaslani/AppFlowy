@@ -33,6 +33,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'row_document_preview.dart';
 import 'container/accessory.dart';
 import 'container/card_container.dart';
+import 'container/mobile_row_card_tap_target.dart';
 
 /// Edit a database row with card style widget
 class RowCard extends StatefulWidget {
@@ -350,9 +351,8 @@ class _RowCardState extends State<RowCard> {
   Widget _mobile() {
     return BlocBuilder<CardBloc, CardState>(
       builder: (context, state) {
-        return GestureDetector(
+        return MobileRowCardTapTarget(
           onTap: () => widget.onTap(context),
-          behavior: HitTestBehavior.opaque,
           child: MobileCardContent(
             userProfile: widget.userProfile,
             rowMeta: state.rowMeta,

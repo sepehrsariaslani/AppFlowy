@@ -337,7 +337,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ native List در Rust، visibility مستقل گروه و QA باز است) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است.
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ ردیف موبایل semantics button و عمل screen-reader دارد؛ native List در Rust، visibility مستقل گروه و QA باز است) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است.
 - Link previews
 - Linked view of data source
 - Live database data
