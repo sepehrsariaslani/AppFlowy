@@ -542,6 +542,7 @@ class TimelineViewSettings {
     this.dateFieldId,
     this.endDateFieldId,
     this.scale = TimelineScale.month,
+    this.showTable = true,
     this.visiblePropertyIds,
   });
 
@@ -562,6 +563,7 @@ class TimelineViewSettings {
         dateFieldId: dateFieldId is String ? dateFieldId : null,
         endDateFieldId: endDateFieldId is String ? endDateFieldId : null,
         scale: scale,
+        showTable: settings['show_table'] is bool ? settings['show_table'] as bool : true,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -574,6 +576,7 @@ class TimelineViewSettings {
   final String? dateFieldId;
   final String? endDateFieldId;
   final TimelineScale scale;
+  final bool showTable;
   final Set<String>? visiblePropertyIds;
 
   TimelineViewSettings copyWith({
@@ -581,6 +584,7 @@ class TimelineViewSettings {
     String? endDateFieldId,
     bool clearEndDateFieldId = false,
     TimelineScale? scale,
+    bool? showTable,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
@@ -589,6 +593,7 @@ class TimelineViewSettings {
         endDateFieldId:
             clearEndDateFieldId ? null : endDateFieldId ?? this.endDateFieldId,
         scale: scale ?? this.scale,
+        showTable: showTable ?? this.showTable,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -598,6 +603,7 @@ class TimelineViewSettings {
         if (dateFieldId != null) 'date_field_id': dateFieldId,
         if (endDateFieldId != null) 'end_date_field_id': endDateFieldId,
         'scale': scale.name,
+        'show_table': showTable,
         if (visiblePropertyIds != null)
           'visible_property_ids': visiblePropertyIds!.toList()..sort(),
       };
