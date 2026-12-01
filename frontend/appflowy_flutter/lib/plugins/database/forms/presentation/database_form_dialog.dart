@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -65,7 +66,7 @@ Future<void> showDatabaseFormDialog(
   BuildContext context,
   DatabaseController controller,
 ) async {
-  await showDialog<void>(
+  await showDatabaseFeatureDialog<void>(
     context: context,
     builder: (_) => DatabaseFormDialog(controller: controller),
   );
@@ -1065,7 +1066,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   Future<void> _openPreview() async {
     if (_isPreview || _isSaving) return;
     final configuration = _formConfiguration();
-    await showDialog<void>(
+    await showDatabaseFeatureDialog<void>(
       context: context,
       builder: (_) => DatabaseFormDialog(
         controller: widget.controller,
