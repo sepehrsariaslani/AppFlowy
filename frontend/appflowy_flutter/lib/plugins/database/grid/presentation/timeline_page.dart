@@ -145,11 +145,33 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   double get _dayWidth => switch (_settings.scale) {
+    TimelineScale.hours => 24 * 100.0,
+    TimelineScale.day => 24 * 48.0,
     TimelineScale.week => 104.0,
+    TimelineScale.biWeek => 68.0,
     TimelineScale.month => 36.0,
     TimelineScale.quarter => 18.0,
     TimelineScale.year => 8.0,
+    TimelineScale.fiveYears => 2.4,
   };
+
+  bool get _hourly => _settings.scale == TimelineScale.hours || _settings.scale == TimelineScale.day;
+
+  String _scaleLabel(TimelineScale scale) => switch (scale) {
+    TimelineScale.hours => 'ساعت‌ها', TimelineScale.day => 'روز',
+    TimelineScale.week => 'هفته', TimelineScale.biWeek => 'دو هفته',
+    TimelineScale.month => 'ماه', TimelineScale.quarter => 'فصل',
+    TimelineScale.year => 'سال', TimelineScale.fiveYears => '۵ سال',
+  };
+
+  double _xForDate(DateTime date, {bool timed = false}) {
+    final day = _calendarDaysBetween(_rangeStart, date);
+    final fraction = timed ? (date.hour * 60 + date.minute + date.second / 60) / 1440 : .5;
+    return (day + fraction) * _dayWidth;
+  }
+
+  double _scrollForDate(DateTime date, double viewport, double maximum) =>
+      (_xForDate(date, timed: _hourly) - viewport / 2).clamp(0.0, maximum).toDouble();
 
   void _syncHeaderScroll() {
     if (!_chartScrollController.hasClients || !_headerScrollController.hasClients) return;
@@ -168,7 +190,7 @@ class _TimelinePageState extends State<TimelinePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_chartScrollController.hasClients) return;
       final position = _chartScrollController.position;
-      _chartScrollController.jumpTo(_geometry.scrollToDate(
+      _chartScrollController.jumpTo(_scrollForDate(
         date, position.viewportDimension, position.maxScrollExtent,
       ));
       _syncHeaderScroll();
@@ -398,7 +420,7 @@ class _TimelinePageState extends State<TimelinePage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton(
-            tooltip: Intl.getCurrentLocale().startsWith('fa')
+            tooltip: true
                 ? (_showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول')
                 : (_showTaskTable ? 'Hide table' : 'Show table'),
             onPressed: _savingTableVisibility ? null : () => _toggleTaskTable(editable),
@@ -446,7 +468,7 @@ class _TimelinePageState extends State<TimelinePage> {
                         else
                           const SizedBox(width: 18),
                         const SizedBox(width: 8),
-                        Text('databaseTimeline.scale_${scale.name}'.tr()),
+                        Text(_scaleLabel(scale)),
                       ],
                     ),
                   ),
@@ -456,7 +478,7 @@ class _TimelinePageState extends State<TimelinePage> {
               onPressed: null,
               icon: const Icon(Icons.date_range_outlined, size: 18),
               label:
-                  Text('databaseTimeline.scale_${_settings.scale.name}'.tr()),
+                  Text(_scaleLabel(_settings.scale)),
             ),
           ),
           const SizedBox(width: 8),
@@ -643,14 +665,16 @@ class _TimelinePageState extends State<TimelinePage> {
     final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
     final allRows = [...datedRows, ...undatedRows];
-    final todayX = _geometry.centerOfDay(DateTime.now());
+    final now = DateTime.now();
+    final todayX = !now.isBefore(_rangeStart) && now.isBefore(_rangeEndExclusive)
+        ? _xForDate(now, timed: _hourly) : null;
     if (!_didPositionInitialDate) {
       _didPositionInitialDate = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_chartScrollController.hasClients) return;
         final position = _chartScrollController.position;
         if (!position.hasContentDimensions) return;
-        _chartScrollController.jumpTo(_geometry.scrollToDate(
+        _chartScrollController.jumpTo(_scrollForDate(
           DateTime.now(), position.viewportDimension, position.maxScrollExtent,
         ));
         _syncHeaderScroll();
@@ -729,7 +753,7 @@ class _TimelinePageState extends State<TimelinePage> {
         Row(children: [
           if (tableWidth > 0) tableCell(
             Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text(Intl.getCurrentLocale().startsWith('fa') ? 'نام وظیفه' : 'Name',
+              child: Text(true ? 'نام وظیفه' : 'Name',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
             height: _headerHeight,
           ),
@@ -764,7 +788,8 @@ class _TimelinePageState extends State<TimelinePage> {
         start: _rangeStart,
         count: _visibleDays,
         dayWidth: _dayWidth,
-        persian: Intl.getCurrentLocale().startsWith('fa'),
+        persian: true,
+        hourly: _hourly,
         gridColor: colors.outlineVariant.withValues(alpha: .55),
         weekendColor: colors.surfaceContainerHighest.withValues(alpha: .25),
       )),
@@ -774,14 +799,14 @@ class _TimelinePageState extends State<TimelinePage> {
   Widget _buildDateHeader() {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isPersian = Intl.getCurrentLocale().startsWith('fa');
+    final isPersian = true;
     final today = DateTime.now();
     // At wider time scales show weekly or monthly labels rather than
     // squeezing one label into every narrow day column.
     final step = switch (_settings.scale) {
-      TimelineScale.week || TimelineScale.month => 1,
-      TimelineScale.quarter => 7,
-      TimelineScale.year => 7,
+      TimelineScale.hours || TimelineScale.day || TimelineScale.week || TimelineScale.biWeek || TimelineScale.month => 1,
+      TimelineScale.quarter || TimelineScale.year => 7,
+      TimelineScale.fiveYears => 30,
     };
     final groups = <Widget>[];
     var start = 0;
@@ -815,6 +840,14 @@ class _TimelinePageState extends State<TimelinePage> {
       child: Column(children: [
         SizedBox(height: 24, child: Row(children: groups)),
         SizedBox(height: _headerHeight - 24, child: Row(children: [
+          if (_hourly)
+            for (var day = 0; day < _visibleDays; day++)
+              for (var hour = 0; hour < 24; hour++)
+                Container(width: _dayWidth / 24, alignment: Alignment.center,
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
+                  child: Text(_persianDigits('${hour.toString().padLeft(2, '0')}:۰۰'),
+                    style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant))),
+          if (!_hourly)
           for (var index = 0; index < _visibleDays; index += step)
             Builder(builder: (context) {
               final date = _addCalendarDays(_rangeStart, index);
@@ -846,6 +879,13 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   (double, double) _dependencyBarBounds(_TimelineDateRange range, double totalWidth) {
+    if (_hourly && range.includeTime && _intersectsVisibleRange(range)) {
+      final left = _xForDate(range.start, timed: true).clamp(0.0, totalWidth).toDouble();
+      final timedEnd = range.hasSeparateEndDate ? range.endIncludeTime : range.includeTime;
+      final end = timedEnd ? _xForDate(range.end, timed: true) :
+          (_calendarDaysBetween(_rangeStart, range.end) + 1) * _dayWidth;
+      return (left, (end - left).clamp(math.min(_dayWidth / 48, totalWidth - left), totalWidth - left).toDouble());
+    }
     final visibleStart = _startOfDay(_rangeStart);
     final visibleEnd = _addCalendarDays(_rangeEndExclusive, -1);
     final beforeWindow = range.end.isBefore(visibleStart);
@@ -1141,10 +1181,12 @@ class _TimelinePageState extends State<TimelinePage> {
     if (drag == null) return;
 
     drag.draggedPixels += details.delta.dx;
-    final dayDelta = (drag.draggedPixels / _dayWidth).round();
+    final hourSnap = _hourly && drag.original.includeTime &&
+        (!drag.original.hasSeparateEndDate || drag.original.endIncludeTime);
+    final dayDelta = (drag.draggedPixels / _dayWidth * (hourSnap ? 24 : 1)).round();
     if (dayDelta == drag.previewedDayDelta) return;
     drag.previewedDayDelta = dayDelta;
-    final preview = _previewDateRange(drag.original, drag.mode, dayDelta);
+    final preview = _previewDateRange(drag.original, drag.mode, dayDelta, hourly: hourSnap);
     if (_sameTimelineRange(preview, drag.preview)) return;
 
     setState(() {
@@ -1156,27 +1198,30 @@ class _TimelinePageState extends State<TimelinePage> {
   _TimelineDateRange _previewDateRange(
     _TimelineDateRange range,
     _TimelineDateDragMode mode,
-    int dayDelta,
+    int dayDelta, {bool hourly = false}
   ) {
+    DateTime shift(DateTime date, int amount) => hourly
+        ? DateTime(date.year, date.month, date.day, date.hour + amount, date.minute, date.second)
+        : _shiftDateByDays(date, amount);
     switch (mode) {
       case _TimelineDateDragMode.move:
         return range.copyWith(
-          start: _shiftDateByDays(range.start, dayDelta),
-          end: _shiftDateByDays(range.end, dayDelta),
-          startCellEnd: _shiftDateByDays(range.startCellEnd, dayDelta),
+          start: shift(range.start, dayDelta),
+          end: shift(range.end, dayDelta),
+          startCellEnd: shift(range.startCellEnd, dayDelta),
         );
       case _TimelineDateDragMode.resizeStart:
-        final candidate = _shiftDateByDays(range.start, dayDelta);
+        final candidate = shift(range.start, dayDelta);
         final start = candidate.isAfter(range.end) ? range.end : candidate;
-        final appliedDays = _calendarDaysBetween(range.start, start);
+        final appliedDays = hourly ? (TimelineGeometry.daysBetween(range.start, start) * 24 + start.hour - range.start.hour) : _calendarDaysBetween(range.start, start);
         return range.copyWith(
           start: start,
           startCellEnd: range.endFieldId != null && range.startIsRange
-              ? _shiftDateByDays(range.startCellEnd, appliedDays)
+              ? shift(range.startCellEnd, appliedDays)
               : range.startCellEnd,
         );
       case _TimelineDateDragMode.resizeEnd:
-        final candidate = _shiftDateByDays(range.end, dayDelta);
+        final candidate = shift(range.end, dayDelta);
         final end = candidate.isBefore(range.start) ? range.start : candidate;
         return range.copyWith(
           end: end,
@@ -1202,6 +1247,10 @@ class _TimelinePageState extends State<TimelinePage> {
       if (mounted) {
         setState(() => _dateByRowId[drag.rowId] = drag.original);
       }
+      return;
+    }
+    if (!await canWriteView(widget.view.id) || !mounted || !context.mounted) {
+      if (mounted) setState(() => _dateByRowId[drag.rowId] = drag.original);
       return;
     }
     final reminderBloc =
@@ -1384,10 +1433,10 @@ class _TimelinePageState extends State<TimelinePage> {
     final isSelecting = selectionController.isSelecting;
     final isSelected =
         selectionController.selectedRowIds.contains(rowMeta.id);
-    final isRtl = Intl.getCurrentLocale().startsWith('fa') ||
+    final isRtl = true ||
         Directionality.of(context) == TextDirection.rtl;
     return Directionality(
-      textDirection: Intl.getCurrentLocale().startsWith('fa') ? TextDirection.rtl : Directionality.of(context),
+      textDirection: true ? TextDirection.rtl : Directionality.of(context),
       child: Stack(
         fit: StackFit.passthrough,
         children: [
@@ -1929,10 +1978,13 @@ class _TimelinePageState extends State<TimelinePage> {
 
   void _moveRange(int step) {
     final nextRangeStart = switch (_settings.scale) {
+      TimelineScale.hours || TimelineScale.day => _addCalendarDays(_rangeStart, step),
       TimelineScale.week => _addCalendarDays(_rangeStart, step * 7),
+      TimelineScale.biWeek => _addCalendarDays(_rangeStart, step * 14),
       TimelineScale.month => _addCalendarMonths(_rangeStart, step),
       TimelineScale.quarter => _addCalendarMonths(_rangeStart, step * 3),
       TimelineScale.year => _addCalendarMonths(_rangeStart, step * 12),
+      TimelineScale.fiveYears => _addCalendarMonths(_rangeStart, step * 60),
     };
     setState(() => _rangeStart = nextRangeStart);
     _jumpChartToStart();
@@ -1995,16 +2047,16 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   String _formatTaskDate(DateTime date) {
-    if (Intl.getCurrentLocale().startsWith('fa')) {
+    if (true) {
       final j = Jalali.fromDateTime(date);
-      return _persianDigits('${j.year}/${j.month}/${j.day}');
+      return _persianDigits('${j.year}/${j.month}/${j.day}${_hourly ? ' ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}' : ''}');
     }
     return DateFormat.yMMMd().format(date);
   }
 
   String _formatRangeLabel() {
     final end = _addCalendarDays(_rangeEndExclusive, -1);
-    if ((Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')) {
+    if (true) {
       final startJalali = Jalali.fromDateTime(_rangeStart).formatter;
       final endJalali = Jalali.fromDateTime(end).formatter;
       return '${_persianDigits(startJalali.d)} ${startJalali.mN} '
@@ -2016,7 +2068,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   String _weekdayLabel(DateTime date) {
-    if ((Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')) {
+    if (true) {
       return const ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][date.weekday % 7];
     }
     final label = DateFormat.E().format(date);
@@ -2026,23 +2078,24 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   String _dayNumberLabel(DateTime date) {
-    final value = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')
+    final value = true
         ? Jalali.fromDateTime(date).formatter.d
         : DateFormat.d().format(date);
     return _persianDigits(value);
   }
 
   DateTime _startOfWeek(DateTime date) {
-    final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+    final isPersian = true;
     final daysFromStart = isPersian ? (date.weekday + 1) % 7 : date.weekday - 1;
     return _addCalendarDays(_startOfDay(date), -daysFromStart);
   }
 
   DateTime _startForScale(DateTime date, TimelineScale scale) {
-    if (scale == TimelineScale.week) return _startOfWeek(date);
+    if (scale == TimelineScale.hours || scale == TimelineScale.day) return _startOfDay(date);
+    if (scale == TimelineScale.week || scale == TimelineScale.biWeek) return _startOfWeek(date);
 
-    final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
-    if (scale == TimelineScale.year) {
+    final isPersian = true;
+    if (scale == TimelineScale.year || scale == TimelineScale.fiveYears) {
       if (isPersian) {
         final jalaliDate = Jalali.fromDateTime(date);
         return Jalali(jalaliDate.year).toDateTime();
@@ -2065,15 +2118,18 @@ class _TimelinePageState extends State<TimelinePage> {
 
   DateTime _endExclusiveFor(DateTime start) {
     return switch (_settings.scale) {
+      TimelineScale.hours || TimelineScale.day => _addCalendarDays(start, 1),
       TimelineScale.week => _addCalendarDays(start, 7),
+      TimelineScale.biWeek => _addCalendarDays(start, 14),
       TimelineScale.month => _addCalendarMonths(start, 1),
       TimelineScale.quarter => _addCalendarMonths(start, 3),
       TimelineScale.year => _addCalendarMonths(start, 12),
+      TimelineScale.fiveYears => _addCalendarMonths(start, 60),
     };
   }
 
   DateTime _addCalendarMonths(DateTime date, int months) {
-    final isPersian = (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
+    final isPersian = true;
     if (isPersian) {
       final jalaliDate = Jalali.fromDateTime(date);
       final absoluteMonth =
@@ -2105,7 +2161,7 @@ class _TimelinePageState extends State<TimelinePage> {
       first.day == second.day;
 
   String _persianDigits(String value) {
-    if (!(Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')) {
+    if (!true) {
       return value;
     }
     const digits = '۰۱۲۳۴۵۶۷۸۹';
@@ -2193,11 +2249,13 @@ class _TimelineLaneGridPainter extends CustomPainter {
   const _TimelineLaneGridPainter({
     required this.start, required this.count, required this.dayWidth,
     required this.persian, required this.gridColor, required this.weekendColor,
+    this.hourly = false,
   });
   final DateTime start;
   final int count;
   final double dayWidth;
   final bool persian;
+  final bool hourly;
   final Color gridColor;
   final Color weekendColor;
 
@@ -2211,7 +2269,11 @@ class _TimelineLaneGridPainter extends CustomPainter {
           : weekday == DateTime.saturday || weekday == DateTime.sunday;
       final x = index * dayWidth;
       if (weekend) canvas.drawRect(Rect.fromLTWH(x, 0, dayWidth, size.height), shade);
-      canvas.drawLine(Offset(x + dayWidth, 0), Offset(x + dayWidth, size.height), line);
+      if (hourly) for (var hour = 1; hour < 24; hour++) {
+        final dx = x + hour * dayWidth / 24;
+        canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), line);
+      }
+      if (dayWidth >= 8) canvas.drawLine(Offset(x + dayWidth, 0), Offset(x + dayWidth, size.height), line);
     }
     canvas.drawLine(Offset(0, size.height - .5), Offset(size.width, size.height - .5), line);
   }
@@ -2219,7 +2281,7 @@ class _TimelineLaneGridPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TimelineLaneGridPainter old) =>
       old.start != start || old.count != count || old.dayWidth != dayWidth ||
-      old.persian != persian || old.gridColor != gridColor || old.weekendColor != weekendColor;
+      old.hourly != hourly || old.persian != persian || old.gridColor != gridColor || old.weekendColor != weekendColor;
 }
 
 class _TimelineDependencyLink {
