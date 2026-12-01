@@ -2483,39 +2483,36 @@ impl FolderManager {
   }
 
   pub async fn get_shared_view_section(&self, view_id: &str) -> FlowyResult<SharedViewSectionPB> {
-    const MAX_LOOP_COUNT: usize = 20;
-    let actual_section = {
+    let workspace = self.user.get_active_user_workspace()?;
+    if workspace.workspace_type.is_local() {
+      const MAX_LOOP_COUNT: usize = 20;
       let lock = self
         .mutex_folder
         .load_full()
         .ok_or_else(folder_not_init_error)?;
       let folder = lock.read().await;
-
-      resolve_actual_view_section(view_id, MAX_LOOP_COUNT, |current_view_id| {
-        let view = folder.get_view(current_view_id)?;
-        let public_permission = view.space_info().map(|space_info| {
-          matches!(space_info.space_permission, SpacePermission::PublicToAll)
-        });
-        Some((view.parent_view_id.clone(), public_permission))
-      })?
-    };
-
-    let workspace = self.user.get_active_user_workspace()?;
-    let role = workspace.role.unwrap_or(Role::Guest);
-    if workspace.workspace_type.is_local()
-      || (role != Role::Guest && actual_section == SharedViewSectionPB::PublicSection)
-    {
+      let actual_section =
+        resolve_actual_view_section(view_id, MAX_LOOP_COUNT, |current_view_id| {
+          let view = folder.get_view(current_view_id)?;
+          let public_permission = view.space_info().map(|space_info| {
+            matches!(space_info.space_permission, SpacePermission::PublicToAll)
+          });
+          Some((view.parent_view_id.clone(), public_permission))
+        })?;
       return Ok(actual_section);
     }
 
-    // A cached root cannot establish access. get_shared_pages now waits for
-    // the authenticated Cloud response and propagates errors.
-    let flattened_shared_views = self.get_flatten_shared_pages().await?;
-    if flattened_shared_views.iter().any(|view| view.id == view_id) {
+    // Neither a cached SpacePermission nor inferred child inheritance proves
+    // current access. Only a fresh Cloud root explicitly naming this view is
+    // evidence until the backend exposes an effective ACL for descendants.
+    let shared_pages = self.get_shared_pages().await?;
+    if is_explicitly_shared_root(&shared_pages.shared_views, view_id) {
       return Ok(SharedViewSectionPB::SharedSection);
     }
 
-    Ok(actual_section)
+    // Public/inherited status from the folder snapshot is not authorization.
+    // Keep this fail-closed until Cloud returns a fresh effective ACL.
+    Ok(SharedViewSectionPB::PrivateSection)
   }
 
   fn flatten_child_views(views: &[ViewPB], flattened_views: &mut Vec<ViewPB>) {
@@ -2531,6 +2528,12 @@ impl FolderManager {
       }
     }
   }
+}
+
+fn is_explicitly_shared_root(shared_views: &[SharedViewPB], view_id: &str) -> bool {
+  shared_views
+    .iter()
+    .any(|shared_view| shared_view.view.id == view_id)
 }
 
 fn resolve_actual_view_section(
@@ -2570,7 +2573,10 @@ fn resolve_actual_view_section(
 
 #[cfg(test)]
 mod view_section_ancestry_tests {
-  use super::{resolve_actual_view_section, SharedViewSectionPB};
+  use super::{
+    is_explicitly_shared_root, resolve_actual_view_section, SharedViewPB, SharedViewSectionPB,
+    ViewPB,
+  };
   use std::collections::HashMap;
 
   type ParentMap = HashMap<String, (String, Option<bool>)>;
@@ -2632,6 +2638,24 @@ mod view_section_ancestry_tests {
       resolve(&parents, "v0", 21),
       SharedViewSectionPB::PublicSection,
     );
+  }
+
+  fn shared_root(id: &str) -> SharedViewPB {
+    SharedViewPB {
+      view: ViewPB {
+        id: id.to_string(),
+        ..Default::default()
+      },
+      ..Default::default()
+    }
+  }
+
+  #[test]
+  fn only_a_cloud_listed_root_proves_shared_section() {
+    let roots = vec![shared_root("shared-root")];
+
+    assert!(is_explicitly_shared_root(&roots, "shared-root"));
+    assert!(!is_explicitly_shared_root(&roots, "inherited-child"));
   }
 }
 
