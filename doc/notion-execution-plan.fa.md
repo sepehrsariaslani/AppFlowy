@@ -94,7 +94,7 @@
 ## P12 — تقویم مستقل
 - [ ] P12.01 calendar workspace با data sources، agenda/week/month و deadline.
 - [ ] P12.02 Google/Outlook OAuth، timezone، recurrence و sync/conflict.
-- [ ] P12.03 availability/booking، notification، Jalali و RTL؛ زیرگام محلی انجام‌شده: انتخاب هر هفت روز هفته به‌عنوان شروع هفته در Calendar دیتابیس و سربرگ کوتاه‌شدهٔ روزها بر اساس زبان رابط در دسکتاپ/موبایل. سرویس‌های تقویم و آزمون timezone/DST همچنان بازند.
+- [ ] P12.03 availability/booking، notification، Jalali و RTL؛ زیرگام‌های محلی انجام‌شده: انتخاب هر هفت روز هفته به‌عنوان شروع هفته در Calendar دیتابیس و سربرگ کوتاه‌شدهٔ روزها بر اساس زبان رابط در دسکتاپ/موبایل؛ فهرست روز موبایل پس از ویرایش رویداد همان روز زنده تازه می‌شود. سرویس‌های تقویم و آزمون timezone/DST همچنان بازند.
 - معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
 
 ## P13 — AI و Agents
@@ -342,3 +342,4 @@ flutter build macos --debug
 - ۱ دسامبر — fix: دسترس‌پذیری انتخاب تنظیمات؛ P01.06b. `settings_radio_select.dart` گزینه‌ها را با semantics انتخاب و keyboard و حداقل ارتفاع ۴۴ نمایش می‌دهد؛ `mobile_setting_item_widget.dart` حداقل ارتفاع ۴۸ برای گزینهٔ موبایل دارد. `settings_radio_select_test.dart` افزوده شد؛ تست/analyze/build و QA اجرا نشده‌اند، `git diff --check` بررسی شد. گام بعد: بررسی سایر تنظیمات و اجرای تست در مرحلهٔ QA.
 - ۱ دسامبر — fix: گزارش خطای importer محلی؛ P14.03. پنل Markdown/CSV/AFDB اکنون خطای backend یا خواندن فایل را ثبت و پیام فارسی/انگلیسی نشان می‌دهد، spinner را در همهٔ مسیرها خاموش می‌کند و پس از شکست dialog را برای تلاش دوباره باز می‌گذارد. فایل‌ها: `import_panel.dart` و ترجمه‌های fa/en-US. هیچ تست، analyze یا build اجرا نشده؛ P12 مستقل، اتصال‌های OAuth، API عمومی و Publishing/Enterprise همچنان به ترتیب وابستگی بالا و سرویس واقعی نیاز دارند.
 - ۱ دسامبر — feat: انتخاب روز شروع هفته در Calendar؛ P12.03 محلی/P04 Calendar. تنظیم دسکتاپ و موبایل اکنون هفت روز locale را پشتیبانی می‌کند، مقدار ذخیره‌شدهٔ ۰–۶ در renderer رعایت می‌شود و سربرگ با نام کوتاه روزها بر اساس locale ساخته می‌شود؛ پیش‌فرض قبلی حفظ شد. فایل‌ها: `calendar_page.dart`, `calendar_layout_setting.dart`, `database_view_layout.dart`. تست/analyze/build و QA انجام نشده؛ تقویم مستقل، OAuth، timezone/DST و sync همچنان بازند.
+- ۱ دسامبر — fix: تازه‌سازی agenda روز موبایل پس از ویرایش رویداد؛ P12.01/P12.03 محلی. `MobileCalendarEventsScreen` رویداد هم‌روز را با updateEvent جایگزین و بر اساس timestamp مرتب می‌کند؛ اگر تاریخ عوض شود، همان مورد از فهرست روز حذف می‌شود. مسیرهای حذف و افزودن قبلی حفظ شدند؛ locale و قالب تاریخ جلالی تغییر نکردند. `git diff --check` انجام شد؛ تست/analyze/build و QA موبایل اجرا نشده‌اند.
