@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
@@ -248,7 +249,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Future<void> _add(DatabaseChartType type) async {
     if (!_editable || _settings!.cards.length >= DashboardViewSettings.maxCards) return;
-    final selected = await showDialog<String>(context: context,
+    final selected = await showDatabaseFeatureDialog<String>(context: context,
       builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id));
     if (!_editable || selected == null ||
         _settings!.cards.length >= DashboardViewSettings.maxCards) return;
@@ -265,10 +266,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Future<void> _changeSource(DashboardCardSettings card) async {
     if (!_editable) return;
     final previous = _sourceId(card);
-    final selected = await showDialog<String>(context: context,
+    final selected = await showDatabaseFeatureDialog<String>(context: context,
       builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: previous));
     if (!_editable || selected == null || selected == previous) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showDatabaseFeatureDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('databaseDashboard.changeSource'.tr()),
@@ -297,7 +298,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Future<void> _rename(DashboardCardSettings card) async {
     if (!_editable) return;
     var draft = card.title;
-    final title = await showDialog<String>(
+    final title = await showDatabaseFeatureDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('databaseDashboard.editName'.tr()),
@@ -317,7 +318,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Future<void> _remove(DashboardCardSettings card) async {
     if (!_editable) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showDatabaseFeatureDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('databaseDashboard.delete'.tr()),
