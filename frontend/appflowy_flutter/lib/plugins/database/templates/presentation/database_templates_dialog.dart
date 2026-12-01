@@ -158,8 +158,10 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     try {
       final root =
           view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
-      final rawTemplates =
-          root is Map ? root[_databaseTemplatesExtraKey] : null;
+      if (root is! Map) {
+        throw const FormatException('Invalid view metadata');
+      }
+      final rawTemplates = root[_databaseTemplatesExtraKey];
       if (rawTemplates != null && rawTemplates is! List) {
         throw const FormatException('Invalid database templates');
       }
@@ -176,6 +178,10 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
               )
               .toList()
           : <_DatabaseRowTemplate>[];
+      final templateIds = <String>{};
+      if (templates.any((template) => !templateIds.add(template.id))) {
+        throw const FormatException('Duplicate database template identifier');
+      }
       setState(() {
         _templates = templates;
         _loadedTemplatesJson = jsonEncode(rawTemplates ?? []);
@@ -288,6 +294,10 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
 
     final templates = [..._templates];
     final index = templates.indexWhere((item) => item.id == updatedTemplate.id);
+    if (template == null && index >= 0) {
+      setState(() => _error = 'databaseTemplates.saveFailed'.tr());
+      return;
+    }
     if (index < 0) {
       templates.add(updatedTemplate);
     } else {
@@ -1318,6 +1328,10 @@ class _DatabaseRowTemplate {
   });
 
   factory _DatabaseRowTemplate.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    if (id is! String || id.trim().isEmpty) {
+      throw const FormatException('Invalid database template identifier');
+    }
     final rawValues = json['values'];
     if (rawValues != null && rawValues is! Map) {
       throw const FormatException('Invalid template defaults');
@@ -1329,7 +1343,7 @@ class _DatabaseRowTemplate {
       ..remove('body_markdown')
       ..remove('values');
     return _DatabaseRowTemplate(
-      id: json['id']?.toString() ?? nanoid(8),
+      id: id,
       name: json['name']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       bodyMarkdown: json['body_markdown']?.toString() ?? '',
