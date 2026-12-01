@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
+
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
@@ -88,6 +91,50 @@ class GridRowSelectionToolbar extends StatefulWidget {
 
 class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
   bool _deleting = false;
+  bool _editing = false;
+  bool get _busy => _deleting || _editing;
+
+  Future<void> _editSelected() async {
+    if (_busy) return;
+    final controller = widget.controller;
+    final selected = controller.selectedRowIds;
+    if (selected.isEmpty || selected.length > BulkCellValues.maxRows) return;
+    final bloc = context.read<GridBloc>();
+    final viewId = bloc.viewId;
+    bool stillValid() => mounted && !bloc.isClosed && bloc.viewId == viewId &&
+        identical(controller, widget.controller) &&
+        BulkCellValues.sameSelection(selected, controller.selectedRowIds);
+    setState(() => _editing = true);
+    try {
+      final fields = await BulkCellService.editableFields(viewId);
+      if (!stillValid()) return;
+      if (fields.isEmpty) {
+        _message('ویژگی قابل ویرایش گروهی یافت نشد.', 'No supported editable properties.');
+        return;
+      }
+      final draft = await showDialog<GridBulkEditDraft>(context: context,
+        builder: (_) => GridBulkEditor(fields: fields, rowCount: selected.length));
+      if (draft == null || !stillValid()) return;
+      final result = await BulkCellService.apply(viewId: viewId, field: draft.field,
+        rowIds: selected, value: draft.value, stillValid: stillValid);
+      if (!mounted) return;
+      final updated = result.updatedRowIds.toSet().intersection(selected);
+      final failed = selected.difference(updated);
+      _message('${updated.length} ردیف تغییر کرد؛ ${failed.length} ردیف تأیید نشد.',
+        '${updated.length} rows updated; ${failed.length} rows not confirmed.');
+    } catch (_) {
+      if (mounted) _message('ویرایش گروهی تأیید نشد؛ دسترسی، انتخاب و داده‌ها را بررسی کنید.',
+        'Bulk edit was not confirmed. Check access, selection and data.');
+    } finally {
+      if (mounted) setState(() => _editing = false);
+    }
+  }
+
+  void _message(String fa, String en) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(bulkText(context, fa, en))),
+    );
+  }
 
   Future<bool> _canDelete() async {
     try {
@@ -110,7 +157,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
   }
 
   Future<void> _deleteSelectedRows(Set<String> confirmedRowIds) async {
-    if (_deleting || confirmedRowIds.isEmpty) return;
+    if (_busy || confirmedRowIds.isEmpty) return;
     setState(() => _deleting = true);
     try {
       if (!await _canDelete()) {
@@ -191,12 +238,19 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
               .tr(args: [selectedCount.toString()])),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),
-            onPressed: _deleting ? null : controller.clearSelection,
+            onPressed: _busy ? null : controller.clearSelection,
             icon: const Icon(Icons.deselect),
+          ),
+          TextButton.icon(
+            onPressed: _busy || !editable || selectedCount == 0 ||
+                selectedCount > BulkCellValues.maxRows ? null : _editSelected,
+            icon: _editing ? const SizedBox.square(dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined, size: 18),
+            label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(
             tooltip: 'grid.row.delete'.tr(),
-            onPressed: _deleting || selectedCount == 0 ? null : _confirmDelete,
+            onPressed: _busy || !editable || selectedCount == 0 ? null : _confirmDelete,
             icon: _deleting
                 ? const SizedBox.square(
                     dimension: 18,
@@ -205,7 +259,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
                 : const Icon(Icons.delete_outline),
           ),
           TextButton(
-            onPressed: _deleting ? null : controller.finish,
+            onPressed: _busy ? null : controller.finish,
             child: Text('grid.row.doneSelecting'.tr()),
           ),
         ],
