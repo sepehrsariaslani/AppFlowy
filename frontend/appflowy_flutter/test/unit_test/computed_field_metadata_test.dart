@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -17,7 +18,12 @@ void main() {
       final definitions = <String, dynamic>{
         ComputedFieldMetadata.formulaFieldsKey: {'formula-id': '1 + 1'},
         ComputedFieldMetadata.rollupFieldsKey: {
-          'rollup-id': {'relationFieldId': 'relation-id'},
+          'rollup-id': {
+            'relationFieldId': 'relation-id',
+            'targetFieldId': 'target-id',
+            'aggregation': 'sum',
+            'futureOption': {'display': 'compact'},
+          },
         },
       };
 
@@ -32,6 +38,135 @@ void main() {
               ComputedFieldMetadata.currentVersion,
         }),
         {'formula-id', 'rollup-id'},
+      );
+    });
+
+    test(
+      'reads and writes typed definitions without losing view settings',
+      () {
+        final metadata = <String, dynamic>{
+          ComputedFieldMetadata.formulaFieldsKey: {'formula-id': '1 + 1'},
+          ComputedFieldMetadata.rollupFieldsKey: {
+            'rollup-id': {
+              'relationFieldId': 'relation-id',
+              'targetFieldId': 'target-id',
+              'aggregation': 'sum',
+              'futureOption': {'display': 'compact'},
+            },
+          },
+          'unrelatedViewSetting': true,
+        };
+        final definitions = ComputedFieldMetadata.read(metadata);
+
+        expect(definitions.formulas['formula-id'], '1 + 1');
+        expect(
+          definitions.rollups['rollup-id']?.aggregation,
+          RollupAggregation.sum,
+        );
+        expect(definitions.fieldIds, {'formula-id', 'rollup-id'});
+
+        definitions.writeFormula(
+          metadata,
+          fieldId: 'formula-id',
+          expression: '2 + 2',
+        );
+
+        expect(metadata[ComputedFieldMetadata.versionKey], 1);
+        final storedFormulas = Map<String, dynamic>.from(
+          metadata[ComputedFieldMetadata.formulaFieldsKey] as Map,
+        );
+        expect(storedFormulas['formula-id'], '2 + 2');
+        expect(metadata['unrelatedViewSetting'], isTrue);
+        definitions.writeRollup(
+          metadata,
+          fieldId: 'rollup-id',
+          definition: RollupDefinition(
+            relationFieldId: 'relation-id',
+            targetFieldId: 'target-id',
+            aggregation: RollupAggregation.average,
+          ),
+        );
+        final storedRollups = Map<String, dynamic>.from(
+          metadata[ComputedFieldMetadata.rollupFieldsKey] as Map,
+        );
+        final storedRollup = Map<String, dynamic>.from(
+          storedRollups['rollup-id'] as Map,
+        );
+        expect(storedRollup['aggregation'], 'average');
+        expect(storedRollup['futureOption'], {'display': 'compact'});
+        expect(
+          () => definitions.writeFormula(
+            metadata,
+            fieldId: 'rollup-id',
+            expression: '3 + 3',
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => definitions.writeRollup(
+            metadata,
+            fieldId: 'formula-id',
+            definition: definitions.rollups['rollup-id']!,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => definitions.writeFormula(
+            metadata,
+            fieldId: '',
+            expression: '3 + 3',
+          ),
+          throwsFormatException,
+        );
+
+        final unsupported = <String, dynamic>{
+          ComputedFieldMetadata.versionKey: 2,
+          ComputedFieldMetadata.formulaFieldsKey: {'formula-id': 'preserve'},
+        };
+        expect(
+          () => definitions.writeFormula(
+            unsupported,
+            fieldId: 'formula-id',
+            expression: 'overwrite',
+          ),
+          throwsFormatException,
+        );
+        expect(unsupported[ComputedFieldMetadata.versionKey], 2);
+        final preservedFormulas = Map<String, dynamic>.from(
+          unsupported[ComputedFieldMetadata.formulaFieldsKey] as Map,
+        );
+        expect(
+          preservedFormulas['formula-id'],
+          'preserve',
+        );
+      },
+    );
+
+    test('rejects definition values outside the typed contract', () {
+      expect(
+        () => ComputedFieldMetadata.read({
+          ComputedFieldMetadata.formulaFieldsKey: {'formula-id': 42},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => ComputedFieldMetadata.read({
+          ComputedFieldMetadata.rollupFieldsKey: {'rollup-id': 'invalid'},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => ComputedFieldMetadata.read({
+          ComputedFieldMetadata.formulaFieldsKey: {'same-id': '1 + 1'},
+          ComputedFieldMetadata.rollupFieldsKey: {
+            'same-id': {
+              'relationFieldId': 'relation-id',
+              'targetFieldId': 'target-id',
+              'aggregation': 'sum',
+            },
+          },
+        }),
+        throwsFormatException,
       );
     });
 

@@ -1,14 +1,11 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
-import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 
 class FormulaFieldService {
-  static const _metadataKey = ComputedFieldMetadata.formulaFieldsKey;
-
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
     required String fieldId,
@@ -17,15 +14,7 @@ class FormulaFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final definitions = ComputedFieldMetadata.readDefinitions(
-          extra,
-          _metadataKey,
-        );
-        final rollups = ComputedFieldMetadata.readDefinitions(
-          extra,
-          ComputedFieldMetadata.rollupFieldsKey,
-        );
-        definitions[fieldId] = expression;
+        final definitions = ComputedFieldMetadata.read(extra);
         // Validate against the freshest available view metadata, not just
         // the open editor snapshot. Preserve the previous definition on error.
         FormulaDependencyPlan.forController(
@@ -33,11 +22,14 @@ class FormulaFieldService {
           rootId: fieldId,
           expression: expression,
           formulaForField: (id) =>
-              definitions.containsKey(id) ? '${definitions[id]}' : null,
-          rollupForField: (id) => RollupDefinition.fromJson(rollups[id]),
+              id == fieldId ? expression : definitions.formulas[id],
+          rollupForField: (id) => definitions.rollups[id],
         );
-        extra[_metadataKey] = definitions;
-        ComputedFieldMetadata.markCurrent(extra);
+        definitions.writeFormula(
+          extra,
+          fieldId: fieldId,
+          expression: expression,
+        );
       },
     );
 
