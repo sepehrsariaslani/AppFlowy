@@ -19,9 +19,13 @@ class AFModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
 
-    return Center(
+    final viewport = MediaQuery.sizeOf(context);
+    final inset = viewport.width < 400 ? theme.spacing.m : theme.spacing.xl;
+
+    return SafeArea(
+      child: Center(
       child: Padding(
-        padding: EdgeInsets.all(theme.spacing.xl),
+        padding: EdgeInsets.all(inset),
         child: ConstrainedBox(
           constraints: constraints,
           child: DecoratedBox(
@@ -33,10 +37,13 @@ class AFModal extends StatelessWidget {
             ),
             child: Material(
               color: Colors.transparent,
-              child: child,
+              child: FocusTraversalGroup(
+                child: Semantics(scopesRoute: true, explicitChildNodes: true, child: child),
+              ),
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -75,7 +82,7 @@ class AFModalHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  leading,
+                  Semantics(header: true, child: leading),
                   SizedBox(height: theme.spacing.s),
                   Wrap(
                     alignment: WrapAlignment.end,
@@ -89,7 +96,7 @@ class AFModalHeader extends StatelessWidget {
             return Row(
               spacing: theme.spacing.s,
               children: [
-                Expanded(child: leading),
+                Expanded(child: Semantics(header: true, child: leading)),
                 ...trailing,
               ],
             );
