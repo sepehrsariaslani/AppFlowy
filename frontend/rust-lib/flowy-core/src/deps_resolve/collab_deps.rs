@@ -14,6 +14,8 @@ use std::sync::{Arc, Weak};
 use tracing::debug;
 use uuid::Uuid;
 
+const MAX_SNAPSHOTS_PER_OBJECT: i64 = 5;
+
 pub struct SnapshotDBImpl(pub Weak<AuthenticateUser>);
 
 impl SnapshotPersistence for SnapshotDBImpl {
@@ -52,7 +54,7 @@ impl SnapshotPersistence for SnapshotDBImpl {
 #[diesel(table_name = collab_snapshot)]
 pub(crate) struct CollabSnapshotRow {
   pub(crate) id: String,
-  object_id: String,
+  pub(crate) object_id: String,
   title: String,
   desc: String,
   collab_type: String,
@@ -116,7 +118,7 @@ impl CollabSnapshotSql {
         .first(conn)?;
 
       // If there are more than 5 snapshots, delete the oldest one
-      if total_snapshots > 5 {
+      if total_snapshots > MAX_SNAPSHOTS_PER_OBJECT {
         let ids_to_delete: Vec<String> = dsl::collab_snapshot
           .filter(dsl::object_id.eq(&row.object_id))
           .order(dsl::timestamp.asc())
@@ -141,17 +143,19 @@ impl CollabSnapshotSql {
 
   pub(crate) fn get_all_snapshots(
     object_id: &str,
+    limit: usize,
     conn: &mut SqliteConnection,
   ) -> Result<Vec<CollabSnapshotMeta>, FlowyError> {
     let results = collab_snapshot::table
       .filter(collab_snapshot::object_id.eq(object_id))
+      .order((dsl::timestamp.desc(), dsl::id.desc()))
+      .limit(limit.min(MAX_SNAPSHOTS_PER_OBJECT as usize) as i64)
       .select((
         collab_snapshot::id,
         collab_snapshot::object_id,
         collab_snapshot::timestamp,
       ))
-      .load::<(String, String, i64)>(conn)
-      .expect("Error loading collab_snapshot");
+      .load::<(String, String, i64)>(conn)?;
 
     // Map the results to CollabSnapshotMeta
     let snapshots: Vec<CollabSnapshotMeta> = results
@@ -167,11 +171,13 @@ impl CollabSnapshotSql {
   }
 
   pub(crate) fn get_snapshot(
-    object_id: &str,
+    document_id: &str,
+    snapshot_id: &str,
     conn: &mut SqliteConnection,
   ) -> Option<CollabSnapshotRow> {
     let sql = dsl::collab_snapshot
-      .filter(dsl::id.eq(object_id))
+      .filter(dsl::id.eq(snapshot_id))
+      .filter(dsl::object_id.eq(document_id))
       .into_boxed();
 
     sql

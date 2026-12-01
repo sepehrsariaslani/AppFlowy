@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 
@@ -14,6 +15,7 @@ const appFlowyChartViewKind = 'chart';
 const appFlowyDashboardViewKind = 'dashboard';
 const appFlowyDashboardViewSettingsKey = 'appflowy_dashboard_view_settings';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
+const appFlowyListViewSettingsKey = 'appflowy_list_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
 
@@ -22,6 +24,26 @@ enum DatabaseChartType { bar, line, donut, number }
 enum DatabaseChartAggregation { sum, average, minimum, maximum, countValues }
 
 enum DatabaseChartDateBucket { day, month, year }
+
+enum DatabaseChartDonutHoleSize { small, medium, large }
+
+enum DatabaseChartDonutPalette { primary, secondary, tertiary }
+
+extension DatabaseChartDonutPaletteOffset on DatabaseChartDonutPalette {
+  int get colorOffset => switch (this) {
+    DatabaseChartDonutPalette.primary => 0,
+    DatabaseChartDonutPalette.secondary => 2,
+    DatabaseChartDonutPalette.tertiary => 1,
+  };
+}
+
+extension DatabaseChartDonutHoleSizeRatio on DatabaseChartDonutHoleSize {
+  double get holeRatio => switch (this) {
+    DatabaseChartDonutHoleSize.small => .5,
+    DatabaseChartDonutHoleSize.medium => 2 / 3,
+    DatabaseChartDonutHoleSize.large => .8,
+  };
+}
 
 class ChartMetric {
   const ChartMetric(this.fieldId, this.aggregation);
@@ -52,6 +74,9 @@ class ChartViewSettings {
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
+    this.donutHoleSize = DatabaseChartDonutHoleSize.medium,
+    this.donutPalette = DatabaseChartDonutPalette.primary,
+    this.donutCategoryOrder = const [],
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
   });
@@ -99,6 +124,17 @@ class ChartViewSettings {
           (candidate) => candidate.name == settings['date_bucket'],
           orElse: () => DatabaseChartDateBucket.month,
         ),
+        donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
+          (candidate) => candidate.name == settings['donut_hole_size'],
+          orElse: () => DatabaseChartDonutHoleSize.medium,
+        ),
+        donutPalette: DatabaseChartDonutPalette.values.firstWhere(
+          (candidate) => candidate.name == settings['donut_palette'],
+          orElse: () => DatabaseChartDonutPalette.primary,
+        ),
+        donutCategoryOrder: parseDonutCategoryOrder(
+          settings['donut_category_order'],
+        ),
       );
   }
 
@@ -107,6 +143,9 @@ class ChartViewSettings {
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
+  final DatabaseChartDonutHoleSize donutHoleSize;
+  final DatabaseChartDonutPalette donutPalette;
+  final List<String> donutCategoryOrder;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
 
@@ -118,6 +157,9 @@ class ChartViewSettings {
     DatabaseChartType? chartType,
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
+    DatabaseChartDonutHoleSize? donutHoleSize,
+    DatabaseChartDonutPalette? donutPalette,
+    List<String>? donutCategoryOrder,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
   }) =>
@@ -129,6 +171,9 @@ class ChartViewSettings {
         chartType: chartType ?? this.chartType,
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
+        donutHoleSize: donutHoleSize ?? this.donutHoleSize,
+        donutPalette: donutPalette ?? this.donutPalette,
+        donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
       );
@@ -139,6 +184,10 @@ class ChartViewSettings {
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
+        'donut_hole_size': donutHoleSize.name,
+        'donut_palette': donutPalette.name,
+        if (donutCategoryOrder.isNotEmpty)
+          'donut_category_order': donutCategoryOrder,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
       };
@@ -237,6 +286,11 @@ bool isDashboardDatabaseView(ViewPB view) =>
 enum GalleryCardSize { small, medium, large }
 enum GalleryPreviewMode { none, cover, content, image }
 enum DatabasePageOpenMode { center, side, fullPage }
+
+List<DatabasePageOpenMode> galleryListOpenModes({required bool isMobile}) =>
+    isMobile
+        ? const [DatabasePageOpenMode.center, DatabasePageOpenMode.fullPage]
+        : DatabasePageOpenMode.values;
 
 class GalleryViewSettings {
   const GalleryViewSettings({
@@ -446,8 +500,39 @@ bool isFeedDatabaseView(ViewPB view) =>
     view.layout == ViewLayoutPB.Grid &&
     _hasDatabaseViewKind(view, appFlowyFeedViewKind);
 
+enum ListRowDensity { compact, comfortable }
+
+class ListViewSettings {
+  const ListViewSettings({this.rowDensity = ListRowDensity.compact});
+
+  factory ListViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const ListViewSettings();
+      final settings = decoded[appFlowyListViewSettingsKey];
+      if (settings is! Map) return const ListViewSettings();
+      return ListViewSettings(
+        rowDensity: ListRowDensity.values.firstWhere(
+          (density) => density.name == settings['row_density'],
+          orElse: () => ListRowDensity.compact,
+        ),
+      );
+    } on FormatException {
+      return const ListViewSettings();
+    }
+  }
+
+  final ListRowDensity rowDensity;
+
+  ListViewSettings copyWith({ListRowDensity? rowDensity}) =>
+      ListViewSettings(rowDensity: rowDensity ?? this.rowDensity);
+
+  Map<String, Object?> toJson() => {'row_density': rowDensity.name};
+}
+
 String listDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyListViewKind,
+      appFlowyListViewSettingsKey: const ListViewSettings().toJson(),
     });
 
 enum TimelineScale { week, month, quarter, year }

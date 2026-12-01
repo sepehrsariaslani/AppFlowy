@@ -1,3 +1,4 @@
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mobile_block_action_buttons.dart';
@@ -99,6 +100,7 @@ class TemplateButtonBlockComponentWidgetState
   Node get node => widget.node;
 
   late final EditorState editorState = context.read<EditorState>();
+  bool _isRunningAction = false;
 
   String get label =>
       node.attributes[TemplateButtonBlockKeys.label] as String? ??
@@ -130,13 +132,20 @@ class TemplateButtonBlockComponentWidgetState
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           FilledButton.icon(
-            onPressed: editorState.editable ? _runAction : null,
-            icon: Icon(
-              action == TemplateButtonAction.createChildPage
-                  ? Icons.note_add_outlined
-                  : Icons.add,
-              size: 18,
-            ),
+            onPressed: editorState.editable && !_isRunningAction
+                ? _runAction
+                : null,
+            icon: _isRunningAction
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    action == TemplateButtonAction.createChildPage
+                        ? Icons.note_add_outlined
+                        : Icons.add,
+                    size: 18,
+                  ),
             label: Text(label),
           ),
           if (editorState.editable)
@@ -170,14 +179,40 @@ class TemplateButtonBlockComponentWidgetState
   }
 
   Future<void> _runAction() async {
-    if (!editorState.editable) return;
+    if (_isRunningAction || !editorState.editable) return;
+    final buttonId = node.id;
+    final selectedAction = action;
+    setState(() => _isRunningAction = true);
+    try {
+      final parentViewId = context.read<DocumentBloc>().documentId;
+      final canEdit = await canWriteView(parentViewId);
+      if (!mounted) return;
+      if (!canEdit) {
+        _showActionError('notionTemplateButton.permissionDenied');
+        return;
+      }
 
-    if (action == TemplateButtonAction.createChildPage) {
-      await _createChildPage();
-      return;
+      if (selectedAction == TemplateButtonAction.createChildPage) {
+        await _createChildPage(parentViewId, buttonId);
+      } else {
+        await _insertTemplate(buttonId);
+      }
+    } catch (_) {
+      _showActionError(
+        selectedAction == TemplateButtonAction.createChildPage
+            ? 'notionTemplateButton.createPageFailed'
+            : 'notionTemplateButton.insertFailed',
+      );
+    } finally {
+      if (mounted) setState(() => _isRunningAction = false);
     }
+  }
 
-    await _insertTemplate();
+  void _showActionError(String key) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(key.tr())),
+    );
   }
 
   List<Node> _markdownNodes() {
@@ -191,7 +226,7 @@ class TemplateButtonBlockComponentWidgetState
         .toList();
   }
 
-  Future<void> _insertTemplate() async {
+  Future<void> _insertTemplate(String buttonId) async {
     try {
       final nodes = _markdownNodes();
       if (nodes.isEmpty) {
@@ -199,7 +234,11 @@ class TemplateButtonBlockComponentWidgetState
         return;
       }
 
-      final insertPath = node.path.next;
+      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      if (currentNode == null || !editorState.editable) {
+        throw StateError('Template button is no longer available.');
+      }
+      final insertPath = currentNode.path.next;
       final transaction = editorState.transaction
         ..insertNodes(insertPath, nodes)
         ..afterSelection = Selection.collapsed(
@@ -214,14 +253,17 @@ class TemplateButtonBlockComponentWidgetState
     }
   }
 
-  Future<void> _createChildPage() async {
+  Future<void> _createChildPage(String parentViewId, String buttonId) async {
     if (pageTitle.trim().isEmpty) {
       await showEditingDialog();
       return;
     }
 
+    ViewPB? createdView;
+    Node? pageReference;
+    var referenceInsertAttempted = false;
+    var failureKey = 'notionTemplateButton.createPageFailed';
     try {
-      final parentViewId = context.read<DocumentBloc>().documentId;
       final markdownNodes = _markdownNodes();
       final document = Document.blank()..insert([0], markdownNodes);
       final createResult = await ViewBackendService.createView(
@@ -231,38 +273,59 @@ class TemplateButtonBlockComponentWidgetState
         initialDataBytes:
             DocumentDataPBFromTo.fromDocument(document)?.writeToBuffer(),
       );
+      createdView = createResult.fold((view) => view, (_) => null);
+      if (createdView == null) throw StateError('Child page creation failed.');
+      if (!mounted) throw StateError('Template editor was closed.');
 
-      await createResult.fold(
-        (view) async {
-          final currentNode = _findNodeById(editorState.document.root, node.id);
-          if (currentNode == null) {
-            await ViewBackendService.deleteView(viewId: view.id);
-            return;
-          }
+      // The parent permission may have changed while the page was created.
+      final canEdit = await canWriteView(parentViewId);
+      if (!mounted) throw StateError('Template editor was closed.');
+      if (!canEdit) {
+        failureKey = 'notionTemplateButton.permissionDenied';
+        throw StateError('Parent page is no longer writable.');
+      }
 
-          final transaction = editorState.transaction
-            ..insertNode(
-              currentNode.path.next,
-              Node(
-                type: SubPageBlockKeys.type,
-                attributes: {SubPageBlockKeys.viewId: view.id},
-              ),
-            );
-          await editorState.apply(transaction);
-        },
-        (_) async {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('notionTemplateButton.createPageFailed'.tr()),
-            ),
-          );
-        },
+      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      if (currentNode == null || !editorState.editable) {
+        throw StateError('Template button is no longer available.');
+      }
+
+      pageReference = Node(
+        type: SubPageBlockKeys.type,
+        attributes: {SubPageBlockKeys.viewId: createdView!.id},
       );
+      final transaction = editorState.transaction
+        ..insertNode(currentNode.path.next, pageReference!);
+      referenceInsertAttempted = true;
+      await editorState.apply(transaction);
+      if (_findNodeById(editorState.document.root, pageReference!.id) == null) {
+        throw StateError('Child page reference was not inserted.');
+      }
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('notionTemplateButton.createPageFailed'.tr())),
+      // If the editor closed during apply, the reference may already have been
+      // committed. Keep the child page instead of risking deletion of a linked
+      // page when its final state can no longer be inspected.
+      final referenceWasInserted = pageReference != null &&
+          referenceInsertAttempted &&
+          (!mounted ||
+              _findNodeById(editorState.document.root, pageReference!.id) !=
+                  null);
+      if (referenceWasInserted) return;
+
+      var rollbackFailed = false;
+      if (createdView != null) {
+        try {
+          rollbackFailed =
+              (await ViewBackendService.deleteView(viewId: createdView!.id))
+                  .isFailure;
+        } catch (_) {
+          rollbackFailed = true;
+        }
+      }
+      _showActionError(
+        rollbackFailed
+            ? 'notionTemplateButton.createPageRollbackFailed'
+            : failureKey,
       );
     }
   }

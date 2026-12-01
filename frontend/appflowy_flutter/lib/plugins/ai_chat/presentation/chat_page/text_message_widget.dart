@@ -1,22 +1,22 @@
-import 'dart:io';
-
 import 'package:appflowy/ai/ai.dart';
 import 'package:appflowy/plugins/ai_chat/application/ai_chat_prelude.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_message_height_manager.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_reference_url.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/chat_related_question.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/ai_text_message.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/error_text_message.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/message_util.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/user_text_message.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
-import 'package:string_validator/string_validator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class TextMessageWidget extends StatelessWidget {
@@ -154,21 +154,19 @@ class TextMessageWidget extends StatelessWidget {
     }
 
     if (metadata.source == "web") {
-      if (isURL(metadata.name)) {
-        late Uri uri;
-        try {
-          uri = Uri.parse(metadata.name);
-          // `Uri` identifies `localhost` as a scheme
-          if (!uri.hasScheme || uri.scheme == 'localhost') {
-            uri = Uri.parse("http://${metadata.name}");
-            await InternetAddress.lookup(uri.host);
-          }
-          await launchUrl(uri);
-        } catch (err) {
-          Log.error("failed to open url $err");
-        }
+      final uri = chatReferenceWebUrl(metadata);
+      var opened = false;
+      try {
+        if (uri != null) opened = await launchUrl(uri);
+      } catch (_) {
+        Log.error('Failed to open chat reference');
       }
-      return;
+      if (!opened && context.mounted) {
+        showToastNotification(
+          message: 'notionUi.embedOpenFailed'.tr(),
+          type: ToastificationType.error,
+        );
+      }
     }
   }
 }

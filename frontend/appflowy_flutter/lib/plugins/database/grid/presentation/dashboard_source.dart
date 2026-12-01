@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
@@ -188,16 +189,9 @@ class DashboardSourceSession extends Cubit<GridState> {
 
   Set<String> _computed(ViewPB source) {
     if (source.extra.isEmpty) return {};
-    final decoded = jsonDecode(source.extra);
-    if (decoded is! Map) throw const FormatException('Invalid source metadata');
-    final ids = <String>{};
-    for (final key in ['databaseFormulaFields', 'databaseRollupFields']) {
-      final values = decoded[key];
-      if (values == null) continue;
-      if (values is! Map) throw const FormatException('Invalid computed fields');
-      ids.addAll(values.keys.whereType<String>());
-    }
-    return Set.unmodifiable(ids);
+    return ComputedFieldMetadata.computedFieldIds(
+      jsonDecode(source.extra),
+    );
   }
 
   Future<bool> authorize() async {

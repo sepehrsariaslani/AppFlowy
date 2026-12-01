@@ -93,7 +93,7 @@ class CalendarDayCard extends StatelessWidget {
                       : null,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: _isPersianWeekend(date)
+                      color: _isWeekend(date, context)
                           ? AFThemeExtension.of(context).calendarWeekendBGColor
                           : Colors.transparent,
                       border: _borderFromPosition(context, position),
@@ -162,9 +162,14 @@ class CalendarDayCard extends StatelessWidget {
   bool notifyEnter(BuildContext context, bool isEnter) =>
       Provider.of<_CardEnterNotifier>(context, listen: false).onEnter = isEnter;
 
-  bool _isPersianWeekend(DateTime date) {
-    final weekday = Jalali.fromDateTime(date).weekDay;
-    return weekday == 1 || weekday == 7;
+  bool _isWeekend(DateTime date, BuildContext context) {
+    if (context.locale.languageCode == 'fa') {
+      final weekday = Jalali.fromDateTime(date).weekDay;
+      return weekday == 1 || weekday == 7;
+    }
+
+    return date.weekday == DateTime.saturday ||
+        date.weekday == DateTime.sunday;
   }
 
   Border _borderFromPosition(BuildContext context, CellPosition position) {
@@ -306,9 +311,18 @@ class _DayBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     Color dayTextColor = AFThemeExtension.of(context).onBackground;
     Color monthTextColor = AFThemeExtension.of(context).onBackground;
-    final jalaliDate = Jalali.fromDateTime(date);
-    final monthString = '${_jalaliMonthNames[jalaliDate.month - 1]} ';
-    final dayString = _persianDigits(jalaliDate.day.toString());
+    final isPersianCalendar = context.locale.languageCode == 'fa';
+    final jalaliDate = isPersianCalendar ? Jalali.fromDateTime(date) : null;
+    final locale = context.locale.toLanguageTag();
+    final monthString = isPersianCalendar
+        ? '${_jalaliMonthNames[jalaliDate!.month - 1]} '
+        : '${DateFormat.MMM(locale).format(date)} ';
+    final dayString = isPersianCalendar
+        ? _persianDigits(jalaliDate!.day.toString())
+        : DateFormat.d(locale).format(date);
+    final isFirstDayOfMonth = isPersianCalendar
+        ? jalaliDate!.day == 1
+        : date.day == 1;
 
     if (!isInMonth) {
       dayTextColor = Theme.of(context).disabledColor;
@@ -342,7 +356,7 @@ class _DayBadge extends StatelessWidget {
               ),
             ),
           ),
-          if (jalaliDate.day == 1 && !UniversalPlatform.isMobile)
+          if (isFirstDayOfMonth && !UniversalPlatform.isMobile)
             FlowyText.medium(
               monthString,
               fontSize: 11,

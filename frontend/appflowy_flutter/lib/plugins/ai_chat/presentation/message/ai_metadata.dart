@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_entity.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_reference_url.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -74,9 +75,10 @@ class _AIMessageMetadataState extends State<AIMessageMetadata> {
               runSpacing: 4.0,
               children: widget.sources.map(
                 (m) {
-                  if (isURL(m.id)) {
+                  final webUrl = chatReferenceWebUrl(m);
+                  if (m.source == 'web') {
                     return _MetadataButton(
-                      name: m.id,
+                      name: webUrl?.toString() ?? m.name,
                       onTap: () => widget.onSelectedMetadata?.call(m),
                     );
                   } else if (isUUID(m.id)) {

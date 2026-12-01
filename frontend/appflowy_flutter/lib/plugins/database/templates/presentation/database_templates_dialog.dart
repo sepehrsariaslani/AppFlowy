@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -81,10 +83,12 @@ class DatabaseTemplatesDialog extends StatefulWidget {
 
 class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   List<_DatabaseRowTemplate> _templates = [];
+  String _loadedTemplatesJson = '[]';
   List<_DatabaseRowTemplate>? _pendingTemplates;
   bool _isLoading = true;
   bool _isPersisting = false;
   bool _isEditingTemplate = false;
+  bool _templatesConflict = false;
   bool _loadFailed = false;
   String? _savingTemplateId;
   String? _error;
@@ -94,6 +98,38 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
       _pendingTemplates ?? _templates;
   bool get _isBusy =>
       _savingTemplateId != null || _isPersisting || _isEditingTemplate;
+
+  Future<bool> _ensureCanEditView() async {
+    String? errorKey;
+    try {
+      final viewResult =
+          await ViewBackendService.getView(widget.controller.viewId);
+      final view = viewResult.fold((value) => value, (_) => null);
+      if (view == null) {
+        errorKey = 'databaseTemplates.permissionCheckFailed';
+      } else if (view.isLocked) {
+        errorKey = 'databaseTemplates.permissionDenied';
+      } else {
+        final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+          view.id,
+          failOnLookupError: true,
+        );
+        errorKey = access.fold(
+          (level) => level == ShareAccessLevel.fullAccess ||
+                  level == ShareAccessLevel.readAndWrite
+              ? null
+              : 'databaseTemplates.permissionDenied',
+          (_) => 'databaseTemplates.permissionCheckFailed',
+        );
+      }
+    } catch (_) {
+      errorKey = 'databaseTemplates.permissionCheckFailed';
+    }
+
+    if (errorKey == null) return true;
+    if (mounted) setState(() => _error = errorKey!.tr());
+    return false;
+  }
 
   @override
   void initState() {
@@ -124,6 +160,12 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
       final rawTemplates =
           root is Map ? root[_databaseTemplatesExtraKey] : null;
+      if (rawTemplates != null && rawTemplates is! List) {
+        throw const FormatException('Invalid database templates');
+      }
+      if (rawTemplates is List && rawTemplates.any((item) => item is! Map)) {
+        throw const FormatException('Invalid database template entry');
+      }
       final templates = rawTemplates is List
           ? rawTemplates
               .whereType<Map>()
@@ -136,6 +178,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           : <_DatabaseRowTemplate>[];
       setState(() {
         _templates = templates;
+        _loadedTemplatesJson = jsonEncode(rawTemplates ?? []);
         _isLoading = false;
         _loadFailed = false;
         _error = null;
@@ -159,25 +202,43 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
 
   Future<void> _persistTemplates(List<_DatabaseRowTemplate> templates) async {
     if (_isBusy) return;
+    final expectedTemplatesJson = _loadedTemplatesJson;
+    final nextTemplates =
+        templates.map((template) => template.toJson()).toList();
+    var templatesChanged = false;
     setState(() {
       _isPersisting = true;
       _pendingTemplates = templates;
+      _templatesConflict = false;
       _error = null;
     });
     try {
+      if (!await _ensureCanEditView()) return;
+      if (!mounted) return;
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.controller.viewId,
         update: (extra) {
-          extra[_databaseTemplatesExtraKey] =
-              templates.map((template) => template.toJson()).toList();
+          if (jsonEncode(extra[_databaseTemplatesExtraKey] ?? []) !=
+              expectedTemplatesJson) {
+            templatesChanged = true;
+            throw const FormatException('Database templates changed');
+          }
+          extra[_databaseTemplatesExtraKey] = nextTemplates;
         },
       );
       if (!mounted) return;
       if (result.isFailure) {
-        setState(() => _error = 'databaseTemplates.saveFailed'.tr());
+        setState(() {
+          _templatesConflict = templatesChanged;
+          _error = (templatesChanged
+                  ? 'databaseTemplates.changedElsewhere'
+                  : 'databaseTemplates.saveFailed')
+              .tr();
+        });
       } else {
         setState(() {
           _templates = templates;
+          _loadedTemplatesJson = jsonEncode(nextTemplates);
           _pendingTemplates = null;
         });
       }
@@ -193,6 +254,16 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
   Future<void> _retryPendingSave() async {
     final pending = _pendingTemplates;
     if (pending != null) await _persistTemplates(pending);
+  }
+
+  void _reloadAfterConflict() {
+    setState(() {
+      _pendingTemplates = null;
+      _templatesConflict = false;
+      _isLoading = true;
+      _error = null;
+    });
+    _loadTemplates();
   }
 
   Future<void> _createOrEditTemplate([_DatabaseRowTemplate? template]) async {
@@ -259,11 +330,54 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     );
   }
 
+  Future<void> _duplicateTemplate(_DatabaseRowTemplate template) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
+
+    final copySuffix = 'databaseTemplates.copySuffix'.tr();
+    final baseName = '${template.name} ($copySuffix)';
+    var duplicateName = baseName;
+    var copyNumber = 2;
+    while (_templates.any((item) => item.name == duplicateName)) {
+      duplicateName = '$baseName $copyNumber';
+      copyNumber++;
+    }
+
+    var duplicateId = nanoid(8);
+    while (_templates.any((item) => item.id == duplicateId)) {
+      duplicateId = nanoid(8);
+    }
+
+    final duplicate = _DatabaseRowTemplate(
+      id: duplicateId,
+      name: duplicateName,
+      description: template.description,
+      bodyMarkdown: template.bodyMarkdown,
+      values: {
+        for (final entry in template.values.entries)
+          entry.key: entry.value is List
+              ? List<dynamic>.from(entry.value as List)
+              : entry.value,
+      },
+    );
+    await _persistTemplates([..._templates, duplicate]);
+  }
+
   Future<void> _createRowFromTemplate(_DatabaseRowTemplate template) async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
     setState(() {
       _savingTemplateId = template.id;
       _error = null;
     });
+
+    if (!await _ensureCanEditView()) {
+      if (mounted) setState(() => _savingTemplateId = null);
+      return;
+    }
+    if (!mounted) return;
 
     RowMetaPB? row;
     try {
@@ -525,6 +639,8 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                                       onSelected: (action) {
                                         if (action == 'edit') {
                                           _createOrEditTemplate(template);
+                                        } else if (action == 'duplicate') {
+                                          _duplicateTemplate(template);
                                         } else if (action == 'delete') {
                                           _deleteTemplate(template);
                                         }
@@ -534,6 +650,12 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                                           value: 'edit',
                                           child: Text(
                                             'databaseTemplates.edit'.tr(),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'duplicate',
+                                          child: Text(
+                                            'databaseTemplates.duplicate'.tr(),
                                           ),
                                         ),
                                         PopupMenuItem(
@@ -565,8 +687,15 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                         ),
                         if (_pendingTemplates != null)
                           TextButton(
-                            onPressed: _isBusy ? null : _retryPendingSave,
-                            child: Text('databaseTemplates.retrySave'.tr()),
+                            onPressed: _isBusy
+                                ? null
+                                : _templatesConflict
+                                    ? _reloadAfterConflict
+                                    : _retryPendingSave,
+                            child: Text((_templatesConflict
+                                    ? 'databaseTemplates.reloadAfterConflict'
+                                    : 'databaseTemplates.retrySave')
+                                .tr()),
                           ),
                       ],
                     ),

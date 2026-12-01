@@ -8,10 +8,12 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller.dart'
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
+import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
-import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_cell_subscriptions.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_filter_dialog.dart';
@@ -261,9 +263,21 @@ class _ChartPageState extends State<ChartPage> {
         else if (groupField == null)
           _buildEmptyConfiguration(context, groupFields.isEmpty)
         else if (widget.shrinkWrap)
-          SizedBox(height: 380, child: _buildPlot(context, points, series))
+          SizedBox(height: 380, child: _buildPlot(
+            context,
+            points,
+            series,
+            editable: editable,
+            canReorderDonutCategories: groupField.fieldType != FieldType.DateTime,
+          ))
         else
-          Expanded(child: _buildPlot(context, points, series)),
+          Expanded(child: _buildPlot(
+            context,
+            points,
+            series,
+            editable: editable,
+            canReorderDonutCategories: groupField.fieldType != FieldType.DateTime,
+          )),
       ],
     );
   }
@@ -329,6 +343,68 @@ class _ChartPageState extends State<ChartPage> {
                   : null,
             ),
           ),
+          if (_settings.chartType == DatabaseChartType.donut) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 165,
+              child: DropdownButtonFormField<DatabaseChartDonutHoleSize>(
+                value: _settings.donutHoleSize,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.donutHoleSize'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final size in DatabaseChartDonutHoleSize.values)
+                    DropdownMenuItem(
+                      value: size,
+                      child: Text('databaseChart.donutHoleSize_${size.name}'.tr()),
+                    ),
+                ],
+                onChanged: editable
+                    ? (size) {
+                        if (size != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(donutHoleSize: size),
+                          ));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<DatabaseChartDonutPalette>(
+                value: _settings.donutPalette,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.donutPalette'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final palette in DatabaseChartDonutPalette.values)
+                    DropdownMenuItem(
+                      value: palette,
+                      child: Text(
+                        'databaseChart.donutPalette_${palette.name}'.tr(),
+                      ),
+                    ),
+                ],
+                onChanged: editable
+                    ? (palette) {
+                        if (palette != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(donutPalette: palette),
+                          ));
+                        }
+                      }
+                    : null,
+              ),
+            ),
+          ],
           if (_settings.chartType != DatabaseChartType.number) ...[
             const SizedBox(width: 10),
             SizedBox(
@@ -642,7 +718,13 @@ class _ChartPageState extends State<ChartPage> {
     return Expanded(child: child);
   }
 
-  Widget _buildPlot(BuildContext context, List<_ChartPoint> points, List<_ChartSeries> series) {
+  Widget _buildPlot(
+    BuildContext context,
+    List<_ChartPoint> points,
+    List<_ChartSeries> series, {
+    required bool editable,
+    required bool canReorderDonutCategories,
+  }) {
     if (_isLoadingChartData || _isSavingSettings) {
       return const Center(child: CircularProgressIndicator.adaptive());
     }
@@ -657,10 +739,18 @@ class _ChartPageState extends State<ChartPage> {
             !points.any((point) => (point.values.first ?? 0) > 0));
     final chartType =
         donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
-    final colors = _chartColors(Theme.of(context).colorScheme);
+    final colors = _chartColors(
+      Theme.of(context).colorScheme,
+      donutPalette: chartType == DatabaseChartType.donut
+          ? _settings.donutPalette
+          : DatabaseChartDonutPalette.primary,
+    );
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
+    final percentFormat = NumberFormat.percentPattern(
+      Localizations.localeOf(context).toString(),
+    )..maximumFractionDigits = 1;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(20, 8, 20, 20),
       child: Column(
@@ -679,11 +769,15 @@ class _ChartPageState extends State<ChartPage> {
                   points: points,
                   seriesCount: series.length,
                   chartType: chartType,
+                  donutHoleSize: _settings.donutHoleSize,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
+                  donutLabelColor: Theme.of(context).colorScheme.onSurface,
+                  surfaceColor: Theme.of(context).colorScheme.surface,
                   textDirection: Directionality.of(context),
                   formatValue: numberFormat.format,
+                  formatPercent: percentFormat.format,
                 ),
               ),
             ),
@@ -691,7 +785,15 @@ class _ChartPageState extends State<ChartPage> {
           const SizedBox(height: 12),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 125),
-            child: SingleChildScrollView(child: _buildLegend(context, points, colors, series, chartType)),
+            child: SingleChildScrollView(child: _buildLegend(
+              context,
+              points,
+              colors,
+              series,
+              chartType,
+              editable: editable,
+              canReorderDonutCategories: canReorderDonutCategories,
+            )),
           ),
         ],
       ),
@@ -703,11 +805,80 @@ class _ChartPageState extends State<ChartPage> {
     List<_ChartPoint> points,
     List<Color> colors,
     List<_ChartSeries> series,
-    DatabaseChartType chartType,
-  ) {
+    DatabaseChartType chartType, {
+    required bool editable,
+    required bool canReorderDonutCategories,
+  }) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
+    final donutTotal = chartType == DatabaseChartType.donut
+        ? chartDonutTotal(points.map((point) => point.values.first))
+        : null;
+    final percentFormat = donutTotal == null
+        ? null
+        : (NumberFormat.percentPattern(
+            Localizations.localeOf(context).toString(),
+          )..maximumFractionDigits = 1);
+    String pointValueLabel(_ChartPoint point) {
+      final value = point.values.first;
+      final formattedValue = value == null ? '—' : numberFormat.format(value);
+      final share = donutTotal == null ? null : chartDonutShare(value, donutTotal);
+      final formattedShare = share == null || percentFormat == null
+          ? ''
+          : ' (${percentFormat.format(share)})';
+      return '${point.label}: $formattedValue$formattedShare';
+    }
+    final categoryLabels = points.map((point) => point.label).toSet();
+    if (chartType == DatabaseChartType.donut &&
+        canReorderDonutCategories &&
+        categoryLabels.length == points.length) {
+      return Column(
+        children: [
+          for (var index = 0; index < points.length; index++)
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: colors[(points[index].colorIndex ?? index) % colors.length],
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    pointValueLabel(points[index]),
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+                if (editable) ...[
+                  IconButton(
+                    tooltip: 'databaseChart.moveSectionUp'.tr(),
+                    onPressed: index == 0 || _isSavingSettings
+                        ? null
+                        : () => unawaited(_moveDonutCategory(points, index, index - 1)),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.keyboard_arrow_up),
+                  ),
+                  IconButton(
+                    tooltip: 'databaseChart.moveSectionDown'.tr(),
+                    onPressed: index == points.length - 1 || _isSavingSettings
+                        ? null
+                        : () => unawaited(_moveDonutCategory(points, index, index + 1)),
+                    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                  ),
+                ],
+              ],
+            ),
+        ],
+      );
+    }
     if (series.length > 1) {
       return Column(children: [
         Wrap(spacing: 16, runSpacing: 8, children: [
@@ -744,14 +915,15 @@ class _ChartPageState extends State<ChartPage> {
                   height: 10,
                   decoration: BoxDecoration(
                     color: chartType == DatabaseChartType.line
-                        ? colors.first : colors[index % colors.length],
+                        ? colors.first
+                        : colors[(points[index].colorIndex ?? index) % colors.length],
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    '${points[index].label}: ${points[index].values.first == null ? '—' : numberFormat.format(points[index].values.first!)}',
+                    pointValueLabel(points[index]),
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
@@ -837,16 +1009,63 @@ class _ChartPageState extends State<ChartPage> {
     }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
         _ChartPoint(entry.key, values(entry.value));
-    if (sorted.length <= 10) return sorted.map(point).toList();
-    if (isDate) return sorted.skip(sorted.length - 10).map(point).toList();
-    final other = List.generate(series.length, (_) => _ChartAccumulator());
-    for (final entry in sorted.skip(9)) {
-      for (var index = 0; index < series.length; index++) {
-        other[index].merge(entry.value[index]);
+    final List<_ChartPoint> points;
+    if (sorted.length <= 10) {
+      points = sorted.map(point).toList();
+    } else if (isDate) {
+      points = sorted.skip(sorted.length - 10).map(point).toList();
+    } else {
+      final other = List.generate(series.length, (_) => _ChartAccumulator());
+      for (final entry in sorted.skip(9)) {
+        for (var index = 0; index < series.length; index++) {
+          other[index].merge(entry.value[index]);
+        }
       }
+      points = [...sorted.take(9).map(point),
+        _ChartPoint('databaseChart.other'.tr(), values(other))];
     }
-    return [...sorted.take(9).map(point),
-      _ChartPoint('databaseChart.other'.tr(), values(other))];
+    final pointsWithStableColors = [
+      for (var index = 0; index < points.length; index++)
+        _ChartPoint(
+          points[index].label,
+          points[index].values,
+          colorIndex: index,
+        ),
+    ];
+    if (!isDate && _settings.chartType == DatabaseChartType.donut) {
+      final orderedLabels = orderDonutCategoryLabels(
+        visibleLabels: pointsWithStableColors
+            .map((point) => point.label)
+            .toList(),
+        savedOrder: _settings.donutCategoryOrder,
+      );
+      final labels = pointsWithStableColors.map((point) => point.label).toSet();
+      if (labels.length != pointsWithStableColors.length) {
+        // A real category can have the localized "Other" label too. Keep all
+        // points in their original order when labels cannot identify them.
+        return pointsWithStableColors;
+      }
+      final pointByLabel = {
+        for (final point in pointsWithStableColors) point.label: point,
+      };
+      return [for (final label in orderedLabels) pointByLabel[label]!];
+    }
+    return pointsWithStableColors;
+  }
+
+  Future<void> _moveDonutCategory(
+    List<_ChartPoint> points,
+    int fromIndex,
+    int toIndex,
+  ) async {
+    if (!_canEdit || _isSavingSettings) return;
+    final nextOrder = moveDonutCategory(
+      visibleLabels: points.map((point) => point.label).toList(),
+      savedOrder: _settings.donutCategoryOrder,
+      fromIndex: fromIndex,
+      toIndex: toIndex,
+    );
+    await _saveSettings(_settings.copyWith(donutCategoryOrder: nextOrder));
   }
 
   ({String label, int order})? _dateCategory(
@@ -1288,18 +1507,29 @@ class _ChartPageState extends State<ChartPage> {
         DatabaseChartType.number => 'databaseChart.number'.tr(),
       };
 
-  List<Color> _chartColors(ColorScheme scheme) => [
-        scheme.primary,
-        scheme.tertiary,
-        scheme.secondary,
-        scheme.error,
-        scheme.primaryContainer,
-        scheme.secondaryContainer,
-        scheme.tertiaryContainer,
-        Color.lerp(scheme.primary, scheme.secondary, .35)!,
-        Color.lerp(scheme.secondary, scheme.tertiary, .5)!,
-        Color.lerp(scheme.tertiary, scheme.primary, .65)!,
-      ];
+  List<Color> _chartColors(
+    ColorScheme scheme, {
+    DatabaseChartDonutPalette donutPalette =
+        DatabaseChartDonutPalette.primary,
+  }) {
+    final palette = [
+      scheme.primary,
+      scheme.tertiary,
+      scheme.secondary,
+      scheme.error,
+      scheme.primaryContainer,
+      scheme.secondaryContainer,
+      scheme.tertiaryContainer,
+      Color.lerp(scheme.primary, scheme.secondary, .35)!,
+      Color.lerp(scheme.secondary, scheme.tertiary, .5)!,
+      Color.lerp(scheme.tertiary, scheme.primary, .65)!,
+    ];
+    final offset = donutPalette.colorOffset;
+    return [
+      for (var index = 0; index < palette.length; index++)
+        palette[(index + offset) % palette.length],
+    ];
+  }
 }
 
 class _ChartAccumulator {
@@ -1350,9 +1580,10 @@ class _ChartSeries {
 }
 
 class _ChartPoint {
-  const _ChartPoint(this.label, this.values);
+  const _ChartPoint(this.label, this.values, {this.colorIndex});
   final String label;
   final List<double?> values;
+  final int? colorIndex;
 }
 
 class _DatabaseChartPainter extends CustomPainter {
@@ -1360,21 +1591,29 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.points,
     required this.seriesCount,
     required this.chartType,
+    required this.donutHoleSize,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
+    required this.donutLabelColor,
+    required this.surfaceColor,
     required this.textDirection,
     required this.formatValue,
+    required this.formatPercent,
   });
 
   final List<_ChartPoint> points;
   final int seriesCount;
   final DatabaseChartType chartType;
+  final DatabaseChartDonutHoleSize donutHoleSize;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
+  final Color donutLabelColor;
+  final Color surfaceColor;
   final TextDirection textDirection;
   final String Function(num) formatValue;
+  final String Function(num) formatPercent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1524,27 +1763,116 @@ class _DatabaseChartPainter extends CustomPainter {
       width: side,
       height: side,
     );
-    final total = points.fold<double>(
-      0,
-      (sum, point) => sum + math.max(point.values.first ?? 0.0, 0.0),
-    );
+    final total = chartDonutTotal(points.map((point) => point.values.first));
     if (total <= 0) return;
+    final strokeWidth = side * (1 - donutHoleSize.holeRatio) /
+        (1 + donutHoleSize.holeRatio);
     var startAngle = -math.pi / 2;
     for (var index = 0; index < points.length; index++) {
-      final sweep = math.pi * 2 * math.max(points[index].values.first ?? 0.0, 0.0) / total;
+      final value = math.max(points[index].values.first ?? 0.0, 0.0);
+      final sweep = math.pi * 2 * value / total;
       canvas.drawArc(
         rect,
         startAngle,
         sweep,
         false,
         Paint()
-          ..color = colors[index % colors.length]
+          ..color = colors[(points[index].colorIndex ?? index) % colors.length]
           ..style = PaintingStyle.stroke
-          ..strokeWidth = side * .2
+          ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.butt,
       );
+      final share = chartDonutShare(value, total);
+      if (share != null) {
+        _paintDonutPercentageLabel(
+          canvas,
+          center: rect.center,
+          radius: side / 2,
+          startAngle: startAngle,
+          sweep: sweep,
+          ringThickness: strokeWidth,
+          label: formatPercent(share),
+        );
+      }
       startAngle += sweep;
     }
+  }
+
+  void _paintDonutPercentageLabel(
+    Canvas canvas, {
+    required Offset center,
+    required double radius,
+    required double startAngle,
+    required double sweep,
+    required double ringThickness,
+    required String label,
+  }) {
+    const fontWeight = FontWeight.w600;
+    final textDirection = this.textDirection;
+    TextPainter measureAt(double fontSize) => TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: donutLabelColor,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            ),
+          ),
+          textDirection: textDirection,
+        )..layout();
+    const maxFontSize = 10.0;
+    final measured = measureAt(maxFontSize);
+    final suggestedFontSize = chartDonutLabelFontSize(
+      sweepRadians: sweep,
+      radius: radius,
+      ringThickness: ringThickness,
+      labelWidthAtMaxFontSize: measured.width,
+      labelHeightAtMaxFontSize: measured.height,
+    );
+    if (suggestedFontSize == null) return;
+    TextPainter? textPainter;
+    double? fontSize;
+    for (var candidate = suggestedFontSize;
+        candidate >= 8;
+        candidate -= .5) {
+      final candidatePainter =
+          candidate == maxFontSize ? measured : measureAt(candidate);
+      if (chartDonutLabelFits(
+        sweepRadians: sweep,
+        radius: radius,
+        ringThickness: ringThickness,
+        labelWidth: candidatePainter.width,
+        labelHeight: candidatePainter.height,
+      )) {
+        textPainter = candidatePainter;
+        fontSize = candidate;
+        break;
+      }
+    }
+    if (textPainter == null || fontSize == null) return;
+
+    final outlinePainter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = fontSize * .25
+            ..color = surfaceColor,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+        ),
+      ),
+      textDirection: textDirection,
+    )..layout();
+    final angle = startAngle + sweep / 2;
+    final labelCenter = center + Offset(math.cos(angle), math.sin(angle)) * radius;
+    final offset = Offset(
+      labelCenter.dx - textPainter.width / 2,
+      labelCenter.dy - textPainter.height / 2,
+    );
+    outlinePainter.paint(canvas, offset);
+    textPainter.paint(canvas, offset);
   }
 
   @override
@@ -1553,7 +1881,11 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
+      oldDelegate.donutHoleSize != donutHoleSize ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
-      oldDelegate.labelColor != labelColor;
+      oldDelegate.labelColor != labelColor ||
+      oldDelegate.donutLabelColor != donutLabelColor ||
+      oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.formatPercent != formatPercent;
 }
