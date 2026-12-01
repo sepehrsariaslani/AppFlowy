@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/trash/src/sizes.dart';
+import 'package:appflowy/plugins/trash/application/trash_search.dart';
 import 'package:appflowy/plugins/trash/src/trash_header.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -30,8 +31,6 @@ class _TrashPageState extends State<TrashPage> {
   final ScrollController _scrollController = ScrollController();
   String _query = '';
 
-  String _normalize(String value) => value.toLowerCase()
-      .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
 
   @override
   void dispose() {
@@ -82,8 +81,8 @@ class _TrashPageState extends State<TrashPage> {
 
   Widget _renderTrashList(BuildContext context, TrashState state) {
     const barSize = 6.0;
-    final items = state.objects.where((item) =>
-        _normalize(item.name).contains(_normalize(_query))).toList();
+    final items = TrashSearch.filter(state.objects, _query,
+        LocaleKeys.menuAppHeader_defaultNewPageName.tr());
     if (items.isEmpty) {
       return Expanded(child: Center(child: Text(
         state.objects.isEmpty ? LocaleKeys.trash_mobile_empty.tr() :

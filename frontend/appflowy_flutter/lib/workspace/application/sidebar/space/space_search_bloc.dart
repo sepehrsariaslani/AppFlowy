@@ -1,4 +1,5 @@
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,11 +31,21 @@ class SpaceSearchBloc extends Bloc<SpaceSearchEvent, SpaceSearchState> {
   List<ViewPB> _allViews = [];
   String _query = '';
 
-  String _normalize(String value) => value.toLowerCase().replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
-
-  List<ViewPB>? _results() => _query.isEmpty ? null : _allViews.where(
-    (view) => _normalize(view.name).contains(_normalize(_query)),
-  ).toList();
+  List<ViewPB>? _results() {
+    if (PersianSearch.compact(_query).isEmpty) return null;
+    final seen = <String>{};
+    final matches = _allViews.where((view) =>
+        seen.add(view.id) && PersianSearch.matches(view.name, _query)).toList();
+    // Stable relevance ranking: exact, prefix, then substring, preserving
+    // the backend's order for pages with equal relevance.
+    final indexed = matches.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final rank = PersianSearch.rank(a.value.name, _query)
+          .compareTo(PersianSearch.rank(b.value.name, _query));
+      return rank == 0 ? a.key.compareTo(b.key) : rank;
+    });
+    return indexed.map((entry) => entry.value).toList();
+  }
 }
 
 @freezed

@@ -3,6 +3,8 @@ import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_search_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/move_destination_guard.dart';
+import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/space/shared_widget.dart';
 import 'package:appflowy/workspace/presentation/home/menu/view/view_item.dart';
@@ -38,22 +40,53 @@ class _MovePageMenuState extends State<MovePageMenu> {
 
   Future<void> _select(ViewPB space, ViewPB view) async {
     if (_selecting || view.isLocked || view.id == widget.sourceView.id) return;
-    _selecting = true;
+    final source = widget.sourceView;
+    setState(() => _selecting = true);
     try {
-      final result = await ViewBackendService.getViewAncestors(view.id);
-      if (!mounted) return;
+      final sourceResult = await ViewBackendService.getView(source.id);
+      if (!mounted || widget.sourceView.id != source.id) return;
+      if (sourceResult.isFailure) {
+        _showMoveError(sourceResult.getFailure().msg);
+        return;
+      }
+      final targetResult = await ViewBackendService.getView(view.id);
+      if (!mounted || widget.sourceView.id != source.id) return;
+      if (targetResult.isFailure) {
+        _showMoveError(targetResult.getFailure().msg);
+        return;
+      }
+      final freshSource = sourceResult.getOrThrow();
+      final destination = targetResult.getOrThrow();
+      final result = await ViewBackendService.getViewAncestors(destination.id);
+      if (!mounted || widget.sourceView.id != source.id) return;
       result.fold((ancestors) {
-        if (ancestors.items.any((node) => node.id == widget.sourceView.id)) return;
+        if (!MoveDestinationGuard.valid(source, freshSource, destination, ancestors.items)) {
+          _showMoveError();
+          return;
+        }
         ViewPB destinationSpace = space;
         for (final node in ancestors.items) {
           if (node.isSpace) { destinationSpace = node; break; }
         }
-        if (view.isSpace) destinationSpace = view;
-        widget.onSelected(destinationSpace, view);
-      }, (error) => showToastNotification(context: context, message: error.msg, type: ToastificationType.error));
+        if (destination.isSpace) destinationSpace = destination;
+        // The backend remains responsible for authorization and atomic moves.
+        widget.onSelected(destinationSpace, destination);
+      }, (error) => _showMoveError(error.msg));
+    } catch (_) {
+      if (mounted) _showMoveError();
     } finally {
-      _selecting = false;
+      if (mounted) setState(() => _selecting = false);
     }
+  }
+
+  void _showMoveError([String? detail]) {
+    showToastNotification(
+      context: context,
+      message: detail ?? (context.locale.languageCode == 'fa'
+          ? 'مقصد انتقال معتبر نیست یا صفحه تغییر کرده است.'
+          : 'The move destination is invalid or the page has changed.'),
+      type: ToastificationType.warning,
+    );
   }
 
   @override
@@ -82,6 +115,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
                     .read<SpaceSearchBloc>()
                     .add(SpaceSearchEvent.search(value)),
               ),
+              if (_selecting) const LinearProgressIndicator(),
               const VSpace(10),
               BlocBuilder<SpaceSearchBloc, SpaceSearchState>(
                 builder: (context, state) {
@@ -103,7 +137,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
   Widget _buildGroupedViews(ViewPB space, List<ViewPB> views) {
     final groupedViews = views
         .where((v) => !_shouldIgnoreView(v, widget.sourceView) && !v.isSpace &&
-            !v.isLocked && v.layout == ViewLayoutPB.Document)
+            !v.isLocked && !PageArchiveIndex.archived(v) && v.layout == ViewLayoutPB.Document)
         .toList();
     return _MovePageGroupedViews(
       views: groupedViews,
@@ -141,7 +175,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
                 if (_shouldIgnoreView(view, widget.sourceView)) {
                   return IgnoreViewType.hide;
                 }
-                if (view.isLocked || view.layout != ViewLayoutPB.Document) {
+                if (view.isLocked || PageArchiveIndex.archived(view) || view.layout != ViewLayoutPB.Document) {
                   return IgnoreViewType.disable;
                 }
                 return IgnoreViewType.none;
