@@ -54,6 +54,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   bool _hostInvalidated = false;
   final Object _dragOwner = Object();
   bool _dragging = false;
+  bool _editMode = false;
   final _dashboardScroll = ScrollController();
   final _scrollViewport = GlobalKey();
   Timer? _autoScroll;
@@ -346,6 +347,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       case 'rename': await _rename(cards[index]);
       case 'delete': await _remove(cards[index]);
       case 'width': await _replaceCard(card.id, (current) => current.copyWith(wide: !current.wide));
+      case 'height': await _resizeCard(cards[index]);
       case 'up':
       case 'down':
         final target = index + (action == 'up' ? -1 : 1);
@@ -357,9 +359,26 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         final current = cards[index];
         cards.insert(index + 1, DashboardCardSettings(
           id: const Uuid().v4(), title: current.title,
-          chart: current.chart, wide: current.wide, sourceViewId: current.sourceViewId,
+          chart: current.chart, wide: current.wide, height: current.height, sourceViewId: current.sourceViewId,
         ));
         await _save(cards);
+    }
+  }
+
+  Future<void> _resizeCard(DashboardCardSettings card) async {
+    var height = card.height;
+    final next = await showDatabaseFeatureDialog<double>(context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('ارتفاع ویجت'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('${height.round()} px'),
+          Slider(value: height.clamp(240, 720).toDouble(), min: 240, max: 720,
+            divisions: 24, onChanged: (value) => update(() => height = value)),
+        ]), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, height), child: const Text('ذخیره'))],
+      )));
+    if (next != null && _editable && _editMode) {
+      await _replaceCard(card.id, (current) => current.copyWith(height: next));
     }
   }
 
@@ -368,7 +387,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   bool _canDrop(_DashboardDrag data, String? beforeId) {
     final cards = _settings?.cards;
-    if (!_editable || cards == null || !identical(data.owner, _dragOwner) ||
+    if (!_editable || !_editMode || cards == null || !identical(data.owner, _dragOwner) ||
         data.order != _order(cards) || data.cardId == beforeId) return false;
     final from = cards.indexWhere((card) => card.id == data.cardId);
     final target = beforeId == null ? cards.length :
@@ -519,13 +538,18 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         TextButton(onPressed: _reload, child: Text('databaseDashboard.retry'.tr())),
       ]));
     }
-    final editable = _editable;
+    final editable = _editable && _editMode;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('databaseDashboard.sharedRows'.tr(), style: Theme.of(context).textTheme.bodySmall),
+            if (_editable) FilledButton.icon(
+              icon: Icon(_editMode ? Icons.check : Icons.edit_outlined, size: 16),
+              onPressed: () => setState(() => _editMode = !_editMode),
+              label: Text(_editMode ? 'انجام شد' : 'ویرایش چیدمان'),
+            ),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
               PopupMenuButton<DatabaseChartType>(
                 onSelected: (type) => unawaited(_add(type)),
@@ -548,13 +572,22 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             child: Text('databaseDashboard.empty'.tr(), textAlign: TextAlign.center)),
         LayoutBuilder(builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final twoColumns = width >= 820;
+          final columns = width >= 1600 ? 4 : width >= 1160 ? 3 : width >= 720 ? 2 : 1;
           return Wrap(spacing: 12, runSpacing: 12, children: [
             for (var index = 0; index < settings.cards.length; index++)
               SizedBox(key: ValueKey(settings.cards[index].id),
-                width: twoColumns && !settings.cards[index].wide ? (width - 12) / 2 : width,
+                width: !settings.cards[index].wide ? (width - 12 * (columns - 1)) / columns : width,
                 child: _dropTarget(settings.cards[index].id,
                   child: _buildCard(settings.cards[index], index, settings.cards.length, editable))),
+            if (editable && settings.cards.length < DashboardViewSettings.maxCards)
+              SizedBox(width: width, child: PopupMenuButton<DatabaseChartType>(
+                tooltip: 'افزودن ویجت', onSelected: (type) => unawaited(_add(type)),
+                itemBuilder: (_) => [for (final type in DatabaseChartType.values)
+                  PopupMenuItem(value: type, child: Text(_typeName(type)))],
+                child: Container(height: 44, alignment: Alignment.center,
+                  decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                    borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.add)),
+              )),
             if (_dragging && settings.cards.isNotEmpty)
               SizedBox(width: width,
                 child: _dropTarget(null, child: const SizedBox(height: 12))),
@@ -615,6 +648,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               return _replaceCard(card.id, (current) => current.copyWith(chart: settings));
             },
             shrinkWrap: true,
+            plotHeight: card.height,
+            compactToolbar: true,
           ),
         ]);
       },
@@ -623,6 +658,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Widget _buildCard(DashboardCardSettings card, int index, int count, bool editable) => Card(
     margin: EdgeInsets.zero,
+    elevation: 0,
+    color: editable ? Theme.of(context).colorScheme.primary.withValues(alpha: .05) : Theme.of(context).colorScheme.surface,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: editable ? Theme.of(context).colorScheme.primary.withValues(alpha: .22) : Theme.of(context).colorScheme.outlineVariant)),
     clipBehavior: Clip.antiAlias,
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
@@ -634,6 +673,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           itemBuilder: (_) => [
             PopupMenuItem(value: 'source', child: Text('databaseDashboard.changeSource'.tr())),
             PopupMenuItem(value: 'rename', child: Text('databaseDashboard.editName'.tr())),
+            const PopupMenuItem(value: 'height', child: Text('ارتفاع ویجت')),
             PopupMenuItem(value: 'width', child: Text((card.wide ? 'databaseDashboard.narrow' : 'databaseDashboard.wide').tr())),
             PopupMenuItem(value: 'up', enabled: index > 0, child: Text('databaseDashboard.up'.tr())),
             PopupMenuItem(value: 'down', enabled: index + 1 < count, child: Text('databaseDashboard.down'.tr())),
