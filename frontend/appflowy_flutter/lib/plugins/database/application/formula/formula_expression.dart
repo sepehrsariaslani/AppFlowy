@@ -222,10 +222,17 @@ class FormulaExpressionEvaluator {
     return references;
   }
 
-  bool isTimeDependent(String expression) => RegExp(
-        r'\b(?:now|today)\s*\(',
-        caseSensitive: false,
-      ).hasMatch(expression);
+  bool isTimeDependent(String expression) {
+    final tokens = _FormulaParser._tokenize(expression);
+    for (var i = 0; i + 1 < tokens.length; i++) {
+      if (tokens[i].kind == _TokenKind.identifier &&
+          {'now', 'today', 'timestamp'}.contains(tokens[i].text.toLowerCase()) &&
+          tokens[i + 1].kind == _TokenKind.leftParen) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Database number cells are encoded as strings by the existing backend.
   /// Preserve numeric semantics (especially + and comparisons) in formulas.
@@ -1868,6 +1875,17 @@ class _FormulaParser {
       final character = input[index];
       if (character.trim().isEmpty) {
         index++;
+        continue;
+      }
+
+      // Notion Formula 2.0 accepts block comments, including multiline text.
+      // Keep offsets in the original source for the property-name binder.
+      if (input.startsWith('/*', index)) {
+        final end = input.indexOf('*/', index + 2);
+        if (end < 0) {
+          throw const FormatException('توضیح فرمول بسته نشده است.');
+        }
+        index = end + 2;
         continue;
       }
 
