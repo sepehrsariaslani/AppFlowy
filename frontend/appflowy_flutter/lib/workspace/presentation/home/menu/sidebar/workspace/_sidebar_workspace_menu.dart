@@ -182,9 +182,12 @@ class _WorkspaceMenuItemState extends State<WorkspaceMenuItem> {
                     isSelected: widget.isSelected,
                     workspace: widget.workspace,
                   ),
-                  Positioned(left: 4, child: _buildLeftIcon(context)),
-                  Positioned(
-                    right: 4.0,
+                  PositionedDirectional(
+                    start: 4,
+                    child: _buildLeftIcon(context),
+                  ),
+                  PositionedDirectional(
+                    end: 4.0,
                     child: Align(child: _buildRightIcon(context, isHovered)),
                   ),
                 ],
@@ -227,7 +230,7 @@ class _WorkspaceMenuItemState extends State<WorkspaceMenuItem> {
             valueListenable: isHovered,
             builder: (context, value, child) {
               return Padding(
-                padding: const EdgeInsets.only(left: 8.0),
+                padding: const EdgeInsetsDirectional.only(start: 8.0),
                 child: Opacity(
                   opacity: value ? 1.0 : 0.0,
                   child: child,

@@ -17,7 +17,7 @@
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
-شاخهٔ قبلی `codex/fa-rtl-audit` حفظ شده است. در آغاز این نوبت `origin/main` روی `5cefb8f` بود و پیش از ساخت worktree تازه به `7e684e54` جلو رفت؛ commit اولی جدّ دومی است و worktree این بسته از `7e684e54` ساخته شد. در `main`، مقدار هر ۲۸۷ کلیدِ بسته‌های Calendar، button، commandPalette، sideBar، workspace، space، datePicker، relativeDates، blockPlaceholders، breadcrumbs، favorite و lockPage با worktree قبلی یکسان بود. منطق نام‌های میلادی/Jalali نیز در Calendar main حاضر است؛ تفاوت‌های دیگر فایل Calendar مربوط به API انتخاب ردیف، نام پارامتر و اندازهٔ popover بود و حفظ شد. کلیدهای `editor` (۱۳۱) و بسته‌های تنظیمات Workspace/رنگ سند (به‌ترتیب ۴۹ و ۱۵) در main غایب‌اند و در این commit منتقل نشدند. بستهٔ میانبر که در worktree قبلی ثبت‌نشده مانده بود، پس از تطبیق ۹۶ کلید با en-US به این شاخهٔ مستقل منتقل شد؛ فایل‌های WIP اصلی حذف یا بازنویسی نشدند.
+شاخهٔ قبلی `codex/fa-rtl-audit` حفظ شده است. در آغاز این نوبت `origin/main` روی `5cefb8f` بود و پیش از ساخت worktree تازه به `7e684e54` جلو رفت؛ commit اولی جدّ دومی است؛ worktree ابتدا از `7e684e54` ساخته شد و سپس روی آخرین main بررسی‌شده، `ae9da52`، rebase شد؛ `5cefb8f` جدّ هر دو است. در `main`، مقدار هر ۲۸۷ کلیدِ بسته‌های Calendar، button، commandPalette، sideBar، workspace، space، datePicker، relativeDates، blockPlaceholders، breadcrumbs، favorite و lockPage با worktree قبلی یکسان بود. منطق نام‌های میلادی/Jalali نیز در Calendar main حاضر است؛ تفاوت‌های دیگر فایل Calendar مربوط به API انتخاب ردیف، نام پارامتر و اندازهٔ popover بود و حفظ شد. کلیدهای `editor` (۱۳۱) و بسته‌های تنظیمات Workspace/رنگ سند (به‌ترتیب ۴۹ و ۱۵) در main غایب‌اند و در این commit منتقل نشدند. بستهٔ میانبر که در worktree قبلی ثبت‌نشده مانده بود، پس از تطبیق ۹۶ کلید با en-US به این شاخهٔ مستقل منتقل شد؛ فایل‌های WIP اصلی حذف یا بازنویسی نشدند.
 
 ## ترجمه‌های انجام‌شده
 
@@ -81,12 +81,13 @@
 | باز | Calendar، شروع هفته | تنظیم per-view اکنون همهٔ روزهای هفته را می‌پذیرد، اما مقدار پیش‌فرض backend برای نماهای تازه هنوز یکشنبه است. تصمیم و QA برای پیش‌فرض محلی شنبه در تقویم شمسی باز است؛ نباید انتخاب یکشنبهٔ ذخیره‌شدهٔ کاربر بازنویسی شود. |
 | باز | Grid/List/Board و نماهای دیگر | موقعیت منو و popover، جهت جابه‌جایی property، متن ترکیبی فارسی/لاتین، کارت‌های موبایل و focus/selection را در RTL و LTR مقایسه کن. |
 | باز | Editor | متن فارسی همراه URL، کد و فرمول؛ caret/selection بعد از wrap، نوار ابزار، منوی context و میانبر صفحه‌کلید را در هر دو جهت بازبینی کن. |
+| اصلاح ایستای کد شد، QA باز | Workspace switcher | در `_sidebar_workspace_menu.dart` آیکون پیشرو و اقدام‌های انتهایی با `PositionedDirectional` روی start/end قرار گرفتند و فاصلهٔ اقدام با `EdgeInsetsDirectional` تنظیم شد؛ پیش‌تر stack overlay با جایگاه فیزیکی چپ/راست با `FlowyButton` جهت‌دار هم‌راستا نبود. رفتار RTL/LTR، hover و حداقل هدف لمسی هنوز runtime بررسی نشده است. |
 | باز | Workspace، Settings، Share و Dialog | ترتیب آیکون و متن، دکمه‌های trailing، عرض باریک، text scaling، focus و حداقل هدف لمسی را در Light/Dark و هر دو جهت بازبینی کن. |
 | بررسی ایستا، runtime باز | تایپوگرافی | `defaultFontFamily` برابر Peyda است و ۹ وزن آن در `pubspec.yaml` ثبت شده‌اند. پوشش واقعی حروف فارسی/لاتین، fallback نمادها و خوانایی در Light/Dark هنوز بصری بررسی نشده است. |
 
 ## گام‌های بعد
 
 1. کلیدهای باقیماندهٔ تنظیمات و Editor/Database را با call site و row ID انتخاب کن؛ Cloud را تا صف پایانی نگه دار.
-2. پس از پوشش ترجمه‌های کم‌پوشش، audit سبک Notion را در RTL برای صفحات P01 workspace، editor، database، settings و dialogs انجام بده و اختلاف‌ها را ثبت کن.
+2. audit سبک Notion در RTL شروع شد: اصلاح ایستای overlay سوییچر Workspace ثبت شد؛ ادامهٔ صفحات workspace، editor، database، settings و dialogs و ثبت اختلاف‌ها باز است.
 3. در هر بسته، `fa.json` را با en-US هم‌ساخت نگه دار و رشته‌های عددی/متغیر، rich-text و کلیدهای fallback را بازبینی کن.
 4. پس از جمع‌شدن کدنویسی مطابق برنامهٔ اصلی، تست/build و QA تصویری را در فارسی RTL و انگلیسی LTR، موبایل/دسکتاپ و تم روشن/تیره اجرا و شاهد را اینجا ثبت کن.
