@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:appflowy/plugins/database/domain/chart_donut_category_colors.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 
@@ -77,6 +78,7 @@ class ChartViewSettings {
     this.donutHoleSize = DatabaseChartDonutHoleSize.medium,
     this.donutPalette = DatabaseChartDonutPalette.primary,
     this.donutCategoryOrder = const [],
+    this.donutCategoryColors = const {},
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
     this.horizontal = false,
@@ -151,6 +153,9 @@ class ChartViewSettings {
         donutCategoryOrder: parseDonutCategoryOrder(
           settings['donut_category_order'],
         ),
+        donutCategoryColors: parseDonutCategoryColors(
+          settings['donut_category_colors'],
+        ),
       );
   }
 
@@ -162,6 +167,7 @@ class ChartViewSettings {
   final DatabaseChartDonutHoleSize donutHoleSize;
   final DatabaseChartDonutPalette donutPalette;
   final List<String> donutCategoryOrder;
+  final Map<String, DatabaseChartDonutCategoryColor> donutCategoryColors;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
   final bool horizontal;
@@ -186,6 +192,7 @@ class ChartViewSettings {
     DatabaseChartDonutHoleSize? donutHoleSize,
     DatabaseChartDonutPalette? donutPalette,
     List<String>? donutCategoryOrder,
+    Map<String, DatabaseChartDonutCategoryColor>? donutCategoryColors,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
     bool? horizontal,
@@ -210,6 +217,7 @@ class ChartViewSettings {
         donutHoleSize: donutHoleSize ?? this.donutHoleSize,
         donutPalette: donutPalette ?? this.donutPalette,
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
+        donutCategoryColors: donutCategoryColors ?? this.donutCategoryColors,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
         horizontal: horizontal ?? this.horizontal,
@@ -232,6 +240,11 @@ class ChartViewSettings {
         'donut_palette': donutPalette.name,
         if (donutCategoryOrder.isNotEmpty)
           'donut_category_order': donutCategoryOrder,
+        if (donutCategoryColors.isNotEmpty)
+          'donut_category_colors': {
+            for (final entry in donutCategoryColors.entries)
+              entry.key: entry.value.name,
+          },
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
         'horizontal': horizontal,

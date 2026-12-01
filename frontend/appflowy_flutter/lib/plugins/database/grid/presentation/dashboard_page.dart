@@ -260,7 +260,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         _settings!.cards.length >= DashboardViewSettings.maxCards) return;
     if (type == null && (selected == widget.view.id ||
         (source.layout != ViewLayoutPB.Grid && source.layout != ViewLayoutPB.Board))) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فعلاً نمای جدول یا برد دیگری را انتخاب کنید.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('databaseDashboard.selectAnotherView'.tr())));
       return;
     }
     await _save([..._settings!.cards,
@@ -379,13 +379,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     var height = card.height;
     final next = await showDatabaseFeatureDialog<double>(context: context,
       builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
-        title: const Text('ارتفاع ویجت'),
+        title: Text('databaseDashboard.height'.tr()),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${height.round()} px'),
           Slider(value: height.clamp(240, 720).toDouble(), min: 240, max: 720,
             divisions: 24, onChanged: (value) => update(() => height = value)),
-        ]), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-          FilledButton(onPressed: () => Navigator.pop(context, height), child: const Text('ذخیره'))],
+        ]), actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseDashboard.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(context, height), child: Text('databaseDashboard.save'.tr()))],
       )));
     if (next != null && _editable && _editMode) {
       await _replaceCard(card.id, (current) => current.copyWith(height: next));
@@ -558,7 +558,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             if (_editable) FilledButton.icon(
               icon: Icon(_editMode ? Icons.check : Icons.edit_outlined, size: 16),
               onPressed: () => setState(() => _editMode = !_editMode),
-              label: Text(_editMode ? 'انجام شد' : 'ویرایش چیدمان'),
+              label: Text(_editMode ? 'databaseDashboard.done'.tr() : 'databaseDashboard.editLayout'.tr()),
             ),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
               PopupMenuButton<String>(
@@ -567,7 +567,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 itemBuilder: (_) => [
                   for (final type in DatabaseChartType.values)
                     PopupMenuItem(value: type.name, child: Text(_typeName(type))),
-                  const PopupMenuItem(value: 'linked', child: Text('نمای موجود (جدول یا برد)')),
+                  PopupMenuItem(value: 'linked', child: Text('databaseDashboard.linkedView'.tr())),
                 ],
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.add), Text('databaseDashboard.addCard'.tr()),
@@ -592,10 +592,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   child: _buildCard(settings.cards[index], index, settings.cards.length, editable))),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
               SizedBox(width: width, child: PopupMenuButton<String>(
-                tooltip: 'افزودن ویجت', onSelected: (type) => unawaited(_add(type == 'linked' ? null : DatabaseChartType.values.firstWhere((v) => v.name == type))),
+                tooltip: 'databaseDashboard.addCard'.tr(), onSelected: (type) => unawaited(_add(type == 'linked' ? null : DatabaseChartType.values.firstWhere((v) => v.name == type))),
                 itemBuilder: (_) => [for (final type in DatabaseChartType.values)
                   PopupMenuItem(value: type.name, child: Text(_typeName(type))),
-                  const PopupMenuItem(value: 'linked', child: Text('نمای موجود (جدول یا برد)'))],
+                  PopupMenuItem(value: 'linked', child: Text('databaseDashboard.linkedView'.tr()))],
                 child: Container(height: 44, alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.add)),
@@ -689,7 +689,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           itemBuilder: (_) => [
             PopupMenuItem(value: 'source', child: Text('databaseDashboard.changeSource'.tr())),
             PopupMenuItem(value: 'rename', child: Text('databaseDashboard.editName'.tr())),
-            const PopupMenuItem(value: 'height', child: Text('ارتفاع ویجت')),
+            PopupMenuItem(value: 'height', child: Text('databaseDashboard.height'.tr())),
             PopupMenuItem(value: 'width', child: Text((card.wide ? 'databaseDashboard.narrow' : 'databaseDashboard.wide').tr())),
             PopupMenuItem(value: 'up', enabled: index > 0, child: Text('databaseDashboard.up'.tr())),
             PopupMenuItem(value: 'down', enabled: index + 1 < count, child: Text('databaseDashboard.down'.tr())),

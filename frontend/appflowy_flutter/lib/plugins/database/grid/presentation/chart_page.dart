@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller.dart'
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_category_colors.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
 import 'package:appflowy/plugins/database/domain/chart_field_eligibility.dart';
@@ -27,6 +28,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
@@ -245,9 +247,9 @@ class _ChartPageState extends State<ChartPage> {
               onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
               icon: Badge(isLabelVisible: _settings.filters.rules.isNotEmpty,
                 label: Text('${_settings.filters.rules.length}'), child: const Icon(Icons.filter_list, size: 18))),
-            IconButton(tooltip: 'تنظیمات نما', icon: const Icon(Icons.tune, size: 18),
+            IconButton(tooltip: 'databaseChart.settingsTitle'.tr(), icon: const Icon(Icons.tune, size: 18),
               onPressed: editable ? () => unawaited(_showChartSettings(groupFields, numberFields, groupField)) : null),
-            if (editable) IconButton(tooltip: 'تنظیمات پیشرفته',
+            if (editable) IconButton(tooltip: 'databaseChart.advancedControls'.tr(),
               onPressed: () => setState(() => _advancedControls = !_advancedControls),
               icon: Icon(_advancedControls ? Icons.expand_less : Icons.expand_more, size: 18)),
           ])),
@@ -307,71 +309,72 @@ class _ChartPageState extends State<ChartPage> {
         Widget select<T>(String label, T value, List<DropdownMenuItem<T>> items, ValueChanged<T?> onChange) =>
           Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: DropdownButtonFormField<T>(
             value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: items, onChanged: onChange));
-        final types = [(DatabaseChartType.bar, false, Icons.bar_chart, 'ستونی'),
-          (DatabaseChartType.bar, true, Icons.stacked_bar_chart, 'میله‌ای'),
-          (DatabaseChartType.line, false, Icons.show_chart, 'خطی'),
-          (DatabaseChartType.donut, false, Icons.donut_large, 'حلقه‌ای'),
-          (DatabaseChartType.number, false, Icons.numbers, 'عدد')];
+        final types = [(DatabaseChartType.bar, false, Icons.bar_chart, 'column'),
+          (DatabaseChartType.bar, true, Icons.stacked_bar_chart, 'horizontalBar'),
+          (DatabaseChartType.line, false, Icons.show_chart, 'line'),
+          (DatabaseChartType.donut, false, Icons.donut_large, 'donut'),
+          (DatabaseChartType.number, false, Icons.numbers, 'number')];
         final groupId = groups.any((f) => f.id == draft.groupByFieldId) ? draft.groupByFieldId! : effectiveGroup?.id ?? '';
         final valueId = numbers.any((f) => f.id == draft.valueFieldId) ? draft.valueFieldId! : '';
         final date = groups.any((f) => f.id == groupId && f.fieldType == FieldType.DateTime);
-        return AlertDialog(title: const Text('تنظیمات نما'), content: SizedBox(width: 350,
+        return AlertDialog(title: Text('databaseChart.settingsTitle'.tr()), content: SizedBox(
+          width: math.min(420, MediaQuery.sizeOf(context).width - 48).toDouble(),
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            section('نوع نمودار'),
+            section('databaseChart.chartType'.tr()),
             Wrap(spacing: 6, runSpacing: 6, children: [for (final (type, horizontal, icon, name) in types)
-              Tooltip(message: name, child: ChoiceChip(showCheckmark: false,
+              Tooltip(message: 'databaseChart.$name'.tr(), child: ChoiceChip(showCheckmark: false,
                 label: Icon(icon, size: 20), selected: draft.chartType == type && (type != DatabaseChartType.bar || draft.horizontal == horizontal),
                 onSelected: (_) => update(() => draft = draft.copyWith(chartType: type, horizontal: horizontal))))]),
             if (draft.chartType != DatabaseChartType.number) ...[
-              section('محور X'),
-              if (groups.isNotEmpty) select<String>('چه چیزی نمایش داده شود', groupId,
+              section('databaseChart.xAxis'.tr()),
+              if (groups.isNotEmpty) select<String>('databaseChart.chooseProperty'.tr(), groupId,
                 [for (final field in groups) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 (id) { if (id != null) update(() => draft = draft.copyWith(groupByFieldId: id)); }),
-              if (date) select<DatabaseChartDateBucket>('بازه تاریخ', draft.dateBucket,
+              if (date) select<DatabaseChartDateBucket>('databaseChart.dateBucket'.tr(), draft.dateBucket,
                 [for (final bucket in DatabaseChartDateBucket.values) DropdownMenuItem(value: bucket, child: Text('databaseChart.dateBucket_${bucket.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(dateBucket: v)); }),
-              if (!date) select<String>('مرتب‌سازی', draft.sort,
-                [for (final entry in const {'manual':'ترتیب منبع','value_desc':'مقدار نزولی','value_asc':'مقدار صعودی','label_asc':'نام صعودی','label_desc':'نام نزولی'}.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+              if (!date) select<String>('databaseChart.sort'.tr(), draft.sort,
+                [for (final mode in const ['manual', 'value_desc', 'value_asc', 'label_asc', 'label_desc'])
+                  DropdownMenuItem(value: mode, child: Text('databaseChart.sort_$mode'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(sort: v)); }),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('حذف مقادیر صفر'), value: draft.omitZero,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.omitZero'.tr()), value: draft.omitZero,
                 onChanged: (v) => update(() => draft = draft.copyWith(omitZero: v))),
             ],
-            section('محور Y'),
-            select<String>('چه چیزی نمایش داده شود', valueId,
-              [const DropdownMenuItem(value: '', child: Text('تعداد ردیف‌ها')),
+            section('databaseChart.yAxis'.tr()),
+            select<String>('databaseChart.chooseProperty'.tr(), valueId,
+              [DropdownMenuItem(value: '', child: Text('databaseChart.countRecords'.tr())),
                 for (final field in numbers) DropdownMenuItem(value: field.id, child: Text(field.name))],
               (id) { if (id != null) update(() => draft = draft.copyWith(valueFieldId: id, clearValueFieldId: id.isEmpty,
                 additionalMetrics: draft.additionalMetrics.where((m) => m.fieldId != id).toList())); }),
-            if (valueId.isNotEmpty) select<DatabaseChartAggregation>('محاسبه', draft.aggregation,
+            if (valueId.isNotEmpty) select<DatabaseChartAggregation>('databaseChart.aggregation'.tr(), draft.aggregation,
               [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
               (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); }),
             if (draft.chartType == DatabaseChartType.bar || draft.chartType == DatabaseChartType.line) ...[
-              section('محدوده محور مقدار'),
+              section('databaseChart.valueAxisRange'.tr()),
               TextFormField(initialValue: minText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(labelText: 'حداقل (خالی = خودکار)'), onChanged: (v) => minText = v),
+                decoration: InputDecoration(labelText: 'databaseChart.axisMinimum'.tr()), onChanged: (v) => minText = v),
               const SizedBox(height: 8),
               TextFormField(initialValue: maxText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(labelText: 'حداکثر (خالی = خودکار)'), onChanged: (v) => maxText = v),
-              section('خطوط مرجع'),
-              TextFormField(initialValue: referenceText, decoration: const InputDecoration(labelText: 'مقادیر جداشده با کاما، حداکثر ۸ خط'),
+                decoration: InputDecoration(labelText: 'databaseChart.axisMaximum'.tr()), onChanged: (v) => maxText = v),
+              section('databaseChart.referenceLines'.tr()),
+              TextFormField(initialValue: referenceText, decoration: InputDecoration(labelText: 'databaseChart.referenceLinesHint'.tr()),
                 onChanged: (v) => referenceText = v),
               if (rangeError != null) Text(rangeError!, style: TextStyle(color: colors.error)),
             ],
-            section('سبک'),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش مقادیر'), value: draft.showValues,
+            section('databaseChart.style'.tr()),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showValues'.tr()), value: draft.showValues,
               onChanged: (v) => update(() => draft = draft.copyWith(showValues: v))),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش راهنمای نمودار'), value: draft.showLegend,
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showLegend'.tr()), value: draft.showLegend,
               onChanged: (v) => update(() => draft = draft.copyWith(showLegend: v))),
             if (draft.chartType == DatabaseChartType.donut) ...[
-              select<DatabaseChartDonutHoleSize>('اندازه حلقه', draft.donutHoleSize,
+              select<DatabaseChartDonutHoleSize>('databaseChart.donutHoleSize'.tr(), draft.donutHoleSize,
                 [for (final size in DatabaseChartDonutHoleSize.values) DropdownMenuItem(value: size, child: Text('databaseChart.donutHoleSize_${size.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutHoleSize: v)); }),
-              select<DatabaseChartDonutPalette>('رنگ', draft.donutPalette,
+              select<DatabaseChartDonutPalette>('databaseChart.donutPalette'.tr(), draft.donutPalette,
                 [for (final color in DatabaseChartDonutPalette.values) DropdownMenuItem(value: color, child: Text('databaseChart.donutPalette_${color.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutPalette: v)); }),
             ],
-          ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.cancel'.tr())),
             FilledButton(onPressed: () {
               double? parse(String? value) => double.tryParse(value?.trim() ?? '');
               final min = parse(minText), max = parse(maxText);
@@ -380,11 +383,11 @@ class _ChartPageState extends State<ChartPage> {
               if ((minText?.trim().isNotEmpty == true && (min == null || !min.isFinite)) ||
                   (maxText?.trim().isNotEmpty == true && (max == null || !max.isFinite)) ||
                   (min != null && max != null && min >= max) || refs.length > 8 || refs.any((v) => v == null || !v.isFinite)) {
-                update(() => rangeError = 'محدوده یا مقدار خط مرجع معتبر نیست.'); return;
+                update(() => rangeError = 'databaseChart.invalidAxisRange'.tr()); return;
               }
               Navigator.pop(context, draft.copyWith(axisMin: min, axisMax: max, clearAxisMin: min == null,
                 clearAxisMax: max == null, referenceLines: refs.whereType<double>().toList()));
-            }, child: const Text('ذخیره'))]);
+            }, child: Text('databaseChart.save'.tr()))]);
       }));
     if (next != null && mounted) await _saveSettings(next);
   }
@@ -846,11 +849,17 @@ class _ChartPageState extends State<ChartPage> {
             !points.any((point) => (point.values.first ?? 0) > 0));
     final chartType =
         donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
+    final colorScheme = Theme.of(context).colorScheme;
     final colors = _chartColors(
-      Theme.of(context).colorScheme,
+      colorScheme,
       donutPalette: chartType == DatabaseChartType.donut
           ? _settings.donutPalette
           : DatabaseChartDonutPalette.primary,
+    );
+    final resolvedDonutCategoryColors = _resolveDonutCategoryColors(
+      colorScheme,
+      points,
+      chartType,
     );
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -877,6 +886,7 @@ class _ChartPageState extends State<ChartPage> {
                   seriesCount: series.length,
                   chartType: chartType,
                   donutHoleSize: _settings.donutHoleSize,
+                  donutCategoryColors: resolvedDonutCategoryColors,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
@@ -919,7 +929,7 @@ class _ChartPageState extends State<ChartPage> {
                                 for (var i = 0; i < selected.values.length; i++)
                                   Text('${series[i].label}: ${selected.values[i] == null ? '—' : numberFormat.format(selected.values[i]!)}'),
                                 const Divider(height: 12),
-                                Text('برای مشاهده داده‌ها کلیک کنید', style: Theme.of(context).textTheme.bodySmall),
+                                Text('databaseChart.clickToViewRows'.tr(), style: Theme.of(context).textTheme.bodySmall),
                               ]),
                             ),
                           ),
@@ -941,6 +951,7 @@ class _ChartPageState extends State<ChartPage> {
               chartType,
               editable: editable,
               canReorderDonutCategories: canReorderDonutCategories,
+              resolvedDonutCategoryColors: resolvedDonutCategoryColors,
             )),
           ),
         ],
@@ -963,16 +974,16 @@ class _ChartPageState extends State<ChartPage> {
       StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,
         builder: (context, snapshot) {
           if (snapshot.data != state || !mounted || generation != _loadGeneration) {
-            return AlertDialog(title: const Text('داده تغییر کرده است'),
-              content: const Text('برای مشاهده اطلاعات تازه نمودار را دوباره انتخاب کنید.'),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))]);
+            return AlertDialog(title: Text('databaseChart.dataChangedTitle'.tr()),
+              content: Text('databaseChart.dataChangedMessage'.tr()),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.close'.tr()))]);
           }
           return _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
         rows: rows, read: (row, field) async {
-          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
-          if (!await authorize()) throw StateError('دسترسی وجود ندارد.');
+          if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
+          if (!await authorize()) throw StateError('databaseChart.accessDenied'.tr());
           final value = _cellValuesByRowId[row.rowId]?[field.id] ?? await _loadCell(row, field);
-          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
+          if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
           return value?.toString() ?? '—';
         });
         }));
@@ -986,6 +997,7 @@ class _ChartPageState extends State<ChartPage> {
     DatabaseChartType chartType, {
     required bool editable,
     required bool canReorderDonutCategories,
+    required Map<String, Color> resolvedDonutCategoryColors,
   }) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -1007,23 +1019,56 @@ class _ChartPageState extends State<ChartPage> {
           : ' (${percentFormat.format(share)})';
       return '${point.label}: $formattedValue$formattedShare';
     }
+    Widget categoryColorIndicator(int index) {
+      final point = points[index];
+      final automaticColor =
+          colors[(point.colorIndex ?? index) % colors.length];
+      if (chartType != DatabaseChartType.donut) {
+        return Icon(
+          Icons.circle,
+          size: 12,
+          color: chartType == DatabaseChartType.line
+              ? colors.first
+              : automaticColor,
+        );
+      }
+
+      final selectedColor = _settings.donutCategoryColors[point.categoryKey] ??
+          DatabaseChartDonutCategoryColor.automatic;
+      final visibleColor =
+          resolvedDonutCategoryColors[point.categoryKey] ?? automaticColor;
+      if (!editable) {
+        return Semantics(
+          label: 'databaseChart.donutCategoryColorDescription'
+              .tr(args: [point.label]),
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: Icon(Icons.circle, size: 12, color: visibleColor),
+            ),
+          ),
+        );
+      }
+      return _DonutCategoryColorPicker(
+        categoryLabel: point.label,
+        selectedColor: selectedColor,
+        automaticColor: automaticColor,
+        visibleColor: visibleColor,
+        onSelected: (color) => unawaited(
+          _setDonutCategoryColor(points, index, color),
+        ),
+      );
+    }
     final categoryLabels = points.map((point) => point.label).toSet();
-    if (chartType == DatabaseChartType.donut &&
-        canReorderDonutCategories &&
-        categoryLabels.length == points.length) {
+    if (chartType == DatabaseChartType.donut) {
+      final canReorder = canReorderDonutCategories &&
+          categoryLabels.length == points.length;
       return Column(
         children: [
           for (var index = 0; index < points.length; index++)
             Row(
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: colors[(points[index].colorIndex ?? index) % colors.length],
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
+                categoryColorIndicator(index),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1032,7 +1077,7 @@ class _ChartPageState extends State<ChartPage> {
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                 ),
-                if (editable) ...[
+                if (editable && canReorder) ...[
                   IconButton(
                     tooltip: 'databaseChart.moveSectionUp'.tr(),
                     onPressed: index == 0 || _isSavingSettings
@@ -1057,7 +1102,7 @@ class _ChartPageState extends State<ChartPage> {
         ],
       );
     }
-    if (series.length > 1) {
+    if (chartType != DatabaseChartType.donut && series.length > 1) {
       return Column(children: [
         Wrap(spacing: 16, runSpacing: 8, children: [
           for (var index = 0; index < series.length; index++)
@@ -1088,16 +1133,7 @@ class _ChartPageState extends State<ChartPage> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: chartType == DatabaseChartType.line
-                        ? colors.first
-                        : colors[(points[index].colorIndex ?? index) % colors.length],
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
+                categoryColorIndicator(index),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
@@ -1150,6 +1186,7 @@ class _ChartPageState extends State<ChartPage> {
     final totals = <String, List<_ChartAccumulator>>{};
     final members = <String, Set<String>>{};
     final dateOrder = <String, int>{};
+    final categoryColorIdentities = <String, String>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
     for (final row in _includedRows(state)) {
       final values = _cellValuesByRowId[row.rowId];
@@ -1160,9 +1197,23 @@ class _ChartPageState extends State<ChartPage> {
         final bucket = _dateCategory(context, category);
         if (bucket == null) continue;
         dateOrder[bucket.label] = bucket.order;
+        categoryColorIdentities.putIfAbsent(
+          bucket.label,
+          () => bucket.colorIdentity,
+        );
         labels = [bucket.label];
       } else {
         labels = _categoryLabels(category, groupField.fieldType);
+        for (final label in labels) {
+          categoryColorIdentities.putIfAbsent(
+            label,
+            () => _categoryColorIdentity(
+              category,
+              groupField.fieldType,
+              label,
+            ),
+          );
+        }
       }
       for (final label in labels.toSet()) {
         members.putIfAbsent(label, () => <String>{}).add(row.rowId);
@@ -1191,7 +1242,15 @@ class _ChartPageState extends State<ChartPage> {
       });
     }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
-        _ChartPoint(entry.key, values(entry.value), rowIds: members[entry.key] ?? const {});
+        _ChartPoint(
+          entry.key,
+          values(entry.value),
+          categoryKey: donutCategoryColorKey(
+            groupField.id,
+            categoryColorIdentities[entry.key] ?? 'label:${entry.key}',
+          ),
+          rowIds: members[entry.key] ?? const {},
+        );
     final List<_ChartPoint> points;
     final categoryLimit = _settings.chartType == DatabaseChartType.donut ? 12 : 40;
     if (sorted.length <= categoryLimit) {
@@ -1207,6 +1266,7 @@ class _ChartPageState extends State<ChartPage> {
       }
       points = [...sorted.take(categoryLimit - 1).map(point),
         _ChartPoint('databaseChart.other'.tr(), values(other),
+          categoryKey: donutCategoryColorKey(groupField.id, 'aggregate:other'),
           rowIds: {for (final entry in sorted.skip(categoryLimit - 1)) ...?members[entry.key]})];
     }
     final pointsWithStableColors = [
@@ -1214,6 +1274,7 @@ class _ChartPageState extends State<ChartPage> {
         _ChartPoint(
           points[index].label,
           points[index].values,
+          categoryKey: points[index].categoryKey,
           colorIndex: index,
           rowIds: points[index].rowIds,
         ),
@@ -1239,6 +1300,26 @@ class _ChartPageState extends State<ChartPage> {
     return pointsWithStableColors;
   }
 
+  String _categoryColorIdentity(Object? value, FieldType type, String label) {
+    if (value is CheckboxCellDataPB) return 'checkbox:${value.isChecked}';
+    if (type == FieldType.Checkbox) return 'checkbox:false';
+    if (value is SelectOptionCellDataPB) {
+      final option = value.selectOptions.firstWhereOrNull(
+        (candidate) => candidate.name.trim() == label,
+      );
+      if (option != null) {
+        return option.id.isNotEmpty
+            ? 'select-option:${option.id}'
+            : 'label:${option.name.trim()}';
+      }
+      return 'empty';
+    }
+    if (value == null || (value is String && value.trim().isEmpty)) {
+      return 'empty';
+    }
+    return 'label:$label';
+  }
+
   Future<void> _moveDonutCategory(
     List<_ChartPoint> points,
     int fromIndex,
@@ -1254,7 +1335,54 @@ class _ChartPageState extends State<ChartPage> {
     await _saveSettings(_settings.copyWith(donutCategoryOrder: nextOrder));
   }
 
-  ({String label, int order})? _dateCategory(
+  Future<void> _setDonutCategoryColor(
+    List<_ChartPoint> points,
+    int index,
+    DatabaseChartDonutCategoryColor color,
+  ) async {
+    if (_settings.chartType != DatabaseChartType.donut ||
+        !_canEdit ||
+        _isSavingSettings ||
+        index < 0 ||
+        index >= points.length) {
+      return;
+    }
+    final visibleCategoryKeys =
+        points.map((point) => point.categoryKey).toSet();
+    final nextColors = updateDonutCategoryColor(
+      current: _settings.donutCategoryColors,
+      visibleCategoryKeys: visibleCategoryKeys,
+      categoryKey: points[index].categoryKey,
+      color: color,
+    );
+    await _saveSettings(
+      _settings.copyWith(donutCategoryColors: nextColors),
+    );
+  }
+
+  Map<String, Color> _resolveDonutCategoryColors(
+    ColorScheme colorScheme,
+    List<_ChartPoint> points,
+    DatabaseChartType chartType,
+  ) {
+    if (chartType != DatabaseChartType.donut) return const {};
+    Color? colorFor(DatabaseChartDonutCategoryColor color) => switch (color) {
+          DatabaseChartDonutCategoryColor.automatic => null,
+          DatabaseChartDonutCategoryColor.primary => colorScheme.primary,
+          DatabaseChartDonutCategoryColor.secondary => colorScheme.secondary,
+          DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
+        };
+    final colors = <String, Color>{};
+    for (final point in points) {
+      final selected = _settings.donutCategoryColors[point.categoryKey];
+      if (selected == null) continue;
+      final color = colorFor(selected);
+      if (color != null) colors[point.categoryKey] = color;
+    }
+    return Map.unmodifiable(colors);
+  }
+
+  ({String label, int order, String colorIdentity})? _dateCategory(
     BuildContext context,
     Object? value,
   ) {
@@ -1271,26 +1399,37 @@ class _ChartPageState extends State<ChartPage> {
           DatabaseChartDateBucket.day => (
               label: formatAppFlowyDate(context, date),
               order: jalali.year * 10000 + jalali.month * 100 + jalali.day,
+              colorIdentity:
+                  'day:${date.year}-${date.month}-${date.day}',
             ),
           DatabaseChartDateBucket.month => (
               label: '${jalali.formatter.mN} $year',
               order: jalali.year * 100 + jalali.month,
+              colorIdentity: 'month:jalali:${jalali.year}:${jalali.month}',
             ),
-          DatabaseChartDateBucket.year => (label: year, order: jalali.year),
+          DatabaseChartDateBucket.year => (
+              label: year,
+              order: jalali.year,
+              colorIdentity: 'year:jalali:${jalali.year}',
+            ),
         };
       }
       return switch (_settings.dateBucket) {
         DatabaseChartDateBucket.day => (
             label: formatAppFlowyDate(context, date),
             order: date.year * 10000 + date.month * 100 + date.day,
+            colorIdentity:
+                'day:${date.year}-${date.month}-${date.day}',
           ),
         DatabaseChartDateBucket.month => (
             label: DateFormat.yMMM(locale).format(date),
             order: date.year * 100 + date.month,
+            colorIdentity: 'month:gregorian:${date.year}:${date.month}',
           ),
         DatabaseChartDateBucket.year => (
             label: DateFormat.y(locale).format(date),
             order: date.year,
+            colorIdentity: 'year:gregorian:${date.year}',
           ),
       };
     } catch (_) {
@@ -1645,6 +1784,9 @@ class _ChartPageState extends State<ChartPage> {
         if (nextSettings.valueFieldId == null) {
           merged.remove('value_field_id');
         }
+        if (nextSettings.donutCategoryColors.isEmpty) {
+          merged.remove('donut_category_colors');
+        }
         extra[appFlowyChartViewSettingsKey] = merged;
       },
     );
@@ -1766,9 +1908,16 @@ class _ChartSeries {
 }
 
 class _ChartPoint {
-  const _ChartPoint(this.label, this.values, {this.colorIndex, this.rowIds = const {}});
+  const _ChartPoint(
+    this.label,
+    this.values, {
+    required this.categoryKey,
+    this.colorIndex,
+    this.rowIds = const {},
+  });
   final String label;
   final List<double?> values;
+  final String categoryKey;
   final int? colorIndex;
   final Set<String> rowIds;
 }
@@ -1779,6 +1928,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.seriesCount,
     required this.chartType,
     required this.donutHoleSize,
+    required this.donutCategoryColors,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
@@ -1796,6 +1946,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final int seriesCount;
   final DatabaseChartType chartType;
   final DatabaseChartDonutHoleSize donutHoleSize;
+  final Map<String, Color> donutCategoryColors;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
@@ -2054,7 +2205,8 @@ class _DatabaseChartPainter extends CustomPainter {
         sweep,
         false,
         Paint()
-          ..color = colors[(points[index].colorIndex ?? index) % colors.length]
+          ..color = donutCategoryColors[points[index].categoryKey] ??
+              colors[(points[index].colorIndex ?? index) % colors.length]
           ..style = PaintingStyle.stroke
           ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.butt,
@@ -2160,6 +2312,7 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
       oldDelegate.donutHoleSize != donutHoleSize ||
+      oldDelegate.donutCategoryColors != donutCategoryColors ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
@@ -2184,8 +2337,18 @@ class _ChartRowsDialogState extends State<_ChartRowsDialog> {
   final _reads = <String, Future<String>>{};
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('${widget.title} · ${widget.count} ردیف'),
-    content: SizedBox(width: 560, height: 360, child: Column(children: [
+    title: Text('databaseChart.rowsDialogTitle'.tr(args: [
+      widget.title,
+      NumberFormat.decimalPattern(Localizations.localeOf(context).toString())
+          .format(widget.count),
+    ])),
+    content: SizedBox(
+      width: math.min(560, MediaQuery.sizeOf(context).width - 48),
+      height: math.max(
+        180,
+        math.min(420, MediaQuery.sizeOf(context).height - 180),
+      ).toDouble(),
+      child: Column(children: [
       Row(children: [for (final field in widget.fields)
         Expanded(child: Text(field.name, style: Theme.of(context).textTheme.bodySmall))]),
       const Divider(),
@@ -2195,14 +2358,101 @@ class _ChartRowsDialogState extends State<_ChartRowsDialog> {
           return Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [
             for (final field in widget.fields) Expanded(child: FutureBuilder<String>(
               future: _reads.putIfAbsent('${row.rowId}:${field.id}', () => widget.read(row, field)),
-              builder: (context, state) => Text(state.hasError ? 'دسترسی یا خواندن ناموفق' : state.data ?? '…',
+              builder: (context, state) => Text(state.hasError ? 'databaseChart.rowReadFailed'.tr() : state.data ?? '…',
                 maxLines: 2, overflow: TextOverflow.ellipsis),
             )),
           ]));
         })),
       if (_limit < widget.rows.length) TextButton(onPressed: () => setState(() => _limit += 20),
-        child: const Text('نمایش بیشتر')),
+        child: Text('databaseChart.showMore'.tr())),
     ])),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.close'.tr()))],
   );
+}
+
+class _DonutCategoryColorPicker extends StatefulWidget {
+  const _DonutCategoryColorPicker({
+    required this.categoryLabel,
+    required this.selectedColor,
+    required this.automaticColor,
+    required this.visibleColor,
+    required this.onSelected,
+  });
+
+  final String categoryLabel;
+  final DatabaseChartDonutCategoryColor selectedColor;
+  final Color automaticColor;
+  final Color visibleColor;
+  final ValueChanged<DatabaseChartDonutCategoryColor> onSelected;
+
+  @override
+  State<_DonutCategoryColorPicker> createState() =>
+      _DonutCategoryColorPickerState();
+}
+
+class _DonutCategoryColorPickerState
+    extends State<_DonutCategoryColorPicker> {
+  final _popoverController = AFPopoverController();
+
+  @override
+  void dispose() {
+    _popoverController.dispose();
+    super.dispose();
+  }
+
+  Color _colorFor(
+    DatabaseChartDonutCategoryColor color,
+    ColorScheme colorScheme,
+  ) =>
+      switch (color) {
+        DatabaseChartDonutCategoryColor.automatic => widget.automaticColor,
+        DatabaseChartDonutCategoryColor.primary => colorScheme.primary,
+        DatabaseChartDonutCategoryColor.secondary => colorScheme.secondary,
+        DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return AFPopover(
+      controller: _popoverController,
+      padding: EdgeInsets.zero,
+      decoration: const BoxDecoration(),
+      popover: (_) => AFMenu(
+        width: 200,
+        children: [
+          for (final color in DatabaseChartDonutCategoryColor.values)
+            AFTextMenuItem(
+              selected: color == widget.selectedColor,
+              leading: Icon(
+                Icons.circle,
+                size: 14,
+                color: _colorFor(color, colorScheme),
+              ),
+              title: 'databaseChart.donutCategoryColor_${color.name}'.tr(),
+              trailing: color == widget.selectedColor
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: theme.iconColorScheme.primary,
+                    )
+                  : null,
+              onTap: () {
+                _popoverController.hide();
+                widget.onSelected(color);
+              },
+            ),
+        ],
+      ),
+      child: IconButton(
+        tooltip: 'databaseChart.donutCategoryColor'
+            .tr(args: [widget.categoryLabel]),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        padding: EdgeInsets.zero,
+        onPressed: _popoverController.toggle,
+        icon: Icon(Icons.circle, size: 14, color: widget.visibleColor),
+      ),
+    );
+  }
 }
