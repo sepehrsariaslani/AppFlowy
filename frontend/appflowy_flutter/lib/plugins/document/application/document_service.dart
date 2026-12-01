@@ -38,6 +38,18 @@ class DocumentService {
     return result;
   }
 
+  Future<FlowyResult<List<DocumentSnapshotMetaPB>, FlowyError>>
+      getDocumentSnapshotMetas({
+    required String documentId,
+  }) async {
+    final payload = OpenDocumentPayloadPB()..documentId = documentId;
+    final result = await DocumentEventGetDocumentSnapshotMeta(payload).send();
+    return result.fold(
+      (response) => FlowyResult.success(response.items),
+      (error) => FlowyResult.failure(error),
+    );
+  }
+
   Future<FlowyResult<(DocumentDataPB, BlockPB, Node), FlowyError>>
       getDocumentNode({
     required String documentId,

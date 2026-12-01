@@ -3776,6 +3776,14 @@
     "resolved": "Resolved discussion",
     "showResolved": "Show resolved discussions"
   },
+  "versionHistory": {
+    "title": "Local version history",
+    "loading": "Loading snapshots…",
+    "empty": "No local snapshots are available for this page.",
+    "failed": "Could not load version history.",
+    "localOnly": "Snapshots are stored on this device and do not sync across devices. Restoring a version is not available yet.",
+    "close": "Close"
+  },
   "feedPlayback": {
     "title": "Media player",
     "play": "Play",
