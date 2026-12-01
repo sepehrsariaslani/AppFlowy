@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -19,6 +21,10 @@ enum ChatInsertResult { rejected, uncertain, accepted }
 
 class ChatEditDocumentService {
   const ChatEditDocumentService._();
+
+  // Serialize only chat inserts in this process. Other editors do not use this
+  // queue, so the readback below still has to check the resulting position.
+  static final Map<String, Future<void>> _pendingInserts = {};
 
   static Future<ViewPB?> saveMessagesToNewPage(
     String chatPageName,
@@ -58,6 +64,25 @@ class ChatEditDocumentService {
     String documentId,
     List<TextMessage> messages,
   ) async {
+    final snapshot = List<TextMessage>.of(messages, growable: false);
+    final previous = _pendingInserts[documentId];
+    final completed = Completer<void>();
+    _pendingInserts[documentId] = completed.future;
+    try {
+      if (previous != null) await previous;
+      return await _addMessagesToPage(documentId, snapshot);
+    } finally {
+      if (identical(_pendingInserts[documentId], completed.future)) {
+        _pendingInserts.remove(documentId);
+      }
+      completed.complete();
+    }
+  }
+
+  static Future<ChatInsertResult> _addMessagesToPage(
+    String documentId,
+    List<TextMessage> messages,
+  ) async {
     final completeMessage = messages.map((m) => m.text).join('\n').trimRight();
     if (completeMessage.isEmpty) return ChatInsertResult.rejected;
 
@@ -79,7 +104,6 @@ class ChatEditDocumentService {
 
     final documentService = DocumentService();
     EditorState? editorState;
-    var opened = false;
     var submitted = false;
     try {
       if (!await canWrite()) return ChatInsertResult.rejected;
@@ -87,11 +111,6 @@ class ChatEditDocumentService {
         documentId: documentId,
       );
       if (documentResult.isFailure) return ChatInsertResult.rejected;
-      opened = true;
-      final document = documentResult.toNullable()?.toDocument();
-      if (document == null) return ChatInsertResult.rejected;
-      editorState = EditorState(document: document);
-
       final messageDocument = customMarkdownToDocument(
         completeMessage,
         tableWidth: 250.0,
@@ -99,6 +118,12 @@ class ChatEditDocumentService {
       if (messageDocument.isEmpty || !await canWrite()) {
         return ChatInsertResult.rejected;
       }
+      // Refresh after the permission lookup; the write is still not atomic
+      // with this snapshot, so verify the position again after submission.
+      final snapshot = await documentService.getDocument(documentId: documentId);
+      final document = snapshot.toNullable()?.toDocument();
+      if (document == null) return ChatInsertResult.rejected;
+      editorState = EditorState(document: document);
 
       final lastNodeOrNull = editorState.document.root.children.lastOrNull;
       final rootIsEmpty = lastNodeOrNull == null;
@@ -109,10 +134,7 @@ class ChatEditDocumentService {
         ...messageDocument.root.children,
         paragraphNode(),
       ];
-      final insertPath = rootIsEmpty ||
-              listEquals(lastNodeOrNull.path, const [0]) && isLastLineEmpty
-          ? const [0]
-          : lastNodeOrNull.path.next;
+      final insertPath = rootIsEmpty ? const [0] : lastNodeOrNull.path.next;
       final transaction = editorState.transaction
         ..insertNodes(insertPath, nodes);
       final adapter = TransactionAdapter(
@@ -129,7 +151,18 @@ class ChatEditDocumentService {
       // This reads the open backend document, not a disk or cloud checkpoint.
       final readback = await documentService.getDocument(documentId: documentId);
       final data = readback.toNullable();
+      final rootChildren = data?.toDocument()?.root.children;
+      final expectedIds = nodes.map((node) => node.id).toList();
       if (data == null ||
+          rootChildren == null ||
+          rootChildren.length < expectedIds.length ||
+          !listEquals(
+            rootChildren
+                .skip(rootChildren.length - expectedIds.length)
+                .map((node) => node.id)
+                .toList(),
+            expectedIds,
+          ) ||
           actions.any(
             (action) =>
                 !data.blocks.containsKey(action.blockActionPB.payload.block.id),
@@ -146,16 +179,9 @@ class ChatEditDocumentService {
       } catch (_) {
         Log.error('Failed to dispose chat document state');
       }
-      if (opened && DocumentBloc.findOpen(documentId) == null) {
-        try {
-          final result = await documentService.closeDocument(viewId: documentId);
-          if (result.isFailure) {
-            Log.error('Failed to close chat document session');
-          }
-        } catch (_) {
-          Log.error('Failed to close chat document session');
-        }
-      }
+      // Opening the Rust document does not grant exclusive ownership. A close
+      // here can tear down another consumer's shared session. Retain the open
+      // session, which can remain open until another caller or app shutdown.
     }
   }
 }
