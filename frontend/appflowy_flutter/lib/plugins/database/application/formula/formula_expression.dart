@@ -171,6 +171,54 @@ class FormulaExpressionEvaluator {
         }
       }
     }
+    // Direct page selection is also a Relation reference:
+    // prop("tasks").first().prop("status"), or first(prop("tasks")).prop("status").
+    bool isPropAt(int i) =>
+        i >= 0 &&
+        i + 3 < tokens.length &&
+        tokens[i].kind == _TokenKind.identifier &&
+        tokens[i].text.toLowerCase() == 'prop' &&
+        tokens[i + 1].kind == _TokenKind.leftParen &&
+        tokens[i + 2].kind == _TokenKind.string &&
+        tokens[i + 3].kind == _TokenKind.rightParen;
+
+    bool isDotAt(int i) =>
+        i < tokens.length &&
+        tokens[i].kind == _TokenKind.operator &&
+        tokens[i].text == '.';
+
+    bool isSelectorAt(int i) =>
+        i + 1 < tokens.length &&
+        tokens[i].kind == _TokenKind.identifier &&
+        {'first', 'last', 'at'}.contains(tokens[i].text.toLowerCase()) &&
+        tokens[i + 1].kind == _TokenKind.leftParen;
+
+    int? closingParen(int open) {
+      var depth = 0;
+      for (var i = open; i < tokens.length; i++) {
+        if (tokens[i].kind == _TokenKind.leftParen) depth++;
+        if (tokens[i].kind == _TokenKind.rightParen && --depth == 0) {
+          return i;
+        }
+      }
+      return null;
+    }
+
+    for (var i = 0; i < tokens.length; i++) {
+      if (!isPropAt(i) || (i > 0 && isDotAt(i - 1))) continue;
+      int? end;
+      if (isDotAt(i + 4) && isSelectorAt(i + 5)) {
+        end = closingParen(i + 6);
+      } else if (i >= 2 && isSelectorAt(i - 2)) {
+        end = closingParen(i - 1);
+      }
+      if (end == null || !isDotAt(end + 1) || !isPropAt(end + 2)) {
+        continue;
+      }
+      references
+          .putIfAbsent(tokens[i + 2].text, () => <String>{})
+          .add(tokens[end + 4].text);
+    }
     return references;
   }
 
