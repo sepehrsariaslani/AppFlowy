@@ -1628,7 +1628,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _mergeTimelineSettings(
     Map<String, dynamic> extra,
     Map<String, Object?> updates,
-    {Set<String> removeKeys = const {}},
+    {Set<String> removeKeys = const {}}
   ) {
     final raw = extra[appFlowyTimelineViewSettingsKey];
     if (extra.containsKey(appFlowyTimelineViewSettingsKey) && raw is! Map) {
