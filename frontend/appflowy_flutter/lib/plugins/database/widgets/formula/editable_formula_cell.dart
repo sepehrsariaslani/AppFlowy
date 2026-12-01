@@ -251,8 +251,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   Object? _valueFor(FieldType fieldType, Object? data) {
     if (data == null) return null;
     return switch (fieldType) {
+      FieldType.Number => FormulaExpressionEvaluator.numberPropertyValue(data),
       FieldType.RichText ||
-      FieldType.Number ||
       FieldType.URL ||
       FieldType.Summary ||
       FieldType.Translate =>
