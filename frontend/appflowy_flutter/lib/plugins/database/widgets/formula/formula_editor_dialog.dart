@@ -156,7 +156,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   Future<void> _showFunctionBrowser() async {
     var query = '';
-    final example = await showDialog<String>(
+    final example = await showDatabaseFeatureDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
@@ -225,7 +225,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         );
         return;
       }
-      final targetField = await showDialog<FieldInfo>(
+      final targetField = await showDatabaseFeatureDialog<FieldInfo>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('ویژگی‌های «${relationField.name}»'),
