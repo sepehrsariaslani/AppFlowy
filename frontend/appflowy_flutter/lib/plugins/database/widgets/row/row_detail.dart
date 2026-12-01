@@ -23,7 +23,7 @@ import 'package:provider/provider.dart';
 import '../cell/editable_cell_builder.dart';
 import 'row_banner.dart';
 import 'row_comments.dart';
-import 'row_property.dart';
+import 'row_layout_properties.dart';
 
 class RowDetailPage extends StatefulWidget with FlowyOverlayDelegate {
   const RowDetailPage({
@@ -123,20 +123,15 @@ class _RowDetailPageState extends State<RowDetailPage> {
                                   start: 32,
                                   end: 32,
                                 ),
-                                child: RowPropertyList(
+                                child: RowLayoutProperties(
+                                  controller: widget.databaseController,
                                   cellBuilder: cellBuilder,
-                                  viewId: widget.databaseController.viewId,
-                                  fieldController:
-                                      widget.databaseController.fieldController,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(start: 32, end: 32),
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: RowCommentButton(
-                                    viewId: widget.rowController.viewId,
-                                    rowId: widget.rowController.rowId,
+                                  discussions: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: RowCommentButton(
+                                      viewId: widget.rowController.viewId,
+                                      rowId: widget.rowController.rowId,
+                                    ),
                                   ),
                                 ),
                               ),
