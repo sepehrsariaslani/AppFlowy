@@ -16,12 +16,13 @@ class RowPagePropertyGroup {
 class RowPageLayout {
   const RowPageLayout({this.structure = RowPageStructure.simple,
     this.pinned = const [], this.details = const [], this.groups = const [],
-    this.discussions = true});
+    this.discussions = true, this.fullWidth = false});
   final RowPageStructure structure;
   final List<String> pinned;
   final List<String> details;
   final List<RowPagePropertyGroup> groups;
   final bool discussions;
+  final bool fullWidth;
 
   factory RowPageLayout.fromExtra(String raw) {
     final extra = raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
@@ -50,21 +51,21 @@ class RowPageLayout {
     }
     return RowPageLayout(
       structure: raw['structure'] == 'tabbed' ? RowPageStructure.tabbed : RowPageStructure.simple,
-      pinned: pinned, details: details, groups: groups, discussions: raw['discussions'] != false,
+      pinned: pinned, details: details, groups: groups, discussions: raw['discussions'] != false, fullWidth: raw['full_width'] == true,
     );
   }
 
   Set<String> get assigned => {...pinned, ...details, for (final group in groups) ...group.fields};
-  bool get isDefault => structure == RowPageStructure.simple && assigned.isEmpty && groups.isEmpty && discussions;
+  bool get isDefault => structure == RowPageStructure.simple && assigned.isEmpty && groups.isEmpty && discussions && !fullWidth;
   Map<String, Object?> toJson() => {'version': 1, 'structure': structure.name,
     'pinned': pinned, 'details': details, 'groups': groups.map((group) => group.toJson()).toList(),
-    'discussions': discussions};
+    'discussions': discussions, 'full_width': fullWidth};
 
   RowPageLayout copyWith({RowPageStructure? structure, List<String>? pinned,
-    List<String>? details, List<RowPagePropertyGroup>? groups, bool? discussions}) =>
+    List<String>? details, List<RowPagePropertyGroup>? groups, bool? discussions, bool? fullWidth}) =>
       RowPageLayout(structure: structure ?? this.structure, pinned: pinned ?? this.pinned,
         details: details ?? this.details, groups: groups ?? this.groups,
-        discussions: discussions ?? this.discussions);
+        discussions: discussions ?? this.discussions, fullWidth: fullWidth ?? this.fullWidth);
 
   /// A property can occupy exactly one region. Unassigned properties remain visible.
   RowPageLayout place(String fieldId, String region) {
