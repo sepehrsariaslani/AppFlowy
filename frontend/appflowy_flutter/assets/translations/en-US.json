@@ -2967,6 +2967,7 @@
     "requiredError": "This field is required.",
     "invalidNumber": "Enter a valid number.",
     "invalidUrl": "Enter a valid web address.",
+    "filePathUnavailable": "This file cannot be read. Remove it and select it again.",
     "selectDate": "Select a date",
     "titleRequired": "Enter a title for the form.",
     "chooseOneField": "Include at least one field in the form.",

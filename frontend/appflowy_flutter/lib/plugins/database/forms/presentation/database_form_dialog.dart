@@ -751,6 +751,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.RichText:
         return TextFormField(
           controller: _answerController(field.id),
+          enabled: !_isSubmitting,
           maxLines: field.isPrimary ? 1 : 3,
           decoration: InputDecoration(
             labelText: label,
@@ -763,6 +764,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.Number:
         return TextFormField(
           controller: _answerController(field.id),
+          enabled: !_isSubmitting,
           keyboardType: const TextInputType.numberWithOptions(
             decimal: true,
             signed: true,
@@ -787,6 +789,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.URL:
         return TextFormField(
           controller: _answerController(field.id),
+          enabled: !_isSubmitting,
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
             labelText: label,
@@ -808,9 +811,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           contentPadding: EdgeInsets.zero,
           title: Text(label),
           value: _checkboxAnswers[field.id] ?? false,
-          onChanged: (value) => setState(() {
-            _checkboxAnswers[field.id] = value;
-          }),
+          onChanged: _isSubmitting
+              ? null
+              : (value) => setState(() {
+                    _checkboxAnswers[field.id] = value;
+                  }),
         );
       case FieldType.DateTime:
         return FormField<DateTime>(
@@ -826,18 +831,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 Text(label, style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
-                  onPressed: () async {
-                    final date = await showAppFlowyDatePicker(
-                      context: context,
-                      initialDate: selected ?? DateTime.now(),
-                      firstDate: DateTime(1900),
-                      lastDate: DateTime(2100),
-                    );
-                    if (date != null) {
-                      _dateAnswers[field.id] = date;
-                      fieldState.didChange(date);
-                    }
-                  },
+                  onPressed: _isSubmitting
+                      ? null
+                      : () async {
+                          final date = await showAppFlowyDatePicker(
+                            context: context,
+                            initialDate: selected ?? DateTime.now(),
+                            firstDate: DateTime(1900),
+                            lastDate: DateTime(2100),
+                          );
+                          if (date != null) {
+                            _dateAnswers[field.id] = date;
+                            fieldState.didChange(date);
+                          }
+                        },
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text(
                     selected == null
@@ -876,9 +883,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   ) {
     return FormField<List<XFile>>(
       initialValue: List<XFile>.from(_fileAnswers[field.id] ?? const []),
-      validator: (files) => required && (files?.isEmpty ?? true)
-          ? 'databaseForm.requiredError'.tr()
-          : null,
+      validator: (files) {
+        if (required && (files?.isEmpty ?? true)) {
+          return 'databaseForm.requiredError'.tr();
+        }
+        if (files?.any((file) => file.path.isEmpty) ?? false) {
+          return 'databaseForm.filePathUnavailable'.tr();
+        }
+        return null;
+      },
       builder: (fieldState) {
         final files = _fileAnswers[field.id] ?? const <XFile>[];
         return Column(
@@ -966,9 +979,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         for (final option in options)
           DropdownMenuItem(value: option.id, child: Text(option.name)),
       ],
-      onChanged: (value) => setState(() {
-        _singleSelectAnswers[field.id] = value;
-      }),
+      onChanged: _isSubmitting
+          ? null
+          : (value) => setState(() {
+                _singleSelectAnswers[field.id] = value;
+              }),
       validator: (value) =>
           required && value == null ? 'databaseForm.requiredError'.tr() : null,
     );
@@ -998,16 +1013,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 dense: true,
                 title: Text(option.name),
                 value: selectedIds.contains(option.id),
-                onChanged: (checked) {
-                  final updated = Set<String>.from(selectedIds);
-                  if (checked == true) {
-                    updated.add(option.id);
-                  } else {
-                    updated.remove(option.id);
-                  }
-                  setState(() => _multiSelectAnswers[field.id] = updated);
-                  fieldState.didChange(updated);
-                },
+                onChanged: _isSubmitting
+                    ? null
+                    : (checked) {
+                        final updated = Set<String>.from(selectedIds);
+                        if (checked == true) {
+                          updated.add(option.id);
+                        } else {
+                          updated.remove(option.id);
+                        }
+                        setState(
+                          () => _multiSelectAnswers[field.id] = updated,
+                        );
+                        fieldState.didChange(updated);
+                      },
               ),
             if (fieldState.errorText != null)
               Text(
@@ -1155,6 +1174,21 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     });
   }
 
+  Future<bool> _hasReadableAttachmentPaths() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Media) continue;
+      for (final file in _fileAnswers[field.id] ?? const <XFile>[]) {
+        if (file.path.isEmpty) return false;
+        try {
+          await file.length();
+        } catch (_) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   Future<void> _submitResponse() async {
     if (_isPreview) return;
     final formState = _responseFormKey.currentState;
@@ -1170,6 +1204,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() {
         _isSubmitting = false;
         _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    if (!await _hasReadableAttachmentPaths()) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'databaseForm.filePathUnavailable'.tr();
       });
       return;
     }
