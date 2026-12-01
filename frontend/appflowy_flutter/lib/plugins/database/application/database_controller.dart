@@ -339,21 +339,8 @@ class DatabaseController {
 
   Future<void> _loadGroups() async {
     if (_usesPagedGroups) {
-      final summariesResult =
-          await _databaseViewBackendSvc.loadGroupSummaries();
-      summariesResult.fold(
-        (summaries) {
-          for (final callback in _groupCallbacks) {
-            callback.onGroupSummaries?.call(summaries.items);
-          }
-        },
-        (err) {
-          Log.error(err);
-          for (final callback in _groupCallbacks) {
-            callback.onGroupSummariesFailed?.call(err);
-          }
-        },
-      );
+      // Gallery/List own summary loading so initial and invalidation reads share
+      // one request generation and stale open responses cannot replace a refresh.
       return;
     }
 

@@ -97,8 +97,22 @@ class GridRowSelectionController extends ChangeNotifier {
   }
 
   void completeDeletion(Iterable<String> rowIds) {
-    _selectedRowIds.removeAll(rowIds);
-    if (_selectedRowIds.isEmpty) _isSelecting = false;
+    removeDeletedRows(rowIds);
+  }
+
+  void removeDeletedRows(Iterable<String> rowIds) {
+    final deletedRowIds = rowIds.toSet();
+    if (deletedRowIds.isEmpty) return;
+    final selectedCount = _selectedRowIds.length;
+    final anchorDeleted =
+        _anchor != null && deletedRowIds.contains(_anchor);
+    _selectedRowIds.removeAll(deletedRowIds);
+    if (anchorDeleted) _anchor = null;
+    if (_selectedRowIds.isEmpty && (selectedCount > 0 || anchorDeleted)) {
+      _isSelecting = false;
+      _anchor = null;
+    }
+    if (_selectedRowIds.length == selectedCount && !anchorDeleted) return;
     notifyListeners();
   }
 }
