@@ -85,6 +85,8 @@
 
 یافتهٔ اولیهٔ audit ردیف ۱۶۴: درج desktop در `document/presentation/editor_plugins/base/insert_page_command.dart` برای `createDatabaseLinkedView` مقدار `ViewPB.extra` منبع را نمی‌فرستد؛ مسیر Mobile در `database/mobile_database_insertion.dart` آن را می‌فرستد. این تفاوت احتمال افت تنظیمات را ایجاد می‌کند، اما انتقال خام `extra` امن/درست فرض نمی‌شود: marker آرشیو، فرم/قالب، metadata Formula/Rollup و تنظیمات نامرتبط هم در آن هستند. مالک P04.05 باید قرارداد کلیدهای قابل‌انتقال را بررسی کند و فقط با allowlist و regression test اقدام کند؛ در ابهام صرفاً گزارش می‌دهد.
 
+یافته‌های انتخاب کارِ محدود: مسئول P04.02 روی fallbackهای Quote/Code/Callout/unknown در `widgets/card/feed_document_snapshot.dart` کار می‌کند که از surface/spacing ثابت به جای توکن‌های تم استفاده می‌کنند؛ pagination و پیاده‌سازی خود Feed reader را دست نمی‌زند. مسئول P04.03 روی CSV ردیف ۳۰۲، برچسب‌ها و خطای تاریخ hardcode فارسی در `grid/presentation/timeline_page.dart` را به fa/en متصل می‌کند؛ منطق/route Calendar تغییر نمی‌کند. مسئول P04.05 هنوز allowlist metadata را audit می‌کند و تا روشن‌شدن قرارداد patch کد ندارد.
+
 مرزهای تعارض: `codex/p04-gallery-list-pagination` برای page/cache/storage گروه‌های Gallery/List؛ `codex/p04-bulk-edit` و CSV ردیف ۴۹ برای bulk update؛ worktree تقویم P12 برای Calendar (ردیف ۵۷)؛ و `codex/p04-04-chart-dashboard-local` برای Chart/Dashboard (ردیف‌های ۵۹ و ۸۴). هر سه شاخه باید از آخرین `origin/main`، بدون دست‌زدن به checkoutها یا worktreeهای قبلی ساخته شوند. UI جدید باید از design tokens semantic استفاده کند، fa/en، RTL/LTR، تم روشن/تیره و دسترس‌پذیری را حفظ کند. تست رگرسیون افزوده شود، اما اجرای تست/build سراسری تا پایان کدنویسی حوزه‌ها و صف QA عقب بماند. Push/merge و ارتقای status هنوز انجام نشده است.
 
 ## P05 — Formula و Rollup بومی
