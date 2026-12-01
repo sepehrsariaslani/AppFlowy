@@ -281,7 +281,7 @@
 - Database performance optimization
 - Database search
 - Database templates
-- Donut charts (legend و بخش‌های دارای فضای کافی درصد سهم را نشان می‌دهند؛ اندازهٔ حفره و مرتب‌سازی دستی بخش‌ها در metadata مستقل view/card ذخیره می‌شوند؛ label بخش‌های بسیار کوچک و QA اجراشده باقی است)
+- Donut charts (legend و بخش‌های دارای فضای کافی درصد سهم را نشان می‌دهند؛ اندازهٔ حفره و مرتب‌سازی دستی بخش‌ها در metadata مستقل view/card ذخیره می‌شوند؛ اندازهٔ label درصد برای قوس‌های باریک به‌صورت تطبیقی از ۱۰ تا ۸ کاهش می‌یابد و هندسه دوباره بررسی می‌شود؛ قوس‌های کوچک‌تر از حد fit و QA اجراشده باقی‌اند)
 - Duplicate view
 
 ### E

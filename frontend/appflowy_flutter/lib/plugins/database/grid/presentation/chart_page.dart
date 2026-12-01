@@ -1760,29 +1760,49 @@ class _DatabaseChartPainter extends CustomPainter {
     required double ringThickness,
     required String label,
   }) {
-    const fontSize = 10.0;
     const fontWeight = FontWeight.w600;
     final textDirection = this.textDirection;
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: TextStyle(
-          color: donutLabelColor,
-          fontSize: fontSize,
-          fontWeight: fontWeight,
-        ),
-      ),
-      textDirection: textDirection,
-    )..layout();
-    if (!chartDonutLabelFits(
+    TextPainter measureAt(double fontSize) => TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              color: donutLabelColor,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            ),
+          ),
+          textDirection: textDirection,
+        )..layout();
+    const maxFontSize = 10.0;
+    final measured = measureAt(maxFontSize);
+    final suggestedFontSize = chartDonutLabelFontSize(
       sweepRadians: sweep,
       radius: radius,
       ringThickness: ringThickness,
-      labelWidth: textPainter.width,
-      labelHeight: textPainter.height,
-    )) {
-      return;
+      labelWidthAtMaxFontSize: measured.width,
+      labelHeightAtMaxFontSize: measured.height,
+    );
+    if (suggestedFontSize == null) return;
+    TextPainter? textPainter;
+    double? fontSize;
+    for (var candidate = suggestedFontSize;
+        candidate >= 8;
+        candidate -= .5) {
+      final candidatePainter =
+          candidate == maxFontSize ? measured : measureAt(candidate);
+      if (chartDonutLabelFits(
+        sweepRadians: sweep,
+        radius: radius,
+        ringThickness: ringThickness,
+        labelWidth: candidatePainter.width,
+        labelHeight: candidatePainter.height,
+      )) {
+        textPainter = candidatePainter;
+        fontSize = candidate;
+        break;
+      }
     }
+    if (textPainter == null || fontSize == null) return;
 
     final outlinePainter = TextPainter(
       text: TextSpan(
@@ -1790,7 +1810,7 @@ class _DatabaseChartPainter extends CustomPainter {
         style: TextStyle(
           foreground: Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.5
+            ..strokeWidth = fontSize * .25
             ..color = surfaceColor,
           fontSize: fontSize,
           fontWeight: fontWeight,

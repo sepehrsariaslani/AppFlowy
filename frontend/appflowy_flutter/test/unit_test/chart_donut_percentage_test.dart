@@ -54,5 +54,38 @@ void main() {
         isFalse,
       );
     });
+
+    test('shrinks labels to fit narrower segments without dropping below 8px', () {
+      expect(
+        chartDonutLabelFontSize(
+          sweepRadians: .5,
+          radius: 100,
+          ringThickness: 20,
+          labelWidthAtMaxFontSize: 22,
+          labelHeightAtMaxFontSize: 12,
+        ),
+        10,
+      );
+      expect(
+        chartDonutLabelFontSize(
+          sweepRadians: .29,
+          radius: 100,
+          ringThickness: 20,
+          labelWidthAtMaxFontSize: 22,
+          labelHeightAtMaxFontSize: 12,
+        ),
+        9.5,
+      );
+      expect(
+        chartDonutLabelFontSize(
+          sweepRadians: .2,
+          radius: 100,
+          ringThickness: 20,
+          labelWidthAtMaxFontSize: 22,
+          labelHeightAtMaxFontSize: 12,
+        ),
+        isNull,
+      );
+    });
   });
 }
