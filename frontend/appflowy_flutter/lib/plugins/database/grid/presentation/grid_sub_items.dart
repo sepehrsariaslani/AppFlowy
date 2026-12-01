@@ -114,9 +114,26 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     if (!_valid) return;
     final generation = ++_loadGeneration;
     final primary = widget.bloc.state.fields.where((field) => field.isPrimary).firstOrNull;
-    if (primary == null) return;
+    if (primary == null) {
+      setState(() => _loadingTitles = false);
+      return;
+    }
     final ids = _ids;
     setState(() => _loadingTitles = true);
+    try {
+      await SubItemService.checkRead(_viewId);
+    } catch (_) {
+      if (_valid && generation == _loadGeneration) {
+        setState(() {
+          _loadingTitles = false;
+          _titles.clear();
+          _tree = null;
+        });
+        _notice('دسترسی خواندن این نما تأیید نشد.', 'Read access could not be verified.');
+      }
+      return;
+    }
+    if (!_valid || generation != _loadGeneration) return;
     for (var offset = 0; offset < ids.length; offset += 12) {
       if (!_valid || generation != _loadGeneration) return;
       final batch = await Future.wait(ids.skip(offset).take(12).map((id) async {
@@ -144,7 +161,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         '${_text(context, 'ردیف بدون عنوان', 'Untitled row')} · ${id.length > 8 ? id.substring(0, 8) : id}';
   }
 
-  Future<void> _move(String child, String? parent, {String? expectedParent}) async {
+  Future<void> _move(String child, String? parent, {required String? expectedParent}) async {
     if (_busy || !_valid || !widget.editable) return;
     final previous = _tree;
     if (previous == null || !previous.canMove(child, parent)) return;
@@ -156,7 +173,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     try {
       final updated = await SubItemService.move(
         viewId: _viewId, child: child, parent: parent,
-        expectedParent: expectedParent ?? previous.parents[child],
+        expectedParent: expectedParent,
         stillValid: () => _valid && _ids.contains(child) &&
             (parent == null || _ids.contains(parent)),
       );
@@ -196,7 +213,8 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     });
     String? created;
     try {
-      final row = await SubItemService.createChildRow(_viewId, parent);
+      final row = await SubItemService.createChildRow(_viewId, parent,
+        stillValid: () => _valid && _ids.contains(parent));
       created = row.id;
       if (!_valid) return;
       final updated = await SubItemService.move(
@@ -223,7 +241,14 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return BlocListener<GridBloc, GridState>(
+      bloc: widget.bloc,
+      listenWhen: (previous, current) => previous.rowInfos.map((r) => r.rowId).join('|') !=
+          current.rowInfos.map((r) => r.rowId).join('|'),
+      listener: (_, state) {
+        if (_tree != null) _loadTitles();
+      },
+      child: AlertDialog(
       title: Text(_text(context, 'زیرمجموعه ردیف‌ها', 'Sub-items')),
       content: SizedBox(
         width: 600,
@@ -296,7 +321,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
                                     switch (action) {
                                       case _Action.create: await _create(entry.id); break;
                                       case _Action.move: await _chooseParent(entry.id); break;
-                                      case _Action.detach: await _move(entry.id, null); break;
+                                      case _Action.detach: await _move(entry.id, null, expectedParent: parent); break;
                                     }
                                   },
                                   itemBuilder: (_) => [
@@ -325,6 +350,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         TextButton(onPressed: () => Navigator.pop(context),
           child: Text(_text(context, 'بستن', 'Close'))),
       ],
+      ),
     );
   }
 }

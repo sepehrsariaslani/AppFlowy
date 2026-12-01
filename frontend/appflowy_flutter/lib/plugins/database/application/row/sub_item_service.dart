@@ -9,7 +9,14 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 
 class SubItemService {
+  static Future<void> checkRead(String viewId) async {
+    if (!await RustPageAccessLevelRepositoryImpl().canReadPage(viewId)) {
+      throw StateError('View cannot be read');
+    }
+  }
+
   static Future<SubItemTree> load(String viewId) async {
+    await checkRead(viewId);
     final view = (await ViewBackendService.getView(viewId)).getOrThrow();
     final extra = view.extra.isEmpty ? <String, dynamic>{} : jsonDecode(view.extra);
     if (extra is! Map) throw const FormatException('Invalid view metadata');
@@ -17,6 +24,7 @@ class SubItemService {
   }
 
   static Future<void> checkWrite(String viewId) async {
+    await checkRead(viewId);
     final view = (await ViewBackendService.getView(viewId)).getOrThrow();
     final access = (await RustPageAccessLevelRepositoryImpl().getAccessLevel(
       viewId, failOnLookupError: true,
@@ -62,9 +70,12 @@ class SubItemService {
 
   /// Creation is deliberately separate from attachment. If metadata fails,
   /// the real newly created row remains available; never delete it on failure.
-  static Future<RowMetaPB> createChildRow(String viewId, String parent) async {
+  static Future<RowMetaPB> createChildRow(String viewId, String parent, {
+    required bool Function() stillValid,
+  }) async {
     await checkWrite(viewId);
     await _checkRow(viewId, parent);
+    if (!stillValid()) throw StateError('View changed');
     return (await RowBackendService.createRow(
       viewId: viewId, position: OrderObjectPositionTypePB.After,
       targetRowId: parent,
