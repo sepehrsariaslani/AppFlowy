@@ -23,7 +23,7 @@ use client_api::entity::guest_dto::{
   RevokeSharedViewAccessRequest, ShareViewWithGuestRequest, SharedUser, SharedViewDetails,
 };
 use client_api::entity::workspace_dto::PublishInfoView;
-use client_api::entity::{AFAccessLevel, AFRole, PublishInfo};
+use client_api::entity::PublishInfo;
 use collab::core::collab::{DataSource, IndexContentReceiver};
 use collab::lock::RwLock;
 use collab_entity::{CollabType, EncodedCollab};
@@ -48,7 +48,7 @@ use flowy_folder_pub::sql::workspace_shared_user_sql::{
   select_all_workspace_shared_users,
 };
 use flowy_folder_pub::sql::workspace_shared_view_sql::{
-  WorkspaceSharedViewTable, replace_all_workspace_shared_views, select_all_workspace_shared_views,
+  WorkspaceSharedViewTable, replace_all_workspace_shared_views,
 };
 use flowy_sqlite::DBConnection;
 use flowy_sqlite::kv::KVStorePreferences;
@@ -1575,98 +1575,61 @@ impl FolderManager {
   ) -> Result<SharedViewDetails, FlowyError> {
     let workspace_id = self.user.workspace_id()?;
     let uid = self.user.user_id()?;
-    let conn = self.user.sqlite_connection(uid)?;
-
-    let mut local_shared_details = None;
-
-    // 1. Get the data from the local database first
-    if let Ok(shared_details) =
-      select_all_workspace_shared_users(conn, &workspace_id.to_string(), &page_id.to_string())
-    {
-      let shared_with = shared_details
-        .into_iter()
-        .map(|user| SharedUser {
-          email: user.email,
-          name: user.name,
-          access_level: AFAccessLevel::from(AFAccessLevelPB::from(user.access_level)),
-          role: AFRole::from(AFRolePB::from(user.role)),
-          avatar_url: if user.avatar_url.is_empty() {
-            None
-          } else {
-            Some(user.avatar_url)
-          },
-        })
-        .collect();
-
-      local_shared_details = Some(SharedViewDetails {
+    let workspace = self.user.get_active_user_workspace()?;
+    if workspace.workspace_type.is_local() {
+      return Ok(SharedViewDetails {
         view_id: *page_id,
-        shared_with,
+        shared_with: vec![],
       });
     }
 
-    // 2. Fetch the data from the cloud service and persist to the local database
-    let cloud_workspace_id = workspace_id;
-    let cloud_page_id = *page_id;
-    let user = self.user.clone();
-    let cloud_service = self.cloud_service.clone();
-    tokio::spawn(async move {
-      if let Some(cloud_service) = cloud_service.upgrade() {
-        if let Ok(details) = cloud_service
-          .get_shared_page_details(&cloud_workspace_id, &cloud_page_id)
-          .await
-        {
-          if let Ok(mut conn) = user.sqlite_connection(uid) {
-            let shared_users = details
-              .shared_with
-              .iter()
-              .enumerate()
-              .map(|(order, user)| {
-                WorkspaceSharedUserTable::new(
-                  cloud_workspace_id.to_string(),
-                  cloud_page_id.to_string(),
-                  user.email.clone(),
-                  user.name.clone(),
-                  user.avatar_url.clone().unwrap_or_default(),
-                  user.role.clone() as i32,
-                  user.access_level as i32,
-                  order as i32,
-                )
-              })
-              .collect::<Vec<_>>();
+    // Permission decisions must not use a SQLite snapshot: it may predate a
+    // revocation. Refresh first; an unavailable Cloud endpoint fails closed.
+    let details = self
+      .cloud_service()?
+      .get_shared_page_details(&workspace_id, page_id)
+      .await?;
 
-            let _ = replace_all_workspace_shared_users(
-              &mut conn,
-              &cloud_workspace_id.to_string(),
-              &cloud_page_id.to_string(),
-              &shared_users,
-            );
+    let mut conn = self.user.sqlite_connection(uid)?;
+    let shared_users = details
+      .shared_with
+      .iter()
+      .enumerate()
+      .map(|(order, user)| {
+        WorkspaceSharedUserTable::new(
+          workspace_id.to_string(),
+          page_id.to_string(),
+          user.email.clone(),
+          user.name.clone(),
+          user.avatar_url.clone().unwrap_or_default(),
+          user.role.clone() as i32,
+          user.access_level as i32,
+          order as i32,
+        )
+      })
+      .collect::<Vec<_>>();
+    replace_all_workspace_shared_users(
+      &mut conn,
+      &workspace_id.to_string(),
+      &page_id.to_string(),
+      &shared_users,
+    )?;
 
-            // Notify UI to refresh the shared page details
-            folder_notification_builder(
-              cloud_page_id.to_string(),
-              FolderNotification::DidUpdateSharedUsers,
-            )
-            .payload(RepeatedSharedUserPB {
-              items: details
-                .shared_with
-                .into_iter()
-                .map(|user| user.into())
-                .collect(),
-            })
-            .send();
-          }
-        }
-      }
-    });
+    folder_notification_builder(
+      page_id.to_string(),
+      FolderNotification::DidUpdateSharedUsers,
+    )
+    .payload(RepeatedSharedUserPB {
+      items: details
+        .shared_with
+        .iter()
+        .cloned()
+        .map(Into::into)
+        .collect(),
+    })
+    .send();
 
-    if let Some(local_shared_details) = local_shared_details {
-      Ok(local_shared_details)
-    } else {
-      Err(FlowyError::new(
-        ErrorCode::Internal,
-        "Failed to get shared page details".to_string(),
-      ))
-    }
+    Ok(details)
   }
 
   /// Publishes a view identified by the given `view_id`.
@@ -2419,109 +2382,81 @@ impl FolderManager {
   /// views, this function will not return the child views.
   pub async fn get_shared_pages(&self) -> FlowyResult<RepeatedSharedViewResponsePB> {
     let uid = self.user.user_id()?;
-    let conn = self.user.sqlite_connection(uid)?;
     let workspace_id = self.user.workspace_id()?;
-    let mut local_shared_views = vec![];
+    let workspace = self.user.get_active_user_workspace()?;
+    if workspace.workspace_type.is_local() {
+      return Ok(RepeatedSharedViewResponsePB { shared_views: vec![] });
+    }
+
+    // The local table can be stale after a remote revoke. Only a fresh Cloud
+    // response may be returned as share evidence; cache it after success.
+    let response = self
+      .cloud_service()?
+      .get_shared_views(&workspace_id)
+      .await?;
 
     let all_views: Vec<Arc<View>> = self.get_all_views().await?;
-    let lock = self
-      .mutex_folder
-      .load_full()
-      .ok_or_else(folder_not_init_error)?;
-    let folder = lock.read().await;
-    // filter the views that are in the trash
-    let trash_ids = Self::get_all_trash_ids(&folder);
-    let all_views = all_views
-      .into_iter()
-      .filter(|view| !trash_ids.contains(&view.id))
-      .collect::<Vec<Arc<View>>>();
+    let all_views = {
+      let lock = self
+        .mutex_folder
+        .load_full()
+        .ok_or_else(folder_not_init_error)?;
+      let folder = lock.read().await;
+      let trash_ids = Self::get_all_trash_ids(&folder);
+      all_views
+        .into_iter()
+        .filter(|view| !trash_ids.contains(&view.id))
+        .collect::<Vec<Arc<View>>>()
+    };
 
-    // 1. Get the data from the local database first
-    if let Ok(shared_views) =
-      select_all_workspace_shared_views(conn, &workspace_id.to_string(), uid)
-    {
-      local_shared_views = shared_views
+    let shared_views: Vec<WorkspaceSharedViewTable> = response
+      .shared_views
+      .iter()
+      .map(|shared_view| WorkspaceSharedViewTable {
+        uid,
+        workspace_id: workspace_id.to_string(),
+        view_id: shared_view.view_id.to_string(),
+        permission_id: shared_view.access_level as i32,
+        created_at: None,
+      })
+      .collect();
+    let mut conn = self.user.sqlite_connection(uid)?;
+    replace_all_workspace_shared_views(
+      &mut conn,
+      &workspace_id.to_string(),
+      uid,
+      &shared_views,
+    )?;
+
+    // The endpoint returns shared roots, not an effective ACL for descendants.
+    // This local subtree expansion remains a documented server-contract gate.
+    let result = RepeatedSharedViewResponsePB {
+      shared_views: response
+        .shared_views
         .into_iter()
         .filter_map(|shared_view| {
           let view = all_views
             .iter()
-            .find(|view| view.id == shared_view.view_id)?;
+            .find(|view| view.id == shared_view.view_id.to_string())?;
           Some(SharedViewPB {
             view: view_pb_with_all_child_views(view.clone(), &|parent_id| {
               all_views
                 .iter()
-                .filter(|v| v.parent_view_id == *parent_id)
+                .filter(|view| view.parent_view_id == *parent_id)
                 .cloned()
                 .collect()
             }),
-            access_level: AFAccessLevelPB::from(shared_view.permission_id),
+            access_level: AFAccessLevelPB::from(shared_view.access_level),
           })
         })
-        .collect();
-    }
-
-    // 2. Fetch the data from the cloud service and persist to the local database
-    let cloud_workspace_id = workspace_id;
-    let user = self.user.clone();
-    let cloud_service = self.cloud_service.clone();
-    tokio::spawn(async move {
-      if let Some(cloud_service) = cloud_service.upgrade() {
-        if let Ok(resp) = cloud_service.get_shared_views(&cloud_workspace_id).await {
-          if let Ok(mut conn) = user.sqlite_connection(uid) {
-            let shared_views: Vec<WorkspaceSharedViewTable> = resp
-              .shared_views
-              .iter()
-              .map(|shared_view| WorkspaceSharedViewTable {
-                uid,
-                workspace_id: workspace_id.to_string(),
-                view_id: shared_view.view_id.to_string(),
-                permission_id: shared_view.access_level as i32,
-                created_at: None,
-              })
-              .collect();
-            let _ = replace_all_workspace_shared_views(
-              &mut conn,
-              &cloud_workspace_id.to_string(),
-              uid,
-              &shared_views,
-            );
-
-            let repeated_shared_view_response = RepeatedSharedViewResponsePB {
-              shared_views: resp
-                .shared_views
-                .into_iter()
-                .filter_map(|shared_view| {
-                  let view = all_views
-                    .iter()
-                    .find(|view| view.id == shared_view.view_id.to_string())?;
-                  Some(SharedViewPB {
-                    view: view_pb_with_all_child_views(view.clone(), &|parent_id| {
-                      all_views
-                        .iter()
-                        .filter(|v| v.parent_view_id == *parent_id)
-                        .cloned()
-                        .collect()
-                    }),
-                    access_level: AFAccessLevelPB::from(shared_view.access_level),
-                  })
-                })
-                .collect(),
-            };
-
-            // Notify UI to refresh the shared views
-            folder_notification_builder(workspace_id, FolderNotification::DidUpdateSharedViews)
-              .payload(repeated_shared_view_response)
-              .send();
-          }
-        }
-      }
-    });
-
-    let local_result = RepeatedSharedViewResponsePB {
-      shared_views: local_shared_views.clone(),
+        .collect(),
     };
 
-    Ok(local_result)
+    folder_notification_builder(workspace_id, FolderNotification::DidUpdateSharedViews)
+      .payload(result.clone())
+      .send();
+
+    Ok(result)
   }
 
   /// Get all the shared views of the workspace.
@@ -2549,48 +2484,38 @@ impl FolderManager {
 
   pub async fn get_shared_view_section(&self, view_id: &str) -> FlowyResult<SharedViewSectionPB> {
     const MAX_LOOP_COUNT: usize = 20;
-    let mut loop_count = 0;
-    let mut current_view_id = view_id.to_string();
+    let actual_section = {
+      let lock = self
+        .mutex_folder
+        .load_full()
+        .ok_or_else(folder_not_init_error)?;
+      let folder = lock.read().await;
 
-    let lock = self
-      .mutex_folder
-      .load_full()
-      .ok_or_else(folder_not_init_error)?;
-    let folder = lock.read().await;
+      resolve_actual_view_section(view_id, MAX_LOOP_COUNT, |current_view_id| {
+        let view = folder.get_view(current_view_id)?;
+        let public_permission = view.space_info().map(|space_info| {
+          matches!(space_info.space_permission, SpacePermission::PublicToAll)
+        });
+        Some((view.parent_view_id.clone(), public_permission))
+      })?
+    };
 
+    let workspace = self.user.get_active_user_workspace()?;
+    let role = workspace.role.unwrap_or(Role::Guest);
+    if workspace.workspace_type.is_local()
+      || (role != Role::Guest && actual_section == SharedViewSectionPB::PublicSection)
+    {
+      return Ok(actual_section);
+    }
+
+    // A cached root cannot establish access. get_shared_pages now waits for
+    // the authenticated Cloud response and propagates errors.
     let flattened_shared_views = self.get_flatten_shared_pages().await?;
-
-    // if the view is in the flattened_shared_views, return the section
     if flattened_shared_views.iter().any(|view| view.id == view_id) {
       return Ok(SharedViewSectionPB::SharedSection);
     }
 
-    loop {
-      if loop_count >= MAX_LOOP_COUNT {
-        return Ok(SharedViewSectionPB::PublicSection);
-      }
-      loop_count += 1;
-
-      let view = folder
-        .get_view(&current_view_id)
-        .ok_or_else(|| FlowyError::record_not_found().with_context("View not found"))?;
-
-      if let Some(space_info) = view.space_info() {
-        return match space_info.space_permission {
-          SpacePermission::PublicToAll => Ok(SharedViewSectionPB::PublicSection),
-          _ => Ok(SharedViewSectionPB::PrivateSection),
-        };
-      }
-
-      let parent_view_id = view.parent_view_id.clone();
-
-      // If parent_view_id is the same as current view id, return public to avoid infinite loop
-      if parent_view_id == current_view_id {
-        return Ok(SharedViewSectionPB::PublicSection);
-      }
-
-      current_view_id = parent_view_id;
-    }
+    Ok(actual_section)
   }
 
   fn flatten_child_views(views: &[ViewPB], flattened_views: &mut Vec<ViewPB>) {
@@ -2605,6 +2530,108 @@ impl FolderManager {
         Self::flatten_child_views(&child_views, flattened_views);
       }
     }
+  }
+}
+
+fn resolve_actual_view_section(
+  view_id: &str,
+  max_depth: usize,
+  mut get_parent_and_space_permission: impl FnMut(&str) -> Option<(String, Option<bool>)>,
+) -> FlowyResult<SharedViewSectionPB> {
+  let mut current_view_id = view_id.to_string();
+  let mut visited = HashSet::new();
+
+  for _ in 0..max_depth {
+    if !visited.insert(current_view_id.clone()) {
+      return Ok(SharedViewSectionPB::PrivateSection);
+    }
+
+    let (parent_view_id, public_permission) =
+      get_parent_and_space_permission(&current_view_id)
+        .ok_or_else(|| FlowyError::record_not_found().with_context("View not found"))?;
+
+    if let Some(is_public) = public_permission {
+      return Ok(if is_public {
+        SharedViewSectionPB::PublicSection
+      } else {
+        SharedViewSectionPB::PrivateSection
+      });
+    }
+
+    if parent_view_id == current_view_id {
+      return Ok(SharedViewSectionPB::PrivateSection);
+    }
+    current_view_id = parent_view_id;
+  }
+
+  // An incomplete or cyclic ancestry is not evidence that a page is public.
+  Ok(SharedViewSectionPB::PrivateSection)
+}
+
+#[cfg(test)]
+mod view_section_ancestry_tests {
+  use super::{resolve_actual_view_section, SharedViewSectionPB};
+  use std::collections::HashMap;
+
+  type ParentMap = HashMap<String, (String, Option<bool>)>;
+
+  fn resolve(parents: &ParentMap, view_id: &str, max_depth: usize) -> SharedViewSectionPB {
+    resolve_actual_view_section(view_id, max_depth, |id| parents.get(id).cloned()).unwrap()
+  }
+
+  #[test]
+  fn self_parent_without_space_permission_is_private() {
+    let parents = HashMap::from([("page".to_string(), ("page".to_string(), None))]);
+
+    assert_eq!(
+      resolve(&parents, "page", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+  }
+
+  #[test]
+  fn cyclic_ancestry_is_private() {
+    let parents = HashMap::from([
+      ("a".to_string(), ("b".to_string(), None)),
+      ("b".to_string(), ("a".to_string(), None)),
+    ]);
+
+    assert_eq!(
+      resolve(&parents, "a", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+  }
+
+  #[test]
+  fn explicit_public_permission_at_depth_limit_is_preserved() {
+    let mut parents = ParentMap::new();
+    for depth in 0..19 {
+      parents.insert(format!("v{depth}"), (format!("v{}", depth + 1), None));
+    }
+    parents.insert("v19".to_string(), ("v19".to_string(), Some(true)));
+
+    assert_eq!(
+      resolve(&parents, "v0", 20),
+      SharedViewSectionPB::PublicSection,
+    );
+  }
+
+  #[test]
+  fn ancestry_beyond_depth_limit_fails_closed() {
+    let mut parents = ParentMap::new();
+    for depth in 0..20 {
+      parents.insert(format!("v{depth}"), (format!("v{}", depth + 1), None));
+    }
+    parents.insert("v20".to_string(), ("v20".to_string(), Some(true)));
+
+    assert_eq!(
+      resolve(&parents, "v0", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+    assert_eq!(
+      resolve(&parents, "v0", 21),
+      SharedViewSectionPB::PublicSection,
+    );
   }
 }
 
