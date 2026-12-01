@@ -24,6 +24,7 @@ import 'package:appflowy/plugins/database/widgets/formula/computed_property_dial
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
@@ -118,6 +119,9 @@ class _TimelinePageState extends State<TimelinePage> {
   DatabaseCallbacks? _databaseCallbacks;
   _TimelineDateDrag? _activeDateDrag;
   TaskDependencyGraph? _dependencies;
+  SubItemTree _subItems = SubItemTree.empty();
+  final Set<String> _collapsedTasks = {};
+  Map<String, SubItemEntry> _hierarchy = {};
   bool _savingDependency = false;
 
   bool _canLink(String source, String target) =>
@@ -142,6 +146,10 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _readDependencies(String extra) {
+    try {
+      final value = extra.isEmpty ? <String, dynamic>{} : jsonDecode(extra);
+      _subItems = value is Map ? SubItemTree.read(value) : SubItemTree.empty();
+    } catch (_) { _subItems = SubItemTree.empty(); }
     try {
       _dependencies = TaskDependencyService.decode(extra);
     } catch (_) {
@@ -349,10 +357,14 @@ class _TimelinePageState extends State<TimelinePage> {
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates =
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
-    final datedRows = visibleRows.where((row) {
+    final datedCandidates = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return range != null;
     }).toList();
+    final projected = _subItems.project(datedCandidates.map((r) => r.rowId), _collapsedTasks);
+    _hierarchy = {for (final entry in projected) entry.id: entry};
+    final byId = {for (final row in datedCandidates) row.rowId: row};
+    final datedRows = [for (final entry in projected) byId[entry.id]!];
     final undatedRows = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
@@ -740,9 +752,7 @@ class _TimelinePageState extends State<TimelinePage> {
               if (tableWidth > 0)
                 Column(children: [
                   for (final row in allRows)
-                    tableCell(_buildRowCard(context,
-                      _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta,
-                      primaryOnly: true)),
+                    tableCell(_buildTaskTableRow(context, row)),
                 ]),
               Expanded(child: chartBody()),
             ]),
@@ -751,6 +761,27 @@ class _TimelinePageState extends State<TimelinePage> {
       ]);
     });
   }
+
+  Widget _buildTaskTableRow(BuildContext context, RowInfo row) {
+    final entry = _hierarchy[row.rowId];
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: ((entry?.depth ?? 0).clamp(0, 7) * 10).toDouble()),
+      child: Row(children: [
+        if (entry != null && entry.childCount > 0) _expandTaskButton(entry)
+        else if (_subItems.enabled) const SizedBox(width: 24),
+        Expanded(child: _buildRowCard(context, _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta, primaryOnly: true)),
+      ]),
+    );
+  }
+
+  Widget _expandTaskButton(SubItemEntry entry) => SizedBox(width: 24, height: 28, child: IconButton(
+    padding: EdgeInsets.zero, iconSize: 16,
+    tooltip: _collapsedTasks.contains(entry.id) ? 'باز کردن زیرمجموعه‌ها' : 'بستن زیرمجموعه‌ها',
+    onPressed: () => setState(() {
+      if (!_collapsedTasks.add(entry.id)) _collapsedTasks.remove(entry.id);
+    }),
+    icon: Icon(_collapsedTasks.contains(entry.id) ? Icons.chevron_left : Icons.expand_more),
+  ));
 
   Widget _buildLaneGrid(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -985,6 +1016,15 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             ),
           ),
+          if (!offRange && width < 100 && left + width + 60 < totalWidth)
+            Positioned(top: 4, left: left + width + 4,
+              width: math.min(240.0, totalWidth - left - width - 4),
+              height: _laneHeight - 8,
+              child: Row(children: [
+                if (_hierarchy[row.rowId]?.childCount case final int count when count > 0)
+                  _expandTaskButton(_hierarchy[row.rowId]!),
+                Expanded(child: _buildRowCard(context, rowMeta, primaryOnly: true)),
+              ])),
           if (editable && _intersectsVisibleRange(range) && _dependencies?.enabled == true && !_rowSelectionController.isSelecting)
             Positioned(
               top: (_laneHeight - 22) / 2,
@@ -1050,7 +1090,11 @@ class _TimelinePageState extends State<TimelinePage> {
   }) {
     final selectionController =
         GridRowSelectionScope.maybeOf(context) ?? _rowSelectionController;
-    final card = _buildRowCard(context, rowMeta);
+    final entry = _hierarchy[rowMeta.id];
+    final card = Row(children: [
+      if (entry != null && entry.childCount > 0) _expandTaskButton(entry),
+      Expanded(child: _buildRowCard(context, rowMeta)),
+    ]);
     if (selectionController.isSelecting) return card;
     if (!editable) return card;
 
