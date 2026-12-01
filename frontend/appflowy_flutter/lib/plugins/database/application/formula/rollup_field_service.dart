@@ -34,12 +34,15 @@ class RollupFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final rawDefinitions = extra[_metadataKey];
-        final definitions = rawDefinitions is Map
-            ? Map<String, dynamic>.from(rawDefinitions)
-            : <String, dynamic>{};
-        final rawFormulas = extra[ComputedFieldMetadata.formulaFieldsKey];
-        if (rawFormulas is Map && rawFormulas.containsKey(fieldId)) {
+        final definitions = ComputedFieldMetadata.readDefinitions(
+          extra,
+          _metadataKey,
+        );
+        final formulas = ComputedFieldMetadata.readDefinitions(
+          extra,
+          ComputedFieldMetadata.formulaFieldsKey,
+        );
+        if (formulas.containsKey(fieldId)) {
           throw const FormatException(
             'این ویژگی هم‌زمان به‌عنوان Formula تعریف شده است.',
           );

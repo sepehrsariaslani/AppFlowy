@@ -17,12 +17,15 @@ class FormulaFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final rawDefinitions = extra[_metadataKey];
-        final definitions = rawDefinitions is Map
-            ? Map<String, dynamic>.from(rawDefinitions)
-            : <String, dynamic>{};
+        final definitions = ComputedFieldMetadata.readDefinitions(
+          extra,
+          _metadataKey,
+        );
+        final rollups = ComputedFieldMetadata.readDefinitions(
+          extra,
+          ComputedFieldMetadata.rollupFieldsKey,
+        );
         definitions[fieldId] = expression;
-        final rawRollups = extra[ComputedFieldMetadata.rollupFieldsKey];
         // Validate against the freshest available view metadata, not just
         // the open editor snapshot. Preserve the previous definition on error.
         FormulaDependencyPlan.forController(
@@ -31,9 +34,7 @@ class FormulaFieldService {
           expression: expression,
           formulaForField: (id) =>
               definitions.containsKey(id) ? '${definitions[id]}' : null,
-          rollupForField: (id) => rawRollups is Map
-              ? RollupDefinition.fromJson(rawRollups[id])
-              : null,
+          rollupForField: (id) => RollupDefinition.fromJson(rollups[id]),
         );
         extra[_metadataKey] = definitions;
         ComputedFieldMetadata.markCurrent(extra);

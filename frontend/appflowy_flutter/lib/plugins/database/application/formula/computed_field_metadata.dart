@@ -18,26 +18,49 @@ class ComputedFieldMetadata {
         version == currentVersion;
   }
 
+  /// Returns a mutable copy of a Formula or Rollup definitions map.
+  ///
+  /// Missing maps are valid for views that do not use computed properties.
+  /// Invalid maps and unsupported versions must fail before a caller writes
+  /// metadata, so a save cannot replace unreadable definitions with an empty
+  /// map.
+  static Map<String, dynamic> readDefinitions(
+    Map<dynamic, dynamic> metadata,
+    String key,
+  ) {
+    if (!canRead(metadata)) {
+      throw const FormatException(
+        'Unsupported computed database metadata version',
+      );
+    }
+
+    final value = metadata[key];
+    if (value == null) return <String, dynamic>{};
+    if (value is! Map) {
+      throw const FormatException('Invalid computed field definitions');
+    }
+
+    final definitions = <String, dynamic>{};
+    for (final entry in value.entries) {
+      final fieldId = entry.key;
+      if (fieldId is! String || fieldId.isEmpty) {
+        throw const FormatException('Invalid computed field identifier');
+      }
+      definitions[fieldId] = entry.value;
+    }
+    return definitions;
+  }
+
   /// Extracts computed property IDs for consumers that must hide the backing
   /// RichText cells, such as read-only previews and source selectors.
   static Set<String> computedFieldIds(Object? value) {
     if (value is! Map) {
       throw const FormatException('Invalid computed database metadata');
     }
-    if (!canRead(value)) {
-      throw const FormatException(
-        'Unsupported computed database metadata version',
-      );
-    }
 
     final ids = <String>{};
     for (final key in [formulaFieldsKey, rollupFieldsKey]) {
-      final definitions = value[key];
-      if (definitions == null) continue;
-      if (definitions is! Map) {
-        throw const FormatException('Invalid computed field definitions');
-      }
-      ids.addAll(definitions.keys.whereType<String>());
+      ids.addAll(readDefinitions(value, key).keys);
     }
     return Set.unmodifiable(ids);
   }

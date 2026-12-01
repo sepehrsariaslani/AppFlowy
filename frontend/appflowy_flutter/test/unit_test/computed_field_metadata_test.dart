@@ -35,6 +35,51 @@ void main() {
       );
     });
 
+    test('copies definitions and rejects malformed maps or field IDs', () {
+      final metadata = <String, dynamic>{
+        ComputedFieldMetadata.formulaFieldsKey: {'formula-id': '1 + 1'},
+      };
+
+      final copy = ComputedFieldMetadata.readDefinitions(
+        metadata,
+        ComputedFieldMetadata.formulaFieldsKey,
+      );
+      copy['other-id'] = '2 + 2';
+
+      expect(
+        metadata[ComputedFieldMetadata.formulaFieldsKey],
+        {'formula-id': '1 + 1'},
+      );
+      expect(
+        () => ComputedFieldMetadata.readDefinitions(
+          {
+            ComputedFieldMetadata.formulaFieldsKey: 'not-a-definition-map',
+          },
+          ComputedFieldMetadata.formulaFieldsKey,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ComputedFieldMetadata.readDefinitions(
+          {
+            ComputedFieldMetadata.formulaFieldsKey: {1: '1 + 1'},
+          },
+          ComputedFieldMetadata.formulaFieldsKey,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => ComputedFieldMetadata.readDefinitions(
+          {
+            ComputedFieldMetadata.versionKey: 2,
+            ComputedFieldMetadata.formulaFieldsKey: {'formula-id': 'future'},
+          },
+          ComputedFieldMetadata.formulaFieldsKey,
+        ),
+        throwsFormatException,
+      );
+    });
+
     test('marks current format without replacing stored definitions', () {
       final metadata = <String, dynamic>{
         'databaseFormulaFields': {'formula-id': 'prop("number-id") + 1'},
