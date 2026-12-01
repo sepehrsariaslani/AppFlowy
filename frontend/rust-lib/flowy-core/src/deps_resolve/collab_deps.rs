@@ -1,7 +1,8 @@
 use collab_entity::CollabType;
 use collab_integrate::collab_builder::WorkspaceCollabIntegrate;
 use collab_integrate::{CollabSnapshot, PersistenceError, SnapshotPersistence};
-use diesel::dsl::count_star;
+use diesel::dsl::{count_star, sql as raw_sql};
+use diesel::sql_types::BigInt;
 use diesel::SqliteConnection;
 use flowy_error::FlowyError;
 use flowy_sqlite::{
@@ -184,6 +185,24 @@ impl CollabSnapshotSql {
       .order(dsl::timestamp.desc())
       .first::<CollabSnapshotRow>(conn)
       .ok()
+  }
+
+  pub(crate) fn get_snapshot_size(
+    document_id: &str,
+    snapshot_id: &str,
+    conn: &mut SqliteConnection,
+  ) -> Result<Option<usize>, FlowyError> {
+    let result = collab_snapshot::table
+      .filter(collab_snapshot::id.eq(snapshot_id))
+      .filter(collab_snapshot::object_id.eq(document_id))
+      .select(raw_sql::<BigInt>("length(data)"))
+      .first::<i64>(conn);
+
+    match result {
+      Ok(size) => Ok(Some(size.max(0) as usize)),
+      Err(diesel::result::Error::NotFound) => Ok(None),
+      Err(error) => Err(error.into()),
+    }
   }
 
   #[allow(dead_code)]

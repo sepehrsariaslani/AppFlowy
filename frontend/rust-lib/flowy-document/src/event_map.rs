@@ -38,6 +38,10 @@ pub fn init(document_manager: Weak<DocumentManager>) -> AFPlugin {
       DocumentEvent::GetDocumentSnapshot,
       get_snapshot_data_handler,
     )
+    .event(
+      DocumentEvent::GetDocumentSnapshotPreview,
+      get_snapshot_preview_handler,
+    )
     .event(DocumentEvent::CreateText, create_text_handler)
     .event(DocumentEvent::ApplyTextDeltaEvent, apply_text_delta_handler)
     .event(DocumentEvent::ConvertDocument, convert_document_handler)
@@ -137,4 +141,10 @@ pub enum DocumentEvent {
 
   #[event(input = "OpenDocumentPayloadPB", output = "DocumentTextPB")]
   GetDocumentText = 20,
+
+  #[event(
+    input = "DocumentSnapshotPreviewPayloadPB",
+    output = "DocumentSnapshotPreviewPB"
+  )]
+  GetDocumentSnapshotPreview = 21,
 }

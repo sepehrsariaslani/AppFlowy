@@ -50,6 +50,17 @@ class DocumentService {
     );
   }
 
+  Future<FlowyResult<DocumentSnapshotPreviewPB, FlowyError>>
+      getDocumentSnapshotPreview({
+    required String documentId,
+    required String snapshotId,
+  }) async {
+    final payload = DocumentSnapshotPreviewPayloadPB()
+      ..documentId = documentId
+      ..snapshotId = snapshotId;
+    return DocumentEventGetDocumentSnapshotPreview(payload).send();
+  }
+
   Future<FlowyResult<(DocumentDataPB, BlockPB, Node), FlowyError>>
       getDocumentNode({
     required String documentId,

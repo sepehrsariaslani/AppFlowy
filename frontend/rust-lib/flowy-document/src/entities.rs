@@ -479,6 +479,53 @@ pub struct DocumentSnapshotPB {
   pub encoded_v1: Vec<u8>,
 }
 
+#[derive(Default, Debug, ProtoBuf)]
+pub struct DocumentSnapshotPreviewPayloadPB {
+  #[pb(index = 1)]
+  pub document_id: String,
+
+  #[pb(index = 2)]
+  pub snapshot_id: String,
+}
+
+pub struct DocumentSnapshotPreviewParams {
+  pub document_id: Uuid,
+  pub snapshot_id: String,
+}
+
+impl TryInto<DocumentSnapshotPreviewParams> for DocumentSnapshotPreviewPayloadPB {
+  type Error = ErrorCode;
+
+  fn try_into(self) -> Result<DocumentSnapshotPreviewParams, Self::Error> {
+    let document_id =
+      NotEmptyStr::parse(self.document_id).map_err(|_| ErrorCode::DocumentIdIsEmpty)?;
+    let document_id = Uuid::from_str(&document_id.0).map_err(|_| ErrorCode::InvalidParams)?;
+    let snapshot_id = NotEmptyStr::parse(self.snapshot_id)
+      .map_err(|_| ErrorCode::InvalidParams)?
+      .0;
+
+    Ok(DocumentSnapshotPreviewParams {
+      document_id,
+      snapshot_id,
+    })
+  }
+}
+
+#[derive(Default, Debug, ProtoBuf)]
+pub struct DocumentSnapshotPreviewPB {
+  #[pb(index = 1)]
+  pub object_id: String,
+
+  #[pb(index = 2)]
+  pub text: String,
+
+  #[pb(index = 3)]
+  pub is_available: bool,
+
+  #[pb(index = 4)]
+  pub is_truncated: bool,
+}
+
 #[derive(Debug, Default, ProtoBuf)]
 pub struct DocumentSnapshotStatePB {
   #[pb(index = 1)]
