@@ -30,22 +30,32 @@ class RowCardContainer extends StatelessWidget {
         builder: (context, notifier, _) {
           final shouldBuildAccessory = buildAccessoryWhen?.call() ?? true;
 
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              if (HardwareKeyboard.instance.isShiftPressed) {
-                onShiftTap?.call(context);
-              } else {
-                onTap(context);
-              }
-            },
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
-              child: _CardEnterRegion(
-                shouldBuildAccessory: shouldBuildAccessory,
-                accessories: accessories,
-                onTapAccessory: openAccessory,
-                child: child,
+          void activate() {
+            if (HardwareKeyboard.instance.isShiftPressed) {
+              onShiftTap?.call(context);
+            } else {
+              onTap(context);
+            }
+          }
+
+          return Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              canRequestFocus: true,
+              focusColor:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+              hoverColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              splashColor: Colors.transparent,
+              onTap: activate,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 36),
+                child: _CardEnterRegion(
+                  shouldBuildAccessory: shouldBuildAccessory,
+                  accessories: accessories,
+                  onTapAccessory: openAccessory,
+                  child: child,
+                ),
               ),
             ),
           );
