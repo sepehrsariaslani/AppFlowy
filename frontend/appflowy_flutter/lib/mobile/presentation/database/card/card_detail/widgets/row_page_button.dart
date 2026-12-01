@@ -41,6 +41,9 @@ class _OpenRowPageButtonState extends State<OpenRowPageButton> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
+    readOnly: widget.databaseController.shouldProtectRichTextField(
+      widget.cellContext.fieldId,
+    ),
   );
 
   ViewPB? view;
