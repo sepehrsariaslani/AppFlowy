@@ -112,6 +112,7 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _savingTableVisibility = false;
   bool _savingLayout = false;
   bool _creatingRow = false;
+  double? _creationAnchor, _creationCursor;
   bool _calendarBusy = false;
   String? _sourceTitle;
   bool _searchVisible = false;
@@ -854,13 +855,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     _buildLaneGrid(context),
                     // Undated rows are scheduled from the toolbar.
                   ])),
-                if (editable) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-                  onPressed: _creatingRow ? null : () async {
-                    final field = state.fields.firstWhereOrNull((f) => f.id == _effectiveDateFieldId(state.fields));
-                    if (field == null) return;
-                    final date = await _pickDate(_rangeStart);
-                    if (mounted && context.mounted && date != null) await _createRowOnDate(context, field, date);
-                  }, icon: const Icon(Icons.add, size: 16), label: const Text('وظیفه جدید'))),
+                if (editable) _buildCreationLane(context, state, totalWidth, chartWidth),
                 if (allRows.isEmpty && !isLoadingDates)
                   Padding(padding: const EdgeInsets.all(16),
                     child: Text('databaseTimeline.empty'.tr())),
@@ -909,6 +904,55 @@ class _TimelinePageState extends State<TimelinePage> {
         )),
       ]);
     });
+  }
+
+  Widget _buildCreationLane(BuildContext context, GridState state, double totalWidth, double chartWidth) {
+    final field = state.fields.firstWhereOrNull((f) => f.id == _effectiveDateFieldId(state.fields));
+    final colors = Theme.of(context).colorScheme;
+    DateTime dateAt(double x) {
+      final units = _hourly ? 24 : 1;
+      final index = (x / _dayWidth * units).floor().clamp(0, _visibleDays * units - 1).toInt();
+      return TimelineCalendar.shift(_rangeStart, index, hourly: _hourly);
+    }
+    void clear() => setState(() { _creationAnchor = null; _creationCursor = null; });
+    final first = _creationAnchor, last = _creationCursor;
+    final step = _hourly ? _dayWidth / 24 : _dayWidth;
+    final lo = first == null || last == null ? 0.0 : math.min(first, last);
+    final hi = first == null || last == null ? 0.0 : math.max(first, last);
+    return MouseRegion(cursor: _creatingRow || field == null ? SystemMouseCursors.basic : SystemMouseCursors.precise,
+      child: GestureDetector(behavior: HitTestBehavior.opaque,
+        onTapUp: field == null || _creatingRow ? null : (event) {
+          if (event.localPosition.dx < totalWidth) unawaited(_createRowOnDate(context, field, dateAt(event.localPosition.dx), includeTime: _hourly));
+        },
+        onHorizontalDragStart: field == null || _creatingRow ? null : (event) {
+          if (event.localPosition.dx >= totalWidth) return;
+          setState(() { _creationAnchor = event.localPosition.dx; _creationCursor = _creationAnchor; });
+        },
+        onHorizontalDragUpdate: (event) {
+          if (_creationAnchor == null) return;
+          setState(() => _creationCursor = event.localPosition.dx.clamp(0.0, totalWidth - .01).toDouble());
+        },
+        onHorizontalDragCancel: clear,
+        onHorizontalDragEnd: (event) {
+          final start = _creationAnchor, end = _creationCursor;
+          clear();
+          if (field == null || start == null || end == null || _creatingRow) return;
+          final from = dateAt(math.min(start, end));
+          final to = dateAt(math.max(start, end));
+          unawaited(_createRowOnDate(context, field, from, endDate: to, includeTime: _hourly));
+        },
+        child: SizedBox(width: chartWidth, height: _laneHeight, child: Stack(children: [
+          _buildLaneGrid(context),
+          if (first != null && last != null) Positioned(
+            left: (lo / step).floor() * step, top: 4, bottom: 4,
+            width: math.min(totalWidth - (lo / step).floor() * step, ((hi / step).floor() - (lo / step).floor() + 1) * step),
+            child: DecoratedBox(decoration: BoxDecoration(color: colors.primary.withValues(alpha: .22),
+              border: Border.all(color: colors.primary), borderRadius: BorderRadius.circular(4)))),
+          if (first == null) PositionedDirectional(start: 8, top: 4, bottom: 4, child: IgnorePointer(
+            child: Row(children: [Icon(Icons.add, size: 16, color: colors.onSurfaceVariant), const SizedBox(width: 4),
+              Text('جدید؛ کلیک یا کشیدن برای تعیین بازه', style: TextStyle(color: colors.onSurfaceVariant))]))),
+        ]))),
+    );
   }
 
   bool _supportsCategory(FieldInfo field) => field.fieldType == FieldType.SingleSelect || field.fieldType == FieldType.Checkbox;
@@ -1087,13 +1131,23 @@ class _TimelinePageState extends State<TimelinePage> {
                   decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
                   child: Text(_persianDigits('${hour.toString().padLeft(2, '0')}:۰۰'),
                     style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant))),
-          if (!_hourly)
+          if (_settings.scale == TimelineScale.fiveYears)
+            for (var month = 0; month < 60; month++)
+              Builder(builder: (context) {
+                final date = TimelineCalendar.addMonths(_rangeStart, month);
+                final end = TimelineCalendar.addMonths(date, 1);
+                return Container(width: _calendarDaysBetween(date, end) * _dayWidth,
+                  alignment: Alignment.center, child: Text(Jalali.fromDateTime(date).formatter.mN,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall));
+              }),
+          if (!_hourly && _settings.scale != TimelineScale.fiveYears)
           for (var index = 0; index < _visibleDays; index += step)
             Builder(builder: (context) {
               final date = _addCalendarDays(_rangeStart, index);
               final count = math.min(step, _visibleDays - index);
               final isToday = step == 1 && _sameDay(date, today);
-              final label = step == 1 && (_settings.scale == TimelineScale.week || _settings.scale == TimelineScale.biWeek)
+              final label = _settings.scale == TimelineScale.fiveYears ? Jalali.fromDateTime(date).formatter.mN
+                  : step == 1 && (_settings.scale == TimelineScale.week || _settings.scale == TimelineScale.biWeek)
                   ? '${_weekdayLabel(date)} ${_dayNumberLabel(date)}'
                   : _dayNumberLabel(date);
               return Container(
@@ -1975,26 +2029,42 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _createRowOnDate(
     BuildContext context,
     FieldInfo dateField,
-    DateTime date,
+    DateTime date, {DateTime? endDate, bool includeTime = false}
   ) async {
     if (_creatingRow || !await canWriteView(widget.view.id) || !mounted || !context.mounted || _creatingRow) return;
     if (_effectiveDateFieldId(_gridBloc.state.fields) != dateField.id) return;
+    final separateEnd = _effectiveEndDateFieldId(_gridBloc.state.fields);
     setState(() => _creatingRow = true);
     try {
     final result = await RowBackendService.createRow(
       viewId: widget.view.id,
       withCells: (builder) => builder.insertDate(dateField, date),
     );
-    result.fold(
-      (row) { if (mounted && context.mounted) { _goToDate(date); unawaited(_openRowNow(context, row)); } },
-      (_) {
-        if (mounted && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('databaseTimeline.createFailed'.tr())),
-          );
+    if (result.isFailure) throw StateError('Create failed');
+    final row = result.getOrThrow();
+    if (includeTime || endDate != null) {
+      var complete = false;
+      try {
+        if (mounted && await canWriteView(widget.view.id) && mounted &&
+            _effectiveDateFieldId(_gridBloc.state.fields) == dateField.id &&
+            _effectiveEndDateFieldId(_gridBloc.state.fields) == separateEnd) {
+          final start = await DateCellBackendService(viewId: widget.view.id, fieldId: dateField.id, rowId: row.id)
+            .update(date: date, includeTime: includeTime, isRange: endDate != null && separateEnd == null,
+              endDate: separateEnd == null ? endDate : null);
+          complete = start.isSuccess;
+          if (complete && endDate != null && separateEnd != null) {
+            complete = mounted && await canWriteView(widget.view.id) && mounted;
+            if (complete) {
+              final end = await DateCellBackendService(viewId: widget.view.id, fieldId: separateEnd, rowId: row.id)
+                .update(date: endDate, includeTime: includeTime, isRange: false);
+              complete = end.isSuccess;
+            }
+          }
         }
-      },
-    );
+      } catch (_) { complete = false; }
+      if (!complete && mounted) ScaffoldMessenger.maybeOf(this.context)?.showSnackBar(const SnackBar(content: Text('وظیفه ساخته شد؛ ذخیره کامل بازه تأیید نشد.')));
+    }
+    if (mounted && context.mounted) { _refreshDates(); _goToDate(date); unawaited(_openRowNow(context, row)); }
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ایجاد وظیفه ناموفق بود.')));
     } finally { if (mounted) setState(() => _creatingRow = false); }
@@ -2446,6 +2516,18 @@ class _TimelineLaneGridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final shade = Paint()..color = weekendColor;
     final line = Paint()..color = gridColor..strokeWidth = .7;
+    if (dayWidth < 8) {
+      var month = Jalali.fromDateTime(start);
+      var date = Jalali(month.year, month.month).toDateTime();
+      for (var i = 0; i <= 61; i++) {
+        final index = TimelineGeometry.daysBetween(start, date);
+        if (index > count) break;
+        if (index >= 0) canvas.drawLine(Offset(index * dayWidth, 0), Offset(index * dayWidth, size.height), line);
+        date = TimelineCalendar.addMonths(date, 1);
+      }
+      canvas.drawLine(Offset(0, size.height - .5), Offset(size.width, size.height - .5), line);
+      return;
+    }
     for (var index = 0; index < count; index++) {
       final weekday = DateTime(start.year, start.month, start.day + index).weekday;
       final weekend = persian ? weekday == DateTime.friday
