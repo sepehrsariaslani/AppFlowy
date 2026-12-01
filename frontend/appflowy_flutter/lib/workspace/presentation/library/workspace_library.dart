@@ -290,13 +290,17 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
     setState(() => _busy = true);
     try {
       final profile = (await UserBackendService.getCurrentUserProfile()).toNullable();
-      if (!_valid || profile?.id.toString() != _userId) return;
+      final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
+      if (!_valid || profile?.id.toString() != _userId ||
+          workspace?.id != widget.workspaceId) return;
       final latest = (await ViewBackendService.getView(view.id)).toNullable();
       if (latest != null && !widget.isArchived(latest) &&
           await _access.canReadPage(latest.id) && _valid) {
         Navigator.of(context).pop(latest);
         return;
       }
+      if (_valid) setState(() => _failed = true);
+    } catch (_) {
       if (_valid) setState(() => _failed = true);
     } finally {
       if (_valid) setState(() => _busy = false);
@@ -343,9 +347,12 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
   String _date(int seconds) {
     if (seconds <= 0) return '—';
     final date = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    if (date.year < 1900 || date.year > 2200) return '—';
     if (context.locale.languageCode == 'fa') {
       final j = Jalali.fromDateTime(date);
-      return '${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}';
+      final raw = '${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}';
+      return raw.replaceAllMapped(RegExp(r'[0-9]'), (match) =>
+        '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)]);
     }
     return DateFormat.yMMMd(context.locale.toString()).format(date);
   }
