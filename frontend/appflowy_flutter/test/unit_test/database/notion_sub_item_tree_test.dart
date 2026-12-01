@@ -36,6 +36,23 @@ void main() {
     }}), throwsFormatException);
   });
 
+  test('sub-items enable state preserves existing relationships and flat projection', () {
+    final tree=SubItemTree.empty().move('b','a');
+    final disabled=tree.setEnabled(false);
+    final extra=<String,dynamic>{};
+    disabled.write(extra);
+    final loaded=SubItemTree.read(extra);
+    expect(loaded.enabled,isFalse);
+    expect(loaded.parents,{'b':'a'});
+    expect(loaded.project(['b','a'],{}).map((e)=>e.depth),[0,0]);
+    expect(loaded.setEnabled(true).project(['b','a'],{}).map((e)=>e.id),['a','b']);
+  });
+  test('legacy hierarchy metadata remains enabled', () {
+    final tree=SubItemTree.read({SubItemTree.metadataKey:{
+      'version':1,'parents':{'child':'parent'},
+    }});
+    expect(tree.enabled,isTrue);
+  });
   test('deep nesting projects iteratively', () {
     final extra = {SubItemTree.metadataKey: {
       'version': 1, 'parents': {for(var i=1;i<2000;i++) '$i':'${i-1}'},
