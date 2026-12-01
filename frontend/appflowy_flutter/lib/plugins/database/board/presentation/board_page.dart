@@ -12,6 +12,8 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/board/application/board_actions_bloc.dart';
+import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/board/presentation/widgets/board_column_header.dart';
@@ -274,6 +276,65 @@ class _BoardContentState extends State<_BoardContent> {
   final AppFlowyBoardScrollController scrollManager =
       AppFlowyBoardScrollController();
   late ViewPB _currentView = widget.view;
+  bool _bulkEditing = false;
+
+  Future<void> _bulkEdit() async {
+    if (_bulkEditing) return;
+    final bloc = context.read<BoardBloc>();
+    final viewId = bloc.viewId;
+    final selected = widget.focusScope.value.map((row) => row.rowId).toSet();
+    bool stillValid() => mounted && !bloc.isClosed && bloc.viewId == viewId &&
+        BulkCellValues.sameSelection(selected,
+          widget.focusScope.value.map((row) => row.rowId).toSet());
+    setState(() => _bulkEditing = true);
+    try {
+      await showDatabaseBulkEdit(context: context, viewId: viewId,
+        selected: selected, stillValid: stillValid);
+    } finally {
+      if (mounted) setState(() => _bulkEditing = false);
+    }
+  }
+
+  Widget _withBulkToolbar(BuildContext context, Widget board) {
+    if (widget.shrinkWrap) return board;
+    final editable = context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (editable)
+          ValueListenableBuilder<List<GroupedRowId>>(
+            valueListenable: widget.focusScope,
+            builder: (context, cards, _) {
+              final count = cards.map((row) => row.rowId).toSet().length;
+              if (count == 0) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 8, 4),
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('grid.row.selectedRowsCount'.tr(args: [count.toString()])),
+                    TextButton.icon(
+                      onPressed: _bulkEditing || count > BulkCellValues.maxRows ? null : _bulkEdit,
+                      icon: _bulkEditing ? const SizedBox.square(dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined),
+                      label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
+                    ),
+                    TextButton(
+                      onPressed: _bulkEditing ? null : () => widget.focusScope.clear(),
+                      child: Text('grid.row.clearSelection'.tr()),
+                    ),
+                    if (count > BulkCellValues.maxRows)
+                      Text(bulkText(context, 'سقف ویرایش گروهی: ۱۰۰۰ ردیف', 'Bulk edit limit: 1,000 rows')),
+                  ],
+                ),
+              );
+            },
+          ),
+        Expanded(child: board),
+      ],
+    );
+  }
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
 
   final config = const AppFlowyBoardConfig(
@@ -377,7 +438,7 @@ class _BoardContentState extends State<_BoardContent> {
       ],
       child: FocusScope(
         autofocus: true,
-        child: BoardShortcutContainer(
+        child: _withBulkToolbar(context, BoardShortcutContainer(
           focusScope: widget.focusScope,
           child: Padding(
             padding: const EdgeInsets.only(top: 8.0),
@@ -474,7 +535,7 @@ class _BoardContentState extends State<_BoardContent> {
               },
             ),
           ),
-        ),
+        )),
       ),
     );
   }

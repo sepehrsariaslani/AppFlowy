@@ -4,6 +4,8 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/database/board/board.dart';
 import 'package:appflowy/mobile/presentation/database/board/widgets/group_card_header.dart';
 import 'package:appflowy/mobile/presentation/database/card/card.dart';
+import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/board/application/board_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
@@ -115,8 +117,27 @@ class _BoardContentState extends State<_BoardContent> {
   late final ScrollController scrollController;
   final Set<GroupedRowId> _selectedCards = {};
   bool _selectionMode = false;
+  bool _bulkEditing = false;
+
+  Future<void> _bulkEdit(BuildContext context) async {
+    if (_bulkEditing || !_selectionMode) return;
+    final bloc = context.read<BoardBloc>();
+    final viewId = bloc.viewId;
+    final selected = _selectedCards.map((card) => card.rowId).toSet();
+    bool stillValid() => mounted && context.mounted && !bloc.isClosed &&
+        _selectionMode && bloc.viewId == viewId &&
+        BulkCellValues.sameSelection(selected, _selectedCards.map((card) => card.rowId).toSet());
+    setState(() => _bulkEditing = true);
+    try {
+      await showDatabaseBulkEdit(context: context, viewId: viewId,
+        selected: selected, stillValid: stillValid);
+    } finally {
+      if (mounted) setState(() => _bulkEditing = false);
+    }
+  }
 
   void _toggleSelection(GroupedRowId groupedRowId) {
+    if (_bulkEditing) return;
     setState(() {
       if (!_selectedCards.add(groupedRowId)) {
         _selectedCards.remove(groupedRowId);
@@ -125,12 +146,12 @@ class _BoardContentState extends State<_BoardContent> {
   }
 
   void _clearSelection() {
-    if (!mounted || _selectedCards.isEmpty) return;
+    if (!mounted || _bulkEditing || _selectedCards.isEmpty) return;
     setState(() => _selectedCards.clear());
   }
 
   void _setSelectionMode(bool enabled) {
-    if (!mounted) return;
+    if (!mounted || _bulkEditing) return;
     setState(() {
       _selectionMode = enabled;
       if (!enabled) _selectedCards.clear();
@@ -139,13 +160,13 @@ class _BoardContentState extends State<_BoardContent> {
 
   void _deleteSelectedCards(BuildContext context) {
     final selectedCards = List<GroupedRowId>.of(_selectedCards);
-    if (selectedCards.isEmpty) return;
+    if (_bulkEditing || selectedCards.isEmpty) return;
     NavigatorOkCancelDialog(
       message: selectedCards.length == 1
           ? LocaleKeys.grid_row_deleteCardPrompt.tr()
           : 'grid.row.deleteSelectedCardsPrompt'.tr(),
       onOkPressed: () {
-        if (!mounted || !context.mounted) return;
+        if (!mounted || !context.mounted || _bulkEditing) return;
         context.read<BoardBloc>().add(BoardEvent.deleteCards(selectedCards));
         _clearSelection();
       },
@@ -153,31 +174,40 @@ class _BoardContentState extends State<_BoardContent> {
   }
 
   Widget _buildSelectionBar(BuildContext context, {required bool canDelete}) {
+    final count = _selectedCards.map((card) => card.rowId).toSet().length;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 8),
-      child: Row(
+      child: Wrap(
+        spacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Text(
-              'board.selectedCardsCount'.tr(args: ['${_selectedCards.length}']),
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ),
+          Text('grid.row.selectedRowsCount'.tr(args: [count.toString()]),
+            style: Theme.of(context).textTheme.labelLarge),
           IconButton(
             tooltip: 'board.clearSelection'.tr(),
-            onPressed: _selectedCards.isEmpty ? null : _clearSelection,
+            onPressed: _bulkEditing || count == 0 ? null : _clearSelection,
             icon: const Icon(Icons.close),
+          ),
+          TextButton.icon(
+            onPressed: !canDelete || _bulkEditing || count == 0 ||
+                count > BulkCellValues.maxRows ? null : () => _bulkEdit(context),
+            icon: _bulkEditing ? const SizedBox.square(dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined),
+            label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(
             tooltip: LocaleKeys.grid_row_delete.tr(),
-            onPressed: canDelete ? () => _deleteSelectedCards(context) : null,
+            onPressed: canDelete && !_bulkEditing && count > 0
+                ? () => _deleteSelectedCards(context) : null,
             icon: const Icon(Icons.delete_outline),
           ),
           IconButton(
             tooltip: 'board.doneSelecting'.tr(),
-            onPressed: () => _setSelectionMode(false),
+            onPressed: _bulkEditing ? null : () => _setSelectionMode(false),
             icon: const Icon(Icons.check),
           ),
+          if (count > BulkCellValues.maxRows)
+            Text(bulkText(context, 'سقف ویرایش گروهی: ۱۰۰۰ ردیف', 'Bulk edit limit: 1,000 rows')),
         ],
       ),
     );
