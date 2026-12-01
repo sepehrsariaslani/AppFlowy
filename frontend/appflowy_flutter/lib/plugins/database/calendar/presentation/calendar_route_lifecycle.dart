@@ -6,6 +6,7 @@ class CalendarRouteLifecycle {
   bool _isActive = true;
   final Set<VoidCallback> _listeners = {};
   String? _workspaceId;
+  bool _hasObservedWorkspace = false;
 
   bool get isActive => _isActive;
 
@@ -16,7 +17,11 @@ class CalendarRouteLifecycle {
   void removeListener(VoidCallback listener) => _listeners.remove(listener);
 
   void observeWorkspaceId(String? workspaceId) {
-    if (workspaceId == null) return;
+    if (!_hasObservedWorkspace) {
+      _workspaceId = workspaceId;
+      _hasObservedWorkspace = true;
+      return;
+    }
 
     final previousWorkspaceId = _workspaceId;
     _workspaceId = workspaceId;

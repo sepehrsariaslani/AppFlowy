@@ -121,17 +121,16 @@ void main() {
     expect(invalidations, 1);
   });
 
-  test('mobile route is invalidated when the owning workspace changes', () {
+  test('mobile route invalidates when an active workspace becomes null', () {
     final lifecycle = CalendarRouteLifecycle();
     var invalidations = 0;
     lifecycle.addListener(() => invalidations++);
 
     lifecycle.observeWorkspaceId(null);
     lifecycle.observeWorkspaceId('workspace-a');
-    lifecycle.observeWorkspaceId(null);
     expect(lifecycle.isActive, isTrue);
 
-    lifecycle.observeWorkspaceId('workspace-b');
+    lifecycle.observeWorkspaceId(null);
 
     expect(lifecycle.isActive, isFalse);
     expect(invalidations, 1);
