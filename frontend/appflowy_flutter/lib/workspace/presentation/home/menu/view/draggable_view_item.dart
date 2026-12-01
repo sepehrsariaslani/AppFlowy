@@ -3,6 +3,7 @@ import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/widgets/draggable_item/draggable_item.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,6 +17,28 @@ enum DraggableHoverPosition {
 }
 
 const kDraggableViewItemDividerHeight = 2.0;
+
+/// Visual surface for a page while it is being dragged in the sidebar.
+/// It follows the active AppFlowy theme, including custom themes.
+class SidebarViewDragFeedback extends StatelessWidget {
+  const SidebarViewDragFeedback({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    return Container(
+      key: const ValueKey('sidebar-view-drag-feedback'),
+      width: 250,
+      decoration: BoxDecoration(
+        color: theme.surfaceColorScheme.primary,
+        borderRadius: BorderRadius.circular(theme.borderRadius.m),
+      ),
+      child: child,
+    );
+  }
+}
 
 class DraggableViewItem extends StatefulWidget {
   const DraggableViewItem({

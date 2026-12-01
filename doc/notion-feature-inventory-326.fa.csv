@@ -273,7 +273,7 @@ Shareable forms,S,ناتمام یا فقط بخشی,فرم داخل فضای ک�
 Sharing permissions,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Show confirmation,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Sidebar,S,موجود/معادل در کد,سایدبار Folder/Space با resize جهت‌دار و کنترل collapse قابل دسترسی و نشانگر پایدار انتخاب اصلاح شد؛ QA اجرایی باز است.
-Sidebar edit controls,S,ناتمام یا فقط بخشی,کنترل keyboard/focus صفحه و disclosure جهت‌دار و resize اضافه یا اصلاح شد؛ عملیات DnD و QA واقعی و parity کامل باز است. P02: reveal اجداد در صف مشترک و عبور تاریخچه از مقصد ناموجود؛ QA باز.
+Sidebar edit controls,S,ناتمام یا فقط بخشی,کنترل keyboard/focus صفحه و disclosure جهت‌دار و resize اضافه یا اصلاح شد؛ feedback کشیدن صفحه در Page Tree رنگ semantic surfaceColorScheme.primary و radius توکنی borderRadius.m را از تم جاری می‌گیرد و تست widget روشن/تیره افزوده شده ولی اجرا نشده است. DnD موجود است و QA واقعی و parity کامل باز است. P02: reveal اجداد در صف مشترک و QA باز؛ عبور از مقصد تاریخچهٔ ناموجود با lookup تازه و حذف فقط RecordNotFound در TabsBloc پیاده شده است.
 Sidebar sections,S,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Site analytics,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Site themes and styling,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

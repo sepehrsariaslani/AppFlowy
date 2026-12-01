@@ -411,14 +411,7 @@ class _InnerViewItemState extends State<InnerViewItem> {
                   to.parentViewId,
                 )
             : null,
-        feedback: (context) => Container(
-          width: 250,
-          decoration: BoxDecoration(
-            color: Brightness.light == Theme.of(context).brightness
-                ? Colors.white
-                : Colors.black54,
-            borderRadius: BorderRadius.circular(8),
-          ),
+        feedback: (context) => SidebarViewDragFeedback(
           child: ViewItem(
             view: widget.view,
             parentView: widget.parentView,
