@@ -100,6 +100,27 @@ void main() {
       );
     });
 
+    test('database number values remain numeric in expressions', () {
+      expect(FormulaExpressionEvaluator.numberPropertyValue('۱۲٫۵'), 12.5);
+      expect(FormulaExpressionEvaluator.numberPropertyValue(''), isNull);
+      expect(FormulaExpressionEvaluator.numberPropertyValue('invalid'), isNull);
+      expect(FormulaExpressionEvaluator.numberPropertyValue('0'), 0);
+      expect(
+        evaluator.evaluate(
+          'prop("a") + prop("b")',
+          propertyValue: (id) => FormulaExpressionEvaluator.numberPropertyValue(
+            id == 'a' ? '20' : '3',
+          ),
+        ),
+        23,
+      );
+    });
+
+    test('dateBetween follows the documented signed argument order', () {
+      expect(evaluate('dateBetween(parseDate("2024-01-03"), parseDate("2024-01-01"), "days")'), 2);
+      expect(evaluate('dateBetween(parseDate("2024-01-01"), parseDate("2024-01-03"), "days")'), -2);
+    });
+
     test('incorrect function arity still reports an error', () {
       expect(() => evaluate('"12".toNumber(1)'), throwsFormatException);
       expect(() => evaluate('toNumber()'), throwsFormatException);
