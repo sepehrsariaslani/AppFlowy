@@ -509,3 +509,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۱ دسامبر — P07 URL validation: بررسی مختصات اکنون داخل مرز خطای اعتبارسنجی URL قرار دارد؛ درصدگذاری UTF-8 ناقص/نامعتبر در پارامتر Google Maps و OSM باید به‌صورت URL نامعتبر رد شود. آزمون موجود برای UTF-8 درصدگذاری‌شده حفظ شده؛ تست، analyze و build اجرا نشده‌اند و در QA گروهی بررسی می‌شود.
 
 - ۱ دسامبر — feat: semantics ردیف List در موبایل؛ P04.01. MobileRowCardTapTarget نقش button و action screen reader را به همان callback بازکردن وصل می‌کند؛ pointer tap حفظ شده است. تست widget برای role/action و لمس نوشته شد اما اجرا نشده؛ analyze/build/Cloud طبق plan به صف QA موکول‌اند. هیچ کد Rust، صفحه‌بندی یا Chart لمس نشد. گام بعد: اجرای regression و QA VoiceOver/TalkBack؛ native List و visibility مستقل گروه همچنان بازند.
+
+
+### ممیزی قرارداد دادهٔ Location برای P07 (۱ دسامبر ۲۰۲۶)
+
+- روی `5cefb8f`، Location و parser موجود تکرار نشدند. FieldType محلی در Rust wire valueهای ۰ تا ۱۴ دارد و مقدار ناشناخته به `RichText` تبدیل می‌شود؛ `collab-database` روی revision `4dfccef` pin است و CellPB بایت opaque حمل می‌کند. افزودن نوع فقط در این checkout می‌تواند داده را برای کلاینت قدیمی نادرست تعبیر کند.
+- سند `doc/p07-location-field-contract.fa.md` شکاف schema/API بین Collab، Rust و Flutter، guard سازگاری، changeset/codec، migration بدون تغییر ID و حفظ ACL/privacy را ثبت می‌کند. این پیشنهاد تا تأیید upstream قرارداد نیست؛ هیچ کد، provider، persistence یا دادهٔ ردیفی تغییر نکرد.
+- فقط `git diff --check` اجرا شد؛ تست/analyze/build و Cloud در صف QA گروهی باقی‌اند. Inventory ردیف Map view همچنان «غایب» است. گام بعد: تثبیت upstream schema/API و سپس round-trip field/cell در Rust و Flutter.
