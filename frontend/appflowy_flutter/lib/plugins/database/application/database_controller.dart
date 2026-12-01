@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
@@ -134,6 +133,7 @@ class DatabaseController {
   final ValueNotifier<int> computedFieldsRevision = ValueNotifier(0);
   final Map<String, String> _formulaFields = {};
   final Map<String, RollupDefinition> _rollupFields = {};
+  bool _protectAllRichTextFields = false;
 
   String? formulaForField(String fieldId) => _formulaFields[fieldId];
 
@@ -143,30 +143,31 @@ class DatabaseController {
 
   bool isRollupField(String fieldId) => _rollupFields.containsKey(fieldId);
 
-  void _loadComputedFieldDefinitions(String rawExtra) {
-    if (rawExtra.isEmpty) return;
-    try {
-      final decoded = jsonDecode(rawExtra);
-      if (decoded is! Map) return;
-      final metadata = Map<String, dynamic>.from(decoded);
-      if (!ComputedFieldMetadata.canRead(metadata)) {
-        Log.error(
-          'Unsupported computed database metadata version: '
-          '${metadata[ComputedFieldMetadata.versionKey]}',
-        );
-        return;
-      }
+  /// Protects known computed backing cells and fails closed for this view when
+  /// its computed metadata cannot be read safely.
+  bool shouldProtectRichTextField(String fieldId) =>
+      _protectAllRichTextFields ||
+      isFormulaField(fieldId) ||
+      isRollupField(fieldId);
 
-      final definitions = ComputedFieldMetadata.read(metadata);
-      _formulaFields
-        ..clear()
-        ..addAll(definitions.formulas);
-      _rollupFields
-        ..clear()
-        ..addAll(definitions.rollups);
-    } catch (error) {
-      Log.error('Failed to read calculated database property metadata: $error');
+  void _loadComputedFieldDefinitions(String rawExtra) {
+    final result = ComputedFieldMetadata.readViewExtra(rawExtra);
+    final definitions = result.definitions;
+    if (definitions == null) {
+      _protectAllRichTextFields = result.mustProtectRichText;
+      Log.error(
+        'Failed to read calculated database property metadata; '
+        'protecting RichText cells: ${result.error}',
+      );
+      return;
     }
+
+    _formulaFields
+      ..clear()
+      ..addAll(definitions.formulas);
+    _rollupFields
+      ..clear()
+      ..addAll(definitions.rollups);
   }
 
   void setFormulaField(String fieldId, String expression) {

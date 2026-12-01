@@ -83,6 +83,9 @@ class CardCellBuilder {
           cellContext: cellContext,
           editableNotifier: cellNotifier,
           showNotes: hasNotes,
+          readOnly: databaseController.shouldProtectRichTextField(
+            cellContext.fieldId,
+          ),
         ),
       FieldType.URL => URLCardCell(
           key: key,

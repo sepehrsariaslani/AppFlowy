@@ -38,11 +38,13 @@ class TextCardCell extends CardCell<TextCardCellStyle> with EditableCell {
     required this.cellContext,
     this.showNotes = false,
     this.editableNotifier,
+    this.readOnly = false,
   });
 
   final DatabaseController databaseController;
   final CellContext cellContext;
   final bool showNotes;
+  final bool readOnly;
 
   @override
   final EditableCardNotifier? editableNotifier;
@@ -57,6 +59,7 @@ class _TextCellState extends State<TextCardCell> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
+    readOnly: widget.readOnly,
   );
   late final TextEditingController _textEditingController;
   final focusNode = SingleListenerFocusNode();
@@ -67,7 +70,8 @@ class _TextCellState extends State<TextCardCell> {
     _textEditingController =
         TextEditingController(text: cellBloc.state.content);
 
-    if (widget.editableNotifier?.isCellEditing.value ?? false) {
+    if (!widget.readOnly &&
+        (widget.editableNotifier?.isCellEditing.value ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         focusNode.requestFocus();
         cellBloc.add(const TextCellEvent.enableEdit(true));
@@ -85,7 +89,9 @@ class _TextCellState extends State<TextCardCell> {
     if (!focusNode.hasFocus) {
       widget.editableNotifier?.isCellEditing.value = false;
       cellBloc.add(const TextCellEvent.enableEdit(false));
-      cellBloc.add(TextCellEvent.updateText(_textEditingController.text));
+      if (!widget.readOnly) {
+        cellBloc.add(TextCellEvent.updateText(_textEditingController.text));
+      }
     }
   }
 
@@ -96,11 +102,11 @@ class _TextCellState extends State<TextCardCell> {
       }
 
       final isEditing = widget.editableNotifier?.isCellEditing.value ?? false;
-      if (isEditing) {
+      if (isEditing && !widget.readOnly) {
         WidgetsBinding.instance
             .addPostFrameCallback((_) => focusNode.requestFocus());
       }
-      cellBloc.add(TextCellEvent.enableEdit(isEditing));
+      cellBloc.add(TextCellEvent.enableEdit(isEditing && !widget.readOnly));
     });
   }
 
@@ -215,7 +221,7 @@ class _TextCellState extends State<TextCardCell> {
       selector: (state) => state.enableEdit,
       builder: (context, isEditing) {
         return IgnorePointer(
-          ignoring: !isEditing,
+          ignoring: !isEditing || widget.readOnly,
           child: CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -231,8 +237,8 @@ class _TextCellState extends State<TextCardCell> {
               maxLines: null,
               minLines: 1,
               textInputAction: TextInputAction.done,
-              readOnly: !isEditing,
-              enableInteractiveSelection: isEditing,
+              readOnly: !isEditing || widget.readOnly,
+              enableInteractiveSelection: isEditing && !widget.readOnly,
               style: widget.style.titleTextStyle,
               decoration: InputDecoration(
                 contentPadding: widget.style.padding,

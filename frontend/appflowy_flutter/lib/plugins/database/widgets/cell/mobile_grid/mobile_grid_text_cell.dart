@@ -14,8 +14,9 @@ class MobileGridTextCellSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return Row(
       children: [
         const HSpace(10),
@@ -33,6 +34,7 @@ class MobileGridTextCellSkin extends IEditableTextCellSkin {
           child: TextField(
             controller: textEditingController,
             focusNode: focusNode,
+            readOnly: readOnly,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontSize: 15,
                 ),

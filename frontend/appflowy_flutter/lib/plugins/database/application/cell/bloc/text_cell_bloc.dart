@@ -9,13 +9,14 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'text_cell_bloc.freezed.dart';
 
 class TextCellBloc extends Bloc<TextCellEvent, TextCellState> {
-  TextCellBloc({required this.cellController})
+  TextCellBloc({required this.cellController, this.readOnly = false})
       : super(TextCellState.initial(cellController)) {
     _dispatch();
     _startListening();
   }
 
   final TextCellController cellController;
+  final bool readOnly;
   void Function()? _onCellChangedFn;
 
   @override
@@ -44,6 +45,7 @@ class TextCellBloc extends Bloc<TextCellEvent, TextCellState> {
             }
           },
           updateText: (String text) {
+            if (readOnly) return;
             // If the content is null, it indicates that either the cell is empty (no data)
             // or the cell data is still being fetched from the backend and is not yet available.
             if (state.content != null && state.content != text) {

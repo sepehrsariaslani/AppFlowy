@@ -144,8 +144,9 @@ class _TitleSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return BlocSelector<TextCellBloc, TextCellState, String>(
       selector: (state) => state.content ?? "",
       builder: (context, content) {
@@ -155,52 +156,58 @@ class _TitleSkin extends IEditableTextCellSkin {
         return BlocBuilder<DatabaseDocumentTitleBloc,
             DatabaseDocumentTitleState>(
           builder: (context, state) {
+            final titleButton = FlowyButton(
+              useIntrinsicWidth: true,
+              onTap: () {},
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              text: Row(
+                children: [
+                  if (state.icon != null) ...[
+                    RawEmojiIconWidget(emoji: state.icon!, emojiSize: 14),
+                    const HSpace(4.0),
+                  ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 180),
+                    child: FlowyText.regular(
+                      name,
+                      overflow: TextOverflow.ellipsis,
+                      fontSize: 14.0,
+                      figmaLineHeight: 18.0,
+                    ),
+                  ),
+                ],
+              ),
+            );
             return FlowyTooltip(
               message: name,
-              child: AppFlowyPopover(
-                constraints: const BoxConstraints(
-                  maxWidth: 300,
-                  maxHeight: 44,
-                ),
-                direction: PopoverDirection.bottomWithLeftAligned,
-                offset: const Offset(0, 18),
-                popupBuilder: (_) {
-                  return RenameRowPopover(
-                    textController: textEditingController,
-                    icon: state.icon ?? EmojiIconData.none(),
-                    onUpdateIcon: (icon) {
-                      context
-                          .read<DatabaseDocumentTitleBloc>()
-                          .add(DatabaseDocumentTitleEvent.updateIcon(icon));
-                    },
-                    onUpdateName: (text) =>
-                        bloc.add(TextCellEvent.updateText(text)),
-                    tabs: const [PickerTabType.emoji],
-                  );
-                },
-                child: FlowyButton(
-                  useIntrinsicWidth: true,
-                  onTap: () {},
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  text: Row(
-                    children: [
-                      if (state.icon != null) ...[
-                        RawEmojiIconWidget(emoji: state.icon!, emojiSize: 14),
-                        const HSpace(4.0),
-                      ],
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 180),
-                        child: FlowyText.regular(
-                          name,
-                          overflow: TextOverflow.ellipsis,
-                          fontSize: 14.0,
-                          figmaLineHeight: 18.0,
-                        ),
+              child: readOnly
+                  ? titleButton
+                  : AppFlowyPopover(
+                      constraints: const BoxConstraints(
+                        maxWidth: 300,
+                        maxHeight: 44,
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                      direction: PopoverDirection.bottomWithLeftAligned,
+                      offset: const Offset(0, 18),
+                      popupBuilder: (_) {
+                        return RenameRowPopover(
+                          textController: textEditingController,
+                          icon: state.icon ?? EmojiIconData.none(),
+                          onUpdateIcon: (icon) {
+                            context
+                                .read<DatabaseDocumentTitleBloc>()
+                                .add(DatabaseDocumentTitleEvent.updateIcon(icon));
+                          },
+                          onUpdateName: (text) {
+                            if (!readOnly) {
+                              bloc.add(TextCellEvent.updateText(text));
+                            }
+                          },
+                          tabs: const [PickerTabType.emoji],
+                        );
+                      },
+                      child: titleButton,
+                    ),
             );
           },
         );

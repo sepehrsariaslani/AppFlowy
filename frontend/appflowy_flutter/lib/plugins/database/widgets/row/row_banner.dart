@@ -634,8 +634,9 @@ class _TitleSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -646,6 +647,7 @@ class _TitleSkin extends IEditableTextCellSkin {
       child: TextField(
         controller: textEditingController,
         focusNode: focusNode,
+        readOnly: readOnly,
         autofocus: true,
         textDirection: workspaceDirection(context),
         textAlign: TextAlign.start,
@@ -663,7 +665,9 @@ class _TitleSkin extends IEditableTextCellSkin {
           isCollapsed: true,
         ),
         onEditingComplete: () {
-          bloc.add(TextCellEvent.updateText(textEditingController.text));
+          if (!readOnly) {
+            bloc.add(TextCellEvent.updateText(textEditingController.text));
+          }
         },
       ),
     );

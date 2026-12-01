@@ -32,8 +32,9 @@ abstract class IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  );
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  });
 }
 
 class EditableTextCell extends EditableCellWidget {
@@ -42,11 +43,13 @@ class EditableTextCell extends EditableCellWidget {
     required this.databaseController,
     required this.cellContext,
     required this.skin,
+    this.readOnly = false,
   });
 
   final DatabaseController databaseController;
   final CellContext cellContext;
   final IEditableTextCellSkin skin;
+  final bool readOnly;
 
   @override
   GridEditableTextCell<EditableTextCell> createState() => _TextCellState();
@@ -59,6 +62,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
+    readOnly: widget.readOnly,
   );
 
   @override
@@ -97,6 +101,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
               cellBloc,
               focusNode,
               _textEditingController,
+              readOnly: widget.readOnly,
             );
           },
         ),
@@ -117,7 +122,8 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
 
   @override
   Future<void> focusChanged() {
-    if (mounted &&
+    if (!widget.readOnly &&
+        mounted &&
         !cellBloc.isClosed &&
         cellBloc.state.content != _textEditingController.text.trim()) {
       cellBloc
