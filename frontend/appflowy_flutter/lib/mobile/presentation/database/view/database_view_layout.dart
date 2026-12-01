@@ -104,29 +104,21 @@ class MobileCalendarViewLayoutSettings extends StatelessWidget {
           color: Theme.of(context).hintColor,
         ),
       ),
-      FlowyOptionTile.checkbox(
-        text: symbols.WEEKDAYS[0],
-        isSelected: firstDayOfWeek! == 0,
-        onTap: () {
-          context.read<CalendarSettingBloc>().add(
-                const CalendarSettingEvent.updateLayoutSetting(
-                  firstDayOfWeek: 0,
-                ),
-              );
-        },
-      ),
-      FlowyOptionTile.checkbox(
-        text: symbols.WEEKDAYS[1],
-        isSelected: firstDayOfWeek == 1,
-        showTopBorder: false,
-        onTap: () {
-          context.read<CalendarSettingBloc>().add(
-                const CalendarSettingEvent.updateLayoutSetting(
-                  firstDayOfWeek: 1,
-                ),
-              );
-        },
-      ),
+      ...symbols.WEEKDAYS.indexed.map((entry) {
+        final (dayIndex, dayName) = entry;
+        return FlowyOptionTile.checkbox(
+          text: dayName,
+          isSelected: firstDayOfWeek == dayIndex,
+          showTopBorder: dayIndex == 0,
+          onTap: () {
+            context.read<CalendarSettingBloc>().add(
+                  CalendarSettingEvent.updateLayoutSetting(
+                    firstDayOfWeek: dayIndex,
+                  ),
+                );
+          },
+        );
+      }),
     ];
   }
 

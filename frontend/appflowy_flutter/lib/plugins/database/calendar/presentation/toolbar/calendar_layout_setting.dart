@@ -281,8 +281,6 @@ class FirstDayOfWeek extends StatelessWidget {
       popupBuilder: (context) {
         final symbols =
             DateFormat.EEEE(context.locale.toLanguageTag()).dateSymbols;
-        // DateSymbols weekday indexes start on Sunday and end on Saturday.
-        final len = symbols.WEEKDAYS.length;
         final items = symbols.WEEKDAYS.indexed.map((entry) {
           return StartFromButton(
             title: entry.$2,
@@ -296,13 +294,13 @@ class FirstDayOfWeek extends StatelessWidget {
         }).toList();
 
         return SizedBox(
-          width: 100,
+          width: 180,
           child: ListView.separated(
             shrinkWrap: true,
             itemBuilder: (_, index) => items[index],
             separatorBuilder: (_, __) =>
                 VSpace(GridSize.typeOptionSeparatorHeight),
-            itemCount: len,
+            itemCount: items.length,
           ),
         );
       },
