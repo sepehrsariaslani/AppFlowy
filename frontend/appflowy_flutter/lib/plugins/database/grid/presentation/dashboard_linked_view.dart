@@ -16,6 +16,7 @@ import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:collection/collection.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 /// Uses the dashboard's existing read-only source session instead of opening
@@ -75,13 +76,19 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
   Future<String> _title(String rowId) async {
     final revision = _revision;
     final primary = widget.state.fields.firstWhereOrNull((field) => field.isPrimary);
-    if (primary == null) return 'بدون عنوان';
+    if (primary == null) return 'databaseFeed.referenceUntitledRow'.tr();
+    if (primary.fieldType == FieldType.RichText &&
+        widget.source.computedFieldIds.contains(primary.id)) {
+      return 'databaseFeed.referenceUntitledRow'.tr();
+    }
     if (!await widget.source.authorize() || !mounted || revision != _revision) throw StateError('Source unavailable');
     final result = await CellBackendService.getCell(viewId: widget.view.id,
       cellContext: CellContext(fieldId: primary.id, rowId: rowId));
     if (result.isFailure || !mounted || revision != _revision) throw StateError('Cell unavailable');
     final title = utf8.decode(result.getOrThrow().data);
-    return title.trim().isEmpty ? 'بدون عنوان' : title;
+    return title.trim().isEmpty
+        ? 'databaseFeed.referenceUntitledRow'.tr()
+        : title;
   }
 
   Future<void> _open(RowInfo row) async {
@@ -133,6 +140,10 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
   }
 
   Widget _row(RowInfo row, {String? groupId}) {
+    final primary = widget.state.fields.firstWhereOrNull((field) => field.isPrimary);
+    final protectsPrimaryTitle = primary != null &&
+        primary.fieldType == FieldType.RichText &&
+        widget.source.computedFieldIds.contains(primary.id);
     final colors = Theme.of(context).colorScheme;
     final child = Material(color: colors.surface, borderRadius: BorderRadius.circular(6),
       child: InkWell(borderRadius: BorderRadius.circular(6), onTap: () => _open(row),
@@ -141,8 +152,14 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
           const SizedBox(width: 6),
           Expanded(child: FutureBuilder<String>(
             future: _titles.putIfAbsent(row.rowId, () => _title(row.rowId)),
-            builder: (context, state) => Text(state.hasError ? 'خواندن ناموفق' : state.data ?? '…',
-              maxLines: 2, overflow: TextOverflow.ellipsis),
+            builder: (context, state) {
+              final title = protectsPrimaryTitle
+                  ? 'databaseFeed.referenceUntitledRow'.tr()
+                  : state.hasError
+                      ? 'خواندن ناموفق'
+                      : state.data ?? '…';
+              return Text(title, maxLines: 2, overflow: TextOverflow.ellipsis);
+            },
           )),
         ]))));
     if (!_canMove || _moving || groupId == null) return child;

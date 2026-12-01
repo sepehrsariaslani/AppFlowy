@@ -148,8 +148,21 @@ class DashboardSourceSession extends Cubit<GridState> {
   void start() {
     _folderListener.start(
       onViewUpdated: (updated) {
-        if (view == null || updated.name != view!.name || updated.extra != view!.extra ||
-            updated.layout != view!.layout) _schedule();
+        final current = view;
+        if (current == null) {
+          _schedule();
+          return;
+        }
+        if (updated.extra != current.extra) {
+          // The old rows may contain RichText backing cells whose computed
+          // metadata just changed. Hide that snapshot before the debounce.
+          invalidate();
+          _schedule();
+          return;
+        }
+        if (updated.name != current.name || updated.layout != current.layout) {
+          _schedule();
+        }
       },
       onViewDeleted: (_) => invalidate(),
       onViewMoveToTrash: (_) => invalidate(),
@@ -204,6 +217,12 @@ class DashboardSourceSession extends Cubit<GridState> {
     final fresh = await access.getAuthorizedView(viewId);
     if (_closed || revision != _revision) return false;
     if (fresh == null) {
+      invalidate();
+      return false;
+    }
+    if (view == null || fresh.extra != view!.extra) {
+      // Do not authorize a title/cell read from a snapshot whose computed
+      // property definitions no longer match the current view metadata.
       invalidate();
       return false;
     }

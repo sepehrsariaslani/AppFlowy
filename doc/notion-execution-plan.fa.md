@@ -81,6 +81,8 @@
 - [ ] P05.03 filter/sort/group/calculation بر خروجی محاسبه و rollup تودرتو؛ editor و validation. ایجاد Formula/Rollup از منوی واحد New Property در Grid دسکتاپ و موبایل اضافه شد؛ نوع محاسبه‌ای در Edit Property ستون دسکتاپ نمایش داده و بدون ردیف قابل ویرایش است. مدل native، تغییر نوع property موجود، سایر نماها و ویرایش header موبایل همچنان بازند. تست قرارداد شماره‌های `FieldType` و سازگاری marker metadata افزوده‌اند؛ اجرای تست‌ها و analyze/build طبق برنامه به QA گروهی موکول است.
 - معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
 
+- ۱ دسامبر — audit مسیرهای title lookup مستقیم: Dashboard linked view، جست‌وجوی Timeline، فهرست بدون تاریخ Timeline و انتخاب‌گرهای والد Grid/Inline Sub-items، Sprints و Task Dependencies اکنون backing عنوان RichText محاسباتی را نمایش نمی‌دهند؛ metadata ناشناخته از guard همان DatabaseController محافظت می‌شود و cache پاک می‌شود. rendererهای عمومی `EditableTextCell` و `TextCardCell` نیز مقدار محافظت‌شده را نمایش/کپی نمی‌کنند و فوکوس ویرایش را می‌بندند. `OpenRowPageButton` فقط guard ویرایش commit `7f4d0d1` را دارد؛ title ثابت آن هنوز جداگانه بررسی می‌خواهد. اصلاح Chart در worktree مالک Chart ثبت شده اما در `origin/main=7f4d0d1` نیست؛ برای پرهیز از هم‌پوشانی تغییر نکرد. تست/build طبق درخواست اجرا نشد.
+
 ## P06 — Buttons و Templates
 - [ ] P06.01 database button property، تعریف و اجرای action، مجوز و تأیید destructive actions.
 - [ ] P06.02 chain چند action، row templates با property/media و body، duplicate/import.

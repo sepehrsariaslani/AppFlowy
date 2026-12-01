@@ -65,15 +65,38 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
     readOnly: widget.readOnly,
   );
 
+  bool get _protectsBacking =>
+      widget.readOnly ||
+      widget.databaseController.shouldProtectRichTextField(
+        widget.cellContext.fieldId,
+      );
+
   @override
   void initState() {
     super.initState();
-    _textEditingController =
-        TextEditingController(text: cellBloc.state.content);
+    _textEditingController = TextEditingController(
+      text: _protectsBacking ? "" : cellBloc.state.content,
+    );
+    widget.databaseController.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
+  }
+
+  void _onComputedFieldsChanged() {
+    if (_protectsBacking) {
+      _textEditingController.clear();
+      focusNode.unfocus();
+      if (!cellBloc.isClosed) {
+        cellBloc.add(const TextCellEvent.enableEdit(false));
+      }
+    } else {
+      _textEditingController.text = cellBloc.state.content ?? "";
+    }
   }
 
   @override
   void dispose() {
+    widget.databaseController.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     _textEditingController.dispose();
     cellBloc.close();
     super.dispose();
@@ -90,19 +113,28 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
           // If you don't, the old value in textEditingController will persist and
           // overwrite the correct value, leading to inconsistencies between the
           // displayed text and the actual data.
-          _textEditingController.text = state.content ?? "";
+          _textEditingController.text =
+              _protectsBacking ? "" : state.content ?? "";
         },
-        child: Builder(
-          builder: (context) {
-            return widget.skin.build(
-              context,
-              widget.cellContainerNotifier,
-              widget.databaseController.compactModeNotifier,
-              cellBloc,
-              focusNode,
-              _textEditingController,
-              readOnly: widget.readOnly,
-            );
+        child: ValueListenableBuilder<int>(
+          valueListenable: widget.databaseController.computedFieldsRevision,
+          builder: (context, _, __) {
+            // A RichText cell may contain the legacy backing value for a computed
+            // field. Keep it out of every editable-cell skin, including read-only
+            // skins, until the metadata is known to be safe.
+            if (_protectsBacking) return const SizedBox.shrink();
+
+            return Builder(
+              builder: (context) => widget.skin.build(
+                context,
+                widget.cellContainerNotifier,
+                widget.databaseController.compactModeNotifier,
+                cellBloc,
+                focusNode,
+                _textEditingController,
+                readOnly: widget.readOnly,
+              ),
+            ),
           },
         ),
       ),
@@ -114,15 +146,15 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
 
   @override
   void onRequestFocus() {
-    focusNode.requestFocus();
+    if (!_protectsBacking) focusNode.requestFocus();
   }
 
   @override
-  String? onCopy() => cellBloc.state.content;
+  String? onCopy() => _protectsBacking ? null : cellBloc.state.content;
 
   @override
   Future<void> focusChanged() {
-    if (!widget.readOnly &&
+    if (!_protectsBacking &&
         mounted &&
         !cellBloc.isClosed &&
         cellBloc.state.content != _textEditingController.text.trim()) {

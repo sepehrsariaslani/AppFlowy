@@ -1,18 +1,20 @@
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'dart:async';
 import 'dart:convert';
-import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:collection/collection.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -74,10 +76,32 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Set<String> get _visible=>widget.controller.rowCache.rowInfos.map((r)=>r.rowId).toSet();
   bool get _canEdit=>widget.editable&&!_busy&&_plan!=null;
 
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.controller.shouldProtectRichTextField(field.id);
+
+  void _onComputedFieldsChanged() {
+    if (!_valid) return;
+    _titlesGeneration++;
+    _titles.clear();
+    setState(() {});
+    if (_plan != null) unawaited(_loadTitles());
+  }
+
   @override
-  void initState(){super.initState();widget.controller.addListener(onDatabaseChanged:_callbacks);_reload();}
+  void initState(){
+    super.initState();
+    widget.controller.addListener(onDatabaseChanged:_callbacks);
+    widget.controller.computedFieldsRevision.addListener(_onComputedFieldsChanged);
+    _reload();
+  }
   @override
-  void dispose(){_titlesGeneration++;widget.controller.removeListener(onDatabaseChanged:_callbacks);super.dispose();}
+  void dispose(){
+    _titlesGeneration++;
+    widget.controller.removeListener(onDatabaseChanged:_callbacks);
+    widget.controller.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
+    super.dispose();
+  }
 
   Future<void> _reload() async {
     if (!_valid||_busy) return;
@@ -102,6 +126,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     final generation=++_titlesGeneration;
     final primary=widget.controller.fieldController.fieldInfos.where((f)=>f.isPrimary).firstOrNull;
     if (primary==null) return;
+    if (_protectsTitle(primary)) {
+      setState(() => _titles.clear());
+      return;
+    }
     final ids=_visible.toList();
     for(var i=0;i<ids.length;i+=12){
       if (!_valid||generation!=_titlesGeneration) return;
@@ -113,6 +141,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         } catch (_){return MapEntry(id,'');}
       }));
       if (!_valid||generation!=_titlesGeneration) return;
+      if (_protectsTitle(primary)) {
+        setState(() => _titles.clear());
+        return;
+      }
       setState(()=>_titles.addEntries(results));
     }
   }
@@ -160,8 +192,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   }
 
   String _title(String id){
+    final primary=widget.controller.fieldController.fieldInfos.where((f)=>f.isPrimary).firstOrNull;
     final title=_titles[id]?.trim()??'';
-    return title.isNotEmpty?title:'${_tr(context,'ردیف','Row')} · ${id.length>8?id.substring(0,8):id}';
+    return primary != null && !_protectsTitle(primary) && title.isNotEmpty
+        ? title
+        : '${_tr(context,'ردیف','Row')} · ${id.length>8?id.substring(0,8):id}';
   }
 
   Future<void> _create() async {
