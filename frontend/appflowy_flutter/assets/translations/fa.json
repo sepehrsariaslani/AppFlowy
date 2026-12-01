@@ -260,7 +260,9 @@
     "buttonText": "اشتراک گذاری",
     "workInProgress": "به زودی",
     "markdown": "Markdown",
-    "copyLink": "کپی کردن لینک"
+    "copyLink": "کپی کردن لینک",
+    "copyLinkFailed": "کپی پیوند در کلیپ‌بورد انجام نشد",
+    "copyLinkToBlockSuccess": "پیوند بلوک در کلیپ‌بورد کپی شد"
   },
   "moreAction": {
     "small": "کوچک",
