@@ -54,13 +54,16 @@ class AFMenuItem extends StatelessWidget {
 
     return Semantics(
       selected: selected,
+      enabled: onTap != null,
       child: AFBaseButton(
         onTap: onTap,
         disabled: onTap == null,
         padding: effectivePadding,
         borderRadius: theme.borderRadius.xs,
         borderColor: (context, isHovering, disabled, isFocused) {
-          return Colors.transparent;
+          return isFocused && !disabled
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent;
         },
         backgroundColor: (context, isHovering, disabled) {
           final theme = AppFlowyTheme.of(context);
