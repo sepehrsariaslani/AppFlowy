@@ -267,6 +267,97 @@ pub struct StorageServiceImpl {
   global_notifier: GlobalNotifier,
 }
 
+impl StorageServiceImpl {
+  fn validate_upload(&self, workspace_id: &str, parent_dir: &str) -> FlowyResult<()> {
+    if workspace_id.is_empty() {
+      return Err(FlowyError::internal().with_context("workspace id is empty"));
+    }
+    if parent_dir.is_empty() {
+      return Err(FlowyError::internal().with_context("parent dir is empty"));
+    }
+    if self
+      .is_exceed_storage_limit
+      .load(std::sync::atomic::Ordering::Relaxed)
+    {
+      make_notification(StorageNotification::FileStorageLimitExceeded)
+        .payload(FlowyError::file_storage_limit())
+        .send();
+      return Err(FlowyError::file_storage_limit());
+    }
+    Ok(())
+  }
+
+  async fn queue_upload(
+    &self,
+    workspace_id: String,
+    parent_dir: String,
+    local_file_path: String,
+  ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError> {
+    let result = async {
+      let record = create_upload_record(
+        workspace_id.clone(),
+        parent_dir.clone(),
+        local_file_path.clone(),
+      )
+      .await?;
+      let conn = self
+        .user_service
+        .sqlite_connection(self.user_service.user_id()?)?;
+      let workspace_uuid = Uuid::from_str(&record.workspace_id)?;
+      let url = self
+        .cloud_service
+        .get_object_url_v1(&workspace_uuid, &record.parent_dir, &record.file_id)
+        .await?;
+      let file_id = record.file_id.clone();
+      match insert_upload_file(conn, &record) {
+        Ok(_) => {
+          self
+            .task_queue
+            .queue_task(UploadTask::Task {
+              local_file_path: local_file_path.clone(),
+              record,
+              retry_count: 3,
+            })
+            .await;
+
+          let notifier = ProgressNotifier::new(file_id.to_string());
+          let receiver = notifier.subscribe();
+          trace!("[File] create upload progress notifier: {}", file_id);
+          self
+            .progress_notifiers
+            .insert(file_id.to_string(), notifier);
+          Ok((CreatedUpload { url, file_id }, Some(receiver)))
+        },
+        Err(err) => {
+          if matches!(err.code, ErrorCode::DuplicateSqliteRecord) {
+            info!("[File] upload record already exists, skip creating new upload task");
+            Ok((CreatedUpload { url, file_id }, None))
+          } else {
+            Err(err)
+          }
+        },
+      }
+    }
+    .await;
+
+    // The staged copy belongs to this attempt until a new task is queued.
+    // A duplicate record already owns its own source path, so discard this copy.
+    if !matches!(&result, Ok((_, Some(_)))) {
+      if let Err(err) = self.temp_storage.delete_temp_file(&local_file_path).await {
+        if err.kind() != std::io::ErrorKind::NotFound {
+          warn!(
+            "failed to clean staged upload file {}: {}",
+            local_file_path,
+            err
+          );
+        }
+      }
+    }
+
+    result
+  }
+}
+
 #[async_trait]
 impl StorageService for StorageServiceImpl {
   async fn delete_object(&self, url: String) -> FlowyResult<()> {
@@ -352,36 +443,14 @@ impl StorageService for StorageServiceImpl {
     parent_dir: &str,
     file_path: &str,
   ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError> {
-    if workspace_id.is_empty() {
-      return Err(FlowyError::internal().with_context("workspace id is empty"));
-    }
-
-    if parent_dir.is_empty() {
-      return Err(FlowyError::internal().with_context("parent dir is empty"));
-    }
-
+    self.validate_upload(workspace_id, parent_dir)?;
     if file_path.is_empty() {
       return Err(FlowyError::internal().with_context("local file path is empty"));
     }
 
-    let workspace_id = workspace_id.to_string();
-    let parent_dir = parent_dir.to_string();
-    let file_path = file_path.to_string();
-
-    let is_exceed_limit = self
-      .is_exceed_storage_limit
-      .load(std::sync::atomic::Ordering::Relaxed);
-    if is_exceed_limit {
-      make_notification(StorageNotification::FileStorageLimitExceeded)
-        .payload(FlowyError::file_storage_limit())
-        .send();
-
-      return Err(FlowyError::file_storage_limit());
-    }
-
     let local_file_path = self
       .temp_storage
-      .create_temp_file_from_existing(Path::new(&file_path))
+      .create_temp_file_from_existing(Path::new(file_path))
       .await
       .map_err(|err| {
         error!("[File] create temp file failed: {}", err);
@@ -389,47 +458,43 @@ impl StorageService for StorageServiceImpl {
           .with_context(format!("create temp file for upload file failed: {}", err))
       })?;
 
-    // 1. create a file record and chunk the file
-    let record = create_upload_record(workspace_id, parent_dir, local_file_path.clone()).await?;
-    // 2. save the record to sqlite
-    let conn = self
-      .user_service
-      .sqlite_connection(self.user_service.user_id()?)?;
-    let workspace_id = Uuid::from_str(&record.workspace_id)?;
-    let url = self
-      .cloud_service
-      .get_object_url_v1(&workspace_id, &record.parent_dir, &record.file_id)
-      .await?;
-    let file_id = record.file_id.clone();
-    match insert_upload_file(conn, &record) {
-      Ok(_) => {
-        // 3. generate url for given file
-        self
-          .task_queue
-          .queue_task(UploadTask::Task {
-            local_file_path,
-            record,
-            retry_count: 3,
-          })
-          .await;
+    self
+      .queue_upload(
+        workspace_id.to_string(),
+        parent_dir.to_string(),
+        local_file_path,
+      )
+      .await
+  }
 
-        let notifier = ProgressNotifier::new(file_id.to_string());
-        let receiver = notifier.subscribe();
-        trace!("[File] create upload progress notifier: {}", file_id);
-        self
-          .progress_notifiers
-          .insert(file_id.to_string(), notifier);
-        Ok::<_, FlowyError>((CreatedUpload { url, file_id }, Some(receiver)))
-      },
-      Err(err) => {
-        if matches!(err.code, ErrorCode::DuplicateSqliteRecord) {
-          info!("[File] upload record already exists, skip creating new upload task");
-          Ok::<_, FlowyError>((CreatedUpload { url, file_id }, None))
-        } else {
-          Err(err)
-        }
-      },
+  async fn create_upload_from_bytes(
+    &self,
+    workspace_id: &str,
+    parent_dir: &str,
+    file_name: &str,
+    file_bytes: &[u8],
+  ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError> {
+    self.validate_upload(workspace_id, parent_dir)?;
+    if file_name.trim().is_empty() {
+      return Err(FlowyError::internal().with_context("file name is empty"));
     }
+
+    let local_file_path = self
+      .temp_storage
+      .create_temp_file_from_bytes(file_name, file_bytes)
+      .await
+      .map_err(|err| {
+        error!("[File] stage bytes for upload failed: {}", err);
+        FlowyError::internal().with_context(format!("stage file bytes failed: {}", err))
+      })?;
+    let local_file_path = local_file_path.to_string_lossy().into_owned();
+    self
+      .queue_upload(
+        workspace_id.to_string(),
+        parent_dir.to_string(),
+        local_file_path,
+      )
+      .await
   }
 
   async fn start_upload(&self, record: &BoxAny) -> Result<(), FlowyError> {
