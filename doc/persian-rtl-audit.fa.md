@@ -8,16 +8,16 @@
 
 | وضعیت پس از این مرحله | تعداد برگ‌های JSON |
 |---|---:|
-| en-US | 3,407 |
-| fa | 1,601 |
-| موجود در en-US و غایب در fa | 1,821 |
+| en-US | 3,414 |
+| fa | 1,617 |
+| موجود در en-US و غایب در fa | 1,812 |
 | فقط در fa | 15 |
 
-پس از انتقال بسته‌های Workspace settings و newSettings، ۱٬۵۸۶ برگ از en-US در fa مقدار دارند؛ ۱٬۸۲۱ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
+این شمارش روی شاخهٔ مستقل P01 مبتنی بر `origin/main=7f4d0d1` به‌علاوهٔ سه commit P01 انجام شده است: ۱٬۶۰۲ برگ از en-US در fa مقدار دارند؛ ۱٬۸۱۲ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
-شاخهٔ WIP قبلی `codex/fa-rtl-audit` و worktreeهای قبلی حفظ شده‌اند. این شاخهٔ تازه از `origin/main=9355f7a` ساخته شد. بازبینی patch-id نشان داد `2149f56` با `645b3d7` و `c326c53` با `7f23685` یکسان‌اند؛ ترجمهٔ میانبرها و اصلاح سوییچر در main حاضر بودند و تکرار نشدند. بستهٔ `67af733` شامل ۴۷/۴۹ کلید `settings.workspacePage.*` و ۱۴/۱۵ کلید `settings.appearance.documentSettings.*` دارای call site مستقیم بود که در main نبودند؛ فقط همین ۶۱ کلید منتقل شد. سه کلید بی‌ارجاع منتقل نشدند و هیچ کلید فارسی موجود حذف نشد.
+شاخهٔ WIP قبلی `codex/fa-rtl-audit` و worktreeهای قبلی حفظ شده‌اند. شاخهٔ مستقل جاری بر `origin/main=7f4d0d1` ساخته شد. بازبینی patch-id نشان داد `2149f56` با `645b3d7` و `c326c53` با `7f23685` یکسان‌اند؛ ترجمهٔ میانبرها و اصلاح سوییچر در main حاضر بودند و تکرار نشدند. بستهٔ `67af733` شامل ۴۷/۴۹ کلید `settings.workspacePage.*` و ۱۴/۱۵ کلید `settings.appearance.documentSettings.*` دارای call site مستقیم بود؛ فقط همین ۶۱ کلید منتقل شد. سه کلید بی‌ارجاع منتقل نشدند و هیچ کلید فارسی موجود حذف نشد.
 
 ## ترجمه‌های انجام‌شده
 
@@ -64,7 +64,12 @@
 
 ### newSettings — ترجمهٔ ۳۷ کلید مستقیم؛ QA باز
 
-از ۶۹ کلید غایب `newSettings.*`، ۳۴ کلید `newSettings.myAccount.*` و سه کلید `newSettings.syncState.*` که call site مستقیم داشتند ترجمه شدند. سه reference محلی `@:...` و placeholderهای `{min}`/`{max}` حفظ شدند؛ اعداد متغیر با FSI/PDI از متن RTL جدا هستند. متن تأیید حذف حساب به فارسی ترجمه شد؛ کد پذیرش متن محلی و عبارت‌های انگلیسی موجود را نگه می‌دارد. ۳۲ کلید بی‌ارجاع (۱۷ کلید دیگر myAccount و ۱۵ workplace) منتقل نشدند. کاتالوگ: «Account settings»، data row 1 (CSV line 2). در `PasswordSuffixIcon` فاصلهٔ trailing از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند. رفتار و رنگ دست‌نخورده‌اند؛ QA ورودی حذف حساب و RTL فرم رمز عبور باز است.
+از ۶۹ کلید `newSettings.*` در en-US، ۳۴ کلید `newSettings.myAccount.*` و سه کلید `newSettings.syncState.*` که call site مستقیم داشتند ترجمه شدند. سه reference محلی `@:...` و placeholderهای `{min}`/`{max}` حفظ شدند؛ اعداد متغیر با FSI/PDI از متن RTL جدا هستند. متن تأیید حذف حساب به فارسی ترجمه شد؛ کد پذیرش متن محلی و عبارت‌های انگلیسی موجود را نگه می‌دارد. بازبینی تازهٔ کد Dart در `frontend/appflowy_flutter/lib` هیچ ارجاع `LocaleKeys` یا مسیر literal برای ۳۲ کلید باقی‌مانده پیدا نکرد؛ ۱۷ کلید حساب و ۱۵ کلید workplace زیر فهرست شده‌اند و فعلاً عمداً ترجمه نشده‌اند. این نتیجه ممیزی ایستا است و ساخت پویای کلید یا مصرف runtime را نمی‌سنجد. کاتالوگ: «Account settings»، data row 1 (CSV line 2). در `PasswordSuffixIcon` فاصلهٔ trailing از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند. رفتار و رنگ دست‌نخورده‌اند؛ QA ورودی حذف حساب و RTL فرم رمز عبور باز است.
+
+کلیدهای غایب بدون call site مستقیم:
+
+- `newSettings.myAccount`: `subtitle`, `profileLabel`, `profileNamePlaceholder`, `accountSecurity`, `2FA`, `aiKeys`, `accountLogin`, `updateNameError`, `updateIconError`, `deleteAccount.subtitle`, `deleteAccount.deleteMyAccount`, `deleteAccount.dialogTitle`, `deleteAccount.dialogContent1`, `deleteAccount.dialogContent2`, `deleteAccount.failedToGetCurrentUser`, `password.toast.passwordSetupFailed`, `password.hint.enterYourPassword`.
+- `newSettings.workplace`: `name`, `title`, `subtitle`, `workplaceName`, `workplaceNamePlaceholder`, `workplaceIcon`, `workplaceIconSubtitle`, `renameError`, `updateIconError`, `chooseAnIcon`, `appearance.name`, `appearance.themeMode.auto`, `appearance.themeMode.light`, `appearance.themeMode.dark`, `appearance.language`.
 
 ## شکاف‌های ترجمه به تفکیک اولویت
 
@@ -72,7 +77,7 @@
 
 | اولویت | بخش‌ها | برگ غایب | اقدام |
 |---|---|---:|---|
-| بالا | `settings`, `newSettings` | 516 | میانبرها و ۹۸ کلید مستقیم settings/newSettings ترجمه شده‌اند؛ باقی‌مانده را از روی call siteهای محلی دسکتاپ/موبایل انتخاب کن. |
+| بالا | `settings`, `newSettings` | 516 | از ۷۷۸ کلید، ۲۷۲ برگ فارسی دارند. ۹۶ کلید shortcuts، ۶۱ کلید workspace/document settings و ۳۷ کلید newSettings مستقیم ترجمه شده‌اند؛ ۳۲ کلید newSettings بی‌ارجاع در فهرست بالا ثبت شدند. ۴۸۴ برگ settings و موارد دارای call site را اولویت‌بندی کن. |
 | بالا | `document`, `editor` | 402 | منوها، پیام‌های خطا/خالی، tooltip و فرمان‌های پرکاربرد ادیتور؛ رشته‌های code، URL و فرمول باید LTR بمانند. |
 | بالا | `grid`, `board` | 186 | property، گروه، فیلتر، کارت و مسیرهای موبایل دیتابیس؛ موارد Cloud جدا بمانند. |
 | متوسط | `signIn`, `autoUpdate`, `favorite`, `trash`, `pageStyle` | 82 | پیام‌های قابل‌مشاهدهٔ ورود، بازیابی، به‌روزرسانی و تنظیم صفحه. `error` و `errorDialog` از این بسته خارج شده‌اند. |
