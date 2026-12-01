@@ -78,10 +78,79 @@ class _FeedMediaImageState extends State<FeedMediaImage> {
     }
   }
 
+  void _retry() {
+    setState(() => _image = _schedule());
+  }
+
   Widget _unavailable(BuildContext context) => Center(
-    child: Text('databaseFeed.mediaUnavailable'.tr(),
-      style: Theme.of(context).textTheme.bodySmall),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('databaseFeed.mediaUnavailable'.tr(),
+          style: Theme.of(context).textTheme.bodySmall),
+        IconButton(
+          tooltip: 'databaseGallery.previewRetry'.tr(),
+          onPressed: _retry,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
   );
+
+  Future<void> _openImage(Uint8List bytes) async {
+    final closeLabel = 'databaseFeed.closeImage'.tr();
+    await showDialog<void>(
+      context: context,
+      barrierLabel: closeLabel,
+      barrierColor: Theme.of(context).colorScheme.scrim,
+      builder: (dialogContext) {
+        final size = MediaQuery.sizeOf(dialogContext);
+        final theme = Theme.of(dialogContext);
+        return Dialog(
+          insetPadding: EdgeInsets.zero,
+          backgroundColor: theme.colorScheme.scrim,
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: SafeArea(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: InteractiveViewer(
+                      minScale: .75,
+                      maxScale: 5,
+                      boundaryMargin: const EdgeInsets.all(80),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: size.width,
+                          maxHeight: size.height,
+                        ),
+                        child: Image.memory(
+                          bytes,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.high,
+                        ),
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    top: 8,
+                    end: 8,
+                    child: IconButton.filledTonal(
+                      tooltip: closeLabel,
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -95,8 +164,24 @@ class _FeedMediaImageState extends State<FeedMediaImage> {
         }
         final bytes = snapshot.data;
         if (bytes == null || bytes.isEmpty) return _unavailable(context);
-        return Image.memory(bytes, fit: BoxFit.contain, cacheWidth: 960,
-          errorBuilder: (_, __, ___) => _unavailable(context));
+        final label = 'databaseFeed.openImage'.tr();
+        return MouseRegion(
+          cursor: SystemMouseCursors.zoomIn,
+          child: Semantics(
+            button: true,
+            label: label,
+            onTap: () => unawaited(_openImage(bytes)),
+            child: GestureDetector(
+              onTap: () => unawaited(_openImage(bytes)),
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.contain,
+                cacheWidth: 960,
+                errorBuilder: (_, __, ___) => _unavailable(context),
+              ),
+            ),
+          ),
+        );
       },
     ),
   );

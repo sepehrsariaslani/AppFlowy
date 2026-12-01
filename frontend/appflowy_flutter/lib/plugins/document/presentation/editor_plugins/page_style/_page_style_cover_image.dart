@@ -12,8 +12,8 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/image/imag
 import 'package:appflowy/plugins/document/presentation/editor_plugins/image/unsplash_image_widget.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_cover_bottom_sheet.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_util.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/shared/appflowy_network_image.dart';
-import 'package:appflowy/shared/feedback_gesture_detector.dart';
 import 'package:appflowy/shared/flowy_gradient_colors.dart';
 import 'package:appflowy/shared/permission/permission_checker.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -33,9 +33,11 @@ class PageStyleCoverImage extends StatelessWidget {
   PageStyleCoverImage({
     super.key,
     required this.documentId,
+    this.enabled = true,
   });
 
   final String documentId;
+  final bool enabled;
   late final ImagePicker _imagePicker = ImagePicker();
 
   @override
@@ -74,6 +76,7 @@ class PageStyleCoverImage extends StatelessWidget {
             showLeftCorner: true,
             showRightCorner: false,
             selected: state.coverImage.isPresets,
+            enabled: enabled,
             onTap: () => _showPresets(context),
             child: const _PresetCover(),
           ),
@@ -81,6 +84,7 @@ class PageStyleCoverImage extends StatelessWidget {
             showLeftCorner: false,
             showRightCorner: false,
             selected: state.coverImage.isPhoto,
+            enabled: enabled,
             onTap: () => _pickImage(context),
             child: const _PhotoCover(),
           ),
@@ -88,6 +92,7 @@ class PageStyleCoverImage extends StatelessWidget {
             showLeftCorner: false,
             showRightCorner: true,
             selected: state.coverImage.isUnsplashImage,
+            enabled: enabled,
             onTap: () => _showUnsplash(context),
             child: const _UnsplashCover(),
           ),
@@ -203,6 +208,10 @@ class PageStyleCoverImage extends StatelessWidget {
   }
 
   Future<void> _pickImage(BuildContext context) async {
+    if (!enabled || !await canWriteView(documentId) || !context.mounted) {
+      return;
+    }
+
     final photoPermission =
         await PermissionChecker.checkPhotoPermission(context);
     if (!photoPermission) {
@@ -220,6 +229,8 @@ class PageStyleCoverImage extends StatelessWidget {
 
     final path = result?.path;
     if (path != null && context.mounted) {
+      if (!await canWriteView(documentId) || !context.mounted) return;
+
       final String? result;
       final userProfile = await UserBackendService.getCurrentUserProfile().fold(
         (s) => s,
@@ -372,37 +383,49 @@ class _CoverOptionButton extends StatelessWidget {
     required this.child,
     required this.onTap,
     required this.selected,
+    required this.enabled,
   });
 
   final Widget child;
   final bool showLeftCorner;
   final bool showRightCorner;
   final bool selected;
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: FeedbackGestureDetector(
-        feedbackType: HapticFeedbackType.medium,
-        onTap: onTap,
-        child: AnimatedContainer(
-          height: 64,
-          duration: Durations.medium1,
-          decoration: selected
-              ? ShapeDecoration(
-                  color: const Color(0x141AC3F2),
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(
-                      width: 1.50,
-                      color: Color(0xFF1AC3F2),
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                )
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        selected: selected,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: enabled
+              ? () {
+                  HapticFeedbackType.medium.call();
+                  onTap();
+                }
               : null,
-          alignment: Alignment.center,
-          child: child,
+          child: AnimatedContainer(
+            height: 64,
+            duration: Durations.medium1,
+            decoration: selected
+                ? ShapeDecoration(
+                    color: const Color(0x141AC3F2),
+                    shape: RoundedRectangleBorder(
+                      side: const BorderSide(
+                        width: 1.50,
+                        color: Color(0xFF1AC3F2),
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  )
+                : null,
+            alignment: Alignment.center,
+            child: child,
+          ),
         ),
       ),
     );

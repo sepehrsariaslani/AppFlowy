@@ -18,7 +18,7 @@ class ThemeUploadLearnMoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: ThemeUploadWidget.buttonSize.height,
+      height: ThemeUploadWidget.touchTargetHeight,
       child: IntrinsicWidth(
         child: SecondaryButton(
           outlineColor: AFThemeExtension.of(context).onBackground,

@@ -3768,6 +3768,8 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "openImage": "Open image",
+    "closeImage": "Close image",
     "postCount": "{} posts",
     "previousPost": "Previous post",
     "nextPost": "Next post",

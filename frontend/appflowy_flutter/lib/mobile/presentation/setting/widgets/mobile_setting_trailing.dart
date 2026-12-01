@@ -16,6 +16,7 @@ class MobileSettingTrailing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -30,10 +31,15 @@ class MobileSettingTrailing extends StatelessWidget {
         ),
         if (showArrow) ...[
           const HSpace(8),
-          FlowySvg(
-            FlowySvgs.toolbar_arrow_right_m,
-            size: Size.square(24),
-            color: theme.iconColorScheme.tertiary,
+          ExcludeSemantics(
+            child: RotatedBox(
+              quarterTurns: isRtl ? 2 : 0,
+              child: FlowySvg(
+                FlowySvgs.toolbar_arrow_right_m,
+                size: const Size.square(24),
+                color: theme.iconColorScheme.tertiary,
+              ),
+            ),
           ),
         ],
       ],

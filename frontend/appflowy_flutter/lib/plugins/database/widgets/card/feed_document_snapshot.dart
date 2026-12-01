@@ -9,11 +9,29 @@ import 'package:flutter_math_fork/flutter_math.dart';
 /// reference resolution, file operations or template execution.
 class FeedDocumentItem {
   const FeedDocumentItem(this.type, this.text, this.depth, {this.level = 2,
-    this.checked = false, this.unsupported = false});
+    this.checked = false, this.unsupported = false, this.runs = const []});
   final String type, text;
   final int depth, level;
   final bool checked;
   final bool unsupported;
+  final List<FeedDocumentRun> runs;
+}
+
+/// A bounded text fragment and the safe inline styles persisted with it.
+/// Link targets are intentionally discarded: a feed snapshot can show link
+/// styling, but cannot open a URL without going through the normal link flow.
+class FeedDocumentRun {
+  const FeedDocumentRun(this.text, {
+    this.bold = false,
+    this.italic = false,
+    this.underline = false,
+    this.strike = false,
+    this.code = false,
+    this.link = false,
+  });
+
+  final String text;
+  final bool bold, italic, underline, strike, code, link;
 }
 
 class FeedDocumentSnapshot {
@@ -23,20 +41,37 @@ class FeedDocumentSnapshot {
 }
 
 String feedBoundedText(Object? delta, int limit) {
-  if (limit <= 0) return '';
+  return feedBoundedRuns(delta, limit).map((run) => run.text).join();
+}
+
+List<FeedDocumentRun> feedBoundedRuns(Object? delta, int limit) {
+  if (limit <= 0) return const [];
   if (delta is String) delta = jsonDecode(delta);
-  if (delta is! List) return '';
-  final output = StringBuffer();
+  if (delta is! List) return const [];
+  final output = <FeedDocumentRun>[];
   var remaining = limit;
   for (final operation in delta.take(4096).whereType<Map>()) {
     final insert = operation['insert'];
     if (insert is! String) continue;
     final runes = insert.runes.take(remaining).toList();
-    output.write(String.fromCharCodes(runes));
+    final text = String.fromCharCodes(runes);
+    if (text.isNotEmpty) {
+      final attributes = operation['attributes'];
+      output.add(FeedDocumentRun(
+        text,
+        bold: attributes is Map && attributes['bold'] == true,
+        italic: attributes is Map && attributes['italic'] == true,
+        underline: attributes is Map && attributes['underline'] == true,
+        strike: attributes is Map && attributes['strikethrough'] == true,
+        code: attributes is Map && attributes['code'] == true,
+        link: attributes is Map &&
+            (attributes['href'] is String || attributes['link'] is String),
+      ));
+    }
     remaining -= runes.length;
     if (remaining <= 0) break;
   }
-  return output.toString();
+  return List.unmodifiable(output);
 }
 
 FeedDocumentSnapshot extractFeedDocumentSnapshot(DocumentDataPB document) {
@@ -68,11 +103,14 @@ FeedDocumentSnapshot extractFeedDocumentSnapshot(DocumentDataPB document) {
         if (external != null) delta = jsonDecode(external);
       }
       final limit = (maxText - characters).clamp(0, 4000).toInt();
-      String text = feedBoundedText(delta, limit);
+      var runs = feedBoundedRuns(delta, limit);
+      String text = runs.map((run) => run.text).join();
       if (block.ty == 'math_equation' && data['formula'] is String) {
         text = String.fromCharCodes((data['formula'] as String).runes.take(limit));
+        runs = const [];
       } else if (block.ty == 'template_button' && data['label'] is String) {
         text = String.fromCharCodes((data['label'] as String).runes.take(limit));
+        runs = const [];
       }
       if (text.runes.length == limit) truncated = true;
       final marker = const {
@@ -93,7 +131,8 @@ FeedDocumentSnapshot extractFeedDocumentSnapshot(DocumentDataPB document) {
       items.add(FeedDocumentItem(block.ty, text, depth,
         level: level is int ? level : 2,
         checked: data['checked'] == true,
-        unsupported: unsupported));
+        unsupported: unsupported,
+        runs: runs));
     } catch (_) {
       // Malformed attributes are never rendered verbatim.
     }
@@ -181,7 +220,7 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
             ),
             if (item.text.trim().isNotEmpty) ...[
               const SizedBox(height: 4),
-              SelectableText(item.text, style: theme.textTheme.bodyMedium),
+              SelectableText.rich(_textSpan(item, theme, theme.textTheme.bodyMedium)),
             ],
           ],
         ),
@@ -221,15 +260,46 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
     };
     final isHeading = item.type == 'heading';
     final isCode = item.type == 'code' || item.type == 'code_block';
-    final text = SelectableText('$prefix${item.text}', style: isHeading
+    final style = isHeading
         ? (item.level == 1 ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)
         : isCode ? theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace')
-        : theme.textTheme.bodyMedium);
+        : theme.textTheme.bodyMedium;
+    final text = SelectableText.rich(_textSpan(item, theme, style, prefix: prefix));
     if (isCode || item.type == 'callout' || item.type == 'quote') {
       return Container(padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(6)), child: text);
     }
     return text;
+  }
+
+  TextSpan _textSpan(FeedDocumentItem item, ThemeData theme, TextStyle? style,
+      {String prefix = ''}) {
+    return TextSpan(
+      style: style,
+      children: [
+        if (prefix.isNotEmpty) TextSpan(text: prefix),
+        if (item.runs.isEmpty)
+          TextSpan(text: item.text)
+        else
+          for (final run in item.runs)
+            TextSpan(
+              text: run.text,
+              style: TextStyle(
+                fontWeight: run.bold ? FontWeight.bold : null,
+                fontStyle: run.italic ? FontStyle.italic : null,
+                decoration: TextDecoration.combine([
+                  if (run.underline || run.link) TextDecoration.underline,
+                  if (run.strike) TextDecoration.lineThrough,
+                ]),
+                color: run.link ? theme.colorScheme.primary : null,
+                backgroundColor: run.code
+                    ? theme.colorScheme.surfaceContainerHighest
+                    : null,
+                fontFamily: run.code ? 'monospace' : null,
+              ),
+            ),
+      ],
+    );
   }
 }

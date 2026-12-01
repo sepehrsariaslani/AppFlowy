@@ -3780,6 +3780,15 @@
     "showResolved": "Show resolved discussions"
   },
   "versionHistory": {
+    "preview": "Preview",
+    "previewTitle": "Snapshot preview",
+    "previewLoading": "Loading preview…",
+    "previewFailed": "Couldn't load this snapshot preview.",
+    "previewEmpty": "This snapshot has no text to display.",
+    "previewUnavailable": "This snapshot is larger than the supported preview size.",
+    "previewTextOnly": "This preview shows plain text only; formatting and media are omitted.",
+    "previewTruncated": "Some text is omitted because of the preview limits.",
+    "previewReadOnly": "Read-only: this does not restore or change the snapshot.",
     "title": "Local version history",
     "loading": "Loading snapshots…",
     "empty": "No local snapshots are available for this page.",
@@ -3808,6 +3817,8 @@
     "restore": "Restore player size"
   },
   "databaseFeed": {
+    "openImage": "Open image",
+    "closeImage": "Close image",
     "postCount": "{} posts",
     "previousPost": "Previous post",
     "nextPost": "Next post",

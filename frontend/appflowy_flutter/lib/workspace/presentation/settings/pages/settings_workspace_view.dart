@@ -365,7 +365,7 @@ class _WorkspaceIconSetting extends StatelessWidget {
       );
     }
 
-    Widget child = WorkspaceIcon(
+    return WorkspaceIcon(
       workspaceIcon: workspace!.icon,
       workspaceName: workspace!.name,
       iconSize: 64.0,
@@ -373,19 +373,11 @@ class _WorkspaceIconSetting extends StatelessWidget {
       fontSize: 24.0,
       figmaLineHeight: 26.0,
       borderRadius: 18.0,
-      isEditable: true,
+      isEditable: enableEdit,
       onSelected: (r) => context
           .read<WorkspaceSettingsBloc>()
           .add(WorkspaceSettingsEvent.updateWorkspaceIcon(r.emoji)),
     );
-
-    if (!enableEdit) {
-      child = IgnorePointer(
-        child: child,
-      );
-    }
-
-    return child;
   }
 }
 
@@ -747,55 +739,65 @@ class AppearanceSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeMode = context.read<AppearanceSettingsCubit>().state.themeMode;
+    return BlocBuilder<AppearanceSettingsCubit, AppearanceSettingsState>(
+      builder: (context, state) {
+        return Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          children: ThemeMode.values.map((mode) {
+            final selected = mode == state.themeMode;
+            final label = getLabel(mode);
+            final onTap = () =>
+                context.read<AppearanceSettingsCubit>().setThemeMode(mode);
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ...ThemeMode.values.map(
-          (t) => Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () =>
-                  context.read<AppearanceSettingsCubit>().setThemeMode(t),
-              child: FlowyHover(
-                style: HoverStyle.transparent(
-                  foregroundColorOnHover:
-                      AFThemeExtension.of(context).textColor,
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 88,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: t == themeMode
-                              ? Theme.of(context).colorScheme.onSecondary
-                              : Theme.of(context).colorScheme.outline,
-                        ),
-                        borderRadius: Corners.s4Border,
-                        image: DecorationImage(
-                          fit: BoxFit.cover,
-                          image: AssetImage(
-                            'assets/images/appearance/${t.name.toLowerCase()}.png',
-                          ),
-                        ),
-                      ),
-                      child: t != themeMode
-                          ? null
-                          : const _SelectedModeIndicator(),
+            return Semantics(
+              button: true,
+              selected: selected,
+              label: label,
+              onTap: onTap,
+              child: ExcludeSemantics(
+                child: InkWell(
+                  borderRadius: Corners.s4Border,
+                  onTap: onTap,
+                  child: FlowyHover(
+                    style: HoverStyle.transparent(
+                      foregroundColorOnHover:
+                          AFThemeExtension.of(context).textColor,
                     ),
-                    const VSpace(6),
-                    FlowyText.regular(getLabel(t), textAlign: TextAlign.center),
-                  ],
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: selected
+                                  ? Theme.of(context).colorScheme.onSecondary
+                                  : Theme.of(context).colorScheme.outline,
+                            ),
+                            borderRadius: Corners.s4Border,
+                            image: DecorationImage(
+                              fit: BoxFit.cover,
+                              image: AssetImage(
+                                'assets/images/appearance/${mode.name.toLowerCase()}.png',
+                              ),
+                            ),
+                          ),
+                          child: selected
+                              ? const _SelectedModeIndicator()
+                              : null,
+                        ),
+                        const VSpace(6),
+                        FlowyText.regular(label, textAlign: TextAlign.center),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ],
+            );
+          }).toList(),
+        );
+      },
     );
   }
 

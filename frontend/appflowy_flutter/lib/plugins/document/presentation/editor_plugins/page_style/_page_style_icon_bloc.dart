@@ -1,6 +1,8 @@
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -34,13 +36,18 @@ class PageStyleIconBloc extends Bloc<PageStyleIconEvent, PageStyleIconState> {
             );
           },
           updateIcon: (icon, shouldUpdateRemote) async {
-            emit(state.copyWith(icon: icon));
             if (shouldUpdateRemote && icon != null) {
-              await ViewBackendService.updateViewIcon(
+              if (!await canWriteView(view.id)) return;
+              final result = await ViewBackendService.updateViewIcon(
                 view: view,
                 viewIcon: icon,
               );
+              if (result.isFailure) {
+                Log.error('Failed to update page icon: ${result.getFailure()}');
+                return;
+              }
             }
+            emit(state.copyWith(icon: icon));
           },
         );
       },

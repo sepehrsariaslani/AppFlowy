@@ -18,7 +18,10 @@ const kPageStyleLayoutHeight = 52.0;
 class PageStyleLayout extends StatelessWidget {
   const PageStyleLayout({
     super.key,
+    this.enabled = true,
   });
+
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +38,7 @@ class PageStyleLayout extends StatelessWidget {
                   PageStyleFontLayout.large,
                 ],
                 selectedOption: state.fontLayout,
+                enabled: enabled,
                 onTap: (option) => context
                     .read<DocumentPageStyleBloc>()
                     .add(DocumentPageStyleEvent.updateFont(option)),
@@ -47,13 +51,14 @@ class PageStyleLayout extends StatelessWidget {
                   PageStyleLineHeightLayout.large,
                 ],
                 selectedOption: state.lineHeightLayout,
+                enabled: enabled,
                 onTap: (option) => context
                     .read<DocumentPageStyleBloc>()
                     .add(DocumentPageStyleEvent.updateLineHeight(option)),
               ),
             ),
             const VSpace(12.0),
-            const _FontButton(),
+            _FontButton(enabled: enabled),
           ],
         );
       },
@@ -103,12 +108,14 @@ class _OptionGroup<T> extends StatelessWidget {
     required this.options,
     required this.selectedOption,
     required this.onTap,
+    required this.enabled,
   });
 
   final String label;
   final List<T> options;
   final T selectedOption;
   final void Function(T option) onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +145,7 @@ class _OptionGroup<T> extends StatelessWidget {
                     'notionUi.pageStyleLarge',
                   ][index].tr(),
                   selectedOption == options[index],
+                  enabled,
                   () => onTap(options[index]),
                 ),
             ],
@@ -148,28 +156,44 @@ class _OptionGroup<T> extends StatelessWidget {
   }
 
   Widget _buildOptionButton(BuildContext context, Widget child, String size,
-    bool selected, VoidCallback onTap) {
+      bool selected, bool enabled, VoidCallback onTap) {
     final colors = Theme.of(context).colorScheme;
     final tooltip = '$label: $size';
     return Expanded(
       child: Tooltip(
         message: tooltip,
         child: Semantics(
-          button: true, selected: selected, label: tooltip,
+          button: true,
+          selected: selected,
+          enabled: enabled,
+          label: tooltip,
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: () { HapticFeedbackType.medium.call(); onTap(); },
+            onTap: enabled
+                ? () {
+                    HapticFeedbackType.medium.call();
+                    onTap();
+                  }
+                : null,
             child: AnimatedContainer(
               height: kPageStyleLayoutHeight,
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Durations.medium1,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : Durations.medium1,
               decoration: BoxDecoration(
                 color: selected ? colors.secondaryContainer : null,
-                border: Border.all(color: selected ? colors.primary : Colors.transparent),
+                border: Border.all(
+                  color: selected ? colors.primary : Colors.transparent,
+                ),
                 borderRadius: BorderRadius.circular(8),
               ),
               alignment: Alignment.center,
               child: IconTheme.merge(
-                data: IconThemeData(color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant),
+                data: IconThemeData(
+                  color: selected
+                      ? colors.onSecondaryContainer
+                      : colors.onSurfaceVariant,
+                ),
                 child: child,
               ),
             ),
@@ -204,7 +228,9 @@ class _OptionGroup<T> extends StatelessWidget {
 }
 
 class _FontButton extends StatelessWidget {
-  const _FontButton();
+  const _FontButton({required this.enabled});
+
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -212,33 +238,43 @@ class _FontButton extends StatelessWidget {
       builder: (context, state) {
         final fontFamilyDisplayName =
             (state.fontFamily ?? defaultFontFamily).fontFamilyDisplayName;
-        return InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _showFontSelector(context),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: kPageStyleLayoutHeight),
-            decoration: BoxDecoration(
-              color: context.pageStyleBackgroundColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                const HSpace(16.0),
-                FlowyText(LocaleKeys.titleBar_font.tr()),
-                const HSpace(8.0),
-                Expanded(child: Text(fontFamilyDisplayName, textAlign: TextAlign.end,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: context.pageStyleTextColor))),
-                const HSpace(6.0),
-                Icon(
-                  Directionality.of(context) == TextDirection.rtl
-                      ? Icons.chevron_left
-                      : Icons.chevron_right,
-                  size: 18,
-                  color: context.pageStyleTextColor,
-                ),
-                const HSpace(12.0),
-              ],
+        return Semantics(
+          button: true,
+          enabled: enabled,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: enabled ? () => _showFontSelector(context) : null,
+            child: Container(
+              constraints:
+                  const BoxConstraints(minHeight: kPageStyleLayoutHeight),
+              decoration: BoxDecoration(
+                color: context.pageStyleBackgroundColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const HSpace(16.0),
+                  FlowyText(LocaleKeys.titleBar_font.tr()),
+                  const HSpace(8.0),
+                  Expanded(
+                    child: Text(
+                      fontFamilyDisplayName,
+                      textAlign: TextAlign.end,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: context.pageStyleTextColor),
+                    ),
+                  ),
+                  const HSpace(6.0),
+                  Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_left
+                        : Icons.chevron_right,
+                    size: 18,
+                    color: context.pageStyleTextColor,
+                  ),
+                  const HSpace(12.0),
+                ],
+              ),
             ),
           ),
         );

@@ -36,51 +36,50 @@ class SettingsUserViewBloc extends Bloc<SettingsUserEvent, SettingsUserState> {
             _userListener.start(onProfileUpdated: _profileUpdated);
           },
           didReceiveUserProfile: (UserProfilePB newUserProfile) {
-            emit(state.copyWith(userProfile: newUserProfile));
+            emit(
+              state.copyWith(
+                userProfile: newUserProfile,
+                successOrFailure: FlowyResult.success(null),
+              ),
+            );
           },
-          updateUserName: (String name) {
-            _userService.updateUserProfile(name: name).then((result) {
-              result.fold(
-                (l) => null,
-                (err) => Log.error(err),
-              );
-            });
-          },
-          updateUserIcon: (String iconUrl) {
-            _userService.updateUserProfile(iconUrl: iconUrl).then((result) {
-              result.fold(
-                (l) => null,
-                (err) => Log.error(err),
-              );
-            });
-          },
-          updateUserEmail: (String email) {
-            _userService.updateUserProfile(email: email).then((result) {
-              result.fold(
-                (l) => null,
-                (err) => Log.error(err),
-              );
-            });
-          },
-          updateUserPassword: (String oldPassword, String newPassword) {
-            _userService
-                .updateUserProfile(password: newPassword)
-                .then((result) {
-              result.fold(
-                (l) => null,
-                (err) => Log.error(err),
-              );
-            });
-          },
-          removeUserIcon: () {
-            // Empty Icon URL = No icon
-            _userService.updateUserProfile(iconUrl: "").then((result) {
-              result.fold(
-                (l) => null,
-                (err) => Log.error(err),
-              );
-            });
-          },
+          updateUserName: (String name) =>
+              _updateUserProfile(emit, name: name),
+          updateUserIcon: (String iconUrl) =>
+              _updateUserProfile(emit, iconUrl: iconUrl),
+          updateUserEmail: (String email) =>
+              _updateUserProfile(emit, email: email),
+          updateUserPassword: (String oldPassword, String newPassword) =>
+              _updateUserProfile(emit, password: newPassword),
+          removeUserIcon: () => _updateUserProfile(emit, iconUrl: ''),
+        );
+      },
+    );
+  }
+
+  Future<void> _updateUserProfile(
+    Emitter<SettingsUserState> emit, {
+    String? name,
+    String? password,
+    String? email,
+    String? iconUrl,
+  }) async {
+    emit(state.copyWith(successOrFailure: FlowyResult.success(null)));
+    final result = await _userService.updateUserProfile(
+      name: name,
+      password: password,
+      email: email,
+      iconUrl: iconUrl,
+    );
+    if (emit.isDone) return;
+    result.fold(
+      (_) {},
+      (error) {
+        Log.error(error);
+        emit(
+          state.copyWith(
+            successOrFailure: FlowyResult.failure(error.msg),
+          ),
         );
       },
     );

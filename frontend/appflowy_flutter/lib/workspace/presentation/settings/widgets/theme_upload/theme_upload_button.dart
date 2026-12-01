@@ -15,8 +15,9 @@ class ThemeUploadButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.fromSize(
-      size: ThemeUploadWidget.buttonSize,
+    return SizedBox(
+      width: ThemeUploadWidget.buttonSize.width,
+      height: ThemeUploadWidget.touchTargetHeight,
       child: FlowyButton(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
