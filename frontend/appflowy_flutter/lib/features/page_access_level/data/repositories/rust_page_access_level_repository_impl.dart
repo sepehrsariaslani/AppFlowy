@@ -162,6 +162,60 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
     );
   }
 
+  /// Confirms that the current user has a path to read [pageId].
+  ///
+  /// Unlike [getAccessLevel], this does not treat the legacy read-only
+  /// fallback for an unlisted user as proof of access. Lookup errors and a
+  /// missing explicit share fail closed.
+  Future<bool> canReadPage(String pageId) async {
+    try {
+      final user =
+          (await UserBackendService.getCurrentUserProfile()).toNullable();
+      if (user == null) return false;
+
+      final workspace = (await getCurrentWorkspace()).toNullable();
+      if (workspace == null) return false;
+      final workspaceViews =
+          (await ViewBackendService.getAllViews()).toNullable();
+      if (workspaceViews == null ||
+          !workspaceViews.items.any((view) => view.id == pageId)) {
+        return false;
+      }
+
+      if (user.userAuthType == AuthTypePB.Local ||
+          user.workspaceType == WorkspaceTypePB.LocalW) {
+        return true;
+      }
+
+      final view = (await getView(pageId)).toNullable();
+      if (view == null) return false;
+      if (view.createdBy == user.id) return true;
+
+      final sectionType = (await getSectionType(pageId)).toNullable();
+      if (sectionType == null) return false;
+      if (sectionType == SharedSectionType.public &&
+          workspace.role != AFRolePB.Guest) {
+        return true;
+      }
+
+      final sharedUsers = await FolderEventGetSharedUsers(
+        GetSharedUsersPayloadPB(viewId: pageId),
+      ).send();
+      final userEmail = user.email.trim().toLowerCase();
+      if (userEmail.isEmpty) return false;
+      return sharedUsers.fold(
+        (result) => result.items.any(
+          (sharedUser) =>
+              sharedUser.email.trim().toLowerCase() == userEmail,
+        ),
+        (_) => false,
+      );
+    } catch (error) {
+      Log.error('Failed to check page read access for $pageId: $error');
+      return false;
+    }
+  }
+
   @override
   Future<FlowyResult<SharedSectionType, FlowyError>> getSectionType(
     String pageId,
