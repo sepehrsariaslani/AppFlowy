@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/card/container/accessory.dart';
 import 'package:appflowy/plugins/database/widgets/card/container/card_container.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -39,4 +40,47 @@ void main() {
     await tester.pump();
     expect(activationCount, 2);
   });
+
+  testWidgets('card actions align to logical end in RTL', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              height: 60,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: RowCardContainer(
+                  child: const Text('List row'),
+                  onTap: (_) {},
+                  openAccessory: (_) {},
+                  accessories: const [_TestCardAccessory()],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final rowRect = tester.getRect(find.byType(RowCardContainer));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: rowRect.center);
+    await mouse.moveTo(rowRect.center);
+    await tester.pump();
+
+    final accessoryRect = tester.getRect(find.byType(CardAccessoryContainer));
+    expect(accessoryRect.left, closeTo(rowRect.left + 7, 1));
+  });
+}
+
+class _TestCardAccessory extends StatelessWidget with CardAccessory {
+  const _TestCardAccessory();
+
+  @override
+  AccessoryType get type => AccessoryType.edit;
+
+  @override
+  Widget build(BuildContext context) => const Icon(Icons.edit);
 }
