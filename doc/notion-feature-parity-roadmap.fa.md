@@ -20,7 +20,7 @@ Build helper روی نسخهٔ `1e0794248731` موفق شد و برنامه اج
 - ریموت `upstream` به `AppFlowy-IO/AppFlowy` وصل است. در دریافت تازهٔ ۲۷ نوامبر ۲۰۲۶، `upstream/main` روی `8fcee27` بود؛ `main` شخصی commitهای خودمان را بالای نسخهٔ رسمی نگه می‌دارد.
 - نسخهٔ درج‌شده در `frontend/appflowy_flutter/pubspec.yaml` با برچسب Git مخزن هم‌خوان نیست. تا رفع این اختلاف، قابلیت‌های قابل استفاده را از کد همین checkout می‌سنجیم، نه فقط شمارهٔ نسخه.
 - ممیزی کامل کاتالوگ ۳۲۶ موردی Notion در [فهرست شکاف قابلیت‌ها](notion-feature-gap-register.fa.md) و [فایل CSV قابل فیلتر](notion-feature-inventory-326.fa.csv) ثبت شده است؛ مبنای مقایسه، کد همین checkout و تغییرهای شخصی موجود در `main` است.
-- P01.08 Persian/RTL: بسته‌های ترجمهٔ اولویت‌دار و موجودی نواقص در [ممیزی جداگانه](persian-rtl-audit.fa.md) ثبت شده‌اند؛ کلیدهای صفحهٔ میانبرها از CSV line 158 ترجمه شدند. audit ایستای Workspace switcher (CSV data row 324) یک overlay فیزیکی چپ/راست را آشکار کرد که به start/end جهت‌دار اصلاح شد. آزمون keyboard navigation و QA فارسی RTL/انگلیسی LTR و تم روشن/تیره در صف باقی است.
+- P01.08 Persian/RTL: وضعیت ترجمه و RTL در [ممیزی جداگانه](persian-rtl-audit.fa.md) و CSV کاتالوگ ثبت می‌شود. branch تازه از `origin/main=9355f7a` ساخته شد؛ ۹۶ کلید میانبر و اصلاح Workspace switcher از قبل در main بودند. در این بسته ۶۱ کلید call-siteدار تنظیمات Workspace/document افزوده شد (CSV data row 323). QA فارسی RTL/انگلیسی LTR و تم روشن/تیره طبق صف پروژه باز است.
 - یادداشت انتشار AppFlowy برای نسخهٔ توزیعی از Dashboard، chart، Feed، Gallery، List و Formula/Rollup نام می‌برد؛ checkout رسمی فعلی هنوز مدل و UI متناظر را نشان نمی‌دهد. Formula و Rollup شخصی روی metadata همین شاخه ساخته شده‌اند و با مدل بومی backend یکسان نیستند.
 
 ## مواردی که همین کد پایه دارد
