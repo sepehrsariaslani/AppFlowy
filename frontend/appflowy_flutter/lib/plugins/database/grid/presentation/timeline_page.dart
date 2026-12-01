@@ -17,6 +17,8 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_geometry.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
@@ -155,12 +157,16 @@ class _TimelinePageState extends State<TimelinePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_chartScrollController.hasClients) return;
       final position = _chartScrollController.position;
-      final offset = _calendarDaysBetween(_rangeStart, _startOfDay(date)) *
-          _dayWidth - position.viewportDimension / 2 + _dayWidth / 2;
-      _chartScrollController.jumpTo(offset.clamp(0.0, position.maxScrollExtent).toDouble());
+      _chartScrollController.jumpTo(_geometry.scrollToDate(
+        date, position.viewportDimension, position.maxScrollExtent,
+      ));
       _syncHeaderScroll();
     });
   }
+  TimelineGeometry get _geometry => TimelineGeometry(
+    start: _rangeStart, dayCount: _visibleDays, dayWidth: _dayWidth,
+  );
+
   DateTime get _rangeEndExclusive => _endExclusiveFor(_rangeStart);
   int get _visibleDays => _calendarDaysBetween(_rangeStart, _rangeEndExclusive);
 
@@ -364,8 +370,10 @@ class _TimelinePageState extends State<TimelinePage> {
     bool editable,
   ) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 6),
+    return Theme(
+      data: databaseFeatureTheme(context),
+      child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -573,6 +581,7 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -620,9 +629,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
     final allRows = [...datedRows, ...undatedRows];
-    final todayIndex = _calendarDaysBetween(_rangeStart, _startOfDay(DateTime.now()));
-    final todayX = todayIndex >= 0 && todayIndex < _visibleDays
-        ? (todayIndex + .5) * _dayWidth : null;
+    final todayX = _geometry.centerOfDay(DateTime.now());
     return LayoutBuilder(builder: (context, constraints) {
       final tableWidth = _showTaskTable && constraints.maxWidth >= 520
           ? math.min(_tableWidth, constraints.maxWidth * .42).toDouble() : 0.0;
@@ -880,6 +887,10 @@ class _TimelinePageState extends State<TimelinePage> {
     bool editable,
   ) {
     final (left, width) = _dependencyBarBounds(range, totalWidth);
+    final offRange = !_intersectsVisibleRange(range) && _activeDateDrag?.rowId != row.rowId;
+    final (markerLeft, markerWidth) = _geometry.offRangeMarker(
+      before: range.end.isBefore(_rangeStart),
+    );
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
     final prerequisites = _dependencies?.enabled == true ? _dependencies!.before(row.rowId) : const <String>{};
@@ -898,10 +909,10 @@ class _TimelinePageState extends State<TimelinePage> {
           Positioned.fill(child: _buildLaneGrid(context)),
           Positioned(
             top: 4,
-            left: left + 2,
-            width: math.max(1.0, width - 4),
+            left: offRange ? markerLeft : left + 2,
+            width: offRange ? markerWidth : math.max(1.0, width - 4),
             height: _laneHeight - 8,
-            child: !_intersectsVisibleRange(range) && _activeDateDrag?.rowId != row.rowId
+            child: offRange
                 ? Tooltip(
                     message: _formatTaskDate(range.start),
                     child: InkWell(
@@ -920,7 +931,20 @@ class _TimelinePageState extends State<TimelinePage> {
                 decoration: BoxDecoration(border: candidates.isEmpty ? null :
                   Border.all(color:Theme.of(context).colorScheme.primary,width:2),
                   borderRadius:BorderRadius.circular(4)),
-                child: _buildTimelineCard(context,rowMeta:rowMeta,range:range,editable:editable),
+                child: width < 40
+                    ? Tooltip(
+                        message: '${_formatTaskDate(range.start)} – ${_formatTaskDate(range.end)}',
+                        child: Material(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+                          borderRadius: BorderRadius.circular(4),
+                          child: InkWell(
+                            onTap: () => _rowSelectionController.isSelecting
+                                ? _rowSelectionController.toggle(row.rowId)
+                                : _openRow(context, row.rowId),
+                          ),
+                        ),
+                      )
+                    : _buildTimelineCard(context,rowMeta:rowMeta,range:range,editable:editable),
               ),
             ),
           ),
@@ -1007,7 +1031,7 @@ class _TimelinePageState extends State<TimelinePage> {
           onHorizontalDragCancel: _cancelTimelineDateDrag,
           child: card,
         ),
-        if (range.canResizeStart)
+        if (range.canResizeStart && !range.start.isBefore(_rangeStart))
           _buildDateResizeHandle(
             context,
             rowMeta.id,
@@ -1015,7 +1039,7 @@ class _TimelinePageState extends State<TimelinePage> {
             _TimelineDateDragMode.resizeStart,
             alignment: Alignment.centerLeft,
           ),
-        if (range.canResizeEnd)
+        if (range.canResizeEnd && range.end.isBefore(_rangeEndExclusive))
           _buildDateResizeHandle(
             context,
             rowMeta.id,
@@ -2002,9 +2026,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   int _calendarDaysBetween(DateTime start, DateTime end) {
-    final startUtc = DateTime.utc(start.year, start.month, start.day);
-    final endUtc = DateTime.utc(end.year, end.month, end.day);
-    return endUtc.difference(startUtc).inDays;
+    return TimelineGeometry.daysBetween(start, end);
   }
 
   DateTime _startOfDay(DateTime date) =>
