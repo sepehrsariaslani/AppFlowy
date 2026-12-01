@@ -22,6 +22,7 @@
 - بازبینی P06: جلوگیری از بازنویسی فهرست قالبِ تغییرکرده پیش از ذخیره اضافه شد، اما رقابت هم‌زمان میان خواندن و نوشتن بدون CAS سرور همچنان باز است.
 
 - بهینه‌سازی listener نمودار Dashboard در کد افزوده شده؛ اثر اعلان‌های ویرایش سلول، sync و کارایی روی دادهٔ واقعی نیازمند QA است.
+- P01.08 Persian/RTL: ۹۶ کلید `settings.shortcutsPage.*` اکنون در fa ترجمه شده‌اند؛ هر ۹۶ کلید call site Dart دارند. CSV line 158 (Keyboard shortcuts) و line 117 (Equation block، برچسب inline equation) شاهد این بسته‌اند؛ QA ترتیب میانبر و LTR/RTL هنوز باز است.
 ### ممیزی P12/P14/P15 — تکمیل ۱ دسامبر ۲۰۲۶
 
 - **P12 تقویم مستقل:** Calendar موجود یک view روی دیتابیس است؛ route تقویم workspace و تجمیع چند data source پیدا نشد. Notion Calendar، چند تقویم، رزرو/اشتراک availability و اپ موبایل تقویم همچنان غایب‌اند. زیرگام‌های محلی: شروع هفته از هر هفت روز locale در desktop/mobile، سربرگ به زبان رابط، و تازه‌شدن رویداد هم‌روز در agenda موبایل پس از ویرایش بدون بستن صفحه. Google/Outlook sync، timezone/recurrence بین سرویس‌ها، conflict، booking و notification تا آماده‌شدن API/OAuth و backend باز می‌مانند.
