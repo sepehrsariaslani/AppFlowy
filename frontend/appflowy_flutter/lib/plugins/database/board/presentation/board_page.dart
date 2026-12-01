@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
@@ -309,9 +310,11 @@ class _BoardContentState extends State<_BoardContent> {
             builder: (context, cards, _) {
               final count = cards.map((row) => row.rowId).toSet().length;
               if (count == 0) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 8, 4),
-                child: Wrap(
+              return Theme(
+                data: databaseFeatureTheme(context),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(8, 2, 8, 4),
+                  child: Wrap(
                   spacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
@@ -329,6 +332,7 @@ class _BoardContentState extends State<_BoardContent> {
                     if (count > BulkCellValues.maxRows)
                       Text(bulkText(context, 'سقف ویرایش گروهی: ۱۰۰۰ ردیف', 'Bulk edit limit: 1,000 rows')),
                   ],
+                  ),
                 ),
               );
             },
