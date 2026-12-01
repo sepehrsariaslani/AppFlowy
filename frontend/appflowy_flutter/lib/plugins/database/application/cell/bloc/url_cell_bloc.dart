@@ -83,12 +83,12 @@ class URLCellBloc extends Bloc<URLCellEvent, URLCellState> {
       return true;
     }
 
-    if (validateMapUrlCoordinates(content) ==
-        MapUrlCoordinateStatus.invalid) {
-      return false;
-    }
-
     try {
+      if (validateMapUrlCoordinates(content) ==
+          MapUrlCoordinateStatus.invalid) {
+        return false;
+      }
+
       // check protocol is provided
       const linkPrefix = [
         'http://',
