@@ -575,13 +575,23 @@ class _TimelinePageState extends State<TimelinePage> {
                   if (isLoadingDates)
                     const LinearProgressIndicator(minHeight: 2),
                   _buildDateHeader(),
-                  for (final row in datedRows)
-                    _buildTimelineLane(
-                      context,
-                      row,
-                      _dateByRowId[row.rowId]!,
-                      totalWidth,
-                      editable,
+                  if (datedRows.isNotEmpty)
+                    CustomPaint(
+                      foregroundPainter: _TimelineDependencyPainter(
+                        _dependencyLinks(datedRows, totalWidth),
+                        Theme.of(context).colorScheme.primary,
+                        Theme.of(context).colorScheme.error,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final row in datedRows)
+                            _buildTimelineLane(
+                              context, row, _dateByRowId[row.rowId]!,
+                              totalWidth, editable,
+                            ),
+                        ],
+                      ),
                     ),
                   if (undatedRows.isNotEmpty) ...[
                     Padding(
@@ -727,13 +737,7 @@ class _TimelinePageState extends State<TimelinePage> {
     return headers;
   }
 
-  Widget _buildTimelineLane(
-    BuildContext context,
-    RowInfo row,
-    _TimelineDateRange range,
-    double totalWidth,
-    bool editable,
-  ) {
+  (double, double) _dependencyBarBounds(_TimelineDateRange range, double totalWidth) {
     final visibleStart = _startOfDay(_rangeStart);
     final visibleEnd = _addCalendarDays(_rangeEndExclusive, -1);
     final beforeWindow = range.end.isBefore(visibleStart);
@@ -759,6 +763,46 @@ class _TimelinePageState extends State<TimelinePage> {
     final width = math
         .min(totalWidth - left, math.max(_dayWidth, daysInRange * _dayWidth))
         .toDouble();
+    return (left, width);
+  }
+
+  List<_TimelineDependencyLink> _dependencyLinks(List<RowInfo> rows, double totalWidth) {
+    final graph = _dependencies;
+    if (graph == null || rows.isEmpty) return const [];
+    final indices = {for (var i = 0; i < rows.length; i++) rows[i].rowId: i};
+    final result = <_TimelineDependencyLink>[];
+    for (final row in rows) {
+      final range = _dateByRowId[row.rowId]!;
+      final (left, _) = _dependencyBarBounds(range, totalWidth);
+      for (final id in graph.before(row.rowId)) {
+        final index = indices[id];
+        final prior = _dateByRowId[id];
+        if (index == null || prior == null ||
+            !_intersectsVisibleRange(prior) || !_intersectsVisibleRange(range)) continue;
+        final (fromLeft, fromWidth) = _dependencyBarBounds(prior, totalWidth);
+        final conflict = TaskDependencyGraph.overlaps(range.start, prior.end,
+          timed: range.includeTime &&
+              (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime));
+        result.add(_TimelineDependencyLink(
+          Offset((fromLeft + fromWidth - 4).clamp(0.0, totalWidth).toDouble(),
+              (index + .5) * _laneHeight),
+          Offset((left + 4).clamp(0.0, totalWidth).toDouble(),
+              (indices[row.rowId]! + .5) * _laneHeight),
+          conflict,
+        ));
+      }
+    }
+    return result;
+  }
+
+  Widget _buildTimelineLane(
+    BuildContext context,
+    RowInfo row,
+    _TimelineDateRange range,
+    double totalWidth,
+    bool editable,
+  ) {
+    final (left, width) = _dependencyBarBounds(range, totalWidth);
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
     final prerequisites = _dependencies?.before(row.rowId) ?? const <String>{};
@@ -1955,4 +1999,64 @@ class _TimelineDateDrag {
   final _TimelineDateDragMode mode;
   double draggedPixels = 0;
   int previewedDayDelta = 0;
+}
+
+class _TimelineDependencyLink {
+  const _TimelineDependencyLink(this.from, this.to, this.conflict);
+  final Offset from;
+  final Offset to;
+  final bool conflict;
+}
+
+/// Draw connectors only between loaded, visible dated rows. The overlay never
+/// intercepts pointer input, selection, or timeline drag handles.
+class _TimelineDependencyPainter extends CustomPainter {
+  const _TimelineDependencyPainter(this.links, this.normal, this.warning);
+  final List<_TimelineDependencyLink> links;
+  final Color normal;
+  final Color warning;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    for (final link in links) {
+      final from = link.from;
+      final to = link.to;
+      final color = link.conflict ? warning : normal;
+      final paint = Paint()
+        ..color = color.withValues(alpha: .75)
+        ..strokeWidth = 1.4
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round;
+      // Use the gap between lanes when the successor starts before the
+      // prerequisite ends. This keeps the connector out of the card centers.
+      final gapY = (to.dy > from.dy ? to.dy - 26 : to.dy + 26)
+          .clamp(0.0, size.height).toDouble();
+      final exitX = (from.dx + 7).clamp(0.0, size.width).toDouble();
+      final entryX = (to.dx - 7).clamp(0.0, size.width).toDouble();
+      final path = Path()
+        ..moveTo(from.dx, from.dy)
+        ..lineTo(exitX, from.dy)
+        ..lineTo(exitX, gapY)
+        ..lineTo(entryX, gapY)
+        ..lineTo(entryX, to.dy)
+        ..lineTo(to.dx, to.dy);
+      canvas.drawPath(path, paint);
+      final arrow = Path()
+        ..moveTo(to.dx - 5, to.dy - 3)
+        ..lineTo(to.dx, to.dy)
+        ..lineTo(to.dx - 5, to.dy + 3);
+      canvas.drawPath(arrow, paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(covariant _TimelineDependencyPainter oldDelegate) =>
+      oldDelegate.links != links || oldDelegate.normal != normal ||
+      oldDelegate.warning != warning;
 }
