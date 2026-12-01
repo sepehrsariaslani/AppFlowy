@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -211,7 +212,7 @@ Future<void> performInlineSubItemAction(BuildContext context,
     }else if(action=='move'){
       final candidates=bloc.state.rowInfos.map((r)=>r.rowId)
         .where((id)=>controller.canMove(rowId,id)).toList();
-      final parent=await showDialog<String>(context:context,
+      final parent=await showDatabaseFeatureDialog<String>(context:context,
         builder:(_)=>_InlineParentPicker(bloc:bloc,ids:candidates));
       if(parent==null||!valid()||!controller.canMove(rowId,parent))return;
       await controller.move(rowId,parent,expected,()=>valid()&&
