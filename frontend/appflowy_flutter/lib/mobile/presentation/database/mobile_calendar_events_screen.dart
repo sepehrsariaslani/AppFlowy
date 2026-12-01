@@ -5,7 +5,6 @@ import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dar
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_event_card.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_row_selection.dart';
 import 'package:calendar_view/calendar_view.dart';
-import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/widget/spacing.dart';
 import 'package:flutter/material.dart';
@@ -16,7 +15,6 @@ class MobileCalendarEventsScreen extends StatefulWidget {
     super.key,
     required this.calendarBloc,
     required this.date,
-    required this.events,
     required this.rowCache,
     required this.viewId,
     required this.selectionController,
@@ -25,7 +23,6 @@ class MobileCalendarEventsScreen extends StatefulWidget {
 
   final CalendarBloc calendarBloc;
   final DateTime date;
-  final List<CalendarDayEvent> events;
   final RowCache rowCache;
   final String viewId;
   final CalendarRowSelectionController selectionController;
@@ -36,7 +33,6 @@ class MobileCalendarEventsScreen extends StatefulWidget {
   // GoRouter Arguments
   static const calendarBlocKey = 'calendar_bloc';
   static const calendarDateKey = 'date';
-  static const calendarEventsKey = 'events';
   static const calendarRowCacheKey = 'row_cache';
   static const calendarViewIdKey = 'view_id';
   static const calendarSelectionControllerKey = 'selection_controller';
@@ -49,7 +45,23 @@ class MobileCalendarEventsScreen extends StatefulWidget {
 
 class _MobileCalendarEventsScreenState
     extends State<MobileCalendarEventsScreen> {
-  late final List<CalendarDayEvent> _events = [...widget.events];
+  List<CalendarDayEvent> _eventsForDate(
+    DateTime date,
+    Events allEvents,
+  ) {
+    final events = allEvents
+        .where(
+          (event) => event.date.withoutTime == date && event.event != null,
+        )
+        .map((event) => event.event!)
+        .toList()
+      ..sort(
+        (first, second) => first.event.timestamp.compareTo(
+          second.event.timestamp,
+        ),
+      );
+    return events;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,93 +83,52 @@ class _MobileCalendarEventsScreenState
         controller: widget.selectionController,
         child: BlocProvider<CalendarBloc>.value(
           value: widget.calendarBloc,
-          child: MultiBlocListener(
-            listeners: [
-              BlocListener<CalendarBloc, CalendarState>(
-                listenWhen: (previous, current) =>
-                    previous.deleteEventIds != current.deleteEventIds &&
-                    current.deleteEventIds.isNotEmpty,
-                listener: (_, state) => setState(
-                  () => _events.removeWhere(
-                    (event) => state.deleteEventIds.contains(event.eventId),
-                  ),
-                ),
+          child: Column(
+            children: [
+              CalendarRowSelectionToolbar(
+                controller: widget.selectionController,
+                canSelectRows: widget.canSelectRows,
               ),
-              BlocListener<CalendarBloc, CalendarState>(
-                listenWhen: (previous, current) =>
-                    previous.updateEvent != current.updateEvent &&
-                    current.updateEvent != null,
-                listener: (_, state) {
-                  final updatedData = state.updateEvent!;
-                  final updatedEvent = updatedData.event;
-                  if (updatedEvent == null) return;
-
-                  setState(() {
-                    _events.removeWhere(
-                      (event) => event.eventId == updatedEvent.eventId,
+              Expanded(
+                child: BlocBuilder<CalendarBloc, CalendarState>(
+                  buildWhen: (previous, current) =>
+                      previous.allEvents != current.allEvents,
+                  builder: (context, state) {
+                    final events = _eventsForDate(
+                      widget.date,
+                      state.allEvents,
                     );
-                    if (updatedData.date.withoutTime == widget.date) {
-                      _events.add(updatedEvent);
-                      _events.sort(
-                        (first, second) => first.event.timestamp.compareTo(
-                          second.event.timestamp,
-                        ),
-                      );
+
+                    if (events.isEmpty) {
+                      return const MobileCalendarEventsEmpty();
                     }
-                  });
-                },
+
+                    return SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          const VSpace(10),
+                          ...events.map((event) {
+                            return EventCard(
+                              databaseController:
+                                  widget.calendarBloc.databaseController,
+                              event: event,
+                              constraints: const BoxConstraints.expand(),
+                              autoEdit: false,
+                              isDraggable: false,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 3,
+                              ),
+                            );
+                          }),
+                          const VSpace(24),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ],
-            child: Column(
-              children: [
-                CalendarRowSelectionToolbar(
-                  controller: widget.selectionController,
-                  canSelectRows: widget.canSelectRows,
-                ),
-                Expanded(
-                  child: BlocBuilder<CalendarBloc, CalendarState>(
-                    buildWhen: (p, c) =>
-                        p.newEvent != c.newEvent &&
-                        c.newEvent?.date.withoutTime == widget.date,
-                    builder: (context, state) {
-                      if (state.newEvent?.event != null &&
-                          _events.none((e) =>
-                              e.eventId == state.newEvent!.event!.eventId) &&
-                          state.newEvent!.date.withoutTime == widget.date) {
-                        _events.add(state.newEvent!.event!);
-                      }
-
-                      if (_events.isEmpty) {
-                        return const MobileCalendarEventsEmpty();
-                      }
-
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            const VSpace(10),
-                            ..._events.map((event) {
-                              return EventCard(
-                                databaseController:
-                                    widget.calendarBloc.databaseController,
-                                event: event,
-                                constraints: const BoxConstraints.expand(),
-                                autoEdit: false,
-                                isDraggable: false,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 3,
-                                ),
-                              );
-                            }),
-                            const VSpace(24),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

@@ -457,7 +457,11 @@ class _CalendarPageState extends State<CalendarPage> {
             children: List.generate(visibleColumns.length, (visibleColumn) {
               final column = visibleColumns[visibleColumn];
               final cellIndex = row * 7 + column;
-              final date = gridStart.add(Duration(days: cellIndex.toInt()));
+              final date = DateTime(
+                gridStart.year,
+                gridStart.month,
+                gridStart.day + cellIndex.toInt(),
+              );
               final dateOnly = DateTime(date.year, date.month, date.day);
               final events = eventController.getEventsOnDay(dateOnly);
               final jalaliDate =

@@ -116,12 +116,16 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             await _updateCalendarLayoutSetting(layoutSetting);
           },
           didUpdateEvent: (CalendarEventData<CalendarDayEvent> eventData) {
+            final event = eventData.event;
+            if (event == null) return;
             final allEvents = [...state.allEvents];
             final index = allEvents.indexWhere(
-              (element) => element.event!.eventId == eventData.event!.eventId,
+              (element) => element.event?.eventId == event.eventId,
             );
             if (index != -1) {
               allEvents[index] = eventData;
+            } else {
+              allEvents.add(eventData);
             }
             emit(state.copyWith(allEvents: allEvents, updateEvent: eventData));
           },
@@ -209,9 +213,9 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
       );
 
       if (newRow != null) {
-        final event = await _loadEvent(newRow.id);
-        if (event != null && !isClosed) {
-          add(CalendarEvent.didCreateEvent(event));
+        final result = await _loadEvent(newRow.id);
+        if (result.succeeded && result.event != null && !isClosed) {
+          add(CalendarEvent.didCreateEvent(result.event!));
         }
       }
     }
@@ -230,8 +234,10 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     return DatabaseEventMoveCalendarEvent(payload).send().then((result) {
       return result.fold(
         (_) async {
-          final modifiedEvent = await _loadEvent(event.eventId);
-          add(CalendarEvent.didUpdateEvent(modifiedEvent!));
+          final result = await _loadEvent(event.eventId);
+          if (result.succeeded && result.event != null && !isClosed) {
+            add(CalendarEvent.didUpdateEvent(result.event!));
+          }
         },
         (err) {
           Log.error(err);
@@ -249,13 +255,21 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     );
   }
 
-  Future<CalendarEventData<CalendarDayEvent>?> _loadEvent(RowId rowId) async {
+  Future<_CalendarEventLoadResult> _loadEvent(RowId rowId) async {
     final payload = DatabaseViewRowIdPB(viewId: viewId, rowId: rowId);
     return DatabaseEventGetCalendarEvent(payload).send().fold(
-      (eventPB) => _calendarEventDataFromEventPB(eventPB),
+      (eventPB) {
+        if (!eventPB.hasTimestamp()) {
+          return const _CalendarEventLoadResult.success(null);
+        }
+        final event = _calendarEventDataFromEventPB(eventPB);
+        return event == null
+            ? const _CalendarEventLoadResult.failure()
+            : _CalendarEventLoadResult.success(event);
+      },
       (r) {
         Log.error(r);
-        return null;
+        return const _CalendarEventLoadResult.failure();
       },
     );
   }
@@ -290,7 +304,7 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     CalendarEventPB eventPB,
   ) {
     final fieldInfo = fieldInfoByFieldId[eventPB.dateFieldId];
-    if (fieldInfo == null) {
+    if (fieldInfo == null || !eventPB.hasTimestamp()) {
       return null;
     }
 
@@ -334,9 +348,9 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           if (row.isHiddenInView) {
             add(CalendarEvent.openRowDetail(row.rowMeta));
           } else {
-            final event = await _loadEvent(row.rowMeta.id);
-            if (event != null) {
-              add(CalendarEvent.didReceiveEvent(event));
+            final result = await _loadEvent(row.rowMeta.id);
+            if (result.succeeded && result.event != null && !isClosed) {
+              add(CalendarEvent.didReceiveEvent(result.event!));
             }
           }
         }
@@ -352,15 +366,25 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           return;
         }
         for (final id in rowIds) {
-          final event = await _loadEvent(id);
-          if (event != null) {
-            if (isEventDayChanged(event)) {
+          final result = await _loadEvent(id);
+          if (!result.succeeded || isClosed) continue;
+
+          final event = result.event;
+          if (event == null) {
+            if (_containsEvent(id)) {
               add(CalendarEvent.didDeleteEvents([id]));
-              add(CalendarEvent.didReceiveEvent(event));
-            } else {
-              add(CalendarEvent.didUpdateEvent(event));
             }
+            continue;
           }
+
+          if (event.event?.rowMeta.isHiddenInView == true) {
+            if (_containsEvent(id)) {
+              add(CalendarEvent.didDeleteEvents([id]));
+            }
+            continue;
+          }
+
+          add(CalendarEvent.didUpdateEvent(event));
         }
       },
       onNumOfRowsChanged: (rows, rowById, reason) {
@@ -377,9 +401,9 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             for (final row in changeset.visibleRows) {
               final id = row.rowMeta.id;
               if (!_containsEvent(id)) {
-                final event = await _loadEvent(id);
-                if (event != null) {
-                  add(CalendarEvent.didReceiveEvent(event));
+                final result = await _loadEvent(id);
+                if (result.succeeded && result.event != null && !isClosed) {
+                  add(CalendarEvent.didReceiveEvent(result.event!));
                 }
               }
             }
@@ -408,18 +432,8 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
   }
 
-  bool isEventDayChanged(CalendarEventData<CalendarDayEvent> event) {
-    final index = state.allEvents.indexWhere(
-      (element) => element.event!.eventId == event.event!.eventId,
-    );
-    if (index == -1) {
-      return false;
-    }
-    return state.allEvents[index].date.day != event.date.day;
-  }
-
   bool _containsEvent(String rowId) {
-    return state.allEvents.any((element) => element.event!.eventId == rowId);
+    return state.allEvents.any((element) => element.event?.eventId == rowId);
   }
 
   Int64 _eventTimestamp(CalendarDayEvent event, DateTime date) {
@@ -427,6 +441,16 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
         event.date.hour * 3600 + event.date.minute * 60 + event.date.second;
     return Int64(date.millisecondsSinceEpoch ~/ 1000 + time);
   }
+}
+
+class _CalendarEventLoadResult {
+  const _CalendarEventLoadResult.success(this.event) : succeeded = true;
+  const _CalendarEventLoadResult.failure()
+      : event = null,
+        succeeded = false;
+
+  final CalendarEventData<CalendarDayEvent>? event;
+  final bool succeeded;
 }
 
 typedef Events = List<CalendarEventData<CalendarDayEvent>>;

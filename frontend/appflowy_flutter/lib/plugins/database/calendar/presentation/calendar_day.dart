@@ -149,7 +149,6 @@ class CalendarDayCard extends StatelessWidget {
         MobileCalendarEventsScreen.calendarBlocKey:
             context.read<CalendarBloc>(),
         MobileCalendarEventsScreen.calendarDateKey: date,
-        MobileCalendarEventsScreen.calendarEventsKey: events,
         MobileCalendarEventsScreen.calendarRowCacheKey: rowCache,
         MobileCalendarEventsScreen.calendarViewIdKey: viewId,
         MobileCalendarEventsScreen.calendarSelectionControllerKey:
