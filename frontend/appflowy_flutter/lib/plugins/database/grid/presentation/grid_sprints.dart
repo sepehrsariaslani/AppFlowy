@@ -10,6 +10,7 @@ import 'package:appflowy/workspace/application/command_palette/persian_search.da
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -19,8 +20,10 @@ String _tr(BuildContext c,String fa,String en) => c.locale.languageCode=='fa'?fa
 String _day(BuildContext c,String iso) {
   final date=DateTime.parse(iso);
   if (c.locale.languageCode!='fa') return iso;
-  final j=Jalali.fromDateTime(date);
-  return '${j.year}/${j.month.toString().padLeft(2,'0')}/${j.day.toString().padLeft(2,'0')}';
+  try {
+    final j=Jalali.fromDateTime(date);
+    return '${j.year}/${j.month.toString().padLeft(2,'0')}/${j.day.toString().padLeft(2,'0')}';
+  } catch (_) { return iso; }
 }
 
 class GridSprintsButton extends StatelessWidget {
@@ -163,6 +166,26 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       selectAfter:draft.id,selectNew:true);
   }
 
+  Future<void> _edit(Sprint sprint) async {
+    final plan=_plan;
+    final draft=await showDialog<Sprint>(context:context,
+      builder:(_)=>_SprintDraftDialog(existing:sprint));
+    if (!_valid||draft==null||!identical(plan,_plan)) return;
+    await _run((p)=>SprintService.edit(_viewId,p,draft,()=>_valid));
+  }
+
+  Future<void> _setDone(String row,bool checked) async {
+    final plan=_plan;
+    if (!_canEdit||plan==null||!_visible.contains(row)) return;
+    setState((){_busy=true;_error=false;});
+    try {
+      await SprintService.setDone(_viewId,plan,row,checked,
+        ()=>_valid&&_visible.contains(row));
+      await _refreshProgress();
+    } catch (_) {if (_valid) setState(()=>_error=true);}
+    finally {if (_valid) setState(()=>_busy=false);}
+  }
+
   Future<void> _configure() async {
     final plan=_plan;
     final fields=widget.bloc.state.fields.where((f)=>f.fieldType==FieldType.Checkbox).toList();
@@ -231,7 +254,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         for(final target in plan.sprints.where((s)=>s.phase==SprintPhase.planned))
           ListTile(title:Text(_tr(c,'پایان و انتقال به ${target.name}','Complete and move to ${target.name}')),
             onTap:()=>Navigator.pop(c,_SprintDestination(target.id))),
-      ])))),
+      ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ));
     if (!_valid||dest==null||!identical(plan,_plan)) return;
@@ -265,7 +288,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
           'Operation not confirmed. Refresh and check access or concurrent changes.'),
           style:TextStyle(color:Theme.of(context).colorScheme.error)),
         if(plan!=null)...[
-          Wrap(spacing:4,runSpacing:4,crossAxisAlignment:WrapCrossAlignment.center,children:[
+          SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
             ChoiceChip(label:Text(_tr(context,'بک‌لاگ','Backlog')),selected:selected==null,
               onSelected:_busy?null:(_)=>_select(null)),
             for(final sprint in plan.sprints)
@@ -273,7 +296,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                 selected:selected?.id==sprint.id,onSelected:_busy?null:(_)=>_select(sprint.id)),
             if(widget.editable) TextButton.icon(onPressed:_canEdit?_create:null,
               icon:const Icon(Icons.add,size:16),label:Text(_tr(context,'اسپرینت جدید','New sprint'))),
-          ]),
+          ])),
           if(widget.editable) TextButton.icon(onPressed:_canEdit?_configure:null,
             icon:const Icon(Icons.check_box_outlined,size:16),
             label:Text(field==null?_tr(context,'انتخاب ویژگی تکمیل','Choose completion property'):
@@ -286,6 +309,9 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             if(_statusError) Text(_tr(context,'وضعیت همه وظایف مشخص نیست؛ چک‌باکس و ردیف‌ها را بررسی کنید.',
               'Some task statuses are unknown. Check the completion field and rows.')),
             if(widget.editable) Wrap(children:[
+              if(selected.phase!=SprintPhase.closed)
+                TextButton(onPressed:_canEdit?()=>_edit(selected):null,
+                  child:Text(_tr(context,'ویرایش اسپرینت','Edit sprint'))),
               if(selected.phase==SprintPhase.planned)
                 TextButton(onPressed:_canEdit&&plan.active==null?
                   ()=>_run((p)=>SprintService.start(_viewId,p,selected.id,()=>_valid)):null,
@@ -311,8 +337,13 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               final id=rows[index];
               final status=selected?.phase==SprintPhase.closed?true:_status[id];
               return ListTile(dense:true,
-                leading:Icon(status==true?Icons.check_circle_outline:
-                  status==false?Icons.radio_button_unchecked:Icons.help_outline),
+                leading:selected!=null&&selected.phase!=SprintPhase.closed&&status!=null&&
+                  widget.editable&&visible.contains(id)
+                    ?Checkbox(value:status,onChanged:_canEdit?(checked){
+                      if(checked!=null) _setDone(id,checked);
+                    }:null)
+                    :Icon(status==true?Icons.check_circle_outline:
+                      status==false?Icons.radio_button_unchecked:Icons.help_outline),
                 title:Text(_title(id),maxLines:1,overflow:TextOverflow.ellipsis),
                 subtitle:!visible.contains(id)?Text(_tr(c,'خارج از فیلتر جاری یا حذف‌شده','Outside current filter or deleted')):null,
                 trailing:widget.editable&&selected?.phase!=SprintPhase.closed?IconButton(
@@ -336,7 +367,8 @@ class _SprintDestination {
 }
 
 class _SprintDraftDialog extends StatefulWidget {
-  const _SprintDraftDialog();
+  const _SprintDraftDialog({this.existing});
+  final Sprint? existing;
   @override
   State<_SprintDraftDialog> createState()=>_SprintDraftDialogState();
 }
@@ -353,8 +385,9 @@ class _SprintDraftDialogState extends State<_SprintDraftDialog>{
     if(_initialized) return;
     _initialized=true;
     final now=DateTime.now();
-    _start.text=_day(context,Sprint.day(now));
-    _end.text=_day(context,Sprint.day(DateTime(now.year,now.month,now.day+13)));
+    _name.text=widget.existing?.name??'';
+    _start.text=_day(context,widget.existing?.start??Sprint.day(now));
+    _end.text=_day(context,widget.existing?.end??Sprint.day(DateTime(now.year,now.month,now.day+13)));
   }
   @override
   void dispose(){_name.dispose();_start.dispose();_end.dispose();super.dispose();}
@@ -384,7 +417,8 @@ class _SprintDraftDialogState extends State<_SprintDraftDialog>{
     final valid=_name.text.trim().isNotEmpty&&start!=null&&end!=null&&start.compareTo(end)<=0;
     final hint=_tr(context,'۱۴۰۵/۰۹/۱۰','2026-12-01');
     return AlertDialog(
-      scrollable:true,title:Text(_tr(context,'اسپرینت جدید','New sprint')),
+      scrollable:true,title:Text(widget.existing==null?_tr(context,'اسپرینت جدید','New sprint'):
+        _tr(context,'ویرایش اسپرینت','Edit sprint')),
       content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:_name,onChanged:(_)=>setState((){}),
           decoration:InputDecoration(labelText:_tr(context,'عنوان','Name'))),
@@ -398,8 +432,9 @@ class _SprintDraftDialogState extends State<_SprintDraftDialog>{
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context),child:Text(_tr(context,'انصراف','Cancel'))),
-        FilledButton(onPressed:valid?()=>Navigator.pop(context,Sprint(id:const Uuid().v4(),
-          name:_name.text.trim(),start:start!,end:end!)):null,child:Text(_tr(context,'ایجاد','Create'))),
+        FilledButton(onPressed:valid?()=>Navigator.pop(context,Sprint(id:widget.existing?.id??const Uuid().v4(),
+          name:_name.text.trim(),start:start!,end:end!)):null,child:Text(widget.existing==null?
+            _tr(context,'ایجاد','Create'):_tr(context,'ذخیره','Save'))),
       ],
     );
   }

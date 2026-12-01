@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
+
 enum SprintPhase { planned, active, closed }
 
 class Sprint {
@@ -106,6 +108,21 @@ class SprintPlan {
       throw StateError('Invalid new sprint');
     }
     return SprintPlan._([...sprints,sprint],assignments,doneField);
+  }
+
+  SprintPlan edit(Sprint draft) {
+    final existing = find(draft.id);
+    if (existing == null || existing.phase == SprintPhase.closed) {
+      throw StateError('Closed or missing sprint');
+    }
+    final updated = Sprint.read({
+      ...draft.toJson(),
+      'phase': existing.phase.name,
+    });
+    return SprintPlan._(
+      sprints.map((s) => s.id == updated.id ? updated : s).toList(),
+      assignments, doneField,
+    );
   }
 
   SprintPlan configure(String field) {

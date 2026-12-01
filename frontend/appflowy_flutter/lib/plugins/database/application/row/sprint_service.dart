@@ -78,6 +78,31 @@ class SprintService {
   static Future<SprintPlan> create(String viewId,SprintPlan expected,Sprint draft,
     bool Function() valid) => _save(viewId,expected,(p)=>p.create(draft),valid);
 
+  static Future<SprintPlan> edit(String viewId,SprintPlan expected,Sprint draft,
+    bool Function() valid) => _save(viewId,expected,(p)=>p.edit(draft),valid);
+
+  /// Writes the same checkbox property shown by the normal database editor.
+  static Future<void> setDone(String viewId,SprintPlan expected,String row,
+      bool done,bool Function() valid) async {
+    await SubItemService.checkWrite(viewId);
+    final field=expected.doneField;
+    final id=expected.assignments[row];
+    if (field==null || id==null || expected.find(id)?.phase==SprintPhase.closed) {
+      throw StateError('Task is not editable');
+    }
+    await _checkField(viewId,field);
+    await _checkRow(viewId,row);
+    final fresh=await load(viewId);
+    if (fresh.fingerprint!=expected.fingerprint || !valid()) {
+      throw StateError('Sprint changed');
+    }
+    await SubItemService.checkWrite(viewId);
+    if (!valid()) throw StateError('View changed');
+    (await CellBackendService.updateCell(viewId:viewId,
+      cellContext:CellContext(rowId:row,fieldId:field),
+      data:done?'Yes':'No')).getOrThrow();
+  }
+
   static Future<SprintPlan> start(String viewId,SprintPlan expected,String sprintId,
     bool Function() valid) => _save(viewId,expected,(p)=>p.start(sprintId),valid);
 

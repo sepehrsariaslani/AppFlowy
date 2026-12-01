@@ -31,6 +31,15 @@ void main() {
     expect(()=>p.finish('a',{},null),throwsStateError);
     expect(p.finish('a',{'r':false},null).assignments,isEmpty);
   });
+  test('editing dates and name preserves active state and row assignments', () {
+    final p=plan().start('a').assign('r','a');
+    final edited=p.edit(const Sprint(id:'a',name:'Updated',start:'2026-12-02',end:'2026-12-20'));
+    expect(edited.active?.name,'Updated');
+    expect(edited.active?.start,'2026-12-02');
+    expect(edited.assignments,p.assignments);
+    final closed=edited.finish('a',{'r':true},null);
+    expect(()=>closed.edit(sprint('a')),throwsStateError);
+  });
   test('versioned persistence preserves other metadata', () {
     final p=plan().assign('r','b');
     final extra=<String,dynamic>{'unrelated':true};
