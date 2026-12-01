@@ -1,12 +1,20 @@
 use crate::deps_resolve::CollabSnapshotSql;
+use crate::server_layer::ServerProvider;
 use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use collab_integrate::CollabKVDB;
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
-use flowy_document::manager::{DocumentManager, DocumentSnapshotService, DocumentUserService};
+use flowy_document::manager::{
+  DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
+};
 use flowy_document_pub::cloud::DocumentCloudService;
-use flowy_error::{FlowyError, FlowyResult};
+use flowy_error::{ErrorCode, FlowyError, FlowyResult};
+use flowy_folder::entities::{ViewLayoutPB, ViewPB};
+use flowy_folder::manager::FolderManager;
 use flowy_storage_pub::storage::StorageService;
 use flowy_user::services::authenticate_user::AuthenticateUser;
+use flowy_user_pub::entities::{AuthType, Role, WorkspaceType};
+use lib_infra::async_trait::async_trait;
+use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 use uuid::Uuid;
 
@@ -15,19 +23,181 @@ impl DocumentDepsResolver {
   pub fn resolve(
     authenticate_user: Weak<AuthenticateUser>,
     collab_builder: Weak<AppFlowyCollabBuilder>,
-    cloud_service: Arc<dyn DocumentCloudService>,
+    folder_manager: Weak<FolderManager>,
+    server_provider: Arc<ServerProvider>,
     storage_service: Weak<dyn StorageService>,
   ) -> Arc<DocumentManager> {
     let user_service: Arc<dyn DocumentUserService> =
       Arc::new(DocumentUserImpl(authenticate_user.clone()));
-    let snapshot_service = Arc::new(DocumentSnapshotImpl(authenticate_user));
+    let snapshot_service = Arc::new(DocumentSnapshotImpl(authenticate_user.clone()));
+    let snapshot_access_service = Arc::new(DocumentSnapshotAccessImpl {
+      authenticate_user,
+      folder_manager,
+      server_provider: server_provider.clone(),
+    });
+    let cloud_service: Arc<dyn DocumentCloudService> = server_provider.clone();
     Arc::new(DocumentManager::new(
       user_service.clone(),
       collab_builder,
       cloud_service,
       storage_service,
       snapshot_service,
+      snapshot_access_service,
     ))
+  }
+}
+
+struct DocumentSnapshotAccessImpl {
+  authenticate_user: Weak<AuthenticateUser>,
+  folder_manager: Weak<FolderManager>,
+  server_provider: Arc<ServerProvider>,
+}
+
+impl DocumentSnapshotAccessImpl {
+  fn deny_document_access() -> FlowyError {
+    FlowyError::new(
+      ErrorCode::RecordNotFound,
+      "Document is not available in the active workspace",
+    )
+  }
+
+  async fn is_currently_shared_with_guest(
+    &self,
+    folder_manager: &FolderManager,
+    workspace_id: &Uuid,
+    view_path: &[ViewPB],
+  ) -> FlowyResult<bool> {
+    // This call is intentionally made directly for each authorization check.
+    // FolderManager::get_shared_pages returns cached rows and refreshes them in
+    // the background, which is not sufficient for a revocation-sensitive read.
+    let current_shared_view_ids = folder_manager
+      .cloud_service()?
+      .get_shared_views(workspace_id)
+      .await?
+      .shared_views
+      .into_iter()
+      .map(|shared_view| shared_view.view_id.to_string())
+      .collect::<HashSet<_>>();
+
+    Ok(view_path
+      .iter()
+      .any(|view| current_shared_view_ids.contains(&view.id)))
+  }
+
+  async fn get_accessible_document_path(
+    &self,
+    folder_manager: &FolderManager,
+    workspace_id: &Uuid,
+    document_id: &Uuid,
+  ) -> FlowyResult<Vec<ViewPB>> {
+    const MAX_ANCESTORS: usize = 64;
+
+    let workspace_id = workspace_id.to_string();
+    let mut current = folder_manager
+      .get_view_pb(&document_id.to_string())
+      .await?;
+    if current.id != document_id.to_string() || current.layout != ViewLayoutPB::Document {
+      return Err(Self::deny_document_access());
+    }
+
+    let mut path = vec![current.clone()];
+    let mut visited = HashSet::new();
+    for _ in 0..MAX_ANCESTORS {
+      if !visited.insert(current.id.clone()) {
+        return Err(Self::deny_document_access());
+      }
+      if current.parent_view_id == workspace_id {
+        return Ok(path);
+      }
+      if current.parent_view_id.is_empty() || current.parent_view_id == current.id {
+        return Err(Self::deny_document_access());
+      }
+      current = folder_manager
+        .get_view_pb(&current.parent_view_id)
+        .await
+        .map_err(|_| Self::deny_document_access())?;
+      path.push(current.clone());
+    }
+    Err(Self::deny_document_access())
+  }
+}
+
+#[async_trait]
+impl DocumentSnapshotAccessService for DocumentSnapshotAccessImpl {
+  async fn authorize_snapshot_read(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let authenticate_user = self
+      .authenticate_user
+      .upgrade()
+      .ok_or_else(|| FlowyError::internal().with_context("UserSession is unavailable"))?;
+    let workspace = authenticate_user.get_active_user_workspace()?;
+    let workspace_id = Uuid::parse_str(&workspace.id)?;
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+
+    let expected_auth_type = AuthType::from(workspace.workspace_type);
+    if self.server_provider.get_auth_type() != expected_auth_type {
+      return Err(Self::deny_document_access());
+    }
+
+    let role: Option<Role> = match workspace.workspace_type {
+      WorkspaceType::Local => workspace.role,
+      WorkspaceType::Server => {
+        // The current workspace list is only a local cache. Re-open the active
+        // workspace with the configured server so a removed member cannot
+        // continue reading snapshots kept in this account's SQLite database.
+        let current_workspace = self
+          .server_provider
+          .get_server()?
+          .user_service()
+          .open_workspace(&workspace_id)
+          .await?;
+        if Uuid::parse_str(&current_workspace.id)? != workspace_id {
+          return Err(Self::deny_document_access());
+        }
+        if current_workspace.workspace_type != WorkspaceType::Server {
+          return Err(Self::deny_document_access());
+        }
+        // Ask the current backend ACL for this exact collab. The response is
+        // intentionally discarded; snapshot bytes still come from the local,
+        // document-and-snapshot-scoped SQLite query below.
+        self
+          .server_provider
+          .get_document_doc_state(document_id, &workspace_id)
+          .await?;
+        Some(
+          current_workspace
+            .role
+            .ok_or_else(Self::deny_document_access)?,
+        )
+      },
+    };
+
+    let folder_manager = self
+      .folder_manager
+      .upgrade()
+      .ok_or_else(FlowyError::ref_drop)?;
+    let view_path = self
+      .get_accessible_document_path(&folder_manager, &workspace_id, document_id)
+      .await?;
+
+    if role == Some(Role::Guest) {
+      if workspace.workspace_type != WorkspaceType::Server
+        || !self
+          .is_currently_shared_with_guest(&folder_manager, &workspace_id, &view_path)
+          .await?
+      {
+        return Err(Self::deny_document_access());
+      }
+    }
+
+    // Reject a workspace switch that happened while the service checks were
+    // in flight. DocumentManager also compares this ID before and after each
+    // snapshot query/decode.
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+    Ok(workspace_id)
   }
 }
 
