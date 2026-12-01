@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
+import 'package:appflowy/plugins/database/application/cell/map_url_coordinates.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -80,6 +81,11 @@ class URLCellBloc extends Bloc<URLCellEvent, URLCellState> {
   Future<bool> _isUrlValid(String content) async {
     if (content.isEmpty) {
       return true;
+    }
+
+    if (validateMapUrlCoordinates(content) ==
+        MapUrlCoordinateStatus.invalid) {
+      return false;
     }
 
     try {
