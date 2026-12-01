@@ -26,6 +26,16 @@ enum DatabaseChartDateBucket { day, month, year }
 
 enum DatabaseChartDonutHoleSize { small, medium, large }
 
+enum DatabaseChartDonutPalette { primary, secondary, tertiary }
+
+extension DatabaseChartDonutPaletteOffset on DatabaseChartDonutPalette {
+  int get colorOffset => switch (this) {
+    DatabaseChartDonutPalette.primary => 0,
+    DatabaseChartDonutPalette.secondary => 2,
+    DatabaseChartDonutPalette.tertiary => 1,
+  };
+}
+
 extension DatabaseChartDonutHoleSizeRatio on DatabaseChartDonutHoleSize {
   double get holeRatio => switch (this) {
     DatabaseChartDonutHoleSize.small => .5,
@@ -64,6 +74,7 @@ class ChartViewSettings {
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
     this.donutHoleSize = DatabaseChartDonutHoleSize.medium,
+    this.donutPalette = DatabaseChartDonutPalette.primary,
     this.donutCategoryOrder = const [],
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
@@ -116,6 +127,10 @@ class ChartViewSettings {
           (candidate) => candidate.name == settings['donut_hole_size'],
           orElse: () => DatabaseChartDonutHoleSize.medium,
         ),
+        donutPalette: DatabaseChartDonutPalette.values.firstWhere(
+          (candidate) => candidate.name == settings['donut_palette'],
+          orElse: () => DatabaseChartDonutPalette.primary,
+        ),
         donutCategoryOrder: parseDonutCategoryOrder(
           settings['donut_category_order'],
         ),
@@ -128,6 +143,7 @@ class ChartViewSettings {
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
   final DatabaseChartDonutHoleSize donutHoleSize;
+  final DatabaseChartDonutPalette donutPalette;
   final List<String> donutCategoryOrder;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
@@ -141,6 +157,7 @@ class ChartViewSettings {
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
     DatabaseChartDonutHoleSize? donutHoleSize,
+    DatabaseChartDonutPalette? donutPalette,
     List<String>? donutCategoryOrder,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
@@ -154,6 +171,7 @@ class ChartViewSettings {
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
         donutHoleSize: donutHoleSize ?? this.donutHoleSize,
+        donutPalette: donutPalette ?? this.donutPalette,
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
@@ -166,6 +184,7 @@ class ChartViewSettings {
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
         'donut_hole_size': donutHoleSize.name,
+        'donut_palette': donutPalette.name,
         if (donutCategoryOrder.isNotEmpty)
           'donut_category_order': donutCategoryOrder,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),

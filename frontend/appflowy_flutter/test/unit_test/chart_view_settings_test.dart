@@ -27,17 +27,51 @@ void main() {
     });
   });
 
+  group('ChartViewSettings donut palette', () {
+    test('defaults legacy settings to primary and round trips each accent', () {
+      expect(
+        ChartViewSettings.fromJson({'chart_type': 'donut'}).donutPalette,
+        DatabaseChartDonutPalette.primary,
+      );
+      for (final palette in DatabaseChartDonutPalette.values) {
+        final decoded = ChartViewSettings.fromJson(
+          ChartViewSettings(donutPalette: palette).toJson(),
+        );
+        expect(decoded.donutPalette, palette);
+      }
+      expect(
+        ChartViewSettings.fromJson({'donut_palette': 'unknown'}).donutPalette,
+        DatabaseChartDonutPalette.primary,
+      );
+      final resetToPrimary = ChartViewSettings.fromJson({
+        'donut_palette': 'secondary',
+      }).copyWith(donutPalette: DatabaseChartDonutPalette.primary);
+      expect(resetToPrimary.toJson()['donut_palette'], 'primary');
+    });
+
+    test('rotates theme accents as the selected first color', () {
+      expect(DatabaseChartDonutPalette.primary.colorOffset, 0);
+      expect(DatabaseChartDonutPalette.tertiary.colorOffset, 1);
+      expect(DatabaseChartDonutPalette.secondary.colorOffset, 2);
+    });
+  });
+
   group('ChartViewSettings donut category order', () {
     test('persists for standalone views and dashboard cards', () {
       const order = ['Active', 'Done', 'Backlog'];
       final settings = ChartViewSettings(
         chartType: DatabaseChartType.donut,
+        donutPalette: DatabaseChartDonutPalette.secondary,
         donutCategoryOrder: order,
       );
 
       expect(
         ChartViewSettings.fromJson(settings.toJson()).donutCategoryOrder,
         order,
+      );
+      expect(
+        ChartViewSettings.fromJson(settings.toJson()).donutPalette,
+        DatabaseChartDonutPalette.secondary,
       );
 
       final card = DashboardCardSettings(
@@ -49,6 +83,10 @@ void main() {
         DashboardCardSettings.fromJson(card.toJson())!
             .chart.donutCategoryOrder,
         order,
+      );
+      expect(
+        DashboardCardSettings.fromJson(card.toJson())!.chart.donutPalette,
+        DatabaseChartDonutPalette.secondary,
       );
     });
 
