@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
@@ -76,7 +77,10 @@ class DashboardSourceAccess {
       // No recursive dashboard sources; this dashboard's own rows are allowed.
       if (!isDashboardSourceView(view) ||
           (id != dashboardViewId && isDashboardDatabaseView(view))) return null;
-      if (await _workspaceId() != expected) return null;
+      final access = RustPageAccessLevelRepositoryImpl();
+      if (!await access.canReadPage(dashboardViewId) ||
+          (id != dashboardViewId && !await access.canReadPage(id)) ||
+          await _workspaceId() != expected) return null;
       return view;
     } catch (_) { return null; }
   }
