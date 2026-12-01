@@ -129,6 +129,8 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
   LibraryTab _tab = LibraryTab.recents;
   List<_LibraryRow> _rows = [];
   Set<String> _favorites = {};
+  final Set<String> _expanded = {};
+  final Set<int> _hiddenColumns = {};
   String _query = '';
   String _userId = '';
   String _userName = '';
@@ -234,8 +236,8 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
         (_query.isEmpty || PersianSearch.matches(row.view.nameOrDefault, _query));
   }
 
-  List<_LibraryRow> get _visible {
-    final rows = _rows.where(_matches).toList();
+  List<_LibraryRow> _sorted(Iterable<_LibraryRow> source) {
+    final rows = source.toList();
     rows.sort((a, b) {
       final result = switch (_sort) {
         0 => a.view.nameOrDefault.compareTo(b.view.nameOrDefault),
@@ -247,6 +249,40 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       return _ascending ? result : -result;
     });
     return rows;
+  }
+
+  // Only expand children that have already passed the workspace/access checks.
+  // Search results stay flat so matching descendants are never hidden.
+  List<(_LibraryRow, int)> get _visible {
+    final matches = _sorted(_rows.where(_matches));
+    final result = <(_LibraryRow, int)>[];
+    final seen = <String>{};
+    final matchingIds = matches.map((row) => row.view.id).toSet();
+    final children = <String, List<_LibraryRow>>{};
+    for (final row in _rows) {
+      if (!widget.isArchived(row.view)) {
+        children.putIfAbsent(row.view.parentViewId, () => []).add(row);
+      }
+    }
+    void visit(_LibraryRow row, int depth) {
+      if (!seen.add(row.view.id)) return;
+      result.add((row, depth));
+      if (_query.isEmpty && depth < 24 && _expanded.contains(row.view.id)) {
+        for (final child in _sorted(children[row.view.id] ?? const [])) {
+          visit(child, depth + 1);
+        }
+      }
+    }
+    for (final row in matches) {
+      if (_query.isEmpty && matchingIds.contains(row.view.parentViewId) &&
+          _expanded.contains(row.view.parentViewId)) continue;
+      visit(row, 0);
+    }
+    // A malformed cycle must not hide matching pages.
+    for (final row in matches) {
+      if (!seen.contains(row.view.id)) visit(row, 0);
+    }
+    return result;
   }
 
   Future<void> _open(ViewPB view) async {
@@ -374,6 +410,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                 showCheckmark: false,
                 onSelected: (_) => setState(() {
                   _tab = tab;
+                  _expanded.clear();
                   _sort = tab == LibraryTab.recents ? 4 : 3;
                   _ascending = false;
                 }),
@@ -399,6 +436,18 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
               PopupMenuItem(value: index, child: Text(headings[index]))],
             icon: const Icon(Icons.sort),
           ),
+          PopupMenuButton<int>(
+            tooltip: _tr(context, 'ستون‌های قابل نمایش', 'Visible columns'),
+            onSelected: (index) => setState(() {
+              if (!_hiddenColumns.add(index)) _hiddenColumns.remove(index);
+            }),
+            itemBuilder: (_) => [
+              for (var index = 1; index < headings.length; index++)
+                CheckedPopupMenuItem(value: index, checked: !_hiddenColumns.contains(index),
+                  child: Text(headings[index])),
+            ],
+            icon: const Icon(Icons.tune),
+          ),
         ]),
         if (_tab == LibraryTab.agents || _tab == LibraryTab.skills)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8),
@@ -417,7 +466,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
               final width = constraints.maxWidth < minimumWidth ? minimumWidth : constraints.maxWidth;
               Widget cells(List<Widget> children) => Row(children: [
                 for (var i = 0; i < children.length; i++)
-                  Expanded(flex: i == 0 ? 5 : 2,
+                  if (!_hiddenColumns.contains(i)) Expanded(flex: i == 0 ? 5 : 2,
                     child: Padding(padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
                       child: children[i])),
               ]);
@@ -441,12 +490,29 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                     itemCount: rows.length,
                     separatorBuilder: (_, __) => Divider(height: 1, color: colors.outlineVariant),
                     itemBuilder: (context, index) {
-                      final row = rows[index];
+                      final (row, depth) = rows[index];
+                      final hasChildren = _rows.any((child) =>
+                        child.view.parentViewId == row.view.id && !widget.isArchived(child.view));
+                      final expanded = _expanded.contains(row.view.id);
                       return InkWell(
                         key: ValueKey(row.view.id),
                         onTap: _busy ? null : () => _open(row.view),
                         child: SizedBox(height: 38, child: cells([
                           Row(children: [
+                            SizedBox(width: depth.clamp(0, 8).toDouble() * 12),
+                            if (hasChildren && _query.isEmpty)
+                              SizedBox.square(dimension: 28, child: IconButton(
+                                padding: EdgeInsets.zero,
+                                tooltip: expanded ? _tr(context, 'بستن زیرصفحات', 'Collapse children')
+                                    : _tr(context, 'باز کردن زیرصفحات', 'Expand children'),
+                                onPressed: () => setState(() {
+                                  if (!_expanded.add(row.view.id)) _expanded.remove(row.view.id);
+                                }),
+                                icon: Icon(expanded ? Icons.keyboard_arrow_down :
+                                  Directionality.of(context) == TextDirection.rtl
+                                    ? Icons.chevron_left : Icons.chevron_right, size: 16),
+                              ))
+                            else const SizedBox(width: 28),
                             SizedBox.square(dimension: 18, child: Center(child: row.view.buildIcon(context))),
                             const SizedBox(width: 8),
                             Expanded(child: Text(row.view.nameOrDefault,
