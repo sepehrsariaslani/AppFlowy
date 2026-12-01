@@ -33,6 +33,8 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_card_detail_screen.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
+import 'package:appflowy/plugins/database/widgets/setting/project_database_settings.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/reminder/reminder_bloc.dart';
@@ -102,6 +104,8 @@ class _TimelinePageState extends State<TimelinePage> {
   final ScrollController _verticalScrollController = ScrollController();
   bool _showTaskTable = true;
   bool _savingTableVisibility = false;
+  bool _savingLayout = false;
+  bool _creatingRow = false;
   bool _didPositionInitialDate = false;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
@@ -342,7 +346,8 @@ class _TimelinePageState extends State<TimelinePage> {
       (field) =>
           field.id == _settings.endDateFieldId && field.id != selectedField?.id,
     );
-    final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
+    final access = context.watch<PageAccessLevelBloc>().state;
+    final editable = access.isEditable && !access.isLoadingLockStatus;
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates =
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
@@ -366,6 +371,8 @@ class _TimelinePageState extends State<TimelinePage> {
           selectedField,
           selectedEndField,
           editable,
+          undatedRows,
+          state.rowInfos.length > state.visibleRows || isLoadingDates,
         ),
         if (selectedField == null)
           if (widget.shrinkWrap)
@@ -408,217 +415,177 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo? selectedField,
     FieldInfo? selectedEndField,
     bool editable,
+    List<RowInfo> undatedRows,
+    bool moreDates,
   ) {
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final colors = Theme.of(context).colorScheme;
     return Theme(
       data: databaseFeatureTheme(context),
       child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          IconButton(
-            tooltip: true
-                ? (_showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول')
-                : (_showTaskTable ? 'Hide table' : 'Show table'),
-            onPressed: _savingTableVisibility ? null : () => _toggleTaskTable(editable),
-            icon: Icon(_showTaskTable
-                ? (isRtl ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
-                : (isRtl ? Icons.keyboard_double_arrow_left : Icons.keyboard_double_arrow_right),
-              size: 18),
-          ),
-          IconButton(
-            tooltip: 'databaseTimeline.previousRange'.tr(),
-            onPressed: () => _moveRange(-1),
-            icon: Icon(
-              isRtl ? Icons.chevron_right : Icons.chevron_left,
-            ),
-          ),
-          IconButton(
-            tooltip: 'databaseTimeline.nextRange'.tr(),
-            onPressed: () => _moveRange(1),
-            icon: Icon(
-              isRtl ? Icons.chevron_left : Icons.chevron_right,
-            ),
-          ),
-          OutlinedButton(
-            onPressed: () => _goToDate(DateTime.now()),
-            child: Text('databaseTimeline.today'.tr()),
-          ),
-          Text(
-            _activeDateDrag == null ? _formatRangeLabel() :
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
+        child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            IconButton(tooltip: _showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول',
+              onPressed: _savingTableVisibility || _savingLayout ? null : () => _toggleTaskTable(editable),
+              icon: Icon(_showTaskTable ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left, size: 18)),
+            if (_settings.showSourceTitle) Text(_currentView.name, style: Theme.of(context).textTheme.titleSmall),
+            Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(width: 8),
-          PopupMenuButton<TimelineScale>(
-            enabled: editable,
-            tooltip: 'databaseTimeline.scale'.tr(),
-            onSelected: _saveScale,
-            itemBuilder: (_) => TimelineScale.values
-                .map(
-                  (scale) => PopupMenuItem<TimelineScale>(
-                    value: scale,
-                    child: Row(
-                      children: [
-                        if (scale == _settings.scale)
-                          const Icon(Icons.check, size: 18)
-                        else
-                          const SizedBox(width: 18),
-                        const SizedBox(width: 8),
-                        Text(_scaleLabel(scale)),
-                      ],
-                    ),
-                  ),
-                )
-                .toList(),
-            child: OutlinedButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.date_range_outlined, size: 18),
-              label:
-                  Text(_scaleLabel(_settings.scale)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            enabled: editable && dateFields.isNotEmpty,
-            tooltip: 'databaseTimeline.dateProperty'.tr(),
-            onSelected: _saveDateField,
-            itemBuilder: (_) => dateFields
-                .map(
-                  (field) => PopupMenuItem<String>(
-                    value: field.id,
-                    child: Row(
-                      children: [
-                        if (field.id == selectedField?.id)
-                          const Icon(Icons.check, size: 18)
-                        else
-                          const SizedBox(width: 18),
-                        const SizedBox(width: 8),
-                        Text(field.name),
-                      ],
-                    ),
-                  ),
-                )
-                .toList(),
-            child: OutlinedButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.calendar_month_outlined, size: 18),
-              label: Text(
-                selectedField?.name ?? 'databaseTimeline.selectDateField'.tr(),
-              ),
-            ),
-          ),
-          PopupMenuButton<String>(
-            enabled: editable && selectedField != null,
-            tooltip: 'databaseTimeline.endDateProperty'.tr(),
-            onSelected: _saveEndDateField,
-            itemBuilder: (_) => [
-              PopupMenuItem<String>(
-                value: _noEndDateField,
-                child: Row(
-                  children: [
-                    if (selectedEndField == null)
-                      const Icon(Icons.check, size: 18)
-                    else
-                      const SizedBox(width: 18),
-                    const SizedBox(width: 8),
-                    Text('databaseTimeline.noEndDateProperty'.tr()),
-                  ],
+              style: Theme.of(context).textTheme.bodySmall),
+            PopupMenuButton<TimelineScale>(
+              enabled: !_savingLayout, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
+              itemBuilder: (_) => [for (final scale in TimelineScale.values)
+                PopupMenuItem(value: scale, child: Row(children: [
+                  SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
+                  Text(_scaleLabel(scale)),
+                ]))],
+              child: Padding(padding: const EdgeInsets.all(8), child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(_scaleLabel(_settings.scale)), const Icon(Icons.expand_more, size: 16),
+              ]))),
+            IconButton(tooltip: 'بازه قبلی', onPressed: () => _moveRange(-1), icon: const Icon(Icons.chevron_left, size: 20)),
+            TextButton(onPressed: () => _goToDate(DateTime.now()), child: const Text('امروز')),
+            IconButton(tooltip: 'بازه بعدی', onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
+            TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
+              child: Text('بدون تاریخ (${_persianDigits(undatedRows.length.toString())}${moreDates ? '+' : ''})')),
+            IconButton(tooltip: 'رفتن به تاریخ', icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              onPressed: () async {
+                final date = await _pickDate(_rangeStart);
+                if (mounted && date != null) _goToDate(date);
+              }),
+            IconButton(tooltip: 'تنظیمات چیدمان', icon: const Icon(Icons.tune, size: 20),
+              onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
+            if (!UniversalPlatform.isMobile)
+              AppFlowyPopover(
+                controller: _propertySettingsController,
+                constraints: BoxConstraints.loose(const Size(360, 460)),
+                direction: PopoverDirection.bottomWithCenterAligned,
+                offset: const Offset(0, 8),
+                triggerActions: PopoverTriggerFlags.none,
+                child: IconButton(tooltip: 'نمایش ویژگی‌ها', onPressed: _propertySettingsController.show, icon: const Icon(Icons.visibility_outlined, size: 18)),
+                popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
+                  databaseController: widget.databaseController,
+                  settingsKey: appFlowyTimelineViewSettingsKey,
+                  defaultVisiblePropertyIds: const <String>{},
                 ),
               ),
-              ...dateFields.where((field) => field.id != selectedField?.id).map(
-                    (field) => PopupMenuItem<String>(
-                      value: field.id,
-                      child: Row(
-                        children: [
-                          if (field.id == selectedEndField?.id)
-                            const Icon(Icons.check, size: 18)
-                          else
-                            const SizedBox(width: 18),
-                          const SizedBox(width: 8),
-                          Text(field.name),
-                        ],
-                      ),
-                    ),
-                  ),
-            ],
-            child: OutlinedButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.event_outlined, size: 18),
-              label: Text(
-                selectedEndField?.name ??
-                    'databaseTimeline.noEndDateProperty'.tr(),
-              ),
-            ),
-          ),
-          OutlinedButton.icon(
-            onPressed: editable && selectedField != null
-                ? () => _createRowOnDate(
-                      context,
-                      selectedField,
-                      _startOfDay(DateTime.now()),
-                    )
-                : null,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text('databaseTimeline.newPage'.tr()),
-          ),
-          PopupMenuButton<DatabasePageOpenMode>(
-            enabled: editable,
-            tooltip: 'databaseFeed.openPagesIn'.tr(),
-            onSelected: _saveOpenMode,
-            itemBuilder: (_) => DatabasePageOpenMode.values
-                .map(
-                  (mode) => PopupMenuItem<DatabasePageOpenMode>(
-                    value: mode,
-                    child: Row(
-                      children: [
-                        if (mode == _openMode)
-                          const Icon(Icons.check, size: 18)
-                        else
-                          const SizedBox(width: 18),
-                        const SizedBox(width: 8),
-                        Text('databaseFeed.openMode.${mode.name}'.tr()),
-                      ],
-                    ),
-                  ),
-                )
-                .toList(),
-            child: OutlinedButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: Text('databaseFeed.openPagesIn'.tr()),
-            ),
-          ),
-          if (!UniversalPlatform.isMobile)
-            AppFlowyPopover(
-              controller: _propertySettingsController,
-              constraints: BoxConstraints.loose(const Size(360, 460)),
-              direction: PopoverDirection.bottomWithCenterAligned,
-              offset: const Offset(0, 8),
-              triggerActions: PopoverTriggerFlags.none,
-              child: IconButton(
-                tooltip: 'databaseGallery.propertiesOnCard'.tr(),
-                onPressed: _propertySettingsController.show,
-                icon: const Icon(Icons.tune),
-              ),
-              popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
-                databaseController: widget.databaseController,
-                settingsKey: appFlowyTimelineViewSettingsKey,
-                defaultVisiblePropertyIds: const <String>{},
-              ),
-            ),
-          IconButton(
-            tooltip: 'databaseTimeline.refresh'.tr(),
-            onPressed: selectedField == null ? null : _refreshDates,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      ),
+            FilledButton.icon(onPressed: editable && selectedField != null && !_creatingRow
+                ? () => _createRowOnDate(context, selectedField, _startOfDay(DateTime.now())) : null,
+              icon: const Icon(Icons.add, size: 16), label: const Text('جدید')),
+          ])),
     );
+  }
+
+  Future<DateTime?> _pickDate(DateTime initial) => showAppFlowyDatePicker(
+    context: context, initialDate: initial, firstDate: DateTime(1900), lastDate: DateTime(2200),
+    forcePersian: true,
+  );
+
+  Future<void> _showUndated(List<RowInfo> rows, FieldInfo field, bool editable, bool more) async {
+    await showDatabaseFeatureDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text('بدون تاریخ (${_persianDigits(rows.length.toString())}${more ? '+' : ''})'),
+      content: SizedBox(width: 440, height: 360, child: Column(children: [
+        if (more) const Text('شمارش مربوط به ردیف‌های بارگیری‌شده است.'),
+        Expanded(child: rows.isEmpty ? const Center(child: Text('وظیفه بدون تاریخ در این بخش نیست.'))
+          : ListView.builder(itemCount: rows.length, itemBuilder: (_, index) {
+            final row = rows[index];
+            return Row(children: [
+              Expanded(child: SizedBox(height: 40, child: _buildRowCard(dialogContext, row.rowMeta, primaryOnly: true))),
+              if (editable) IconButton(tooltip: 'تعیین تاریخ شمسی', icon: const Icon(Icons.event_available, size: 18),
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  final date = await _pickDate(DateTime.now());
+                  if (date == null || !mounted || !await canWriteView(widget.view.id) || !mounted) return;
+                  if (_effectiveDateFieldId(_gridBloc.state.fields) != field.id ||
+                      !_dateByRowId.containsKey(row.rowId) || _dateByRowId[row.rowId] != null) return;
+                  final result = await DateCellBackendService(viewId: widget.view.id, fieldId: field.id, rowId: row.rowId)
+                      .update(date: date, includeTime: false, isRange: false);
+                  if (!mounted) return;
+                  if (result.isFailure) _restoreTimelineDateAfterSaveFailure();
+                  else { _refreshDates(); _goToDate(date); }
+                }),
+            ]);
+          })),
+        if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: const Text('بارگیری ردیف‌های بیشتر')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+    ));
+  }
+
+  Future<void> _showTimelineSettings(List<FieldInfo> fields, FieldInfo? selected, FieldInfo? end, bool editable) async {
+    final before = _settings;
+    var draft = before;
+    var startId = selected?.id;
+    var endId = end?.id;
+    var mode = _openMode;
+    final result = await showDatabaseFeatureDialog<(TimelineViewSettings, DatabasePageOpenMode)>(
+      context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, update) =>
+        AlertDialog(title: const Text('چیدمان گانت'),
+          content: SizedBox(width: 380, child: SingleChildScrollView(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.view_timeline_outlined),
+                title: const Text('چیدمان'), trailing: const Text('گانت')),
+              const Divider(),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش عنوان منبع داده'), value: draft.showSourceTitle,
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showSourceTitle: v)) : null),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش آیکون صفحه'), value: draft.showPageIcon,
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showPageIcon: v)) : null),
+              DropdownButtonFormField<String>(value: startId, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'نمایش گانت براساس'),
+                items: [for (final field in fields) DropdownMenuItem(value: field.id, child: Text(field.name))],
+                onChanged: editable ? (id) => update(() { startId = id; if (endId == id) endId = null; }) : null),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('تاریخ شروع و پایان جداگانه'), value: endId != null,
+                onChanged: editable && fields.any((f) => f.id != startId) && startId != null ? (v) => update(() {
+                  endId = v ? fields.firstWhere((f) => f.id != startId).id : null;
+                }) : null),
+              if (endId != null) DropdownButtonFormField<String>(value: endId, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'ویژگی تاریخ پایان'),
+                items: [for (final field in fields.where((f) => f.id != startId)) DropdownMenuItem(value: field.id, child: Text(field.name))],
+                onChanged: editable ? (id) => update(() => endId = id) : null),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش جدول'), value: draft.showTable,
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showTable: v)) : null),
+              DropdownButtonFormField<DatabasePageOpenMode>(value: mode, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'باز کردن صفحات در'),
+                items: [for (final item in DatabasePageOpenMode.values)
+                  DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr()))],
+                onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null),
+              const Divider(),
+              ProjectDatabaseSettings(controller: widget.databaseController),
+            ]))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن')),
+            if (editable) FilledButton(onPressed: () => Navigator.pop(dialogContext, (
+              draft.copyWith(dateFieldId: startId, endDateFieldId: endId, clearEndDateFieldId: endId == null), mode)),
+              child: const Text('ذخیره')),
+          ],
+        )));
+    if (result == null || !mounted || _savingLayout) return;
+    if (!await canWriteView(widget.view.id) || !mounted) return;
+    final (next, openMode) = result;
+    setState(() => _savingLayout = true);
+    try {
+      final saved = await ViewBackendService.updateViewExtra(viewId: widget.view.id, update: (extra) {
+        if (extra[appFlowyDatabaseViewKindKey] != appFlowyTimelineViewKind) throw StateError('Timeline changed');
+        final current = TimelineViewSettings.fromExtra(jsonEncode(extra));
+        if (current.dateFieldId != before.dateFieldId || current.endDateFieldId != before.endDateFieldId ||
+            current.showTable != before.showTable || current.showPageIcon != before.showPageIcon ||
+            current.showSourceTitle != before.showSourceTitle) throw StateError('Timeline changed');
+        _mergeTimelineSettings(extra, {
+          if (next.dateFieldId != null) 'date_field_id': next.dateFieldId,
+          if (next.endDateFieldId != null) 'end_date_field_id': next.endDateFieldId,
+          'show_table': next.showTable, 'show_page_icon': next.showPageIcon,
+          'show_source_title': next.showSourceTitle, 'open_mode': openMode.name,
+        }, removeKeys: next.endDateFieldId == null ? const {'end_date_field_id'} : const {});
+      });
+      if (!mounted) return;
+      if (saved.isFailure) throw StateError('Save failed');
+      setState(() {
+        _settings = TimelineViewSettings.fromExtra(saved.getOrThrow().extra);
+        _showTaskTable = _settings.showTable; _openMode = openMode;
+      });
+      _refreshDates();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ذخیره چیدمان ناموفق بود.')));
+    } finally { if (mounted) setState(() => _savingLayout = false); }
   }
 
   Widget _buildSelectDatePrompt(bool hasDateFields) {
@@ -664,7 +631,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final totalWidth = _visibleDays * _dayWidth;
     final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
-    final allRows = [...datedRows, ...undatedRows];
+    final allRows = _showTaskTable ? [...datedRows, ...undatedRows] : datedRows;
     final now = DateTime.now();
     final todayX = !now.isBefore(_rangeStart) && now.isBefore(_rangeEndExclusive)
         ? _xForDate(now, timed: _hourly) : null;
@@ -725,11 +692,18 @@ class _TimelinePageState extends State<TimelinePage> {
                         totalWidth, editable),
                   ]),
                 ),
-                for (final row in undatedRows)
+                if (tableWidth > 0) for (final row in undatedRows)
                   SizedBox(height: _laneHeight, width: chartWidth, child: Stack(children: [
                     _buildLaneGrid(context),
-                    if (tableWidth == 0) _buildUndatedRow(context, row),
+                    // Undated rows are scheduled from the toolbar.
                   ])),
+                if (editable) Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                  onPressed: _creatingRow ? null : () async {
+                    final field = state.fields.firstWhereOrNull((f) => f.id == _effectiveDateFieldId(state.fields));
+                    if (field == null) return;
+                    final date = await _pickDate(_rangeStart);
+                    if (mounted && context.mounted && date != null) await _createRowOnDate(context, field, date);
+                  }, icon: const Icon(Icons.add, size: 16), label: const Text('وظیفه جدید'))),
                 if (allRows.isEmpty && !isLoadingDates)
                   Padding(padding: const EdgeInsets.all(16),
                     child: Text('databaseTimeline.empty'.tr())),
@@ -1460,7 +1434,7 @@ class _TimelinePageState extends State<TimelinePage> {
             onStartEditing: () {},
             onEndEditing: () {},
             styleConfiguration: RowCardStyleConfiguration(
-              cellStyleMap: desktopBoardCardCellStyleMap(context),
+              cellStyleMap: desktopBoardCardCellStyleMap(context, showPageIcon: _settings.showPageIcon),
               showAccessory: false,
               cardPadding: isSelecting
                   ? EdgeInsets.fromLTRB(
@@ -1719,22 +1693,27 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo dateField,
     DateTime date,
   ) async {
-    setState(() => _rangeStart = _startForScale(date, _settings.scale));
-    _jumpChartToStart();
+    if (_creatingRow || !await canWriteView(widget.view.id) || !mounted || !context.mounted) return;
+    if (_effectiveDateFieldId(_gridBloc.state.fields) != dateField.id) return;
+    setState(() => _creatingRow = true);
+    try {
     final result = await RowBackendService.createRow(
       viewId: widget.view.id,
       withCells: (builder) => builder.insertDate(dateField, date),
     );
     result.fold(
-      (_) {},
+      (row) { if (mounted) { _goToDate(date); unawaited(_openRowNow(context, row)); } },
       (_) {
-        if (mounted) {
+        if (mounted && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('databaseTimeline.createFailed'.tr())),
           );
         }
       },
     );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ایجاد وظیفه ناموفق بود.')));
+    } finally { if (mounted) setState(() => _creatingRow = false); }
   }
 
   void _openRow(BuildContext context, String rowId) {
@@ -1990,7 +1969,7 @@ class _TimelinePageState extends State<TimelinePage> {
     _jumpChartToStart();
   }
 
-  Future<void> _saveScale(TimelineScale scale) async {
+  Future<void> _saveScale(TimelineScale scale, {bool editable = true}) async {
     if (scale == _settings.scale) return;
     final previousSettings = _settings;
     final previousRangeStart = _rangeStart;
@@ -2000,8 +1979,10 @@ class _TimelinePageState extends State<TimelinePage> {
       _rangeStart = _startForScale(_rangeStart, scale);
     });
     _jumpChartToStart();
+    if (!editable) return;
 
     try {
+      if (!await canWriteView(widget.view.id) || !mounted) throw StateError('Timeline is read-only');
       final result = await ViewBackendService.updateViewExtra(
         viewId: widget.view.id,
         update: (extra) {
