@@ -606,6 +606,8 @@ class TimelineViewSettings {
     this.showTable = true,
     this.showSourceTitle = false,
     this.showPageIcon = true,
+    this.groupFieldId,
+    this.colorFieldId,
     this.visiblePropertyIds,
   });
 
@@ -629,6 +631,8 @@ class TimelineViewSettings {
         showTable: settings['show_table'] is bool ? settings['show_table'] as bool : true,
         showSourceTitle: settings['show_source_title'] == true,
         showPageIcon: settings['show_page_icon'] != false,
+        groupFieldId: settings['group_field_id'] is String ? settings['group_field_id'] as String : null,
+        colorFieldId: settings['color_field_id'] is String ? settings['color_field_id'] as String : null,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -644,6 +648,7 @@ class TimelineViewSettings {
   final bool showTable;
   final bool showSourceTitle;
   final bool showPageIcon;
+  final String? groupFieldId, colorFieldId;
   final Set<String>? visiblePropertyIds;
 
   TimelineViewSettings copyWith({
@@ -654,6 +659,8 @@ class TimelineViewSettings {
     bool? showTable,
     bool? showSourceTitle,
     bool? showPageIcon,
+    String? groupFieldId, String? colorFieldId,
+    bool clearGroupFieldId = false, bool clearColorFieldId = false,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
@@ -665,6 +672,8 @@ class TimelineViewSettings {
         showTable: showTable ?? this.showTable,
         showSourceTitle: showSourceTitle ?? this.showSourceTitle,
         showPageIcon: showPageIcon ?? this.showPageIcon,
+        groupFieldId: clearGroupFieldId ? null : groupFieldId ?? this.groupFieldId,
+        colorFieldId: clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -677,6 +686,8 @@ class TimelineViewSettings {
         'show_table': showTable,
         'show_source_title': showSourceTitle,
         'show_page_icon': showPageIcon,
+        if (groupFieldId != null) 'group_field_id': groupFieldId,
+        if (colorFieldId != null) 'color_field_id': colorFieldId,
         if (visiblePropertyIds != null)
           'visible_property_ids': visiblePropertyIds!.toList()..sort(),
       };
