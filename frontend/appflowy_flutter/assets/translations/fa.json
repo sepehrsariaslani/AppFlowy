@@ -1581,7 +1581,11 @@
     "rowDensity_comfortable": "راحت",
     "loadFailed": "تنظیمات فهرست بارگیری نشد.",
     "saveFailed": "تنظیمات فهرست ذخیره نشد.",
-    "empty": "هنوز صفحه‌ای در این فهرست نیست."
+    "empty": "هنوز صفحه‌ای در این فهرست نیست.",
+    "previewLoading": "در حال بارگیری پیش‌نمایش صفحه…",
+    "previewEmpty": "این صفحه محتوایی ندارد.",
+    "previewNoText": "متنی برای پیش‌نمایش در دسترس نیست.",
+    "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست."
   },
   "databaseTimeline": {
     "name": "خط زمانی",

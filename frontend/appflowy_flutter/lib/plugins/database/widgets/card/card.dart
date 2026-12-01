@@ -56,6 +56,7 @@ class RowCard extends StatefulWidget {
     this.isCompact = false,
     this.showCover = true,
     this.showDocumentPreview = false,
+    this.compactDocumentPreview = false,
     this.galleryImagePreview = false,
     this.documentPreviewRevision = 0,
     this.visiblePropertyIds,
@@ -105,6 +106,7 @@ class RowCard extends StatefulWidget {
 
   final bool showCover;
   final bool showDocumentPreview;
+  final bool compactDocumentPreview;
   final bool galleryImagePreview;
   final int documentPreviewRevision;
   final Set<String>? visiblePropertyIds;
@@ -360,6 +362,7 @@ class _RowCardState extends State<RowCard> {
             styleConfiguration: widget.styleConfiguration,
             cells: _visibleCells(state.cells),
             showCover: widget.showCover,
+            compactDocumentPreview: widget.compactDocumentPreview,
             documentPreview: _documentPreview(state.rowMeta),
           ),
         );
@@ -403,6 +406,7 @@ class _RowCardState extends State<RowCard> {
                   userProfile: widget.userProfile,
                   isCompact: widget.isCompact,
                   showCover: widget.showCover,
+                  compactDocumentPreview: widget.compactDocumentPreview,
                   documentPreview: _documentPreview(state.rowMeta),
                 );
               },
@@ -416,10 +420,13 @@ class _RowCardState extends State<RowCard> {
   Widget? _documentPreview(RowMetaPB rowMeta) {
     if (!widget.showDocumentPreview) return null;
     return RowDocumentPreview(
-      key: ValueKey('${rowMeta.documentId}-${widget.documentPreviewRevision}'),
+      key: ValueKey(
+        '${widget.viewId}-${rowMeta.id}-${rowMeta.documentId}-${widget.documentPreviewRevision}',
+      ),
       viewId: widget.viewId,
       rowMeta: rowMeta,
       feedMode: widget.feedMode,
+      compact: widget.compactDocumentPreview,
       galleryImagePreview: widget.galleryImagePreview,
       expanded: widget.expandedFeedPreview,
       userProfile: widget.userProfile,
@@ -466,6 +473,7 @@ class _CardContent extends StatelessWidget {
     this.userProfile,
     this.isCompact = false,
     required this.showCover,
+    this.compactDocumentPreview = false,
     this.documentPreview,
   });
 
@@ -476,17 +484,19 @@ class _CardContent extends StatelessWidget {
   final UserProfilePB? userProfile;
   final bool isCompact;
   final bool showCover;
+  final bool compactDocumentPreview;
   final Widget? documentPreview;
 
   @override
   Widget build(BuildContext context) {
+    final cells = _makeCells(context, rowMeta, this.cells);
     final child = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (documentPreview != null)
+        if (!compactDocumentPreview && documentPreview != null)
           documentPreview!
-        else if (showCover)
+        else if (!compactDocumentPreview && showCover)
           CardCover(
             cover: rowMeta.cover,
             userProfile: userProfile,
@@ -495,9 +505,15 @@ class _CardContent extends StatelessWidget {
         Padding(
           padding: styleConfiguration.cardPadding,
           child: Column(
-            children: _makeCells(context, rowMeta, cells),
+            children: compactDocumentPreview ? cells.take(1).toList() : cells,
           ),
         ),
+        if (compactDocumentPreview && documentPreview != null) documentPreview!,
+        if (compactDocumentPreview && cells.length > 1)
+          Padding(
+            padding: styleConfiguration.cardPadding,
+            child: Column(children: cells.skip(1).toList()),
+          ),
       ],
     );
     return styleConfiguration.hoverStyle == null

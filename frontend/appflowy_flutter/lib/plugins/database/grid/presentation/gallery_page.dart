@@ -788,7 +788,8 @@ class _GalleryPageState extends State<GalleryPage> {
       isCompact: widget.isListView,
       showCover: !widget.isListView && gallerySettings.showPageCover,
       showDocumentPreview:
-          !widget.isListView && gallerySettings.showDocumentPreview,
+          widget.isListView || gallerySettings.showDocumentPreview,
+      compactDocumentPreview: widget.isListView,
       galleryImagePreview: !widget.isListView &&
           gallerySettings.previewMode == GalleryPreviewMode.image,
       documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,

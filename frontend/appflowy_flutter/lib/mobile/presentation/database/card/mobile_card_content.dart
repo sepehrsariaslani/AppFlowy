@@ -16,6 +16,7 @@ class MobileCardContent extends StatelessWidget {
     required this.styleConfiguration,
     required this.userProfile,
     this.showCover = true,
+    this.compactDocumentPreview = false,
     this.documentPreview,
   });
 
@@ -25,29 +26,41 @@ class MobileCardContent extends StatelessWidget {
   final RowCardStyleConfiguration styleConfiguration;
   final UserProfilePB? userProfile;
   final bool showCover;
+  final bool compactDocumentPreview;
   final Widget? documentPreview;
 
   @override
   Widget build(BuildContext context) {
+    Widget buildCell(CellMeta cellMeta) => cellBuilder.build(
+          cellContext: cellMeta.cellContext(),
+          styleMap: mobileBoardCardCellStyleMap(context),
+          hasNotes: !rowMeta.isDocumentEmpty,
+        );
+    final titleCells = compactDocumentPreview
+        ? cells.take(1).map(buildCell)
+        : cells.map(buildCell);
+    final propertyCells = compactDocumentPreview
+        ? cells.skip(1).map(buildCell)
+        : const <Widget>[];
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (documentPreview != null)
+        if (!compactDocumentPreview && documentPreview != null)
           documentPreview!
-        else if (showCover && rowMeta.cover.data.isNotEmpty) ...[
+        else if (!compactDocumentPreview &&
+            showCover &&
+            rowMeta.cover.data.isNotEmpty) ...[
           CardCover(cover: rowMeta.cover, userProfile: userProfile),
         ],
         Padding(
           padding: styleConfiguration.cardPadding,
           child: Column(
             children: [
-              ...cells.map(
-                (cellMeta) => cellBuilder.build(
-                  cellContext: cellMeta.cellContext(),
-                  styleMap: mobileBoardCardCellStyleMap(context),
-                  hasNotes: !rowMeta.isDocumentEmpty,
-                ),
-              ),
+              ...titleCells,
+              if (compactDocumentPreview && documentPreview != null)
+                documentPreview!,
+              ...propertyCells,
             ],
           ),
         ),

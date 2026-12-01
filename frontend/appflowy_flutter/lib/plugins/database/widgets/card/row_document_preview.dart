@@ -22,6 +22,7 @@ import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -38,6 +39,7 @@ class RowDocumentPreview extends StatefulWidget {
     required this.viewId,
     required this.rowMeta,
     this.feedMode = false,
+    this.compact = false,
     this.galleryImagePreview = false,
     this.expanded = false,
     this.userProfile,
@@ -47,6 +49,9 @@ class RowDocumentPreview extends StatefulWidget {
   final String viewId;
   final RowMetaPB rowMeta;
   final bool feedMode;
+  /// A short, text-only row excerpt used by the compact List presentation.
+  /// Compact previews fail closed if the row document is not readable.
+  final bool compact;
   final bool galleryImagePreview;
   final bool expanded;
   final UserProfilePB? userProfile;
@@ -199,6 +204,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   void didUpdateWidget(covariant RowDocumentPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewId != widget.viewId ||
+        oldWidget.rowMeta.id != widget.rowMeta.id ||
         oldWidget.rowMeta.documentId != widget.rowMeta.documentId) {
       _page = 0;
       _readerBudget = 300;
@@ -208,6 +214,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       _load();
     } else if (oldWidget.rowMeta.isDocumentEmpty !=
         widget.rowMeta.isDocumentEmpty || oldWidget.expanded != widget.expanded ||
+        oldWidget.compact != widget.compact ||
         oldWidget.showMedia != widget.showMedia ||
         oldWidget.galleryImagePreview != widget.galleryImagePreview ||
         oldWidget.feedMode != widget.feedMode) {
@@ -234,7 +241,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     final generation = ++_generation;
     final row = widget.rowMeta;
     final viewId = widget.viewId;
-    bool current() => mounted && generation == _generation;
+    bool current() => mounted &&
+        generation == _generation &&
+        widget.viewId == viewId &&
+        widget.rowMeta.id == row.id &&
+        widget.rowMeta.documentId == row.documentId;
     void finish(_PreviewStatus status, [String text = '', List<_FeedBlock> blocks = const [], bool truncated = false]) {
       if (!current()) return;
       setState(() {
@@ -282,7 +293,18 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           finish(_PreviewStatus.unavailable);
           return;
         }
-        if (widget.feedMode) {
+        if (widget.compact) {
+          final access = RustPageAccessLevelRepositoryImpl();
+          final canReadView = await access.canReadPage(viewId);
+          if (!current()) return;
+          final canReadDocument = canReadView &&
+              await access.canReadPage(latestRow.documentId);
+          if (!current()) return;
+          if (!canReadDocument) {
+            finish(_PreviewStatus.unavailable);
+            return;
+          }
+        } else if (widget.feedMode) {
           final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
             latestRow.documentId,
             failOnLookupError: true,
@@ -307,7 +329,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           finish(blocks.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
             '', blocks, truncated);
         } else {
-          final text = _extractPreview(document);
+          final text = _extractPreview(
+            document,
+            maxLength: widget.compact ? 240 : 360,
+            maxBlocks: widget.compact ? 120 : 200,
+          );
           final blocks = widget.galleryImagePreview
               ? _extractFeedBlocks(document, false, true, 12).$1
               : const <_FeedBlock>[];
@@ -333,6 +359,50 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (widget.feedMode) return _buildFeedPreview(context);
+    if (widget.compact) {
+      final spacing = AppFlowyTheme.of(context).spacing;
+      final previewText = switch (_status) {
+        _PreviewStatus.loading => null,
+        _PreviewStatus.text => _text.trim().isEmpty
+            ? 'databaseList.previewNoText'.tr()
+            : _text,
+        _PreviewStatus.empty => 'databaseList.previewEmpty'.tr(),
+        _PreviewStatus.noText => 'databaseList.previewNoText'.tr(),
+        _PreviewStatus.unavailable => 'databaseList.previewUnavailable'.tr(),
+      };
+      if (_status == _PreviewStatus.loading) {
+        return Semantics(
+          container: true,
+          liveRegion: true,
+          label: 'databaseList.previewLoading'.tr(),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(
+              top: spacing.xs,
+              bottom: spacing.xs,
+            ),
+            child: const SizedBox.square(
+              dimension: 14,
+              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+            ),
+          ),
+        );
+      }
+      return Padding(
+        padding: EdgeInsetsDirectional.only(
+          top: spacing.xs,
+          bottom: spacing.xs,
+        ),
+        child: Text(
+          previewText!,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.start,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
     if (widget.galleryImagePreview && _status == _PreviewStatus.text) {
       // Respect collapsed toggles and reuse Feed's bounded, authenticated
       // media loader instead of opening arbitrary files or URLs directly.
