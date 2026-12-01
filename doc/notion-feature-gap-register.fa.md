@@ -31,7 +31,7 @@
 
 - حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.
 - Gallery/List هم انتخاب چند ردیف و حذف گروهی از نوار مشترک دارند؛ عملکرد انتخاب در گروه‌های چندصفحه‌ای و موبایل هنوز QA نشده است.
-- API Rust additive برای Gallery/List اضافه شد: summary/count و صفحهٔ حداکثر ۵۰تایی با revision و stale response. UI هنوز استفاده نمی‌کند؛ `GetGroups` همهٔ `GroupPB.rows` را می‌فرستد و اعلان‌های زندهٔ گروه index مطلق در لیست کامل دارند. اتصال initial summary/page و invalidation listener در `doc/database-view-pagination-contract.fa.md` باز است.
+- API Rust additive برای Gallery/List اضافه شد: summary/count و صفحهٔ حداکثر ۵۰تایی با revision و stale response؛ Flutter Gallery/List اکنون summary می‌گیرد و صفحهٔ ۲۴تایی را با کنترل revision/token درخواست می‌خواند. اعلان ردیف cache گروه را invalid می‌کند و اعلان ساختار summaryها را تازه می‌کند؛ `GetGroups` برای consumerهای دیگر حفظ شده است. `DatabasePB.rows` و cache Grid و محاسبهٔ group در Rust هنوز همهٔ ردیف‌ها را می‌گیرند؛ بنابراین pagination در storage/query کامل نیست و QA/test/build باز است. قرارداد در `doc/database-view-pagination-contract.fa.md` ثبت شده.
 
 - حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.
 - Gallery/List هم انتخاب چند ردیف و حذف گروهی از نوار مشترک دارند؛ تراکم ردیف List اکنون فشرده/راحت و per-view است و تنظیم از metadata همان view persistence دارد. List موبایل از تنظیمات نما Center/Full page را انتخاب می‌کند؛ Side در موبایل در Center باز می‌شود. عملکرد انتخاب در گروه‌های چندصفحه‌ای و موبایل هنوز QA نشده است.
@@ -324,7 +324,7 @@
 
 ### G
 
-- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت، visibility مستقل هر view، Center/Side/Full page و group by Rust در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود؛ API summary/page نسخه‌دار Rust اضافه شده اما UI هنوز به آن وصل نیست و `GetGroups` همهٔ ردیف‌های گروه را می‌فرستد؛ پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها، Gallery بومی و QA در نسخه‌های دیگر نیست)
+- Gallery view (نمای کارت‌محور و تنظیم اندازهٔ کارت/جلد/propertyهای روی کارت، visibility مستقل هر view، Center/Side/Full page، group by Rust و خواندن summary/page گروه با revision در اپ شخصی ساخته شده؛ داده همچنان با layout از نوع Grid ذخیره می‌شود؛ DatabasePB/Grid و محاسبهٔ گروه در Rust همهٔ ردیف‌ها را materialize می‌کنند، پس صفحه‌بندی storage کامل نیست؛ پیش‌نمایش متنی محتوای سند واقعی دارد؛ پیش‌نمایش کامل رسانه/بلوک‌ها، Gallery بومی و QA باز است)
 - Google Drive embed
 - Guest management controls
 
@@ -337,7 +337,7 @@
 ### L
 
 - Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
-- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ native List در Rust، visibility مستقل گروه و QA باز است)
+- List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ native List در Rust، visibility مستقل گروه و QA باز است) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است.
 - Link previews
 - Linked view of data source
 - Live database data

@@ -1443,7 +1443,12 @@
     "previewMode_image": "تصویر صفحه",
     "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
     "searchProperties": "جست‌وجوی ویژگی‌ها",
-    "showUngrouped": "نمایش موارد بدون گروه"
+    "showUngrouped": "نمایش موارد بدون گروه",
+    "groupsLoadFailed": "بارگیری گروه‌های این نما انجام نشد.",
+    "retryGroupLoad": "بارگیری دوبارهٔ گروه‌ها",
+    "groupRowsLoadFailed": "بارگیری ردیف‌های این گروه انجام نشد.",
+    "retryGroupRows": "تلاش دوباره",
+    "loadingGroupRows": "در حال بارگیری موارد..."
   },
   "databaseList": {
     "name": "فهرست",
