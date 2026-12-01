@@ -40,6 +40,27 @@ void main() {
     final closed=edited.finish('a',{'r':true},null);
     expect(()=>closed.edit(sprint('a')),throwsStateError);
   });
+  test('complete activates next and creates successor while preserving unfinished history', () {
+    final p=plan().start('a').assign('x','a').assign('y','a');
+    const next=Sprint(id:'b',name:'b',start:'2026-12-15',end:'2026-12-28');
+    const future=Sprint(id:'c',name:'c',start:'2026-12-29',end:'2027-01-11');
+    final updated=p.finishAndAdvance('a',{'x':true,'y':false},nextDraft:next,
+      unfinishedDestination:'keep',futureDraft:future);
+    expect(updated.active?.id,'b');
+    expect(updated.upcoming.single.id,'c');
+    expect(updated.last?.id,'a');
+    expect(updated.last?.closedCompletion,{'x':true,'y':false});
+    expect(updated.rows('a'),{'x','y'});
+  });
+  test('complete rolls incomplete to next and preserves original snapshot', () {
+    final p=plan().start('a').assign('x','a').assign('y','a');
+    const next=Sprint(id:'b',name:'b',start:'2026-12-15',end:'2026-12-28');
+    const future=Sprint(id:'c',name:'c',start:'2026-12-29',end:'2027-01-11');
+    final updated=p.finishAndAdvance('a',{'x':true,'y':false},nextDraft:next,
+      unfinishedDestination:'next',futureDraft:future);
+    expect(updated.assignments,{'x':'a','y':'b'});
+    expect(updated.find('a')?.closedCompletion,{'x':true,'y':false});
+  });
   test('versioned persistence preserves other metadata', () {
     final p=plan().assign('r','b');
     final extra=<String,dynamic>{'unrelated':true};

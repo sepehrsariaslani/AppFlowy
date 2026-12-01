@@ -122,6 +122,19 @@ class SprintService {
     return _save(viewId,expected,(p)=>p.assign(row,sprintId),valid);
   }
 
+  static Future<SprintPlan> finishAndAdvance(String viewId,SprintPlan expected,String sprintId,
+      Map<String,bool?> confirmed,Sprint nextDraft,String destination,Sprint futureDraft,
+      bool Function() valid) async {
+    await SubItemService.checkWrite(viewId);
+    final fresh = await completion(viewId,expected,expected.rows(sprintId));
+    if (fresh.length != confirmed.length ||
+        fresh.entries.any((e)=>!confirmed.containsKey(e.key)||confirmed[e.key]!=e.value)) {
+      throw StateError('Completion changed; confirm again');
+    }
+    return _save(viewId,expected,(p)=>p.finishAndAdvance(sprintId,fresh,
+      nextDraft:nextDraft,unfinishedDestination:destination,futureDraft:futureDraft),valid);
+  }
+
   static Future<SprintPlan> finish(String viewId,SprintPlan expected,String sprintId,
       Map<String,bool?> confirmed,String? rollover,bool Function() valid) async {
     await SubItemService.checkWrite(viewId);

@@ -7,7 +7,7 @@ enum SprintPhase { planned, active, closed }
 class Sprint {
   const Sprint({required this.id, required this.name, required this.start,
     required this.end, this.phase = SprintPhase.planned,
-    this.closedTotal, this.closedDone});
+    this.closedTotal, this.closedDone, this.closedCompletion});
   final String id;
   final String name;
   final String start;
@@ -15,6 +15,7 @@ class Sprint {
   final SprintPhase phase;
   final int? closedTotal;
   final int? closedDone;
+  final Map<String,bool>? closedCompletion;
 
   static bool validDay(String value) {
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
@@ -29,6 +30,10 @@ class Sprint {
     final id = raw['id'], name = raw['name'], start = raw['start'], end = raw['end'];
     final phase = SprintPhase.values.where((p) => p.name == raw['phase']).firstOrNull;
     final total = raw['closedTotal'], done = raw['closedDone'];
+    final history = raw['closedCompletion'];
+    if (history != null && (history is! Map || history.entries.any((e) => e.key is! String || e.value is! bool))) {
+      throw const FormatException('Invalid sprint completion history');
+    }
     if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
         start is! String || end is! String || !validDay(start) || !validDay(end) ||
         start.compareTo(end) > 0 || phase == null ||
@@ -38,18 +43,22 @@ class Sprint {
       throw const FormatException('Invalid sprint');
     }
     return Sprint(id:id,name:name,start:start,end:end,phase:phase,
-      closedTotal:total as int?,closedDone:done as int?);
+      closedTotal:total as int?,closedDone:done as int?,
+      closedCompletion:history == null ? null : Map<String,bool>.unmodifiable(Map<String,bool>.from(history as Map)));
   }
 
   Map<String,dynamic> toJson() => {
     'id':id,'name':name,'start':start,'end':end,'phase':phase.name,
     if (closedTotal != null) 'closedTotal':closedTotal,
     if (closedDone != null) 'closedDone':closedDone,
+    if (closedCompletion != null) 'closedCompletion': {for(final id in (closedCompletion!.keys.toList()..sort())) id:closedCompletion![id]},
   };
 
   Sprint activate() => Sprint(id:id,name:name,start:start,end:end,phase:SprintPhase.active);
-  Sprint close(int total,int done) => Sprint(id:id,name:name,start:start,end:end,
-    phase:SprintPhase.closed,closedTotal:total,closedDone:done);
+  Sprint close(Map<String,bool?> completion) => Sprint(id:id,name:name,start:start,end:end,
+    phase:SprintPhase.closed,closedTotal:completion.length,
+    closedDone:completion.values.where((v)=>v==true).length,
+    closedCompletion:Map.unmodifiable(completion.map((k,v)=>MapEntry(k,v!))));
 }
 
 /// Each real row belongs to at most one sprint; missing assignments are backlog.
@@ -97,6 +106,10 @@ class SprintPlan {
   }
 
   Sprint? get active => sprints.where((s)=>s.phase == SprintPhase.active).firstOrNull;
+  List<Sprint> get upcoming => sprints.where((s)=>s.phase==SprintPhase.planned).toList()
+    ..sort((a,b)=>a.start.compareTo(b.start));
+  Sprint? get last => (sprints.where((s)=>s.phase==SprintPhase.closed).toList()
+    ..sort((a,b)=>b.end.compareTo(a.end))).firstOrNull;
   Sprint? find(String? id) => sprints.where((s)=>s.id == id).firstOrNull;
   Set<String> rows(String id) => {
     for (final entry in assignments.entries) if (entry.value == id) entry.key,
@@ -154,7 +167,7 @@ class SprintPlan {
 
   /// Requires a complete status snapshot. Missing/unknown rows must be resolved
   /// before closing; the caller explicitly chooses the unfinished destination.
-  SprintPlan finish(String id, Map<String,bool?> completion, String? rollover) {
+  SprintPlan finish(String id, Map<String,bool?> completion, String? rollover, {bool keepUnfinished = false}) {
     final members = rows(id);
     if (active?.id != id || doneField == null ||
         completion.length != members.length || !members.every(completion.containsKey) ||
@@ -167,14 +180,43 @@ class SprintPlan {
     for (final row in members) {
       if (completion[row] == true) {
         done++;
+      } else if (keepUnfinished) {
+        continue;
       } else if (rollover == null) {
         next.remove(row);
       } else {
         next[row] = rollover;
       }
     }
-    return SprintPlan._(sprints.map((s)=>s.id==id?s.close(members.length,done):s).toList(),
+    return SprintPlan._(sprints.map((s)=>s.id==id?s.close(completion):s).toList(),
       next,doneField);
+  }
+
+  /// Finish, roll over and activate the next sprint in one metadata mutation.
+  /// A successor is generated only when there is no other future sprint.
+  SprintPlan finishAndAdvance(String id, Map<String,bool?> completion, {
+    required Sprint nextDraft, required String unfinishedDestination, Sprint? futureDraft,
+  }) {
+    final current = active;
+    if (current?.id != id || nextDraft.id == id ||
+        nextDraft.start.compareTo(current!.end) <= 0 ||
+        !['next','backlog','keep'].contains(unfinishedDestination)) {
+      throw StateError('Invalid sprint transition');
+    }
+    final existing = find(nextDraft.id);
+    if (existing != null && existing.phase != SprintPhase.planned) {
+      throw StateError('Next sprint must be planned');
+    }
+    var plan = existing == null ? create(nextDraft) : edit(nextDraft);
+    plan = plan.finish(id,completion,unfinishedDestination=='next'?nextDraft.id:null,
+      keepUnfinished:unfinishedDestination=='keep').start(nextDraft.id);
+    if (plan.upcoming.isEmpty) {
+      if (futureDraft == null || futureDraft.start.compareTo(nextDraft.end)<=0) {
+        throw StateError('A valid future sprint is required');
+      }
+      plan = plan.create(futureDraft);
+    }
+    return plan;
   }
 
   Map<String,dynamic> toJson() => {

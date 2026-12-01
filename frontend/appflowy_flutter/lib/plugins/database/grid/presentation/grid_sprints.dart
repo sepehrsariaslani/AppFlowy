@@ -247,23 +247,59 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       return;
     }
     final done=snapshot.values.where((v)=>v==true).length;
-    final dest=await showDialog<_SprintDestination>(context:context,builder:(c)=>AlertDialog(
+    final startDate=DateTime.parse(sprint.start);
+    final endDate=DateTime.parse(sprint.end);
+    final duration=DateTime.utc(endDate.year,endDate.month,endDate.day)
+      .difference(DateTime.utc(startDate.year,startDate.month,startDate.day)).inDays+1;
+    final nextStart=DateTime(endDate.year,endDate.month,endDate.day+1);
+    final planned=plan.upcoming.firstOrNull;
+    final proposed=planned??Sprint(id:const Uuid().v4(),name:_tr(context,'اسپرینت بعدی','Next sprint'),
+      start:Sprint.day(nextStart),end:Sprint.day(DateTime(nextStart.year,nextStart.month,nextStart.day+duration-1)));
+    final next=await showDialog<Sprint>(context:context,
+      builder:(_)=>_SprintDraftDialog(existing:proposed,confirmNext:true));
+    if(!_valid||next==null||!identical(plan,_plan))return;
+    if(next.start.compareTo(sprint.end)<=0){
+      setState(()=>_error=true);
+      return;
+    }
+    final destination=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'پایان اسپرینت','Complete sprint')),
       content:SizedBox(width:420,child:SingleChildScrollView(child:Column(
         mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(_tr(c,'${snapshot.length} وظیفه، $done انجام‌شده، ${snapshot.length-done} ناتمام. مقصد وظایف ناتمام را انتخاب کنید.',
-          '${snapshot.length} tasks, $done completed, ${snapshot.length-done} unfinished. Choose where unfinished tasks go.')),
+        Text(_tr(c,'${snapshot.length} وظیفه، $done انجام‌شده، ${snapshot.length-done} ناتمام.',
+          '${snapshot.length} tasks, $done completed, ${snapshot.length-done} unfinished.')),
+        Text(_tr(c,'اسپرینت بعدی: ${next.name}','Next sprint: ${next.name}')),
+        Text('${_day(c,next.start)} — ${_day(c,next.end)}'),
         const SizedBox(height:8),
-        ListTile(title:Text(_tr(c,'پایان و انتقال ناتمام‌ها به بک‌لاگ','Complete and move unfinished to backlog')),
-          onTap:()=>Navigator.pop(c,const _SprintDestination(null))),
-        for(final target in plan.sprints.where((s)=>s.phase==SprintPhase.planned))
-          ListTile(title:Text(_tr(c,'پایان و انتقال به ${target.name}','Complete and move to ${target.name}')),
-            onTap:()=>Navigator.pop(c,_SprintDestination(target.id))),
+        ListTile(title:Text(_tr(c,'انتقال ناتمام‌ها به اسپرینت بعدی','Move unfinished to next sprint')),
+          onTap:()=>Navigator.pop(c,'next')),
+        ListTile(title:Text(_tr(c,'انتقال ناتمام‌ها به بک‌لاگ','Move unfinished to backlog')),
+          onTap:()=>Navigator.pop(c,'backlog')),
+        ListTile(title:Text(_tr(c,'حفظ ناتمام‌ها در اسپرینت فعلی','Keep unfinished in current sprint')),
+          onTap:()=>Navigator.pop(c,'keep')),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ));
-    if (!_valid||dest==null||!identical(plan,_plan)) return;
-    await _run((p)=>SprintService.finish(_viewId,p,sprint.id,snapshot,dest.id,()=>_valid));
+    if(!_valid||destination==null||!identical(plan,_plan))return;
+    final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:Text(_tr(c,'پایان اسپرینت و شروع بعدی','Complete and start next sprint')),
+      content:Text(_tr(c,'اسپرینت فعلی بسته و اسپرینت بعدی فعال می‌شود.','The current sprint closes and the next becomes active.')),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(c,false),child:Text(_tr(c,'انصراف','Cancel'))),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:Text(_tr(c,'پایان اسپرینت','Complete sprint'))),
+      ],
+    ));
+    if(!_valid||confirmed!=true||!identical(plan,_plan))return;
+    final nextEnd=DateTime.parse(next.end);
+    final nextBegin=DateTime.parse(next.start);
+    final nextDuration=DateTime.utc(nextEnd.year,nextEnd.month,nextEnd.day)
+      .difference(DateTime.utc(nextBegin.year,nextBegin.month,nextBegin.day)).inDays+1;
+    final futureStart=DateTime(nextEnd.year,nextEnd.month,nextEnd.day+1);
+    final future=Sprint(id:const Uuid().v4(),name:_tr(context,'اسپرینت آینده','Upcoming sprint'),
+      start:Sprint.day(futureStart),
+      end:Sprint.day(DateTime(futureStart.year,futureStart.month,futureStart.day+nextDuration-1)));
+    await _run((p)=>SprintService.finishAndAdvance(_viewId,p,sprint.id,snapshot,
+      next,destination,future,()=>_valid),selectAfter:next.id,selectNew:true);
   }
 
   String _phase(BuildContext c,SprintPhase phase)=>switch(phase){
@@ -340,7 +376,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             if(rows.isEmpty) return Center(child:Text(_tr(c,'وظیفه‌ای وجود ندارد','No tasks')));
             return ListView.builder(itemCount:rows.length,itemBuilder:(c,index){
               final id=rows[index];
-              final status=selected?.phase==SprintPhase.closed?true:_status[id];
+              final status=selected?.phase==SprintPhase.closed?(selected?.closedCompletion?[id]??true):_status[id];
               return ListTile(dense:true,
                 leading:selected!=null&&selected.phase!=SprintPhase.closed&&status!=null&&
                   widget.editable&&visible.contains(id)
@@ -372,8 +408,9 @@ class _SprintDestination {
 }
 
 class _SprintDraftDialog extends StatefulWidget {
-  const _SprintDraftDialog({this.existing});
+  const _SprintDraftDialog({this.existing,this.confirmNext=false});
   final Sprint? existing;
+  final bool confirmNext;
   @override
   State<_SprintDraftDialog> createState()=>_SprintDraftDialogState();
 }
@@ -422,7 +459,7 @@ class _SprintDraftDialogState extends State<_SprintDraftDialog>{
     final valid=_name.text.trim().isNotEmpty&&start!=null&&end!=null&&start.compareTo(end)<=0;
     final hint=_tr(context,'۱۴۰۵/۰۹/۱۰','2026-12-01');
     return AlertDialog(
-      scrollable:true,title:Text(widget.existing==null?_tr(context,'اسپرینت جدید','New sprint'):
+      scrollable:true,title:Text(widget.confirmNext?_tr(context,'تأیید تاریخ اسپرینت بعدی','Confirm next sprint dates'):widget.existing==null?_tr(context,'اسپرینت جدید','New sprint'):
         _tr(context,'ویرایش اسپرینت','Edit sprint')),
       content:SizedBox(width:420,child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:_name,onChanged:(_)=>setState((){}),
