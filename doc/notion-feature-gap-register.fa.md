@@ -622,3 +622,5 @@
 - P13: log مستقیم متن prompt/پاسخ/context/query و JSON نامعتبر در مسیرهای منتخب AI حذف شد؛ ممیزی همهٔ خطاها و سرویس‌ها، تست log capture و runtime و پاک‌سازی داده‌های قبلی انجام نشده‌اند.
 
 - P13: [قرارداد پیشنهادی append AI](notion-ai-append-contract.fa.md) مرزهای anchor و مجوز و lease و idempotency و نتیجهٔ نامشخص را تعریف می‌کند؛ backend اتمیک و QA و persistence واقعی هنوز غایب یا تأییدنشده‌اند. رابط فعلی تغییری نکرده است.
+
+- P13: API کنونی `ApplyAction` شرط anchor/مجوز و operation ID ندارد و Collab revision پین‌شده برای prev ناموجود جایگاه صفر را انتخاب می‌کند. append اتمیک و lease تمام مصرف‌کنندگان و persistence/dedupe مشترک نیازمند قرارداد و implementation لایه‌های مندرج در [ممیزی](notion-ai-append-contract.fa.md) است؛ UI فعلی تغییر نکرده.

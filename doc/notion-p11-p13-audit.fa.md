@@ -27,3 +27,5 @@
 این ممیزی محدود به نقاط ذکرشده است، نه تضمین نبود secret در همهٔ logs، زیرساخت، خطاهای دیگر یا سرویس مدل. دادهٔ log قبلی حذف نشده است. حفظ خطا، trace، LocalAI/Cloud و نبود محتوای حساس در سطوح logging و مسیرهای شکست باید بعداً با تست capture و runtime بررسی شود. این کار هیچ اتصال مدل، مجوز agent یا عملکرد automation را تکمیل نمی‌کند؛ race درج پیام و lease ثبت‌شده همچنان بازند.
 
 - قرارداد پیشنهادی call/response، lease و retry/uncertain برای درج دستی AI در [سند append](notion-ai-append-contract.fa.md) ثبت شد. این قرارداد پیاده‌سازی نشده و مسیر و رابط فعلی تغییری نکرده‌اند.
+
+- ممیزی API موجود در مبنای `80dfcbe` و مالک لایه‌های append/lease در [سند append](notion-ai-append-contract.fa.md) تکمیل شد. `InsertText` در action model وجود دارد ولی شرط anchor و rollback و dedupe را ثابت نمی‌کند؛ fallback anchor ناموجود و ضعف نتیجهٔ helper ذخیره در همان سند ثبت‌اند.

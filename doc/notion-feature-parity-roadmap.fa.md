@@ -540,8 +540,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - ۱ دسامبر — قرارداد پیشنهادی append اتمیک، lease و نتیجهٔ نامشخص در [سند append AI](notion-ai-append-contract.fa.md) ثبت شد؛ پیاده‌سازی backend و QA بازند و UI فعلی تغییری نکرده است.
 
-
 ### P04.01 — پیش‌نمایش متن فشرده در List (۱ دسامبر ۲۰۲۶)
 
 - List از renderer موجود RowDocumentPreview یک excerpt فقط‌خواندنی از محتوای سند ردیف می‌گیرد؛ عنوان و propertyها باقی می‌مانند و excerpt زیر عنوان/پیش از propertyها نشان داده می‌شود. متن استخراجی برای List به ۲۴۰ نویسه و دو خط نمایش محدود است؛ متن خالی/بدون متن و خطای دسترسی با پیام fa/en و بارگیری با نشانگر و برچسب semantics اعلام می‌شود. `canReadPage` برای view و سند fail-closed است.
 - این نمایش تنظیم تازه یا ذخیره‌شده ندارد و Gallery preview mode/settings تغییر نکردند. Text style و foreground از semantic theme و فاصله از `AppFlowyTheme.spacing.xs` می‌آیند؛ text alignment و padding جهت‌دارند. schema، storage و enum دست‌نخورده‌اند. تست/build و QA عمداً اجرا نشدند؛ `git diff --check` اجرا می‌شود. گام بعد QA fa/en در RTL/LTR و light/dark، متن طولانی/خالی، loading/access failure و screen reader است. native List و preview کامل رسانه/بلوک همچنان بازند.
+- ۱ دسامبر — ممیزی API واقعی append/lease و مالک لایه‌ها در [سند append AI](notion-ai-append-contract.fa.md)؛ helper ذخیره در صورت فقدان DB خطا می‌دهد، ولی فراخوان‌های کنونی همچنان خطا را log و ادامه می‌دهند. اتمیک‌بودن و persistence و QA بازند.
