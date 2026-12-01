@@ -11,6 +11,15 @@ enum MapUrlCoordinateStatus {
 }
 
 MapUrlCoordinateStatus validateMapUrlCoordinates(String value) {
+  try {
+    return _validateMapUrlCoordinates(value);
+  } catch (_) {
+    // URI query decoding can fail for invalid percent-encoded UTF-8.
+    return MapUrlCoordinateStatus.invalid;
+  }
+}
+
+MapUrlCoordinateStatus _validateMapUrlCoordinates(String value) {
   final normalized = value.toLowerCase().startsWith('geo:')
       ? value
       : (value.contains('://') ? value : 'https://$value');

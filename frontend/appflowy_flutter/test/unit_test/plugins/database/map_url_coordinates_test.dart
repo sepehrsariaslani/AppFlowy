@@ -75,5 +75,20 @@ void main() {
         MapUrlCoordinateStatus.notCoordinateUrl,
       );
     });
+
+    test('fails closed on malformed percent encoded UTF-8 query values', () {
+      expect(
+        validateMapUrlCoordinates(
+          'https://maps.google.com/maps/search/?query=%C3%28',
+        ),
+        MapUrlCoordinateStatus.invalid,
+      );
+      expect(
+        validateMapUrlCoordinates(
+          'https://www.openstreetmap.org/?mlat=%C3%28&mlon=51.3890',
+        ),
+        MapUrlCoordinateStatus.invalid,
+      );
+    });
   });
 }

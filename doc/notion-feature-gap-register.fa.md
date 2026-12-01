@@ -153,7 +153,7 @@
 
 ### M
 
-- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و بررسی پیوند مختصات وجود دارد، اما هنوز property/persistence ندارد و معادل Map view نیست.
+- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و بررسی پیوند مختصات با decode fail-closed وجود دارد، اما هنوز property/persistence ندارد و معادل Map view نیست.
 - Meeting audio recording Beta
 - Meeting detection notifications Beta
 - Meeting transcription Beta
