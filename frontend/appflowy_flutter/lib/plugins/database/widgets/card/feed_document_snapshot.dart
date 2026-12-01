@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -188,26 +189,34 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppFlowyTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final item in items)
           Padding(
             padding: EdgeInsetsDirectional.only(
-              start: item.depth.clamp(0, 4).toDouble() * 12, bottom: 8),
-            child: _item(context, theme, item),
+              start: item.depth.clamp(0, 4).toDouble() * tokens.spacing.l,
+              bottom: tokens.spacing.m,
+            ),
+            child: _item(context, theme, tokens, item),
           ),
       ],
     );
   }
 
-  Widget _item(BuildContext context, ThemeData theme, FeedDocumentItem item) {
+  Widget _item(
+    BuildContext context,
+    ThemeData theme,
+    AppFlowyThemeData tokens,
+    FeedDocumentItem item,
+  ) {
     if (item.unsupported) {
       return Container(
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.all(tokens.spacing.m),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6),
+          color: tokens.surfaceContainerColorScheme.layer01,
+          borderRadius: BorderRadius.circular(tokens.borderRadius.s),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,9 +275,14 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
         : theme.textTheme.bodyMedium;
     final text = SelectableText.rich(_textSpan(item, theme, style, prefix: prefix));
     if (isCode || item.type == 'callout' || item.type == 'quote') {
-      return Container(padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6)), child: text);
+      return Container(
+        padding: EdgeInsets.all(tokens.spacing.m),
+        decoration: BoxDecoration(
+          color: tokens.surfaceContainerColorScheme.layer01,
+          borderRadius: BorderRadius.circular(tokens.borderRadius.s),
+        ),
+        child: text,
+      );
     }
     return text;
   }
