@@ -205,12 +205,14 @@ class DashboardCardSettings {
     required this.title,
     required this.chart,
     this.wide = false,
+    this.height = 380,
     this.sourceViewId,
   });
   final String id;
   final String title;
   final ChartViewSettings chart;
   final bool wide;
+  final double height;
   /// Null is the dashboard's own view (legacy cards keep their source).
   final String? sourceViewId;
 
@@ -225,24 +227,27 @@ class DashboardCardSettings {
       title: raw['title'] as String,
       chart: ChartViewSettings.fromJson(raw['chart']),
       wide: raw['wide'] == true,
+      height: raw['height'] is num && (raw['height'] as num).isFinite
+          ? (raw['height'] as num).clamp(240, 720).toDouble() : 380,
     );
   }
 
-  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide,
+  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide, double? height,
     String? sourceViewId, bool clearSource = false}) =>
     DashboardCardSettings(id: id, title: title ?? this.title,
       chart: chart ?? this.chart, wide: wide ?? this.wide,
+      height: height ?? this.height,
       sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
 
   Map<String, Object?> toJson() => {
-    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide,
+    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide, 'height': height,
     if (sourceViewId != null) 'source_view_id': sourceViewId,
   };
 }
 
 class DashboardViewSettings {
   const DashboardViewSettings({this.cards = const []});
-  static const maxCards = 8;
+  static const maxCards = 12;
   final List<DashboardCardSettings> cards;
 
   factory DashboardViewSettings.fromExtra(String raw) {
