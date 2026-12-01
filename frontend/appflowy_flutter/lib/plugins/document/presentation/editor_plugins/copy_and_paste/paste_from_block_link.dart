@@ -49,6 +49,26 @@ LocalBlockLink? parseAppFlowyBlockLink(
       : parseCloudBlockLink(value, baseWebDomain);
 }
 
+/// Recognizes only local links and links to the configured cloud installation.
+LocalBlockLink? parseAppFlowyBlockLink(
+  String? value, {
+  @visibleForTesting BlockLinkPasteServices? services,
+}) {
+  if (value == null || value.isEmpty) return null;
+  final localLink = LocalBlockLink.tryParse(value);
+  if (localLink != null) return localLink;
+  final baseWebDomain = services != null
+      ? services.baseWebDomain
+      : getIt.isRegistered<AppFlowyCloudSharedEnv>()
+          ? getIt<AppFlowyCloudSharedEnv>()
+              .appflowyCloudConfig
+              .base_web_domain
+          : null;
+  return baseWebDomain == null
+      ? null
+      : parseCloudBlockLink(value, baseWebDomain);
+}
+
 extension PasteFromBlockLink on EditorState {
   Future<bool> pasteAppFlowySharePageLink(
     String? sharePageLink, {
