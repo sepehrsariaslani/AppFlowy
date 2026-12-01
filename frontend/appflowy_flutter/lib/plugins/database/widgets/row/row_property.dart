@@ -34,11 +34,15 @@ class RowPropertyList extends StatelessWidget {
     required this.viewId,
     required this.fieldController,
     required this.cellBuilder,
+    this.fieldIds,
+    this.excludedFieldIds = const {},
   });
 
   final String viewId;
   final FieldController fieldController;
   final EditableCellBuilder cellBuilder;
+  final List<String>? fieldIds;
+  final Set<String> excludedFieldIds;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +53,15 @@ class RowPropertyList extends StatelessWidget {
           previous.showHiddenFields != current.showHiddenFields ||
           !listEquals(previous.visibleCells, current.visibleCells),
       builder: (context, state) {
+        if (fieldIds != null || excludedFieldIds.isNotEmpty) {
+          final cells = state.visibleCells.where((cell) => !excludedFieldIds.contains(cell.fieldId)).toList();
+          final selected = fieldIds == null ? cells : [for (final id in fieldIds!)
+            ...cells.where((cell) => cell.fieldId == id)];
+          return Column(children: [for (var index = 0; index < selected.length; index++)
+            _PropertyCell(key: ValueKey('layout_${selected[index].fieldId}'), cellContext: selected[index],
+              cellBuilder: cellBuilder, fieldController: fieldController, index: index, reorderable: false),
+          ]);
+        }
         final children = state.visibleCells
             .mapIndexed(
               (index, cell) => _PropertyCell(
@@ -129,12 +142,14 @@ class _PropertyCell extends StatefulWidget {
     required this.cellBuilder,
     required this.fieldController,
     required this.index,
+    this.reorderable = true,
   });
 
   final CellContext cellContext;
   final EditableCellBuilder cellBuilder;
   final FieldController fieldController;
   final int index;
+  final bool reorderable;
 
   @override
   State<StatefulWidget> createState() => _PropertyCellState();
@@ -180,6 +195,7 @@ class _PropertyCellState extends State<_PropertyCell> {
             ValueListenableBuilder(
               valueListenable: _isFieldHover,
               builder: (context, value, _) {
+                if (!widget.reorderable) return const SizedBox(width: 16);
                 return ReorderableDragStartListener(
                   index: widget.index,
                   enabled: value,
