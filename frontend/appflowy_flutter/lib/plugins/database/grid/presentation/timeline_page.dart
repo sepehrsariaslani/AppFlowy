@@ -133,10 +133,10 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   double get _dayWidth => switch (_settings.scale) {
-    TimelineScale.week => 104,
-    TimelineScale.month => 36,
-    TimelineScale.quarter => 18,
-    TimelineScale.year => 8,
+    TimelineScale.week => 104.0,
+    TimelineScale.month => 36.0,
+    TimelineScale.quarter => 18.0,
+    TimelineScale.year => 8.0,
   };
 
   void _syncHeaderScroll() {
@@ -626,7 +626,7 @@ class _TimelinePageState extends State<TimelinePage> {
     return LayoutBuilder(builder: (context, constraints) {
       final tableWidth = _showTaskTable && constraints.maxWidth >= 520
           ? math.min(_tableWidth, constraints.maxWidth * .42).toDouble() : 0.0;
-      final chartWidth = math.max(totalWidth, constraints.maxWidth - tableWidth);
+      final chartWidth = math.max(totalWidth, constraints.maxWidth - tableWidth).toDouble();
       Widget tableCell(Widget child, {double height = _laneHeight}) => Container(
         width: tableWidth,
         height: height,
@@ -741,105 +741,77 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Widget _buildDateHeader() {
-    return SizedBox(
-      height: _settings.scale == TimelineScale.year ? 80 : 54,
-      child: Column(
-        children: [
-          if (_settings.scale == TimelineScale.year)
-            SizedBox(
-              height: 26,
-              child: Row(children: _buildYearMonthHeader()),
-            ),
-          SizedBox(
-            height: 54,
-            child: Row(
-              children: List.generate(_visibleDays, (index) {
-                final date = _addCalendarDays(_rangeStart, index);
-                return Container(
-                  width: _dayWidth,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      end: BorderSide(
-                        color: AFThemeExtension.of(context).borderColor,
-                      ),
-                      bottom: BorderSide(
-                        color: AFThemeExtension.of(context).borderColor,
-                      ),
-                    ),
-                    color: _sameDay(date, DateTime.now())
-                        ? Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: .08)
-                        : Theme.of(context).colorScheme.surface,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        _weekdayLabel(date),
-                        style: _settings.scale == TimelineScale.year
-                            ? Theme.of(context).textTheme.labelSmall
-                            : null,
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _dayNumberLabel(date),
-                        style: (_settings.scale == TimelineScale.year
-                                ? Theme.of(context).textTheme.labelSmall
-                                : Theme.of(context).textTheme.labelLarge)
-                            ?.copyWith(
-                          fontWeight: _sameDay(date, DateTime.now())
-                              ? FontWeight.w700
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildYearMonthHeader() {
-    final headers = <Widget>[];
-    var monthStart = _rangeStart;
-    while (monthStart.isBefore(_rangeEndExclusive)) {
-      final nextMonth = _addCalendarMonths(monthStart, 1);
-      final daysInMonth = _calendarDaysBetween(monthStart, nextMonth);
-      final monthName =
-          (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa')
-              ? Jalali.fromDateTime(monthStart).formatter.mN
-              : DateFormat.MMM().format(monthStart);
-      headers.add(
-        Container(
-          width: daysInMonth * _dayWidth,
-          alignment: AlignmentDirectional.centerStart,
-          padding: const EdgeInsetsDirectional.only(start: 6),
-          decoration: BoxDecoration(
-            border: BorderDirectional(
-              end: BorderSide(color: AFThemeExtension.of(context).borderColor),
-              bottom:
-                  BorderSide(color: AFThemeExtension.of(context).borderColor),
-            ),
-            color: Theme.of(context).colorScheme.surface,
-          ),
-          child: Text(
-            monthName,
-            style: Theme.of(context).textTheme.labelMedium,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      );
-      monthStart = nextMonth;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isPersian = Intl.getCurrentLocale().startsWith('fa');
+    final today = DateTime.now();
+    // At wider time scales show weekly or monthly labels rather than
+    // squeezing one label into every narrow day column.
+    final step = switch (_settings.scale) {
+      TimelineScale.week || TimelineScale.month => 1,
+      TimelineScale.quarter => 7,
+      TimelineScale.year => 7,
+    };
+    final groups = <Widget>[];
+    var start = 0;
+    while (start < _visibleDays) {
+      final first = _addCalendarDays(_rangeStart, start);
+      final j = isPersian ? Jalali.fromDateTime(first) : null;
+      var end = start + 1;
+      while (end < _visibleDays) {
+        final next = _addCalendarDays(_rangeStart, end);
+        if (isPersian ? Jalali.fromDateTime(next).month != j!.month
+            : next.month != first.month) break;
+        end++;
+      }
+      final name = j == null ? DateFormat.yMMMM().format(first)
+          : '${j.formatter.mN} ${_persianDigits(j.formatter.y)}';
+      groups.add(Container(
+        width: (end - start) * _dayWidth,
+        alignment: AlignmentDirectional.centerStart,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(border: BorderDirectional(
+          end: BorderSide(color: colors.outlineVariant),
+          bottom: BorderSide(color: colors.outlineVariant),
+        )),
+        child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+      ));
+      start = end;
     }
-    return headers;
+    return SizedBox(height: _headerHeight, child: ColoredBox(
+      color: colors.surface,
+      child: Column(children: [
+        SizedBox(height: 24, child: Row(children: groups)),
+        SizedBox(height: _headerHeight - 24, child: Row(children: [
+          for (var index = 0; index < _visibleDays; index += step)
+            Builder(builder: (context) {
+              final date = _addCalendarDays(_rangeStart, index);
+              final count = math.min(step, _visibleDays - index);
+              final isToday = step == 1 && _sameDay(date, today);
+              final label = step == 1 && _settings.scale == TimelineScale.week
+                  ? '${_weekdayLabel(date)} ${_dayNumberLabel(date)}'
+                  : _dayNumberLabel(date);
+              return Container(
+                width: count * _dayWidth,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isToday ? colors.error.withValues(alpha: .10) : null,
+                  border: BorderDirectional(
+                    end: BorderSide(color: colors.outlineVariant),
+                    bottom: BorderSide(color: colors.outlineVariant),
+                  ),
+                ),
+                child: Text(label, maxLines: 1, overflow: TextOverflow.clip,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isToday ? colors.error : colors.onSurfaceVariant,
+                    fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+                  )),
+              );
+            }),
+        ])),
+      ]),
+    ));
   }
 
   (double, double) _dependencyBarBounds(_TimelineDateRange range, double totalWidth) {
@@ -1351,7 +1323,7 @@ class _TimelinePageState extends State<TimelinePage> {
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 12, 4),
-      child: SizedBox(height: 44, child: _buildRowCard(context, rowMeta)),
+      child: SizedBox(height: _laneHeight - 6, child: _buildRowCard(context, rowMeta)),
     );
   }
 
@@ -1364,7 +1336,8 @@ class _TimelinePageState extends State<TimelinePage> {
     final isSelecting = selectionController.isSelecting;
     final isSelected =
         selectionController.selectedRowIds.contains(rowMeta.id);
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final isRtl = Intl.getCurrentLocale().startsWith('fa') ||
+        Directionality.of(context) == TextDirection.rtl;
     return Directionality(
       textDirection: Intl.getCurrentLocale().startsWith('fa') ? TextDirection.rtl : Directionality.of(context),
       child: Stack(
@@ -2159,7 +2132,7 @@ class _TimelineDependencyPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
       // Use the gap between lanes when the successor starts before the
       // prerequisite ends. This keeps the connector out of the card centers.
-      final gapY = (to.dy > from.dy ? to.dy - 26 : to.dy + 26)
+      final gapY = (to.dy > from.dy ? to.dy - 18 : to.dy + 18)
           .clamp(0.0, size.height).toDouble();
       final exitX = (from.dx + 7).clamp(0.0, size.width).toDouble();
       final entryX = (to.dx - 7).clamp(0.0, size.width).toDouble();
