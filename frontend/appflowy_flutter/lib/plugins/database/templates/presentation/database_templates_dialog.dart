@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -19,10 +20,16 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flowy_infra/file_picker/file_picker_impl.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:provider/provider.dart';
+import 'package:universal_platform/universal_platform.dart';
+
+import 'template_file_io_stub.dart'
+    if (dart.library.io) 'template_file_io_io.dart'
+    if (dart.library.html) 'template_file_io_web.dart' as template_file_io;
 
 const _databaseTemplatesExtraKey = 'database_row_templates';
 const _databaseTemplatePackageFormat = 'appflowy.database_row_templates';
@@ -396,10 +403,35 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     });
     try {
       final package = jsonEncode(_buildTemplatePackage());
-      if (utf8.encode(package).length > _maxTemplatePackageBytes) {
+      final bytes = Uint8List.fromList(utf8.encode(package));
+      if (bytes.length > _maxTemplatePackageBytes) {
         throw const FormatException('Template package is too large.');
       }
-      await Clipboard.setData(ClipboardData(text: package));
+      final filePicker = FilePicker();
+      if (UniversalPlatform.isWeb) {
+        await template_file_io.writeFile(
+          'appflowy-database-templates.json',
+          bytes,
+        );
+      } else if (UniversalPlatform.isMobile) {
+        final savedPath = await filePicker.saveFile(
+          dialogTitle: 'databaseTemplates.export'.tr(),
+          fileName: 'appflowy-database-templates.json',
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+          bytes: bytes,
+        );
+        if (savedPath == null || savedPath.trim().isEmpty) return;
+      } else {
+        final savedPath = await filePicker.saveFile(
+          dialogTitle: 'databaseTemplates.export'.tr(),
+          fileName: 'appflowy-database-templates.json',
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+        );
+        if (savedPath == null || savedPath.trim().isEmpty) return;
+        await template_file_io.writeFile(savedPath, bytes);
+      }
       _showTemplateMessage('databaseTemplates.exportSuccess');
     } catch (_) {
       if (mounted) {
@@ -421,19 +453,40 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     });
 
     String? contents;
-    var clipboardReadFailed = false;
     try {
-      contents = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      final result = await FilePicker().pickFiles(
+        dialogTitle: 'databaseTemplates.import'.tr(),
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        allowMultiple: false,
+        withData: UniversalPlatform.isWeb,
+        withReadStream: true,
+        lockParentWindow: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      if (result.files.length != 1) {
+        throw const FormatException('Expected one template file.');
+      }
+      final selectedFile = result.files.first;
+      if (selectedFile.size > _maxTemplatePackageBytes) {
+        throw const FormatException('Template package is too large.');
+      }
+      final bytes = await _readTemplateFile(selectedFile);
+      contents = utf8.decode(bytes);
+    } on FormatException {
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.importInvalid'.tr());
+      }
+      return;
     } catch (_) {
-      clipboardReadFailed = true;
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.importFailed'.tr());
+      }
+      return;
     } finally {
       if (mounted) setState(() => _isEditingTemplate = false);
     }
     if (!mounted) return;
-    if (clipboardReadFailed) {
-      setState(() => _error = 'databaseTemplates.importFailed'.tr());
-      return;
-    }
     if (contents == null || contents.trim().isEmpty) {
       setState(() => _error = 'databaseTemplates.importEmpty'.tr());
       return;
@@ -454,6 +507,43 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
           ? 'databaseTemplates.importSuccessWithSkippedValues'
           : 'databaseTemplates.importSuccess',
     );
+  }
+
+  Future<Uint8List> _readTemplateFile(PlatformFile file) async {
+    if (file.size > _maxTemplatePackageBytes) {
+      throw const FormatException('Template package is too large.');
+    }
+
+    final stream = file.readStream;
+    if (stream == null) {
+      final bytes = file.bytes;
+      if (bytes != null) {
+        if (bytes.length > _maxTemplatePackageBytes) {
+          throw const FormatException('Template package is too large.');
+        }
+        return bytes;
+      }
+      if (file.path != null && !UniversalPlatform.isWeb) {
+        final pathBytes = await template_file_io.readFile(
+          file.path!,
+          _maxTemplatePackageBytes,
+        );
+        if (pathBytes.length > _maxTemplatePackageBytes) {
+          throw const FormatException('Template package is too large.');
+        }
+        return pathBytes;
+      }
+      throw StateError('Could not read the template file.');
+    }
+
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      if (builder.length + chunk.length > _maxTemplatePackageBytes) {
+        throw const FormatException('Template package is too large.');
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
   }
 
   void _showTemplateMessage(String key) {
@@ -1104,7 +1194,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                               _pendingTemplates == null
                           ? _importTemplates
                           : null,
-                      icon: const Icon(Icons.content_paste),
+                      icon: const Icon(Icons.folder_open),
                     ),
                     IconButton(
                       tooltip: 'databaseTemplates.export'.tr(),
@@ -1115,7 +1205,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                               _templates.isNotEmpty
                           ? _exportTemplates
                           : null,
-                      icon: const Icon(Icons.content_copy),
+                      icon: const Icon(Icons.save),
                     ),
                     IconButton(
                       tooltip: 'databaseTemplates.new'.tr(),
