@@ -266,15 +266,30 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                           final field = widget
                               .databaseController.fieldController
                               .getField(fieldId);
-                          if (field?.fieldType == FieldType.Relation) {
-                            return [
-                              FormulaPageReference(
-                                id: 'preview',
-                                properties: const {},
-                              ),
-                            ];
-                          }
-                          return 0;
+                          // Use typed examples, not a numeric placeholder for
+                          // every field. This is still a sample evaluation,
+                          // not a static type checker or a live row preview.
+                          return switch (field?.fieldType) {
+                            FieldType.RichText ||
+                            FieldType.SingleSelect ||
+                            FieldType.URL ||
+                            FieldType.Summary ||
+                            FieldType.Translate => 'نمونه',
+                            FieldType.Number || FieldType.Time ||
+                            FieldType.Checklist || FieldType.Media => 1,
+                            FieldType.Checkbox => true,
+                            FieldType.MultiSelect => ['نمونه'],
+                            FieldType.DateTime ||
+                            FieldType.CreatedTime ||
+                            FieldType.LastEditedTime => DateTime(2024, 1, 1),
+                            FieldType.Relation => [
+                                const FormulaPageReference(
+                                  id: 'preview',
+                                  properties: {},
+                                ),
+                              ],
+                            _ => 0,
+                          };
                         },
                       );
                       return null;
