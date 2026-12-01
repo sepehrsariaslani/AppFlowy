@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:async';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -31,7 +33,7 @@ class GridSubItemsButton extends StatelessWidget {
         onPressed: () async {
           final rowId = await showDialog<String>(
             context: context,
-            builder: (_) => _SubItemsDialog(bloc: bloc, editable: editable),
+            builder: (_) => _SubItemsDialog(controller: bloc.databaseController, editable: editable),
           );
           if (context.mounted && !bloc.isClosed && rowId != null &&
               bloc.state.rowInfos.any((row) => row.rowId == rowId)) {
@@ -43,9 +45,12 @@ class GridSubItemsButton extends StatelessWidget {
   }
 }
 
+Future<String?> showSubItemsManager(BuildContext context, DatabaseController controller, bool editable) =>
+  showDialog<String>(context: context, builder: (_) => _SubItemsDialog(controller: controller, editable: editable));
+
 class _SubItemsDialog extends StatefulWidget {
-  const _SubItemsDialog({required this.bloc, required this.editable});
-  final GridBloc bloc;
+  const _SubItemsDialog({required this.controller, required this.editable});
+  final DatabaseController controller;
   final bool editable;
 
   @override
@@ -55,7 +60,7 @@ class _SubItemsDialog extends StatefulWidget {
 enum _Action { create, move, detach }
 
 class _SubItemsDialogState extends State<_SubItemsDialog> {
-  late final String _viewId = widget.bloc.viewId;
+  late final String _viewId = widget.controller.viewId;
   final _search = TextEditingController();
   final _titles = <String, String>{};
   final _collapsed = <String>{};
@@ -65,19 +70,24 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   String? _noticeFa;
   String? _noticeEn;
   int _loadGeneration = 0;
+  late final DatabaseCallbacks _callbacks = DatabaseCallbacks(onNumOfRowsChanged: (_,__,___) {
+    if (_valid) { setState(() {}); if (_tree != null) unawaited(_loadTitles()); }
+  });
 
-  bool get _valid => mounted && !widget.bloc.isClosed && widget.bloc.viewId == _viewId;
-  List<String> get _ids => widget.bloc.state.rowInfos.map((row) => row.rowId).toList();
+  bool get _valid => mounted && !widget.controller.isDisposed && widget.controller.viewId == _viewId;
+  List<String> get _ids => widget.controller.rowCache.rowInfos.map((row) => row.rowId).toList();
 
   @override
   void initState() {
     super.initState();
+    widget.controller.addListener(onDatabaseChanged: _callbacks);
     _reload();
   }
 
   @override
   void dispose() {
     _loadGeneration++;
+    widget.controller.removeListener(onDatabaseChanged: _callbacks);
     _search.dispose();
     super.dispose();
   }
@@ -113,7 +123,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   Future<void> _loadTitles() async {
     if (!_valid) return;
     final generation = ++_loadGeneration;
-    final primary = widget.bloc.state.fields.where((field) => field.isPrimary).firstOrNull;
+    final primary = widget.controller.fieldController.fieldInfos.where((field) => field.isPrimary).firstOrNull;
     if (primary == null) {
       setState(() => _loadingTitles = false);
       return;
@@ -241,23 +251,15 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<GridBloc, GridState>(
-      bloc: widget.bloc,
-      listenWhen: (previous, current) => previous.rowInfos.map((r) => r.rowId).join('|') !=
-          current.rowInfos.map((r) => r.rowId).join('|'),
-      listener: (_, state) {
-        if (_tree != null) _loadTitles();
-      },
-      child: AlertDialog(
+    return AlertDialog(
       title: Text(_text(context, 'زیرمجموعه ردیف‌ها', 'Sub-items')),
       content: SizedBox(
         width: 600,
         height: 460,
-        child: BlocBuilder<GridBloc, GridState>(
-          bloc: widget.bloc,
-          builder: (context, state) {
+        child: Builder(
+          builder: (context) {
             final tree = _tree;
-            final ids = state.rowInfos.map((row) => row.rowId);
+            final ids = _ids;
             final query = _search.text;
             final searching = PersianSearch.compact(query).isNotEmpty;
             final entries = tree?.project(ids, searching ? {} : _collapsed)
@@ -350,7 +352,6 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         TextButton(onPressed: () => Navigator.pop(context),
           child: Text(_text(context, 'بستن', 'Close'))),
       ],
-      ),
     );
   }
 }

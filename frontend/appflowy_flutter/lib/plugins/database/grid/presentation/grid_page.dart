@@ -464,12 +464,6 @@ class _GridPageContentState extends State<GridPageContent> {
           children: [
             if (!widget.shrinkWrap)
               GridRowSelectionToolbar(controller: _rowSelectionController, showStartButton: false),
-            if (!widget.shrinkWrap)
-              GridSubItemsButton(onOpenRow: (id) => widget.openRow(context, id)),
-            if (!widget.shrinkWrap)
-              const GridTaskDependenciesButton(),
-            if (!widget.shrinkWrap)
-              const GridSprintsButton(),
             _GridHeader(
               headerScrollController: headerScrollController,
               editable: context.read<PageAccessLevelBloc>().state.isEditable,

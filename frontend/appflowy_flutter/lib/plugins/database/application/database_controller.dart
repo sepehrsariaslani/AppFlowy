@@ -101,6 +101,9 @@ class DatabaseController {
     _listenOnLayoutChanged();
   }
 
+  bool _disposed = false;
+  bool get isDisposed => _disposed;
+
   final ViewPB view;
   final DatabaseViewBackendService _databaseViewBackendSvc;
   final FieldController fieldController;
@@ -320,6 +323,8 @@ class DatabaseController {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
     computedFieldsRevision.dispose();

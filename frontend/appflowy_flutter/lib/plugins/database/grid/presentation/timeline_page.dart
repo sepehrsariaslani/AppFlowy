@@ -265,12 +265,6 @@ class _TimelinePageState extends State<TimelinePage> {
       children: [
         if (!widget.shrinkWrap)
           GridRowSelectionToolbar(controller: _rowSelectionController),
-        if (!widget.shrinkWrap)
-          GridTaskDependenciesButton(onChanged: (graph) {
-            if (mounted) setState(() => _dependencies = graph);
-          }),
-        if (!widget.shrinkWrap)
-          const GridSprintsButton(),
         _buildToolbar(
           context,
           dateFields,

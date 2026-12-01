@@ -77,6 +77,7 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(
         DatabaseSettingAction.showProperties,
         DatabaseSettingAction.showLayout,
         if (!UniversalPlatform.isMobile) DatabaseSettingAction.showGroup,
+        DatabaseSettingAction.showProjectSettings,
       ];
     case DatabaseLayoutPB.Calendar:
       return [
@@ -91,6 +92,7 @@ List<DatabaseSettingAction> actionsForDatabaseLayout(
         if (showGallerySettings && !UniversalPlatform.isMobile)
           DatabaseSettingAction.showGroup,
         if (showGallerySettings) DatabaseSettingAction.showGalleryLayout,
+        DatabaseSettingAction.showProjectSettings,
       ];
     default:
       return [];

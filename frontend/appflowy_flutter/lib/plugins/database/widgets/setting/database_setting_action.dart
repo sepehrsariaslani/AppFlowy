@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/widgets/group/database_group.dart';
 import 'package:appflowy/plugins/database/widgets/setting/database_layout_selector.dart';
 import 'package:appflowy/plugins/database/widgets/setting/setting_property_list.dart';
+import 'package:appflowy/plugins/database/widgets/setting/project_database_settings.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -19,6 +20,7 @@ enum DatabaseSettingAction {
   showGroup,
   showCalendarLayout,
   showGalleryLayout,
+  showProjectSettings,
 }
 
 extension DatabaseSettingActionExtension on DatabaseSettingAction {
@@ -34,6 +36,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return FlowySvgs.calendar_layout_s;
       case DatabaseSettingAction.showGalleryLayout:
         return FlowySvgs.database_layout_s;
+      case DatabaseSettingAction.showProjectSettings:
+        return FlowySvgs.settings_s;
     }
   }
 
@@ -49,6 +53,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return LocaleKeys.calendar_settings_name.tr();
       case DatabaseSettingAction.showGalleryLayout:
         return 'databaseGallery.layout'.tr();
+      case DatabaseSettingAction.showProjectSettings:
+        return 'More settings';
     }
   }
 
@@ -74,6 +80,7 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
       DatabaseSettingAction.showCalendarLayout => CalendarLayoutSetting(
           databaseController: databaseController,
         ),
+      DatabaseSettingAction.showProjectSettings => ProjectDatabaseSettings(controller: databaseController),
       DatabaseSettingAction.showGalleryLayout => GalleryViewSettingsPopover(
           databaseController: databaseController,
         ),
@@ -95,7 +102,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
             this == DatabaseSettingAction.showGalleryLayout &&
                     isListDatabaseView(databaseController.view)
                 ? 'databaseList.layout'.tr()
-                : title(),
+                : this == DatabaseSettingAction.showProjectSettings && context.locale.languageCode == 'fa'
+                    ? 'تنظیمات بیشتر' : title(),
             lineHeight: 1.0,
             color: AFThemeExtension.of(context).textColor,
           ),

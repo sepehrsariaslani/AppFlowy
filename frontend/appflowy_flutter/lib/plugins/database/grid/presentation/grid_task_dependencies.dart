@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -31,7 +32,7 @@ class GridTaskDependenciesButton extends StatelessWidget {
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => _DependenciesDialog(
-            bloc: bloc, editable: editable, onChanged: onChanged,
+            controller: bloc.databaseController, editable: editable, onChanged: onChanged,
           ),
         ),
       ),
@@ -39,9 +40,13 @@ class GridTaskDependenciesButton extends StatelessWidget {
   }
 }
 
+Future<void> showDependenciesManager(BuildContext context, DatabaseController controller, bool editable, {String? taskId}) =>
+  showDialog<void>(context: context, builder: (_) => _DependenciesDialog(controller: controller, editable: editable, taskId: taskId));
+
 class _DependenciesDialog extends StatefulWidget {
-  const _DependenciesDialog({required this.bloc, required this.editable, this.onChanged});
-  final GridBloc bloc;
+  const _DependenciesDialog({required this.controller, required this.editable, this.onChanged, this.taskId});
+  final DatabaseController controller;
+  final String? taskId;
   final bool editable;
   final ValueChanged<TaskDependencyGraph>? onChanged;
 
@@ -50,7 +55,7 @@ class _DependenciesDialog extends StatefulWidget {
 }
 
 class _DependenciesDialogState extends State<_DependenciesDialog> {
-  late final _viewId = widget.bloc.viewId;
+  late final _viewId = widget.controller.viewId;
   TaskDependencyGraph? _graph;
   final _titles = <String, String>{};
   String? _task;
@@ -58,19 +63,23 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
   bool _loadingTitles = false;
   bool _error = false;
   int _generation = 0;
+  late final DatabaseCallbacks _callbacks = DatabaseCallbacks(onNumOfRowsChanged: (_,__,___) { if (_valid) setState(() {}); });
 
-  bool get _valid => mounted && !widget.bloc.isClosed && widget.bloc.viewId == _viewId;
-  List<String> get _ids => widget.bloc.state.rowInfos.map((r) => r.rowId).toList();
+  bool get _valid => mounted && !widget.controller.isDisposed && widget.controller.viewId == _viewId;
+  List<String> get _ids => widget.controller.rowCache.rowInfos.map((r) => r.rowId).toList();
 
   @override
   void initState() {
     super.initState();
+    _task = widget.taskId;
+    widget.controller.addListener(onDatabaseChanged: _callbacks);
     _reload();
   }
 
   @override
   void dispose() {
     _generation++;
+    widget.controller.removeListener(onDatabaseChanged: _callbacks);
     super.dispose();
   }
 
@@ -93,7 +102,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
         _loadingTitles = true;
       });
       widget.onChanged?.call(graph);
-      final primary = widget.bloc.state.fields.where((f) => f.isPrimary).firstOrNull;
+      final primary = widget.controller.fieldController.fieldInfos.where((f) => f.isPrimary).firstOrNull;
       if (primary == null) return;
       final ids = _ids;
       for (var offset = 0; offset < ids.length; offset += 12) {
@@ -187,12 +196,11 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
       content: SizedBox(
         width: 540,
         height: 420,
-        child: BlocBuilder<GridBloc, GridState>(
-          bloc: widget.bloc,
-          builder: (context, state) {
+        child: Builder(
+          builder: (context) {
             final graph = _graph;
             final task = _task;
-            final current = task != null && state.rowInfos.any((r) => r.rowId == task);
+            final current = task != null && _ids.contains(task);
             final before = current ? graph?.before(task!) ?? <String>{} : <String>{};
             final after = current ? graph?.after(task!) ?? <String>{} : <String>{};
             return Column(

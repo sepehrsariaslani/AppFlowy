@@ -1,18 +1,20 @@
 /// Versioned, per-view parent relationships. Row IDs are real database IDs;
 /// changing a parent never copies or deletes a row.
 class SubItemTree {
-  SubItemTree._(Map<String, String> parents)
+  SubItemTree._(Map<String, String> parents, {required this.enabled})
       : parents = Map.unmodifiable(parents);
 
   static const metadataKey = 'databaseSubItemsV1';
   final Map<String, String> parents;
+  final bool enabled;
 
-  factory SubItemTree.empty() => SubItemTree._({});
+  factory SubItemTree.empty() => SubItemTree._({}, enabled: false);
 
   factory SubItemTree.read(Map<dynamic, dynamic> extra) {
     final raw = extra[metadataKey];
     if (raw == null) return SubItemTree.empty();
-    if (raw is! Map || raw['version'] != 1 || raw['parents'] is! Map) {
+    if (raw is! Map || raw['version'] != 1 || raw['parents'] is! Map ||
+        (raw['enabled'] != null && raw['enabled'] is! bool)) {
       throw const FormatException('Unsupported sub-item metadata');
     }
     final parents = <String, String>{};
@@ -38,7 +40,7 @@ class SubItemTree {
       }
       done.addAll(path);
     }
-    return SubItemTree._(parents);
+    return SubItemTree._(parents, enabled: raw['enabled'] as bool? ?? parents.isNotEmpty);
   }
 
   bool canMove(String child, String? parent) {
@@ -60,14 +62,17 @@ class SubItemTree {
     } else {
       next[child] = parent;
     }
-    return SubItemTree._(next);
+    return SubItemTree._(next, enabled: true);
   }
+
+  SubItemTree setEnabled(bool value) => SubItemTree._(parents, enabled: value);
 
   void write(Map<String, dynamic> extra) {
     final previous = extra[metadataKey];
     extra[metadataKey] = {
       if (previous is Map) ...Map<String, dynamic>.from(previous),
       'version': 1,
+      'enabled': enabled,
       'parents': Map<String, String>.of(parents),
     };
   }
@@ -76,6 +81,7 @@ class SubItemTree {
   /// Projection never deletes stored relationships based on a filtered view.
   List<SubItemEntry> project(Iterable<String> rowIds, Set<String> collapsed) {
     final order = rowIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (!enabled) return order.map((id) => SubItemEntry(id, 0, 0)).toList();
     final visible = order.toSet();
     final children = <String, List<String>>{};
     final roots = <String>[];

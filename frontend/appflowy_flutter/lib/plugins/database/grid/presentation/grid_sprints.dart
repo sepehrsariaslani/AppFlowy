@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -38,22 +39,25 @@ class GridSprintsButton extends StatelessWidget {
         icon:const Icon(Icons.flag_outlined,size:18),
         label:Text(_tr(context,'اسپرینت‌ها','Sprints')),
         onPressed:()=>showDialog<void>(context:context,
-          builder:(_)=>_SprintsDialog(bloc:bloc,editable:editable)),
+          builder:(_)=>_SprintsDialog(controller:bloc.databaseController,editable:editable)),
       ),
     );
   }
 }
 
+Future<void> showSprintsManager(BuildContext context, DatabaseController controller, bool editable) =>
+  showDialog<void>(context: context, builder: (_) => _SprintsDialog(controller: controller, editable: editable));
+
 class _SprintsDialog extends StatefulWidget {
-  const _SprintsDialog({required this.bloc,required this.editable});
-  final GridBloc bloc;
+  const _SprintsDialog({required this.controller,required this.editable});
+  final DatabaseController controller;
   final bool editable;
   @override
   State<_SprintsDialog> createState()=>_SprintsDialogState();
 }
 
 class _SprintsDialogState extends State<_SprintsDialog> {
-  late final String _viewId=widget.bloc.viewId;
+  late final String _viewId=widget.controller.viewId;
   SprintPlan? _plan;
   String? _selected;
   String _query='';
@@ -63,15 +67,16 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   bool _error=false;
   bool _statusError=false;
   int _titlesGeneration=0;
+  late final DatabaseCallbacks _callbacks = DatabaseCallbacks(onNumOfRowsChanged: (_,__,___) { if (_valid) setState(() {}); });
 
-  bool get _valid=>mounted&&!widget.bloc.isClosed&&widget.bloc.viewId==_viewId;
-  Set<String> get _visible=>widget.bloc.state.rowInfos.map((r)=>r.rowId).toSet();
+  bool get _valid=>mounted&&!widget.controller.isDisposed&&widget.controller.viewId==_viewId;
+  Set<String> get _visible=>widget.controller.rowCache.rowInfos.map((r)=>r.rowId).toSet();
   bool get _canEdit=>widget.editable&&!_busy&&_plan!=null;
 
   @override
-  void initState(){super.initState();_reload();}
+  void initState(){super.initState();widget.controller.addListener(onDatabaseChanged:_callbacks);_reload();}
   @override
-  void dispose(){_titlesGeneration++;super.dispose();}
+  void dispose(){_titlesGeneration++;widget.controller.removeListener(onDatabaseChanged:_callbacks);super.dispose();}
 
   Future<void> _reload() async {
     if (!_valid||_busy) return;
@@ -94,7 +99,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _loadTitles() async {
     final generation=++_titlesGeneration;
-    final primary=widget.bloc.state.fields.where((f)=>f.isPrimary).firstOrNull;
+    final primary=widget.controller.fieldController.fieldInfos.where((f)=>f.isPrimary).firstOrNull;
     if (primary==null) return;
     final ids=_visible.toList();
     for(var i=0;i<ids.length;i+=12){
@@ -188,7 +193,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _configure() async {
     final plan=_plan;
-    final fields=widget.bloc.state.fields.where((f)=>f.fieldType==FieldType.Checkbox).toList();
+    final fields=widget.controller.fieldController.fieldInfos.where((f)=>f.fieldType==FieldType.Checkbox).toList();
     final selected=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'ویژگی تکمیل وظایف','Completion property')),
       content:SizedBox(width:400,child:fields.isEmpty
@@ -271,7 +276,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Widget build(BuildContext context){
     final plan=_plan;
     final selected=plan?.find(_selected);
-    final field=widget.bloc.state.fields.where((f)=>f.id==plan?.doneField&&f.fieldType==FieldType.Checkbox).firstOrNull;
+    final field=widget.controller.fieldController.fieldInfos.where((f)=>f.id==plan?.doneField&&f.fieldType==FieldType.Checkbox).firstOrNull;
     final members=selected==null?<String>{}:plan!.rows(selected.id);
     final done=selected?.closedDone??_status.values.where((v)=>v==true).length;
     final total=selected?.closedTotal??members.length;
@@ -327,8 +332,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         ],
         Expanded(child:plan==null
           ?Center(child:Text(_tr(context,'اسپرینت‌ها در دسترس نیستند','Sprints unavailable')))
-          :BlocBuilder<GridBloc,GridState>(bloc:widget.bloc,builder:(c,state){
-            final visible=state.rowInfos.map((r)=>r.rowId).toSet();
+          :Builder(builder:(c){
+            final visible=_visible;
             final rows=(selected==null?visible.where((id)=>!plan.assignments.containsKey(id)):
                 members).where((id)=>PersianSearch.compact(_query).isEmpty||
                   PersianSearch.matches(_title(id),_query)).toList();

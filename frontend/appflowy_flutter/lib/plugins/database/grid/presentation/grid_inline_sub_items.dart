@@ -49,8 +49,8 @@ class InlineSubItemsController extends ChangeNotifier{
   bool _disposed=false;
   bool busy=false;
   int _revision=0;
-  bool get ready=>_tree!=null;
-  bool get hasHierarchy=>_tree?.parents.isNotEmpty??false;
+  bool get ready=>_tree?.enabled==true;
+  bool get hasHierarchy=>ready&&(_tree?.parents.isNotEmpty??false);
 
   void start(){
     _listener.start(onViewUpdated:(view){
@@ -81,7 +81,7 @@ class InlineSubItemsController extends ChangeNotifier{
   }
 
   Future<void> createChild(String parent,bool Function() valid) async{
-    if(_disposed||busy||_tree==null)return;
+    if(_disposed||busy||!ready)return;
     busy=true;notifyListeners();
     try{
       final child=await SubItemService.createChildRow(viewId,parent,
@@ -110,7 +110,7 @@ class InlineSubItemLeading extends StatelessWidget{
   @override
   Widget build(BuildContext context){
     final controller=InlineSubItemsScope.of(context);
-    if(controller==null||!controller.ready||!controller.hasHierarchy)return const SizedBox.shrink();
+    if(controller==null||!controller.ready)return const SizedBox.shrink();
     final ids=context.watch<GridBloc>().state.rowInfos.map((r)=>r.rowId).toList();
     final entries=controller.project(ids);
     SubItemEntry? entry;

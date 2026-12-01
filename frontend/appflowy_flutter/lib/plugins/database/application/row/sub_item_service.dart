@@ -35,6 +35,18 @@ class SubItemService {
     }
   }
 
+  static Future<SubItemTree> setEnabled(String viewId, bool expected, bool enabled,
+      bool Function() stillValid) async {
+    await checkWrite(viewId);
+    if (!stillValid()) throw StateError('View changed');
+    final result = await ViewBackendService.updateViewExtra(viewId: viewId, update: (extra) {
+      final current = SubItemTree.read(extra);
+      if (!stillValid() || current.enabled != expected) throw StateError('Setting changed');
+      current.setEnabled(enabled).write(extra);
+    });
+    return SubItemTree.read(jsonDecode(result.getOrThrow().extra) as Map);
+  }
+
   static Future<void> _checkRow(String viewId, String id) async {
     if (id.isEmpty) throw ArgumentError('Empty row ID');
     final row = (await RowBackendService.getRow(viewId: viewId, rowId: id)).getOrThrow();
