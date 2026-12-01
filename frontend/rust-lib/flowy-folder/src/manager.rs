@@ -678,19 +678,16 @@ impl FolderManager {
     let workspace = self.user.get_active_user_workspace()?;
     let role = workspace.role;
 
-    // If the user is a Guest, check if they have access to this view through shared views
+    // The pinned share DTO has no freshness/effective-ACL contract. A local
+    // cache or even a list response cannot authorize guest content reads.
     if let Some(Role::Guest) = role {
-      let flatten_shared_views = self.get_flatten_shared_pages().await?;
-      let has_access = flatten_shared_views
-        .iter()
-        .any(|shared_view| shared_view.id == view_id);
-
-      if !has_access {
-        return Err(FlowyError::new(
-          ErrorCode::RecordNotFound,
-          format!("Guest user does not have access to view: {}", view_id),
-        ));
-      }
+      return Err(FlowyError::new(
+        ErrorCode::NotSupportYet,
+        format!(
+          "Cloud guest content access lacks a verified effective ACL: {}",
+          view_id
+        ),
+      ));
     }
 
     let view_id = view_id.to_string();
@@ -772,13 +769,15 @@ impl FolderManager {
   #[tracing::instrument(level = "debug", skip(self))]
   pub async fn get_all_views_pb(&self) -> FlowyResult<Vec<ViewPB>> {
     let workspace = self.user.get_active_user_workspace()?;
-    // Match get_view_pb: guests must not discover unrelated pages by listing.
-    let shared = if let Some(Role::Guest) = workspace.role {
-      Some(self.get_flatten_shared_pages().await?
-        .into_iter().map(|view| view.id.clone()).collect::<std::collections::HashSet<_>>())
-    } else {
-      None
-    };
+    // Match get_view_pb: no guest content listing is allowed until a current
+    // effective-ACL contract is available. The list DTO contains no freshness
+    // marker and cannot prove nested-child authorization.
+    if let Some(Role::Guest) = workspace.role {
+      return Err(FlowyError::new(
+        ErrorCode::NotSupportYet,
+        "Cloud guest view listing lacks verified effective ACL evidence",
+      ));
+    }
     let lock = self
       .mutex_folder
       .load_full()
@@ -792,7 +791,6 @@ impl FolderManager {
     let views = all_views
       .into_iter()
       .filter(|view| !view_ids_should_be_filtered.contains(&view.id))
-      .filter(|view| shared.as_ref().map_or(true, |ids| ids.contains(&view.id)))
       .map(view_pb_without_child_views_from_arc)
       .collect::<Vec<_>>();
 
@@ -1573,6 +1571,15 @@ impl FolderManager {
     &self,
     page_id: &Uuid,
   ) -> Result<SharedViewDetails, FlowyError> {
+    let active_workspace = self.user.get_active_user_workspace()?;
+    if !active_workspace.workspace_type.is_local() {
+      let workspace_id = active_workspace.workspace_id()?;
+      return self
+        .cloud_service()?
+        .get_shared_page_details(&workspace_id, page_id)
+        .await;
+    }
+
     let workspace_id = self.user.workspace_id()?;
     let uid = self.user.user_id()?;
     let conn = self.user.sqlite_connection(uid)?;
@@ -2418,6 +2425,36 @@ impl FolderManager {
   /// This function will return the first level of the shared views. If the shared view has child
   /// views, this function will not return the child views.
   pub async fn get_shared_pages(&self) -> FlowyResult<RepeatedSharedViewResponsePB> {
+    let active_workspace = self.user.get_active_user_workspace()?;
+    if !active_workspace.workspace_type.is_local() {
+      let workspace_id = active_workspace.workspace_id()?;
+      let response = self.cloud_service()?.get_shared_views(&workspace_id).await?;
+      let all_views: Vec<Arc<View>> = self.get_all_views().await?;
+      let lock = self
+        .mutex_folder
+        .load_full()
+        .ok_or_else(folder_not_init_error)?;
+      let folder = lock.read().await;
+      let trash_ids = Self::get_all_trash_ids(&folder);
+      let shared_views = response
+        .shared_views
+        .into_iter()
+        .filter_map(|shared_view| {
+          let view_id = shared_view.view_id.to_string();
+          if trash_ids.contains(&view_id) {
+            return None;
+          }
+          let view = all_views.iter().find(|view| view.id == view_id)?;
+          Some(SharedViewPB {
+            // A root listing does not prove child ACL inheritance.
+            view: view_pb_without_child_views_from_arc(view.clone()),
+            access_level: AFAccessLevelPB::from(shared_view.access_level),
+          })
+        })
+        .collect();
+      return Ok(RepeatedSharedViewResponsePB { shared_views });
+    }
+
     let uid = self.user.user_id()?;
     let conn = self.user.sqlite_connection(uid)?;
     let workspace_id = self.user.workspace_id()?;
@@ -2552,6 +2589,13 @@ impl FolderManager {
     let mut loop_count = 0;
     let mut current_view_id = view_id.to_string();
 
+    let active_workspace = self.user.get_active_user_workspace()?;
+    if !active_workspace.workspace_type.is_local() {
+      // The Cloud DTO carries no ACL freshness/effective-access proof.
+      // Keep this classification private until that contract is available.
+      return Ok(SharedViewSectionPB::PrivateSection);
+    }
+
     let lock = self
       .mutex_folder
       .load_full()
@@ -2567,7 +2611,7 @@ impl FolderManager {
 
     loop {
       if loop_count >= MAX_LOOP_COUNT {
-        return Ok(SharedViewSectionPB::PublicSection);
+        return Ok(SharedViewSectionPB::PrivateSection);
       }
       loop_count += 1;
 
@@ -2584,9 +2628,10 @@ impl FolderManager {
 
       let parent_view_id = view.parent_view_id.clone();
 
-      // If parent_view_id is the same as current view id, return public to avoid infinite loop
+      // A self-parent is malformed ancestry; fail closed instead of treating
+      // it as a public section.
       if parent_view_id == current_view_id {
-        return Ok(SharedViewSectionPB::PublicSection);
+        return Ok(SharedViewSectionPB::PrivateSection);
       }
 
       current_view_id = parent_view_id;

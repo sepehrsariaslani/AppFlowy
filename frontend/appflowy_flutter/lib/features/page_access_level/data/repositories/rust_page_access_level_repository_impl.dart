@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/data/repositories/page_access_level_repository.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/page_read_access_policy.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/util/extensions.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -7,11 +8,9 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/code.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
-import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
-    hide AFRolePB;
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:collection/collection.dart';
 
 class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   @override
@@ -59,11 +58,10 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
     );
   }
 
-  /// 1. local users have full access
-  /// 2. local workspace users have full access
-  /// 3. page creator has full access
-  /// 4. owner and members in public page have full access
-  /// 5. check the shared users list
+  /// Cloud share lists and section types are currently read from local
+  /// snapshots and refreshed asynchronously. They cannot authorize an
+  /// operation after a revoke or while offline, so this method only returns a
+  /// Cloud access level once the client has a fresh server authorization API.
   @override
   Future<FlowyResult<ShareAccessLevel, FlowyError>> getAccessLevel(
     String pageId, {
@@ -84,131 +82,56 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
       );
     }
 
-    if (user.userAuthType == AuthTypePB.Local) {
-      // Local user can always have full access.
+    final isLocalWorkspace = user.userAuthType == AuthTypePB.Local ||
+        user.workspaceType == WorkspaceTypePB.LocalW;
+    if (PageReadAccessPolicy.allows(
+      isLocalWorkspace
+          ? PageReadAccessEvidence.localWorkspace
+          : PageReadAccessEvidence.noCurrentServerAuthorization,
+    )) {
       return FlowyResult.success(ShareAccessLevel.fullAccess);
     }
 
-    if (user.workspaceType == WorkspaceTypePB.LocalW) {
-      // Local workspace can always have full access.
-      return FlowyResult.success(ShareAccessLevel.fullAccess);
-    }
-
-    // If the user is the creator of the page, they can always have full access.
-    final viewResult = await getView(pageId);
-    final view = viewResult.fold(
-      (s) => s,
-      (_) => null,
+    Log.error(
+      'Cloud access level is unavailable without current server ACL evidence '
+      '(strict lookup: $failOnLookupError), page: $pageId',
     );
-    if (view?.createdBy == user.id) {
-      return FlowyResult.success(ShareAccessLevel.fullAccess);
-    }
-
-    // If the page is public, the user can always have full access.
-    final workspaceResult = await getCurrentWorkspace();
-    final workspace = workspaceResult.fold(
-      (s) => s,
-      (_) => null,
-    );
-    if (workspace == null) {
-      return FlowyResult.failure(
-        FlowyError(
-          code: ErrorCode.Internal,
-          msg: 'Current workspace not found',
-        ),
-      );
-    }
-
-    final sectionTypeResult = await getSectionType(pageId);
-    final sectionType = sectionTypeResult.fold(
-      (s) => s,
-      (_) => null,
-    );
-    if (sectionType == SharedSectionType.public &&
-        workspace.role != AFRolePB.Guest) {
-      return FlowyResult.success(ShareAccessLevel.fullAccess);
-    }
-
-    final email = user.email;
-
-    final request = GetSharedUsersPayloadPB(
-      viewId: pageId,
-    );
-    final result = await FolderEventGetSharedUsers(request).send();
-    return result.fold(
-      (success) {
-        final accessLevel = success.items
-                .firstWhereOrNull(
-                  (item) => item.email == email,
-                )
-                ?.accessLevel
-                .shareAccessLevel ??
-            ShareAccessLevel.readOnly;
-
-        Log.debug('current user access level: $accessLevel, in page: $pageId');
-
-        return FlowyResult.success(accessLevel);
-      },
-      (failure) {
-        Log.error(
-          'failed to get user access level: $failure, in page: $pageId',
-        );
-
-        // Legacy screens preserve their read-only fallback. Feed can opt out
-        // when permission lookup fails rather than continue showing cached data.
-        if (failOnLookupError) return FlowyResult.failure(failure);
-        return FlowyResult.success(ShareAccessLevel.readOnly);
-      },
+    return FlowyResult.failure(
+      FlowyError(
+        code: ErrorCode.NotSupportYet,
+        msg: 'Current Cloud access cannot be verified from cached share data',
+      ),
     );
   }
 
   /// Confirms that the current user has a path to read [pageId].
   ///
-  /// Unlike [getAccessLevel], this does not treat the legacy read-only
-  /// fallback for an unlisted user as proof of access. Lookup errors and a
-  /// missing explicit share fail closed.
+  /// Cloud ownership, public-section, direct-share, and inherited-share
+  /// snapshots are not current authorization. Until a server ACL endpoint
+  /// returns fresh evidence, Cloud access fails closed for this client guard.
   Future<bool> canReadPage(String pageId) async {
     try {
       final user =
           (await UserBackendService.getCurrentUserProfile()).toNullable();
       if (user == null) return false;
 
-      final workspace = (await getCurrentWorkspace()).toNullable();
-      if (workspace == null) return false;
+      final isLocalWorkspace = user.userAuthType == AuthTypePB.Local ||
+          user.workspaceType == WorkspaceTypePB.LocalW;
+      if (!isLocalWorkspace) {
+        return PageReadAccessPolicy.allows(
+          PageReadAccessEvidence.noCurrentServerAuthorization,
+        );
+      }
+
+      if ((await getCurrentWorkspace()).isFailure) return false;
       final workspaceViews =
           (await ViewBackendService.getAllViews()).toNullable();
       if (workspaceViews == null ||
           !workspaceViews.items.any((view) => view.id == pageId)) {
         return false;
       }
-
-      if (user.userAuthType == AuthTypePB.Local ||
-          user.workspaceType == WorkspaceTypePB.LocalW) {
-        return true;
-      }
-
-      final view = (await getView(pageId)).toNullable();
-      if (view == null) return false;
-      if (view.createdBy == user.id) return true;
-
-      final sectionType = (await getSectionType(pageId)).toNullable();
-      if (sectionType == null) return false;
-      if (sectionType == SharedSectionType.public &&
-          workspace.role != AFRolePB.Guest) {
-        return true;
-      }
-
-      final sharedUsers = await FolderEventGetSharedUsers(
-        GetSharedUsersPayloadPB(viewId: pageId),
-      ).send();
-      final userEmail = user.email.trim().toLowerCase();
-      if (userEmail.isEmpty) return false;
-      return sharedUsers.fold(
-        (result) => result.items.any(
-          (sharedUser) =>
-              sharedUser.email.trim().toLowerCase() == userEmail,
-        ),
-        (_) => false,
+      return PageReadAccessPolicy.allows(
+        PageReadAccessEvidence.localWorkspace,
       );
     } catch (error) {
       Log.error('Failed to check page read access for $pageId: $error');
