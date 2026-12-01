@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -31,7 +32,7 @@ class GridSubItemsButton extends StatelessWidget {
         icon: const Icon(Icons.account_tree_outlined, size: 18),
         label: Text(_text(context, 'زیرمجموعه ردیف‌ها', 'Sub-items')),
         onPressed: () async {
-          final rowId = await showDialog<String>(
+          final rowId = await showDatabaseFeatureDialog<String>(
             context: context,
             builder: (_) => _SubItemsDialog(controller: bloc.databaseController, editable: editable),
           );
@@ -46,7 +47,7 @@ class GridSubItemsButton extends StatelessWidget {
 }
 
 Future<String?> showSubItemsManager(BuildContext context, DatabaseController controller, bool editable) =>
-  showDialog<String>(context: context, builder: (_) => _SubItemsDialog(controller: controller, editable: editable));
+  showDatabaseFeatureDialog<String>(context: context, builder: (_) => _SubItemsDialog(controller: controller, editable: editable));
 
 class _SubItemsDialog extends StatefulWidget {
   const _SubItemsDialog({required this.controller, required this.editable});
@@ -204,7 +205,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     if (tree == null || _busy) return;
     final candidates = _ids.where((id) =>
         tree.canMove(child, id) && tree.parents[child] != id).toList();
-    final selected = await showDialog<String>(
+    final selected = await showDatabaseFeatureDialog<String>(
       context: context,
       builder: (_) => _ParentPicker(ids: candidates,
         titles: {for (final id in candidates) id: _title(id)}),
