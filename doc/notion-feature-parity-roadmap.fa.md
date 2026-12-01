@@ -461,3 +461,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - گراف محاسباتی Relation را به فهرست page reference تبدیل می‌کند و وابستگی مستقیم الگوهای first/last/at و prop مقصد را جمع‌آوری می‌کند. الگوهای پیچیده، nested relation/computed fields، سطح دسترسی و invalidation نیازمند آزمون اجرایی هستند.
 - اعتبارسنجی دیالوگ از مقادیر نمونهٔ متناسب با نوع Property استفاده می‌کند؛ این پیش‌نمایش ردیف واقعی یا type checker ایستا نیست.
 - تست‌های رگرسیون در `frontend/appflowy_flutter/test/notion_formula_compatibility_test.dart` اضافه شدند؛ اجرای Flutter، analyze، codegen، build و QA در این مرحله انجام نشده است. ساختار metadata per-view و RichText پشتیبان تغییر نکرده است. مهاجرت native Rust/Collab، خروجی نوع‌دار Person و rich text/link، فیلتر/مرتب‌سازی/گروه‌بندی محاسبه‌ای و اتصال کامل Chart/Dashboard/Automation باز هستند. P05 همچنان ناقص است.
+
+### ادامهٔ P05 — متن قالب‌بندی‌شده و ابزار ویرایش فرمول
+
+- موتور Flutter خروجی نوع‌دار `FormulaRichText` و runهای متن را برای `style`، `unstyle` و `link` پشتیبانی می‌کند. الحاق با `+` runها را نگه می‌دارد؛ رنگ و رنگ پس‌زمینه مستقل و حذف انتخابی سبک پشتیبانی می‌شود. مقایسهٔ متن و هویت صفحهٔ مرتبط نیز اصلاح شد. رندر سلول فرمول با رنگ‌های روشن/تاریک و لینک فعال فقط برای http/https/mailto/tel اضافه شد؛ سایر نماها و نمایش لینک با کیبورد یا accessibility هنوز QA نشده‌اند.
+- lexer توضیحات چندخطی `/* ... */` را می‌پذیرد و موقعیت رشته‌ها برای binding نام‌ها حفظ می‌شود. تشخیص وابستگی زمان از توکن‌ها استفاده می‌کند و متن یا توضیح را به‌عنوان تابع زمان نمی‌شناسد.
+- در دیالوگ فرمول، مرورگر جست‌وجوشوندهٔ ۲۴ تابع با توضیح فارسی و نمونهٔ قابل درج و فضای بیشتر برای فرمول چندخطی افزوده شد. این فهرست autocomplete یا type checker کامل Notion نیست.
+- تست‌های رگرسیون برای سبک‌ها، لینک، حذف سبک و توضیحات اضافه شدند؛ اجرای تست، analyze، codegen و build در این مرحله انجام نشده است. پشتیبانی بومی Rust/Collab، migration بدون افت، Person، Rollup تودرتو، فیلتر/مرتب‌سازی/گروه‌بندی محاسبه‌ای و preview واقعی ردیف هنوز باز هستند. P05 بسته نشده است. مرجع رفتار: https://www.notion.com/help/formula-syntax و https://www.notion.com/help/guides/new-formulas-whats-changed
