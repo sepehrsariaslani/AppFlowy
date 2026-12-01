@@ -131,3 +131,47 @@ class SubgroupModel {
     ];
   }
 }
+
+class SubgroupBoardColumn<T> {
+  const SubgroupBoardColumn(this.id,this.rows);
+  final String id;
+  final List<T> rows;
+}
+
+class SubgroupBoardLane<T> {
+  const SubgroupBoardLane(this.bucket,this.columns,this.uniqueCount);
+  final SubgroupBucket bucket;
+  final Map<String,List<T>> columns;
+  final int uniqueCount;
+}
+
+/// All primary columns share the same ordered secondary lanes. A multi-select
+/// card may appear in several intersections, but the lane count is unique.
+List<SubgroupBoardLane<T>> buildSubgroupBoardLanes<T>({
+  required List<SubgroupBoardColumn<T>> columns,
+  required String Function(T) rowId,
+  required List<SubgroupBucket> buckets,
+  required Map<String,Set<String>> values,
+  required bool hideEmpty,
+}) {
+  final ordered = [...buckets,const SubgroupBucket(SubgroupModel.unknown,'')];
+  final byLane = <String,Map<String,List<T>>>{
+    for(final bucket in ordered) bucket.id:{},
+  };
+  final unique = <String,Set<String>>{
+    for(final bucket in ordered) bucket.id:{},
+  };
+  for(final column in columns){
+    for(final partition in SubgroupModel.partition(
+      rows:column.rows,id:rowId,buckets:buckets,values:values,hideEmpty:false,
+    )){
+      byLane[partition.bucket.id]![column.id]=partition.rows;
+      unique[partition.bucket.id]!.addAll(partition.rows.map(rowId));
+    }
+  }
+  return [
+    for(final bucket in ordered)
+      if((bucket.id!=SubgroupModel.unknown&&!hideEmpty)||unique[bucket.id]!.isNotEmpty)
+        SubgroupBoardLane(bucket,byLane[bucket.id]!,unique[bucket.id]!.length),
+  ];
+}

@@ -37,6 +37,28 @@ void main() {
     expect(SubgroupModel.decode(field,SelectOptionCellDataPB(selectOptions:[b]).writeToBuffer()),
       {'option:b'});
   });
+  test('board lanes align all primary columns and count unique row IDs',(){
+    final lanes=buildSubgroupBoardLanes(
+      columns:[const SubgroupBoardColumn('todo',['r','s']),
+        const SubgroupBoardColumn('done',['r','t'])],
+      rowId:(String s)=>s,buckets:buckets,
+      values:{'r':{'option:a','option:b'},'s':{'option:a'},'t':{'empty'}},
+      hideEmpty:true);
+    expect(lanes.map((l)=>l.bucket.id),['option:a','option:b','empty']);
+    expect(lanes.first.columns['todo'],['r','s']);
+    expect(lanes.first.columns['done'],['r']);
+    expect(lanes.first.uniqueCount,2);
+    expect(lanes[1].uniqueCount,1);
+  });
+  test('board empty intersections and unknown values retain alignment',(){
+    final lanes=buildSubgroupBoardLanes(
+      columns:[const SubgroupBoardColumn('left',['x']),
+        const SubgroupBoardColumn<String>('right',[])],
+      rowId:(String s)=>s,buckets:buckets,values:{},hideEmpty:true);
+    expect(lanes.single.bucket.id,SubgroupModel.unknown);
+    expect(lanes.single.columns['left'],['x']);
+    expect(lanes.single.columns['right'],isNull);
+  });
   test('metadata round trip and invalid version',(){
     final extra=<String,dynamic>{'other':true};
     const settings=SubgroupSettings(fieldId:'x',hideEmpty:true);
