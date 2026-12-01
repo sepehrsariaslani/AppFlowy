@@ -1,3 +1,5 @@
+import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -119,6 +121,40 @@ void main() {
     test('dateBetween follows the documented signed argument order', () {
       expect(evaluate('dateBetween(parseDate("2024-01-03"), parseDate("2024-01-01"), "days")'), 2);
       expect(evaluate('dateBetween(parseDate("2024-01-01"), parseDate("2024-01-03"), "days")'), -2);
+    });
+
+    test('direct related page selectors request the referenced properties', () {
+      for (final expression in [
+        'prop("relation").first().prop("title")',
+        'first(prop("relation")).prop("title")',
+        'prop("relation").at(0).prop("title")',
+        'at(prop("relation"), 0).prop("title")',
+      ]) {
+        expect(
+          evaluator.relatedPropertyReferencesByRelation(expression),
+          {'relation': {'title'}},
+        );
+        expect(evaluator.referencedFieldIds(expression), {'relation'});
+      }
+    });
+
+    test('dependency plan provides page objects for direct relation access', () {
+      final plan = FormulaDependencyPlan.build(
+        rootId: 'formula',
+        expression: 'prop("relation").first().id()',
+        formulaForField: (_) => null,
+        rollupForField: (_) => null,
+        fieldType: (id) => id == 'relation' ? FieldType.Relation : null,
+      );
+      expect(plan.relatedReferences, {'relation': <String>{}});
+      expect(
+        plan.evaluate(
+          rowId: 'current-page',
+          values: {'relation': ['related-page']},
+          relatedPages: {'relation': [related]},
+        ),
+        'related-page',
+      );
     });
 
     test('incorrect function arity still reports an error', () {
