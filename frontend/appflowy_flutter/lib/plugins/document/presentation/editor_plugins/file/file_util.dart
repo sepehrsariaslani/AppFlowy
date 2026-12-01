@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -74,6 +75,61 @@ Future<(String? path, String? errorMessage)> saveFileToCloudStorage(
     },
     (err) {
       final message = Platform.isIOS
+          ? LocaleKeys.sideBar_storageLimitDialogTitleIOS.tr()
+          : LocaleKeys.sideBar_storageLimitDialogTitle.tr();
+      if (err.isStorageLimitExceeded) {
+        return (null, message);
+      }
+      return (null, err.msg);
+    },
+  );
+}
+
+Future<String?> saveBytesToLocalStorage(
+  Uint8List fileBytes,
+  String fileName,
+) async {
+  final path = await getIt<ApplicationDataStorage>().getPath();
+  final filePath = p.join(path, 'files');
+
+  try {
+    final directory = Directory(filePath);
+    if (!directory.existsSync()) {
+      await directory.create(recursive: true);
+    }
+    final copyToPath = p.join(
+      filePath,
+      '${uuid()}${p.extension(fileName)}',
+    );
+    await File(copyToPath).writeAsBytes(fileBytes, flush: true);
+    return copyToPath;
+  } catch (e) {
+    Log.error('cannot save file bytes', e);
+    return null;
+  }
+}
+
+Future<(String? path, String? errorMessage)> saveFileBytesToCloudStorage(
+  Uint8List fileBytes,
+  String fileName,
+  String documentId, [
+  bool isImage = false,
+]) async {
+  final result = await DocumentService().uploadFileBytes(
+    fileBytes: fileBytes,
+    fileName: fileName,
+    documentId: documentId,
+  );
+
+  return result.fold(
+    (uploadedFile) async {
+      if (isImage) {
+        await CustomImageCacheManager().putFile(uploadedFile.url, fileBytes);
+      }
+      return (uploadedFile.url, null);
+    },
+    (err) {
+      final message = UniversalPlatform.isIOS
           ? LocaleKeys.sideBar_storageLimitDialogTitleIOS.tr()
           : LocaleKeys.sideBar_storageLimitDialogTitle.tr();
       if (err.isStorageLimitExceeded) {

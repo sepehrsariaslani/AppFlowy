@@ -462,15 +462,33 @@ pub(crate) async fn upload_file_handler(
     workspace_id,
     document_id,
     local_file_path,
+    file_name,
+    file_bytes,
   } = params.try_into_inner()?;
+
+  if local_file_path.trim().is_empty() && file_name.trim().is_empty() {
+    return Err(FlowyError::internal().with_context("file upload source is empty"));
+  }
 
   let manager = upgrade_document(manager)?;
   let (tx, rx) = tokio::sync::oneshot::channel();
   let cloned_local_file_path = local_file_path.clone();
+  let cloned_file_name = file_name.clone();
   tokio::spawn(async move {
-    let result = manager
-      .upload_file(workspace_id, &document_id, &cloned_local_file_path)
-      .await;
+    let result = if cloned_local_file_path.trim().is_empty() {
+      manager
+        .upload_file_bytes(
+          workspace_id,
+          &document_id,
+          &cloned_file_name,
+          &file_bytes,
+        )
+        .await
+    } else {
+      manager
+        .upload_file(workspace_id, &document_id, &cloned_local_file_path)
+        .await
+    };
 
     let _ = tx.send(result);
     Ok::<(), FlowyError>(())

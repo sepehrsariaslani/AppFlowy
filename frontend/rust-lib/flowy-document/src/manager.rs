@@ -537,6 +537,22 @@ impl DocumentManager {
     Ok(upload)
   }
 
+  #[instrument(level = "debug", skip_all, err)]
+  pub async fn upload_file_bytes(
+    &self,
+    workspace_id: String,
+    document_id: &str,
+    file_name: &str,
+    file_bytes: &[u8],
+  ) -> FlowyResult<CreatedUpload> {
+    let storage_service = self.storage_service_upgrade()?;
+    let upload = storage_service
+      .create_upload_from_bytes(&workspace_id, document_id, file_name, file_bytes)
+      .await?
+      .0;
+    Ok(upload)
+  }
+
   pub async fn download_file(&self, local_file_path: String, url: String) -> FlowyResult<()> {
     let storage_service = self.storage_service_upgrade()?;
     storage_service.download_object(url, local_file_path)?;
