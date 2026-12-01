@@ -79,6 +79,9 @@ class ChartViewSettings {
     this.donutCategoryOrder = const [],
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
+    this.horizontal = false,
+    this.omitZero = false,
+    this.sort = 'value_desc',
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -113,6 +116,9 @@ class ChartViewSettings {
       return ChartViewSettings(
         additionalMetrics: List.unmodifiable(metrics),
         filters: ChartFilterSettings.fromJson(settings['filters']),
+        horizontal: settings['horizontal'] == true,
+        omitZero: settings['omit_zero'] == true,
+        sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : 'value_desc',
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
@@ -148,6 +154,9 @@ class ChartViewSettings {
   final List<String> donutCategoryOrder;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
+  final bool horizontal;
+  final bool omitZero;
+  final String sort;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -162,6 +171,9 @@ class ChartViewSettings {
     List<String>? donutCategoryOrder,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
+    bool? horizontal,
+    bool? omitZero,
+    String? sort,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -176,6 +188,9 @@ class ChartViewSettings {
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
+        horizontal: horizontal ?? this.horizontal,
+        omitZero: omitZero ?? this.omitZero,
+        sort: sort ?? this.sort,
       );
 
   Map<String, Object?> toJson() => {
@@ -190,6 +205,9 @@ class ChartViewSettings {
           'donut_category_order': donutCategoryOrder,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
+        'horizontal': horizontal,
+        'omit_zero': omitZero,
+        'sort': sort,
       };
 }
 
