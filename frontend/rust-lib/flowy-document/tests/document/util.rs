@@ -1,4 +1,5 @@
 use std::ops::Deref;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use collab::entity::EncodedCollab;
@@ -12,7 +13,9 @@ use collab_integrate::collab_builder::{
   CollabPluginProviderType, WorkspaceCollabIntegrate,
 };
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
-use flowy_document::manager::{DocumentManager, DocumentSnapshotService, DocumentUserService};
+use flowy_document::manager::{
+  DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
+};
 use flowy_document_pub::cloud::*;
 use flowy_error::{ErrorCode, FlowyError, FlowyResult};
 use flowy_storage_pub::storage::{CreatedUpload, FileProgressReceiver, StorageService};
@@ -28,11 +31,21 @@ pub struct DocumentTest {
   #[allow(dead_code)]
   builder: Arc<AppFlowyCollabBuilder>,
   inner: DocumentManager,
+  snapshot_access_calls: Arc<AtomicUsize>,
 }
 
 impl DocumentTest {
   pub fn new() -> Self {
+    Self::build(None)
+  }
+
+  pub fn revoke_on_authorization_call(call: usize) -> Self {
+    Self::build(Some(call))
+  }
+
+  fn build(revoke_on_call: Option<usize>) -> Self {
     let user = FakeUser::new();
+    let workspace_id = user.workspace_id;
     let cloud_service = Arc::new(LocalTestDocumentCloudServiceImpl());
     let file_storage = Arc::new(DocumentTestFileStorageService) as Arc<dyn StorageService>;
     let document_snapshot = Arc::new(DocumentTestSnapshot);
@@ -45,17 +58,46 @@ impl DocumentTest {
       None,
     ));
 
+    let snapshot_access_calls = Arc::new(AtomicUsize::new(0));
+    let snapshot_access = Arc::new(TestSnapshotAccess {
+      workspace_id,
+      revoke_on_call,
+      calls: snapshot_access_calls.clone(),
+    });
     let manager = DocumentManager::new(
       Arc::new(user),
       Arc::downgrade(&builder),
       cloud_service,
       Arc::downgrade(&file_storage),
       document_snapshot,
+      snapshot_access,
     );
     Self {
       inner: manager,
       builder,
+      snapshot_access_calls,
     }
+  }
+
+  pub fn snapshot_authorization_call_count(&self) -> usize {
+    self.snapshot_access_calls.load(Ordering::SeqCst)
+  }
+}
+
+struct TestSnapshotAccess {
+  workspace_id: Uuid,
+  revoke_on_call: Option<usize>,
+  calls: Arc<AtomicUsize>,
+}
+
+#[async_trait]
+impl DocumentSnapshotAccessService for TestSnapshotAccess {
+  async fn authorize_snapshot_read(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+    if self.revoke_on_call == Some(call) {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(self.workspace_id)
   }
 }
 
@@ -255,7 +297,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _document_id: &str,
     _limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
-    todo!()
+    Ok(vec![])
   }
 
   fn get_document_snapshot(
@@ -263,7 +305,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData> {
-    todo!()
+    Err(FlowyError::record_not_found())
   }
 
   fn get_document_snapshot_size(
@@ -271,7 +313,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<usize> {
-    todo!()
+    Ok(1)
   }
 }
 
