@@ -157,6 +157,31 @@ void main() {
       );
     });
 
+    test('rich formula text preserves independent styles and links', () {
+      final result = evaluate(
+        '"درآمد: " + style("100", "green", "b") + link("جزئیات", "https://example.com")',
+      ) as FormulaRichText;
+      expect(result.text, 'درآمد: 100جزئیات');
+      expect(result.runs[0].styles, isEmpty);
+      expect(result.runs[1].styles, {'green', 'b'});
+      expect(result.runs[2].url, 'https://example.com');
+      expect(FormulaExpressionEvaluator.displayValue(result), result.text);
+    });
+
+    test('style and unstyle support chained calls and selective removal', () {
+      final result = evaluate(
+        '"Notion".style("b", "u", "blue", "gray_background").unstyle("b")',
+      ) as FormulaRichText;
+      expect(result.runs.single.styles, {'u', 'blue', 'gray_background'});
+      expect((evaluate('style("x", "red").style("blue")') as FormulaRichText)
+          .runs.single.styles, {'blue'});
+      expect((evaluate('style("x", "b").unstyle()') as FormulaRichText)
+          .runs.single.styles, isEmpty);
+      expect(evaluate('style("Notion", "b").length()'), 6);
+      expect(evaluate('style("Notion", "b") == "Notion"'), isTrue);
+      expect(() => evaluate('style("x", "invalid")'), throwsFormatException);
+    });
+
     test('incorrect function arity still reports an error', () {
       expect(() => evaluate('"12".toNumber(1)'), throwsFormatException);
       expect(() => evaluate('toNumber()'), throwsFormatException);
