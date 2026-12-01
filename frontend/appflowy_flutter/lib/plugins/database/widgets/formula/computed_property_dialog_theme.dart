@@ -13,6 +13,19 @@ Future<T?> showDatabaseFeatureDialog<T>({
   required WidgetBuilder builder,
 }) {
   final direction = workspaceDirection(context);
+  final compact = databaseFeatureTheme(context);
+  return showDialog<T>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: .28),
+    builder: (_) => Directionality(
+      textDirection: direction,
+      child: Theme(data: compact, child: Builder(builder: builder)),
+    ),
+  );
+}
+
+/// Reuse the same tokens in inline toolbars and settings popovers.
+ThemeData databaseFeatureTheme(BuildContext context) {
   final theme = Theme.of(context);
   final colors = theme.colorScheme;
   final base = theme.textTheme.bodyMedium ?? const TextStyle();
@@ -25,10 +38,12 @@ Future<T?> showDatabaseFeatureDialog<T>({
     borderRadius: BorderRadius.circular(4),
     borderSide: BorderSide(color: colors.outline),
   );
-  final touchLayout = MediaQuery.sizeOf(context).width < 600;
+  final touchLayout = theme.platform == TargetPlatform.android ||
+      theme.platform == TargetPlatform.iOS ||
+      MediaQuery.sizeOf(context).width < 600;
   final target = touchLayout ? 44.0 : 32.0;
   final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
-  final compact = theme.copyWith(
+  return theme.copyWith(
     dialogTheme: theme.dialogTheme.copyWith(
       backgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
@@ -40,7 +55,7 @@ Future<T?> showDatabaseFeatureDialog<T>({
     listTileTheme: theme.listTileTheme.copyWith(
       dense: !touchLayout,
       minTileHeight: target,
-      contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 0),
       titleTextStyle: body,
       subtitleTextStyle: label,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
@@ -48,6 +63,7 @@ Future<T?> showDatabaseFeatureDialog<T>({
     textButtonTheme: TextButtonThemeData(
       style: (theme.textButtonTheme.style ?? const ButtonStyle()).copyWith(
         minimumSize: WidgetStatePropertyAll(Size(0, target)),
+        tapTargetSize: touchLayout ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
         shape: WidgetStatePropertyAll(buttonShape),
         textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
       ),
@@ -55,8 +71,16 @@ Future<T?> showDatabaseFeatureDialog<T>({
     filledButtonTheme: FilledButtonThemeData(
       style: (theme.filledButtonTheme.style ?? const ButtonStyle()).copyWith(
         minimumSize: WidgetStatePropertyAll(Size(0, target)),
+        tapTargetSize: touchLayout ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
         shape: WidgetStatePropertyAll(buttonShape),
         textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: (theme.iconButtonTheme.style ?? const ButtonStyle()).copyWith(
+        minimumSize: WidgetStatePropertyAll(Size.square(target)),
+        iconSize: const WidgetStatePropertyAll(16),
+        shape: WidgetStatePropertyAll(buttonShape),
       ),
     ),
     textTheme: theme.textTheme.copyWith(
@@ -71,14 +95,6 @@ Future<T?> showDatabaseFeatureDialog<T>({
       focusedBorder: border.copyWith(borderSide: BorderSide(color: colors.primary, width: 1.5)),
       labelStyle: label, floatingLabelStyle: label,
       hintStyle: label,
-    ),
-  );
-  return showDialog<T>(
-    context: context,
-    barrierColor: Colors.black.withValues(alpha: .28),
-    builder: (_) => Directionality(
-      textDirection: direction,
-      child: Theme(data: compact, child: Builder(builder: builder)),
     ),
   );
 }
