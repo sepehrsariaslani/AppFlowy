@@ -2957,7 +2957,12 @@
     "close": "Close",
     "title": "Form title",
     "description": "Description",
-    "afterSubmit": "After submission",
+    "submitScreen": "Submit screen settings",
+    "submitButtonText": "Submit button text (optional)",
+    "submitButtonColor": "Submit button color",
+    "themePrimary": "Theme primary",
+    "themeSecondary": "Theme secondary",
+    "themeTertiary": "Theme tertiary",
     "successTitle": "Confirmation title",
     "successMessage": "Confirmation message",
     "chooseFields": "Choose fields to include",
@@ -2999,7 +3004,6 @@
     "reorderHint": "Drag the handles to change question order.",
     "reorderQuestion": "Reorder question",
     "preview": "Preview form",
-    "previewSubmit": "Preview submission",
     "previewNotice": "Preview only. Submitting here only shows the confirmation screen; no answers are saved."
   },
   "databaseTemplates": {

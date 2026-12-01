@@ -103,6 +103,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _responseFormKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _submitButtonTextController = TextEditingController();
   final _successTitleController = TextEditingController();
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
@@ -127,6 +128,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isConfigured = false;
   bool _isEditing = true;
   bool _isSubmitted = false;
+  String _submitButtonColor = 'primary';
   int _responseSubmissionGeneration = 0;
   String? _error;
 
@@ -169,6 +171,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _submitButtonTextController.dispose();
     _successTitleController.dispose();
     _successMessageController.dispose();
     for (final controller in _answerControllers.values) {
@@ -209,6 +212,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _titleController.text =
         config['title']?.toString() ?? _titleController.text;
     _descriptionController.text = config['description']?.toString() ?? '';
+    _submitButtonTextController.text =
+        config['submit_button_text']?.toString() ?? '';
+    final savedSubmitButtonColor = config['submit_button_color']?.toString();
+    if (const {'primary', 'secondary', 'tertiary'}
+        .contains(savedSubmitButtonColor)) {
+      _submitButtonColor = savedSubmitButtonColor!;
+    }
     _successTitleController.text =
         config['success_title']?.toString() ?? _successTitleController.text;
     _successMessageController.text =
@@ -251,11 +261,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height * 0.86;
+    final size = MediaQuery.sizeOf(context);
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     return Dialog(
+      insetPadding: const EdgeInsets.all(12),
       child: SizedBox(
-        width: 680,
-        height: height.clamp(440, 820).toDouble(),
+        width: (size.width - 24).clamp(0, 680).toDouble(),
+        height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
         child: _isLoading
             ? const Center(child: CircularProgressIndicator.adaptive())
             : _buildDialogContent(context),
@@ -338,6 +350,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               ),
               const SizedBox(width: 8),
               FilledButton(
+                style: _isEditing && !_isPreview
+                    ? null
+                    : _submitButtonStyle(context),
                 onPressed: _isSaving || _isSubmitting
                     ? null
                     : _isPreview
@@ -351,11 +366,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        _isPreview
-                            ? 'databaseForm.previewSubmit'.tr()
-                            : _isEditing
-                                ? 'databaseForm.saveForm'.tr()
-                                : 'databaseForm.submit'.tr(),
+                        _primaryActionLabel(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
               ),
             ],
@@ -409,8 +422,43 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           ),
           const SizedBox(height: 14),
           Text(
-            'databaseForm.afterSubmit'.tr(),
+            'databaseForm.submitScreen'.tr(),
             style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _submitButtonTextController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.submitButtonText'.tr(),
+              hintText: 'databaseForm.submit'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _submitButtonColor,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.submitButtonColor'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'primary',
+                child: Text('databaseForm.themePrimary'.tr()),
+              ),
+              DropdownMenuItem(
+                value: 'secondary',
+                child: Text('databaseForm.themeSecondary'.tr()),
+              ),
+              DropdownMenuItem(
+                value: 'tertiary',
+                child: Text('databaseForm.themeTertiary'.tr()),
+              ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _submitButtonColor = value);
+            },
           ),
           const SizedBox(height: 8),
           TextField(
@@ -565,6 +613,27 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   String _questionTitle(FieldInfo field) {
     final title = _questionTitleByFieldId[field.id]?.trim() ?? '';
     return title.isEmpty ? field.name : title;
+  }
+
+  ButtonStyle? _submitButtonStyle(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return switch (_submitButtonColor) {
+      'secondary' => FilledButton.styleFrom(
+          backgroundColor: colorScheme.secondary,
+          foregroundColor: colorScheme.onSecondary,
+        ),
+      'tertiary' => FilledButton.styleFrom(
+          backgroundColor: colorScheme.tertiary,
+          foregroundColor: colorScheme.onTertiary,
+        ),
+      _ => null,
+    };
+  }
+
+  String _primaryActionLabel() {
+    if (_isEditing && !_isPreview) return 'databaseForm.saveForm'.tr();
+    final customText = _submitButtonTextController.text.trim();
+    return customText.isEmpty ? 'databaseForm.submit'.tr() : customText;
   }
 
   Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
@@ -1105,6 +1174,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       'version': 1,
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
+      'submit_button_text': _submitButtonTextController.text.trim(),
+      'submit_button_color': _submitButtonColor,
       'success_title': _successTitleController.text.trim(),
       'success_message': _successMessageController.text.trim(),
       'fields': [
@@ -1483,39 +1554,47 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final successTitle = _successTitleController.text.trim();
     final successMessage = _successMessageController.text.trim();
 
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.check_circle_outline,
-            size: 56,
-            color: Theme.of(context).colorScheme.primary,
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.check_circle_outline,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  successTitle.isEmpty
+                      ? 'databaseForm.defaultSuccessTitle'.tr()
+                      : successTitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  successMessage.isEmpty
+                      ? 'databaseForm.defaultSuccess'.tr()
+                      : successMessage,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            successTitle.isEmpty
-                ? 'databaseForm.defaultSuccessTitle'.tr()
-                : successTitle,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            successMessage.isEmpty
-                ? 'databaseForm.defaultSuccess'.tr()
-                : successMessage,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
+          child: FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text('databaseForm.close'.tr()),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

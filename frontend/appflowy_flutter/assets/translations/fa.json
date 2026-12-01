@@ -1259,7 +1259,12 @@
     "close": "بستن",
     "title": "عنوان فرم",
     "description": "توضیحات",
-    "afterSubmit": "پیام پایان فرم",
+    "submitScreen": "تنظیمات صفحهٔ ارسال",
+    "submitButtonText": "متن دکمهٔ ثبت پاسخ (اختیاری)",
+    "submitButtonColor": "رنگ دکمهٔ ثبت پاسخ",
+    "themePrimary": "رنگ اصلی پوسته",
+    "themeSecondary": "رنگ دوم پوسته",
+    "themeTertiary": "رنگ سوم پوسته",
     "successTitle": "عنوان پیام تأیید",
     "successMessage": "متن پیام تأیید",
     "chooseFields": "فیلدهای فرم را انتخاب کنید",
@@ -1301,7 +1306,6 @@
     "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
     "reorderQuestion": "تغییر ترتیب سؤال",
     "preview": "پیش‌نمایش فرم",
-    "previewSubmit": "پیش‌نمایش ثبت پاسخ",
     "previewNotice": "پیش‌نمایش است. ثبت پاسخ در اینجا فقط صفحهٔ تأیید را نشان می‌دهد و پاسخی ذخیره نمی‌شود."
   },
   "databaseTemplates": {
