@@ -33,3 +33,39 @@ bool chartDonutLabelFits({
       ringThickness >= labelHeight + 4 &&
       sweepRadians * radius >= labelWidth + 8;
 }
+
+double? chartDonutLabelFontSize({
+  required double sweepRadians,
+  required double radius,
+  required double ringThickness,
+  required double labelWidthAtMaxFontSize,
+  required double labelHeightAtMaxFontSize,
+  double maxFontSize = 10,
+  double minFontSize = 8,
+}) {
+  if (!maxFontSize.isFinite ||
+      !minFontSize.isFinite ||
+      maxFontSize <= 0 ||
+      minFontSize <= 0 ||
+      minFontSize > maxFontSize ||
+      !labelWidthAtMaxFontSize.isFinite ||
+      !labelHeightAtMaxFontSize.isFinite ||
+      labelWidthAtMaxFontSize < 0 ||
+      labelHeightAtMaxFontSize < 0) {
+    return null;
+  }
+
+  for (var fontSize = maxFontSize; fontSize >= minFontSize; fontSize -= .5) {
+    final scale = fontSize / maxFontSize;
+    if (chartDonutLabelFits(
+      sweepRadians: sweepRadians,
+      radius: radius,
+      ringThickness: ringThickness,
+      labelWidth: labelWidthAtMaxFontSize * scale,
+      labelHeight: labelHeightAtMaxFontSize * scale,
+    )) {
+      return fontSize;
+    }
+  }
+  return null;
+}
