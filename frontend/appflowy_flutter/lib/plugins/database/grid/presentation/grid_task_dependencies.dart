@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -29,7 +30,7 @@ class GridTaskDependenciesButton extends StatelessWidget {
       child: TextButton.icon(
         icon: const Icon(Icons.link, size: 18),
         label: Text(dependencyText(context, 'وابستگی وظایف', 'Dependencies')),
-        onPressed: () => showDialog<void>(
+        onPressed: () => showDatabaseFeatureDialog<void>(
           context: context,
           builder: (_) => _DependenciesDialog(
             controller: bloc.databaseController, editable: editable, onChanged: onChanged,
@@ -41,7 +42,7 @@ class GridTaskDependenciesButton extends StatelessWidget {
 }
 
 Future<void> showDependenciesManager(BuildContext context, DatabaseController controller, bool editable, {String? taskId}) =>
-  showDialog<void>(context: context, builder: (_) => _DependenciesDialog(controller: controller, editable: editable, taskId: taskId));
+  showDatabaseFeatureDialog<void>(context: context, builder: (_) => _DependenciesDialog(controller: controller, editable: editable, taskId: taskId));
 
 class _DependenciesDialog extends StatefulWidget {
   const _DependenciesDialog({required this.controller, required this.editable, this.onChanged, this.taskId});
@@ -142,7 +143,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
   }
 
   Future<String?> _pick(List<String> ids, String fa, String en) =>
-      showDialog<String>(
+      showDatabaseFeatureDialog<String>(
         context: context,
         builder: (_) => _DependencyRowPicker(
           ids: ids, titles: {for (final id in ids) id: _title(id)},
