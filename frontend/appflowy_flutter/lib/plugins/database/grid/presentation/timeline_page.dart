@@ -46,6 +46,9 @@ import 'package:appflowy/workspace/application/action_navigation/action_navigati
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/util/int64_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -109,6 +112,13 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _savingTableVisibility = false;
   bool _savingLayout = false;
   bool _creatingRow = false;
+  bool _calendarBusy = false;
+  String? _sourceTitle;
+  bool _searchVisible = false;
+  String _searchQuery = '';
+  int _searchGeneration = 0;
+  bool _searchLoading = false;
+  final _rowTitles = <String, String>{};
   bool _didPositionInitialDate = false;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
@@ -243,9 +253,12 @@ class _TimelinePageState extends State<TimelinePage> {
       });
     });
     _rangeStart = _startForScale(DateTime.now(), _settings.scale);
+    unawaited(_loadSourceTitle());
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
         _invalidateCategories();
+        _searchGeneration++; _rowTitles.clear(); _searchLoading = false;
+        if (_searchQuery.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_loadTitles(_gridBloc.state)); });
         final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
         final endFieldId = _effectiveEndDateFieldId(_gridBloc.state.fields);
         if (fieldId == null && endFieldId == null) return;
@@ -365,13 +378,15 @@ class _TimelinePageState extends State<TimelinePage> {
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates =
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
-    final datedCandidates = visibleRows.where((row) {
+    final matchingRows = _searchQuery.isEmpty ? visibleRows : visibleRows.where((row) =>
+      PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery)).toList();
+    final datedCandidates = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return range != null;
     }).toList();
     final sections = _projectGroups(datedCandidates, state.fields);
     final datedRows = sections.expand((section) => section.rows).toList();
-    final undatedRows = visibleRows.where((row) {
+    final undatedRows = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
     }).toList();
@@ -390,6 +405,12 @@ class _TimelinePageState extends State<TimelinePage> {
           undatedRows,
           state.rowInfos.length > state.visibleRows || isLoadingDates,
         ),
+        if (_searchVisible) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: TextField(autofocus: true, onChanged: (value) {
+            setState(() => _searchQuery = value.trim());
+            if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
+          }, decoration: const InputDecoration(hintText: 'جست‌وجوی عنوان وظایف', prefixIcon: Icon(Icons.search), isDense: true))),
+        if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
         if (selectedField == null)
           if (widget.shrinkWrap)
             SizedBox(
@@ -446,7 +467,7 @@ class _TimelinePageState extends State<TimelinePage> {
             IconButton(tooltip: _showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول',
               onPressed: _savingTableVisibility || _savingLayout ? null : () => _toggleTaskTable(editable),
               icon: Icon(_showTaskTable ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left, size: 18)),
-            if (_settings.showSourceTitle) Text(_currentView.name, style: Theme.of(context).textTheme.titleSmall),
+            if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
             Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
               style: Theme.of(context).textTheme.bodySmall),
@@ -465,6 +486,10 @@ class _TimelinePageState extends State<TimelinePage> {
             IconButton(tooltip: 'بازه بعدی', onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
             TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
               child: Text('بدون تاریخ (${_persianDigits(undatedRows.length.toString())}${moreDates ? '+' : ''})')),
+            IconButton(tooltip: 'جست‌وجوی وظایف', icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
+              onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; })),
+            TextButton.icon(onPressed: _calendarBusy ? null : _openCalendar,
+              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: const Text('مدیریت در تقویم')),
             IconButton(tooltip: 'رفتن به تاریخ', icon: const Icon(Icons.calendar_today_outlined, size: 18),
               onPressed: () async {
                 final date = await _pickDate(_rangeStart);
@@ -493,13 +518,94 @@ class _TimelinePageState extends State<TimelinePage> {
     );
   }
 
+  Future<void> _loadSourceTitle() async {
+    try {
+      final result = await DatabaseViewBackendService(viewId: widget.view.id).getDatabaseId();
+      if (result.isFailure) return;
+      final owner = await DatabaseEventGetDefaultDatabaseViewId(DatabaseIdPB(value: result.getOrThrow())).send();
+      if (owner.isFailure || !mounted) return;
+      final id = owner.getOrThrow().value;
+      if (!await RustPageAccessLevelRepositoryImpl().canReadPage(id)) return;
+      final view = await ViewBackendService.getView(id);
+      if (mounted && view.isSuccess) setState(() => _sourceTitle = view.getOrThrow().name);
+    } catch (_) { /* Keep the current view name as fallback. */ }
+  }
+
+  Future<void> _openCalendar() async {
+    if (_calendarBusy) return;
+    setState(() => _calendarBusy = true);
+    try {
+      final access = RustPageAccessLevelRepositoryImpl();
+      if (!await access.canReadPage(widget.view.id) || !mounted) return;
+      final database = await DatabaseViewBackendService(viewId: widget.view.id).getDatabaseId();
+      final views = await ViewBackendService.getAllViews();
+      if (!mounted || database.isFailure || views.isFailure) throw StateError('Calendar unavailable');
+      final candidates = views.getOrThrow().items.where((v) => v.layout == ViewLayoutPB.Calendar).toList();
+      final matches = <ViewPB>[];
+      for (final candidate in candidates) {
+        if (!mounted) return;
+        final result = await DatabaseViewBackendService(viewId: candidate.id).getDatabaseId();
+        if (result.isSuccess && result.getOrThrow() == database.getOrThrow() && await access.canReadPage(candidate.id)) matches.add(candidate);
+      }
+      if (!mounted) return;
+      if (matches.isEmpty) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('برای این دیتابیس هنوز نمای تقویم وجود ندارد. از منوی نمای جدید، تقویم بسازید.')));
+        return;
+      }
+      final selected = matches.length == 1 ? matches.first :
+        await showDatabaseFeatureDialog<ViewPB>(context: context, builder: (context) => AlertDialog(
+          title: const Text('انتخاب نمای تقویم'), content: SizedBox(width: 350, height: 260,
+            child: ListView(children: [for (final view in matches) ListTile(title: Text(view.name),
+              leading: const Icon(Icons.calendar_month), onTap: () => Navigator.pop(context, view))])),
+        ));
+      if (selected == null || !mounted || !await access.canReadPage(selected.id) || !mounted) return;
+      final fresh = await ViewBackendService.getView(selected.id);
+      if (fresh.isFailure || !mounted) return;
+      final view = fresh.getOrThrow();
+      getIt<TabsBloc>().add(TabsEvent.openPlugin(plugin: view.plugin(), view: view));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('باز کردن نمای تقویم ناموفق بود.')));
+    } finally { if (mounted) setState(() => _calendarBusy = false); }
+  }
+
+  Future<String> _readTitle(String rowId, String fieldId) async {
+    final result = await CellBackendService.getCell(viewId: widget.view.id,
+      cellContext: CellContext(fieldId: fieldId, rowId: rowId));
+    if (result.isFailure) throw StateError('Title unavailable');
+    return utf8.decode(result.getOrThrow().data, allowMalformed: true);
+  }
+
+  Future<void> _loadTitles(GridState state) async {
+    if (_searchLoading || !mounted) return;
+    final primary = state.fields.firstWhereOrNull((f) => f.isPrimary);
+    if (primary == null) return;
+    final rows = state.rowInfos.take(state.visibleRows).where((r) => !_rowTitles.containsKey(r.rowId)).toList();
+    if (rows.isEmpty) return;
+    final generation = _searchGeneration;
+    setState(() => _searchLoading = true);
+    try {
+      if (!await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id) || !mounted || generation != _searchGeneration) return;
+      for (var index = 0; index < rows.length; index += 12) {
+        final batch = await Future.wait(rows.skip(index).take(12).map((row) async {
+          try { return MapEntry(row.rowId, await _readTitle(row.rowId, primary.id)); }
+          catch (_) { return MapEntry(row.rowId, ''); }
+        }));
+        if (!mounted || generation != _searchGeneration) return;
+        setState(() => _rowTitles.addEntries(batch));
+      }
+    } finally { if (mounted && generation == _searchGeneration) setState(() => _searchLoading = false); }
+  }
+
   Future<DateTime?> _pickDate(DateTime initial) => showAppFlowyDatePicker(
     context: context, initialDate: initial, firstDate: DateTime(1900), lastDate: DateTime(2200),
     forcePersian: true,
   );
 
   Future<void> _showUndated(List<RowInfo> rows, FieldInfo field, bool editable, bool more) async {
-    await showDatabaseFeatureDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+    final pageContext = context;
+    final primary = _gridBloc.state.fields.firstWhereOrNull((f) => f.isPrimary);
+    final titles = <String, Future<String>>{};
+    await showDatabaseFeatureDialog<void>(context: pageContext, builder: (dialogContext) => AlertDialog(
       title: Text('بدون تاریخ (${_persianDigits(rows.length.toString())}${more ? '+' : ''})'),
       content: SizedBox(width: 440, height: 360, child: Column(children: [
         if (more) const Text('شمارش مربوط به ردیف‌های بارگیری‌شده است.'),
@@ -507,7 +613,12 @@ class _TimelinePageState extends State<TimelinePage> {
           : ListView.builder(itemCount: rows.length, itemBuilder: (_, index) {
             final row = rows[index];
             return Row(children: [
-              Expanded(child: SizedBox(height: 40, child: _buildRowCard(dialogContext, row.rowMeta, primaryOnly: true))),
+              Expanded(child: ListTile(dense: true, title: FutureBuilder<String>(
+                future: titles.putIfAbsent(row.rowId, () async {
+                  if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) return 'بدون عنوان';
+                  return _readTitle(row.rowId, primary.id);
+                }), builder: (context, snap) => Text(snap.hasError ? 'خواندن ناموفق' : snap.data?.isNotEmpty == true ? snap.data! : 'بدون عنوان')),
+                onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); })),
               if (editable) IconButton(tooltip: 'تعیین تاریخ شمسی', icon: const Icon(Icons.event_available, size: 18),
                 onPressed: () async {
                   Navigator.pop(dialogContext);
@@ -515,6 +626,10 @@ class _TimelinePageState extends State<TimelinePage> {
                   if (date == null || !mounted || !await canWriteView(widget.view.id) || !mounted) return;
                   if (_effectiveDateFieldId(_gridBloc.state.fields) != field.id ||
                       !_dateByRowId.containsKey(row.rowId) || _dateByRowId[row.rowId] != null) return;
+                  final latest = await CellBackendService.getCell(viewId: widget.view.id, cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
+                  if (latest.isFailure || !mounted || !await canWriteView(widget.view.id) || !mounted) return;
+                  final data = latest.getOrThrow().data;
+                  if (data.isNotEmpty && DateCellDataPB.fromBuffer(data).hasTimestamp()) { _refreshDates(); return; }
                   final result = await DateCellBackendService(viewId: widget.view.id, fieldId: field.id, rowId: row.rowId)
                       .update(date: date, includeTime: false, isRange: false);
                   if (!mounted) return;
@@ -1362,9 +1477,9 @@ class _TimelinePageState extends State<TimelinePage> {
         final end = candidate.isBefore(range.start) ? range.start : candidate;
         return range.copyWith(
           end: end,
-          startCellEnd: range.endFieldId == null && range.startIsRange
-              ? end
-              : range.startCellEnd,
+          startCellEnd: range.endFieldId == null ? end : range.startCellEnd,
+          startIsRange: range.endFieldId == null ? true : range.startIsRange,
+          endIncludeTime: range.endFieldId != null && !range.hasSeparateEndDate ? range.includeTime : range.endIncludeTime,
           hasSeparateEndDate:
               range.endFieldId == null ? range.hasSeparateEndDate : true,
         );
@@ -1666,6 +1781,7 @@ class _TimelinePageState extends State<TimelinePage> {
       },
     );
     _loadVisibleDates(state);
+    if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
   }
 
   void _loadVisibleDates(GridState state) {
@@ -2267,25 +2383,27 @@ class _TimelineDateRange {
 
   bool get isRange => startIsRange || endFieldId != null;
   bool get canResizeStart => startIsRange || hasSeparateEndDate;
-  bool get canResizeEnd => isRange;
+  bool get canResizeEnd => true;
 
   _TimelineDateRange copyWith({
     DateTime? start,
     DateTime? end,
     DateTime? startCellEnd,
     bool? hasSeparateEndDate,
+    bool? startIsRange,
+    bool? endIncludeTime,
   }) =>
       _TimelineDateRange(
         start: start ?? this.start,
         end: end ?? this.end,
         startFieldId: startFieldId,
         endFieldId: endFieldId,
-        startIsRange: startIsRange,
+        startIsRange: startIsRange ?? this.startIsRange,
         includeTime: includeTime,
         reminderId: reminderId,
         startCellEnd: startCellEnd ?? this.startCellEnd,
         hasSeparateEndDate: hasSeparateEndDate ?? this.hasSeparateEndDate,
-        endIncludeTime: endIncludeTime,
+        endIncludeTime: endIncludeTime ?? this.endIncludeTime,
         endIsRange: endIsRange,
         endReminderId: endReminderId,
       );
