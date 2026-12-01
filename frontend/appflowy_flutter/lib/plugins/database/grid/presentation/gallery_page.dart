@@ -167,6 +167,7 @@ class _GalleryPageState extends State<GalleryPage> {
                       Expanded(child: SubgroupView(
                         key: ValueKey('gallery_subgroup_${widget.view.id}'),
                         controller: widget.databaseController,
+                        showControls: UniversalPlatform.isMobile,
                         builder: (context, field, hideEmpty) => _buildGallery(
                           context, state, subgroupField: field, hideEmptySubgroups: hideEmpty,
                         ),

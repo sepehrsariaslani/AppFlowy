@@ -336,6 +336,7 @@ class _BoardContentState extends State<_BoardContent> {
         Expanded(child: SubgroupView(
           key: ValueKey('board_subgroup_${widget.view.id}'),
           controller: databaseController,
+          showControls: false,
           builder: (context, field, hideEmpty) {
             if (field == null) return board;
             return SubgroupBoard(

@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/database/widgets/group/database_group.dart';
 import 'package:appflowy/plugins/database/widgets/setting/database_layout_selector.dart';
 import 'package:appflowy/plugins/database/widgets/setting/setting_property_list.dart';
 import 'package:appflowy/plugins/database/widgets/setting/project_database_settings.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -21,6 +22,7 @@ enum DatabaseSettingAction {
   showCalendarLayout,
   showGalleryLayout,
   showProjectSettings,
+  showSubGroup,
 }
 
 extension DatabaseSettingActionExtension on DatabaseSettingAction {
@@ -38,6 +40,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return FlowySvgs.database_layout_s;
       case DatabaseSettingAction.showProjectSettings:
         return FlowySvgs.settings_s;
+      case DatabaseSettingAction.showSubGroup:
+        return FlowySvgs.group_s;
     }
   }
 
@@ -55,6 +59,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
         return 'databaseGallery.layout'.tr();
       case DatabaseSettingAction.showProjectSettings:
         return 'More settings';
+      case DatabaseSettingAction.showSubGroup:
+        return 'Sub-groups';
     }
   }
 
@@ -81,6 +87,7 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
           databaseController: databaseController,
         ),
       DatabaseSettingAction.showProjectSettings => ProjectDatabaseSettings(controller: databaseController),
+      DatabaseSettingAction.showSubGroup => SubgroupView(controller: databaseController),
       DatabaseSettingAction.showGalleryLayout => GalleryViewSettingsPopover(
           databaseController: databaseController,
         ),
@@ -103,7 +110,8 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
                     isListDatabaseView(databaseController.view)
                 ? 'databaseList.layout'.tr()
                 : this == DatabaseSettingAction.showProjectSettings && context.locale.languageCode == 'fa'
-                    ? 'تنظیمات بیشتر' : title(),
+                    ? 'تنظیمات بیشتر' : this == DatabaseSettingAction.showSubGroup && context.locale.languageCode == 'fa'
+                    ? 'زیرگروه‌ها' : title(),
             lineHeight: 1.0,
             color: AFThemeExtension.of(context).textColor,
           ),

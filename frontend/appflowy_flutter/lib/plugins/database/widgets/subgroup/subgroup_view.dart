@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/subgroup_model.dart';
 import 'package:appflowy/plugins/database/application/row/subgroup_service.dart';
@@ -17,9 +18,10 @@ String subgroupText(BuildContext context,String fa,String en) =>
 /// Owns the secondary property configuration. Primary grouping continues
 /// to be managed by the existing database controller and its Rust API.
 class SubgroupView extends StatefulWidget {
-  const SubgroupView({super.key,required this.controller,required this.builder});
+  const SubgroupView({super.key,required this.controller,this.builder,this.showControls=true});
   final DatabaseController controller;
-  final Widget Function(BuildContext,FieldPB?,bool) builder;
+  final Widget Function(BuildContext,FieldPB?,bool)? builder;
+  final bool showControls;
 
   @override
   State<SubgroupView> createState()=>_SubgroupViewState();
@@ -37,6 +39,7 @@ class _SubgroupViewState extends State<SubgroupView> {
   );
   SubgroupSettings? _settings;
   bool _busy=false;
+  bool _canWrite=false;
   bool _error=false;
   int _revision=0;
 
@@ -62,7 +65,7 @@ class _SubgroupViewState extends State<SubgroupView> {
     super.dispose();
   }
 
-  bool get _valid=>mounted&&identical(_controller,widget.controller);
+  bool get _valid=>mounted&&!_controller.isDisposed&&identical(_controller,widget.controller);
 
   Future<void> _load() async {
     if(!_valid||_busy)return;
@@ -70,7 +73,8 @@ class _SubgroupViewState extends State<SubgroupView> {
     setState((){_busy=true;_error=false;});
     try{
       final settings=await SubgroupService.load(_controller.viewId);
-      if(_valid&&revision==_revision)setState(()=>_settings=settings);
+      final canWrite=await canWriteView(_controller.viewId);
+      if(_valid)setState((){_canWrite=canWrite;if(revision==_revision)_settings=settings;});
     }catch(_){
       if(_valid&&revision==_revision)setState((){_settings=null;_error=true;});
     }finally{if(_valid)setState(()=>_busy=false);}
@@ -84,10 +88,16 @@ class _SubgroupViewState extends State<SubgroupView> {
   Future<void> _configure() async {
     final expected=_settings;
     if(!_valid||expected==null||_busy)return;
-    final primary=_controller.fieldController.fieldInfos.where((f)=>f.isGroupField).map((f)=>f.id).toSet();
     final selected=await showDialog<SubgroupSettings>(context:context,
       builder:(_)=>_SubgroupSettingsDialog(settings:expected,fields:_eligible,hasPrimary:_hasPrimary));
     if(!_valid||selected==null||!(_settings?.same(expected)??false)||selected.same(expected))return;
+    await _save(selected);
+  }
+
+  Future<void> _save(SubgroupSettings selected) async {
+    final expected=_settings;
+    if(!_valid||!_canWrite||_busy||expected==null||selected.same(expected))return;
+    final primary=_controller.fieldController.fieldInfos.where((f)=>f.isGroupField).map((f)=>f.id).toSet();
     bool valid(){
       if(!_valid)return false;
       final now=_controller.fieldController.fieldInfos.where((f)=>f.isGroupField).map((f)=>f.id).toSet();
@@ -107,7 +117,8 @@ class _SubgroupViewState extends State<SubgroupView> {
 
   @override
   Widget build(BuildContext context){
-    final editable=context.watch<PageAccessLevelBloc?>()?.state.isEditable??false;
+    final access=context.watch<PageAccessLevelBloc?>()?.state;
+    final editable=_canWrite&&(access?.isEditable??true);
     final settings=_settings;
     final eligible=_eligible;
     final fieldId=settings?.fieldId;
@@ -116,6 +127,38 @@ class _SubgroupViewState extends State<SubgroupView> {
       for(final f in eligible){if(f.id==fieldId){field=f;break;}}
     }
     final invalid=fieldId!=null&&field==null;
+    if(widget.builder==null){
+      return SizedBox(width:280,child:Padding(
+        padding:const EdgeInsets.all(10),
+        child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(subgroupText(context,'زیرگروه‌ها','Sub-groups'),style:Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height:8),
+          if(_busy)const LinearProgressIndicator(minHeight:2),
+          if(_error)TextButton(onPressed:_busy?null:_load,
+            child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh'))),
+          DropdownButtonFormField<String>(
+            isExpanded:true,value:field?.id??'',
+            decoration:InputDecoration(labelText:subgroupText(context,'گروه‌بندی بر اساس','Group by')),
+            items:[
+              DropdownMenuItem(value:'',child:Text(subgroupText(context,'بدون زیرگروه','None'))),
+              if(_hasPrimary)for(final item in eligible)
+                DropdownMenuItem(value:item.id,child:Text(item.name,overflow:TextOverflow.ellipsis)),
+            ],
+            onChanged:!editable||_busy||settings==null?null:(id)=>_save(
+              SubgroupSettings(fieldId:id==''?null:id,hideEmpty:settings.hideEmpty)),
+          ),
+          SwitchListTile(contentPadding:EdgeInsets.zero,value:settings?.hideEmpty??false,
+            title:Text(subgroupText(context,'مخفی کردن گروه‌های خالی','Hide empty groups')),
+            onChanged:!editable||_busy||field==null||settings==null?null:(hide)=>_save(
+              SubgroupSettings(fieldId:fieldId,hideEmpty:hide))),
+          if(!_hasPrimary)Text(subgroupText(context,'ابتدا گروه اصلی را انتخاب کنید.','Choose a primary group first.')),
+          if(invalid)Text(subgroupText(context,'ویژگی ذخیره‌شده دیگر معتبر نیست.','Saved property is no longer available.')),
+        ]),
+      ));
+    }
+    if(!widget.showControls && !invalid && !_error){
+      return widget.builder!(context,field,settings?.hideEmpty??false);
+    }
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if(_hasPrimary||fieldId!=null||_error)
         Padding(padding:const EdgeInsetsDirectional.fromSTEB(8,0,8,4),
@@ -131,7 +174,7 @@ class _SubgroupViewState extends State<SubgroupView> {
             if(_error)TextButton(onPressed:_busy?null:_load,
               child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh'))),
           ])),
-      Expanded(child:widget.builder(context,field,settings?.hideEmpty??false)),
+      Expanded(child:widget.builder!(context,field,settings?.hideEmpty??false)),
     ]);
   }
 }
