@@ -102,6 +102,7 @@ class _TimelinePageState extends State<TimelinePage> {
   final ScrollController _verticalScrollController = ScrollController();
   bool _showTaskTable = true;
   bool _savingTableVisibility = false;
+  bool _didPositionInitialDate = false;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
   final PopoverController _propertySettingsController = PopoverController();
@@ -153,6 +154,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _syncHeaderScroll() {
     if (!_chartScrollController.hasClients || !_headerScrollController.hasClients) return;
     final position = _headerScrollController.position;
+    if (!position.hasContentDimensions || !_chartScrollController.position.hasContentDimensions) return;
     final offset = _chartScrollController.offset.clamp(
       position.minScrollExtent, position.maxScrollExtent,
     ).toDouble();
@@ -424,7 +426,8 @@ class _TimelinePageState extends State<TimelinePage> {
             child: Text('databaseTimeline.today'.tr()),
           ),
           Text(
-            _formatRangeLabel(),
+            _activeDateDrag == null ? _formatRangeLabel() :
+              '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(width: 8),
@@ -641,6 +644,18 @@ class _TimelinePageState extends State<TimelinePage> {
     final showLoadMore = state.visibleRows < state.rowInfos.length;
     final allRows = [...datedRows, ...undatedRows];
     final todayX = _geometry.centerOfDay(DateTime.now());
+    if (!_didPositionInitialDate) {
+      _didPositionInitialDate = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_chartScrollController.hasClients) return;
+        final position = _chartScrollController.position;
+        if (!position.hasContentDimensions) return;
+        _chartScrollController.jumpTo(_geometry.scrollToDate(
+          DateTime.now(), position.viewportDimension, position.maxScrollExtent,
+        ));
+        _syncHeaderScroll();
+      });
+    }
     return LayoutBuilder(builder: (context, constraints) {
       final tableWidth = _showTaskTable && constraints.maxWidth >= 520
           ? math.min(_tableWidth, constraints.maxWidth * .42).toDouble() : 0.0;
@@ -678,7 +693,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 CustomPaint(
                   foregroundPainter: _TimelineDependencyPainter(
                     _dependencyLinks(datedRows, totalWidth),
-                    colors.onSurfaceVariant, colors.error,
+                    colors.onSurfaceVariant, colors.error, _laneHeight,
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     for (final row in datedRows)
@@ -2217,10 +2232,11 @@ class _TimelineDependencyLink {
 /// Draw connectors only between loaded, visible dated rows. The overlay never
 /// intercepts pointer input, selection, or timeline drag handles.
 class _TimelineDependencyPainter extends CustomPainter {
-  const _TimelineDependencyPainter(this.links, this.normal, this.warning);
+  const _TimelineDependencyPainter(this.links, this.normal, this.warning, this.laneHeight);
   final List<_TimelineDependencyLink> links;
   final Color normal;
   final Color warning;
+  final double laneHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2237,7 +2253,7 @@ class _TimelineDependencyPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
       // Use the gap between lanes when the successor starts before the
       // prerequisite ends. This keeps the connector out of the card centers.
-      final gapY = (to.dy > from.dy ? to.dy - 18 : to.dy + 18)
+      final gapY = (to.dy > from.dy ? to.dy - laneHeight / 2 : to.dy + laneHeight / 2)
           .clamp(0.0, size.height).toDouble();
       final exitX = (from.dx + 7).clamp(0.0, size.width).toDouble();
       final entryX = (to.dx - 7).clamp(0.0, size.width).toDouble();
@@ -2264,7 +2280,7 @@ class _TimelineDependencyPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TimelineDependencyPainter oldDelegate) =>
       oldDelegate.links != links || oldDelegate.normal != normal ||
-      oldDelegate.warning != warning;
+      oldDelegate.warning != warning || oldDelegate.laneHeight != laneHeight;
 }
 
 class _DependencyDragPayload {
