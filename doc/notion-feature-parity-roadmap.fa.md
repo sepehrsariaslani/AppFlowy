@@ -4,7 +4,7 @@
 
 ## اصلاح build مک — ۱ دسامبر ۲۰۲۶
 
-اصلاحات قبلی import/API در Board، Calendar، Gallery، Feed، Import و Page Style در build helper تا نسخهٔ `1e0794248731` به build موفق macOS arm64 رسیدند و برنامه باز شد. پس از آن main تا `f1f9f3eb4034` پیش رفت و build جدید در مرحلهٔ کامپایل Flutter روی `subgroup_board.dart:193` متوقف شد: عنوان گروه از `AppFlowyGroupData.name` خوانده می‌شد، درحالی‌که مدل این نوع `headerData.groupName` را ارائه می‌کند. کد اکنون در `frontend/appflowy_flutter/lib/plugins/database/widgets/subgroup/subgroup_board.dart` از `group.headerData.groupName` استفاده می‌کند. هنگام ثبت این یادداشت، main محلی تا `450e56fdb` به‌روزرسانی شده و build با این اصلاح و commits جدید هنوز اجرا نشده است؛ نتیجهٔ build و بازشدن artifact pending است. لاگ آخرین شکست: `/Users/sepehr/Library/Logs/AppFlowy/build-f1f9f3eb4034-20261201-162445.log`. تست محصول جداگانه اجرا نشده است.
+Build helper روی نسخهٔ `1e0794248731` موفق شد و برنامه اجرا شد. در build تازهٔ `19a6eb31f6ca`، اصلاح `AppFlowyGroupData.name` به `headerData.groupName` خطای قبلی Board را برطرف کرد؛ خطای بعدی در `grid_inline_sub_items.dart:153` بود، چون import کامل `easy_localization` نوع `TextDirection` از intl را وارد می‌کرد و با enum Flutter تداخل داشت؛ نسخهٔ intl ثابت‌های `RTL`/`LTR` بزرگ‌نویس دارد. import اکنون `hide TextDirection` دارد تا enum Flutter (`rtl`) به‌کار برود. این اصلاح هنوز با build کامل macOS تأیید نشده است؛ نتیجهٔ build و اجرای artifact معلق است. لاگ شکست: `/Users/sepehr/Library/Logs/AppFlowy/build-19a6eb31f6ca-20261201-164128.log`. تست محصول جداگانه اجرا نشده است.
 
 ## هدف
 
