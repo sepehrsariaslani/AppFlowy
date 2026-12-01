@@ -35,6 +35,8 @@
 - [ ] P02.01 درخت صفحات/فضاها، Favorite/Recent، collapse، resize، context menu، indicator انتخاب. مسیرهای اصلی tree و Favorites و Recent و refresh/search و persistence محلی پیاده شدند؛ QA واقعی و مجوز باز است.
 - [ ] P02.02 جابه‌جایی/تودرتویی/Drag & Drop، مجوز، archive/trash و بازیابی. کنترل مقصد و چرخه در Rust و MoveTo/search و cross-space و Trash/restore اصلاح شد؛ Archive مرحلهٔ محلی دسکتاپ پیاده شد؛ Cloud/mobile/native section و QA/مجوز باز است.
 - [ ] P02.03 Breadcrumb، تب‌ها، Back/Forward، Search/Command Palette، shortcut و navigation موبایل. Breadcrumb تطبیقی و ترجمه و refresh، مدیریت تب‌ها و reorder و منوی همه تب‌ها و تاریخچه session Back/Forward پیاده شد؛ Search/Command Palette و labelهای موبایل پیاده شدند؛ میانبرهای اصلی Notion و راهنمای فارسی، فیلتر عنوان/همه و اصلاح RTL موبایل پیاده شد؛ فیلتر پیشرفته، shortcutهای ادیتور، mobile navigation کامل و persistence و QA باز است.
+- ۱ دسامبر — P02.01/03: جست‌وجوی درون Recent Pages، نمایش بیشتر/کمتر و حالت بدون نتیجه، حفظ ترتیب تاریخچه، نرمال‌سازی مشترک جست‌وجوی فارسی Archive و سه تست منطق (`33f1c8a`).
+- ۱ دسامبر — P02.01/02: مرتب‌سازی علاقه‌مندی‌های قابل‌مشاهده با وجود صفحات آرشیوشده، نگاشت ایندکس به فهرست کامل، حفظ ترتیب نسبی پین‌های پنهان، محافظ snapshot و دو تست رگرسیون (`8a30702`). تست Flutter و QA اجرایی این دو تغییر هنوز انجام نشده؛ P02 باز است.
 - معیار خروج: مسیرها و focus در RTL/LTR، drag و عملیات صفحه روی دادهٔ واقعی.
 
 ## صف پایانی سرور و Cloud (به درخواست کاربر)
