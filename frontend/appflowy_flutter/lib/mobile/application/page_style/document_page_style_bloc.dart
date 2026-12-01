@@ -1,7 +1,7 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/log.dart';
@@ -9,6 +9,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:synchronized/synchronized.dart';
 
 part 'document_page_style_bloc.freezed.dart';
 
@@ -60,48 +61,40 @@ class DocumentPageStyleBloc
             }
           },
           updateFont: (fontLayout) async {
-            emit(
-              state.copyWith(
+            await _updateStyleState(
+              emit,
+              (current) => current.copyWith(
                 fontLayout: fontLayout,
                 iconPadding: calculateIconPadding(
                   fontLayout,
-                  state.lineHeightLayout,
+                  current.lineHeightLayout,
                 ),
               ),
             );
-
-            unawaited(updateLayoutObject());
           },
           updateLineHeight: (lineHeightLayout) async {
-            emit(
-              state.copyWith(
+            await _updateStyleState(
+              emit,
+              (current) => current.copyWith(
                 lineHeightLayout: lineHeightLayout,
                 iconPadding: calculateIconPadding(
-                  state.fontLayout,
+                  current.fontLayout,
                   lineHeightLayout,
                 ),
               ),
             );
-
-            unawaited(updateLayoutObject());
           },
           updateFontFamily: (fontFamily) async {
-            emit(
-              state.copyWith(
-                fontFamily: fontFamily,
-              ),
+            await _updateStyleState(
+              emit,
+              (current) => current.copyWith(fontFamily: fontFamily),
             );
-
-            unawaited(updateLayoutObject());
           },
           updateCoverImage: (coverImage) async {
-            emit(
-              state.copyWith(
-                coverImage: coverImage,
-              ),
+            await _updateStyleState(
+              emit,
+              (current) => current.copyWith(coverImage: coverImage),
             );
-
-            unawaited(updateLayoutObject());
           },
         );
       },
@@ -109,27 +102,39 @@ class DocumentPageStyleBloc
   }
 
   final ViewPB view;
-  final ViewBackendService viewBackendService = ViewBackendService();
+  final Lock _saveLock = Lock();
 
-  Future<void> updateLayoutObject() async {
+  Future<void> _updateStyleState(
+    Emitter<DocumentPageStyleState> emit,
+    DocumentPageStyleState Function(DocumentPageStyleState current) update,
+  ) {
+    return _saveLock.synchronized(() async {
+      final updated = update(state);
+      if (await _saveLayoutObject(updated)) emit(updated);
+    });
+  }
+
+  Future<bool> _saveLayoutObject(DocumentPageStyleState nextState) async {
+    if (view.id.isEmpty || !await canWriteView(view.id)) return false;
+
     final result = await ViewBackendService.updateViewExtra(
       viewId: view.id,
       update: (extra) {
         extra.addAll({
-          ViewExtKeys.fontLayoutKey: state.fontLayout.toString(),
-          ViewExtKeys.lineHeightLayoutKey: state.lineHeightLayout.toString(),
+          ViewExtKeys.fontLayoutKey: nextState.fontLayout.toString(),
+          ViewExtKeys.lineHeightLayoutKey: nextState.lineHeightLayout.toString(),
           ViewExtKeys.coverKey: {
-            ViewExtKeys.coverTypeKey: state.coverImage.type.toString(),
-            ViewExtKeys.coverValueKey: state.coverImage.value,
+            ViewExtKeys.coverTypeKey: nextState.coverImage.type.toString(),
+            ViewExtKeys.coverValueKey: nextState.coverImage.value,
           },
-          ViewExtKeys.fontKey: state.fontFamily,
+          ViewExtKeys.fontKey: nextState.fontFamily,
         });
       },
     );
-    result.fold(
-      (_) {},
-      (error) => Log.error('Failed to update page style metadata: $error'),
-    );
+    return result.fold((_) => true, (error) {
+      Log.error('Failed to update page style metadata: $error');
+      return false;
+    });
   }
 
   // because the line height can not be calculated accurately,

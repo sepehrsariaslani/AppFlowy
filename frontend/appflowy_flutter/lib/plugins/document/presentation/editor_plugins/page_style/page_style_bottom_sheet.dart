@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_cover_image.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_icon.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/_page_style_layout.dart';
@@ -22,6 +23,9 @@ class PageStyleBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final access = context.watch<PageAccessLevelBloc>().state;
+    final canEdit = !access.isLoadingLockStatus && access.isEditable;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
@@ -34,7 +38,7 @@ class PageStyleBottomSheet extends StatelessWidget {
             fontSize: 14.0,
           ),
           const VSpace(8.0),
-          PageStyleCoverImage(documentId: view.id),
+          PageStyleCoverImage(documentId: view.id, enabled: canEdit),
           const VSpace(20.0),
           // layout: font size, line height and font family.
           FlowyText(
@@ -43,7 +47,7 @@ class PageStyleBottomSheet extends StatelessWidget {
             fontSize: 14.0,
           ),
           const VSpace(8.0),
-          const PageStyleLayout(),
+          PageStyleLayout(enabled: canEdit),
           const VSpace(12.0),
           FullWidthAction(viewId: view.id, compact: false),
           const VSpace(20.0),
@@ -57,6 +61,7 @@ class PageStyleBottomSheet extends StatelessWidget {
           PageStyleIcon(
             view: view,
             tabs: tabs,
+            enabled: canEdit,
           ),
         ],
       ),

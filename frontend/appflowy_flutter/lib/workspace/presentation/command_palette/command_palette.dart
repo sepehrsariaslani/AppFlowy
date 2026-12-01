@@ -213,7 +213,7 @@ class CommandPaletteModal extends StatefulWidget {
 
 class _CommandPaletteModalState extends State<CommandPaletteModal> {
   final _commandsKey = GlobalKey<PaletteCommandListState>();
-  final _resultsKey = GlobalKey<SearchResultListState>();
+  final _resultsKey = GlobalKey<SearchResultListWidgetState>();
 
   @override
   Widget build(BuildContext context) {

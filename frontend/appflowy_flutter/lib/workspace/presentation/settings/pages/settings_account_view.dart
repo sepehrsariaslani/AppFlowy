@@ -2,6 +2,7 @@ import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/user/settings_user_bloc.dart';
+import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/about/app_version.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/account.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/email/email_section.dart';
@@ -42,7 +43,21 @@ class _SettingsAccountViewState extends State<SettingsAccountView> {
       create: (context) =>
           getIt<SettingsUserViewBloc>(param1: widget.userProfile)
             ..add(const SettingsUserEvent.initial()),
-      child: BlocBuilder<SettingsUserViewBloc, SettingsUserState>(
+      child: BlocConsumer<SettingsUserViewBloc, SettingsUserState>(
+        listenWhen: (previous, current) =>
+            previous.userProfile.name != current.userProfile.name ||
+            (!previous.successOrFailure.isFailure &&
+                current.successOrFailure.isFailure),
+        listener: (context, state) {
+          if (state.successOrFailure.isFailure) {
+            if (userName != state.userProfile.name) {
+              setState(() => userName = state.userProfile.name);
+            }
+            showSnackBarMessage(context, 'notionParity.saveFailed'.tr());
+          } else if (userName != state.userProfile.name) {
+            setState(() => userName = state.userProfile.name);
+          }
+        },
         builder: (context, state) {
           return SettingsBody(
             title: LocaleKeys.newSettings_myAccount_title.tr(),

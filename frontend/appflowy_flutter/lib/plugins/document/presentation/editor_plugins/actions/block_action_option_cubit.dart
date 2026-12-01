@@ -30,13 +30,17 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
   final Map<String, BlockComponentBuilder> blockComponentBuilder;
 
   Future<void> handleAction(OptionAction action, Node node) async {
-    if (editorState.isDisposed || !editorState.editable ||
+    if (editorState.isDisposed ||
+        !editorState.editable ||
         node.path.isEmpty ||
-        editorState.getNodeAtPath(node.path)?.id != node.id) return;
+        editorState.getNodeAtPath(node.path)?.id != node.id) {
+      return;
+    }
     if (action == OptionAction.moveUp || action == OptionAction.moveDown) {
       final nodes = selectedSiblingBlocks(editorState, node);
       final destination = adjacentSiblingSlot(
-        nodes, down: action == OptionAction.moveDown,
+        nodes,
+        down: action == OptionAction.moveDown,
       );
       if (destination == null) return;
       final move = buildSiblingMove(editorState, nodes, destination);
@@ -89,7 +93,8 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
   /// Otherwise, delete the selected block.
   void _deleteBlocks(Transaction transaction, Node selectedNode) {
     final deletion = buildSiblingDeletion(
-      editorState, selectedSiblingBlocks(editorState, selectedNode),
+      editorState,
+      selectedSiblingBlocks(editorState, selectedNode),
     );
     if (deletion == null) return;
     transaction.operations = deletion.operations.toList();
@@ -100,7 +105,9 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
   Future<void> _duplicateBlock(Transaction transaction, Node node) async {
     final nodes = selectedSiblingBlocks(editorState, node);
     if (!isLiveSiblingRange(editorState, nodes) ||
-        nodes.any((node) => !canMoveBlock(node))) return;
+        nodes.any((node) => !canMoveBlock(node))) {
+      return;
+    }
     for (final selected in nodes) {
       _validateNode(selected);
     }
@@ -312,8 +319,11 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     final end = selection.normalized.end.path;
     // Do not flatten unrelated branches by filtering only by depth.
     // A selected ancestor with its own descendants remains a valid target.
-    if (start.isEmpty || end.isEmpty ||
-        (!start.parent.equals(end.parent) && !start.isAncestorOf(end))) return false;
+    if (start.isEmpty ||
+        end.isEmpty ||
+        (!start.parent.equals(end.parent) && !start.isAncestorOf(end))) {
+      return false;
+    }
 
     // Notify the transaction service that the next apply is from turn into action
     EditorNotification.turnInto().post(editorState: editorState);
@@ -325,7 +335,10 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         .getNodesInSelection(selection.normalized)
         .where((e) => e.path.length == node.path.length)
         .toList();
-    if (selectedNodes.isEmpty || !isLiveSiblingRange(editorState, selectedNodes)) return false;
+    if (selectedNodes.isEmpty ||
+        !isLiveSiblingRange(editorState, selectedNodes)) {
+      return false;
+    }
     Log.info('turnIntoBlock selectedNodes $selectedNodes');
 
     // try to turn into a single toggle heading block

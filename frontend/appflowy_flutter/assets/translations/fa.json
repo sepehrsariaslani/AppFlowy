@@ -1,16 +1,4 @@
 {
-  "tabMenu": {
-    "close": "بستن تب",
-    "closeDisabledHint": "برای بستن، ابتدا تب را از حالت پین خارج کنید",
-    "closeOthers": "بستن سایر تب‌ها",
-    "closeOthersHint": "همهٔ تب‌های بدون پین به جز این تب بسته می‌شوند",
-    "closeOthersDisabledHint": "همهٔ تب‌ها پین شده‌اند",
-    "favorite": "افزودن به علاقه‌مندی‌ها",
-    "unfavorite": "حذف از علاقه‌مندی‌ها",
-    "favoriteDisabledHint": "نمی‌توان این نما را به علاقه‌مندی‌ها افزود",
-    "pinTab": "پین کردن تب",
-    "unpinTab": "برداشتن پین تب"
-  },
   "notionUi": {
     "shortcutIndentBlocks": "تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutOutdentBlocks": "کاهش تورفتگی بلوک‌های انتخاب‌شده",
