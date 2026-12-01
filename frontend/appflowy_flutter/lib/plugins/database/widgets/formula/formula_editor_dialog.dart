@@ -56,11 +56,28 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   );
   static const _evaluator = FormulaExpressionEvaluator();
 
-  Map<String, String> get _propertyNames => {
+  Map<String, String> get _currentPropertyNames => {
         for (final field
             in widget.databaseController.fieldController.fieldInfos)
           field.id: field.name,
       };
+
+  // Do not silently retarget an open expression if a property is renamed
+  // or replaced while this dialog is open.
+  late final Map<String, String> _propertyNames = _currentPropertyNames;
+
+  String _bindExpression(String expression) {
+    final bound = _evaluator.bindPropertyNames(expression, _propertyNames);
+    final current = _currentPropertyNames;
+    for (final id in _evaluator.referencedFieldIds(bound)) {
+      if (!current.containsKey(id) || current[id] != _propertyNames[id]) {
+        throw const FormatException(
+          'ویژگی‌ها تغییر کرده‌اند؛ ویرایشگر فرمول را دوباره باز کن.',
+        );
+      }
+    }
+    return bound;
+  }
 
   String _initialExpression() {
     final expression = widget.initialExpression ?? '';
@@ -172,10 +189,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     Navigator.of(context).pop(
       FormulaDraft(
         name: _nameController.text.trim(),
-        expression: _evaluator.bindPropertyNames(
-          _expressionController.text.trim(),
-          _propertyNames,
-        ),
+        expression: _bindExpression(_expressionController.text.trim()),
       ),
     );
   }
@@ -239,10 +253,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       return 'فرمول را وارد کن.';
                     }
                     try {
-                      final bound = _evaluator.bindPropertyNames(
-                        value,
-                        _propertyNames,
-                      );
+                      final bound = _bindExpression(value);
                       FormulaDependencyPlan.forController(
                         controller: widget.databaseController,
                         rootId: widget.initialFieldId ?? '',
