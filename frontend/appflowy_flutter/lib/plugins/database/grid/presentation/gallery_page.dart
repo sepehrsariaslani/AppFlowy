@@ -534,7 +534,7 @@ class _GalleryPageState extends State<GalleryPage> {
     _loadingGroupPages.remove(groupId);
     _failedGroupPages.remove(groupId);
     _groupHasMore[groupId] = (_groupRowCounts[groupId] ?? 0) > 0;
-    _groups[index] = _groups[index].rebuild((group) => group.rows.clear());
+    _groups[index] = _groups[index].clone()..rows.clear();
     setState(() {});
     unawaited(_refreshGroupSummaries());
   }
@@ -568,8 +568,7 @@ class _GalleryPageState extends State<GalleryPage> {
     if (reset) {
       _groupRequestEpochs[groupId] = (_groupRequestEpochs[groupId] ?? 0) + 1;
       _failedGroupPages.remove(groupId);
-      _groups[groupIndex] = _groups[groupIndex]
-          .rebuild((group) => group.rows.clear());
+      _groups[groupIndex] = _groups[groupIndex].clone()..rows.clear();
       _groupHasMore[groupId] = (_groupRowCounts[groupId] ?? 0) > 0;
     }
 
@@ -621,11 +620,11 @@ class _GalleryPageState extends State<GalleryPage> {
           currentRows.addAll(
             page.rows.where((row) => rowIds.add(row.id)),
           );
-          _groups[currentIndex] = _groups[currentIndex].rebuild((group) {
-            group.rows
-              ..clear()
-              ..addAll(currentRows);
-          });
+          final updatedGroup = _groups[currentIndex].clone();
+          updatedGroup.rows
+            ..clear()
+            ..addAll(currentRows);
+          _groups[currentIndex] = updatedGroup;
           _groupRowCounts[groupId] =
               page.rowCount.clamp(0, 0x7fffffff).toInt();
           _groupHasMore[groupId] = page.hasMore;

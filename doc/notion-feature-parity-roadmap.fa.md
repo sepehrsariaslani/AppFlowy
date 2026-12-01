@@ -2,6 +2,10 @@
 
 تاریخ بررسی: ۲۷ نوامبر ۲۰۲۶
 
+## اصلاح build مک — ۱ دسامبر ۲۰۲۶
+
+Build مک روی `37fea69f0510` پس از موفقیت Rust و codegen در کامپایل Dart به خطاهای import/API رسید. اصلاحات در Board (import `DatabasePageOpenMode`)، Calendar (شناسهٔ nullable رویداد، نام پارامتر locale و نوع عددی)، Gallery (کپی `GroupPB` با `clone`)، Feed (انتظار برای ذخیرهٔ visibility) و Import/Page Style (importهای Log، toast، Bloc و haptic) انجام شد. پس از رفع خطای cascade گروه Gallery، `flutter build macos --release --no-pub` روی checkout جداگانه با codegen آماده و همین فایل‌های اصلاح‌شده، بستهٔ ۲۰۷٫۴ مگابایتی ساخت. اجرای این artifact انجام نشد. `flutter analyze --no-pub` روی checkout اصلی به‌علت protobufهای تولیدشدهٔ قدیمی، خطاهای اضافی Gallery داد و جای build با codegen را نمی‌گیرد. شاخهٔ GitHub در این فاصله تا `fc1813b8b` جلو رفت؛ ۹ commit تازه در فایل‌های دیگری بودند و main محلی fast-forward شد. اجرای build helper روی commit نهایی پس از push و بازکردن برنامه اقدام بعدی است.
+
 ## هدف
 
 ساخت یک نسخهٔ شخصی از AppFlowy روی شاخهٔ `main` که تغییرهای فارسی و RTL کاربر را حفظ کند، با مخزن رسمی AppFlowy قابل همگام‌سازی بماند و قابلیت‌های مهم Notion را به شکل یکپارچه، پایدار و قابل استفاده پیاده کند.

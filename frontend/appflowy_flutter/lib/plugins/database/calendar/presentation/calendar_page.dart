@@ -230,7 +230,10 @@ class _CalendarPageState extends State<CalendarPage> {
                   listenWhen: (previous, current) =>
                       previous.allEvents != current.allEvents,
                   listener: (_, state) => _rowSelectionController.retainRows(
-                    state.allEvents.map((event) => event.eventId).toSet(),
+                    state.allEvents
+                        .map((event) => event.event?.eventId)
+                        .whereType<String>()
+                        .toSet(),
                   ),
                 ),
                 BlocListener<CalendarBloc, CalendarState>(
@@ -362,7 +365,7 @@ class _CalendarPageState extends State<CalendarPage> {
         final visibleColumns = _visibleWeekdayOffsets(
           firstDayOfWeek,
           showWeekends,
-          isPersian: isPersianCalendar,
+          isPersianCalendar: isPersianCalendar,
         );
         return SizedBox(
           height: height,
@@ -381,7 +384,7 @@ class _CalendarPageState extends State<CalendarPage> {
                             padding: CalendarSize.daysOfWeekInsets,
                             child: FlowyText.regular(
                               _weekdayLabel(
-                                (firstDayOfWeek + column) % 7,
+                                ((firstDayOfWeek + column) % 7).toInt(),
                                 isPersianCalendar: isPersianCalendar,
                                 locale: context.locale.toLanguageTag(),
                               ),
@@ -443,7 +446,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final visibleColumns = _visibleWeekdayOffsets(
       firstDayOfWeek,
       showWeekends,
-      isPersian: isPersianCalendar,
+      isPersianCalendar: isPersianCalendar,
     );
     final jalaliMonth = isPersianCalendar ? Jalali.fromDateTime(month) : null;
 
@@ -454,7 +457,7 @@ class _CalendarPageState extends State<CalendarPage> {
             children: List.generate(visibleColumns.length, (visibleColumn) {
               final column = visibleColumns[visibleColumn];
               final cellIndex = row * 7 + column;
-              final date = gridStart.add(Duration(days: cellIndex));
+              final date = gridStart.add(Duration(days: cellIndex.toInt()));
               final dateOnly = DateTime(date.year, date.month, date.day);
               final events = eventController.getEventsOnDay(dateOnly);
               final jalaliDate =

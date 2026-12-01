@@ -930,9 +930,9 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     return true;
   });
 
-  Future<void> _setField(String fieldId, bool visible) => _write(() async {
+  Future<void> _setField(String fieldId, bool visible) async {
     final field = widget.controller.fieldController.getField(fieldId);
-    if (field == null || field.isPrimary) return false;
+    if (field == null || field.isPrimary) return;
     final fields = widget.controller.fieldController.fieldInfos
         .where((candidate) => !candidate.isPrimary);
     final selected = _settings.visiblePropertyIds == null
@@ -947,8 +947,8 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
       selected.remove(fieldId);
     }
     final selectedIds = selected.toList()..sort();
-    return _setPresentation('visible_property_ids', selectedIds);
-  });
+    await _setPresentation('visible_property_ids', selectedIds);
+  }
 
   Future<void> _resetPropertyVisibility() => _write(() async {
     final result = await ViewBackendService.updateViewExtra(
