@@ -7,6 +7,7 @@ Future<DateTime?> showAppFlowyDatePicker({
   required DateTime initialDate,
   required DateTime firstDate,
   required DateTime lastDate,
+  bool forcePersian = false,
 }) {
   final firstDateOnly = _dateOnly(firstDate);
   final lastDateOnly = _dateOnly(lastDate);
@@ -16,7 +17,7 @@ Future<DateTime?> showAppFlowyDatePicker({
     lastDateOnly,
   );
 
-  if (context.locale.languageCode != 'fa') {
+  if (!forcePersian && context.locale.languageCode != 'fa') {
     return showDatePicker(
       context: context,
       initialDate: safeInitialDate,
