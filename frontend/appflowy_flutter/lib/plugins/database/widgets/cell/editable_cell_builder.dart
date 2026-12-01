@@ -121,6 +121,9 @@ class EditableCellBuilder {
           databaseController: databaseController,
           cellContext: cellContext,
           skin: IEditableTextCellSkin.fromStyle(style),
+          readOnly: databaseController.shouldProtectRichTextField(
+            cellContext.fieldId,
+          ),
           key: key,
         ),
       FieldType.SingleSelect => EditableSelectOptionCell(
@@ -255,6 +258,9 @@ class EditableCellBuilder {
           databaseController: databaseController,
           cellContext: cellContext,
           skin: skinMap.textSkin!,
+          readOnly: databaseController.shouldProtectRichTextField(
+            cellContext.fieldId,
+          ),
           key: key,
         ),
       FieldType.SingleSelect => EditableSelectOptionCell(
