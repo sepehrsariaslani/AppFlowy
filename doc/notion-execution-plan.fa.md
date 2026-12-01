@@ -127,7 +127,7 @@
 - معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
 
 ## P13 — AI و Agents
-- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج دستی پیام در صفحه بررسی مجوز/قفل و خطای بارگیری دارد؛ تأیید ذخیرهٔ پایدار، QA و کنترل سرور بازند.
+- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج پیام chat در صفحهٔ موجود تا قرارداد اتمیک و lease غیرفعال است؛ ذخیرهٔ پایدار، QA و کنترل سرور بازند.
 - [ ] P13.01 مدل محلی/ابری، scope و permissions، citations، search و chat history.
 - [ ] P13.02 agent builder، instructions، tools، trigger، runs/log و cancel.
 - [ ] P13.03 autofill، AI editing، meeting/action items، memory و opt-in.
@@ -421,3 +421,5 @@ flutter build macos --debug
 - ۱ دسامبر — fix: رفع خطای E0689 در بیلد macOS؛ P10.01. گزارش `build-79378dcc9f26-20261201-142220.log` در `flowy-document/src/manager.rs:682` ابهام نوع `written_chars.saturating_add` را نشان داد. `written_chars` و `block_chars` صریحاً `usize` شدند و تست محدودیت ۶۰۰۰ نویسه با متن Unicode اضافه شد. تست `cargo test -p flowy-document --lib --features dart manager::snapshot_preview_tests::truncates_preview_at_unicode_character_limit -- --exact` یک از یک موفق شد. `cargo fmt --check -p flowy-document` به‌خاطر شش اختلاف قالب‌بندی از قبل موجود در همان فایل رد شد؛ build Release اصلاحی pending و P10.01/QA باز می‌مانند.
 - ۱ دسامبر — fix: اصلاح syntax در Timeline پس از عبور Rust؛ P04.01. build commit `200cca8f5b0a` در codegen روی `frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart:1631` با `Expected to find )` متوقف شد. ویرگول بعد از `removeKeys` برداشته شد؛ parser با `dart format --output=none` روی ۱۱۸ فایل Dart تغییرکرده بدون خطای نحوی پاس شد و هیچ formatting روی فایل‌ها نوشته نشد. گام بعد: push عادی و تکرار Release macOS؛ QA نماها باز است.
 - ۱ دسامبر — feat: semantics ردیف List در موبایل؛ P04.01. MobileRowCardTapTarget به tap callback موجود نقش button و action screen reader می‌دهد و pointer tap حفظ می‌شود. فایل‌ها: card.dart، mobile_row_card_tap_target.dart و row_card_keyboard_activation_test.dart؛ تست role/action و لمس اضافه شد اما اجرا نشده است. analyze/build و Cloud طبق صف QA اجرا نشدند. هیچ ترجمهٔ تازه، رنگ hardcode، تغییر دسترسی/داده یا تغییر صفحه‌بندی/Chart نیست. گام بعد: اجرای تست و QA VoiceOver/TalkBack؛ native List و visibility مستقل گروه همچنان بازند.
+
+- ۱ دسامبر — fix: گارد fail closed برای append پاسخ AI؛ P13. بازبینی `aafef08` نشان داد صف isolate و readback موقعیت لحظهٔ write را تضمین نمی‌کنند و مالکیت session مشترک معلوم نیست. `chat_edit_document_service.dart` پیش از open/write/close نتیجهٔ unavailable می‌دهد؛ `message_util.dart` و ترجمه‌های فارسی/انگلیسی پیام مناسب دارند. `chat_append_guard_test.dart` برای گارد هم‌زمان/خالی نوشته شد؛ گیت backend اتمیک و lease و مجوز و persistence در ممیزی و gap ثبت‌اند. `git diff --check` و parse ترجمه/CSV؛ تست/analyze/build/Cloud طبق برنامه اجرا نشده‌اند.

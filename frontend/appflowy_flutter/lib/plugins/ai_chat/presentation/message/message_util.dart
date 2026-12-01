@@ -67,6 +67,12 @@ bool showChatInsertResult(ChatInsertResult result) {
         type: ToastificationType.error,
       );
       return false;
+    case ChatInsertResult.unavailable:
+      showToastNotification(
+        message: 'notionUi.chatAppendUnavailable'.tr(),
+        type: ToastificationType.error,
+      );
+      return false;
     case ChatInsertResult.uncertain:
       showToastNotification(
         message: 'notionUi.chatSaveUncertain'.tr(),
