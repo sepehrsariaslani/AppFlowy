@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_source.dart';
+import 'package:appflowy/plugins/database/grid/presentation/dashboard_linked_view.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -248,7 +249,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   String _typeName(DatabaseChartType type) => 'databaseChart.${type.name}'.tr();
 
-  Future<void> _add(DatabaseChartType type) async {
+  Future<void> _add(DatabaseChartType? type) async {
     if (!_editable || _settings!.cards.length >= DashboardViewSettings.maxCards) return;
     final selected = await showDatabaseFeatureDialog<String>(context: context,
       builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id));
@@ -257,10 +258,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final source = await _sourceAccess.getAuthorizedView(selected);
     if (!_editable || source == null ||
         _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+    if (type == null && (selected == widget.view.id ||
+        (source.layout != ViewLayoutPB.Grid && source.layout != ViewLayoutPB.Board))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فعلاً نمای جدول یا برد دیگری را انتخاب کنید.')));
+      return;
+    }
     await _save([..._settings!.cards,
-      DashboardCardSettings(id: const Uuid().v4(), title: _typeName(type),
+      DashboardCardSettings(id: const Uuid().v4(), title: type == null ? source.name : _typeName(type),
+        linkedView: type == null,
         sourceViewId: selected == widget.view.id ? null : selected,
-        chart: ChartViewSettings(chartType: type)),
+        chart: ChartViewSettings(chartType: type ?? DatabaseChartType.bar)),
     ]);
   }
 
@@ -284,7 +291,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       ),
     );
     if (!_editable || confirmed != true) return;
-    if (await _sourceAccess.getAuthorizedView(selected) == null || !_editable) return;
+    final selectedView = await _sourceAccess.getAuthorizedView(selected);
+    if (selectedView == null || !_editable) return;
+    if (card.linkedView && (selected == widget.view.id ||
+        (selectedView.layout != ViewLayoutPB.Grid && selectedView.layout != ViewLayoutPB.Board))) return;
     final current = _settings!.cards.where((item) => item.id == card.id).firstOrNull;
     if (current == null || _sourceId(current) != previous) return;
     await _replaceCard(card.id, (item) => item.copyWith(
@@ -359,7 +369,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         final current = cards[index];
         cards.insert(index + 1, DashboardCardSettings(
           id: const Uuid().v4(), title: current.title,
-          chart: current.chart, wide: current.wide, height: current.height, sourceViewId: current.sourceViewId,
+          chart: current.chart, wide: current.wide, height: current.height, linkedView: current.linkedView, sourceViewId: current.sourceViewId,
         ));
         await _save(cards);
     }
@@ -551,12 +561,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               label: Text(_editMode ? 'انجام شد' : 'ویرایش چیدمان'),
             ),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
-              PopupMenuButton<DatabaseChartType>(
-                onSelected: (type) => unawaited(_add(type)),
+              PopupMenuButton<String>(
+                onSelected: (type) => unawaited(_add(type == 'linked' ? null : DatabaseChartType.values.firstWhere((v) => v.name == type))),
                 tooltip: 'databaseDashboard.addCard'.tr(),
                 itemBuilder: (_) => [
                   for (final type in DatabaseChartType.values)
-                    PopupMenuItem(value: type, child: Text(_typeName(type))),
+                    PopupMenuItem(value: type.name, child: Text(_typeName(type))),
+                  const PopupMenuItem(value: 'linked', child: Text('نمای موجود (جدول یا برد)')),
                 ],
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.add), Text('databaseDashboard.addCard'.tr()),
@@ -580,10 +591,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 child: _dropTarget(settings.cards[index].id,
                   child: _buildCard(settings.cards[index], index, settings.cards.length, editable))),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
-              SizedBox(width: width, child: PopupMenuButton<DatabaseChartType>(
-                tooltip: 'افزودن ویجت', onSelected: (type) => unawaited(_add(type)),
+              SizedBox(width: width, child: PopupMenuButton<String>(
+                tooltip: 'افزودن ویجت', onSelected: (type) => unawaited(_add(type == 'linked' ? null : DatabaseChartType.values.firstWhere((v) => v.name == type))),
                 itemBuilder: (_) => [for (final type in DatabaseChartType.values)
-                  PopupMenuItem(value: type, child: Text(_typeName(type)))],
+                  PopupMenuItem(value: type.name, child: Text(_typeName(type))),
+                  const PopupMenuItem(value: 'linked', child: Text('نمای موجود (جدول یا برد)'))],
                 child: Container(height: 44, alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                     borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.add)),
@@ -618,6 +630,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ]));
         }
         final ready = source.isReady && !state.loadingState.isLoading();
+        if (card.linkedView) return ready ? DashboardLinkedView(
+          key: ValueKey((card.id, source.viewId)), source: source, state: state,
+          view: view, height: card.height,
+        ) : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator.adaptive()));
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 0),
             child: Row(children: [
@@ -637,7 +653,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             authorizeRead: source.authorize,
             readPool: _readPool,
             cardSettings: card.chart,
-            allowCardEdits: editable && ready,
+            allowCardEdits: _editable && ready,
             onSaveCardSettings: (previous, settings) {
               final id = _sourceId(card);
               final latest = _settings?.cards.where((item) => item.id == card.id).firstOrNull;
