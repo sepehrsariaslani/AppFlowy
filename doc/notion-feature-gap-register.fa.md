@@ -616,3 +616,5 @@
 
 - ۱ دسامبر — P02.02 / CSV ردیف ۲۷۶ Sidebar edit controls: drag feedback صفحه اکنون از رنگ سطح و radius semantic تم استفاده می‌کند؛ تست روشن/تیره افزوده شد ولی اجرا نشده است. کد `draggable_view_item.dart` و `view_item.dart`؛ تست `sidebar_view_drag_feedback_test.dart`. این تغییر رفتار DnD یا مجوز را تأیید نمی‌کند؛ QA pointer، RTL، persistence و permission همچنان بازند.
 - ۱ دسامبر — ممیزی P02.03: `TabsBloc` مقصد تاریخچه را با lookup backend تازه می‌سنجد و فقط خطای `RecordNotFound` را از history حذف می‌کند؛ خطاهای موقت مسیر را نگه می‌دارند. یادداشت قبلی CSV مبنی بر بازبودن skip مقصد ناموجود کهنه بود و اصلاح شد؛ reveal اجداد و QA واقعی باقی است.
+
+- append پیام AI به سند موجود تا وجود append اتمیک با اعتبارسنجی anchor و مجوز/قفل backend و lease همهٔ مصرف‌کنندگان غیرفعال است. `DocumentManager` هنگام open مالکیت نمی‌دهد و close نشست مشترک را خارج می‌کند؛ صف isolate و readback پس از write جلوی race سایر مصرف‌کنندگان را نمی‌گیرند. شکست بخشی و persistence و QA واقعی بازند.

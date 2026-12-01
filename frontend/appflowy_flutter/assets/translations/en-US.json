@@ -1,5 +1,6 @@
 {
   "notionUi": {
+    "chatAppendUnavailable": "Adding messages to an existing page is temporarily unavailable. You can copy the messages.",
     "chatSaveUncertain": "The result is uncertain and the page may have changed. Check the page before trying again.",
     "chatSaveAccepted": "The document accepted the insert request. Check the page; local persistence and sync are not confirmed.",
     "chatSaveFailed": "Could not save messages to this page. Check access and try again.",

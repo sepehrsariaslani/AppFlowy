@@ -26,7 +26,7 @@ AI properties,A,ناتمام یا فقط بخشی,بخشی از جریان در 
 AI Q&A New,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI translation,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI web search,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-AI writing,A,ناتمام یا فقط بخشی,تکمیل متن و درج دستی پیام در سند موجود است؛ کنترل مجوز و قفل افزوده شد؛ persistence و QA بازند.
+AI writing,A,ناتمام یا فقط بخشی,تکمیل متن و ساخت صفحه از chat وجود دارد؛ append در سند موجود تا قرارداد اتمیک و lease غیرفعال است.
 Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 API,A,غایب از این checkout,رویدادها و Protobuf داخلی اپ وجود دارند اما API عمومی SDK و auth scoped در مسیرهای متناظر این checkout پیدا نشد.
 API rate limits,A,غایب از این checkout,قرارداد rate limit و enforcement سمت سرویس برای API عمومی پیدا نشد.
