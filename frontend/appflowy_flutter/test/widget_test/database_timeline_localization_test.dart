@@ -14,6 +14,10 @@ void main() {
 
     expect(find.text('Manage in Calendar'), findsOneWidget);
     expect(find.text('Could not read dates for 3 rows.'), findsOneWidget);
+    expect(find.text('Hours'), findsOneWidget);
+    expect(find.text('Group by'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Expand subtasks'), findsOneWidget);
     expect(
       Directionality.of(tester.element(find.text('Manage in Calendar'))),
       TextDirection.ltr,
@@ -27,6 +31,10 @@ void main() {
 
     expect(find.text('مدیریت در تقویم'), findsOneWidget);
     expect(find.text('خواندن تاریخ ۳ ردیف ناموفق بود.'), findsOneWidget);
+    expect(find.text('ساعت‌ها'), findsOneWidget);
+    expect(find.text('گروه‌بندی'), findsOneWidget);
+    expect(find.text('انجام‌شده'), findsOneWidget);
+    expect(find.text('باز کردن زیرمجموعه‌ها'), findsOneWidget);
     expect(
       Directionality.of(tester.element(find.text('مدیریت در تقویم'))),
       TextDirection.rtl,
@@ -55,9 +63,15 @@ Future<void> _pumpTimelineLabels(WidgetTester tester, Locale locale) async {
                 Text('databaseTimeline.manageInCalendar'.tr()),
                 Text(
                   'databaseTimeline.dateReadFailed'.tr(
-                    namedArgs: {'count': locale.languageCode == 'fa' ? '۳' : '3'},
+                    namedArgs: {
+                      'count': locale.languageCode == 'fa' ? '۳' : '3',
+                    },
                   ),
                 ),
+                Text('databaseTimeline.scale_hours'.tr()),
+                Text('databaseTimeline.groupBy'.tr()),
+                Text('databaseTimeline.completed'.tr()),
+                Text('databaseTimeline.expandSubtasks'.tr()),
               ],
             ),
           ),

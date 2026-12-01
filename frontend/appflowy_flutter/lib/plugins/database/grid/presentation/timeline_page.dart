@@ -179,10 +179,14 @@ class _TimelinePageState extends State<TimelinePage> {
   bool get _hourly => TimelineCalendar.hourly(_settings.scale);
 
   String _scaleLabel(TimelineScale scale) => switch (scale) {
-    TimelineScale.hours => 'ساعت‌ها', TimelineScale.day => 'روز',
-    TimelineScale.week => 'هفته', TimelineScale.biWeek => 'دو هفته',
-    TimelineScale.month => 'ماه', TimelineScale.quarter => 'فصل',
-    TimelineScale.year => 'سال', TimelineScale.fiveYears => '۵ سال',
+    TimelineScale.hours => 'databaseTimeline.scale_hours'.tr(),
+    TimelineScale.day => 'databaseTimeline.scale_day'.tr(),
+    TimelineScale.week => 'databaseTimeline.scale_week'.tr(),
+    TimelineScale.biWeek => 'databaseTimeline.scale_biWeek'.tr(),
+    TimelineScale.month => 'databaseTimeline.scale_month'.tr(),
+    TimelineScale.quarter => 'databaseTimeline.scale_quarter'.tr(),
+    TimelineScale.year => 'databaseTimeline.scale_year'.tr(),
+    TimelineScale.fiveYears => 'databaseTimeline.scale_fiveYears'.tr(),
   };
 
   double _xForDate(DateTime date, {bool timed = false}) {
@@ -558,12 +562,14 @@ class _TimelinePageState extends State<TimelinePage> {
       }
       if (!mounted) return;
       if (matches.isEmpty) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('برای این دیتابیس هنوز نمای تقویم وجود ندارد. از منوی نمای جدید، تقویم بسازید.')));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text('databaseTimeline.calendarUnavailable'.tr()),
+        ));
         return;
       }
       final selected = matches.length == 1 ? matches.first :
         await showDatabaseFeatureDialog<ViewPB>(context: context, builder: (context) => AlertDialog(
-          title: const Text('انتخاب نمای تقویم'), content: SizedBox(width: 350, height: 260,
+          title: Text('databaseTimeline.chooseCalendarView'.tr()), content: SizedBox(width: 350, height: 260,
             child: ListView(children: [for (final view in matches) ListTile(title: Text(view.name),
               leading: const Icon(Icons.calendar_month), onTap: () => Navigator.pop(context, view))])),
         ));
@@ -573,7 +579,9 @@ class _TimelinePageState extends State<TimelinePage> {
       final view = fresh.getOrThrow();
       getIt<TabsBloc>().add(TabsEvent.openPlugin(plugin: view.plugin(), view: view));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('باز کردن نمای تقویم ناموفق بود.')));
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('databaseTimeline.openCalendarFailed'.tr()),
+      ));
     } finally { if (mounted) setState(() => _calendarBusy = false); }
   }
 
@@ -617,18 +625,26 @@ class _TimelinePageState extends State<TimelinePage> {
     await showDatabaseFeatureDialog<void>(context: pageContext, builder: (dialogContext) => AlertDialog(
       title: Text(_undatedRowsLabel(context, rows.length, more)),
       content: SizedBox(width: 440, height: 360, child: Column(children: [
-        if (more) const Text('شمارش مربوط به ردیف‌های بارگیری‌شده است.'),
-        Expanded(child: rows.isEmpty ? const Center(child: Text('وظیفه بدون تاریخ در این بخش نیست.'))
+        if (more) Text('databaseTimeline.loadedRowsOnly'.tr()),
+        Expanded(child: rows.isEmpty ? Center(child: Text('databaseTimeline.emptyUndatedRows'.tr()))
           : ListView.builder(itemCount: rows.length, itemBuilder: (_, index) {
             final row = rows[index];
             return Row(children: [
               Expanded(child: ListTile(dense: true, title: FutureBuilder<String>(
                 future: titles.putIfAbsent(row.rowId, () async {
-                  if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) return 'بدون عنوان';
+                  if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) {
+                    return 'databaseTimeline.untitled'.tr();
+                  }
                   return _readTitle(row.rowId, primary.id);
-                }), builder: (context, snap) => Text(snap.hasError ? 'خواندن ناموفق' : snap.data?.isNotEmpty == true ? snap.data! : 'بدون عنوان')),
+                }), builder: (context, snap) => Text(
+                  snap.hasError
+                      ? 'databaseTimeline.titleReadFailed'.tr()
+                      : snap.data?.isNotEmpty == true
+                          ? snap.data!
+                          : 'databaseTimeline.untitled'.tr(),
+                )),
                 onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); })),
-              if (editable) IconButton(tooltip: 'تعیین تاریخ شمسی', icon: const Icon(Icons.event_available, size: 18),
+              if (editable) IconButton(tooltip: 'databaseTimeline.setDate'.tr(), icon: const Icon(Icons.event_available, size: 18),
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   final date = await _pickDate(DateTime.now());
@@ -647,9 +663,9 @@ class _TimelinePageState extends State<TimelinePage> {
                 }),
             ]);
           })),
-        if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: const Text('بارگیری ردیف‌های بیشتر')),
+        if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: Text('databaseTimeline.loadMoreRows'.tr())),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr()))],
     ));
   }
 
@@ -663,51 +679,51 @@ class _TimelinePageState extends State<TimelinePage> {
     final categoryFields = _gridBloc.state.fields.where(_supportsCategory).toList();
     final result = await showDatabaseFeatureDialog<(TimelineViewSettings, DatabasePageOpenMode)>(
       context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, update) =>
-        AlertDialog(title: const Text('چیدمان گانت'),
+        AlertDialog(title: Text('databaseTimeline.layoutSettings'.tr()),
           content: SizedBox(width: 380, child: SingleChildScrollView(child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.view_timeline_outlined),
-                title: const Text('چیدمان'), trailing: const Text('گانت')),
+                title: Text('databaseTimeline.layout'.tr()), trailing: Text('databaseTimeline.name'.tr())),
               const Divider(),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش عنوان منبع داده'), value: draft.showSourceTitle,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showDataSourceTitle'.tr()), value: draft.showSourceTitle,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showSourceTitle: v)) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش آیکون صفحه'), value: draft.showPageIcon,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showPageIcon'.tr()), value: draft.showPageIcon,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showPageIcon: v)) : null),
               DropdownButtonFormField<String>(value: startId, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'نمایش گانت براساس'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.showTimelineBy'.tr()),
                 items: [for (final field in fields) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 onChanged: editable ? (id) => update(() { startId = id; if (endId == id) endId = null; }) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('تاریخ شروع و پایان جداگانه'), value: endId != null,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.separateStartAndEndDates'.tr()), value: endId != null,
                 onChanged: editable && fields.any((f) => f.id != startId) && startId != null ? (v) => update(() {
                   endId = v ? fields.firstWhere((f) => f.id != startId).id : null;
                 }) : null),
               if (endId != null) DropdownButtonFormField<String>(value: endId, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'ویژگی تاریخ پایان'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.endDateProperty'.tr()),
                 items: [for (final field in fields.where((f) => f.id != startId)) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 onChanged: editable ? (id) => update(() => endId = id) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش جدول'), value: draft.showTable,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showTaskTable'.tr()), value: draft.showTable,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showTable: v)) : null),
               DropdownButtonFormField<DatabasePageOpenMode>(value: mode, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'باز کردن صفحات در'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.openPagesIn'.tr()),
                 items: [for (final item in DatabasePageOpenMode.values)
                   DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr()))],
                 onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.groupFieldId) ? draft.groupFieldId! : '', isExpanded: true,
-                decoration: const InputDecoration(labelText: 'گروه‌بندی'),
-                items: [const DropdownMenuItem(value: '', child: Text('بدون گروه‌بندی')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                decoration: InputDecoration(labelText: 'databaseTimeline.groupBy'.tr()),
+                items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.noGrouping'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(groupFieldId: v, clearGroupFieldId: v == null || v.isEmpty)) : null),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.colorFieldId) ? draft.colorFieldId! : '', isExpanded: true,
-                decoration: const InputDecoration(labelText: 'رنگ‌بندی بر اساس ویژگی'),
-                items: [const DropdownMenuItem(value: '', child: Text('پیش‌فرض')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                decoration: InputDecoration(labelText: 'databaseTimeline.colorByProperty'.tr()),
+                items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.defaultColor'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(colorFieldId: v, clearColorFieldId: v == null || v.isEmpty)) : null),
               const Divider(),
               ProjectDatabaseSettings(controller: widget.databaseController),
             ]))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr())),
             if (editable) FilledButton(onPressed: () => Navigator.pop(dialogContext, (
               draft.copyWith(dateFieldId: startId, endDateFieldId: endId, clearEndDateFieldId: endId == null), mode)),
-              child: const Text('ذخیره')),
+              child: Text('databaseTimeline.save'.tr())),
           ],
         )));
     if (result == null || !mounted || _savingLayout) return;
@@ -740,7 +756,9 @@ class _TimelinePageState extends State<TimelinePage> {
       _invalidateCategories();
       _refreshDates();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ذخیره چیدمان ناموفق بود.')));
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('databaseTimeline.saveFailed'.tr()),
+      ));
     } finally { if (mounted) setState(() => _savingLayout = false); }
   }
 
@@ -887,7 +905,7 @@ class _TimelinePageState extends State<TimelinePage> {
         Row(children: [
           if (tableWidth > 0) tableCell(
             Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text('نام وظیفه',
+              child: Text('databaseTimeline.taskName'.tr(),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
             height: _headerHeight,
           ),
@@ -958,7 +976,7 @@ class _TimelinePageState extends State<TimelinePage> {
               border: Border.all(color: colors.primary), borderRadius: BorderRadius.circular(4)))),
           if (first == null) PositionedDirectional(start: 8, top: 4, bottom: 4, child: IgnorePointer(
             child: Row(children: [Icon(Icons.add, size: 16, color: colors.onSurfaceVariant), const SizedBox(width: 4),
-              Text('جدید؛ کلیک یا کشیدن برای تعیین بازه', style: TextStyle(color: colors.onSurfaceVariant))]))),
+              Text('databaseTimeline.clickOrDragToSetRange'.tr(), style: TextStyle(color: colors.onSurfaceVariant))]))),
         ]))),
     );
   }
@@ -993,17 +1011,27 @@ class _TimelinePageState extends State<TimelinePage> {
             try {
               final result = await CellBackendService.getCell(viewId: widget.view.id,
                 cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
-              if (result.isFailure) return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن'));
+              if (result.isFailure) return MapEntry(
+                row.rowId,
+                const _TimelineCategory('__error', ''),
+              );
               final data = result.getOrThrow().data;
               if (field.fieldType == FieldType.Checkbox) {
                 final checked = data.isNotEmpty && CheckboxCellDataPB.fromBuffer(data).isChecked;
-                return MapEntry(row.rowId, _TimelineCategory(checked ? 'yes' : 'no', checked ? 'انجام‌شده' : 'انجام‌نشده',
+                return MapEntry(row.rowId, _TimelineCategory(
+                  checked ? 'yes' : 'no',
+                  '',
                   checked ? SelectOptionColorPB.Green : null));
               }
               final option = data.isEmpty ? null : SelectOptionCellDataPB.fromBuffer(data).selectOptions.firstOrNull;
-              return MapEntry(row.rowId, option == null ? const _TimelineCategory('__empty', 'بدون مقدار') :
+              return MapEntry(row.rowId, option == null ? const _TimelineCategory(
+                '__empty', '',
+              ) :
                 _TimelineCategory(option.id, option.name, option.color));
-            } catch (_) { return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن')); }
+            } catch (_) { return MapEntry(
+              row.rowId,
+              const _TimelineCategory('__error', ''),
+            ); }
           }));
           if (!mounted || generation != _categoryGeneration) return;
           setState(() => map.addEntries(batch));
@@ -1027,7 +1055,8 @@ class _TimelinePageState extends State<TimelinePage> {
     final labels = <String, _TimelineCategory>{};
     final members = <String, List<RowInfo>>{};
     for (final row in rows) {
-      final cat = _categories[groupId]?[row.rowId] ?? const _TimelineCategory('__pending', 'در حال خواندن');
+      final cat = _categories[groupId]?[row.rowId] ??
+          const _TimelineCategory('__pending', '');
       labels[cat.id] = cat;
       members.putIfAbsent(cat.id, () => []).add(row);
     }
@@ -1045,10 +1074,19 @@ class _TimelinePageState extends State<TimelinePage> {
         if (category.color != null) ...[
           Icon(Icons.circle, size: 10, color: category.color!.toColor(context)), const SizedBox(width: 5),
         ],
-        Flexible(child: Text(category.name, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
-        const SizedBox(width: 8), Text(_persianDigits(section.count.toString()), style: Theme.of(context).textTheme.bodySmall),
+        Flexible(child: Text(_categoryLabel(category), overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+        const SizedBox(width: 8), Text(_localizedCount(context, section.count), style: Theme.of(context).textTheme.bodySmall),
       ])));
   }
+
+  String _categoryLabel(_TimelineCategory category) => switch (category.id) {
+    '__error' => 'databaseTimeline.categoryReadFailed'.tr(),
+    '__empty' => 'databaseTimeline.noValue'.tr(),
+    '__pending' => 'databaseTimeline.loadingValue'.tr(),
+    'yes' => 'databaseTimeline.completed'.tr(),
+    'no' => 'databaseTimeline.notCompleted'.tr(),
+    _ => category.name,
+  };
 
   Widget _buildTaskTableRow(BuildContext context, RowInfo row) {
     final entry = _hierarchy[row.rowId];
@@ -1064,7 +1102,9 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _expandTaskButton(SubItemEntry entry) => SizedBox(width: 24, height: 28, child: IconButton(
     padding: EdgeInsets.zero, iconSize: 16,
-    tooltip: _collapsedTasks.contains(entry.id) ? 'باز کردن زیرمجموعه‌ها' : 'بستن زیرمجموعه‌ها',
+    tooltip: (_collapsedTasks.contains(entry.id)
+        ? 'databaseTimeline.expandSubtasks'
+        : 'databaseTimeline.collapseSubtasks').tr(),
     onPressed: () => setState(() {
       if (!_collapsedTasks.add(entry.id)) _collapsedTasks.remove(entry.id);
     }),
@@ -2002,11 +2042,15 @@ class _TimelinePageState extends State<TimelinePage> {
           }
         }
       } catch (_) { complete = false; }
-      if (!complete && mounted) ScaffoldMessenger.maybeOf(this.context)?.showSnackBar(const SnackBar(content: Text('وظیفه ساخته شد؛ ذخیره کامل بازه تأیید نشد.')));
+      if (!complete && mounted) ScaffoldMessenger.maybeOf(this.context)?.showSnackBar(SnackBar(
+        content: Text('databaseTimeline.createdRangeSaveFailed'.tr()),
+      ));
     }
     if (mounted && context.mounted) { _refreshDates(); _goToDate(date); unawaited(_openRowNow(context, row)); }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ایجاد وظیفه ناموفق بود.')));
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('databaseTimeline.createTaskFailed'.tr()),
+      ));
     } finally { if (mounted) setState(() => _creatingRow = false); }
   }
 

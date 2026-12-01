@@ -22,7 +22,7 @@
 - بازبینی P06: جلوگیری از بازنویسی فهرست قالبِ تغییرکرده پیش از ذخیره اضافه شد، اما رقابت هم‌زمان میان خواندن و نوشتن بدون CAS سرور همچنان باز است.
 
 - بهینه‌سازی listener نمودار Dashboard در کد افزوده شده؛ اثر اعلان‌های ویرایش سلول، sync و کارایی روی دادهٔ واقعی نیازمند QA است.
-- P04.03 / CSV ردیف ۳۰۲ Timeline: tooltipها و برچسب‌های toolbar، خطای خواندن تاریخ و شمارندهٔ بدون تاریخ در Flutter به ترجمهٔ fa/en و رقم locale متصل شدند؛ تست ویجت RTL/LTR اضافه شد اما اجرا نشده است. منطق Calendar، Chart، pagination و API مشترک bulk editor تغییر نکرد؛ مدل بومی Timeline، کنترل دسترس‌پذیری پلتفرمی و QA همچنان بازند.
+- P04.03 / CSV ردیف ۳۰۲ Timeline: toolbar، dialog ردیف‌های بدون تاریخ، تنظیمات، labelهای محور/جدول، status گروه‌ها، ساخت وظیفه و tooltip زیرمجموعه‌ها به ترجمهٔ fa/en متصل شدند؛ شمارنده با locale هماهنگ است و status cacheشده پس از تعویض زبان دوباره resolve می‌شود. تست ویجت برای fa/en و RTL/LTR اضافه شد اما اجرا نشده است. Calendar route/state، Chart، pagination و API مشترک bulk editor تغییر نکردند. رشته‌های dependency از helper دو‌زبانه می‌آیند؛ weekday/Jalali helpers عمداً خارج از این اصلاح‌اند. مدل بومی Timeline، دسترس‌پذیری پلتفرمی و QA همچنان بازند.
 ### ممیزی P12/P14/P15 — تکمیل ۱ دسامبر ۲۰۲۶
 
 - **P12 تقویم مستقل:** Calendar موجود یک view روی دیتابیس است؛ route تقویم workspace و تجمیع چند data source پیدا نشد. Notion Calendar، چند تقویم، رزرو/اشتراک availability و اپ موبایل تقویم همچنان غایب‌اند. زیرگام‌های محلی: شروع هفته از هر هفت روز locale در desktop/mobile، سربرگ به زبان رابط، و تازه‌شدن رویداد هم‌روز در agenda موبایل پس از ویرایش بدون بستن صفحه. Google/Outlook sync، timezone/recurrence بین سرویس‌ها، conflict، booking و notification تا آماده‌شدن API/OAuth و backend باز می‌مانند.
