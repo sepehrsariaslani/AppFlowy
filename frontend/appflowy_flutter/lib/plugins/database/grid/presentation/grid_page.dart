@@ -49,6 +49,7 @@ import 'grid_scroll.dart';
 import 'grid_row_selection.dart';
 import 'grid_sub_items.dart';
 import 'grid_task_dependencies.dart';
+import 'grid_sprints.dart';
 import 'layout/layout.dart';
 import 'layout/sizes.dart';
 import 'widgets/footer/grid_footer.dart';
@@ -464,6 +465,8 @@ class _GridPageContentState extends State<GridPageContent> {
               GridSubItemsButton(onOpenRow: (id) => widget.openRow(context, id)),
             if (!widget.shrinkWrap)
               const GridTaskDependenciesButton(),
+            if (!widget.shrinkWrap)
+              const GridSprintsButton(),
             _GridHeader(
               headerScrollController: headerScrollController,
               editable: context.read<PageAccessLevelBloc>().state.isEditable,

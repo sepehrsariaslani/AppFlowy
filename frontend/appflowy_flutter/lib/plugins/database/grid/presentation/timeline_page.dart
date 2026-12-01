@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mo
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
@@ -268,6 +269,8 @@ class _TimelinePageState extends State<TimelinePage> {
           GridTaskDependenciesButton(onChanged: (graph) {
             if (mounted) setState(() => _dependencies = graph);
           }),
+        if (!widget.shrinkWrap)
+          const GridSprintsButton(),
         _buildToolbar(
           context,
           dateFields,

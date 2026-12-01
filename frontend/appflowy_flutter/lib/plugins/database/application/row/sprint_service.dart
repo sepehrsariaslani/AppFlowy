@@ -91,7 +91,9 @@ class SprintService {
   static Future<SprintPlan> assign(String viewId,SprintPlan expected,String row,
     String? sprintId,bool Function() valid) async {
     await SubItemService.checkWrite(viewId);
-    await _checkRow(viewId,row);
+    // Moving to backlog only removes metadata. This also repairs a stale
+    // assignment to a deleted row without deleting or changing any cell.
+    if (sprintId != null) await _checkRow(viewId,row);
     return _save(viewId,expected,(p)=>p.assign(row,sprintId),valid);
   }
 

@@ -32,6 +32,7 @@ import 'grid_scroll.dart';
 import 'grid_row_selection.dart';
 import 'grid_sub_items.dart';
 import 'grid_task_dependencies.dart';
+import 'grid_sprints.dart';
 import 'layout/sizes.dart';
 import 'widgets/header/mobile_grid_header.dart';
 import 'widgets/mobile_fab.dart';
@@ -291,6 +292,8 @@ class _GridPageContentState extends State<GridPageContent> {
                     }),
                   if (!widget.shrinkWrap)
                     const GridTaskDependenciesButton(),
+                  if (!widget.shrinkWrap)
+                    const GridSprintsButton(),
                   _GridHeader(
                     contentScrollController: contentScrollController,
                     reorderableController: reorderableController,
