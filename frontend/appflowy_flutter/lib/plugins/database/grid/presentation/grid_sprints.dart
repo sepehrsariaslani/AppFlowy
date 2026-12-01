@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'dart:convert';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 
@@ -38,7 +39,7 @@ class GridSprintsButton extends StatelessWidget {
       child:TextButton.icon(
         icon:const Icon(Icons.flag_outlined,size:18),
         label:Text(_tr(context,'اسپرینت‌ها','Sprints')),
-        onPressed:()=>showDialog<void>(context:context,
+        onPressed:()=>showDatabaseFeatureDialog<void>(context:context,
           builder:(_)=>_SprintsDialog(controller:bloc.databaseController,editable:editable)),
       ),
     );
@@ -46,7 +47,7 @@ class GridSprintsButton extends StatelessWidget {
 }
 
 Future<void> showSprintsManager(BuildContext context, DatabaseController controller, bool editable) =>
-  showDialog<void>(context: context, builder: (_) => _SprintsDialog(controller: controller, editable: editable));
+  showDatabaseFeatureDialog<void>(context: context, builder: (_) => _SprintsDialog(controller: controller, editable: editable));
 
 class _SprintsDialog extends StatefulWidget {
   const _SprintsDialog({required this.controller,required this.editable});
@@ -165,7 +166,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _create() async {
     final plan=_plan;
-    final draft=await showDialog<Sprint>(context:context,builder:(_)=>const _SprintDraftDialog());
+    final draft=await showDatabaseFeatureDialog<Sprint>(context:context,builder:(_)=>const _SprintDraftDialog());
     if (!_valid||draft==null||!identical(plan,_plan)) return;
     await _run((p)=>SprintService.create(_viewId,p,draft,()=>_valid),
       selectAfter:draft.id,selectNew:true);
@@ -173,7 +174,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _edit(Sprint sprint) async {
     final plan=_plan;
-    final draft=await showDialog<Sprint>(context:context,
+    final draft=await showDatabaseFeatureDialog<Sprint>(context:context,
       builder:(_)=>_SprintDraftDialog(existing:sprint));
     if (!_valid||draft==null||!identical(plan,_plan)) return;
     await _run((p)=>SprintService.edit(_viewId,p,draft,()=>_valid));
@@ -194,7 +195,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Future<void> _configure() async {
     final plan=_plan;
     final fields=widget.controller.fieldController.fieldInfos.where((f)=>f.fieldType==FieldType.Checkbox).toList();
-    final selected=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
+    final selected=await showDatabaseFeatureDialog<String>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'ویژگی تکمیل وظایف','Completion property')),
       content:SizedBox(width:400,child:fields.isEmpty
         ?Text(_tr(c,'ابتدا یک ویژگی چک‌باکس در دیتابیس بسازید.','Create a checkbox property in the database first.'))
@@ -212,7 +213,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Future<void> _assign(String row) async {
     final plan=_plan;
     if (plan==null||!_canEdit) return;
-    final target=await showDialog<_SprintDestination>(context:context,builder:(c)=>AlertDialog(
+    final target=await showDatabaseFeatureDialog<_SprintDestination>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'انتقال وظیفه','Move task')),
       content:SizedBox(width:400,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         ListTile(title:Text(_tr(c,'بک‌لاگ','Backlog')),
@@ -255,14 +256,14 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     final planned=plan.upcoming.firstOrNull;
     final proposed=planned??Sprint(id:const Uuid().v4(),name:_tr(context,'اسپرینت بعدی','Next sprint'),
       start:Sprint.day(nextStart),end:Sprint.day(DateTime(nextStart.year,nextStart.month,nextStart.day+duration-1)));
-    final next=await showDialog<Sprint>(context:context,
+    final next=await showDatabaseFeatureDialog<Sprint>(context:context,
       builder:(_)=>_SprintDraftDialog(existing:proposed,confirmNext:true));
     if(!_valid||next==null||!identical(plan,_plan))return;
     if(next.start.compareTo(sprint.end)<=0){
       setState(()=>_error=true);
       return;
     }
-    final destination=await showDialog<String>(context:context,builder:(c)=>AlertDialog(
+    final destination=await showDatabaseFeatureDialog<String>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'پایان اسپرینت','Complete sprint')),
       content:SizedBox(width:420,child:SingleChildScrollView(child:Column(
         mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -281,7 +282,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ));
     if(!_valid||destination==null||!identical(plan,_plan))return;
-    final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+    final confirmed=await showDatabaseFeatureDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'پایان اسپرینت و شروع بعدی','Complete and start next sprint')),
       content:Text(_tr(c,'اسپرینت فعلی بسته و اسپرینت بعدی فعال می‌شود.','The current sprint closes and the next becomes active.')),
       actions:[
