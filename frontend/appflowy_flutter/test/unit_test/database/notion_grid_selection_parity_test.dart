@@ -30,4 +30,15 @@ void main(){
     expect(c.isSelecting,isFalse);
     expect(c.selectedRowIds,isEmpty);
   });
+  test('explicit deletion removes only the deleted row selection',(){
+    final c=GridRowSelectionController();
+    addTearDown(c.dispose);
+    c.toggle('filtered-out');
+    c.toggle('deleted');
+
+    c.removeDeletedRows(['deleted']);
+
+    expect(c.selectedRowIds,{'filtered-out'});
+    expect(c.isSelecting,isTrue);
+  });
 }

@@ -20,6 +20,7 @@
 
 - بازبینی P10: بازبودن سند در حافظهٔ Rust مجوز فعلی کاربر را اثبات نمی‌کند؛ دسترسی snapshot پس از لغو اشتراک به guard مستقل backend و تست نیاز دارد.
 - بازبینی P06: جلوگیری از بازنویسی فهرست قالبِ تغییرکرده پیش از ذخیره اضافه شد، اما رقابت هم‌زمان میان خواندن و نوشتن بدون CAS سرور همچنان باز است.
+- P04.01: Flutter summary/page در Gallery/List اکنون initial و refresh را با generation مشترک نگهبانی می‌کند؛ پاسخ موفق یا خطای دیررس نادیده گرفته می‌شود، حداکثر چهار درخواست صفحه هم‌زمان اجرا می‌شود و selection فقط با حذف واقعی پاک می‌شود. `DatabasePB.rows` و cache ردیف هنوز eager هستند؛ تولید binding، تست/build، race اعلان و QA دسترسی/قفل/Sync باز است.
 
 - بهینه‌سازی listener نمودار Dashboard در کد افزوده شده؛ اثر اعلان‌های ویرایش سلول، sync و کارایی روی دادهٔ واقعی نیازمند QA است.
 - P01.08 Persian/RTL: ۹۶ کلید `settings.shortcutsPage.*` اکنون در fa ترجمه شده‌اند؛ هر ۹۶ کلید call site Dart دارند. CSV line 158 (Keyboard shortcuts) و line 117 (Equation block، برچسب inline equation) شاهد این بسته‌اند؛ QA ترتیب میانبر و LTR/RTL هنوز باز است.

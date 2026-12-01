@@ -10,6 +10,14 @@
 
 Gallery/List اعلان `GroupRowsNotificationPB` را روی هر گروه فقط به‌عنوان invalidation در نظر می‌گیرند؛ indexهای اعلان روی cache ناقص اعمال نمی‌شوند. تغییر ساختار گروه نیز summaryها را دوباره می‌خواند. برای `DidGroupByField`، Rust باید controller جدید را قبل از اعلان در view editor نصب کند؛ وگرنه listener می‌تواند summary یا صفحه را از controller قبلی بخواند. این ترتیب در `v_group_by_field` اصلاح شده است. خطای summary یا page در UI پیام ترجمه‌شده و retry دارد. token revision پایدارسازی‌شده یا مجوز نیست و فقط برای عمر همان view editor اعتبار دارد.
 
+## نسل درخواست، صف صفحه و انتخاب ردیف
+
+`DatabaseController._loadGroups` برای viewهای paged summary اولیه نمی‌فرستد. پس از موفقیت بارگیری Grid، Gallery/List و callback invalidation هر دو از `GalleryPage._refreshGroupSummaries` و `RequestGeneration` مشترک می‌گذرند. شروع درخواست جدید همهٔ completionهای قبلی را supersede می‌کند؛ پاسخ تازه، خطای داخل نتیجه و exception فقط در generation جاری و تا وقتی صفحه mounted است اعمال می‌شوند. dispose نیز generation را باطل می‌کند. تست واحد completion موفق دیررس، خطای دیررسِ بازگشتی و exception دیررس را پوشش می‌دهد.
+
+درخواست‌های صفحهٔ گروه ابتدا در صف قرار می‌گیرند و حداکثر چهار درخواست هم‌زمان اجرا می‌شود؛ revision هنگام dispatch از summary جاری خوانده می‌شود و اعتبار پاسخ همچنان با epoch گروه و revision سنجیده می‌شود. تعداد گروه‌های صف‌شده به تعداد گروه‌های نیازمند صفحهٔ اول وابسته است، اما concurrency به چهار محدود می‌ماند.
+
+انتخاب Gallery/List با union ردیف‌های Grid و گروه‌های ممکن است stale یا فیلترشده prune نمی‌شود. callback حذف از changeset فقط IDهایی را می‌فرستد که در همان changeset دوباره درج نشده‌اند؛ بنابراین حذف واقعی انتخاب را پاک می‌کند، درحالی‌که جابه‌جایی گروهی با همان ID انتخاب را حفظ می‌کند. گروه بسته، ردیف بارگیری‌نشده یا ردیف خارج از فیلتر به‌تنهایی دلیل حذف انتخاب نیست.
+
 ## قرارداد API Rust و گام اتصال Flutter
 
 API فعلی `GetGroups` برای consumerهای موجود دست‌نخورده مانده تا Board و دیگر مصرف‌کنندگان همان لیست کامل و اعلان‌ها را دریافت کنند. مسیر additive برای Gallery/List این قرارداد را دارد:

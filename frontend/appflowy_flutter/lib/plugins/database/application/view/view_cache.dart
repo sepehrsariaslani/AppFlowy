@@ -52,9 +52,15 @@ class DatabaseViewCache {
           // Update the cache
           _rowCache.applyRowsChanged(changeset);
 
-          if (changeset.deletedRows.isNotEmpty) {
+          final reinsertedRowIds = changeset.insertedRows
+              .map((insertedRow) => insertedRow.rowMeta.id)
+              .toSet();
+          final deletedRowIds = changeset.deletedRows
+              .where((rowId) => !reinsertedRowIds.contains(rowId))
+              .toList(growable: false);
+          if (deletedRowIds.isNotEmpty) {
             for (final callback in _callbacks) {
-              callback.onRowsDeleted?.call(changeset.deletedRows);
+              callback.onRowsDeleted?.call(deletedRowIds);
             }
           }
 
