@@ -12,6 +12,8 @@ import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/application/workspace/workspace_service.dart';
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/search_icon.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -153,7 +155,10 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       final workspace = (await UserBackendService.getCurrentWorkspace()).getOrThrow();
       if (!_valid || workspace.id != widget.workspaceId) return;
       final service = WorkspaceService(workspaceId: widget.workspaceId, userId: profile.id);
-      final privateRoots = (await service.getPrivateViews()).getOrThrow().map((v) => v.id).toSet();
+      final privateResult = await service.getPrivateViews();
+      final privateRoots = widget.isLocal
+          ? privateResult.getOrThrow().map((v) => v.id).toSet()
+          : <String>{};
       final all = (await ViewBackendService.getAllViews()).getOrThrow().items;
       final recent = await getIt<CachedRecentService>().recentViews();
       final favorites = (await FavoriteService().readFavorites()).getOrThrow().items;
@@ -248,6 +253,8 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
     if (_busy || !_valid) return;
     setState(() => _busy = true);
     try {
+      final profile = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      if (!_valid || profile?.id.toString() != _userId) return;
       final latest = (await ViewBackendService.getView(view.id)).toNullable();
       if (latest != null && !widget.isArchived(latest) &&
           await _access.canReadPage(latest.id) && _valid) {
