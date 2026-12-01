@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -23,11 +24,13 @@ class EditableFormulaCell extends EditableCellWidget {
     required this.databaseController,
     required this.cellContext,
     required this.expression,
+    this.previewOnly = false,
   });
 
   final DatabaseController databaseController;
   final CellContext cellContext;
   final String expression;
+  final bool previewOnly;
 
   @override
   GridCellState<EditableFormulaCell> createState() =>
@@ -69,6 +72,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     }
     if (oldWidget.databaseController != widget.databaseController ||
         oldWidget.expression != widget.expression ||
+        oldWidget.previewOnly != widget.previewOnly ||
         oldWidget.cellContext != widget.cellContext) {
       _disposeDependencies();
       _listenToDependencies();
@@ -110,9 +114,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       _plan = FormulaDependencyPlan.forController(
         controller: widget.databaseController,
         rootId: widget.cellContext.fieldId,
-        expression: widget.databaseController.formulaForField(
-              widget.cellContext.fieldId,
-            ) ?? widget.expression,
+        expression: widget.previewOnly ? widget.expression :
+            widget.databaseController.formulaForField(widget.cellContext.fieldId) ?? widget.expression,
       );
     } catch (error) {
       _dependencyError = error is FormatException
@@ -358,6 +361,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   }
 
   Future<void> _editFormula() async {
+    if (widget.previewOnly) return;
+    final viewId = widget.databaseController.viewId;
+    if (!await canWriteView(viewId) || !mounted || widget.databaseController.viewId != viewId) return;
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;
@@ -367,8 +373,15 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       initialName: field.name,
       initialExpression: widget.expression,
       initialFieldId: field.id,
+      rowPreviewBuilder: (expression) => EditableFormulaCell(
+        databaseController: widget.databaseController,
+        cellContext: widget.cellContext,
+        expression: expression,
+        previewOnly: true,
+      ),
     );
-    if (draft == null || !mounted) return;
+    if (draft == null || !mounted || widget.databaseController.viewId != viewId) return;
+    if (!await canWriteView(viewId) || !mounted || widget.databaseController.viewId != viewId) return;
 
     final updateName = await FieldBackendService(
       viewId: widget.databaseController.viewId,
@@ -418,6 +431,27 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
               ),
       ),
     );
+    if (widget.previewOnly) {
+      final type = switch (result) {
+        _FormulaLoading() => 'در حال خواندن',
+        _FormulaError() => 'خطا',
+        bool() => 'Boolean',
+        num() => 'Number',
+        DateTime() || FormulaDateRangeValue() => 'Date',
+        FormulaPageReference() => 'Page',
+        Iterable() => 'List',
+        null => 'Empty',
+        _ => 'Text',
+      };
+      return Row(children: [
+        Expanded(child: hasError
+            ? Padding(padding: const EdgeInsets.all(8), child: Text(result.message,
+                style: TextStyle(color: Theme.of(context).colorScheme.error)))
+            : AbsorbPointer(child: content)),
+        Padding(padding: const EdgeInsetsDirectional.only(end: 8),
+          child: Text(type, style: Theme.of(context).textTheme.bodySmall)),
+      ]);
+    }
     return Tooltip(
       message: hasError ? result.message : 'ویرایش فرمول',
       child: InkWell(
