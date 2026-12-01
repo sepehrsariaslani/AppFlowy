@@ -30,6 +30,7 @@ import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 
 import 'grid_scroll.dart';
 import 'grid_row_selection.dart';
+import 'grid_sub_items.dart';
 import 'layout/sizes.dart';
 import 'widgets/header/mobile_grid_header.dart';
 import 'widgets/mobile_fab.dart';
@@ -279,6 +280,14 @@ class _GridPageContentState extends State<GridPageContent> {
                     GridRowSelectionToolbar(
                       controller: _rowSelectionController,
                     ),
+                  if (!widget.shrinkWrap)
+                    GridSubItemsButton(onOpenRow: (id) {
+                      final bloc = context.read<GridBloc>();
+                      context.push(MobileRowDetailPage.routeName, extra: {
+                        MobileRowDetailPage.argRowId: id,
+                        MobileRowDetailPage.argDatabaseController: bloc.databaseController,
+                      });
+                    }),
                   _GridHeader(
                     contentScrollController: contentScrollController,
                     reorderableController: reorderableController,
