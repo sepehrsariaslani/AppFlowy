@@ -606,6 +606,8 @@
 
 - درج پیام AI در صفحه اکنون پاسخ درخواست‌های متن و بلوک و وجود شناسه‌ها در سند باز را بررسی می‌کند؛ اتمیک بودن، تأیید ذخیرهٔ پایدار و sync، تعارض هم‌زمان و QA بازند.
 
+- ۱ دسامبر — بازبینی P09 روی base `43bd33b`: client trait و callsiteهای Cloud از نظر امضا با هم جور هستند، اما compile اجرا نشده است. در Cloud API rev پین `592f644`، guest/share list/get/put/revoke همه `FeatureNotAvailable` هستند؛ این pin نسخهٔ server deployment را مشخص نمی‌کند و URL runtime کاربر در این checkout معلوم نیست. AppFlowy-Cloud legacy archive شده و deploymentهای فعال فعلی از codebase تجاری می‌آیند؛ پشتیبانی backend باید با همان URL/version و حساب آزمایشی اثبات شود. در آفلاین Local فهرست خالی است؛ Cloud workspace خطا می‌گیرد و stale SQLite را به‌عنوان پاسخ نمی‌دهد. policy محلی برای owner/Local و direct member/guest، revoke، nested، error و cache قدیمی تست اضافه دارد؛ اجرای تست/build و QA واقعی انجام نشده است. تا تأیید effective ACL/freshness و authorization هنگام بازکردن سند، این مسیر merge-ready نیست.
+
 - نمایش و بازکردن ارجاع وب chat اکنون از نشانی اعتبارسنجی‌شدهٔ مشترک استفاده می‌کند و خطای metadata محتوای خام را در log نمی‌نویسد؛ مجوز و صحت منبع و رفتار redirect هنوز تأیید نشده است.
 
 - ۱ دسامبر — feat: فعال‌سازی صفحه‌کلید ردیف کارت؛ P04.01. RowCardContainer در List و سایر نماهای استفاده‌کننده با Tab فوکوس و با Enter/Space فعال می‌شود؛ callback کلیک و Shift حفظ شده‌اند. آزمون ویجت افزوده شده ولی تست، analyze، build و QA اجرا نشده‌اند؛ رفتار فوکوس در RTL و کنترل‌های توکار همچنان نیازمند بررسی است.
