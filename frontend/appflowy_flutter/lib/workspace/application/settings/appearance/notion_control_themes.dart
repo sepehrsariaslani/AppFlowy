@@ -14,21 +14,43 @@ class NotionControlThemes {
     return states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant;
   }
 
+  Color _interaction(Set<WidgetState> states) {
+    if (states.contains(WidgetState.disabled)) return Colors.transparent;
+    if (states.contains(WidgetState.pressed)) {
+      return colors.primary.withValues(alpha: .16);
+    }
+    if (states.contains(WidgetState.focused)) {
+      return colors.primary.withValues(alpha: .14);
+    }
+    if (states.contains(WidgetState.hovered)) {
+      return colors.onSurface.withValues(alpha: .08);
+    }
+    return Colors.transparent;
+  }
+
   CheckboxThemeData get checkbox => CheckboxThemeData(
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
-    side: BorderSide(color: colors.onSurfaceVariant),
+    side: WidgetStateBorderSide.resolveWith((states) => BorderSide(
+      color: states.contains(WidgetState.disabled)
+          ? colors.onSurface.withValues(alpha: .30)
+          : colors.onSurfaceVariant,
+    )),
+    overlayColor: WidgetStateProperty.resolveWith(_interaction),
     fillColor: WidgetStateProperty.resolveWith((states) =>
       states.contains(WidgetState.selected) ? _selection(states) : Colors.transparent),
-    checkColor: WidgetStatePropertyAll(colors.onPrimary),
+    checkColor: WidgetStateProperty.resolveWith((states) =>
+      states.contains(WidgetState.disabled) ? colors.surface : colors.onPrimary),
     materialTapTargetSize: mobile ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
   );
 
   RadioThemeData get radio => RadioThemeData(
     fillColor: WidgetStateProperty.resolveWith(_selection),
+    overlayColor: WidgetStateProperty.resolveWith(_interaction),
     materialTapTargetSize: mobile ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
   );
 
   SwitchThemeData get toggle => SwitchThemeData(
+    overlayColor: WidgetStateProperty.resolveWith(_interaction),
     thumbColor: WidgetStateProperty.resolveWith((states) =>
       states.contains(WidgetState.disabled) ? colors.onSurface.withValues(alpha: .30)
           : states.contains(WidgetState.selected) ? colors.onPrimary : colors.surface),
