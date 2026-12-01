@@ -5,7 +5,7 @@ import 'package:appflowy/plugins/database/grid/application/row/row_detail_bloc.d
 import 'package:appflowy/plugins/database/grid/presentation/widgets/common/type_option_separator.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_banner.dart';
-import 'package:appflowy/plugins/database/widgets/row/row_property.dart';
+import 'package:appflowy/plugins/database/widgets/row/row_layout_properties.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/banner.dart';
 import 'package:appflowy/plugins/document/presentation/editor_drop_handler.dart';
@@ -191,9 +191,8 @@ class _DatabaseDocumentPageState extends State<DatabaseDocumentPage> {
                         left: padding.left,
                         right: padding.right,
                       ),
-                      child: RowPropertyList(
-                        viewId: databaseController.viewId,
-                        fieldController: databaseController.fieldController,
+                      child: RowLayoutProperties(
+                        controller: databaseController,
                         cellBuilder: EditableCellBuilder(
                           databaseController: databaseController,
                         ),
