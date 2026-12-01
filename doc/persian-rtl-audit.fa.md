@@ -9,11 +9,11 @@
 | وضعیت پس از این مرحله | تعداد برگ‌های JSON |
 |---|---:|
 | en-US | 3,407 |
-| fa | 1,564 |
-| موجود در en-US و غایب در fa | 1,858 |
+| fa | 1,601 |
+| موجود در en-US و غایب در fa | 1,821 |
 | فقط در fa | 15 |
 
-پس از انتقال ۶۱ ترجمهٔ دارای call site از بستهٔ Workspace settings، ۱٬۵۴۹ برگ از en-US در fa مقدار دارند؛ ۱٬۸۵۸ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
+پس از انتقال بسته‌های Workspace settings و newSettings، ۱٬۵۸۶ برگ از en-US در fa مقدار دارند؛ ۱٬۸۲۱ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
@@ -62,13 +62,17 @@
 
 ۴۷ کلید `settings.workspacePage.*` از ۴۹ و ۱۴ کلید `settings.appearance.documentSettings.*` از ۱۵ منتقل شدند؛ هر ۶۱ کلید call site مستقیم Dart دارند و ساختار/placeholder با en-US برابر است. سه کلید `settings.workspacePage.appearance.description`، `settings.workspacePage.resetWidth.resetSuccess` و `settings.appearance.documentSettings.changeWidth` بدون ارجاع مستقیم باقی ماندند. تغییر رفتار یا رنگ انجام نشد. کاتالوگ: «Workspace settings»، data row 323 (CSV line 324). QA اجرایی باز است.
 
+### newSettings — ترجمهٔ ۳۷ کلید مستقیم؛ QA باز
+
+از ۶۹ کلید غایب `newSettings.*`، ۳۴ کلید `newSettings.myAccount.*` و سه کلید `newSettings.syncState.*` که call site مستقیم داشتند ترجمه شدند. سه reference محلی `@:...` و placeholderهای `{min}`/`{max}` حفظ شدند؛ اعداد متغیر با FSI/PDI از متن RTL جدا هستند. متن تأیید حذف حساب به فارسی ترجمه شد؛ کد پذیرش متن محلی و عبارت‌های انگلیسی موجود را نگه می‌دارد. ۳۲ کلید بی‌ارجاع (۱۷ کلید دیگر myAccount و ۱۵ workplace) منتقل نشدند. کاتالوگ: «Account settings»، data row 1 (CSV line 2). در `PasswordSuffixIcon` فاصلهٔ trailing از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند. رفتار و رنگ دست‌نخورده‌اند؛ QA ورودی حذف حساب و RTL فرم رمز عبور باز است.
+
 ## شکاف‌های ترجمه به تفکیک اولویت
 
 تعدادهای زیر برگ‌های غایب فعلی از scan ایستا هستند؛ پیش از ترجمه هر بسته باید call site و فعال‌بودن مسیر بررسی شود.
 
 | اولویت | بخش‌ها | برگ غایب | اقدام |
 |---|---|---:|---|
-| بالا | `settings`, `newSettings` | 553 | میانبرها کامل‌اند و ۶۱ کلید مستقیم Workspace/document settings افزوده شد؛ باقی‌مانده را از روی call siteهای محلی دسکتاپ/موبایل انتخاب کن. |
+| بالا | `settings`, `newSettings` | 516 | میانبرها و ۹۸ کلید مستقیم settings/newSettings ترجمه شده‌اند؛ باقی‌مانده را از روی call siteهای محلی دسکتاپ/موبایل انتخاب کن. |
 | بالا | `document`, `editor` | 402 | منوها، پیام‌های خطا/خالی، tooltip و فرمان‌های پرکاربرد ادیتور؛ رشته‌های code، URL و فرمول باید LTR بمانند. |
 | بالا | `grid`, `board` | 186 | property، گروه، فیلتر، کارت و مسیرهای موبایل دیتابیس؛ موارد Cloud جدا بمانند. |
 | متوسط | `signIn`, `autoUpdate`, `favorite`, `trash`, `pageStyle` | 82 | پیام‌های قابل‌مشاهدهٔ ورود، بازیابی، به‌روزرسانی و تنظیم صفحه. `error` و `errorDialog` از این بسته خارج شده‌اند. |
@@ -87,12 +91,13 @@
 | باز | Grid/List/Board و نماهای دیگر | موقعیت منو و popover، جهت جابه‌جایی property، متن ترکیبی فارسی/لاتین، کارت‌های موبایل و focus/selection را در RTL و LTR مقایسه کن. |
 | باز | Editor | متن فارسی همراه URL، کد و فرمول؛ caret/selection بعد از wrap، نوار ابزار، منوی context و میانبر صفحه‌کلید را در هر دو جهت بازبینی کن. |
 | اصلاح ایستای کد شد، QA باز | Workspace switcher | در `_sidebar_workspace_menu.dart` آیکون پیشرو و اقدام‌های انتهایی با `PositionedDirectional` روی start/end قرار گرفتند و فاصلهٔ اقدام با `EdgeInsetsDirectional` تنظیم شد؛ پیش‌تر stack overlay با جایگاه فیزیکی چپ/راست با `FlowyButton` جهت‌دار هم‌راستا نبود. رفتار RTL/LTR، hover و حداقل هدف لمسی هنوز runtime بررسی نشده است. |
+| اصلاح ایستای کد شد، QA باز | فرم رمز عبور | آیکون trailing در `PasswordSuffixIcon` اکنون از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند؛ پیش‌تر فاصله به راست فیزیکی چسبیده بود. حفظ mirror در LTR/RTL و ظاهر Light/Dark هنوز بصری تأیید نشده است. |
 | باز | Workspace، Settings، Share و Dialog | ترتیب آیکون و متن، دکمه‌های trailing، عرض باریک، text scaling، focus و حداقل هدف لمسی را در Light/Dark و هر دو جهت بازبینی کن. |
 | بررسی ایستا، runtime باز | تایپوگرافی | `defaultFontFamily` برابر Peyda است و ۹ وزن آن در `pubspec.yaml` ثبت شده‌اند. پوشش واقعی حروف فارسی/لاتین، fallback نمادها و خوانایی در Light/Dark هنوز بصری بررسی نشده است. |
 
 ## گام‌های بعد
 
-1. ۵۵۳ کلید غایب `settings/newSettings` و سپس Editor/Database را با call site و row ID اولویت‌بندی کن؛ Cloud را تا صف پایانی نگه دار.
+1. ۵۱۶ کلید غایب `settings/newSettings` و سپس Editor/Database را با call site و row ID اولویت‌بندی کن؛ Cloud را تا صف پایانی نگه دار.
 2. audit سبک Notion در RTL شروع شد: اصلاح ایستای overlay سوییچر Workspace ثبت شد؛ ادامهٔ صفحات workspace، editor، database، settings و dialogs و ثبت اختلاف‌ها باز است.
 3. در هر بسته، `fa.json` را با en-US هم‌ساخت نگه دار و رشته‌های عددی/متغیر، rich-text و کلیدهای fallback را بازبینی کن.
 4. پس از جمع‌شدن کدنویسی مطابق برنامهٔ اصلی، تست/build و QA تصویری را در فارسی RTL و انگلیسی LTR، موبایل/دسکتاپ و تم روشن/تیره اجرا و شاهد را اینجا ثبت کن.
