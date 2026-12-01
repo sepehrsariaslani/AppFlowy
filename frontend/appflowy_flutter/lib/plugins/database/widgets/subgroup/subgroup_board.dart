@@ -45,6 +45,8 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
   Timer? _timer;
   int _generation=0;
   bool _force=false;
+  bool _inFlight=false;
+  bool _pending=false;
   bool _busy=false;
   bool _error=false;
   Set<String> _loadedIds={};
@@ -74,6 +76,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
   void _schedule({bool force=false,Set<String> dirty=const {}}){
     if(!mounted)return;
     ++_generation;
+    _pending=true;
     _force|=force;
     _dirty.addAll(dirty);
     _timer?.cancel();
@@ -81,23 +84,22 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
   }
 
   Future<void> _load() async {
-    if(!mounted||widget.bloc.isClosed)return;
+    if(!mounted||widget.bloc.isClosed||_inFlight||!_pending)return;
+    _inFlight=true;
+    _pending=false;
     final ids=_ids;
     final force=_force;
     final dirty=_dirty.intersection(ids);
     _force=false;
     _dirty.clear();
-    final generation=++_generation;
+    final generation=_generation;
     final field=widget.field;
     final requested=force&&dirty.isEmpty?ids:
       {...ids.difference(_loadedIds),...dirty};
-    if(requested.isEmpty&&setEquals(ids,_loadedIds)){
-      setState(()=>_busy=false);
-      return;
-    }
-    setState((){_busy=true;_error=false;});
     bool valid()=>mounted&&!widget.bloc.isClosed&&generation==_generation&&field==widget.field;
     try{
+      if(requested.isEmpty&&setEquals(ids,_loadedIds))return;
+      setState((){_busy=true;_error=false;});
       final values=await SubgroupService.readRows(viewId:_controller.viewId,
         field:field,ids:requested,stillValid:valid);
       if(valid()){
@@ -105,16 +107,25 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
           _values={for(final id in ids)if(_values.containsKey(id))id:_values[id]!,...values};
           _loadedIds=ids;
         });
+      }else if(mounted&&field==widget.field){
+        // Retry all interrupted reads in the next serialized request.
+        _dirty.addAll(requested);
+        _pending=true;
       }
     }catch(_){
       if(valid())setState((){_values={};_loadedIds={};_error=true;});
-    }finally{
-      if(valid())setState(()=>_busy=false);
       else if(mounted&&field==widget.field){
-        // A superseding notification must not lose invalidated reads.
         _dirty.addAll(requested);
-        _force=true;
-        if(!(_timer?.isActive??false))_schedule();
+        _pending=true;
+      }
+    }finally{
+      _inFlight=false;
+      if(mounted&&!widget.bloc.isClosed){
+        setState(()=>_busy=false);
+        if(_pending){
+          _timer?.cancel();
+          _timer=Timer(const Duration(milliseconds:80),_load);
+        }
       }
     }
   }
@@ -195,7 +206,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                           title:Text('${_name(lane.bucket)} · ${lane.uniqueCount}',
                             style:Theme.of(context).textTheme.labelLarge),
                           children:[
-                            IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                            Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
                               for(final group in columns)
                                 columnBox(Container(
                                   constraints:const BoxConstraints(minHeight:52),
@@ -207,7 +218,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                                       widget.cardBuilder(context,group,item),
                                   ]),
                                 )),
-                            ])),
+                            ]),
                             const SizedBox(height:8),
                           ],
                         ),

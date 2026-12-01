@@ -145,7 +145,7 @@ class _SubgroupSettingsDialog extends StatefulWidget {
   State<_SubgroupSettingsDialog> createState()=>_SubgroupSettingsDialogState();
 }
 class _SubgroupSettingsDialogState extends State<_SubgroupSettingsDialog>{
-  late String? _field=widget.fields.any((f)=>f.id==widget.settings.fieldId)?
+  late String? _field=widget.hasPrimary&&widget.fields.any((f)=>f.id==widget.settings.fieldId)?
     widget.settings.fieldId:null;
   late bool _hideEmpty=widget.settings.hideEmpty;
   @override
