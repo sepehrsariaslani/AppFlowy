@@ -89,9 +89,12 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     }
   }
 
-  late final _expressionController = TextEditingController(
+  late final _expressionController = _FormulaSyntaxController(
     text: _initialExpression(),
   );
+  final _formulaFocus = FocusNode();
+  String _query = '';
+  (String, String, String)? _activeHelp;
   late final List<FieldInfo> _availableFields =
       widget.databaseController.fieldController.fieldInfos
           .where(
@@ -103,6 +106,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   void dispose() {
     _nameController.dispose();
     _expressionController.dispose();
+    _formulaFocus.dispose();
     super.dispose();
   }
 
@@ -125,6 +129,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       text: text,
       selection: TextSelection.collapsed(offset: start + expression.length),
     );
+    _formulaFocus.requestFocus();
   }
 
   static const _functions = <(String, String, String)>[
@@ -152,62 +157,162 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     ('style', 'قالب‌بندی و رنگ متن', 'style("متن", "b", "green")'),
     ('unstyle', 'حذف قالب‌بندی متن', 'unstyle(style("متن", "b"))'),
     ('link', 'ساخت لینک', 'link("جزئیات", "https://example.com")'),
+    ('and', 'همه شرط‌ها', 'and(true, false)'),
+    ('or', 'حداقل یک شرط', 'or(true, false)'),
+    ('not', 'معکوس شرط', 'not(true)'),
+    ('equal', 'مقایسه برابری', 'equal(1, 1)'),
+    ('unequal', 'مقایسه نابرابری', 'unequal(1, 2)'),
+    ('substring', 'بخشی از متن', 'substring("Notion", 0, 3)'),
+    ('contains', 'جست‌وجو در متن', 'contains("Notion", "ot")'),
+    ('test', 'آزمون عبارت منظم', 'test("Notion", "Not")'),
+    ('match', 'تمام تطبیق‌ها', 'match("Notion Notion", "Not")'),
+    ('replace', 'جایگزینی اولین تطبیق', 'replace("Notion", "N", "M")'),
+    ('split', 'جدا کردن متن', 'split("a,b", ",")'),
+    ('repeat', 'تکرار متن', 'repeat("a", 3)'),
+    ('trim', 'حذف فاصله ابتدا و انتها', 'trim(" متن ")'),
+    ('lower', 'حروف کوچک', 'lower("ABC")'),
+    ('upper', 'حروف بزرگ', 'upper("abc")'),
+    ('abs', 'قدر مطلق', 'abs(-2)'),
+    ('ceil', 'گرد کردن به بالا', 'ceil(2.1)'),
+    ('floor', 'گرد کردن به پایین', 'floor(2.9)'),
+    ('sqrt', 'ریشه دوم', 'sqrt(9)'),
+    ('cbrt', 'ریشه سوم', 'cbrt(8)'),
+    ('pow', 'توان', 'pow(2, 3)'),
+    ('ln', 'لگاریتم طبیعی', 'ln(2)'),
+    ('log10', 'لگاریتم پایه ده', 'log10(100)'),
+    ('log2', 'لگاریتم پایه دو', 'log2(8)'),
+    ('exp', 'توان عدد اویلر', 'exp(1)'),
+    ('sign', 'علامت عدد', 'sign(-2)'),
+    ('pi', 'عدد پی', 'pi()'),
+    ('e', 'عدد اویلر', 'e()'),
+    ('min', 'کمینه', 'min([1, 2])'),
+    ('max', 'بیشینه', 'max([1, 2])'),
+    ('median', 'میانه', 'median([1, 2, 3])'),
+    ('dateSubtract', 'کاهش مدت از تاریخ', 'dateSubtract(today(), 1, "days")'),
+    ('dateRange', 'بازه تاریخ', 'dateRange(today(), today())'),
+    ('dateStart', 'آغاز بازه', 'dateStart(dateRange(today(), today()))'),
+    ('dateEnd', 'پایان بازه', 'dateEnd(dateRange(today(), today()))'),
+    ('parseDate', 'خواندن تاریخ ISO', 'parseDate("2024-01-01")'),
+    ('timestamp', 'زمان یونیکس', 'timestamp(now())'),
+    ('fromTimestamp', 'تاریخ از زمان یونیکس', 'fromTimestamp(1689024900000)'),
+    ('year', 'سال میلادی', 'year(today())'),
+    ('month', 'ماه میلادی', 'month(today())'),
+    ('day', 'روز هفته', 'day(today())'),
+    ('date', 'روز ماه', 'date(today())'),
+    ('week', 'هفته ISO', 'week(today())'),
+    ('hour', 'ساعت', 'hour(now())'),
+    ('minute', 'دقیقه', 'minute(now())'),
+    ('at', 'عضو در موقعیت', 'at([1, 2, 3], 1)'),
+    ('first', 'اولین عضو', 'first([1, 2])'),
+    ('last', 'آخرین عضو', 'last([1, 2])'),
+    ('slice', 'برش فهرست', 'slice([1, 2, 3], 1)'),
+    ('concat', 'ادغام فهرست‌ها', 'concat([1], [2])'),
+    ('sort', 'مرتب‌سازی', 'sort([3, 1, 2])'),
+    ('reverse', 'معکوس فهرست', 'reverse([1, 2])'),
+    ('includes', 'وجود عضو در فهرست', 'includes([1, 2], 2)'),
+    ('find', 'اولین عضو مطابق شرط', 'find([1, 2], current > 1)'),
+    ('findIndex', 'موقعیت اولین عضو', 'findIndex([1, 2], current > 1)'),
+    ('some', 'حداقل یک عضو مطابق شرط', 'some([1, 2], current > 1)'),
+    ('every', 'تمام اعضای مطابق شرط', 'every([1, 2], current > 0)'),
+    ('flat', 'تخت کردن فهرست', 'flat([[1], [2]])'),
+    ('id', 'شناسه صفحه', 'id()'),
+    ('lets', 'تعریف چند متغیر', 'lets(x, 1, y, 2, x + y)'),
   ];
 
-  Future<void> _showFunctionBrowser() async {
-    var query = '';
-    final example = await showDatabaseFeatureDialog<String>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final matches = _functions.where((item) =>
-              item.$1.toLowerCase().contains(query.toLowerCase()) ||
-              item.$2.contains(query)).toList();
-          return AlertDialog(
-            title: const Text('توابع فرمول'),
-            content: SizedBox(
-              width: 420,
-              height: 360,
-              child: Column(
-                children: [
-                  TextField(
-                    autofocus: true,
-                    onChanged: (value) => setDialogState(() => query = value.trim()),
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'جست‌وجوی تابع یا توضیح',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: matches.isEmpty
-                        ? const Center(child: Text('تابعی پیدا نشد.'))
-                        : ListView.builder(
-                            itemCount: matches.length,
-                            itemBuilder: (context, index) {
-                              final (name, description, snippet) = matches[index];
-                              return ListTile(
-                                title: Text(name, textDirection: TextDirection.ltr),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(description),
-                                    Text(snippet, textDirection: TextDirection.ltr),
-                                  ],
-                                ),
-                                onTap: () => Navigator.of(context).pop(snippet),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+  Widget _referencePanel(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    bool matches(String value) => value.toLowerCase().contains(_query.toLowerCase());
+    final fields = _availableFields.where((field) => matches(field.name));
+    final functions = _functions.where((item) => matches(item.$1) || matches(item.$2));
+    final builtins = <(String, String, String)>[
+      ('true', 'درست', 'true'), ('false', 'نادرست', 'false'),
+      ('current', 'عضو فعلی فهرست', 'current'),
+      ('index', 'شماره عضو فعلی فهرست', 'index'),
+      ('+', 'جمع یا الحاق', '+'), ('-', 'تفریق', '-'),
+      ('*', 'ضرب', '*'), ('/', 'تقسیم', '/'),
+      ('==', 'برابری', '=='), ('!=', 'نابرابری', '!='),
+      ('>', 'بزرگ‌تر', '>'), ('<', 'کوچک‌تر', '<'),
+      ('>=', 'بزرگ‌تر یا مساوی', '>='), ('<=', 'کوچک‌تر یا مساوی', '<='),
+      ('?', 'شرط کوتاه', 'true ? 1 : 0'),
+    ].where((item) => matches(item.$1) || matches(item.$2));
+
+    Widget section(String title) => Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 4),
+      child: Text(title, style: theme.textTheme.bodySmall?.copyWith(
+        color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)),
+    );
+    Widget item((String, String, String) entry, VoidCallback insert,
+        {IconData icon = Icons.functions}) => MouseRegion(
+      onEnter: (_) => setState(() => _activeHelp = entry),
+      child: ListTile(
+        dense: true, minTileHeight: 32, visualDensity: VisualDensity.compact,
+        leading: Icon(icon, size: 16, color: colors.onSurfaceVariant),
+        title: Text(entry.$1, maxLines: 1, overflow: TextOverflow.ellipsis),
+        selected: _activeHelp == entry,
+        onTap: () { setState(() => _activeHelp = entry); insert(); },
       ),
     );
-    if (example != null && mounted) _insertExpression(example);
+    final help = _activeHelp;
+    final list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        onChanged: (value) => setState(() => _query = value.trim()),
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search, size: 16),
+          hintText: 'جست‌وجوی ویژگی یا تابع',
+        ),
+      ),
+      const SizedBox(height: 4),
+      Expanded(child: ListView(children: [
+        if (fields.isNotEmpty) section('ویژگی‌ها'),
+        for (final field in fields) ...[
+          item((field.name, 'ویژگی از دیتابیس جاری',
+              'prop(' + FormulaExpressionEvaluator.quotePropertyReference(field.name) + ')'),
+              () => _insertProperty(field), icon: Icons.view_column_outlined),
+          if (field.fieldType == FieldType.Relation)
+            item(('${field.name} · ویژگی مرتبط', 'انتخاب ویژگی دیتابیس مقصد', 'current.prop("...")'),
+              () => _insertRelatedProperty(field), icon: Icons.link),
+        ],
+        if (builtins.isNotEmpty) section('عملگرها و مقادیر'),
+        for (final entry in builtins) item(entry, () => _insertExpression(entry.$3),
+          icon: Icons.code),
+        if (functions.isNotEmpty) section('توابع'),
+        for (final entry in functions) item(entry, () => _insertExpression(entry.$3)),
+      ])),
+    ]);
+    Widget details() => Padding(
+      padding: const EdgeInsets.all(12),
+      child: help == null
+        ? Text('روی یک ویژگی یا تابع قرار بگیر تا راهنما و نمونه نمایش داده شود.',
+            style: theme.textTheme.bodySmall)
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(help.$1, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(help.$2),
+          const SizedBox(height: 12),
+          Text('نمونه', style: theme.textTheme.bodySmall),
+          const SizedBox(height: 4),
+          DecoratedBox(
+            decoration: BoxDecoration(color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(4)),
+            child: Padding(padding: const EdgeInsets.all(8),
+              child: SelectableText(help.$3, textDirection: TextDirection.ltr)),
+          ),
+        ]),
+    );
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 480) {
+        return SizedBox(height: 300, child: Column(children: [
+          Expanded(child: list),
+          if (help != null) details(),
+        ]));
+      }
+      return SizedBox(height: 248, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(flex: 2, child: list),
+        VerticalDivider(width: 20, color: colors.outlineVariant),
+        Expanded(flex: 3, child: SingleChildScrollView(child: details())),
+      ]));
+    });
   }
 
   Future<void> _insertRelatedProperty(FieldInfo relationField) async {
@@ -293,7 +398,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       contentTextStyle: Theme.of(context).textTheme.bodyMedium,
       title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
       content: SizedBox(
-        width: 560,
+        width: 740,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -303,7 +408,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
               children: [
                 TextFormField(
                   controller: _nameController,
-                  autofocus: true,
+                  autofocus: false,
                   textAlign: TextAlign.start,
                   style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(
@@ -314,21 +419,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       : null,
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('فرمول', style: theme.textTheme.labelLarge),
-                    ),
-                    TextButton.icon(
-                      onPressed: _showFunctionBrowser,
-                      icon: const Icon(Icons.functions, size: 18),
-                      label: const Text('توابع'),
-                    ),
-                  ],
-                ),
+                Text('فرمول', style: theme.textTheme.labelLarge),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _expressionController,
+                  focusNode: _formulaFocus,
+                  autofocus: true,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   minLines: 4,
                   maxLines: 10,
                   textDirection: TextDirection.ltr,
@@ -388,41 +485,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     }
                   },
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'برای افزودن ویژگی، روی نام آن بزن یا نامش را در prop بنویس. شناسهٔ ثابت هنگام ذخیره ثبت می‌شود.',
-                  style: theme.textTheme.bodySmall,
-                ),
+                const SizedBox(height: 10),
+                _referencePanel(context),
                 const SizedBox(height: 8),
-                if (_availableFields.isEmpty)
-                  Text(
-                    'برای استفاده از فرمول، ابتدا یک ویژگی دیگر در دیتابیس بساز.',
-                    style: theme.textTheme.bodySmall,
-                  )
-                else
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final field in _availableFields) ...[
-                        ActionChip(
-                          label: Text(field.name),
-                          onPressed: () => _insertProperty(field),
-                        ),
-                        if (field.fieldType == FieldType.Relation)
-                          ActionChip(
-                            avatar: const Icon(Icons.link_rounded, size: 16),
-                            label: Text('${field.name} · ویژگی مرتبط'),
-                            onPressed: () => _insertRelatedProperty(field),
-                          ),
-                      ],
-                    ],
-                  ),
-                const SizedBox(height: 12),
-                Text(
-                  'عملگرهای ریاضی، مقایسه و منطق؛ شرط کوتاه مثل «شرط ? true : false»؛ آرایه‌هایی مثل [1, 2]؛ و توابع متن، فهرست، عدد و تاریخ پشتیبانی می‌شوند. شناسهٔ این صفحه را با id() بگیر؛ برای صفحهٔ مرتبط از current.id() و current.name() استفاده کن. متغیر موقت: let(x, 2, x * 3) یا lets(x, 1, y, 2, x + y). برای propertyهای مرتبط: prop("شناسهٔ Relation").filter(current.prop("شناسهٔ ویژگی") != "انجام‌شده"). شکل تابعی map(prop(...), ...) هم پشتیبانی می‌شود.',
-                  style: theme.textTheme.bodySmall,
-                ),
+                Text('نام ستون‌ها هنگام ذخیره به شناسه پایدار تبدیل می‌شود.',
+                  style: theme.textTheme.bodySmall),
               ],
             ),
           ),
@@ -439,5 +506,46 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         ),
       ],
     );
+  }
+}
+
+
+/// Paint syntax tokens without modifying the source or IME composing text.
+class _FormulaSyntaxController extends TextEditingController {
+  _FormulaSyntaxController({super.text});
+
+  static final _pattern = RegExp(
+    r'''/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b[0-9]+(?:\.[0-9]+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b|[+\-*/%^!<>=?:&|]+''',
+  );
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (withComposing && value.isComposingRangeValid && !value.composing.isCollapsed) {
+      return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
+    }
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final children = <TextSpan>[];
+    var offset = 0;
+    for (final match in _pattern.allMatches(text)) {
+      if (match.start > offset) children.add(TextSpan(text: text.substring(offset, match.start)));
+      final token = match.group(0)!;
+      final color = token.startsWith('/*') ? theme.colorScheme.onSurfaceVariant
+        : token.startsWith('"') || token.startsWith("'")
+          ? (dark ? const Color(0xFF8FBD83) : const Color(0xFF448361))
+        : RegExp(r'^[0-9]').hasMatch(token)
+          ? (dark ? const Color(0xFFE0A66E) : const Color(0xFF976D57))
+        : RegExp(r'^[A-Za-z_]').hasMatch(token)
+          ? (dark ? const Color(0xFFC0A1DE) : const Color(0xFF6940A5))
+        : theme.colorScheme.onSurfaceVariant;
+      children.add(TextSpan(text: token, style: TextStyle(color: color)));
+      offset = match.end;
+    }
+    if (offset < text.length) children.add(TextSpan(text: text.substring(offset)));
+    return TextSpan(style: style, children: children);
   }
 }
