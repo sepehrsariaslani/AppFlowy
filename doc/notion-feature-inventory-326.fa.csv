@@ -220,7 +220,7 @@ Page export,P,موجود/معادل در کد,قابلیت معادل یا هم�
 Page font options,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Page icons and covers customization,P,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Page layout,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود. Full Width مشترک دسکتاپ/موبایل، QA باز.
-Page links,P,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
+Page links,P,موجود/معادل در کد,پیوند صفحه/بلوک محلی فقط در workspace جاری و برای مقصد موجود در فهرست همان workspace paste می‌شود؛ بررسی read access با عضویت یا share صریح fail-closed است. authorization بازکردن محتوا، deep-link سیستم‌عامل و cross-device باز است.
 Page management,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Page permission defaults,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Page verification,P,ناتمام یا فقط بخشی,وضعیت بازبینی در `View.extra` با تاریخ انقضای اختیاری و شناسهٔ پایدار کاربر ثبت می‌شود؛ به‌روزرسانی‌های محلی همان view در Dart isolate صف می‌شوند. کنترل موجود فقط lock/`isEditable` است و انقضا سمت سرور، مجوز owner-only و sync/runtime هنوز تأیید نشده.

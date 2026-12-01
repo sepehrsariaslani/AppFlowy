@@ -1,8 +1,8 @@
-import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
-import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_selection_snapshot.dart';
 import 'package:appflowy/env/cloud_env.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_selection_snapshot.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
 import 'package:appflowy/startup/startup.dart';
-import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
@@ -66,7 +66,8 @@ extension PasteFromBlockLink on EditorState {
       // Do not create a mention to a page the current workspace cannot read.
       final canRead = services != null
           ? await services.canReadPage(link.pageId)
-          : (await ViewBackendService.getView(link.pageId)).isSuccess;
+          : await RustPageAccessLevelRepositoryImpl()
+              .canReadPage(link.pageId);
       if (!snapshot.isCurrent(this) || !canRead) return false;
       final currentWorkspaceId = await readWorkspace();
       if (!snapshot.isCurrent(this) || currentWorkspaceId != workspaceId) {
