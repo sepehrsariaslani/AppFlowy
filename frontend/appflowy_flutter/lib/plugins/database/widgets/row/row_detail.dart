@@ -83,7 +83,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
       child: Builder(builder: (context) => FlowyDialog(
       alignment: widget.sidePeek ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
       insetPadding: widget.sidePeek ? EdgeInsets.zero : null,
-      width: widget.sidePeek ? (size.width * 0.55).clamp(360.0, 760.0).toDouble()
+      width: widget.sidePeek ? (size.width * (_fullWidth ? 0.88 : 0.55)).clamp(360.0, _fullWidth ? 1600.0 : 760.0).toDouble()
           : (size.width - (_fullWidth ? 32 : 80)).clamp(320.0, _fullWidth ? 1600.0 : 820.0).toDouble(),
       height: widget.sidePeek ? size.height * 0.94 : size.height * 0.84,
       shape: widget.sidePeek ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero) : null,
