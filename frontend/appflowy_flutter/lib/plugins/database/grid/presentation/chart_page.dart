@@ -373,6 +373,37 @@ class _ChartPageState extends State<ChartPage> {
                     : null,
               ),
             ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<DatabaseChartDonutPalette>(
+                value: _settings.donutPalette,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.donutPalette'.tr(),
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final palette in DatabaseChartDonutPalette.values)
+                    DropdownMenuItem(
+                      value: palette,
+                      child: Text(
+                        'databaseChart.donutPalette_${palette.name}'.tr(),
+                      ),
+                    ),
+                ],
+                onChanged: editable
+                    ? (palette) {
+                        if (palette != null) {
+                          unawaited(_saveSettings(
+                            _settings.copyWith(donutPalette: palette),
+                          ));
+                        }
+                      }
+                    : null,
+              ),
+            ),
           ],
           if (_settings.chartType != DatabaseChartType.number) ...[
             const SizedBox(width: 10),
@@ -708,7 +739,12 @@ class _ChartPageState extends State<ChartPage> {
             !points.any((point) => (point.values.first ?? 0) > 0));
     final chartType =
         donutIncompatible ? DatabaseChartType.bar : _settings.chartType;
-    final colors = _chartColors(Theme.of(context).colorScheme);
+    final colors = _chartColors(
+      Theme.of(context).colorScheme,
+      donutPalette: chartType == DatabaseChartType.donut
+          ? _settings.donutPalette
+          : DatabaseChartDonutPalette.primary,
+    );
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
@@ -1471,18 +1507,29 @@ class _ChartPageState extends State<ChartPage> {
         DatabaseChartType.number => 'databaseChart.number'.tr(),
       };
 
-  List<Color> _chartColors(ColorScheme scheme) => [
-        scheme.primary,
-        scheme.tertiary,
-        scheme.secondary,
-        scheme.error,
-        scheme.primaryContainer,
-        scheme.secondaryContainer,
-        scheme.tertiaryContainer,
-        Color.lerp(scheme.primary, scheme.secondary, .35)!,
-        Color.lerp(scheme.secondary, scheme.tertiary, .5)!,
-        Color.lerp(scheme.tertiary, scheme.primary, .65)!,
-      ];
+  List<Color> _chartColors(
+    ColorScheme scheme, {
+    DatabaseChartDonutPalette donutPalette =
+        DatabaseChartDonutPalette.primary,
+  }) {
+    final palette = [
+      scheme.primary,
+      scheme.tertiary,
+      scheme.secondary,
+      scheme.error,
+      scheme.primaryContainer,
+      scheme.secondaryContainer,
+      scheme.tertiaryContainer,
+      Color.lerp(scheme.primary, scheme.secondary, .35)!,
+      Color.lerp(scheme.secondary, scheme.tertiary, .5)!,
+      Color.lerp(scheme.tertiary, scheme.primary, .65)!,
+    ];
+    final offset = donutPalette.colorOffset;
+    return [
+      for (var index = 0; index < palette.length; index++)
+        palette[(index + offset) % palette.length],
+    ];
+  }
 }
 
 class _ChartAccumulator {
