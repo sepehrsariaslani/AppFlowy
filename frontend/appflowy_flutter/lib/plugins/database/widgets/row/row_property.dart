@@ -51,15 +51,25 @@ class RowPropertyList extends StatelessWidget {
       child: BlocBuilder<RowDetailBloc, RowDetailState>(
       buildWhen: (previous, current) =>
           previous.showHiddenFields != current.showHiddenFields ||
-          !listEquals(previous.visibleCells, current.visibleCells),
+          !listEquals(previous.visibleCells, current.visibleCells) ||
+          !listEquals(previous.fields, current.fields),
       builder: (context, state) {
         if (fieldIds != null || excludedFieldIds.isNotEmpty) {
-          final cells = state.visibleCells.where((cell) => !excludedFieldIds.contains(cell.fieldId)).toList();
+          final source = fieldIds == null ? state.visibleCells : context.read<RowDetailBloc>().allCells;
+          final cells = source.where((cell) => !excludedFieldIds.contains(cell.fieldId) &&
+            fieldController.getField(cell.fieldId)?.isPrimary == false).toList();
           final selected = fieldIds == null ? cells : [for (final id in fieldIds!)
             ...cells.where((cell) => cell.fieldId == id)];
-          return Column(children: [for (var index = 0; index < selected.length; index++)
-            _PropertyCell(key: ValueKey('layout_${selected[index].fieldId}'), cellContext: selected[index],
-              cellBuilder: cellBuilder, fieldController: fieldController, index: index, reorderable: false),
+          return Column(children: [
+            for (var index = 0; index < selected.length; index++)
+              _PropertyCell(key: ValueKey('layout_${selected[index].fieldId}'), cellContext: selected[index],
+                cellBuilder: cellBuilder, fieldController: fieldController, index: index, reorderable: false),
+            if (fieldIds == null) ...[
+              if (state.numHiddenFields != 0) const ToggleHiddenFieldsVisibilityButton(),
+              Align(alignment: AlignmentDirectional.centerStart, child: SizedBox(width: 164, height: 30,
+                child: grid_header.CreateFieldButton(viewId: viewId, databaseController: cellBuilder.databaseController,
+                  onFieldCreated: (id) => context.read<RowDetailBloc>().add(RowDetailEvent.startEditingNewField(id))))),
+            ],
           ]);
         }
         final children = state.visibleCells
