@@ -1008,13 +1008,24 @@ class _DatabaseRowTemplateEditorState
     if (!_formKey.currentState!.validate()) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
+    // Keep defaults for fields this editor cannot currently edit. Removing a
+    // supported default still works: its old value is removed before the
+    // values currently visible in the editor are applied.
+    final values = <String, dynamic>{
+      ...?widget.template?.values,
+    };
+    for (final field in _fields) {
+      values.remove(field.id);
+    }
+    values.addAll(_buildValues());
     Navigator.of(context).pop(
       _DatabaseRowTemplate(
         id: widget.template?.id ?? nanoid(8),
         name: name,
         description: _descriptionController.text.trim(),
         bodyMarkdown: _bodyController.text.trim(),
-        values: _buildValues(),
+        values: values,
+        unknownProperties: widget.template?.unknownProperties ?? const {},
       ),
     );
   }
@@ -1303,10 +1314,20 @@ class _DatabaseRowTemplate {
     required this.description,
     required this.bodyMarkdown,
     required this.values,
+    this.unknownProperties = const {},
   });
 
   factory _DatabaseRowTemplate.fromJson(Map<String, dynamic> json) {
     final rawValues = json['values'];
+    if (rawValues != null && rawValues is! Map) {
+      throw const FormatException('Invalid template defaults');
+    }
+    final unknownProperties = Map<String, dynamic>.from(json)
+      ..remove('id')
+      ..remove('name')
+      ..remove('description')
+      ..remove('body_markdown')
+      ..remove('values');
     return _DatabaseRowTemplate(
       id: json['id']?.toString() ?? nanoid(8),
       name: json['name']?.toString() ?? '',
@@ -1314,6 +1335,7 @@ class _DatabaseRowTemplate {
       bodyMarkdown: json['body_markdown']?.toString() ?? '',
       values:
           rawValues is Map ? Map<String, dynamic>.from(rawValues) : const {},
+      unknownProperties: unknownProperties,
     );
   }
 
@@ -1322,8 +1344,10 @@ class _DatabaseRowTemplate {
   final String description;
   final String bodyMarkdown;
   final Map<String, dynamic> values;
+  final Map<String, dynamic> unknownProperties;
 
   Map<String, dynamic> toJson() => {
+        ...unknownProperties,
         'id': id,
         'name': name,
         'description': description,
