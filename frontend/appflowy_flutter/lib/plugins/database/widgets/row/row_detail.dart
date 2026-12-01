@@ -55,6 +55,8 @@ class _RowDetailPageState extends State<RowDetailPage> {
   late final ScrollController scrollController;
 
   double scrollOffset = 0;
+  bool _showDocument = true;
+  bool _fullWidth = false;
 
   @override
   void initState() {
@@ -82,7 +84,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
       alignment: widget.sidePeek ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
       insetPadding: widget.sidePeek ? EdgeInsets.zero : null,
       width: widget.sidePeek ? (size.width * 0.55).clamp(360.0, 760.0).toDouble()
-          : (size.width - 80).clamp(320.0, 820.0).toDouble(),
+          : (size.width - (_fullWidth ? 32 : 80)).clamp(320.0, _fullWidth ? 1600.0 : 820.0).toDouble(),
       height: widget.sidePeek ? size.height * 0.94 : size.height * 0.84,
       shape: widget.sidePeek ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero) : null,
       child: ChangeNotifierProvider.value(
@@ -126,6 +128,13 @@ class _RowDetailPageState extends State<RowDetailPage> {
                                 child: RowLayoutProperties(
                                   controller: widget.databaseController,
                                   cellBuilder: cellBuilder,
+                                  contentTabs: true,
+                                  onContentVisibilityChanged: (value) {
+                                    if (mounted && _showDocument != value) setState(() => _showDocument = value);
+                                  },
+                                  onFullWidthChanged: (value) {
+                                    if (mounted && _fullWidth != value) setState(() => _fullWidth = value);
+                                  },
                                   discussions: Align(
                                     alignment: AlignmentDirectional.centerStart,
                                     child: RowCommentButton(
@@ -146,10 +155,10 @@ class _RowDetailPageState extends State<RowDetailPage> {
                         ),
                       ];
                     },
-                    body: RowDocument(
-                      viewId: widget.rowController.viewId,
-                      rowId: widget.rowController.rowId,
-                    ),
+                    body: IndexedStack(index: _showDocument ? 0 : 1, children: [
+                      RowDocument(viewId: widget.rowController.viewId, rowId: widget.rowController.rowId),
+                      const SizedBox.expand(),
+                    ]),
                   ),
                 ),
                 Positioned(
