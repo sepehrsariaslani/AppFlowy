@@ -190,7 +190,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                           border:Border.all(color:colors.outlineVariant),
                           borderRadius:BorderRadius.circular(8)),
                         child:Row(children:[
-                          Expanded(child:Text(group.name,maxLines:1,overflow:TextOverflow.ellipsis,
+                          Expanded(child:Text(group.headerData.groupName,maxLines:1,overflow:TextOverflow.ellipsis,
                             style:Theme.of(context).textTheme.titleSmall)),
                           Text('${group.items.length}'),
                         ]))),
