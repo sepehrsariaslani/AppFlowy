@@ -17,7 +17,7 @@ import '../card_cell_skeleton/timestamp_card_cell.dart';
 import '../card_cell_skeleton/translate_card_cell.dart';
 import '../card_cell_skeleton/url_card_cell.dart';
 
-CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context, {bool feed = false}) {
+CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context, {bool feed = false, bool showPageIcon = true}) {
   final EdgeInsetsGeometry padding = feed ? EdgeInsets.zero : const EdgeInsets.all(4);
   final TextStyle textStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
         fontSize: feed ? 13 : 11,
@@ -59,6 +59,7 @@ CardCellStyleMap desktopBoardCardCellStyleMap(BuildContext context, {bool feed =
     ),
     FieldType.RichText: TextCardCellStyle(
       padding: padding,
+      showPageIcon: showPageIcon,
       textStyle: textStyle,
       maxLines: 2,
       titleTextStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
