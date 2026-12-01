@@ -8,8 +8,9 @@ use flowy_document::manager::{
 };
 use flowy_document_pub::cloud::DocumentCloudService;
 use flowy_error::{ErrorCode, FlowyError, FlowyResult};
-use flowy_folder::entities::{ViewLayoutPB, ViewPB};
+use flowy_folder::entities::ViewLayoutPB;
 use flowy_folder::manager::FolderManager;
+use flowy_folder::ViewLayout;
 use flowy_storage_pub::storage::StorageService;
 use flowy_user::services::authenticate_user::AuthenticateUser;
 use flowy_user_pub::entities::{AuthType, Role, WorkspaceType};
@@ -61,12 +62,11 @@ impl DocumentSnapshotAccessImpl {
     )
   }
 
-  async fn is_currently_shared_with_guest(
+  async fn get_current_shared_view_ids(
     &self,
     folder_manager: &FolderManager,
     workspace_id: &Uuid,
-    view_path: &[ViewPB],
-  ) -> FlowyResult<bool> {
+  ) -> FlowyResult<HashSet<String>> {
     // This call is intentionally made directly for each authorization check.
     // FolderManager::get_shared_pages returns cached rows and refreshes them in
     // the background, which is not sufficient for a revocation-sensitive read.
@@ -79,46 +79,7 @@ impl DocumentSnapshotAccessImpl {
       .map(|shared_view| shared_view.view_id.to_string())
       .collect::<HashSet<_>>();
 
-    Ok(view_path
-      .iter()
-      .any(|view| current_shared_view_ids.contains(&view.id)))
-  }
-
-  async fn get_accessible_document_path(
-    &self,
-    folder_manager: &FolderManager,
-    workspace_id: &Uuid,
-    document_id: &Uuid,
-  ) -> FlowyResult<Vec<ViewPB>> {
-    const MAX_ANCESTORS: usize = 64;
-
-    let workspace_id = workspace_id.to_string();
-    let mut current = folder_manager
-      .get_view_pb(&document_id.to_string())
-      .await?;
-    if current.id != document_id.to_string() || current.layout != ViewLayoutPB::Document {
-      return Err(Self::deny_document_access());
-    }
-
-    let mut path = vec![current.clone()];
-    let mut visited = HashSet::new();
-    for _ in 0..MAX_ANCESTORS {
-      if !visited.insert(current.id.clone()) {
-        return Err(Self::deny_document_access());
-      }
-      if current.parent_view_id == workspace_id {
-        return Ok(path);
-      }
-      if current.parent_view_id.is_empty() || current.parent_view_id == current.id {
-        return Err(Self::deny_document_access());
-      }
-      current = folder_manager
-        .get_view_pb(&current.parent_view_id)
-        .await
-        .map_err(|_| Self::deny_document_access())?;
-      path.push(current.clone());
-    }
-    Err(Self::deny_document_access())
+    Ok(current_shared_view_ids)
   }
 }
 
@@ -177,18 +138,53 @@ impl DocumentSnapshotAccessService for DocumentSnapshotAccessImpl {
       .folder_manager
       .upgrade()
       .ok_or_else(FlowyError::ref_drop)?;
-    let view_path = self
-      .get_accessible_document_path(&folder_manager, &workspace_id, document_id)
-      .await?;
+    let document_id_string = document_id.to_string();
+    match workspace.workspace_type {
+      WorkspaceType::Local => {
+        // Local workspaces have no backend ACL. Use the existing local view
+        // gate for the target document only; parent checks below are structural.
+        let view = folder_manager
+          .get_view_pb(&document_id_string)
+          .await?;
+        if view.id != document_id_string || view.layout != ViewLayoutPB::Document {
+          return Err(Self::deny_document_access());
+        }
+      },
+      WorkspaceType::Server => {
+        // Cloud access has already been checked by the current collab ACL.
+        // Read only the target's local layout; ancestors are inspected through
+        // a boolean workspace-membership check, without per-ancestor view ACLs.
+        let view = folder_manager
+          .get_view(&document_id_string)
+          .await
+          .map_err(|_| Self::deny_document_access())?;
+        if view.id != document_id_string || view.layout != ViewLayout::Document {
+          return Err(Self::deny_document_access());
+        }
+      },
+    }
 
-    if role == Some(Role::Guest) {
-      if workspace.workspace_type != WorkspaceType::Server
-        || !self
-          .is_currently_shared_with_guest(&folder_manager, &workspace_id, &view_path)
-          .await?
-      {
+    let shared_view_ids = if role == Some(Role::Guest) {
+      if workspace.workspace_type != WorkspaceType::Server {
         return Err(Self::deny_document_access());
       }
+      Some(
+        self
+          .get_current_shared_view_ids(&folder_manager, &workspace_id)
+          .await?,
+      )
+    } else {
+      None
+    };
+    if !folder_manager
+      .is_view_in_workspace(
+        &document_id_string,
+        &workspace_id,
+        shared_view_ids.as_ref(),
+      )
+      .await?
+    {
+      return Err(Self::deny_document_access());
     }
 
     // Reject a workspace switch that happened while the service checks were

@@ -1097,6 +1097,56 @@ impl FolderManager {
     }
   }
 
+  /// Check workspace ancestry without returning ancestor view metadata or
+  /// applying each ancestor's user-facing view permission gate.
+  ///
+  /// When `authorized_view_ids` is provided, at least one view in the path
+  /// from `view_id` to the workspace root must be present in that set. This is
+  /// used with a fresh backend share list; the method only returns a boolean.
+  pub async fn is_view_in_workspace(
+    &self,
+    view_id: &str,
+    workspace_id: &Uuid,
+    authorized_view_ids: Option<&HashSet<String>>,
+  ) -> FlowyResult<bool> {
+    const MAX_ANCESTORS: usize = 64;
+
+    if self.user.workspace_id()? != *workspace_id {
+      return Ok(false);
+    }
+
+    let lock = self
+      .mutex_folder
+      .load_full()
+      .ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    let workspace_id = workspace_id.to_string();
+    let mut current_id = view_id.to_string();
+    let mut visited = HashSet::new();
+    let mut has_authorized_view = authorized_view_ids.is_none();
+
+    for _ in 0..MAX_ANCESTORS {
+      if !visited.insert(current_id.clone()) {
+        return Ok(false);
+      }
+      let Some(view) = folder.get_view(&current_id) else {
+        return Ok(false);
+      };
+      if let Some(authorized_view_ids) = authorized_view_ids {
+        has_authorized_view |= authorized_view_ids.contains(&view.id);
+      }
+      if view.parent_view_id == workspace_id {
+        return Ok(has_authorized_view);
+      }
+      if view.parent_view_id.is_empty() || view.parent_view_id == current_id {
+        return Ok(false);
+      }
+      current_id = view.parent_view_id.clone();
+    }
+
+    Ok(false)
+  }
+
   /// Update the view with the given params.
   #[tracing::instrument(level = "trace", skip(self), err)]
   pub async fn update_view_with_params(&self, params: UpdateViewParams) -> FlowyResult<()> {
