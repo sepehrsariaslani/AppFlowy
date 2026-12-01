@@ -142,7 +142,7 @@ impl CompletionTask {
             format,
           };
 
-          info!("start completion: {:?}", params);
+          info!("start completion");
           match cloud_service
             .stream_complete(&self.workspace_id, params, self.preferred_model)
             .await

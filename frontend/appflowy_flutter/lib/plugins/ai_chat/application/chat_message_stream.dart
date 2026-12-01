@@ -99,8 +99,8 @@ class AnswerStream {
         final dynamic jsonData = jsonDecode(s);
         final data = AIFollowUpData.fromJson(jsonData);
         _onAIFollowUp?.call(data);
-      } catch (e) {
-        Log.error('Error deserializing AIFollowUp data: $e\nRaw JSON: $s');
+      } catch (_) {
+        Log.error('Error deserializing AI follow-up data');
       }
     }
   }

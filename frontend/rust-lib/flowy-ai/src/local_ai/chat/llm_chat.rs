@@ -159,7 +159,7 @@ impl LLMChat {
     message: &str,
     format: ResponseFormat,
   ) -> Result<StreamAnswer, FlowyError> {
-    trace!("[chat]: {} stream question: {}", self.info.chat_id, message);
+    trace!("[chat] stream question");
     self.prompt.update_format(&format)?;
     let input_variables = prompt_args! {
         "question" => message,

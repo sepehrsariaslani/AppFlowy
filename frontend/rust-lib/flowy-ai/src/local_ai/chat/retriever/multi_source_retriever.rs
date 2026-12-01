@@ -61,10 +61,7 @@ impl AFRetriever for MultipleSourceRetriever {
   }
 
   async fn retrieve_documents(&self, query: &str) -> Result<Vec<Document>, Box<dyn Error>> {
-    trace!(
-      "[VectorStore] filters: {:?}, retrieving documents for query: {}",
-      self.rag_ids, query,
-    );
+    trace!("[VectorStore] retrieving documents");
 
     // Create futures for each vector store search
     let search_futures = self

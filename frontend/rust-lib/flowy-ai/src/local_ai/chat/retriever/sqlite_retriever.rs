@@ -46,10 +46,7 @@ impl AFRetriever for SqliteVecRetriever {
   }
 
   async fn retrieve_documents(&self, query: &str) -> Result<Vec<Document>, Box<dyn Error>> {
-    trace!(
-      "[VectorStore] filters: {:?}, retrieving documents for query: {}",
-      self.options.filters, query,
-    );
+    trace!("[VectorStore] retrieving documents");
 
     match self.vector_store.as_ref() {
       None => Ok(vec![]),

@@ -53,14 +53,14 @@ class ChatUserMessageBloc
           add(ChatUserMessageEvent.receiveError(error.toString()));
         }
       },
-      onFileIndexStart: (indexName) {
-        Log.debug("index start: $indexName");
+      onFileIndexStart: (_) {
+        Log.debug("file indexing started");
       },
-      onFileIndexEnd: (indexName) {
-        Log.info("index end: $indexName");
+      onFileIndexEnd: (_) {
+        Log.info("file indexing finished");
       },
-      onFileIndexFail: (indexName) {
-        Log.debug("index fail: $indexName");
+      onFileIndexFail: (_) {
+        Log.debug("file indexing failed");
       },
       onIndexStart: () {
         if (!isClosed) {

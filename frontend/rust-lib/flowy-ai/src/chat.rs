@@ -75,10 +75,7 @@ impl Chat {
     params: &StreamMessageParams,
     preferred_ai_model: AIModel,
   ) -> Result<ChatMessagePB, FlowyError> {
-    trace!(
-      "[Chat] stream chat message: chat_id={}, message={}, message_type={:?}, format={:?}",
-      self.chat_id, params.message, params.message_type, params.format,
-    );
+    trace!("[Chat] stream chat message");
 
     // clear
     self
@@ -512,8 +509,8 @@ impl Chat {
       .await?;
 
     trace!(
-      "[Chat] related messages: chat_id={}, message_id={}, messages:{:?}",
-      self.chat_id, message_id, resp.items
+      "[Chat] related messages received: count={}",
+      resp.items.len()
     );
     Ok(RepeatedRelatedQuestionPB::from(resp))
   }
@@ -562,7 +559,7 @@ impl Chat {
     Ok(messages)
   }
 
-  #[instrument(level = "debug", skip_all, err)]
+  #[instrument(level = "debug", skip_all)]
   pub async fn index_file(&self, file_path: PathBuf) -> FlowyResult<()> {
     if !file_path.exists() {
       return Err(
@@ -576,10 +573,7 @@ impl Chat {
       );
     }
 
-    trace!(
-      "[Chat] index file: chat_id={}, file_path={:?}",
-      self.chat_id, file_path
-    );
+    trace!("[Chat] index file");
     self
       .chat_service
       .embed_file(
@@ -590,10 +584,7 @@ impl Chat {
       )
       .await?;
 
-    trace!(
-      "[Chat] created index file record: chat_id={}, file_path={:?}",
-      self.chat_id, file_path
-    );
+    trace!("[Chat] created index file record");
 
     Ok(())
   }
@@ -657,7 +648,7 @@ impl StringBuffer {
 }
 
 pub(crate) fn notify_message(chat_id: &Uuid, message: ChatMessage) -> Result<(), FlowyError> {
-  trace!("[Chat] save answer: answer={:?}", message);
+  trace!("[Chat] dispatch chat message");
   let pb = ChatMessagePB::from(message);
   chat_notification_builder(chat_id, ChatNotification::DidReceiveChatMessage)
     .payload(pb)

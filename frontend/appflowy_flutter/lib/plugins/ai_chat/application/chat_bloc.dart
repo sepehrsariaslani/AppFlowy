@@ -324,9 +324,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         final message = _messageHandler.createTextMessage(pb);
         add(ChatEvent.receiveMessage(message));
       },
-      chatErrorMessageCallback: (err) {
+      chatErrorMessageCallback: (_) {
         if (!isClosed) {
-          Log.error("chat error: ${err.errorMessage}");
+          Log.error("chat error received");
           add(const ChatEvent.didFinishAnswerStream());
         }
       },
@@ -481,7 +481,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       },
       (err) {
         if (!isClosed) {
-          Log.error("Failed to send message: ${err.msg}");
+          Log.error("Failed to send message: ${err.code}");
 
           final metadata = {
             onetimeShotType: OnetimeShotType.error,
@@ -536,7 +536,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           add(const ChatEvent.finishSending());
         }
       },
-      (err) => Log.error("Failed to regenerate answer: ${err.msg}"),
+      (err) => Log.error("Failed to regenerate answer: ${err.code}"),
     );
   }
 }

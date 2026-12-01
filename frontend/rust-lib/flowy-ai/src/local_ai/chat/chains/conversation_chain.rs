@@ -105,10 +105,7 @@ impl ConversationalRetrieverChain {
       let chain = RelatedQuestionChain::new(self.ollama.clone());
       chain.generate_related_question(question).await
     } else if let Some(c) = self.context_question_chain.as_ref() {
-      trace!(
-        "[Chat] found context:{}. Generating context related questions",
-        context
-      );
+      trace!("[Chat] generating context related questions");
       c.generate_questions_from_context(&rag_ids, &context)
         .await
         .map(|questions| questions.into_iter().map(|q| q.content).collect())
@@ -143,7 +140,10 @@ impl ConversationalRetrieverChain {
           match c.generate_questions(&rag_ids).await {
             Ok((context, questions)) => {
               self.latest_context.store(Arc::new(context));
-              trace!("[embedding]: context related questions: {:?}", questions);
+              trace!(
+                "[embedding] generated context related questions: count={}",
+                questions.len()
+              );
               suggested_questions = questions
                 .into_iter()
                 .map(|q| ContextSuggestedQuestion {

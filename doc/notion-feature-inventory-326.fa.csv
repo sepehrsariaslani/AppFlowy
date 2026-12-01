@@ -14,7 +14,7 @@ Agent sharing and templates,A,غایب از این checkout,در مسیرهای 
 Agent templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent triggers,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI Autofill,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ ماندگاری و همگام‌سازی در runtime و Cloud بررسی نشده است.
+AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ log محتوای خام در مسیرهای منتخب کاهش یافت؛ persistence و Cloud و ممیزی کامل log بازند.
 AI connectors,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI editing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

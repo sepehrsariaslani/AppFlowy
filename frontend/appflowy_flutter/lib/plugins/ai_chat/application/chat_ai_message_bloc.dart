@@ -60,7 +60,7 @@ class ChatAIMessageBloc extends Bloc<ChatAIMessageEvent, ChatAIMessageState> {
         result.fold(
           (answer) => add(ChatAIMessageEvent.retryResult(answer.content)),
           (err) {
-            Log.error("Failed to get answer: $err");
+            Log.error("Failed to get answer: ${err.code}");
             add(ChatAIMessageEvent.receiveError(err.toString()));
           },
         );
@@ -109,7 +109,7 @@ class ChatAIMessageBloc extends Bloc<ChatAIMessageEvent, ChatAIMessageState> {
     });
 
     on<_ReceiveMetadata>((event, emit) {
-      Log.debug("AI Steps: ${event.metadata.progress?.step}");
+      Log.debug("AI progress received");
       emit(
         state.copyWith(
           sources: event.metadata.sources,

@@ -131,13 +131,7 @@ impl MultipleSourceRetrieverStore for SqliteVectorStore {
       )
       .await?;
 
-    trace!(
-      "[VectorStore] Found {} results for query:{}, rag_ids: {:?}, score_threshold: {}",
-      results.len(),
-      query,
-      rag_ids,
-      score_threshold
-    );
+    trace!("[VectorStore] found {} results", results.len());
 
     // Convert results to Documents
     let documents = results

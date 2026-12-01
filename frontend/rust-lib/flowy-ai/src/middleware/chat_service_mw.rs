@@ -104,7 +104,7 @@ impl ChatCloudService for ChatServiceMiddleware {
     format: ResponseFormat,
     ai_model: AIModel,
   ) -> Result<StreamAnswer, FlowyError> {
-    info!("stream_answer use model: {:?}", ai_model);
+    info!("stream_answer local_model={}", ai_model.is_local);
     if ai_model.is_local {
       if self.local_ai.is_ready().await {
         let content = self.get_message_content(question_id)?;
@@ -184,7 +184,7 @@ impl ChatCloudService for ChatServiceMiddleware {
           .local_ai
           .get_related_question(&ai_model.name, chat_id, message_id)
           .await?;
-        trace!("LocalAI related questions: {:?}", questions);
+        trace!("LocalAI related questions received: count={}", questions.len());
         let items = questions
           .into_iter()
           .map(|content| RelatedQuestion {
@@ -214,7 +214,7 @@ impl ChatCloudService for ChatServiceMiddleware {
     params: CompleteTextParams,
     ai_model: AIModel,
   ) -> Result<StreamComplete, FlowyError> {
-    info!("stream_complete use custom model: {:?}", ai_model);
+    info!("stream_complete local_model={}", ai_model.is_local);
     if ai_model.is_local {
       if self.local_ai.is_ready().await {
         self.local_ai.complete_text(&ai_model.name, params).await

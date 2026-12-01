@@ -132,10 +132,7 @@ impl ContextRelatedQuestionChain {
       .select_all_embedded_content(&self.workspace_id.to_string(), &rag_ids_str, 3)
       .await?;
 
-    trace!(
-      "[embedding] Generating related questions base on: {:?}",
-      context,
-    );
+    trace!("[embedding] generating related questions from context");
 
     let context_str = embedded_documents_to_context_str(context);
     self
