@@ -286,7 +286,7 @@
 
 ### C
 
-- Chart axes and colors (محورها خودکارند؛ برای Donut انتخاب شروع پالت و override رنگ هر دسته با accentهای معنایی Primary/Secondary/Tertiary پوسته در metadata per-view/per-card اضافه شده؛ رنگ دلخواه، رنگ سری‌های Bar/Line و محور چندگانه هنوز نیست)
+- Chart axes and colors (محورها خودکارند؛ برای Donut انتخاب شروع پالت و override رنگ هر دسته با accentهای معنایی Primary/Secondary/Tertiary پوسته در metadata per-view/per-card اضافه شده؛ تنظیمات UI fa/en و منوی رنگ با surface/radius/spacing توکنی و هدف ۴۴×۴۴ بازبینی شده‌اند؛ رنگ دلخواه، رنگ سری‌های Bar/Line، محور چندگانه و QA واقعی هنوز نیست)
 - Chart view (میله‌ای/خطی/حلقه‌ای/عدد (KPI) و تنظیم فیلدها و محاسبهٔ عددی موجود است؛ نمودار چندسری تا چهار سری افزوده شد؛ فیلتر مستقل نوع‌دار AND/OR تخت اضافه شد؛ فیلتر تودرتو و محاسبه‌ای هنوز نیست)
 - Closed access
 - Comment resolution — حل/بازکردن بحث ردیف با فیلتر نمایش بحث‌های حل‌شده؛ استقرار Cloud و بررسی اجرایی باقی است.
@@ -300,7 +300,7 @@
 - Database performance optimization
 - Database search
 - Database templates
-- Donut charts (legend و بخش‌های دارای فضای کافی درصد سهم را نشان می‌دهند؛ اندازهٔ حفره، ترتیب دستی بخش‌ها، انتخاب شروع پالت و override رنگ هر دسته با accentهای پوسته در metadata مستقل view/card ذخیره می‌شوند؛ رنگ دلخواه، labelهای کوچک‌تر از حد fit و QA اجراشده باقی‌اند)
+- Donut charts (legend و بخش‌های دارای فضای کافی درصد سهم را نشان می‌دهند؛ اندازهٔ حفره، ترتیب دستی بخش‌ها، انتخاب شروع پالت و override رنگ هر دسته با accentهای پوسته در metadata مستقل view/card ذخیره می‌شوند؛ تنظیمات و رنگ fa/en هستند و منوی رنگ semantic است؛ رنگ دلخواه، labelهای کوچک‌تر از حد fit و QA اجراشده باقی‌اند)
 - Duplicate view
 
 ### E
