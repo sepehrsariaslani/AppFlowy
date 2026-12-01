@@ -127,6 +127,89 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     );
   }
 
+  static const _functions = <(String, String, String)>[
+    ('if', 'شرط', 'if(true, "بله", "خیر")'),
+    ('ifs', 'چند شرط', 'ifs(true, 1, 0)'),
+    ('empty', 'بررسی مقدار خالی', 'empty("")'),
+    ('length', 'طول متن یا فهرست', 'length("متن")'),
+    ('sum', 'مجموع اعداد', 'sum([1, 2, 3])'),
+    ('mean', 'میانگین اعداد', 'mean([1, 2, 3])'),
+    ('round', 'گرد کردن عدد', 'round(12.345, 2)'),
+    ('toNumber', 'تبدیل به عدد', 'toNumber("12")'),
+    ('format', 'تبدیل به متن', 'format(1234)'),
+    ('formatNumber', 'قالب‌بندی عدد', 'formatNumber(1234, "number", 0)'),
+    ('replaceAll', 'جایگزینی متن', 'replaceAll("متن", "م", "س")'),
+    ('map', 'تبدیل اعضای فهرست', '[1, 2].map(current * 2)'),
+    ('filter', 'فیلتر اعضای فهرست', '[1, 2].filter(current > 1)'),
+    ('unique', 'مقادیر یکتا', 'unique([1, 1, 2])'),
+    ('join', 'اتصال اعضای فهرست', 'join(["الف", "ب"], ", ")'),
+    ('now', 'تاریخ و زمان فعلی', 'now()'),
+    ('today', 'تاریخ امروز', 'today()'),
+    ('dateAdd', 'افزودن مدت به تاریخ', 'dateAdd(today(), 7, "days")'),
+    ('dateBetween', 'اختلاف تاریخ', 'dateBetween(today(), parseDate("2024-01-01"), "days")'),
+    ('formatDate', 'قالب نمایش تاریخ', 'formatDate(today(), "YYYY/MM/DD")'),
+    ('let', 'تعریف متغیر', 'let(x, 2, x * 3)'),
+    ('style', 'قالب‌بندی و رنگ متن', 'style("متن", "b", "green")'),
+    ('unstyle', 'حذف قالب‌بندی متن', 'unstyle(style("متن", "b"))'),
+    ('link', 'ساخت لینک', 'link("جزئیات", "https://example.com")'),
+  ];
+
+  Future<void> _showFunctionBrowser() async {
+    var query = '';
+    final example = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final matches = _functions.where((item) =>
+              item.$1.toLowerCase().contains(query.toLowerCase()) ||
+              item.$2.contains(query)).toList();
+          return AlertDialog(
+            title: const Text('توابع فرمول'),
+            content: SizedBox(
+              width: 420,
+              height: 360,
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    onChanged: (value) => setDialogState(() => query = value.trim()),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'جست‌وجوی تابع یا توضیح',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: matches.isEmpty
+                        ? const Center(child: Text('تابعی پیدا نشد.'))
+                        : ListView.builder(
+                            itemCount: matches.length,
+                            itemBuilder: (context, index) {
+                              final (name, description, snippet) = matches[index];
+                              return ListTile(
+                                title: Text(name, textDirection: TextDirection.ltr),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(description),
+                                    Text(snippet, textDirection: TextDirection.ltr),
+                                  ],
+                                ),
+                                onTap: () => Navigator.of(context).pop(snippet),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (example != null && mounted) _insertExpression(example);
+  }
+
   Future<void> _insertRelatedProperty(FieldInfo relationField) async {
     try {
       final targetFields = await RollupFieldService.targetFieldsForRelation(
@@ -210,7 +293,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       contentTextStyle: Theme.of(context).textTheme.bodyMedium,
       title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
       content: SizedBox(
-        width: 460,
+        width: 560,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -231,16 +314,23 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       : null,
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'فرمول',
-                  style: theme.textTheme.labelLarge,
-                  textAlign: TextAlign.start,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('فرمول', style: theme.textTheme.labelLarge),
+                    ),
+                    TextButton.icon(
+                      onPressed: _showFunctionBrowser,
+                      icon: const Icon(Icons.functions, size: 18),
+                      label: const Text('توابع'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _expressionController,
-                  minLines: 2,
-                  maxLines: 5,
+                  minLines: 4,
+                  maxLines: 10,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
                   style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'RobotoMono', fontWeight: FontWeight.w400),
