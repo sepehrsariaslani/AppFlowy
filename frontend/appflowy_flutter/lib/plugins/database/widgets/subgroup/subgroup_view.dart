@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -88,7 +89,7 @@ class _SubgroupViewState extends State<SubgroupView> {
   Future<void> _configure() async {
     final expected=_settings;
     if(!_valid||expected==null||_busy)return;
-    final selected=await showDialog<SubgroupSettings>(context:context,
+    final selected=await showDatabaseFeatureDialog<SubgroupSettings>(context:context,
       builder:(_)=>_SubgroupSettingsDialog(settings:expected,fields:_eligible,hasPrimary:_hasPrimary));
     if(!_valid||selected==null||!(_settings?.same(expected)??false)||selected.same(expected))return;
     await _save(selected);
