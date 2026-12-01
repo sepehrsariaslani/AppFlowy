@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
@@ -75,7 +76,12 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
     if(_valid)await _load();
   }
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) => Theme(
+    data: databaseFeatureTheme(context),
+    child: Builder(builder: _buildSettings),
+  );
+
+  Widget _buildSettings(BuildContext context){
     final tree=_tree;
     return SizedBox(width:280,child:SingleChildScrollView(child:Padding(
       padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,
