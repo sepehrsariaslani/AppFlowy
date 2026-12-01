@@ -284,6 +284,10 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<void> _showChartSettings(List<FieldInfo> groups, List<FieldInfo> numbers, FieldInfo? effectiveGroup) async {
     var draft = _settings;
+    String? minText = draft.axisMin?.toString();
+    String? maxText = draft.axisMax?.toString();
+    var referenceText = draft.referenceLines.join(', ');
+    String? rangeError;
     final next = await showDatabaseFeatureDialog<ChartViewSettings>(context: context,
       builder: (context) => StatefulBuilder(builder: (context, update) {
         final colors = Theme.of(context).colorScheme;
@@ -331,8 +335,24 @@ class _ChartPageState extends State<ChartPage> {
             if (valueId.isNotEmpty) select<DatabaseChartAggregation>('محاسبه', draft.aggregation,
               [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
               (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); }),
+            if (draft.chartType == DatabaseChartType.bar || draft.chartType == DatabaseChartType.line) ...[
+              section('محدوده محور مقدار'),
+              TextFormField(initialValue: minText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: const InputDecoration(labelText: 'حداقل (خالی = خودکار)'), onChanged: (v) => minText = v),
+              const SizedBox(height: 8),
+              TextFormField(initialValue: maxText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: const InputDecoration(labelText: 'حداکثر (خالی = خودکار)'), onChanged: (v) => maxText = v),
+              section('خطوط مرجع'),
+              TextFormField(initialValue: referenceText, decoration: const InputDecoration(labelText: 'مقادیر جداشده با کاما، حداکثر ۸ خط'),
+                onChanged: (v) => referenceText = v),
+              if (rangeError != null) Text(rangeError!, style: TextStyle(color: colors.error)),
+            ],
+            section('سبک'),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش مقادیر'), value: draft.showValues,
+              onChanged: (v) => update(() => draft = draft.copyWith(showValues: v))),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش راهنمای نمودار'), value: draft.showLegend,
+              onChanged: (v) => update(() => draft = draft.copyWith(showLegend: v))),
             if (draft.chartType == DatabaseChartType.donut) ...[
-              section('سبک'),
               select<DatabaseChartDonutHoleSize>('اندازه حلقه', draft.donutHoleSize,
                 [for (final size in DatabaseChartDonutHoleSize.values) DropdownMenuItem(value: size, child: Text('databaseChart.donutHoleSize_${size.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutHoleSize: v)); }),
@@ -341,7 +361,19 @@ class _ChartPageState extends State<ChartPage> {
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutPalette: v)); }),
             ],
           ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-            FilledButton(onPressed: () => Navigator.pop(context, draft), child: const Text('ذخیره'))]);
+            FilledButton(onPressed: () {
+              double? parse(String? value) => double.tryParse(value?.trim() ?? '');
+              final min = parse(minText), max = parse(maxText);
+              final parts = referenceText.split(',').map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+              final refs = parts.map(double.tryParse).toList();
+              if ((minText?.trim().isNotEmpty == true && (min == null || !min.isFinite)) ||
+                  (maxText?.trim().isNotEmpty == true && (max == null || !max.isFinite)) ||
+                  (min != null && max != null && min >= max) || refs.length > 8 || refs.any((v) => v == null || !v.isFinite)) {
+                update(() => rangeError = 'محدوده یا مقدار خط مرجع معتبر نیست.'); return;
+              }
+              Navigator.pop(context, draft.copyWith(axisMin: min, axisMax: max, clearAxisMin: min == null,
+                clearAxisMax: max == null, referenceLines: refs.whereType<double>().toList()));
+            }, child: const Text('ذخیره'))]);
       }));
     if (next != null && mounted) await _saveSettings(next);
   }
@@ -844,6 +876,8 @@ class _ChartPageState extends State<ChartPage> {
                   formatPercent: percentFormat.format,
                   highlighted: _hoveredPoint,
                   horizontal: _settings.horizontal && chartType == DatabaseChartType.bar,
+                  axisMin: _settings.axisMin, axisMax: _settings.axisMax,
+                  referenceLines: _settings.referenceLines, showValues: _settings.showValues,
                 );
                 final index = _hoveredPoint;
                 final selected = index != null && index >= 0 && index < points.length
@@ -885,8 +919,8 @@ class _ChartPageState extends State<ChartPage> {
               },
             ),
           ),
-          const SizedBox(height: 12),
-          ConstrainedBox(
+          if (_settings.showLegend) const SizedBox(height: 12),
+          if (_settings.showLegend) ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 125),
             child: SingleChildScrollView(child: _buildLegend(
               context,
@@ -1744,6 +1778,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.formatPercent,
     this.highlighted,
     this.horizontal = false,
+    this.axisMin, this.axisMax, this.referenceLines = const [], this.showValues = false,
   });
 
   final List<_ChartPoint> points;
@@ -1760,6 +1795,9 @@ class _DatabaseChartPainter extends CustomPainter {
   final String Function(num) formatPercent;
   final int? highlighted;
   final bool horizontal;
+  final double? axisMin, axisMax;
+  final List<double> referenceLines;
+  final bool showValues;
 
   int? categoryAt(Offset position, Size size) {
     if (points.isEmpty) return null;
@@ -1810,14 +1848,16 @@ class _DatabaseChartPainter extends CustomPainter {
   (double, double) _valueRange() {
     final values = points.expand((point) => point.values).whereType<double>().toList();
     if (values.isEmpty) return (0.0, 1.0);
-    final minimum = math.min(0.0, values.reduce(math.min)).toDouble();
-    var maximum = math.max(0.0, values.reduce(math.max)).toDouble();
-    if (minimum == maximum) maximum = minimum + 1;
-    return (minimum, maximum);
+    final automaticMin = math.min(0.0, values.reduce(math.min)).toDouble();
+    final automaticMax = math.max(0.0, values.reduce(math.max)).toDouble();
+    final min = axisMin ?? automaticMin;
+    final max = axisMax ?? automaticMax;
+    if (min >= max) return (automaticMin, automaticMax <= automaticMin ? automaticMin + 1 : automaticMax);
+    return (min, max);
   }
 
   double _valueY(Rect plotRect, double value, double minimum, double maximum) {
-    final fraction = (value - minimum) / (maximum - minimum);
+    final fraction = ((value - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
     return plotRect.bottom - plotRect.height * fraction;
   }
 
@@ -1855,6 +1895,12 @@ class _DatabaseChartPainter extends CustomPainter {
           : plotRect.left - label.width - 8;
       label.paint(canvas, Offset(labelX, y - 7));
     }
+    for (final reference in referenceLines.where((value) => value >= minimum && value <= maximum)) {
+      final y = _valueY(plotRect, reference, minimum, maximum);
+      canvas.drawLine(Offset(plotRect.left, y), Offset(plotRect.right, y), Paint()..color = labelColor..strokeWidth = 1.3);
+      final text = TextPainter(text: TextSpan(text: formatValue(reference), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
+      text.paint(canvas, Offset(plotRect.left + 4, y - 13));
+    }
   }
 
   Rect _horizontalPlot(Size size) => Rect.fromLTRB(94, 12, math.max(95.0, size.width - 18), math.max(13.0, size.height - 26));
@@ -1862,7 +1908,7 @@ class _DatabaseChartPainter extends CustomPainter {
   void _paintHorizontalBars(Canvas canvas, Size size) {
     final plot = _horizontalPlot(size);
     final (minimum, maximum) = _valueRange();
-    double x(double v) => plot.left + (v - minimum) / (maximum - minimum) * plot.width;
+    double x(double v) => plot.left + ((v - minimum) / (maximum - minimum)).clamp(0.0, 1.0) * plot.width;
     final slot = plot.height / points.length;
     final width = math.min(28.0, slot * .72 / seriesCount);
     for (var tick = 0; tick <= 4; tick++) {
@@ -1871,6 +1917,10 @@ class _DatabaseChartPainter extends CustomPainter {
       canvas.drawLine(Offset(dx, plot.top), Offset(dx, plot.bottom), Paint()..color = gridColor.withValues(alpha: .6));
       final text = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
       text.paint(canvas, Offset(dx - text.width / 2, plot.bottom + 5));
+    }
+    for (final reference in referenceLines.where((v) => v >= minimum && v <= maximum)) {
+      final dx = x(reference);
+      canvas.drawLine(Offset(dx, plot.top), Offset(dx, plot.bottom), Paint()..color = labelColor..strokeWidth = 1.3);
     }
     for (var index = 0; index < points.length; index++) {
       final y = plot.top + (index + .5) * slot;
@@ -1920,6 +1970,10 @@ class _DatabaseChartPainter extends CustomPainter {
           math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)),
           Paint()..color = colors[seriesCount == 1 ? index % colors.length : series]);
+        if (showValues && seriesCount == 1) {
+          final label = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout(maxWidth: math.max(1.0, slotWidth));
+          label.paint(canvas, Offset(centerX - label.width / 2, math.max(0.0, rect.top - 13)));
+        }
       }
     }
     _paintCategoryLabels(canvas, plotRect);
@@ -2089,7 +2143,8 @@ class _DatabaseChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DatabaseChartPainter oldDelegate) =>
-      oldDelegate.horizontal != horizontal || oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
+      oldDelegate.axisMin != axisMin || oldDelegate.axisMax != axisMax || oldDelegate.referenceLines != referenceLines ||
+      oldDelegate.showValues != showValues || oldDelegate.horizontal != horizontal || oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
