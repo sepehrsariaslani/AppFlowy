@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
 
@@ -187,7 +188,12 @@ class _CalendarRowSelectionToolbarState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: databaseFeatureTheme(context),
+    child: Builder(builder: _buildToolbar),
+  );
+
+  Widget _buildToolbar(BuildContext context) {
     final controller =
         CalendarRowSelectionScope.maybeOf(context) ?? widget.controller;
     final isSelecting = controller.isSelecting;
