@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use tokio::fs::{self, File};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tracing::error;
+use uuid::Uuid;
 
 /// [FileTempStorage] is used to store the temporary files for uploading. After the file is uploaded,
 /// the file will be deleted.
@@ -52,13 +53,18 @@ impl FileTempStorage {
   }
 
   /// Creates a temporary file from bytes and a specified file name.
-  #[allow(dead_code)]
   pub async fn create_temp_file_from_bytes(
     &self,
     file_name: &str,
     data: &[u8],
   ) -> io::Result<PathBuf> {
-    let temp_file_path = self.generate_temp_file_path_with_name(file_name);
+    let safe_file_name = file_name
+      .rsplit(['/', '\\'])
+      .next()
+      .filter(|name| !name.is_empty() && *name != "." && *name != "..")
+      .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Invalid file name"))?;
+    let temp_file_name = format!("{}-{}", Uuid::new_v4(), safe_file_name);
+    let temp_file_path = self.generate_temp_file_path_with_name(&temp_file_name);
     let mut file = File::create(&temp_file_path).await?;
     file.write_all(data).await?;
     Ok(temp_file_path)

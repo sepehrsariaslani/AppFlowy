@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
@@ -109,6 +110,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _multiSelectAnswers = <String, Set<String>>{};
   final _checkboxAnswers = <String, bool>{};
   final _fileAnswers = <String, List<XFile>>{};
+  final _submissionFileBytes = <XFile, Uint8List>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
   final _questionTitleByFieldId = <String, String>{};
@@ -1168,6 +1170,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final formState = _responseFormKey.currentState;
     if (formState == null || !formState.validate()) return;
 
+    _submissionFileBytes.clear();
     _responseSubmissionGeneration++;
     setState(() {
       _isSubmitting = true;
@@ -1185,6 +1188,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
     final attachmentError = await _formAttachmentUploadError();
     if (attachmentError != null) {
+      _submissionFileBytes.clear();
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
@@ -1203,6 +1207,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       row = null;
     }
     if (row == null) {
+      _submissionFileBytes.clear();
       if (mounted) {
         setState(() {
           _isSubmitting = false;
@@ -1218,6 +1223,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         if (result != null) throw result;
       }
       if (!mounted) return;
+      _submissionFileBytes.clear();
       setState(() {
         _isSubmitting = false;
         _isSubmitted = true;
@@ -1234,6 +1240,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         rollbackFailed = true;
       }
       if (!mounted) return;
+      _submissionFileBytes.clear();
       setState(() {
         _isSubmitting = false;
         _error = rollbackFailed
@@ -1244,6 +1251,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Future<String?> _formAttachmentUploadError() async {
+    _submissionFileBytes.clear();
+    var hasPathlessFiles = false;
+
     for (final field in _activeFields) {
       if (field.fieldType != FieldType.Media) continue;
 
@@ -1252,14 +1262,32 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
         try {
           // XFile.fromData is readable even when its path is empty (as on Web).
-          await file.readAsBytes();
+          _submissionFileBytes[file] = await file.readAsBytes();
+          hasPathlessFiles = true;
         } catch (_) {
+          _submissionFileBytes.clear();
           return 'databaseForm.fileUnreadable'.tr();
         }
+      }
+    }
 
-        // The current Local and Cloud upload APIs both require a native path.
-        // Stop before creating a response row instead of losing readable data.
-        return 'databaseForm.fileUploadPathRequired'.tr();
+    if (kIsWeb && hasPathlessFiles) {
+      try {
+        final profileResult = await UserBackendService.getCurrentUserProfile();
+        final profile = profileResult.toNullable();
+        if (profile == null) {
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadUnavailable'.tr();
+        }
+
+        if (profile.workspaceType == WorkspaceTypePB.LocalW) {
+          // Local workspace files are persisted through the native filesystem.
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadPathRequired'.tr();
+        }
+      } catch (_) {
+        _submissionFileBytes.clear();
+        return 'databaseForm.fileUploadUnavailable'.tr();
       }
     }
 
@@ -1332,22 +1360,31 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final isLocalMode = profile.workspaceType == WorkspaceTypePB.LocalW;
         final uploadedFiles = <MediaFilePB>[];
         for (final file in files) {
-          if (file.path.isEmpty) {
-            throw StateError('The selected file has no local upload path.');
-          }
+          final fileBytes = file.path.isEmpty
+              ? (_submissionFileBytes[file] ?? await file.readAsBytes())
+              : null;
 
           final fileType = file.fileType.toMediaFileTypePB();
           final String? url;
           final String? uploadError;
           if (isLocalMode) {
-            url = await saveFileToLocalStorage(file.path);
+            url = fileBytes == null
+                ? await saveFileToLocalStorage(file.path)
+                : await saveBytesToLocalStorage(fileBytes, file.name);
             uploadError = null;
           } else {
-            final uploadResult = await saveFileToCloudStorage(
-              file.path,
-              rowId,
-              fileType == MediaFileTypePB.Image,
-            );
+            final uploadResult = fileBytes == null
+                ? await saveFileToCloudStorage(
+                    file.path,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  )
+                : await saveFileBytesToCloudStorage(
+                    fileBytes,
+                    file.name,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  );
             url = uploadResult.$1;
             uploadError = uploadResult.$2;
           }

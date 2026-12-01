@@ -20,6 +20,14 @@ pub trait StorageService: Send + Sync {
     local_file_path: &str,
   ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError>;
 
+  async fn create_upload_from_bytes(
+    &self,
+    workspace_id: &str,
+    parent_dir: &str,
+    file_name: &str,
+    file_bytes: &[u8],
+  ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError>;
+
   async fn start_upload(&self, record: &BoxAny) -> Result<(), FlowyError>;
 
   async fn resume_upload(
