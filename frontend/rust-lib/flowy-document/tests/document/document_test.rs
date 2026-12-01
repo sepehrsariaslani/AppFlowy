@@ -7,6 +7,27 @@ use serde_json::{Value, json, to_value};
 use crate::document::util::{DocumentTest, gen_document_id, gen_id};
 
 #[tokio::test]
+async fn snapshot_preview_is_denied_when_access_is_revoked_after_size_check() {
+  let test = DocumentTest::revoke_on_authorization_call(2);
+  let document_id = gen_document_id();
+  let uid = test.user_service.user_id().unwrap();
+  let data = default_document_data(&document_id.to_string());
+
+  test
+    .create_document(uid, &document_id, Some(data))
+    .await
+    .unwrap();
+  test.open_document(&document_id).await.unwrap();
+
+  let result = test
+    .get_document_snapshot_preview(&document_id, "snapshot-id")
+    .await;
+
+  assert!(result.is_err());
+  assert_eq!(test.snapshot_authorization_call_count(), 2);
+}
+
+#[tokio::test]
 async fn restore_document() {
   let test = DocumentTest::new();
 
