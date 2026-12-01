@@ -111,6 +111,8 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _showTaskTable = true;
   bool _savingTableVisibility = false;
   bool _savingLayout = false;
+  bool _savingScale = false;
+  final _dateReadErrors = <String>{};
   bool _creatingRow = false;
   double? _creationAnchor, _creationCursor;
   bool _calendarBusy = false;
@@ -243,7 +245,7 @@ class _TimelinePageState extends State<TimelinePage> {
         if (newSettings.groupFieldId != _settings.groupFieldId || newSettings.colorFieldId != _settings.colorFieldId) _invalidateCategories();
         if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
           _dateLoadGeneration++;
-          _dateByRowId.clear(); _loadingRows.clear();
+          _dateByRowId.clear(); _dateReadErrors.clear(); _loadingRows.clear();
           WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadVisibleDates(_gridBloc.state); });
         }
         if (newSettings.showTable != _settings.showTable) {
@@ -264,7 +266,7 @@ class _TimelinePageState extends State<TimelinePage> {
         final endFieldId = _effectiveEndDateFieldId(_gridBloc.state.fields);
         if (fieldId == null && endFieldId == null) return;
         _dateLoadGeneration++;
-        _dateByRowId.clear();
+        _dateByRowId.clear(); _dateReadErrors.clear();
         _loadingRows.clear();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _loadVisibleDates(_gridBloc.state);
@@ -274,7 +276,7 @@ class _TimelinePageState extends State<TimelinePage> {
         if (!mounted) return;
         setState(() {
           for (final rowId in rowIds) {
-            _dateByRowId.remove(rowId);
+            _dateByRowId.remove(rowId); _dateReadErrors.remove(rowId);
             _loadingRows.remove(rowId);
           }
         });
@@ -297,7 +299,7 @@ class _TimelinePageState extends State<TimelinePage> {
       }
       if (newSettings.groupFieldId != _settings.groupFieldId || newSettings.colorFieldId != _settings.colorFieldId) _invalidateCategories();
       if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
-        _dateLoadGeneration++; _dateByRowId.clear(); _loadingRows.clear();
+        _dateLoadGeneration++; _dateByRowId.clear(); _dateReadErrors.clear(); _loadingRows.clear();
         WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadVisibleDates(_gridBloc.state); });
       }
       if (newSettings.showTable != _settings.showTable || oldWidget.view.id != widget.view.id) {
@@ -377,8 +379,8 @@ class _TimelinePageState extends State<TimelinePage> {
     final access = context.watch<PageAccessLevelBloc>().state;
     final editable = access.isEditable && !access.isLoadingLockStatus;
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
-    final isLoadingDates =
-        visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
+    final isLoadingDates = selectedField != null &&
+        visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId) && !_dateReadErrors.contains(row.rowId));
     final matchingRows = _searchQuery.isEmpty ? visibleRows : visibleRows.where((row) =>
       PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery)).toList();
     final datedCandidates = matchingRows.where((row) {
@@ -404,7 +406,7 @@ class _TimelinePageState extends State<TimelinePage> {
           selectedEndField,
           editable,
           undatedRows,
-          state.rowInfos.length > state.visibleRows || isLoadingDates,
+          state.rowInfos.length > state.visibleRows || isLoadingDates || _dateReadErrors.isNotEmpty,
         ),
         if (_searchVisible) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: TextField(autofocus: true, onChanged: (value) {
@@ -412,6 +414,10 @@ class _TimelinePageState extends State<TimelinePage> {
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
           }, decoration: const InputDecoration(hintText: 'جست‌وجوی عنوان وظایف', prefixIcon: Icon(Icons.search), isDense: true))),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
+        if (_dateReadErrors.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+          Expanded(child: Text('خواندن تاریخ ${_persianDigits(_dateReadErrors.length.toString())} ردیف ناموفق بود.')),
+          TextButton(onPressed: _refreshDates, child: const Text('تلاش مجدد')),
+        ])),
         if (selectedField == null)
           if (widget.shrinkWrap)
             SizedBox(
@@ -473,7 +479,7 @@ class _TimelinePageState extends State<TimelinePage> {
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
               style: Theme.of(context).textTheme.bodySmall),
             PopupMenuButton<TimelineScale>(
-              enabled: !_savingLayout, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
+              enabled: !_savingLayout && !_savingScale && _activeDateDrag == null && _creationAnchor == null, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
               itemBuilder: (_) => [for (final scale in TimelineScale.values)
                 PopupMenuItem(value: scale, child: Row(children: [
                   SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
@@ -1293,7 +1299,12 @@ class _TimelinePageState extends State<TimelinePage> {
                 child: width < 40
                     ? Tooltip(
                         message: '${_formatTaskDate(range.start)} – ${_formatTaskDate(range.end)}',
-                        child: Material(
+                        child: GestureDetector(
+                          onHorizontalDragStart: editable && !_rowSelectionController.isSelecting ? (_) => _startTimelineDateDrag(row.rowId, range, _TimelineDateDragMode.move) : null,
+                          onHorizontalDragUpdate: editable ? _updateTimelineDateDrag : null,
+                          onHorizontalDragEnd: editable ? (_) => _finishTimelineDateDrag(context) : null,
+                          onHorizontalDragCancel: editable ? _cancelTimelineDateDrag : null,
+                          child: Material(
                           color: (color ?? Theme.of(context).colorScheme.primary).withValues(alpha: .30),
                           borderRadius: BorderRadius.circular(4),
                           child: InkWell(
@@ -1301,6 +1312,7 @@ class _TimelinePageState extends State<TimelinePage> {
                                 ? _rowSelectionController.toggle(row.rowId)
                                 : _openRow(context, row.rowId),
                           ),
+                        ),
                         ),
                       )
                     : _buildTimelineCard(context,rowMeta:rowMeta,range:range,editable:editable),
@@ -1312,7 +1324,7 @@ class _TimelinePageState extends State<TimelinePage> {
               width: math.min(240.0, totalWidth - left - width - 4),
               height: _laneHeight - 8,
               child: Row(children: [
-                if (_hierarchy[row.rowId]?.childCount case final int count when count > 0)
+                if ((_hierarchy[row.rowId]?.childCount ?? 0) > 0)
                   _expandTaskButton(_hierarchy[row.rowId]!),
                 Expanded(child: _buildRowCard(context, rowMeta, primaryOnly: true)),
               ])),
@@ -1555,8 +1567,10 @@ class _TimelinePageState extends State<TimelinePage> {
       }
       return;
     }
-    if (!await canWriteView(widget.view.id) || !mounted || !context.mounted) {
-      if (mounted) setState(() => _dateByRowId[drag.rowId] = drag.original);
+    if (!await canWriteView(widget.view.id) || !mounted || !context.mounted ||
+        _effectiveDateFieldId(_gridBloc.state.fields) != drag.original.startFieldId ||
+        _effectiveEndDateFieldId(_gridBloc.state.fields) != drag.original.endFieldId) {
+      if (mounted) _refreshDates();
       return;
     }
     final reminderBloc =
@@ -1585,6 +1599,10 @@ class _TimelinePageState extends State<TimelinePage> {
       separateEndSaved = true;
     }
 
+    if (!mounted || !await canWriteView(widget.view.id) || !mounted) {
+      if (mounted) _restoreTimelineDateAfterSaveFailure();
+      return;
+    }
     final startResult = await DateCellBackendService(
       viewId: widget.view.id,
       fieldId: drag.original.startFieldId,
@@ -1695,15 +1713,6 @@ class _TimelinePageState extends State<TimelinePage> {
     setState(() => _dateByRowId[drag.rowId] = drag.original);
   }
 
-  DateTime _shiftDateByDays(DateTime date, int days) => DateTime(
-        date.year,
-        date.month,
-        date.day + days,
-        date.hour,
-        date.minute,
-        date.second,
-      );
-
   bool _sameTimelineRange(
     _TimelineDateRange first,
     _TimelineDateRange second,
@@ -1720,15 +1729,6 @@ class _TimelinePageState extends State<TimelinePage> {
       first.endIncludeTime == second.endIncludeTime &&
       first.endIsRange == second.endIsRange &&
       first.endReminderId == second.endReminderId;
-
-  Widget _buildUndatedRow(BuildContext context, RowInfo row) {
-    final rowMeta =
-        _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 12, 4),
-      child: SizedBox(height: _laneHeight - 6, child: _buildRowCard(context, rowMeta)),
-    );
-  }
 
   Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta, {bool primaryOnly = false}) {
     final selectionController =
@@ -1848,7 +1848,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
     final rows = state.rowInfos.take(state.visibleRows).toList();
     for (final row in rows) {
-      if (_dateByRowId.containsKey(row.rowId) || !_loadingRows.add(row.rowId)) {
+      if (_dateByRowId.containsKey(row.rowId) || _dateReadErrors.contains(row.rowId) || !_loadingRows.add(row.rowId)) {
         continue;
       }
       unawaited(
@@ -1895,7 +1895,9 @@ class _TimelinePageState extends State<TimelinePage> {
       cellData = await _loadDateCell(row.rowId, fieldId);
       endCellData = endFieldId == null ? null : await _loadDateCell(row.rowId, endFieldId);
     } catch (_) {
-      if (mounted && generation == _dateLoadGeneration) setState(() => _loadingRows.remove(row.rowId));
+      if (mounted && generation == _dateLoadGeneration) setState(() {
+        _loadingRows.remove(row.rowId); _dateReadErrors.add(row.rowId);
+      });
       return;
     }
 
@@ -1960,70 +1962,6 @@ class _TimelinePageState extends State<TimelinePage> {
       },
       (_) => throw StateError('Date read failed'),
     );
-  }
-
-  Future<void> _saveDateField(String fieldId) async {
-    if (fieldId == _settings.dateFieldId) return;
-    await _saveDateSettings(
-      _settings.copyWith(
-        dateFieldId: fieldId,
-        clearEndDateFieldId: fieldId == _settings.endDateFieldId,
-      ),
-    );
-  }
-
-  Future<void> _saveEndDateField(String fieldId) async {
-    final endDateFieldId = fieldId == _noEndDateField ? null : fieldId;
-    if (endDateFieldId == _settings.endDateFieldId) return;
-    await _saveDateSettings(
-      _settings.copyWith(
-        endDateFieldId: endDateFieldId,
-        clearEndDateFieldId: endDateFieldId == null,
-      ),
-    );
-  }
-
-  Future<void> _saveDateSettings(TimelineViewSettings newSettings) async {
-    final previousSettings = _settings;
-    _dateLoadGeneration++;
-    setState(() {
-      _settings = newSettings;
-      _dateByRowId.clear();
-      _loadingRows.clear();
-    });
-    try {
-      final result = await ViewBackendService.updateViewExtra(
-        viewId: widget.view.id,
-        update: (extra) {
-          extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-          final updates = <String, Object?>{
-            if (newSettings.dateFieldId != null) 'date_field_id': newSettings.dateFieldId,
-            if (newSettings.endDateFieldId != null) 'end_date_field_id': newSettings.endDateFieldId,
-          };
-          _mergeTimelineSettings(
-            extra,
-            updates,
-            removeKeys: newSettings.endDateFieldId == null
-                ? const {'end_date_field_id'}
-                : const {},
-          );
-        },
-      );
-      if (result.isFailure) throw StateError('Timeline settings failed');
-      _loadVisibleDates(_gridBloc.state);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _settings = previousSettings;
-        _dateByRowId.clear();
-        _loadingRows.clear();
-        _dateLoadGeneration++;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
-      );
-      _loadVisibleDates(_gridBloc.state);
-    }
   }
 
   Future<void> _createRowOnDate(
@@ -2196,47 +2134,6 @@ class _TimelinePageState extends State<TimelinePage> {
     }
   }
 
-  Future<void> _saveOpenMode(DatabasePageOpenMode mode) async {
-    if (mode == _openMode) return;
-    final previous = _openMode;
-    setState(() => _openMode = mode);
-    var saved = false;
-    try {
-      final currentViewResult = await ViewBackendService.getView(widget.view.id);
-      final currentView = currentViewResult.fold((view) => view, (_) => null);
-      if (currentView != null && isTimelineDatabaseView(currentView) &&
-          !currentView.isLocked) {
-        final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
-          currentView.id,
-          failOnLookupError: true,
-        );
-        final canEdit = access.fold(
-          (level) => level == ShareAccessLevel.fullAccess ||
-              level == ShareAccessLevel.readAndWrite,
-          (_) => false,
-        );
-        if (canEdit) {
-          final result = await ViewBackendService.updateViewExtra(
-            viewId: widget.view.id,
-            update: (extra) {
-              extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-              _mergeTimelineSettings(extra, {'open_mode': mode.name});
-            },
-          );
-          saved = result.isSuccess;
-        }
-      }
-    } catch (_) {
-      saved = false;
-    }
-    if (!saved && mounted) {
-      setState(() => _openMode = previous);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
-      );
-    }
-  }
-
   DatabasePageOpenMode _readOpenMode(String extra) {
     try {
       final decoded = extra.isEmpty ? const {} : jsonDecode(extra);
@@ -2316,12 +2213,13 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Future<void> _saveScale(TimelineScale scale, {bool editable = true}) async {
-    if (scale == _settings.scale) return;
+    if (scale == _settings.scale || _savingScale || _savingLayout || _activeDateDrag != null) return;
     final previousSettings = _settings;
     final previousRangeStart = _rangeStart;
     final newSettings = _settings.copyWith(scale: scale);
     setState(() {
       _settings = newSettings;
+      _savingScale = editable;
       _rangeStart = _startForScale(_rangeStart, scale);
     });
     _jumpChartToStart();
@@ -2347,7 +2245,7 @@ class _TimelinePageState extends State<TimelinePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
       );
-    }
+    } finally { if (mounted) setState(() => _savingScale = false); }
   }
 
   void _jumpChartToStart() {
@@ -2362,7 +2260,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _refreshDates() {
     setState(() {
       _dateLoadGeneration++;
-      _dateByRowId.clear();
+      _dateByRowId.clear(); _dateReadErrors.clear();
       _loadingRows.clear();
     });
     _loadVisibleDates(_gridBloc.state);
