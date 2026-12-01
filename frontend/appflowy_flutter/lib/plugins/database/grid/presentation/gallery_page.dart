@@ -15,6 +15,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
+import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
@@ -156,15 +157,20 @@ class _GalleryPageState extends State<GalleryPage> {
               ),
               finish: (result) => result.successOrFail.fold(
                 (_) {
-                  final gallery = _buildGallery(context, state);
-                  if (widget.shrinkWrap) return gallery;
+                  if (widget.shrinkWrap) return _buildGallery(context, state);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       GridRowSelectionToolbar(
                         controller: _rowSelectionController,
                       ),
-                      Expanded(child: gallery),
+                      Expanded(child: SubgroupView(
+                        key: ValueKey('gallery_subgroup_${widget.view.id}'),
+                        controller: widget.databaseController,
+                        builder: (context, field, hideEmpty) => _buildGallery(
+                          context, state, subgroupField: field, hideEmptySubgroups: hideEmpty,
+                        ),
+                      )),
                     ],
                   );
                 },
@@ -177,7 +183,10 @@ class _GalleryPageState extends State<GalleryPage> {
     );
   }
 
-  Widget _buildGallery(BuildContext context, GridState state) {
+  Widget _buildGallery(BuildContext context, GridState state, {
+    FieldPB? subgroupField,
+    bool hideEmptySubgroups = false,
+  }) {
     if (_groupSummariesFailed) {
       return Center(
         child: Column(
@@ -205,6 +214,8 @@ class _GalleryPageState extends State<GalleryPage> {
         context,
         gallerySettings: gallerySettings,
         editable: editable,
+        subgroupField: subgroupField,
+        hideEmptySubgroups: hideEmptySubgroups,
       );
     }
     final showCreateCard = editable;
@@ -291,6 +302,8 @@ class _GalleryPageState extends State<GalleryPage> {
     BuildContext context, {
     required GalleryViewSettings gallerySettings,
     required bool editable,
+    FieldPB? subgroupField,
+    bool hideEmptySubgroups = false,
   }) {
     final groups = _groups.where((group) {
       return (group.isVisible || group.isDefault) &&
@@ -307,50 +320,20 @@ class _GalleryPageState extends State<GalleryPage> {
       final isLoading = _loadingGroupPages.contains(group.groupId);
       final hasFailed = _failedGroupPages.contains(group.groupId);
       final groupChildren = <Widget>[];
-      if (widget.isListView) {
-        groupChildren.addAll(visibleRows.map((rowMeta) => Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                16,
-                0,
-                16,
-                _listSettings.rowDensity == ListRowDensity.comfortable ? 8 : 4,
-              ),
-              child: _buildRowCard(
-                context,
-                rowMeta,
-                gallerySettings: gallerySettings,
-              ),
-            )));
-      } else {
-        groupChildren.add(LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = ((constraints.maxWidth + 12) /
-                    (gallerySettings.maxCardWidth + 12))
-                .floor()
-                .clamp(1, 12);
-            final cardWidth =
-                (constraints.maxWidth - (columns - 1) * 12) / columns;
-            return Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final rowMeta in visibleRows)
-                    SizedBox(
-                      width: cardWidth,
-                      height: gallerySettings.cardHeight,
-                      child: _buildRowCard(
-                        context,
-                        rowMeta,
-                        gallerySettings: gallerySettings,
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
+      if (subgroupField != null && subgroupField.id != group.fieldId) {
+        groupChildren.add(SubgroupSections<RowMetaPB>(
+          key: ValueKey('gallery_subgroup_${group.groupId}'),
+          controller: widget.databaseController,
+          field: subgroupField,
+          rows: visibleRows.toList(),
+          rowId: (row) => row.id,
+          // An unfilled bucket may contain rows on an unloaded page.
+          // Suppress empty buckets only once the primary group is complete.
+          hideEmpty: hideEmptySubgroups && _groupHasMore[group.groupId] != true,
+          buildRows: (context, rows) => _buildGroupedCards(context, rows, gallerySettings),
         ));
+      } else {
+        groupChildren.add(_buildGroupedCards(context, visibleRows.toList(), gallerySettings));
       }
       if (visibleRows.isEmpty && rowCount > 0 && isLoading) {
         groupChildren.add(const Padding(
@@ -441,6 +424,46 @@ class _GalleryPageState extends State<GalleryPage> {
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       children: children,
+    );
+  }
+
+  Widget _buildGroupedCards(
+    BuildContext context,
+    List<RowMetaPB> rows,
+    GalleryViewSettings gallerySettings,
+  ) {
+    if (widget.isListView) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final row in rows)
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                16, 0, 16, _listSettings.rowDensity == ListRowDensity.comfortable ? 8 : 4,
+              ),
+              child: _buildRowCard(context, row, gallerySettings: gallerySettings),
+            ),
+        ],
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final columns = ((constraints.maxWidth + 12) /
+            (gallerySettings.maxCardWidth + 12)).floor().clamp(1, 12);
+        final cardWidth = (constraints.maxWidth - (columns - 1) * 12) / columns;
+        return Wrap(
+          spacing: 12, runSpacing: 12,
+          children: [
+            for (final row in rows)
+              SizedBox(
+                width: cardWidth, height: gallerySettings.cardHeight,
+                child: _buildRowCard(context, row, gallerySettings: gallerySettings),
+              ),
+          ],
+        );
+      }),
     );
   }
 
