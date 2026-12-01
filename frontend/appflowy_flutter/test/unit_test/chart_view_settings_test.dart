@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/domain/chart_donut_category_colors.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,6 +97,47 @@ void main() {
       });
 
       expect(settings.donutCategoryOrder, ['Done', 'Active']);
+    });
+  });
+
+  group('ChartViewSettings donut category colors', () {
+    test('round trips overrides for views and dashboard cards', () {
+      final colors = {
+        donutCategoryColorKey('status-field', 'select-option:active'):
+            DatabaseChartDonutCategoryColor.primary,
+        donutCategoryColorKey('status-field', 'select-option:done'):
+            DatabaseChartDonutCategoryColor.tertiary,
+      };
+      final settings = ChartViewSettings(
+        chartType: DatabaseChartType.donut,
+        donutCategoryColors: colors,
+      );
+
+      expect(
+        ChartViewSettings.fromJson(settings.toJson()).donutCategoryColors,
+        colors,
+      );
+      final card = DashboardCardSettings(
+        id: 'card-colors',
+        title: 'Status',
+        chart: settings,
+      );
+      expect(
+        DashboardCardSettings.fromJson(card.toJson())!
+            .chart.donutCategoryColors,
+        colors,
+      );
+    });
+
+    test('writes an empty map so reset clears saved overrides', () {
+      final cleared = ChartViewSettings(
+        donutCategoryColors: {
+          donutCategoryColorKey('status-field', 'select-option:done'):
+              DatabaseChartDonutCategoryColor.secondary,
+        },
+      ).copyWith(donutCategoryColors: const {});
+
+      expect(cleared.toJson()['donut_category_colors'], isEmpty);
     });
   });
 }
