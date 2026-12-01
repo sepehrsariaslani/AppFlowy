@@ -889,6 +889,59 @@
       "couldNotSaveErrorMsg": "میانبرها ذخیره نشد، دوباره امتحان کنید"
     }
   },
+  "newSettings": {
+    "myAccount": {
+      "title": "حساب و برنامه",
+      "aboutAppFlowy": "دربارهٔ @:appName",
+      "deleteAccount": {
+        "title": "حذف حساب کاربری",
+        "description": "حساب کاربری شما برای همیشه حذف می‌شود و دسترسی شما به همهٔ فضاهای کاری قطع خواهد شد.",
+        "confirmHint1": "برای تأیید، عبارت «@:newSettings.myAccount.deleteAccount.confirmHint3» را تایپ کنید.",
+        "confirmHint2": "می‌دانم این کار برگشت‌ناپذیر است و حساب کاربری و همهٔ داده‌های مرتبط را برای همیشه حذف می‌کند.",
+        "confirmHint3": "حسابم را حذف کن",
+        "checkToConfirmError": "برای تأیید حذف باید کادر را علامت بزنید.",
+        "confirmTextValidationFailed": "عبارت تأیید با «@:newSettings.myAccount.deleteAccount.confirmHint3» مطابقت ندارد.",
+        "deleteAccountSuccess": "حساب کاربری با موفقیت حذف شد."
+      },
+      "password": {
+        "title": "رمز عبور",
+        "confirmPassword": "تکرار رمز عبور",
+        "changePassword": "تغییر رمز عبور",
+        "currentPassword": "رمز عبور فعلی",
+        "newPassword": "رمز عبور جدید",
+        "confirmNewPassword": "تکرار رمز عبور جدید",
+        "setupPassword": "تنظیم رمز عبور",
+        "error": {
+          "currentPasswordIsRequired": "وارد کردن رمز عبور فعلی الزامی است.",
+          "newPasswordIsRequired": "وارد کردن رمز عبور جدید الزامی است.",
+          "confirmPasswordIsRequired": "تکرار رمز عبور الزامی است.",
+          "passwordsDoNotMatch": "رمزهای عبور یکسان نیستند.",
+          "newPasswordIsSameAsCurrent": "رمز عبور جدید نباید با رمز عبور فعلی یکسان باشد.",
+          "currentPasswordIsIncorrect": "رمز عبور فعلی نادرست است.",
+          "passwordShouldBeAtLeast6Characters": "رمز عبور باید دست‌کم \u2068{min}\u2069 نویسه داشته باشد.",
+          "passwordCannotBeLongerThan72Characters": "رمز عبور نباید بیش از \u2068{max}\u2069 نویسه داشته باشد."
+        },
+        "toast": {
+          "passwordUpdatedSuccessfully": "رمز عبور با موفقیت تغییر کرد.",
+          "passwordUpdatedFailed": "تغییر رمز عبور ناموفق بود.",
+          "passwordSetupSuccessfully": "رمز عبور با موفقیت تنظیم شد."
+        },
+        "hint": {
+          "confirmYourPassword": "رمز عبور را دوباره وارد کنید.",
+          "enterYourCurrentPassword": "رمز عبور فعلی را وارد کنید.",
+          "enterYourNewPassword": "رمز عبور جدید را وارد کنید.",
+          "confirmYourNewPassword": "رمز عبور جدید را دوباره وارد کنید."
+        }
+      },
+      "myAccount": "حساب کاربری",
+      "myProfile": "نمایهٔ من"
+    },
+    "syncState": {
+      "syncing": "در حال همگام‌سازی",
+      "synced": "همگام‌سازی شده",
+      "noNetworkConnected": "اتصال به شبکه برقرار نیست"
+    }
+  },
   "grid": {
     "deleteView": "آیا مطمئن هستید که می خواهید این نما را حذف کنید؟",
     "createView": "جدید",
