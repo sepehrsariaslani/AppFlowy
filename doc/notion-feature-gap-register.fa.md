@@ -1,6 +1,6 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
-ممیزی ایستای کد در **۳۰ نوامبر ۲۰۲۶**؛ بر پایهٔ `upstream/main` در `8fcee27` و تغییرهای شاخهٔ شخصی `main` تا مرحلهٔ فعلی. runtime و build تأیید نشده‌اند.
+ممیزی ایستای کد در **۲ دسامبر ۲۰۲۶**؛ مبنای checkout `origin/main=7f4d0d1` و شاخهٔ شخصی `codex/calendar-p12-p14-p15-80dfcbe` تا `3eb79cd` به‌علاوهٔ تغییرهای فعلی Relation picker. runtime و build تأیید نشده‌اند.
 
 ## نتیجهٔ کاتالوگ رسمی
 
@@ -9,8 +9,8 @@
 | وضعیت در شاخهٔ فعلی | تعداد |
 |---|---:|
 | غایب از این checkout | 140 |
-| ناتمام یا فقط بخشی | 105 |
-| موجود یا معادل | 74 |
+| ناتمام یا فقط بخشی | 107 |
+| موجود یا معادل | 72 |
 | خارج از دامنهٔ مستقیم اپ (راهنما، خدمات تجاری و موارد مشابه) | 7 |
 | **جمع** | **326** |
 
@@ -31,6 +31,7 @@
 - بازبینی `5fc060e` و اصلاح محلی پس از آن: clear/assign/hidden/delete/move در یک reducer با guardهای nullable-safe به `allEvents` می‌رسند؛ snapshot دیررس تغییرهای ثبت‌شدهٔ همان Bloc را برنمی‌گرداند و EventController فقط projection دسکتاپ است. route روز موبایل پیش از بسته‌شدن `DatabaseController`، dispose صفحه یا تغییر workspace از ID به null invalid می‌شود، visibility per-view را با listener زنده می‌خواند و اقدام‌های نوشتنی را با مجوز/قفل تازه کنترل می‌کند. محاسبهٔ تاریخ سلول DST-safe است. تمام متن‌های نمایان Timeline در fa/en ترجمه شده‌اند؛ تاریخ‌های فارسی جلالی و تاریخ‌های انگلیسی میلادی‌اند و جهت فلش‌ها RTL را رعایت می‌کند. ردیف ۵۷ کاتالوگ همچنان partial است؛ lifecycle، مجوز، دسترس‌پذیری، RTL/LTR و timezoneهای واقعی به QA یکپارچه نیاز دارند.
 - **P14 API و تبادل:** پنل محلی `.md`/`.txt`، `.csv` و `.afdb` می‌پذیرد؛ مسیر CSV در backend سقف ۵۰۰ ردیف دارد. خروجی سند Markdown به ZIP و HTML و خروجی دیتابیس CSV در مسیر Share حاضر است. importerهای عمومی Confluence/Google Docs/Word/Trello/Asana/Monday/Evernote/Quip و ZIP/universal در موجودی غایب‌اند؛ Notion ZIP مسیر جداگانهٔ import دارد و معادل یک API عمومی نیست. API/SDK عمومی، auth scoped، rate limit، webhook، اتصال OAuth و sync خارجی نیازمند سرویس هستند. در پنل Import نتیجهٔ خطا نادیده گرفته می‌شد؛ این نوبت پیام خطای محلی و پاک‌سازی spinner اضافه کرد، اما پذیرش runtime هنوز بررسی نشده است.
 - **P15 Sites و Enterprise:** Notion Sites چندصفحه‌ای، دامنهٔ سفارشی، SEO/analytics و کنترل‌های SSO/SCIM/MFA، audit، retention، legal hold و DLP در این checkout کامل نیستند. این‌ها باید با authorization، هویت و policy قابل‌اعتماد در backend اعمال شوند؛ UI یا دادهٔ local نمی‌تواند جایگزین enforcement شود.
+- **P05 Relation picker:** `get_all_rows(10, None)` در Collab عدد ۱۰ را اندازهٔ chunk می‌گیرد و همهٔ ردیف‌های inline view را stream می‌کند؛ بنابراین سقف ۱۰تاییِ دریافتی وجود نداشت. تغییر این نوبت جست‌وجو را روی همهٔ نتیجه‌های بارگیری‌شده حفظ و نمایش را در batchهای ۵۰تایی تنظیم می‌کند؛ loading/error/retry و fa/en اضافه شده‌اند. بارگیری کامل همچنان eager و بدون API query/cursor است. مدل `RelationTypeOptionPB` فقط `database_id` دارد و handler کد sync سمت مقصد را کامنت کرده؛ پس ردیف CSV Two-way Relations که پیش‌تر «موجود» بود در این بازبینی به partial تغییر یافت. محدودیت یک صفحه، propertyهای نمایشی مقصد، sort/filter relation و اعتبارسنجی/مجوز سمت مقصد به طراحی و QA نیاز دارند.
 - **وابستگی پیشنهادی:** پایهٔ محلی تقویم و فایل‌تبادل → API/scoped auth و revoke/audit → OAuth و secret store → sync خارجی با mapping/conflict → Calendar provider و سپس booking/availability → سرویس publish/hosting و Sites → نقش‌ها/SSO/SCIM و policyهای audit/retention/DLP → ممیزی و پذیرش P15.04 با deployment واقعی. موارد Cloud تا آن زمان باز بمانند.
 
 - حذف گروهی Grid/Timeline و Calendar انتخاب زمان تأیید را محدود نگه می‌دارد؛ آزمون تعاملی تغییر انتخاب هنگام انتظار برای مجوز و پاسخ backend همچنان باز است.

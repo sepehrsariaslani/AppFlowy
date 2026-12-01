@@ -1875,7 +1875,11 @@
       "noDatabaseSelected": "No database selected, please select one first from the list below:",
       "emptySearchResult": "No records found",
       "linkedRowListLabel": "{count} linked rows",
-      "unlinkedRowListLabel": "Link another row"
+      "unlinkedRowListLabel": "Link another row",
+      "loadingRows": "Loading related pages…",
+      "loadRowsFailed": "Could not load related pages.",
+      "retryLoadRows": "Try again",
+      "showMoreRows": "Show more pages"
     },
     "menuName": "Grid",
     "referencedGridPrefix": "View of",
