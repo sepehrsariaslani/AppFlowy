@@ -17,6 +17,26 @@ void main() {
     expect(restored.sort, 'label_asc');
   });
 
+  test('axis bounds, reference lines and chart styles round trip', () {
+    const original = ChartViewSettings(axisMin: -10, axisMax: 100,
+      referenceLines: [20, 50], showValues: true, showLegend: false);
+    final restored = ChartViewSettings.fromJson(original.toJson());
+    expect(restored.axisMin, -10);
+    expect(restored.axisMax, 100);
+    expect(restored.referenceLines, [20, 50]);
+    expect(restored.showValues, isTrue);
+    expect(restored.showLegend, isFalse);
+    expect(restored.copyWith(clearAxisMin: true).axisMin, isNull);
+  });
+
+  test('full width is persisted with the database-wide layout', () {
+    final layout = RowPageLayout.fromExtra(jsonEncode({
+      rowPageLayoutKey: const RowPageLayout(fullWidth: true).toJson(),
+    }));
+    expect(layout.fullWidth, isTrue);
+    expect(layout.isDefault, isFalse);
+  });
+
   test('dashboard widgets persist dimensions, identity, chart and linked source', () {
     const original = DashboardCardSettings(id: 'widget', title: 'Board',
       chart: ChartViewSettings(), sourceViewId: 'source', linkedView: true,
