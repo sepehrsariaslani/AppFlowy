@@ -17,6 +17,9 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
+import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
@@ -93,6 +96,15 @@ class _TimelinePageState extends State<TimelinePage> {
   int _dateLoadGeneration = 0;
   DatabaseCallbacks? _databaseCallbacks;
   _TimelineDateDrag? _activeDateDrag;
+  TaskDependencyGraph? _dependencies;
+
+  void _readDependencies(String extra) {
+    try {
+      _dependencies = TaskDependencyService.decode(extra);
+    } catch (_) {
+      _dependencies = null;
+    }
+  }
 
   double get _dayWidth =>
       _settings.scale == TimelineScale.year ? _yearDayWidth : _standardDayWidth;
@@ -103,6 +115,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void initState() {
     super.initState();
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
+    _readDependencies(widget.view.extra);
     _openMode = _readOpenMode(widget.view.extra);
     _viewListener.start(onViewUpdated: (view) {
       if (!mounted || view.id != _currentView.id ||
@@ -111,6 +124,7 @@ class _TimelinePageState extends State<TimelinePage> {
       }
       setState(() {
         _currentView = view;
+        _readDependencies(view.extra);
         final newSettings = TimelineViewSettings.fromExtra(view.extra);
         if (newSettings.scale != _settings.scale) {
           _rangeStart = _startForScale(_rangeStart, newSettings.scale);
@@ -152,6 +166,7 @@ class _TimelinePageState extends State<TimelinePage> {
     if (oldWidget.view.id != widget.view.id ||
         oldWidget.view.extra != widget.view.extra) {
       _currentView = widget.view;
+      _readDependencies(widget.view.extra);
       final newSettings = TimelineViewSettings.fromExtra(widget.view.extra);
       if (newSettings.scale != _settings.scale) {
         _rangeStart = _startForScale(_rangeStart, newSettings.scale);
@@ -249,6 +264,10 @@ class _TimelinePageState extends State<TimelinePage> {
       children: [
         if (!widget.shrinkWrap)
           GridRowSelectionToolbar(controller: _rowSelectionController),
+        if (!widget.shrinkWrap)
+          GridTaskDependenciesButton(onChanged: (graph) {
+            if (mounted) setState(() => _dependencies = graph);
+          }),
         _buildToolbar(
           context,
           dateFields,
@@ -742,6 +761,14 @@ class _TimelinePageState extends State<TimelinePage> {
         .toDouble();
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
+    final prerequisites = _dependencies?.before(row.rowId) ?? const <String>{};
+    final conflicts = prerequisites.where((id) {
+      final prior = _dateByRowId[id];
+      if (prior == null) return false;
+      return TaskDependencyGraph.overlaps(range.start, prior.end,
+        timed: range.includeTime && (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime));
+    }).length;
+    final unknown = prerequisites.where((id) => _dateByRowId[id] == null).length;
     return SizedBox(
       key: ValueKey('timeline_lane_${row.rowId}'),
       height: _laneHeight,
@@ -783,6 +810,38 @@ class _TimelinePageState extends State<TimelinePage> {
               editable: editable,
             ),
           ),
+          if (prerequisites.isNotEmpty)
+            Positioned(
+              top: 0,
+              left: left + 4,
+              child: IgnorePointer(
+                ignoring: false,
+                child: Tooltip(
+                  message: dependencyText(context,
+                    '${prerequisites.length} پیش‌نیاز، ${conflicts} تداخل تاریخ، ${unknown} تاریخ نامشخص',
+                    '${prerequisites.length} prerequisites, ${conflicts} date conflicts, ${unknown} unknown dates'),
+                  child: Semantics(
+                    label: dependencyText(context,
+                      conflicts > 0 ? 'تداخل تاریخ پیش‌نیاز' : 'دارای پیش‌نیاز',
+                      conflicts > 0 ? 'Dependency date conflict' : 'Has prerequisite'),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: conflicts > 0 ? Theme.of(context).colorScheme.errorContainer
+                          : Theme.of(context).colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Icon(conflicts > 0 ? Icons.warning_amber : Icons.link,
+                          size: 14, color: conflicts > 0
+                            ? Theme.of(context).colorScheme.onErrorContainer
+                            : Theme.of(context).colorScheme.onSecondaryContainer),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

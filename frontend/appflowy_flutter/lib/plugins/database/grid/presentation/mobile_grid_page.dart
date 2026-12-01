@@ -31,6 +31,7 @@ import 'package:linked_scroll_controller/linked_scroll_controller.dart';
 import 'grid_scroll.dart';
 import 'grid_row_selection.dart';
 import 'grid_sub_items.dart';
+import 'grid_task_dependencies.dart';
 import 'layout/sizes.dart';
 import 'widgets/header/mobile_grid_header.dart';
 import 'widgets/mobile_fab.dart';
@@ -288,6 +289,8 @@ class _GridPageContentState extends State<GridPageContent> {
                         MobileRowDetailPage.argDatabaseController: bloc.databaseController,
                       });
                     }),
+                  if (!widget.shrinkWrap)
+                    const GridTaskDependenciesButton(),
                   _GridHeader(
                     contentScrollController: contentScrollController,
                     reorderableController: reorderableController,
