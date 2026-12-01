@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
+import 'package:appflowy/plugins/database/domain/chart_field_eligibility.dart';
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
@@ -189,10 +190,18 @@ class _ChartPageState extends State<ChartPage> {
     );
   }
 
-  List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) =>
-      !(widget.databaseController?.isFormulaField(field.id) ?? false) &&
-      !(widget.databaseController?.isRollupField(field.id) ?? false) &&
-      !widget.sourceComputedFieldIds.contains(field.id)).toList();
+  List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) {
+    final controller = widget.databaseController;
+    final isComputed =
+        (controller?.isFormulaField(field.id) ?? false) ||
+        (controller?.isRollupField(field.id) ?? false) ||
+        widget.sourceComputedFieldIds.contains(field.id);
+    return isChartFieldSelectable(
+      fieldType: field.fieldType,
+      isComputed: isComputed,
+      protectRichText: controller?.shouldProtectRichTextField(field.id) ?? false,
+    );
+  }).toList();
 
   void _onComputedFieldsChanged() {
     if (!mounted) return;
@@ -204,7 +213,7 @@ class _ChartPageState extends State<ChartPage> {
 
   Widget _buildChartView(BuildContext context, GridState state) {
     final groupFields = _groupFields(state.fields);
-    final numberFields = state.fields
+    final numberFields = _filterFields(state.fields)
         .where((field) => field.fieldType == FieldType.Number)
         .toList();
     final isNumber = _settings.chartType == DatabaseChartType.number;
@@ -944,10 +953,11 @@ class _ChartPageState extends State<ChartPage> {
     if (!mounted || generation != _loadGeneration || _isLoadingChartData) return;
     final state = _gridBloc.state;
     final rows = state.rowInfos.where((row) => point.rowIds.contains(row.rowId)).toList();
-    final primary = state.fields.firstWhereOrNull((field) => field.isPrimary);
+    final availableFields = _filterFields(state.fields);
+    final primary = availableFields.firstWhereOrNull((field) => field.isPrimary);
     final fields = <FieldInfo>[if (primary != null) primary,
       for (final item in series) if (item.fieldId != null)
-        ...state.fields.where((field) => field.id == item.fieldId && field.id != primary?.id)];
+        ...availableFields.where((field) => field.id == item.fieldId && field.id != primary?.id)];
     await showDatabaseFeatureDialog<void>(context: context, builder: (context) =>
       StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,
         builder: (context, snapshot) {
@@ -1392,7 +1402,7 @@ class _ChartPageState extends State<ChartPage> {
       if (mounted) setState(() => _isLoadingChartData = false);
       return;
     }
-    final numberFields = state.fields
+    final numberFields = _filterFields(state.fields)
         .where((field) => field.fieldType == FieldType.Number)
         .toList();
     if (!_hasConfiguredFields(groupFields, numberFields)) {
