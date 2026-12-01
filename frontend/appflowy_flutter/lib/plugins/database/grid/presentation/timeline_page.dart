@@ -19,6 +19,7 @@ import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mo
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_geometry.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_calendar.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
@@ -148,18 +149,8 @@ class _TimelinePageState extends State<TimelinePage> {
     }
   }
 
-  double get _dayWidth => switch (_settings.scale) {
-    TimelineScale.hours => 24 * 100.0,
-    TimelineScale.day => 24 * 48.0,
-    TimelineScale.week => 104.0,
-    TimelineScale.biWeek => 68.0,
-    TimelineScale.month => 36.0,
-    TimelineScale.quarter => 18.0,
-    TimelineScale.year => 8.0,
-    TimelineScale.fiveYears => 2.4,
-  };
-
-  bool get _hourly => _settings.scale == TimelineScale.hours || _settings.scale == TimelineScale.day;
+  double get _dayWidth => TimelineCalendar.dayWidth(_settings.scale);
+  bool get _hourly => TimelineCalendar.hourly(_settings.scale);
 
   String _scaleLabel(TimelineScale scale) => switch (scale) {
     TimelineScale.hours => 'ساعت‌ها', TimelineScale.day => 'روز',
@@ -169,9 +160,7 @@ class _TimelinePageState extends State<TimelinePage> {
   };
 
   double _xForDate(DateTime date, {bool timed = false}) {
-    final day = _calendarDaysBetween(_rangeStart, date);
-    final fraction = timed ? (date.hour * 60 + date.minute + date.second / 60) / 1440 : .5;
-    return (day + fraction) * _dayWidth;
+    return TimelineCalendar.dayOffset(_rangeStart, date, timed: timed) * _dayWidth;
   }
 
   double _scrollForDate(DateTime date, double viewport, double maximum) =>
@@ -227,6 +216,11 @@ class _TimelinePageState extends State<TimelinePage> {
         if (newSettings.scale != _settings.scale) {
           _rangeStart = _startForScale(_rangeStart, newSettings.scale);
         }
+        if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
+          _dateLoadGeneration++;
+          _dateByRowId.clear(); _loadingRows.clear();
+          WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadVisibleDates(_gridBloc.state); });
+        }
         if (newSettings.showTable != _settings.showTable) {
           _showTaskTable = newSettings.showTable;
         }
@@ -271,6 +265,10 @@ class _TimelinePageState extends State<TimelinePage> {
       final newSettings = TimelineViewSettings.fromExtra(widget.view.extra);
       if (newSettings.scale != _settings.scale) {
         _rangeStart = _startForScale(_rangeStart, newSettings.scale);
+      }
+      if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
+        _dateLoadGeneration++; _dateByRowId.clear(); _loadingRows.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadVisibleDates(_gridBloc.state); });
       }
       if (newSettings.showTable != _settings.showTable || oldWidget.view.id != widget.view.id) {
         _showTaskTable = newSettings.showTable;
@@ -513,6 +511,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<void> _showTimelineSettings(List<FieldInfo> fields, FieldInfo? selected, FieldInfo? end, bool editable) async {
     final before = _settings;
+    final beforeMode = _openMode;
     var draft = before;
     var startId = selected?.id;
     var endId = end?.id;
@@ -568,7 +567,7 @@ class _TimelinePageState extends State<TimelinePage> {
         final current = TimelineViewSettings.fromExtra(jsonEncode(extra));
         if (current.dateFieldId != before.dateFieldId || current.endDateFieldId != before.endDateFieldId ||
             current.showTable != before.showTable || current.showPageIcon != before.showPageIcon ||
-            current.showSourceTitle != before.showSourceTitle) throw StateError('Timeline changed');
+            current.showSourceTitle != before.showSourceTitle || _readOpenMode(jsonEncode(extra)) != beforeMode) throw StateError('Timeline changed');
         _mergeTimelineSettings(extra, {
           if (next.dateFieldId != null) 'date_field_id': next.dateFieldId,
           if (next.endDateFieldId != null) 'end_date_field_id': next.endDateFieldId,
@@ -631,7 +630,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final totalWidth = _visibleDays * _dayWidth;
     final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
-    final allRows = _showTaskTable ? [...datedRows, ...undatedRows] : datedRows;
+    final allRows = [...datedRows, ...undatedRows];
     final now = DateTime.now();
     final todayX = !now.isBefore(_rangeStart) && now.isBefore(_rangeEndExclusive)
         ? _xForDate(now, timed: _hourly) : null;
@@ -727,7 +726,7 @@ class _TimelinePageState extends State<TimelinePage> {
         Row(children: [
           if (tableWidth > 0) tableCell(
             Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text(true ? 'نام وظیفه' : 'Name',
+              child: Text('نام وظیفه',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
             height: _headerHeight,
           ),
@@ -773,7 +772,6 @@ class _TimelinePageState extends State<TimelinePage> {
   Widget _buildDateHeader() {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isPersian = true;
     final today = DateTime.now();
     // At wider time scales show weekly or monthly labels rather than
     // squeezing one label into every narrow day column.
@@ -786,15 +784,16 @@ class _TimelinePageState extends State<TimelinePage> {
     var start = 0;
     while (start < _visibleDays) {
       final first = _addCalendarDays(_rangeStart, start);
-      final j = isPersian ? Jalali.fromDateTime(first) : null;
+      final j = Jalali.fromDateTime(first);
       var end = start + 1;
       while (end < _visibleDays) {
         final next = _addCalendarDays(_rangeStart, end);
-        if (isPersian ? Jalali.fromDateTime(next).month != j!.month
-            : next.month != first.month) break;
+        final nextJalali = Jalali.fromDateTime(next);
+        if (_settings.scale == TimelineScale.fiveYears ? nextJalali.year != j.year : nextJalali.month != j.month) break;
         end++;
       }
-      final name = j == null ? DateFormat.yMMMM().format(first)
+      final name = _settings.scale == TimelineScale.fiveYears ? _persianDigits(j.formatter.y)
+          : _hourly ? '${_persianDigits(j.formatter.d)} ${j.formatter.mN} ${_persianDigits(j.formatter.y)}'
           : '${j.formatter.mN} ${_persianDigits(j.formatter.y)}';
       groups.add(Container(
         width: (end - start) * _dayWidth,
@@ -827,7 +826,7 @@ class _TimelinePageState extends State<TimelinePage> {
               final date = _addCalendarDays(_rangeStart, index);
               final count = math.min(step, _visibleDays - index);
               final isToday = step == 1 && _sameDay(date, today);
-              final label = step == 1 && _settings.scale == TimelineScale.week
+              final label = step == 1 && (_settings.scale == TimelineScale.week || _settings.scale == TimelineScale.biWeek)
                   ? '${_weekdayLabel(date)} ${_dayNumberLabel(date)}'
                   : _dayNumberLabel(date);
               return Container(
@@ -1174,9 +1173,7 @@ class _TimelinePageState extends State<TimelinePage> {
     _TimelineDateDragMode mode,
     int dayDelta, {bool hourly = false}
   ) {
-    DateTime shift(DateTime date, int amount) => hourly
-        ? DateTime(date.year, date.month, date.day, date.hour + amount, date.minute, date.second)
-        : _shiftDateByDays(date, amount);
+    DateTime shift(DateTime date, int amount) => TimelineCalendar.shift(date, amount, hourly: hourly);
     switch (mode) {
       case _TimelineDateDragMode.move:
         return range.copyWith(
@@ -1407,10 +1404,9 @@ class _TimelinePageState extends State<TimelinePage> {
     final isSelecting = selectionController.isSelecting;
     final isSelected =
         selectionController.selectedRowIds.contains(rowMeta.id);
-    final isRtl = true ||
-        Directionality.of(context) == TextDirection.rtl;
+    const isRtl = true;
     return Directionality(
-      textDirection: true ? TextDirection.rtl : Directionality.of(context),
+      textDirection: TextDirection.rtl,
       child: Stack(
         fit: StackFit.passthrough,
         children: [
@@ -1557,9 +1553,14 @@ class _TimelinePageState extends State<TimelinePage> {
     String? endFieldId,
     int generation,
   ) async {
-    final cellData = await _loadDateCell(row.rowId, fieldId);
-    final endCellData =
-        endFieldId == null ? null : await _loadDateCell(row.rowId, endFieldId);
+    DateCellDataPB? cellData, endCellData;
+    try {
+      cellData = await _loadDateCell(row.rowId, fieldId);
+      endCellData = endFieldId == null ? null : await _loadDateCell(row.rowId, endFieldId);
+    } catch (_) {
+      if (mounted && generation == _dateLoadGeneration) setState(() => _loadingRows.remove(row.rowId));
+      return;
+    }
 
     _TimelineDateRange? range;
     if (cellData != null && cellData.hasTimestamp()) {
@@ -1617,10 +1618,10 @@ class _TimelinePageState extends State<TimelinePage> {
           _gridBloc.rowCache.cellCache.insert(cellContext, parsed);
           return parsed;
         } catch (_) {
-          return null;
+          throw const FormatException('Invalid date cell');
         }
       },
-      (_) => null,
+      (_) => throw StateError('Date read failed'),
     );
   }
 
@@ -1693,7 +1694,7 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo dateField,
     DateTime date,
   ) async {
-    if (_creatingRow || !await canWriteView(widget.view.id) || !mounted || !context.mounted) return;
+    if (_creatingRow || !await canWriteView(widget.view.id) || !mounted || !context.mounted || _creatingRow) return;
     if (_effectiveDateFieldId(_gridBloc.state.fields) != dateField.id) return;
     setState(() => _creatingRow = true);
     try {
@@ -1702,7 +1703,7 @@ class _TimelinePageState extends State<TimelinePage> {
       withCells: (builder) => builder.insertDate(dateField, date),
     );
     result.fold(
-      (row) { if (mounted) { _goToDate(date); unawaited(_openRowNow(context, row)); } },
+      (row) { if (mounted && context.mounted) { _goToDate(date); unawaited(_openRowNow(context, row)); } },
       (_) {
         if (mounted && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -1956,15 +1957,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _moveRange(int step) {
-    final nextRangeStart = switch (_settings.scale) {
-      TimelineScale.hours || TimelineScale.day => _addCalendarDays(_rangeStart, step),
-      TimelineScale.week => _addCalendarDays(_rangeStart, step * 7),
-      TimelineScale.biWeek => _addCalendarDays(_rangeStart, step * 14),
-      TimelineScale.month => _addCalendarMonths(_rangeStart, step),
-      TimelineScale.quarter => _addCalendarMonths(_rangeStart, step * 3),
-      TimelineScale.year => _addCalendarMonths(_rangeStart, step * 12),
-      TimelineScale.fiveYears => _addCalendarMonths(_rangeStart, step * 60),
-    };
+    final nextRangeStart = TimelineCalendar.advance(_rangeStart, _settings.scale, step);
     setState(() => _rangeStart = nextRangeStart);
     _jumpChartToStart();
   }
@@ -2027,104 +2020,22 @@ class _TimelinePageState extends State<TimelinePage> {
         range.start.isBefore(_rangeEndExclusive);
   }
 
-  String _formatTaskDate(DateTime date) {
-    if (true) {
-      final j = Jalali.fromDateTime(date);
-      return _persianDigits('${j.year}/${j.month}/${j.day}${_hourly ? ' ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}' : ''}');
-    }
-    return DateFormat.yMMMd().format(date);
-  }
+  String _formatTaskDate(DateTime date) => TimelineCalendar.dateLabel(date, includeTime: _hourly);
 
   String _formatRangeLabel() {
     final end = _addCalendarDays(_rangeEndExclusive, -1);
-    if (true) {
-      final startJalali = Jalali.fromDateTime(_rangeStart).formatter;
-      final endJalali = Jalali.fromDateTime(end).formatter;
-      return '${_persianDigits(startJalali.d)} ${startJalali.mN} '
-          '${_persianDigits(startJalali.y)} – '
-          '${_persianDigits(endJalali.d)} ${endJalali.mN} '
-          '${_persianDigits(endJalali.y)}';
-    }
-    return '${DateFormat.MMMd().format(_rangeStart)} – ${DateFormat.MMMd().format(end)}';
+    final first = Jalali.fromDateTime(_rangeStart).formatter;
+    final last = Jalali.fromDateTime(end).formatter;
+    if (_hourly) return '${_persianDigits(first.d)} ${first.mN} ${_persianDigits(first.y)}';
+    return '${_persianDigits(first.d)} ${first.mN} ${_persianDigits(first.y)} – '
+        '${_persianDigits(last.d)} ${last.mN} ${_persianDigits(last.y)}';
   }
 
-  String _weekdayLabel(DateTime date) {
-    if (true) {
-      return const ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][date.weekday % 7];
-    }
-    final label = DateFormat.E().format(date);
-    return _settings.scale == TimelineScale.year
-        ? label.substring(0, 1)
-        : label;
-  }
-
-  String _dayNumberLabel(DateTime date) {
-    final value = true
-        ? Jalali.fromDateTime(date).formatter.d
-        : DateFormat.d().format(date);
-    return _persianDigits(value);
-  }
-
-  DateTime _startOfWeek(DateTime date) {
-    final isPersian = true;
-    final daysFromStart = isPersian ? (date.weekday + 1) % 7 : date.weekday - 1;
-    return _addCalendarDays(_startOfDay(date), -daysFromStart);
-  }
-
-  DateTime _startForScale(DateTime date, TimelineScale scale) {
-    if (scale == TimelineScale.hours || scale == TimelineScale.day) return _startOfDay(date);
-    if (scale == TimelineScale.week || scale == TimelineScale.biWeek) return _startOfWeek(date);
-
-    final isPersian = true;
-    if (scale == TimelineScale.year || scale == TimelineScale.fiveYears) {
-      if (isPersian) {
-        final jalaliDate = Jalali.fromDateTime(date);
-        return Jalali(jalaliDate.year).toDateTime();
-      }
-      return DateTime(date.year);
-    }
-    if (isPersian) {
-      final jalaliDate = Jalali.fromDateTime(date);
-      final month = scale == TimelineScale.quarter
-          ? ((jalaliDate.month - 1) ~/ 3) * 3 + 1
-          : jalaliDate.month;
-      return Jalali(jalaliDate.year, month).toDateTime();
-    }
-
-    final month = scale == TimelineScale.quarter
-        ? ((date.month - 1) ~/ 3) * 3 + 1
-        : date.month;
-    return DateTime(date.year, month);
-  }
-
-  DateTime _endExclusiveFor(DateTime start) {
-    return switch (_settings.scale) {
-      TimelineScale.hours || TimelineScale.day => _addCalendarDays(start, 1),
-      TimelineScale.week => _addCalendarDays(start, 7),
-      TimelineScale.biWeek => _addCalendarDays(start, 14),
-      TimelineScale.month => _addCalendarMonths(start, 1),
-      TimelineScale.quarter => _addCalendarMonths(start, 3),
-      TimelineScale.year => _addCalendarMonths(start, 12),
-      TimelineScale.fiveYears => _addCalendarMonths(start, 60),
-    };
-  }
-
-  DateTime _addCalendarMonths(DateTime date, int months) {
-    final isPersian = true;
-    if (isPersian) {
-      final jalaliDate = Jalali.fromDateTime(date);
-      final absoluteMonth =
-          jalaliDate.year * 12 + jalaliDate.month - 1 + months;
-      final year = absoluteMonth ~/ 12;
-      final month = absoluteMonth % 12 + 1;
-      return Jalali(year, month).toDateTime();
-    }
-    return DateTime(date.year, date.month + months);
-  }
-
-  DateTime _addCalendarDays(DateTime date, int days) {
-    return DateTime(date.year, date.month, date.day + days);
-  }
+  String _weekdayLabel(DateTime date) => const ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][date.weekday % 7];
+  String _dayNumberLabel(DateTime date) => _persianDigits(Jalali.fromDateTime(date).formatter.d);
+  DateTime _startForScale(DateTime date, TimelineScale scale) => TimelineCalendar.start(date, scale);
+  DateTime _endExclusiveFor(DateTime start) => TimelineCalendar.advance(start, _settings.scale, 1);
+  DateTime _addCalendarDays(DateTime date, int days) => TimelineCalendar.addDays(date, days);
 
   int _calendarDaysBetween(DateTime start, DateTime end) {
     return TimelineGeometry.daysBetween(start, end);
@@ -2141,15 +2052,8 @@ class _TimelinePageState extends State<TimelinePage> {
       first.month == second.month &&
       first.day == second.day;
 
-  String _persianDigits(String value) {
-    if (!true) {
-      return value;
-    }
-    const digits = '۰۱۲۳۴۵۶۷۸۹';
-    return value.replaceAllMapped(RegExp('[0-9]'), (match) {
-      return digits[int.parse(match.group(0)!)];
-    });
-  }
+  String _persianDigits(String value) => TimelineCalendar.digits(value);
+
 }
 
 class _TimelineDateRange {
