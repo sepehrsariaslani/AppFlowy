@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -93,6 +94,7 @@ class _TimelinePageState extends State<TimelinePage> {
   final ScrollController _headerScrollController = ScrollController();
   final ScrollController _verticalScrollController = ScrollController();
   bool _showTaskTable = true;
+  bool _savingTableVisibility = false;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
   final PopoverController _propertySettingsController = PopoverController();
@@ -175,6 +177,7 @@ class _TimelinePageState extends State<TimelinePage> {
     super.initState();
     _chartScrollController.addListener(_syncHeaderScroll);
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
+    _showTaskTable = _settings.showTable;
     _readDependencies(widget.view.extra);
     _openMode = _readOpenMode(widget.view.extra);
     _viewListener.start(onViewUpdated: (view) {
@@ -188,6 +191,9 @@ class _TimelinePageState extends State<TimelinePage> {
         final newSettings = TimelineViewSettings.fromExtra(view.extra);
         if (newSettings.scale != _settings.scale) {
           _rangeStart = _startForScale(_rangeStart, newSettings.scale);
+        }
+        if (newSettings.showTable != _settings.showTable) {
+          _showTaskTable = newSettings.showTable;
         }
         _settings = newSettings;
         _openMode = _readOpenMode(view.extra);
@@ -230,6 +236,9 @@ class _TimelinePageState extends State<TimelinePage> {
       final newSettings = TimelineViewSettings.fromExtra(widget.view.extra);
       if (newSettings.scale != _settings.scale) {
         _rangeStart = _startForScale(_rangeStart, newSettings.scale);
+      }
+      if (newSettings.showTable != _settings.showTable || oldWidget.view.id != widget.view.id) {
+        _showTaskTable = newSettings.showTable;
       }
       _settings = newSettings;
       _openMode = _readOpenMode(widget.view.extra);
@@ -383,12 +392,7 @@ class _TimelinePageState extends State<TimelinePage> {
             tooltip: Intl.getCurrentLocale().startsWith('fa')
                 ? (_showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول')
                 : (_showTaskTable ? 'Hide table' : 'Show table'),
-            onPressed: () {
-              setState(() => _showTaskTable = !_showTaskTable);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _syncHeaderScroll();
-              });
-            },
+            onPressed: _savingTableVisibility ? null : () => _toggleTaskTable(editable),
             icon: Icon(_showTaskTable
                 ? (isRtl ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
                 : (isRtl ? Icons.keyboard_double_arrow_left : Icons.keyboard_double_arrow_right),
@@ -1611,8 +1615,10 @@ class _TimelinePageState extends State<TimelinePage> {
         viewId: widget.view.id,
         update: (extra) {
           extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-          final updates = newSettings.toJson()
-            ..remove('visible_property_ids');
+          final updates = <String, Object?>{
+            if (newSettings.dateFieldId != null) 'date_field_id': newSettings.dateFieldId,
+            if (newSettings.endDateFieldId != null) 'end_date_field_id': newSettings.endDateFieldId,
+          };
           _mergeTimelineSettings(
             extra,
             updates,
@@ -1861,6 +1867,46 @@ class _TimelinePageState extends State<TimelinePage> {
     extra[appFlowyTimelineViewSettingsKey] = settings;
   }
 
+  Future<void> _toggleTaskTable(bool editable) async {
+    if (_savingTableVisibility) return;
+    final previous = _showTaskTable;
+    final next = !previous;
+    final viewId = widget.view.id;
+    setState(() {
+      _showTaskTable = next;
+      _savingTableVisibility = editable;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncHeaderScroll();
+    });
+    // Read-only users may customize their local viewport without changing
+    // the shared database view configuration.
+    if (!editable) return;
+    try {
+      if (!await canWriteView(viewId) || !mounted || widget.view.id != viewId) {
+        throw StateError('Timeline view is not editable');
+      }
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: viewId,
+        update: (extra) => _mergeTimelineSettings(extra, {'show_table': next}),
+      );
+      if (result.isFailure) throw StateError('Timeline settings failed');
+      if (mounted && widget.view.id == viewId) {
+        setState(() => _settings = _settings.copyWith(showTable: next));
+      }
+    } catch (_) {
+      if (!mounted || widget.view.id != viewId) return;
+      setState(() => _showTaskTable = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('databaseTimeline.saveFailed'.tr())),
+      );
+    } finally {
+      if (mounted && widget.view.id == viewId) {
+        setState(() => _savingTableVisibility = false);
+      }
+    }
+  }
+
   void _moveRange(int step) {
     final nextRangeStart = switch (_settings.scale) {
       TimelineScale.week => _addCalendarDays(_rangeStart, step * 7),
@@ -1888,9 +1934,7 @@ class _TimelinePageState extends State<TimelinePage> {
         viewId: widget.view.id,
         update: (extra) {
           extra[appFlowyDatabaseViewKindKey] = appFlowyTimelineViewKind;
-          final updates = newSettings.toJson()
-            ..remove('visible_property_ids');
-          _mergeTimelineSettings(extra, updates);
+          _mergeTimelineSettings(extra, {'scale': scale.name});
         },
       );
       if (result.isFailure) throw StateError('Timeline settings failed');
