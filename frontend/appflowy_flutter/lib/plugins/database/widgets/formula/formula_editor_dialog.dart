@@ -101,6 +101,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   final _formulaFocus = FocusNode();
   Timer? _previewTimer;
   String? _previewExpression;
+  String? _scheduledSource;
   bool _previewPending = false;
   String? _previewError;
   String _query = '';
@@ -121,6 +122,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   void _schedulePreview() {
     if (widget.rowPreviewBuilder == null) return;
+    final source = _expressionController.text;
+    if (_scheduledSource == source) return;
+    _scheduledSource = source;
     _previewTimer?.cancel();
     _previewPending = true;
     _previewTimer = Timer(const Duration(milliseconds: 350), () {
@@ -186,6 +190,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     ('empty', 'بررسی مقدار خالی', 'empty("")'),
     ('length', 'طول متن یا فهرست', 'length("متن")'),
     ('sum', 'مجموع اعداد', 'sum([1, 2, 3])'),
+    ('add', 'جمع دو عدد', 'add(5, 10)'),
+    ('subtract', 'تفریق دو عدد', 'subtract(10, 5)'),
+    ('multiply', 'ضرب دو عدد', 'multiply(5, 10)'),
+    ('divide', 'تقسیم دو عدد', 'divide(5, 10)'),
+    ('mod', 'باقی‌مانده تقسیم', 'mod(5, 10)'),
     ('mean', 'میانگین اعداد', 'mean([1, 2, 3])'),
     ('round', 'گرد کردن عدد', 'round(12.345, 2)'),
     ('toNumber', 'تبدیل به عدد', 'toNumber("12")'),
