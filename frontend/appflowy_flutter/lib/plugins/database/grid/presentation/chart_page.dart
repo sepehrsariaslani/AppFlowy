@@ -72,6 +72,8 @@ class ChartPage extends StatefulWidget {
     this.allowCardEdits = true,
     this.sourceComputedFieldIds = const {},
     this.authorizeRead,
+    this.plotHeight = 380,
+    this.compactToolbar = false,
   }) : assert(databaseController != null || sharedGridBloc != null);
 
   final ViewPB view;
@@ -84,6 +86,8 @@ class ChartPage extends StatefulWidget {
   final bool allowCardEdits;
   final Set<String> sourceComputedFieldIds;
   final Future<bool> Function()? authorizeRead;
+  final double plotHeight;
+  final bool compactToolbar;
 
   @override
   State<ChartPage> createState() => _ChartPageState();
@@ -99,6 +103,7 @@ class _ChartPageState extends State<ChartPage> {
   late ChartViewSettings _settings;
   final Map<String, Map<String, Object?>> _cellValuesByRowId = {};
   int? _hoveredPoint;
+  bool _advancedControls = false;
   final Map<String, CellListener> _cellListeners = {};
   String? _loadSignature;
   int _loadGeneration = 0;
@@ -219,33 +224,25 @@ class _ChartPageState extends State<ChartPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildToolbar(
-          groupFields,
-          numberFields,
-          groupField,
-          valueField,
-          editable: editable,
-        ),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
-          child: Align(alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
+        Padding(padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
+          child: Row(children: [
+            if (!widget.compactToolbar) Expanded(child: Text(widget.view.name,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall)) else const Spacer(),
+            IconButton(tooltip: 'databaseChartFilter.title'.tr(),
               onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
-              icon: const Icon(Icons.filter_list, size: 18),
-              label: Text('${'databaseChartFilter.title'.tr()} (${_settings.filters.rules.length})'),
-            ),
-          ),
-        ),
-        if (_supportsMultipleSeries)
-          _buildMetricControls(numberFields, valueField, metrics, editable),
-        if (groupField?.fieldType == FieldType.DateTime)
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
-            child: Text(
-              'databaseChart.dateBucketHint'.tr(),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
+              icon: Badge(isLabelVisible: _settings.filters.rules.isNotEmpty,
+                label: Text('${_settings.filters.rules.length}'), child: const Icon(Icons.filter_list, size: 18))),
+            IconButton(tooltip: 'تنظیمات نما', icon: const Icon(Icons.tune, size: 18),
+              onPressed: editable ? () => unawaited(_showChartSettings(groupFields, numberFields, groupField)) : null),
+            if (editable) IconButton(tooltip: 'تنظیمات پیشرفته',
+              onPressed: () => setState(() => _advancedControls = !_advancedControls),
+              icon: Icon(_advancedControls ? Icons.expand_less : Icons.expand_more, size: 18)),
+          ])),
+        if (_advancedControls && editable) ...[
+          _buildToolbar(groupFields, numberFields, groupField, valueField, editable: editable),
+          if (_supportsMultipleSeries) _buildMetricControls(numberFields, valueField, metrics, editable),
+        ],
         if (!validFields)
           widget.shrinkWrap
               ? SizedBox(height: 220, child: _buildInvalidFields(editable))
@@ -265,7 +262,7 @@ class _ChartPageState extends State<ChartPage> {
         else if (groupField == null)
           _buildEmptyConfiguration(context, groupFields.isEmpty)
         else if (widget.shrinkWrap)
-          SizedBox(height: 380, child: _buildPlot(
+          SizedBox(height: widget.plotHeight, child: _buildPlot(
             context,
             points,
             series,
@@ -282,6 +279,70 @@ class _ChartPageState extends State<ChartPage> {
           )),
       ],
     );
+  }
+
+  Future<void> _showChartSettings(List<FieldInfo> groups, List<FieldInfo> numbers, FieldInfo? effectiveGroup) async {
+    var draft = _settings;
+    final next = await showDatabaseFeatureDialog<ChartViewSettings>(context: context,
+      builder: (context) => StatefulBuilder(builder: (context, update) {
+        final colors = Theme.of(context).colorScheme;
+        Widget section(String title) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 6),
+          child: Text(title, style: TextStyle(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)));
+        Widget select<T>(String label, T value, List<DropdownMenuItem<T>> items, ValueChanged<T?> onChange) =>
+          Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: DropdownButtonFormField<T>(
+            value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: items, onChanged: onChange));
+        final types = [(DatabaseChartType.bar, false, Icons.bar_chart, 'ستونی'),
+          (DatabaseChartType.bar, true, Icons.stacked_bar_chart, 'میله‌ای'),
+          (DatabaseChartType.line, false, Icons.show_chart, 'خطی'),
+          (DatabaseChartType.donut, false, Icons.donut_large, 'حلقه‌ای'),
+          (DatabaseChartType.number, false, Icons.numbers, 'عدد')];
+        final groupId = groups.any((f) => f.id == draft.groupByFieldId) ? draft.groupByFieldId! : effectiveGroup?.id ?? '';
+        final valueId = numbers.any((f) => f.id == draft.valueFieldId) ? draft.valueFieldId! : '';
+        final date = groups.any((f) => f.id == groupId && f.fieldType == FieldType.DateTime);
+        return AlertDialog(title: const Text('تنظیمات نما'), content: SizedBox(width: 350,
+          child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            section('نوع نمودار'),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final (type, horizontal, icon, name) in types)
+              Tooltip(message: name, child: ChoiceChip(showCheckmark: false,
+                label: Icon(icon, size: 20), selected: draft.chartType == type && (type != DatabaseChartType.bar || draft.horizontal == horizontal),
+                onSelected: (_) => update(() => draft = draft.copyWith(chartType: type, horizontal: horizontal))))]),
+            if (draft.chartType != DatabaseChartType.number) ...[
+              section('محور X'),
+              if (groups.isNotEmpty) select<String>('چه چیزی نمایش داده شود', groupId,
+                [for (final field in groups) DropdownMenuItem(value: field.id, child: Text(field.name))],
+                (id) { if (id != null) update(() => draft = draft.copyWith(groupByFieldId: id)); }),
+              if (date) select<DatabaseChartDateBucket>('بازه تاریخ', draft.dateBucket,
+                [for (final bucket in DatabaseChartDateBucket.values) DropdownMenuItem(value: bucket, child: Text('databaseChart.dateBucket_${bucket.name}'.tr()))],
+                (v) { if (v != null) update(() => draft = draft.copyWith(dateBucket: v)); }),
+              if (!date) select<String>('مرتب‌سازی', draft.sort,
+                [for (final entry in const {'manual':'ترتیب منبع','value_desc':'مقدار نزولی','value_asc':'مقدار صعودی','label_asc':'نام صعودی','label_desc':'نام نزولی'}.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+                (v) { if (v != null) update(() => draft = draft.copyWith(sort: v)); }),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('حذف مقادیر صفر'), value: draft.omitZero,
+                onChanged: (v) => update(() => draft = draft.copyWith(omitZero: v))),
+            ],
+            section('محور Y'),
+            select<String>('چه چیزی نمایش داده شود', valueId,
+              [const DropdownMenuItem(value: '', child: Text('تعداد ردیف‌ها')),
+                for (final field in numbers) DropdownMenuItem(value: field.id, child: Text(field.name))],
+              (id) { if (id != null) update(() => draft = draft.copyWith(valueFieldId: id, clearValueFieldId: id.isEmpty,
+                additionalMetrics: draft.additionalMetrics.where((m) => m.fieldId != id).toList())); }),
+            if (valueId.isNotEmpty) select<DatabaseChartAggregation>('محاسبه', draft.aggregation,
+              [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
+              (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); }),
+            if (draft.chartType == DatabaseChartType.donut) ...[
+              section('سبک'),
+              select<DatabaseChartDonutHoleSize>('اندازه حلقه', draft.donutHoleSize,
+                [for (final size in DatabaseChartDonutHoleSize.values) DropdownMenuItem(value: size, child: Text('databaseChart.donutHoleSize_${size.name}'.tr()))],
+                (v) { if (v != null) update(() => draft = draft.copyWith(donutHoleSize: v)); }),
+              select<DatabaseChartDonutPalette>('رنگ', draft.donutPalette,
+                [for (final color in DatabaseChartDonutPalette.values) DropdownMenuItem(value: color, child: Text('databaseChart.donutPalette_${color.name}'.tr()))],
+                (v) { if (v != null) update(() => draft = draft.copyWith(donutPalette: v)); }),
+            ],
+          ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(context, draft), child: const Text('ذخیره'))]);
+      }));
+    if (next != null && mounted) await _saveSettings(next);
   }
 
   bool _hasConfiguredFields(List<FieldInfo> groups, List<FieldInfo> numbers) {
@@ -781,6 +842,7 @@ class _ChartPageState extends State<ChartPage> {
                   formatValue: numberFormat.format,
                   formatPercent: percentFormat.format,
                   highlighted: _hoveredPoint,
+                  horizontal: _settings.horizontal && chartType == DatabaseChartType.bar,
                 );
                 final index = _hoveredPoint;
                 final selected = index != null && index >= 0 && index < points.length
@@ -1064,12 +1126,15 @@ class _ChartPageState extends State<ChartPage> {
         accumulators[index].value(series[index].aggregation),
     ];
     final sorted = totals.entries.where((entry) =>
-        values(entry.value).any((value) => value != null)).toList();
+        values(entry.value).any((value) => value != null && (!_settings.omitZero || value != 0))).toList();
     if (isDate) {
       sorted.sort((a, b) => dateOrder[a.key]!.compareTo(dateOrder[b.key]!));
-    } else if (_settings.chartType != DatabaseChartType.line) {
-      sorted.sort((a, b) => (values(b.value).first ?? double.negativeInfinity)
-          .compareTo(values(a.value).first ?? double.negativeInfinity));
+    } else if (_settings.sort != 'manual') {
+      sorted.sort((a, b) => switch (_settings.sort) {
+        'label_asc' => a.key.compareTo(b.key), 'label_desc' => b.key.compareTo(a.key),
+        'value_asc' => (values(a.value).first ?? double.negativeInfinity).compareTo(values(b.value).first ?? double.negativeInfinity),
+        _ => (values(b.value).first ?? double.negativeInfinity).compareTo(values(a.value).first ?? double.negativeInfinity),
+      });
     }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
         _ChartPoint(entry.key, values(entry.value), rowIds: members[entry.key] ?? const {});
@@ -1668,6 +1733,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.formatValue,
     required this.formatPercent,
     this.highlighted,
+    this.horizontal = false,
   });
 
   final List<_ChartPoint> points;
@@ -1683,6 +1749,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final String Function(num) formatValue;
   final String Function(num) formatPercent;
   final int? highlighted;
+  final bool horizontal;
 
   int? categoryAt(Offset position, Size size) {
     if (points.isEmpty) return null;
@@ -1702,6 +1769,11 @@ class _DatabaseChartPainter extends CustomPainter {
       }
       return null;
     }
+    if (horizontal) {
+      final rect = _horizontalPlot(size);
+      if (!rect.contains(position)) return null;
+      return ((position.dy - rect.top) / rect.height * points.length).floor().clamp(0, points.length - 1).toInt();
+    }
     final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
     final right = size.width - (textDirection == TextDirection.rtl ? 44.0 : 12.0);
     if (right <= left || position.dx < left || position.dx >= right || position.dy < 16 || position.dy > size.height - 28) return null;
@@ -1715,7 +1787,7 @@ class _DatabaseChartPainter extends CustomPainter {
     if (points.isEmpty) return;
     switch (chartType) {
       case DatabaseChartType.bar:
-        _paintBars(canvas, size);
+        if (horizontal) { _paintHorizontalBars(canvas, size); } else { _paintBars(canvas, size); }
       case DatabaseChartType.line:
         _paintLine(canvas, size);
       case DatabaseChartType.donut:
@@ -1772,6 +1844,37 @@ class _DatabaseChartPainter extends CustomPainter {
           ? plotRect.right + 8
           : plotRect.left - label.width - 8;
       label.paint(canvas, Offset(labelX, y - 7));
+    }
+  }
+
+  Rect _horizontalPlot(Size size) => Rect.fromLTRB(94, 12, math.max(95.0, size.width - 18), math.max(13.0, size.height - 26));
+
+  void _paintHorizontalBars(Canvas canvas, Size size) {
+    final plot = _horizontalPlot(size);
+    final (minimum, maximum) = _valueRange();
+    double x(double v) => plot.left + (v - minimum) / (maximum - minimum) * plot.width;
+    final slot = plot.height / points.length;
+    final width = math.min(28.0, slot * .72 / seriesCount);
+    for (var tick = 0; tick <= 4; tick++) {
+      final value = minimum + (maximum - minimum) * tick / 4;
+      final dx = x(value);
+      canvas.drawLine(Offset(dx, plot.top), Offset(dx, plot.bottom), Paint()..color = gridColor.withValues(alpha: .6));
+      final text = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
+      text.paint(canvas, Offset(dx - text.width / 2, plot.bottom + 5));
+    }
+    for (var index = 0; index < points.length; index++) {
+      final y = plot.top + (index + .5) * slot;
+      if (highlighted == index) canvas.drawRect(Rect.fromLTWH(plot.left, y - slot / 2, plot.width, slot), Paint()..color = labelColor.withValues(alpha: .06));
+      final label = TextPainter(text: TextSpan(text: points[index].label, style: TextStyle(color: labelColor, fontSize: 10)),
+        textDirection: textDirection, maxLines: 1, ellipsis: '…')..layout(maxWidth: 86);
+      label.paint(canvas, Offset(4, y - label.height / 2));
+      for (var i = 0; i < seriesCount; i++) {
+        final value = points[index].values[i];
+        if (value == null) continue;
+        final top = y + (i - (seriesCount - 1) / 2) * width - width * .44;
+        final rect = Rect.fromLTWH(math.min(x(0), x(value)), top, (x(value) - x(0)).abs(), width * .88);
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = colors[seriesCount == 1 ? index % colors.length : i]);
+      }
     }
   }
 
@@ -1976,7 +2079,7 @@ class _DatabaseChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DatabaseChartPainter oldDelegate) =>
-      oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
+      oldDelegate.horizontal != horizontal || oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
