@@ -103,6 +103,12 @@ Future<void> doPaste(EditorState editorState) async {
     return Log.info('Pasted block link');
   }
   if (!snapshot.isCurrent(editorState)) return;
+  if (plainText != null && parseAppFlowyBlockLink(plainText) != null) {
+    // Keep a rejected or unverifiable internal link as text. Do not fetch a
+    // network preview for a page whose access check did not succeed.
+    await editorState.pasteText(plainText);
+    return Log.info('Pasted internal link as plain text');
+  }
   if (await _pasteAsLinkPreview(editorState, plainText)) {
     return Log.info('Pasted as link preview');
   }
