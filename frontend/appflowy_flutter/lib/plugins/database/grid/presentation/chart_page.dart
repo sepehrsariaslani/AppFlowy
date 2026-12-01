@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -904,8 +905,8 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<void> _showPointRows(_ChartPoint point, List<_ChartSeries> series) async {
     final generation = _loadGeneration;
-    final authorize = widget.authorizeRead;
-    if (authorize != null && !await authorize()) return;
+    final authorize = widget.authorizeRead ?? () => RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id);
+    if (!await authorize()) return;
     if (!mounted || generation != _loadGeneration || _isLoadingChartData) return;
     final state = _gridBloc.state;
     final rows = state.rowInfos.where((row) => point.rowIds.contains(row.rowId)).toList();
@@ -914,13 +915,21 @@ class _ChartPageState extends State<ChartPage> {
       for (final item in series) if (item.fieldId != null)
         ...state.fields.where((field) => field.id == item.fieldId && field.id != primary?.id)];
     await showDatabaseFeatureDialog<void>(context: context, builder: (context) =>
-      _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
+      StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,
+        builder: (context, snapshot) {
+          if (snapshot.data != state || !mounted || generation != _loadGeneration) {
+            return AlertDialog(title: const Text('داده تغییر کرده است'),
+              content: const Text('برای مشاهده اطلاعات تازه نمودار را دوباره انتخاب کنید.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))]);
+          }
+          return _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
         rows: rows, read: (row, field) async {
           if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
-          if (authorize != null && !await authorize()) throw StateError('دسترسی وجود ندارد.');
+          if (!await authorize()) throw StateError('دسترسی وجود ندارد.');
           final value = _cellValuesByRowId[row.rowId]?[field.id] ?? await _loadCell(row, field);
           if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
           return value?.toString() ?? '—';
+        });
         }));
   }
 
@@ -1139,20 +1148,21 @@ class _ChartPageState extends State<ChartPage> {
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
         _ChartPoint(entry.key, values(entry.value), rowIds: members[entry.key] ?? const {});
     final List<_ChartPoint> points;
-    if (sorted.length <= 10) {
+    final categoryLimit = _settings.chartType == DatabaseChartType.donut ? 12 : 40;
+    if (sorted.length <= categoryLimit) {
       points = sorted.map(point).toList();
     } else if (isDate) {
-      points = sorted.skip(sorted.length - 10).map(point).toList();
+      points = sorted.skip(sorted.length - categoryLimit).map(point).toList();
     } else {
       final other = List.generate(series.length, (_) => _ChartAccumulator());
-      for (final entry in sorted.skip(9)) {
+      for (final entry in sorted.skip(categoryLimit - 1)) {
         for (var index = 0; index < series.length; index++) {
           other[index].merge(entry.value[index]);
         }
       }
-      points = [...sorted.take(9).map(point),
+      points = [...sorted.take(categoryLimit - 1).map(point),
         _ChartPoint('databaseChart.other'.tr(), values(other),
-          rowIds: {for (final entry in sorted.skip(9)) ...?members[entry.key]})];
+          rowIds: {for (final entry in sorted.skip(categoryLimit - 1)) ...?members[entry.key]})];
     }
     final pointsWithStableColors = [
       for (var index = 0; index < points.length; index++)
