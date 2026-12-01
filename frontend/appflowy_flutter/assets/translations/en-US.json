@@ -3891,7 +3891,12 @@
     "previewMode_image": "Page image",
     "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
     "searchProperties": "Search properties",
-    "showUngrouped": "Show ungrouped items"
+    "showUngrouped": "Show ungrouped items",
+    "groupsLoadFailed": "Could not load groups for this view.",
+    "retryGroupLoad": "Reload groups",
+    "groupRowsLoadFailed": "Could not load rows for this group.",
+    "retryGroupRows": "Retry",
+    "loadingGroupRows": "Loading items..."
   },
   "databaseList": {
     "name": "List",

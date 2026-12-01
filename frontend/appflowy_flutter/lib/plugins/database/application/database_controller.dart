@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/application/field/field_controller.dar
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/group_listener.dart';
 import 'package:appflowy/plugins/database/domain/layout_service.dart';
 import 'package:appflowy/plugins/database/domain/layout_setting_listener.dart';
@@ -24,6 +25,9 @@ typedef OnGroupByField = void Function(List<GroupPB>);
 typedef OnUpdateGroup = void Function(List<GroupPB>);
 typedef OnDeleteGroup = void Function(List<String>);
 typedef OnInsertGroup = void Function(InsertedGroupPB);
+typedef OnGroupSummaries = void Function(List<GroupSummaryPB>);
+typedef OnGroupsInvalidated = void Function();
+typedef OnGroupSummariesFailed = void Function(FlowyError);
 
 class GroupCallbacks {
   GroupCallbacks({
@@ -32,6 +36,9 @@ class GroupCallbacks {
     this.onUpdateGroup,
     this.onDeleteGroup,
     this.onInsertGroup,
+    this.onGroupSummaries,
+    this.onGroupsInvalidated,
+    this.onGroupSummariesFailed,
   });
 
   final OnGroupConfigurationChanged? onGroupConfigurationChanged;
@@ -39,6 +46,9 @@ class GroupCallbacks {
   final OnUpdateGroup? onUpdateGroup;
   final OnDeleteGroup? onDeleteGroup;
   final OnInsertGroup? onInsertGroup;
+  final OnGroupSummaries? onGroupSummaries;
+  final OnGroupsInvalidated? onGroupsInvalidated;
+  final OnGroupSummariesFailed? onGroupSummariesFailed;
 }
 
 class DatabaseLayoutSettingCallbacks {
@@ -107,6 +117,9 @@ class DatabaseController {
   RowCache get rowCache => _viewCache.rowCache;
 
   String get viewId => view.id;
+
+  bool get _usesPagedGroups =>
+      isGalleryDatabaseView(view) || isListDatabaseView(view);
 
   // Listener
   final DatabaseGroupListener _groupListener;
@@ -319,6 +332,25 @@ class DatabaseController {
   }
 
   Future<void> _loadGroups() async {
+    if (_usesPagedGroups) {
+      final summariesResult =
+          await _databaseViewBackendSvc.loadGroupSummaries();
+      summariesResult.fold(
+        (summaries) {
+          for (final callback in _groupCallbacks) {
+            callback.onGroupSummaries?.call(summaries.items);
+          }
+        },
+        (err) {
+          Log.error(err);
+          for (final callback in _groupCallbacks) {
+            callback.onGroupSummariesFailed?.call(err);
+          }
+        },
+      );
+      return;
+    }
+
     final groupsResult = await _databaseViewBackendSvc.loadGroups();
     groupsResult.fold(
       (groups) {
@@ -398,6 +430,13 @@ class DatabaseController {
       onNumOfGroupsChanged: (result) {
         result.fold(
           (changeset) {
+            if (_usesPagedGroups) {
+              for (final callback in _groupCallbacks) {
+                callback.onGroupsInvalidated?.call();
+              }
+              return;
+            }
+
             if (changeset.updateGroups.isNotEmpty) {
               for (final callback in _groupCallbacks) {
                 callback.onUpdateGroup?.call(changeset.updateGroups);
@@ -422,6 +461,13 @@ class DatabaseController {
       onGroupByNewField: (result) {
         result.fold(
           (groups) {
+            if (_usesPagedGroups) {
+              for (final callback in _groupCallbacks) {
+                callback.onGroupsInvalidated?.call();
+              }
+              return;
+            }
+
             for (final callback in _groupCallbacks) {
               callback.onGroupByField?.call(groups);
             }
