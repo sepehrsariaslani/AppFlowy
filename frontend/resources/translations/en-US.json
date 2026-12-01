@@ -4079,7 +4079,16 @@
     "previewUnavailable": "This snapshot is larger than the supported preview size.",
     "previewTextOnly": "This preview shows plain text only; formatting and media are omitted.",
     "previewTruncated": "Some text is omitted because of the preview limits.",
-    "previewReadOnly": "Read-only: this does not restore or change the snapshot."
+    "previewReadOnly": "Read-only: this does not restore or change the snapshot.",
+    "compare": "Compare with previous snapshot",
+    "compareTitle": "Compare snapshots",
+    "compareFailed": "Couldn't compare these snapshots.",
+    "compareNoChanges": "The available preview text is the same in both snapshots.",
+    "compareLimited": "This comparison uses limited text previews and may omit some changes.",
+    "compareSelected": "Selected snapshot",
+    "comparePrevious": "Previous snapshot",
+    "compareAdded": "Added",
+    "compareRemoved": "Removed"
   },
   "notionParity": {
     "fullWidth": "Full width",
