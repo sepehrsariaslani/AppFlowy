@@ -526,3 +526,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - فقط `git diff --check` اجرا شد؛ تست/analyze/build و Cloud در صف QA گروهی باقی‌اند. Inventory ردیف Map view همچنان «غایب» است. گام بعد: تثبیت upstream schema/API و سپس round-trip field/cell در Rust و Flutter.
 
 - ۱ دسامبر — P02.02 / ردیف کاتالوگ ۲۷۶ «Sidebar edit controls»: کارت بازخورد drag صفحه در درخت sidebar از `AppFlowyTheme.of(context).surfaceColorScheme.primary` و `borderRadius.m` استفاده می‌کند؛ سفید/مشکی ثابت حذف شد تا تم سفارشی و روشن/تیره رعایت شوند. تست widget برای هر دو پوسته افزوده شد؛ تست، analyze و build اجرا نشده‌اند. این فقط بهبود نمایش feedback است؛ DnD، مجوز، pointer/RTL و QA واقعی همچنان بازند.
+
+
+## P10.01 — ACL تازه برای snapshot و محدودیت Guest (۱ دسامبر ۲۰۲۶)
+
+- روی شاخهٔ `codex/p10-snapshot-revoke-de7eadf`، هر gate Server عضویت workspace را از `open_workspace` و مجوز target را از درخواست مستقیم `get_document_doc_state` می‌گیرد. درخواست برای member و Guest به خود document محدود است؛ cache محلی، shared root list یا parent ancestry مبنای ACL نیست. manager مجوز را پیش و پس از خواندن snapshot و decode بازبینی می‌کند؛ snapshot فقط خوانده می‌شود و restore/overwrite انجام نمی‌شود.
+- تست `snapshot_preview_is_denied_when_access_is_revoked_after_size_check` لغو دسترسی در gate دوم را پوشش می‌دهد، اما اجرا نشده است. `git diff --check` بررسی شد؛ build و Cloud QA اجرا نشدند.
+- محدودیت: API فعلی برای بررسی مجوز کل Collab state را از سرور می‌گیرد و دور می‌اندازد؛ endpoint سبک یا authorization lease نداریم. مجازبودن Guest برای direct/nested/inherited share فقط در صورت پذیرش درخواست target-scoped توسط backend ممکن است و با Cloud واقعی تأیید نشده. revoke بعد از آخرین پاسخ ACL و قبل از تحویل پاسخ نیز race باقی می‌گذارد؛ شبکهٔ قطع‌شده fail-closed است. گام بعد: QA با Guest و revoke واقعی و توافق روی API/lease مجوز سبک‌تر.
