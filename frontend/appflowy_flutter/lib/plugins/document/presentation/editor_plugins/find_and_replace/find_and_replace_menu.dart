@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +40,7 @@ class _FindAndReplaceMenuWidgetState extends State<FindAndReplaceMenuWidget> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       if (widget.showReplaceMenu) {
         replaceFocusNode.requestFocus();
       } else {
@@ -71,7 +73,9 @@ class _FindAndReplaceMenuWidgetState extends State<FindAndReplaceMenuWidget> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                padding: EdgeInsets.symmetric(
+                  vertical: AppFlowyTheme.of(context).spacing.xs,
+                ),
                 child: FindMenu(
                   onDismiss: widget.onDismiss,
                   editorState: widget.editorState,
@@ -85,8 +89,8 @@ class _FindAndReplaceMenuWidgetState extends State<FindAndReplaceMenuWidget> {
               ),
               if (showReplaceMenu)
                 Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: 8.0,
+                  padding: EdgeInsets.only(
+                    bottom: AppFlowyTheme.of(context).spacing.xs,
                   ),
                   child: ReplaceMenu(
                     editorState: widget.editorState,
@@ -152,91 +156,178 @@ class _FindMenuState extends State<FindMenu> {
 
   @override
   Widget build(BuildContext context) {
-    // the selectedIndex from searchService is 0-based
-    final selectedIndex = widget.searchService.selectedIndex + 1;
-    final matches = widget.searchService.matchWrappers.value;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 480;
+        return compact
+            ? _buildCompactMenu(context)
+            : _buildWideMenu(context);
+      },
+    );
+  }
+
+  Widget _buildWideMenu(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
     return Row(
       children: [
-        const HSpace(4.0),
-        // expand/collapse button
         _FindAndReplaceIcon(
+          compact: false,
           icon: widget.showReplaceMenu
               ? FlowySvgs.drop_menu_show_s
               : FlowySvgs.drop_menu_hide_s,
-          tooltipText: '',
+          tooltipText: (widget.showReplaceMenu
+                  ? 'findAndReplace.hideReplace'
+                  : 'findAndReplace.showReplace')
+              .tr(),
           onPressed: widget.onToggleShowReplace,
         ),
-        const HSpace(4.0),
-        // find text input
-        SizedBox(
-          width: 200,
-          height: 30,
-          child: TextField(
-            key: const Key('findTextField'),
-            focusNode: widget.focusNode,
-            controller: textController,
-            style: Theme.of(context).textTheme.bodyMedium,
-            onSubmitted: (_) {
-              widget.searchService.navigateToMatch();
-
-              // after update selection or navigate to match, the editor
-              // will request focus, here's a workaround to request the
-              // focus back to the text field
-              Future.delayed(
-                const Duration(milliseconds: 50),
-                () => widget.focusNode.requestFocus(),
-              );
-            },
-            decoration: _buildInputDecoration(
-              LocaleKeys.findAndReplace_find.tr(),
-            ),
-          ),
-        ),
-        // the count of matches
-        Container(
-          constraints: const BoxConstraints(minWidth: 80),
-          padding: const EdgeInsets.symmetric(horizontal: 8.0),
-          alignment: Alignment.centerLeft,
-          child: FlowyText(
-            matches.isEmpty
-                ? LocaleKeys.findAndReplace_noResult.tr()
-                : '$selectedIndex of ${matches.length}',
-          ),
-        ),
-        const HSpace(4.0),
-        // case sensitive button
+        SizedBox(width: theme.spacing.xs),
+        Expanded(child: _buildFindInput(context)),
+        SizedBox(width: theme.spacing.s),
+        SizedBox(width: 92, child: _buildMatchCount(context)),
         _FindAndReplaceIcon(
+          compact: false,
           icon: FlowySvgs.text_s,
           tooltipText: LocaleKeys.findAndReplace_caseSensitive.tr(),
-          onPressed: () => setState(() {
-            caseSensitive = !caseSensitive;
-            widget.searchService.caseSensitive = caseSensitive;
-          }),
+          onPressed: _toggleCaseSensitive,
           isSelected: caseSensitive,
         ),
-        const HSpace(4.0),
-        // previous match button
         _FindAndReplaceIcon(
+          compact: false,
           onPressed: () => widget.searchService.navigateToMatch(moveUp: true),
           icon: FlowySvgs.arrow_up_s,
           tooltipText: LocaleKeys.findAndReplace_previousMatch.tr(),
         ),
-        const HSpace(4.0),
-        // next match button
         _FindAndReplaceIcon(
+          compact: false,
           onPressed: () => widget.searchService.navigateToMatch(),
           icon: FlowySvgs.arrow_down_s,
           tooltipText: LocaleKeys.findAndReplace_nextMatch.tr(),
         ),
-        const HSpace(4.0),
         _FindAndReplaceIcon(
+          compact: false,
           onPressed: widget.onDismiss,
           icon: FlowySvgs.close_s,
           tooltipText: LocaleKeys.findAndReplace_close.tr(),
         ),
-        const HSpace(4.0),
       ],
     );
+  }
+
+  Widget _buildCompactMenu(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _FindAndReplaceIcon(
+              compact: true,
+              icon: widget.showReplaceMenu
+                  ? FlowySvgs.drop_menu_show_s
+                  : FlowySvgs.drop_menu_hide_s,
+              tooltipText: (widget.showReplaceMenu
+                      ? 'findAndReplace.hideReplace'
+                      : 'findAndReplace.showReplace')
+                  .tr(),
+              onPressed: widget.onToggleShowReplace,
+            ),
+            SizedBox(width: theme.spacing.xs),
+            Expanded(child: _buildFindInput(context)),
+            _FindAndReplaceIcon(
+              compact: true,
+              onPressed: widget.onDismiss,
+              icon: FlowySvgs.close_s,
+              tooltipText: LocaleKeys.findAndReplace_close.tr(),
+            ),
+          ],
+        ),
+        SizedBox(height: theme.spacing.xs),
+        Row(
+          children: [
+            Expanded(child: _buildMatchCount(context)),
+            _FindAndReplaceIcon(
+              compact: true,
+              icon: FlowySvgs.text_s,
+              tooltipText: LocaleKeys.findAndReplace_caseSensitive.tr(),
+              onPressed: _toggleCaseSensitive,
+              isSelected: caseSensitive,
+            ),
+            _FindAndReplaceIcon(
+              compact: true,
+              onPressed: () => widget.searchService.navigateToMatch(moveUp: true),
+              icon: FlowySvgs.arrow_up_s,
+              tooltipText: LocaleKeys.findAndReplace_previousMatch.tr(),
+            ),
+            _FindAndReplaceIcon(
+              compact: true,
+              onPressed: () => widget.searchService.navigateToMatch(),
+              icon: FlowySvgs.arrow_down_s,
+              tooltipText: LocaleKeys.findAndReplace_nextMatch.tr(),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFindInput(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    return SizedBox(
+      height: 44,
+      child: TextField(
+        key: const Key('findTextField'),
+        focusNode: widget.focusNode,
+        controller: textController,
+        style: theme.textStyle.body.standard(
+          color: theme.textColorScheme.primary,
+        ),
+        cursorColor: theme.borderColorScheme.themeThick,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) {
+          widget.searchService.navigateToMatch();
+          Future.delayed(const Duration(milliseconds: 50), () {
+            if (mounted) widget.focusNode.requestFocus();
+          });
+        },
+        decoration: _buildInputDecoration(
+          context,
+          LocaleKeys.findAndReplace_find.tr(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMatchCount(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final matches = widget.searchService.matchWrappers.value;
+    final text = matches.isEmpty
+        ? LocaleKeys.findAndReplace_noResult.tr()
+        : 'findAndReplace.matchCount'.tr(
+            namedArgs: {
+              'current': '${widget.searchService.selectedIndex + 1}',
+              'total': '${matches.length}',
+            },
+          );
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textStyle.caption.standard(
+          color: theme.textColorScheme.tertiary,
+        ),
+      ),
+    );
+  }
+
+  void _toggleCaseSensitive() {
+    setState(() {
+      caseSensitive = !caseSensitive;
+      widget.searchService.caseSensitive = caseSensitive;
+    });
+    widget.searchService.findAndHighlight(textController.text);
   }
 
   void _searchPattern() {
@@ -245,7 +336,7 @@ class _FindMenuState extends State<FindMenu> {
   }
 
   void _setState() {
-    setState(() {});
+    if (mounted) setState(() {});
   }
 }
 
@@ -277,51 +368,64 @@ class _ReplaceMenuState extends State<ReplaceMenu> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        // placeholder for aligning the replace menu
-        const HSpace(30),
-        SizedBox(
-          width: 200,
-          height: 30,
-          child: TextField(
-            key: const Key('replaceTextField'),
-            focusNode: widget.focusNode,
-            controller: textController,
-            style: Theme.of(context).textTheme.bodyMedium,
-            onSubmitted: (_) {
-              _replaceSelectedWord();
-
-              Future.delayed(
-                const Duration(milliseconds: 50),
-                () => widget.focusNode.requestFocus(),
-              );
-            },
-            decoration: _buildInputDecoration(
-              LocaleKeys.findAndReplace_replace.tr(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 480;
+        final theme = AppFlowyTheme.of(context);
+        final leadingWidth = (compact ? 44.0 : 32.0) + theme.spacing.xs;
+        return Row(
+          children: [
+            SizedBox(width: leadingWidth),
+            Expanded(
+              child: SizedBox(
+                height: compact ? 44 : 40,
+                child: TextField(
+                  key: const Key('replaceTextField'),
+                  focusNode: widget.focusNode,
+                  controller: textController,
+                  style: theme.textStyle.body.standard(
+                    color: theme.textColorScheme.primary,
+                  ),
+                  cursorColor: theme.borderColorScheme.themeThick,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) {
+                    _replaceSelectedWord();
+                    Future.delayed(const Duration(milliseconds: 50), () {
+                      if (mounted) widget.focusNode.requestFocus();
+                    });
+                  },
+                  decoration: _buildInputDecoration(
+                    context,
+                    LocaleKeys.findAndReplace_replace.tr(),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-        _FindAndReplaceIcon(
-          onPressed: _replaceSelectedWord,
-          iconBuilder: (_) => const Icon(
-            Icons.find_replace_outlined,
-            size: 16,
-          ),
-          tooltipText: LocaleKeys.findAndReplace_replace.tr(),
-        ),
-        const HSpace(4.0),
-        _FindAndReplaceIcon(
-          iconBuilder: (_) => const Icon(
-            Icons.change_circle_outlined,
-            size: 16,
-          ),
-          tooltipText: LocaleKeys.findAndReplace_replaceAll.tr(),
-          onPressed: () => widget.searchService.replaceAllMatches(
-            textController.text,
-          ),
-        ),
-      ],
+            _FindAndReplaceIcon(
+              compact: compact,
+              onPressed: _replaceSelectedWord,
+              iconBuilder: (context) => Icon(
+                Icons.find_replace_outlined,
+                size: 16,
+                color: AppFlowyTheme.of(context).iconColorScheme.primary,
+              ),
+              tooltipText: LocaleKeys.findAndReplace_replace.tr(),
+            ),
+            _FindAndReplaceIcon(
+              compact: compact,
+              iconBuilder: (context) => Icon(
+                Icons.change_circle_outlined,
+                size: 16,
+                color: AppFlowyTheme.of(context).iconColorScheme.primary,
+              ),
+              tooltipText: LocaleKeys.findAndReplace_replaceAll.tr(),
+              onPressed: () => widget.searchService.replaceAllMatches(
+                textController.text,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -337,6 +441,7 @@ class _FindAndReplaceIcon extends StatelessWidget {
     this.icon,
     this.iconBuilder,
     this.isSelected,
+    this.compact = false,
   });
 
   final VoidCallback onPressed;
@@ -344,28 +449,46 @@ class _FindAndReplaceIcon extends StatelessWidget {
   final WidgetBuilder? iconBuilder;
   final String tooltipText;
   final bool? isSelected;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final iconColor = theme.iconColorScheme.primary;
     return FlowyIconButton(
-      width: 24,
-      height: 24,
+      width: compact ? 44 : 32,
+      height: compact ? 44 : 32,
       onPressed: onPressed,
       icon: iconBuilder?.call(context) ??
           (icon != null
-              ? FlowySvg(icon!, color: Theme.of(context).iconTheme.color)
-              : const Placeholder()),
+              ? FlowySvg(icon!, color: iconColor)
+              : Icon(Icons.circle_outlined, color: iconColor)),
       tooltipText: tooltipText,
       isSelected: isSelected,
-      iconColorOnHover: Theme.of(context).colorScheme.onSecondary,
+      iconColorOnHover: theme.textColorScheme.primary,
     );
   }
 }
 
-InputDecoration _buildInputDecoration(String hintText) {
+InputDecoration _buildInputDecoration(BuildContext context, String hintText) {
+  final theme = AppFlowyTheme.of(context);
+  final defaultBorder = UnderlineInputBorder(
+    borderSide: BorderSide(color: theme.borderColorScheme.secondary),
+  );
   return InputDecoration(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-    border: const UnderlineInputBorder(),
+    isDense: true,
+    contentPadding: EdgeInsetsDirectional.symmetric(
+      horizontal: theme.spacing.s,
+      vertical: theme.spacing.s,
+    ),
+    border: defaultBorder,
+    enabledBorder: defaultBorder,
+    focusedBorder: UnderlineInputBorder(
+      borderSide: BorderSide(color: theme.borderColorScheme.themeThick),
+    ),
     hintText: hintText,
+    hintStyle: theme.textStyle.body.standard(
+      color: theme.textColorScheme.tertiary,
+    ),
   );
 }

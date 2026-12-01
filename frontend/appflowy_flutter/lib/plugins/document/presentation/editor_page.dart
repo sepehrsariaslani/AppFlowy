@@ -574,20 +574,30 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
           style,
           showReplaceMenu,
           onDismiss,
-        ) =>
-            Material(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(4),
+        ) {
+          final theme = AppFlowyTheme.of(context);
+          final menuWidth = (MediaQuery.of(context).size.width -
+                  theme.spacing.m * 2)
+              .clamp(0.0, 560.0)
+              .toDouble();
+          return Material(
+            color: Colors.transparent,
+            child: Container(
+              width: menuWidth,
+              padding: EdgeInsets.all(theme.spacing.s),
+              decoration: BoxDecoration(
+                color: theme.surfaceColorScheme.primary,
+                borderRadius: BorderRadius.circular(theme.borderRadius.m),
+                boxShadow: theme.shadow.medium,
+              ),
+              child: FindAndReplaceMenuWidget(
+                showReplaceMenu: showReplaceMenu,
+                editorState: editorState,
+                onDismiss: onDismiss,
+              ),
             ),
-            child: FindAndReplaceMenuWidget(
-              showReplaceMenu: showReplaceMenu,
-              editorState: editorState,
-              onDismiss: onDismiss,
-            ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

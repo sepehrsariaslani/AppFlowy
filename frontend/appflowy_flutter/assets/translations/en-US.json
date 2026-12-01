@@ -2678,12 +2678,15 @@
   },
   "findAndReplace": {
     "find": "Find",
+    "showReplace": "Show replace field",
+    "hideReplace": "Hide replace field",
     "previousMatch": "Previous match",
     "nextMatch": "Next match",
     "close": "Close",
     "replace": "Replace",
     "replaceAll": "Replace all",
     "noResult": "No results",
+    "matchCount": "{current} of {total}",
     "caseSensitive": "Case sensitive",
     "searchMore": "Search to find more results"
   },

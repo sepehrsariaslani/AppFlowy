@@ -1168,6 +1168,20 @@
     "tomorrow": "فردا",
     "yesterday": "دیروز"
   },
+  "findAndReplace": {
+    "find": "جست‌وجو",
+    "showReplace": "نمایش کادر جایگزینی",
+    "hideReplace": "پنهان کردن کادر جایگزینی",
+    "previousMatch": "نتیجهٔ قبلی",
+    "nextMatch": "نتیجهٔ بعدی",
+    "close": "بستن",
+    "replace": "جایگزینی",
+    "replaceAll": "جایگزینی همه",
+    "noResult": "نتیجه‌ای پیدا نشد",
+    "matchCount": "{current} از {total}",
+    "caseSensitive": "حساس به بزرگی و کوچکی حروف",
+    "searchMore": "برای یافتن نتایج بیشتر جست‌وجو کنید"
+  },
   "blockPlaceholders": {
     "bulletList": "فهرست نشانه‌دار",
     "heading": "عنوان {}",
