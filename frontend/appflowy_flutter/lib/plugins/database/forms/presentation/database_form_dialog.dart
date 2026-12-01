@@ -772,7 +772,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               return 'databaseForm.requiredError'.tr();
             }
             if (text.isNotEmpty &&
-                num.tryParse(_normalizeNumber(text)) == null) {
+                (!_hasValidNumberGrouping(text) ||
+                    num.tryParse(_normalizeNumber(text)) == null)) {
               return 'databaseForm.invalidNumber'.tr();
             }
             return null;
@@ -1402,5 +1403,42 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         .replaceAll('٫', '.')
         .replaceAll('٬', '')
         .replaceAll(',', '');
+  }
+
+  bool _hasValidNumberGrouping(String value) {
+    final normalized = value
+        .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
+          final code = match.group(0)!.runes.single;
+          final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
+          return String.fromCharCode(0x30 + asciiDigit);
+        })
+        .replaceAll('٫', '.');
+    final decimalParts = normalized.split('.');
+    if (decimalParts.length > 2) return false;
+
+    final integerPart = decimalParts.first;
+    final fractionPart = decimalParts.length == 2 ? decimalParts.last : '';
+    if (fractionPart.contains(',') || fractionPart.contains('٬')) return false;
+
+    final separators = {
+      if (integerPart.contains(',')) ',',
+      if (integerPart.contains('٬')) '٬',
+    };
+    if (separators.length > 1) return false;
+    if (separators.isEmpty) return true;
+
+    final unsignedInteger = integerPart.startsWith('+') ||
+            integerPart.startsWith('-')
+        ? integerPart.substring(1)
+        : integerPart;
+    final groups = unsignedInteger.split(separators.single);
+    if (groups.first.isEmpty ||
+        groups.first.length > 3 ||
+        !RegExp(r'^\d+$').hasMatch(groups.first)) {
+      return false;
+    }
+    return groups.skip(1).every(
+          (group) => group.length == 3 && RegExp(r'^\d{3}$').hasMatch(group),
+        );
   }
 }
