@@ -1202,7 +1202,7 @@ impl DatabaseViewEditor {
       )
       .await?;
 
-      if let Some(controller) = &mut new_group_controller {
+      let group_changes = if let Some(controller) = &mut new_group_controller {
         (*controller).load_group_data().await?;
 
         let new_groups = controller
@@ -1216,7 +1216,18 @@ impl DatabaseViewEditor {
           initial_groups: new_groups,
           ..Default::default()
         };
+        Some(changeset)
+      } else {
+        None
+      };
 
+      // Publish the replacement before notifying listeners. Paged clients reload summaries
+      // in response to this event, so they must observe the new controller and its revisions.
+      *self.group_controller.write().await = new_group_controller;
+
+      tracing::trace!("did write group_controller to cache");
+
+      if let Some(changeset) = group_changes {
         debug_assert!(!changeset.is_empty());
         if !changeset.is_empty() {
           database_notification_builder(&changeset.view_id, DatabaseNotification::DidGroupByField)
@@ -1224,10 +1235,6 @@ impl DatabaseViewEditor {
             .send();
         }
       }
-
-      *self.group_controller.write().await = new_group_controller;
-
-      tracing::trace!("did write group_controller to cache");
     }
 
     Ok(())
