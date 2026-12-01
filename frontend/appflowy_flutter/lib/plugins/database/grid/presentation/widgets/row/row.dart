@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import "package:appflowy/generated/locale_keys.g.dart";
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -35,6 +36,7 @@ class GridRow extends StatelessWidget {
     required this.index,
     this.shrinkWrap = false,
     required this.editable,
+    this.reorderable = true,
   });
 
   final FieldController fieldController;
@@ -46,6 +48,7 @@ class GridRow extends StatelessWidget {
   final int index;
   final bool shrinkWrap;
   final bool editable;
+  final bool reorderable;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +72,7 @@ class GridRow extends StatelessWidget {
       child: _RowEnterRegion(
         child: Row(
           children: [
-            _RowLeading(viewId: viewId, rowId: rowId, index: index),
+            _RowLeading(viewId: viewId, rowId: rowId, index: index, reorderable: reorderable),
             rowContent,
           ],
         ),
@@ -91,11 +94,13 @@ class _RowLeading extends StatefulWidget {
     required this.viewId,
     required this.rowId,
     required this.index,
+    required this.reorderable,
   });
 
   final String viewId;
   final RowId rowId;
   final int index;
+  final bool reorderable;
 
   @override
   State<_RowLeading> createState() => _RowLeadingState();
@@ -158,12 +163,9 @@ class _RowLeadingState extends State<_RowLeading> {
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         InsertRowButton(viewId: widget.viewId),
-        ReorderableDragStartListener(
-          index: widget.index,
-          child: RowMenuButton(
-            openMenu: popoverController.show,
-          ),
-        ),
+        if (widget.reorderable)
+          ReorderableDragStartListener(index: widget.index, child: RowMenuButton(openMenu: popoverController.show))
+        else RowMenuButton(openMenu: popoverController.show),
       ],
     );
   }
@@ -302,10 +304,13 @@ class RowContent extends StatelessWidget {
         return CellContainer(
           width: fieldInfo.width!.toDouble(),
           isPrimary: fieldInfo.field.isPrimary,
+          leading: fieldInfo.field.isPrimary ? InlineSubItemLeading(rowId: cellContext.rowId) : null,
           accessoryBuilder: (buildContext) {
             final builder = child.accessoryBuilder;
             final List<GridCellAccessoryBuilder> accessories = [];
             if (fieldInfo.field.isPrimary) {
+              accessories.add(GridCellAccessoryBuilder(builder: (key) =>
+                InlineAddSubItem(key: key, rowId: cellContext.rowId)));
               accessories.add(
                 GridCellAccessoryBuilder(
                   builder: (key) => PrimaryCellAccessory(

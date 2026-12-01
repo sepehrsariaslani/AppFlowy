@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 import 'dart:async';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
@@ -450,7 +451,9 @@ class _GridPageContentState extends State<GridPageContent> {
   Widget build(BuildContext context) {
     return GridRowSelectionScope(
       controller: _rowSelectionController,
-      child: BlocListener<GridBloc, GridState>(
+      child: GridInlineSubItems(
+        key: ValueKey(widget.view.id), viewId: widget.view.id,
+        child: BlocListener<GridBloc, GridState>(
         listenWhen: (previous, current) => previous.rowInfos != current.rowInfos,
         listener: (_, state) => _rowSelectionController.retainRows(
           state.rowInfos.map((row) => row.rowId).toSet(),
@@ -480,6 +483,7 @@ class _GridPageContentState extends State<GridPageContent> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -693,9 +697,12 @@ class _GridRowsState extends State<_GridRows> {
     // If we are using shrinkWrap, we need to show at most
     // state.visibleRows + 1 items. The visibleRows can be larger
     // than the actual rowInfos length.
+    final hierarchy = InlineSubItemsScope.of(context);
+    final projected = hierarchy?.project(state.rowInfos.map((r) => r.rowId))
+        .map((entry) => entry.id).toList() ?? state.rowInfos.map((r) => r.rowId).toList();
     final itemCount = widget.shrinkWrap
-        ? (state.visibleRows + 1).clamp(0, state.rowInfos.length + 1)
-        : state.rowInfos.length + 1;
+        ? (state.visibleRows + 1).clamp(0, projected.length + 1)
+        : projected.length + 1;
 
     return ReorderableListView.builder(
       cacheExtent: 500,
@@ -711,6 +718,7 @@ class _GridRowsState extends State<_GridRows> {
         ),
       ),
       onReorder: (fromIndex, newIndex) {
+        if (hierarchy?.hasHierarchy == true) return;
         final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
 
         if (state.sorts.isNotEmpty) {
@@ -755,7 +763,7 @@ class _GridRowsState extends State<_GridRows> {
 
         return _renderRow(
           context,
-          state.rowInfos[index].rowId,
+          projected[index],
           index: index,
         );
       },
@@ -775,7 +783,7 @@ class _GridRowsState extends State<_GridRows> {
     /// Return placeholder widget if the rowMeta is null.
     if (rowMeta == null) {
       Log.warn('RowMeta is null for rowId: $rowId');
-      return const SizedBox.shrink();
+      return SizedBox.shrink(key: ValueKey('missing_row_$rowId'));
     }
 
     final child = GridRow(
@@ -785,6 +793,7 @@ class _GridRowsState extends State<_GridRows> {
       rowId: rowId,
       viewId: viewId,
       index: index,
+      reorderable: InlineSubItemsScope.of(context)?.hasHierarchy != true,
       editable: context.watch<PageAccessLevelBloc>().state.isEditable,
       rowController: RowController(
         viewId: viewId,

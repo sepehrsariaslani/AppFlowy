@@ -9,11 +9,13 @@ class MobileCellContainer extends StatelessWidget {
     super.key,
     required this.child,
     required this.isPrimary,
+    this.leading,
     this.onPrimaryFieldCellTap,
   });
 
   final EditableCellWidget child;
   final bool isPrimary;
+  final Widget? leading;
   final VoidCallback? onPrimaryFieldCellTap;
 
   @override
@@ -27,6 +29,10 @@ class MobileCellContainer extends StatelessWidget {
 
           if (isPrimary) {
             container = IgnorePointer(child: container);
+          }
+
+          if (leading != null) {
+            container = Row(children: [leading!, Expanded(child: container)]);
           }
 
           return GestureDetector(

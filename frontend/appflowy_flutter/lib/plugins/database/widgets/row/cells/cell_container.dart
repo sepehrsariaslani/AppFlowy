@@ -15,6 +15,7 @@ class CellContainer extends StatelessWidget {
     required this.child,
     required this.width,
     required this.isPrimary,
+    this.leading,
     this.accessoryBuilder,
   });
 
@@ -22,6 +23,7 @@ class CellContainer extends StatelessWidget {
   final AccessoryBuilder? accessoryBuilder;
   final double width;
   final bool isPrimary;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,10 @@ class CellContainer extends StatelessWidget {
         selector: (context, notifier) => notifier.isFocus,
         builder: (providerContext, isFocus, _) {
           Widget container = Center(child: GridCellShortcuts(child: child));
+
+          if (leading != null) {
+            container = Row(children: [leading!, Expanded(child: container)]);
+          }
 
           if (accessoryBuilder != null) {
             final accessories = accessoryBuilder!.call(

@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -249,7 +250,9 @@ class _GridPageContentState extends State<GridPageContent> {
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     return GridRowSelectionScope(
       controller: _rowSelectionController,
-      child: BlocListener<GridBloc, GridState>(
+      child: GridInlineSubItems(
+        key: ValueKey(widget.view.id), viewId: widget.view.id,
+        child: BlocListener<GridBloc, GridState>(
         listenWhen: (previous, current) => previous.rowInfos != current.rowInfos,
         listener: (_, state) => _rowSelectionController.retainRows(
           state.rowInfos.map((row) => row.rowId).toSet(),
@@ -313,6 +316,7 @@ class _GridPageContentState extends State<GridPageContent> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -399,8 +403,11 @@ class _GridRows extends StatelessWidget {
     final editable = context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final isSelecting =
         GridRowSelectionScope.maybeOf(context)?.isSelecting ?? false;
-    final canReorder = editable && state.reorderable && !isSelecting;
-    final children = state.rowInfos.mapIndexed((index, rowInfo) {
+    final hierarchy = InlineSubItemsScope.of(context);
+    final canReorder = editable && state.reorderable && !isSelecting && hierarchy?.hasHierarchy != true;
+    final rowsById = {for (final row in state.rowInfos) row.rowId: row};
+    final projected = hierarchy?.project(rowsById.keys).map((e) => rowsById[e.id]!).toList() ?? state.rowInfos.toList();
+    final children = projected.mapIndexed((index, rowInfo) {
       final child = _renderRow(
         context,
         rowInfo.rowId,
@@ -425,7 +432,7 @@ class _GridRows extends StatelessWidget {
       onReorder: (fromIndex, newIndex) {
         if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
             !context.read<GridBloc>().state.reorderable ||
-            isSelecting) {
+            isSelecting || hierarchy?.hasHierarchy == true) {
           return;
         }
         final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
@@ -434,7 +441,7 @@ class _GridRows extends StatelessWidget {
         }
         context.read<GridBloc>().add(GridEvent.moveRow(fromIndex, toIndex));
       },
-      itemCount: state.rowInfos.length,
+      itemCount: children.length,
       itemBuilder: (context, index) => children[index],
       footer: editable ? Padding(
         padding: GridSize.footerContentInsets,

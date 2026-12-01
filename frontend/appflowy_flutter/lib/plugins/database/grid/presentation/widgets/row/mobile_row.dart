@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 import 'package:flutter/material.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -147,6 +148,7 @@ class RowContent extends StatelessWidget {
         );
         return MobileCellContainer(
           isPrimary: fieldInfo.field.isPrimary,
+          leading: fieldInfo.field.isPrimary ? InlineSubItemLeading(rowId: cellContext.rowId) : null,
           onPrimaryFieldCellTap: onExpand,
           child: child,
         );
