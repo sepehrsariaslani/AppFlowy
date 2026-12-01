@@ -28,6 +28,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
@@ -244,9 +245,9 @@ class _ChartPageState extends State<ChartPage> {
               onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
               icon: Badge(isLabelVisible: _settings.filters.rules.isNotEmpty,
                 label: Text('${_settings.filters.rules.length}'), child: const Icon(Icons.filter_list, size: 18))),
-            IconButton(tooltip: 'تنظیمات نما', icon: const Icon(Icons.tune, size: 18),
+            IconButton(tooltip: 'databaseChart.viewSettings'.tr(), icon: const Icon(Icons.tune, size: 18),
               onPressed: editable ? () => unawaited(_showChartSettings(groupFields, numberFields, groupField)) : null),
-            if (editable) IconButton(tooltip: 'تنظیمات پیشرفته',
+            if (editable) IconButton(tooltip: 'databaseChart.advancedSettings'.tr(),
               onPressed: () => setState(() => _advancedControls = !_advancedControls),
               icon: Icon(_advancedControls ? Icons.expand_less : Icons.expand_more, size: 18)),
           ])),
@@ -306,71 +307,71 @@ class _ChartPageState extends State<ChartPage> {
         Widget select<T>(String label, T value, List<DropdownMenuItem<T>> items, ValueChanged<T?> onChange) =>
           Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: DropdownButtonFormField<T>(
             value: value, isExpanded: true, decoration: InputDecoration(labelText: label, isDense: true), items: items, onChanged: onChange));
-        final types = [(DatabaseChartType.bar, false, Icons.bar_chart, 'ستونی'),
-          (DatabaseChartType.bar, true, Icons.stacked_bar_chart, 'میله‌ای'),
-          (DatabaseChartType.line, false, Icons.show_chart, 'خطی'),
-          (DatabaseChartType.donut, false, Icons.donut_large, 'حلقه‌ای'),
-          (DatabaseChartType.number, false, Icons.numbers, 'عدد')];
+        final types = [(DatabaseChartType.bar, false, Icons.bar_chart, 'databaseChart.type_verticalBar'.tr()),
+          (DatabaseChartType.bar, true, Icons.stacked_bar_chart, 'databaseChart.type_horizontalBar'.tr()),
+          (DatabaseChartType.line, false, Icons.show_chart, 'databaseChart.type_line'.tr()),
+          (DatabaseChartType.donut, false, Icons.donut_large, 'databaseChart.type_donut'.tr()),
+          (DatabaseChartType.number, false, Icons.numbers, 'databaseChart.type_number'.tr())];
         final groupId = groups.any((f) => f.id == draft.groupByFieldId) ? draft.groupByFieldId! : effectiveGroup?.id ?? '';
         final valueId = numbers.any((f) => f.id == draft.valueFieldId) ? draft.valueFieldId! : '';
         final date = groups.any((f) => f.id == groupId && f.fieldType == FieldType.DateTime);
-        return AlertDialog(title: const Text('تنظیمات نما'), content: SizedBox(width: 350,
+        return AlertDialog(title: Text('databaseChart.viewSettings'.tr()), content: SizedBox(width: 350,
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            section('نوع نمودار'),
+            section('databaseChart.chartType'.tr()),
             Wrap(spacing: 6, runSpacing: 6, children: [for (final (type, horizontal, icon, name) in types)
               Tooltip(message: name, child: ChoiceChip(showCheckmark: false,
                 label: Icon(icon, size: 20), selected: draft.chartType == type && (type != DatabaseChartType.bar || draft.horizontal == horizontal),
                 onSelected: (_) => update(() => draft = draft.copyWith(chartType: type, horizontal: horizontal))))]),
             if (draft.chartType != DatabaseChartType.number) ...[
-              section('محور X'),
-              if (groups.isNotEmpty) select<String>('چه چیزی نمایش داده شود', groupId,
+              section('databaseChart.axisX'.tr()),
+              if (groups.isNotEmpty) select<String>('databaseChart.showBy'.tr(), groupId,
                 [for (final field in groups) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 (id) { if (id != null) update(() => draft = draft.copyWith(groupByFieldId: id)); }),
-              if (date) select<DatabaseChartDateBucket>('بازه تاریخ', draft.dateBucket,
+              if (date) select<DatabaseChartDateBucket>('databaseChart.dateBucket'.tr(), draft.dateBucket,
                 [for (final bucket in DatabaseChartDateBucket.values) DropdownMenuItem(value: bucket, child: Text('databaseChart.dateBucket_${bucket.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(dateBucket: v)); }),
-              if (!date) select<String>('مرتب‌سازی', draft.sort,
-                [for (final entry in const {'manual':'ترتیب منبع','value_desc':'مقدار نزولی','value_asc':'مقدار صعودی','label_asc':'نام صعودی','label_desc':'نام نزولی'}.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+              if (!date) select<String>('databaseChart.sort'.tr(), draft.sort,
+                [for (final entry in const {'manual':'manual','value_desc':'valueDescending','value_asc':'valueAscending','label_asc':'labelAscending','label_desc':'labelDescending'}.entries)
+                  DropdownMenuItem(value: entry.key, child: Text('databaseChart.sort_${entry.value}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(sort: v)); }),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('حذف مقادیر صفر'), value: draft.omitZero,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.hideZeroValues'.tr()), value: draft.omitZero,
                 onChanged: (v) => update(() => draft = draft.copyWith(omitZero: v))),
             ],
-            section('محور Y'),
-            select<String>('چه چیزی نمایش داده شود', valueId,
-              [const DropdownMenuItem(value: '', child: Text('تعداد ردیف‌ها')),
+            section('databaseChart.axisY'.tr()),
+            select<String>('databaseChart.showBy'.tr(), valueId,
+              [DropdownMenuItem(value: '', child: Text('databaseChart.countRows'.tr())),
                 for (final field in numbers) DropdownMenuItem(value: field.id, child: Text(field.name))],
               (id) { if (id != null) update(() => draft = draft.copyWith(valueFieldId: id, clearValueFieldId: id.isEmpty,
                 additionalMetrics: draft.additionalMetrics.where((m) => m.fieldId != id).toList())); }),
-            if (valueId.isNotEmpty) select<DatabaseChartAggregation>('محاسبه', draft.aggregation,
+            if (valueId.isNotEmpty) select<DatabaseChartAggregation>('databaseChart.aggregation'.tr(), draft.aggregation,
               [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
               (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); }),
             if (draft.chartType == DatabaseChartType.bar || draft.chartType == DatabaseChartType.line) ...[
-              section('محدوده محور مقدار'),
+              section('databaseChart.valueAxisRange'.tr()),
               TextFormField(initialValue: minText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(labelText: 'حداقل (خالی = خودکار)'), onChanged: (v) => minText = v),
+                decoration: InputDecoration(labelText: 'databaseChart.minimumAuto'.tr()), onChanged: (v) => minText = v),
               const SizedBox(height: 8),
               TextFormField(initialValue: maxText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                decoration: const InputDecoration(labelText: 'حداکثر (خالی = خودکار)'), onChanged: (v) => maxText = v),
-              section('خطوط مرجع'),
-              TextFormField(initialValue: referenceText, decoration: const InputDecoration(labelText: 'مقادیر جداشده با کاما، حداکثر ۸ خط'),
+                decoration: InputDecoration(labelText: 'databaseChart.maximumAuto'.tr()), onChanged: (v) => maxText = v),
+              section('databaseChart.referenceLines'.tr()),
+              TextFormField(initialValue: referenceText, decoration: InputDecoration(labelText: 'databaseChart.referenceLinesHint'.tr()),
                 onChanged: (v) => referenceText = v),
               if (rangeError != null) Text(rangeError!, style: TextStyle(color: colors.error)),
             ],
-            section('سبک'),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش مقادیر'), value: draft.showValues,
+            section('databaseChart.style'.tr()),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showValues'.tr()), value: draft.showValues,
               onChanged: (v) => update(() => draft = draft.copyWith(showValues: v))),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش راهنمای نمودار'), value: draft.showLegend,
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showLegend'.tr()), value: draft.showLegend,
               onChanged: (v) => update(() => draft = draft.copyWith(showLegend: v))),
             if (draft.chartType == DatabaseChartType.donut) ...[
-              select<DatabaseChartDonutHoleSize>('اندازه حلقه', draft.donutHoleSize,
+              select<DatabaseChartDonutHoleSize>('databaseChart.donutHoleSize'.tr(), draft.donutHoleSize,
                 [for (final size in DatabaseChartDonutHoleSize.values) DropdownMenuItem(value: size, child: Text('databaseChart.donutHoleSize_${size.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutHoleSize: v)); }),
-              select<DatabaseChartDonutPalette>('رنگ', draft.donutPalette,
+              select<DatabaseChartDonutPalette>('databaseChart.donutPalette'.tr(), draft.donutPalette,
                 [for (final color in DatabaseChartDonutPalette.values) DropdownMenuItem(value: color, child: Text('databaseChart.donutPalette_${color.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutPalette: v)); }),
             ],
-          ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          ]))), actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.cancel'.tr())),
             FilledButton(onPressed: () {
               double? parse(String? value) => double.tryParse(value?.trim() ?? '');
               final min = parse(minText), max = parse(maxText);
@@ -379,11 +380,11 @@ class _ChartPageState extends State<ChartPage> {
               if ((minText?.trim().isNotEmpty == true && (min == null || !min.isFinite)) ||
                   (maxText?.trim().isNotEmpty == true && (max == null || !max.isFinite)) ||
                   (min != null && max != null && min >= max) || refs.length > 8 || refs.any((v) => v == null || !v.isFinite)) {
-                update(() => rangeError = 'محدوده یا مقدار خط مرجع معتبر نیست.'); return;
+                update(() => rangeError = 'databaseChart.invalidValueRange'.tr()); return;
               }
               Navigator.pop(context, draft.copyWith(axisMin: min, axisMax: max, clearAxisMin: min == null,
                 clearAxisMax: max == null, referenceLines: refs.whereType<double>().toList()));
-            }, child: const Text('ذخیره'))]);
+            }, child: Text('databaseChart.save'.tr()))]);
       }));
     if (next != null && mounted) await _saveSettings(next);
   }
@@ -925,7 +926,7 @@ class _ChartPageState extends State<ChartPage> {
                                 for (var i = 0; i < selected.values.length; i++)
                                   Text('${series[i].label}: ${selected.values[i] == null ? '—' : numberFormat.format(selected.values[i]!)}'),
                                 const Divider(height: 12),
-                                Text('برای مشاهده داده‌ها کلیک کنید', style: Theme.of(context).textTheme.bodySmall),
+                                Text('databaseChart.clickToViewData'.tr(), style: Theme.of(context).textTheme.bodySmall),
                               ]),
                             ),
                           ),
@@ -971,16 +972,16 @@ class _ChartPageState extends State<ChartPage> {
       StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,
         builder: (context, snapshot) {
           if (snapshot.data != state || !mounted || generation != _loadGeneration) {
-            return AlertDialog(title: const Text('داده تغییر کرده است'),
-              content: const Text('برای مشاهده اطلاعات تازه نمودار را دوباره انتخاب کنید.'),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))]);
+            return AlertDialog(title: Text('databaseChart.dataChanged'.tr()),
+              content: Text('databaseChart.selectChartForFreshData'.tr()),
+              actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.close'.tr()))]);
           }
           return _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
         rows: rows, read: (row, field) async {
-          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
-          if (!await authorize()) throw StateError('دسترسی وجود ندارد.');
+          if (!mounted || generation != _loadGeneration) throw StateError('Chart data changed.');
+          if (!await authorize()) throw StateError('Chart data access denied.');
           final value = _cellValuesByRowId[row.rowId]?[field.id] ?? await _loadCell(row, field);
-          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
+          if (!mounted || generation != _loadGeneration) throw StateError('Chart data changed.');
           return value?.toString() ?? '—';
         });
         }));
@@ -1143,46 +1144,60 @@ class _ChartPageState extends State<ChartPage> {
     required Color automaticColor,
     required Color? selectedColor,
   }) {
-    Widget swatch(Color color) => Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
+    Widget swatch(Color color) => SizedBox.square(
+          dimension: 12,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
         );
 
     final visibleColor = selectedColor ?? automaticColor;
     if (!editable) return swatch(visibleColor);
 
-    final colorScheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: PopupMenuButton<DatabaseChartDonutCategoryColor>(
-        tooltip: 'databaseChart.donutCategoryColor'.tr(
-          args: [points[index].label],
-        ),
-        onSelected: (color) => unawaited(
-          _setDonutCategoryColor(points, index, color),
-        ),
-        itemBuilder: (context) => [
-          for (final color in DatabaseChartDonutCategoryColor.values)
-            PopupMenuItem(
-              value: color,
-              child: Row(
-                children: [
-                  swatch(
-                    _donutColorForChoice(colorScheme, color) ??
-                        automaticColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Text('databaseChart.donutCategoryColor_${color.name}'.tr()),
-                ],
+    final theme = Theme.of(context);
+    final appFlowyTheme = AppFlowyTheme.of(context);
+    final colorScheme = theme.colorScheme;
+    final colorPopupTheme = theme.popupMenuTheme.copyWith(
+      color: colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(appFlowyTheme.borderRadius.m),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      menuPadding: EdgeInsets.symmetric(vertical: appFlowyTheme.spacing.xs),
+    );
+    final tooltip = 'databaseChart.donutCategoryColor'.tr(
+      args: [points[index].label],
+    );
+    return Theme(
+      data: theme.copyWith(popupMenuTheme: colorPopupTheme),
+      child: SizedBox.square(
+        dimension: 44,
+        child: PopupMenuButton<DatabaseChartDonutCategoryColor>(
+          tooltip: tooltip,
+          onSelected: (color) => unawaited(
+            _setDonutCategoryColor(points, index, color),
+          ),
+          itemBuilder: (context) => [
+            for (final color in DatabaseChartDonutCategoryColor.values)
+              PopupMenuItem(
+                value: color,
+                height: 48,
+                child: Row(
+                  children: [
+                    swatch(
+                      _donutColorForChoice(colorScheme, color) ??
+                          automaticColor,
+                    ),
+                    SizedBox(width: appFlowyTheme.spacing.s),
+                    Text('databaseChart.donutCategoryColor_${color.name}'.tr()),
+                  ],
+                ),
               ),
-            ),
-        ],
-        child: Center(child: swatch(visibleColor)),
+          ],
+          child: Center(child: swatch(visibleColor)),
+        ),
       ),
     );
   }
@@ -2373,26 +2388,76 @@ class _ChartRowsDialogState extends State<_ChartRowsDialog> {
   int _limit = 20;
   final _reads = <String, Future<String>>{};
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('${widget.title} · ${widget.count} ردیف'),
-    content: SizedBox(width: 560, height: 360, child: Column(children: [
-      Row(children: [for (final field in widget.fields)
-        Expanded(child: Text(field.name, style: Theme.of(context).textTheme.bodySmall))]),
-      const Divider(),
-      Expanded(child: ListView.builder(itemCount: math.min(_limit, widget.rows.length),
-        itemBuilder: (context, index) {
-          final row = widget.rows[index];
-          return Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [
-            for (final field in widget.fields) Expanded(child: FutureBuilder<String>(
-              future: _reads.putIfAbsent('${row.rowId}:${field.id}', () => widget.read(row, field)),
-              builder: (context, state) => Text(state.hasError ? 'دسترسی یا خواندن ناموفق' : state.data ?? '…',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-            )),
-          ]));
-        })),
-      if (_limit < widget.rows.length) TextButton(onPressed: () => setState(() => _limit += 20),
-        child: const Text('نمایش بیشتر')),
-    ])),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
-  );
+  Widget build(BuildContext context) {
+    final formattedCount = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    ).format(widget.count);
+    return AlertDialog(
+      title: Text(
+        'databaseChart.rowsCount'.tr(args: [widget.title, formattedCount]),
+      ),
+      content: SizedBox(
+        width: 560,
+        height: 360,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                for (final field in widget.fields)
+                  Expanded(
+                    child: Text(
+                      field.name,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+            const Divider(),
+            Expanded(
+              child: ListView.builder(
+                itemCount: math.min(_limit, widget.rows.length),
+                itemBuilder: (context, index) {
+                  final row = widget.rows[index];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(
+                      children: [
+                        for (final field in widget.fields)
+                          Expanded(
+                            child: FutureBuilder<String>(
+                              future: _reads.putIfAbsent(
+                                '${row.rowId}:${field.id}',
+                                () => widget.read(row, field),
+                              ),
+                              builder: (context, state) => Text(
+                                state.hasError
+                                    ? 'databaseChart.rowReadFailed'.tr()
+                                    : state.data ?? '…',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (_limit < widget.rows.length)
+              TextButton(
+                onPressed: () => setState(() => _limit += 20),
+                child: Text('databaseChart.loadMore'.tr()),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('databaseChart.close'.tr()),
+        ),
+      ],
+    );
+  }
 }
