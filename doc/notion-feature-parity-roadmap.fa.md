@@ -516,3 +516,9 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - روی `5cefb8f`، Location و parser موجود تکرار نشدند. FieldType محلی در Rust wire valueهای ۰ تا ۱۴ دارد و مقدار ناشناخته به `RichText` تبدیل می‌شود؛ `collab-database` روی revision `4dfccef` pin است و CellPB بایت opaque حمل می‌کند. افزودن نوع فقط در این checkout می‌تواند داده را برای کلاینت قدیمی نادرست تعبیر کند.
 - سند `doc/p07-location-field-contract.fa.md` شکاف schema/API بین Collab، Rust و Flutter، guard سازگاری، changeset/codec، migration بدون تغییر ID و حفظ ACL/privacy را ثبت می‌کند. این پیشنهاد تا تأیید upstream قرارداد نیست؛ هیچ کد، provider، persistence یا دادهٔ ردیفی تغییر نکرد.
 - فقط `git diff --check` اجرا شد؛ تست/analyze/build و Cloud در صف QA گروهی باقی‌اند. Inventory ردیف Map view همچنان «غایب» است. گام بعد: تثبیت upstream schema/API و سپس round-trip field/cell در Rust و Flutter.
+
+### واگذاری حوزه‌ای P04 — ۱ دسامبر ۲۰۲۶
+
+- مبنا: `origin/main` در `43bd33b` (از remote تأیید شد). CSV جدید ۳۲۶ آیتم دارد. مسئول Feed: CSV خط ۱۲۲، agent `/root/p04_02_feed`، شاخهٔ `codex/p04-02-feed-local`. مسئول Table/Board/Timeline: خطوط ۲۹۴/۴۶/۳۰۲، agent `/root/p04_03_board_timeline`، شاخهٔ `codex/p04-03-board-timeline-local`؛ Calendar و bulk update از این محدوده بیرون‌اند. مسئول linked views: خط ۱۶۴، agent `/root/p04_05_linked_views`، شاخهٔ `codex/p04-05-linked-views-local`.
+- کد فعلی Feed در `grid/presentation/feed_page.dart` و `widgets/card/feed_*` است؛ linked child view از `tab_bar_bloc.dart`/`view_service.dart` ایجاد می‌شود؛ `DashboardLinkedView` زیر P04.04 قرار دارد. هیچ‌یک به‌تنهایی تکمیل Notion را ثابت نمی‌کنند.
+- تعارض‌های محافظت‌شده: Gallery/List pagination، Calendar/P12، Chart/Dashboard/P04.04 و Bulk Editor/CSV خط ۴۹. هر مالک در worktree جدا کار می‌کند، تست می‌افزاید و shared UI را با design tokens، fa/en، RTL/LTR و accessibility نگه می‌دارد. تست/build و ادغام تا handoff و QA هماهنگ‌شده انجام نمی‌شوند؛ status کاتالوگ فعلاً تغییر نکرد.
