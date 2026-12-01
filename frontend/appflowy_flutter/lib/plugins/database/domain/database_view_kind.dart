@@ -596,7 +596,7 @@ String listDatabaseViewExtra() => jsonEncode({
       appFlowyListViewSettingsKey: const ListViewSettings().toJson(),
     });
 
-enum TimelineScale { week, month, quarter, year }
+enum TimelineScale { hours, day, week, biWeek, month, quarter, year, fiveYears }
 
 class TimelineViewSettings {
   const TimelineViewSettings({
@@ -604,6 +604,8 @@ class TimelineViewSettings {
     this.endDateFieldId,
     this.scale = TimelineScale.month,
     this.showTable = true,
+    this.showSourceTitle = false,
+    this.showPageIcon = true,
     this.visiblePropertyIds,
   });
 
@@ -625,6 +627,8 @@ class TimelineViewSettings {
         endDateFieldId: endDateFieldId is String ? endDateFieldId : null,
         scale: scale,
         showTable: settings['show_table'] is bool ? settings['show_table'] as bool : true,
+        showSourceTitle: settings['show_source_title'] == true,
+        showPageIcon: settings['show_page_icon'] != false,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -638,6 +642,8 @@ class TimelineViewSettings {
   final String? endDateFieldId;
   final TimelineScale scale;
   final bool showTable;
+  final bool showSourceTitle;
+  final bool showPageIcon;
   final Set<String>? visiblePropertyIds;
 
   TimelineViewSettings copyWith({
@@ -646,6 +652,8 @@ class TimelineViewSettings {
     bool clearEndDateFieldId = false,
     TimelineScale? scale,
     bool? showTable,
+    bool? showSourceTitle,
+    bool? showPageIcon,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
@@ -655,6 +663,8 @@ class TimelineViewSettings {
             clearEndDateFieldId ? null : endDateFieldId ?? this.endDateFieldId,
         scale: scale ?? this.scale,
         showTable: showTable ?? this.showTable,
+        showSourceTitle: showSourceTitle ?? this.showSourceTitle,
+        showPageIcon: showPageIcon ?? this.showPageIcon,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -665,6 +675,8 @@ class TimelineViewSettings {
         if (endDateFieldId != null) 'end_date_field_id': endDateFieldId,
         'scale': scale.name,
         'show_table': showTable,
+        'show_source_title': showSourceTitle,
+        'show_page_icon': showPageIcon,
         if (visiblePropertyIds != null)
           'visible_property_ids': visiblePropertyIds!.toList()..sort(),
       };
