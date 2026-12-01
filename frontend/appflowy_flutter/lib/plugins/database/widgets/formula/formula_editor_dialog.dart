@@ -494,10 +494,6 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                         rootId: widget.initialFieldId ?? '',
                         expression: bound,
                       );
-                      // Actual row previews evaluate real property values.
-                      // A fabricated value must not reject a valid formula.
-                      if (widget.rowPreviewBuilder != null &&
-                          _evaluator.referencedFieldIds(bound).isNotEmpty) return null;
                       _evaluator.evaluate(
                         bound,
                         pageId: 'preview',
