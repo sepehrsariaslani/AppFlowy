@@ -48,6 +48,16 @@ class GridRowSelectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectRows(Iterable<String> rowIds) {
+    if (!_isSelecting) return;
+    final next = rowIds.where((id) => id.isNotEmpty).toSet();
+    if (BulkCellValues.sameSelection(next, _selectedRowIds)) return;
+    _selectedRowIds
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
   void retainRows(Set<String> rowIds) {
     final staleRows = _selectedRowIds
         .where((rowId) => !rowIds.contains(rowId))
@@ -106,34 +116,11 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         BulkCellValues.sameSelection(selected, controller.selectedRowIds);
     setState(() => _editing = true);
     try {
-      final fields = await BulkCellService.editableFields(viewId);
-      if (!stillValid()) return;
-      if (fields.isEmpty) {
-        _message('ویژگی قابل ویرایش گروهی یافت نشد.', 'No supported editable properties.');
-        return;
-      }
-      final draft = await showDialog<GridBulkEditDraft>(context: context,
-        builder: (_) => GridBulkEditor(fields: fields, rowCount: selected.length));
-      if (draft == null || !stillValid()) return;
-      final result = await BulkCellService.apply(viewId: viewId, field: draft.field,
-        rowIds: selected, value: draft.value, stillValid: stillValid);
-      if (!mounted) return;
-      final updated = result.updatedRowIds.toSet().intersection(selected);
-      final failed = selected.difference(updated);
-      _message('${updated.length} ردیف تغییر کرد؛ ${failed.length} ردیف تأیید نشد.',
-        '${updated.length} rows updated; ${failed.length} rows not confirmed.');
-    } catch (_) {
-      if (mounted) _message('ویرایش گروهی تأیید نشد؛ دسترسی، انتخاب و داده‌ها را بررسی کنید.',
-        'Bulk edit was not confirmed. Check access, selection and data.');
+      await showDatabaseBulkEdit(context: context, viewId: viewId,
+        selected: selected, stillValid: stillValid);
     } finally {
       if (mounted) setState(() => _editing = false);
     }
-  }
-
-  void _message(String fa, String en) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(bulkText(context, fa, en))),
-    );
   }
 
   Future<bool> _canDelete() async {
@@ -216,6 +203,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final isSelecting = controller.isSelecting;
     final selectedCount = controller.selectedRowIds.length;
+    final availableIds = context.watch<GridBloc>().state.rowInfos.map((row) => row.rowId).toSet();
 
     if (!isSelecting) {
       return Align(
@@ -236,11 +224,20 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         children: [
           Text('grid.row.selectedRowsCount'
               .tr(args: [selectedCount.toString()])),
+          if (availableIds.isNotEmpty)
+            TextButton(
+              onPressed: _busy || !editable || BulkCellValues.sameSelection(
+                availableIds, controller.selectedRowIds) ? null :
+                  () => controller.selectRows(availableIds),
+              child: Text(bulkText(context, 'انتخاب همه ردیف‌های نمای جاری', 'Select all rows in view')),
+            ),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),
             onPressed: _busy ? null : controller.clearSelection,
             icon: const Icon(Icons.deselect),
           ),
+          if (selectedCount > BulkCellValues.maxRows)
+            Text(bulkText(context, 'سقف ویرایش گروهی: ۱۰۰۰ ردیف', 'Bulk edit limit: 1,000 rows')),
           TextButton.icon(
             onPressed: _busy || !editable || selectedCount == 0 ||
                 selectedCount > BulkCellValues.maxRows ? null : _editSelected,

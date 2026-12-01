@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
+
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
@@ -90,6 +93,26 @@ class CalendarRowSelectionToolbar extends StatefulWidget {
 class _CalendarRowSelectionToolbarState
     extends State<CalendarRowSelectionToolbar> {
   bool _deleting = false;
+  bool _editing = false;
+  bool get _busy => _deleting || _editing;
+
+  Future<void> _editSelected() async {
+    if (_busy || !widget.canSelectRows) return;
+    final controller = widget.controller;
+    final selected = controller.selectedRowIds;
+    final bloc = context.read<CalendarBloc>();
+    final viewId = bloc.viewId;
+    bool stillValid() => mounted && !bloc.isClosed && bloc.viewId == viewId &&
+        widget.canSelectRows && identical(controller, widget.controller) &&
+        BulkCellValues.sameSelection(selected, controller.selectedRowIds);
+    setState(() => _editing = true);
+    try {
+      await showDatabaseBulkEdit(context: context, viewId: viewId,
+        selected: selected, stillValid: stillValid);
+    } finally {
+      if (mounted) setState(() => _editing = false);
+    }
+  }
 
   Future<bool> _canDelete() async {
     try {
@@ -112,7 +135,7 @@ class _CalendarRowSelectionToolbarState
   }
 
   Future<void> _deleteSelectedRows(Set<String> confirmedRowIds) async {
-    if (_deleting || confirmedRowIds.isEmpty) return;
+    if (_busy || confirmedRowIds.isEmpty) return;
     setState(() => _deleting = true);
     try {
       if (!await _canDelete()) {
@@ -152,7 +175,7 @@ class _CalendarRowSelectionToolbarState
 
   void _confirmDelete() {
     final confirmedRowIds = widget.controller.selectedRowIds;
-    if (_deleting || confirmedRowIds.isEmpty) return;
+    if (_busy || confirmedRowIds.isEmpty) return;
     showCancelAndDeleteDialog(
       context: context,
       title: 'grid.row.delete'.tr(),
@@ -190,12 +213,21 @@ class _CalendarRowSelectionToolbarState
               .tr(args: [selectedCount.toString()])),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),
-            onPressed: _deleting ? null : controller.clearSelection,
+            onPressed: _busy ? null : controller.clearSelection,
             icon: const Icon(Icons.deselect),
+          ),
+          if (selectedCount > BulkCellValues.maxRows)
+            Text(bulkText(context, 'سقف ویرایش گروهی: ۱۰۰۰ ردیف', 'Bulk edit limit: 1,000 rows')),
+          TextButton.icon(
+            onPressed: _busy || !widget.canSelectRows || selectedCount == 0 ||
+                selectedCount > BulkCellValues.maxRows ? null : _editSelected,
+            icon: _editing ? const SizedBox.square(dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined, size: 18),
+            label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(
             tooltip: 'grid.row.delete'.tr(),
-            onPressed: _deleting || selectedCount == 0 ? null : _confirmDelete,
+            onPressed: _busy || !widget.canSelectRows || selectedCount == 0 ? null : _confirmDelete,
             icon: _deleting
                 ? const SizedBox.square(
                     dimension: 18,
@@ -204,7 +236,7 @@ class _CalendarRowSelectionToolbarState
                 : const Icon(Icons.delete_outline),
           ),
           TextButton(
-            onPressed: _deleting ? null : controller.finish,
+            onPressed: _busy ? null : controller.finish,
             child: Text('grid.row.doneSelecting'.tr()),
           ),
         ],

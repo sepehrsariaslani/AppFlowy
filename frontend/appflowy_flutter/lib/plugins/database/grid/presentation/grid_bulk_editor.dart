@@ -127,3 +127,48 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
     );
   }
 }
+
+/// Shared flow for any database view that exposes a stable row selection.
+/// The caller owns its busy state and revalidates the current view/selection.
+Future<void> showDatabaseBulkEdit({
+  required BuildContext context,
+  required String viewId,
+  required Set<String> selected,
+  required bool Function() stillValid,
+}) async {
+  void message(String fa, String en) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(bulkText(context, fa, en))),
+    );
+  }
+  if (selected.isEmpty || !stillValid()) return;
+  if (selected.length > BulkCellValues.maxRows) {
+    message('حداکثر ۱۰۰۰ ردیف را انتخاب کنید.', 'Select at most 1,000 rows.');
+    return;
+  }
+  try {
+    final fields = await BulkCellService.editableFields(viewId);
+    if (!context.mounted || !stillValid()) return;
+    if (fields.isEmpty) {
+      message('ویژگی قابل ویرایش گروهی یافت نشد.', 'No supported editable properties.');
+      return;
+    }
+    final draft = await showDialog<GridBulkEditDraft>(
+      context: context,
+      builder: (_) => GridBulkEditor(fields: fields, rowCount: selected.length),
+    );
+    if (draft == null || !context.mounted || !stillValid()) return;
+    final result = await BulkCellService.apply(
+      viewId: viewId, field: draft.field, rowIds: selected,
+      value: draft.value, stillValid: stillValid,
+    );
+    final updated = result.updatedRowIds.toSet().intersection(selected);
+    final failed = selected.difference(updated);
+    message('${updated.length} ردیف تغییر کرد؛ ${failed.length} ردیف تأیید نشد.',
+      '${updated.length} rows updated; ${failed.length} rows not confirmed.');
+  } catch (_) {
+    message('ویرایش گروهی تأیید نشد؛ دسترسی، انتخاب و داده‌ها را بررسی کنید.',
+      'Bulk edit was not confirmed. Check access, selection and data.');
+  }
+}

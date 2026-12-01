@@ -7,6 +7,8 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_result/appflowy_result.dart';
+import 'package:flutter/foundation.dart';
 
 class BulkCellValues {
   static const maxRows = 1000;
@@ -78,7 +80,8 @@ class BulkCellService {
     final fields = await editableFields(viewId);
     final fresh = fields.where((f) => f.id == field.id).firstOrNull;
     if (fresh == null || fresh.fieldType != field.fieldType ||
-        fresh.name != field.name || !stillValid()) {
+        fresh.name != field.name ||
+        !listEquals(fresh.typeOptionData, field.typeOptionData) || !stillValid()) {
       throw StateError('Selection or field changed');
     }
     return (await DatabaseEventBulkUpdateCells(BulkCellUpdatePB()
