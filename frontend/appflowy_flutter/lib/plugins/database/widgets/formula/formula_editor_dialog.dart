@@ -267,6 +267,70 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     ('lets', 'تعریف چند متغیر', 'lets(x, 1, y, 2, x + y)'),
   ];
 
+  Widget _completionPanel() => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: _expressionController,
+    builder: (context, value, _) {
+      final selection = value.selection;
+      if (!selection.isValid || !selection.isCollapsed ||
+          (value.isComposingRangeValid && !value.composing.isCollapsed)) {
+        return const SizedBox.shrink();
+      }
+      final offset = selection.extentOffset;
+      if (offset < 0 || offset > value.text.length) return const SizedBox.shrink();
+      final before = value.text.substring(0, offset);
+      final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*$').firstMatch(before);
+      if (match == null) return const SizedBox.shrink();
+      // Do not suggest functions within strings or block comments, including
+      // incomplete literals that the highlighter cannot yet recognize.
+      String? quote;
+      var comment = false;
+      for (var i = 0; i < match.start; i++) {
+        final char = before[i];
+        if (comment) {
+          if (before.startsWith('*/', i)) { comment = false; i++; }
+        } else if (quote != null) {
+          if (char == r'\') { i++; }
+          else if (char == quote) { quote = null; }
+        } else if (before.startsWith('/*', i)) {
+          comment = true; i++;
+        } else if (char == '"' || char == "'") {
+          quote = char;
+        }
+      }
+      if (comment || quote != null) return const SizedBox.shrink();
+      final prefix = match.group(0)!.toLowerCase();
+      final suggestions = _functions.where((entry) =>
+          entry.$1.toLowerCase().startsWith(prefix) &&
+          entry.$1.toLowerCase() != prefix).take(6).toList();
+      if (suggestions.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final entry in suggestions)
+            ActionChip(
+              avatar: const Icon(Icons.functions, size: 14),
+              label: Text(entry.$1, textDirection: TextDirection.ltr),
+              onPressed: () {
+                final current = _expressionController.value;
+                if (current.text != value.text || current.selection != selection) return;
+                var end = offset;
+                while (end < value.text.length &&
+                    RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) { end++; }
+                final hasParen = end < value.text.length && value.text[end] == '(';
+                final insertion = entry.$1 + (hasParen ? '' : '()');
+                _expressionController.value = TextEditingValue(
+                  text: value.text.replaceRange(match.start, end, insertion),
+                  selection: TextSelection.collapsed(offset: match.start + entry.$1.length + 1),
+                );
+                _formulaFocus.requestFocus();
+                setState(() => _activeHelp = entry);
+              },
+            ),
+        ]),
+      );
+    },
+  );
+
   Widget _referencePanel(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -535,6 +599,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     }
                   },
                 ),
+                _completionPanel(),
                 if (widget.rowPreviewBuilder != null) ...[
                   const SizedBox(height: 8),
                   Text('پیش‌نمایش ردیف جاری', style: theme.textTheme.bodySmall),
