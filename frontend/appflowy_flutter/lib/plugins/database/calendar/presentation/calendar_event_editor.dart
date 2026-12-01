@@ -292,15 +292,19 @@ class _TitleTextCellSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return FlowyTextField(
       controller: textEditingController,
       textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14),
       focusNode: focusNode,
+      readOnly: readOnly,
       hintText: LocaleKeys.calendar_defaultNewCalendarTitle.tr(),
       onEditingComplete: () {
-        bloc.add(TextCellEvent.updateText(textEditingController.text));
+        if (!readOnly) {
+          bloc.add(TextCellEvent.updateText(textEditingController.text));
+        }
       },
     );
   }

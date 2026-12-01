@@ -39,6 +39,21 @@ void main() {
       expect(bloc.state.content, "A");
     });
 
+    test('read-only text cell ignores edits', () async {
+      final bloc = TextCellBloc(
+        cellController: cellController,
+        readOnly: true,
+      );
+      await gridResponseFuture();
+
+      expect(bloc.state.content, "");
+      bloc.add(const TextCellEvent.updateText("must stay unchanged"));
+      await gridResponseFuture(milliseconds: 600);
+
+      expect(bloc.state.content, "");
+      await bloc.close();
+    });
+
     test('non-primary text field emoji and hasDocument', () async {
       final primaryBloc = TextCellBloc(cellController: cellController);
       expect(primaryBloc.state.emoji == null, false);

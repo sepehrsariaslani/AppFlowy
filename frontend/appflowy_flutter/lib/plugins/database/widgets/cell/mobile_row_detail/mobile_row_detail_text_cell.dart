@@ -14,11 +14,13 @@ class MobileRowDetailTextCellSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return TextField(
       controller: textEditingController,
       focusNode: focusNode,
+      readOnly: readOnly,
       maxLines: null,
       decoration: InputDecoration(
         enabledBorder:

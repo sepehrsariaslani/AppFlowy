@@ -16,8 +16,9 @@ class DesktopGridTextCellSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return ValueListenableBuilder(
       valueListenable: compactModeNotifier,
       builder: (context, compactMode, data) {
@@ -34,6 +35,7 @@ class DesktopGridTextCellSkin extends IEditableTextCellSkin {
                 child: TextField(
                   controller: textEditingController,
                   focusNode: focusNode,
+                  readOnly: readOnly,
                   maxLines: context.watch<TextCellBloc>().state.wrap ? null : 1,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         fontWeight: context

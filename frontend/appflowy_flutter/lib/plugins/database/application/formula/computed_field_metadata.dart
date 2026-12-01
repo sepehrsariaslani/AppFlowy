@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 
 /// Version marker for the computed-property definitions stored in ViewPB.extra.
@@ -89,6 +91,22 @@ class ComputedFieldMetadata {
     );
   }
 
+  /// Reads `ViewPB.extra` without treating unsupported or malformed metadata
+  /// as an empty definition set. Callers that expose backing RichText cells
+  /// must protect them when this result is unreadable.
+  static ComputedFieldMetadataReadResult readViewExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(rawExtra);
+      return ComputedFieldMetadataReadResult._(
+        definitions: read(decoded),
+      );
+    } catch (error) {
+      return ComputedFieldMetadataReadResult._(error: error.toString());
+    }
+  }
+
   /// Extracts computed property IDs for consumers that must hide the backing
   /// RichText cells, such as read-only previews and source selectors.
   static Set<String> computedFieldIds(Object? value) {
@@ -105,6 +123,22 @@ class ComputedFieldMetadata {
     }
     metadata[versionKey] = currentVersion;
   }
+}
+
+class ComputedFieldMetadataReadResult {
+  const ComputedFieldMetadataReadResult._({
+    this.definitions,
+    this.error,
+  });
+
+  final ComputedFieldDefinitions? definitions;
+  final String? error;
+
+  bool get isReadable => definitions != null;
+
+  /// Field IDs are not trustworthy if the schema cannot be parsed, so the
+  /// caller must protect every RichText backing cell in that view.
+  bool get mustProtectRichText => !isReadable;
 }
 
 /// Typed view of the existing per-view Formula/Rollup metadata contract.

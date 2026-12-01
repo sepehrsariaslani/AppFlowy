@@ -550,18 +550,22 @@ class _TitleSkin extends IEditableTextCellSkin {
     ValueNotifier<bool> compactModeNotifier,
     TextCellBloc bloc,
     FocusNode focusNode,
-    TextEditingController textEditingController,
-  ) {
+    TextEditingController textEditingController, {
+    bool readOnly = false,
+  }) {
     return TextField(
       controller: textEditingController,
       focusNode: focusNode,
+      readOnly: readOnly,
       maxLines: null,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             fontSize: 23,
             fontWeight: FontWeight.w500,
           ),
       onEditingComplete: () {
-        bloc.add(TextCellEvent.updateText(textEditingController.text));
+        if (!readOnly) {
+          bloc.add(TextCellEvent.updateText(textEditingController.text));
+        }
       },
       decoration: InputDecoration(
         contentPadding: const EdgeInsets.symmetric(vertical: 9),

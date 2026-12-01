@@ -278,5 +278,26 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('requests a fail-closed read-only fallback for unreadable metadata', () {
+      final valid = ComputedFieldMetadata.readViewExtra(
+        '{"databaseFormulaFields":{"formula-id":"1 + 1"}}',
+      );
+      expect(valid.isReadable, isTrue);
+      expect(valid.mustProtectRichText, isFalse);
+
+      for (final rawExtra in [
+        '{"databaseComputedFieldsVersion":2}',
+        '{"databaseFormulaFields":{"formula-id":42}}',
+        '{"databaseRollupFields":{"rollup-id":"invalid"}}',
+        'not-json',
+        '[]',
+      ]) {
+        final unreadable = ComputedFieldMetadata.readViewExtra(rawExtra);
+        expect(unreadable.isReadable, isFalse, reason: rawExtra);
+        expect(unreadable.mustProtectRichText, isTrue, reason: rawExtra);
+        expect(unreadable.error, isNotNull, reason: rawExtra);
+      }
+    });
   });
 }
