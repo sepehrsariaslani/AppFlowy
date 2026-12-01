@@ -66,7 +66,7 @@ impl GroupCustomize for CheckboxGroupController {
             changeset
               .inserted_rows
               .push(InsertedRowPB::new(RowMetaPB::from(row)));
-            group.add_row(row.clone());
+            group.add_row(row);
           }
         }
       }
@@ -82,7 +82,7 @@ impl GroupCustomize for CheckboxGroupController {
             changeset
               .inserted_rows
               .push(InsertedRowPB::new(RowMetaPB::from(row)));
-            group.add_row(row.clone());
+            group.add_row(row);
           }
         }
       }

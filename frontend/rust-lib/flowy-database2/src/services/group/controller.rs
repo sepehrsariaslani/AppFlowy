@@ -105,7 +105,7 @@ where
       changeset
         .inserted_rows
         .push(InsertedRowPB::new(RowMetaPB::from(row)));
-      no_status_group.add_row(row.clone());
+      no_status_group.add_row(row);
     }
 
     // [other_group_delete_rows] contains all the deleted rows except the default group.
@@ -129,7 +129,7 @@ where
 
     let mut deleted_row_ids = vec![];
     for row in &no_status_group.rows {
-      let row_id = row.id.to_string();
+      let row_id = row.to_string();
       if default_group_deleted_rows
         .iter()
         .any(|deleted_row| deleted_row.row_meta.id == row_id)
@@ -139,7 +139,7 @@ where
     }
     no_status_group
       .rows
-      .retain(|row| !deleted_row_ids.contains(&row.id));
+      .retain(|row| !deleted_row_ids.contains(&row.to_string()));
     if !deleted_row_ids.is_empty() {
       no_status_group.bump_rows_revision();
     }
@@ -203,21 +203,18 @@ where
       };
 
       if let Some(cell) = cell {
-        let mut grouped_rows: Vec<GroupedRow> = vec![];
+        let mut grouped_group_ids = vec![];
         let cell_data = <T as TypeOption>::CellData::from(&cell);
         for group in self.context.groups() {
           if self.can_group(&group.id, &cell_data) {
-            grouped_rows.push(GroupedRow {
-              row: (*row).clone(),
-              group_id: group.id.clone(),
-            });
+            grouped_group_ids.push(group.id.clone());
           }
         }
 
-        if !grouped_rows.is_empty() {
-          for group_row in grouped_rows {
-            if let Some(group) = self.context.get_mut_group(&group_row.group_id) {
-              group.add_row(group_row.row);
+        if !grouped_group_ids.is_empty() {
+          for group_id in grouped_group_ids {
+            if let Some(group) = self.context.get_mut_group(&group_id) {
+              group.add_row(row);
             }
           }
           continue;
@@ -226,7 +223,7 @@ where
 
       match self.context.get_mut_no_status_group() {
         None => {},
-        Some(no_status_group) => no_status_group.add_row((*row).clone()),
+        Some(no_status_group) => no_status_group.add_row(row),
       }
     }
 
@@ -274,11 +271,11 @@ where
       if !suitable_group_ids.is_empty() {
         for group_id in suitable_group_ids.iter() {
           if let Some(group) = self.context.get_mut_group(group_id) {
-            group.add_row((*row).clone());
+            group.add_row(row);
           }
         }
       } else if let Some(no_status_group) = self.context.get_mut_no_status_group() {
-        no_status_group.add_row((*row).clone());
+        no_status_group.add_row(row);
         let changeset = GroupRowsNotificationPB::insert(
           no_status_group.id.clone(),
           vec![InsertedRowPB {
@@ -396,7 +393,7 @@ where
 
     match group {
       Some((_index, group_data)) => {
-        let row_ids = group_data.rows.iter().map(|row| row.id.clone()).collect();
+        let row_ids = group_data.rows.clone();
         let type_option_data = <Self as GroupCustomize>::delete_group(self, group_id).await?;
         Ok((row_ids, type_option_data))
       },
@@ -449,10 +446,6 @@ where
   }
 }
 
-struct GroupedRow {
-  row: Row,
-  group_id: String,
-}
 
 fn get_cell_data_from_row<P: CellProtobufBlobParser>(
   row: Option<&Row>,

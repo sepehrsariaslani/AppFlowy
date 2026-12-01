@@ -99,7 +99,14 @@ impl std::convert::From<GroupData> for GroupPB {
     Self {
       field_id: group_data.field_id,
       group_id: group_data.id,
-      rows: group_data.rows.into_iter().map(RowMetaPB::from).collect(),
+      rows: group_data
+        .rows
+        .into_iter()
+        .map(|row_id| RowMetaPB {
+          id: row_id.into_inner(),
+          ..Default::default()
+        })
+        .collect(),
       is_default: group_data.is_default,
       is_visible: group_data.is_visible,
     }

@@ -49,7 +49,7 @@ impl GroupController for DefaultGroupController {
       .collect::<Vec<_>>();
 
     rows.iter().for_each(|row| {
-      self.group.add_row((*row).clone());
+      self.group.add_row(row);
     });
     Ok(())
   }
@@ -68,7 +68,7 @@ impl GroupController for DefaultGroupController {
 
   fn fill_groups(&mut self, rows: &[&Row], _field: &Field) -> FlowyResult<()> {
     rows.iter().for_each(|row| {
-      self.group.add_row((*row).clone());
+      self.group.add_row(row);
     });
     Ok(())
   }
@@ -85,7 +85,7 @@ impl GroupController for DefaultGroupController {
   }
 
   fn did_create_row(&mut self, row: &Row, index: usize) -> Vec<GroupRowsNotificationPB> {
-    self.group.add_row((*row).clone());
+    self.group.add_row(row);
 
     vec![GroupRowsNotificationPB::insert(
       self.group.id.clone(),

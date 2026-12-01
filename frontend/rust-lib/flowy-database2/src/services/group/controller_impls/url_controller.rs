@@ -100,7 +100,7 @@ impl GroupCustomize for URLGroupController {
           changeset
             .inserted_rows
             .push(InsertedRowPB::new(RowMetaPB::from(row)));
-          group.add_row(row.clone());
+          group.add_row(row);
         }
       } else if group.contains_row(&row.id) {
         group.remove_row(&row.id);

@@ -104,7 +104,9 @@ pub struct GroupData {
   pub field_id: String,
   pub is_default: bool,
   pub is_visible: bool,
-  pub(crate) rows: Vec<Row>,
+  /// Keep only row IDs in the group cache. Full rows are needed while building groups, but
+  /// retaining every cell in every group multiplies memory for multi-select grouping.
+  pub(crate) rows: Vec<RowId>,
   rows_revision_epoch: u64,
   rows_revision: u64,
 }
@@ -140,7 +142,7 @@ impl GroupData {
   }
 
   pub fn contains_row(&self, row_id: &RowId) -> bool {
-    self.rows.iter().any(|row| &row.id == row_id)
+    self.rows.contains(row_id)
   }
 
   pub fn remove_row(&mut self, row_id: &RowId) {
@@ -151,7 +153,7 @@ impl GroupData {
       self.id
     );
 
-    match self.rows.iter().position(|row| &row.id == row_id) {
+    match self.rows.iter().position(|id| id == row_id) {
       None => {},
       Some(pos) => {
         self.rows.remove(pos);
@@ -160,16 +162,16 @@ impl GroupData {
     }
   }
 
-  pub fn add_row(&mut self, row: Row) {
+  pub fn add_row(&mut self, row: &Row) {
     #[cfg(feature = "verbose_log")]
     tracing::trace!("[Database Group]: Add row:{} to group:{}", row.id, self.id);
-    if !self.rows.iter().any(|r| r.id == row.id) {
-      self.rows.push(row);
+    if !self.contains_row(&row.id) {
+      self.rows.push(row.id.clone());
       self.bump_rows_revision();
     }
   }
 
-  pub fn insert_row(&mut self, index: usize, row: Row) {
+  pub fn insert_row(&mut self, index: usize, row: &Row) {
     #[cfg(feature = "verbose_log")]
     tracing::trace!(
       "[Database Group]: Insert row:{} to group:{} at index:{}",
@@ -178,7 +180,7 @@ impl GroupData {
       index
     );
     if index < self.rows.len() {
-      self.rows.insert(index, row);
+      self.rows.insert(index, row.id.clone());
       self.bump_rows_revision();
     } else {
       tracing::error!(
@@ -190,7 +192,7 @@ impl GroupData {
   }
 
   pub fn index_of_row(&self, row_id: &RowId) -> Option<usize> {
-    self.rows.iter().position(|row| &row.id == row_id)
+    self.rows.iter().position(|id| id == row_id)
   }
 
   pub fn number_of_row(&self) -> usize {

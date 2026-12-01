@@ -522,10 +522,7 @@ impl DatabaseViewEditor {
       let start = offset.min(row_count);
       let end = start.saturating_add(limit).min(row_count);
       (
-        group.rows[start..end]
-          .iter()
-          .map(|row| row.id.clone())
-          .collect::<Vec<_>>(),
+        group.rows[start..end].to_vec(),
         row_count,
         group.rows_revision(),
         end < row_count,

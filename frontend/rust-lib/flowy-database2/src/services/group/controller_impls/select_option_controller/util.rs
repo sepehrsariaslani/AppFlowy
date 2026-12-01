@@ -30,7 +30,7 @@ pub fn add_or_remove_select_option_row(
           changeset
             .inserted_rows
             .push(InsertedRowPB::new(RowMetaPB::from(row.clone())));
-          group.add_row(row.clone());
+          group.add_row(row);
         }
       } else if group.contains_row(&row.id) {
         group.remove_row(&row.id);
@@ -96,18 +96,18 @@ pub fn move_group_row(
     match to_index {
       None => {
         changeset.inserted_rows.push(inserted_row);
-        group.add_row(row.clone());
+        group.add_row(row);
       },
       Some(to_index) => {
         if to_index < group.number_of_row() {
           inserted_row.index = Some(to_index as i32);
-          group.insert_row(to_index, row.clone());
+          group.insert_row(to_index, row);
         } else {
           tracing::warn!(
             "[Database Group]: Move to index: {} is out of bounds",
             to_index
           );
-          group.add_row(row.clone());
+          group.add_row(row);
         }
         changeset.inserted_rows.push(inserted_row);
       },
