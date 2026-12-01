@@ -443,6 +443,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - ۱ دسامبر — feat: انتخاب رنگ آغازگر پالت دونات؛ P04.04. انتخاب از رنگ‌های معنایی پوسته در metadata نمودار یا کارت Dashboard ذخیره می‌شود؛ تست واحد اضافه شد ولی تست/analyze/build و QA اجرا نشده‌اند.
 
+- ۱ دسامبر — feat: انتخاب رنگ هر دستهٔ Donut؛ بازبینی `5cefb8f` نشان داد commitهای قبلی در main هستند و CSV ۳۲۶تایی/کد فقط شروع پالت را داشتند؛ override هر دسته هنوز وجود نداشت. swatch legend نقش‌های معنایی Primary/Secondary/Tertiary یا Automatic را انتخاب می‌کند. metadata همان Chart view یا کارت Dashboard کلید را با فیلد گروه‌بندی و هویت پایدار دسته ذخیره می‌کند؛ برچسب تاریخ روز بین fa/en پایدار است و bucket ماه/سال تقویم مبنا را هم در هویت دارد. تغییر منبع کارت overrideهای دسته را reset می‌کند. داده، خواندن و مجوز منبع تغییر نکرده‌اند؛ ذخیره از مسیر موجود view/card است. تست helper و round-trip اضافه شد؛ `git diff --check` و parse/parity ترجمه/CSV موفق است؛ تست، analyze، build و QA اجرا نشده‌اند. رنگ دلخواه و رنگ سری‌های Bar/Line همچنان بازند؛ Cloud دخیل نیست.
+
 - ۱ دسامبر — fix: انتشار امن تغییر Group by؛ P04.01. ارسال summary و اعلان گروه در مسیر گروه‌بندی بازبینی شد؛ Flutter از صفحه‌های ۲۴تایی استفاده می‌کند ولی DatabasePB/Grid و محاسبه Rust هنوز همه ردیف‌ها را می‌گیرند. تست/analyze/build و QA هم‌زمانی و مجوز اجرا نشده‌اند.
 
 - ۱ دسامبر — refactor: مدل typed برای metadata محاسباتی Formula/Rollup؛ P05. ساختارهای metadata در Flutter نوع‌دار و اعتبارسنجی می‌شوند؛ هیچ migration داده یا تغییر type بومی Collab انجام نشده است. تست واحد افزوده شد؛ تست، analyze، build و QA اجرا نشده‌اند و قرارداد بومی و rollback همچنان باز است.
