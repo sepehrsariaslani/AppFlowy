@@ -28,6 +28,7 @@ import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
+import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
@@ -122,6 +123,10 @@ class _TimelinePageState extends State<TimelinePage> {
   SubItemTree _subItems = SubItemTree.empty();
   final Set<String> _collapsedTasks = {};
   Map<String, SubItemEntry> _hierarchy = {};
+  final _categories = <String, Map<String, _TimelineCategory>>{};
+  final _collapsedGroups = <String>{};
+  int _categoryGeneration = 0;
+  bool _categoryLoading = false;
   bool _savingDependency = false;
 
   bool _canLink(String source, String target) =>
@@ -224,6 +229,7 @@ class _TimelinePageState extends State<TimelinePage> {
         if (newSettings.scale != _settings.scale) {
           _rangeStart = _startForScale(_rangeStart, newSettings.scale);
         }
+        if (newSettings.groupFieldId != _settings.groupFieldId || newSettings.colorFieldId != _settings.colorFieldId) _invalidateCategories();
         if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
           _dateLoadGeneration++;
           _dateByRowId.clear(); _loadingRows.clear();
@@ -239,6 +245,7 @@ class _TimelinePageState extends State<TimelinePage> {
     _rangeStart = _startForScale(DateTime.now(), _settings.scale);
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
+        _invalidateCategories();
         final fieldId = _effectiveDateFieldId(_gridBloc.state.fields);
         final endFieldId = _effectiveEndDateFieldId(_gridBloc.state.fields);
         if (fieldId == null && endFieldId == null) return;
@@ -274,6 +281,7 @@ class _TimelinePageState extends State<TimelinePage> {
       if (newSettings.scale != _settings.scale) {
         _rangeStart = _startForScale(_rangeStart, newSettings.scale);
       }
+      if (newSettings.groupFieldId != _settings.groupFieldId || newSettings.colorFieldId != _settings.colorFieldId) _invalidateCategories();
       if (newSettings.dateFieldId != _settings.dateFieldId || newSettings.endDateFieldId != _settings.endDateFieldId) {
         _dateLoadGeneration++; _dateByRowId.clear(); _loadingRows.clear();
         WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadVisibleDates(_gridBloc.state); });
@@ -361,10 +369,8 @@ class _TimelinePageState extends State<TimelinePage> {
       final range = _dateByRowId[row.rowId];
       return range != null;
     }).toList();
-    final projected = _subItems.project(datedCandidates.map((r) => r.rowId), _collapsedTasks);
-    _hierarchy = {for (final entry in projected) entry.id: entry};
-    final byId = {for (final row in datedCandidates) row.rowId: row};
-    final datedRows = [for (final entry in projected) byId[entry.id]!];
+    final sections = _projectGroups(datedCandidates, state.fields);
+    final datedRows = sections.expand((section) => section.rows).toList();
     final undatedRows = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
@@ -399,6 +405,7 @@ class _TimelinePageState extends State<TimelinePage> {
               context,
               state,
               datedRows,
+              sections,
               undatedRows,
               isLoadingDates,
               editable,
@@ -410,6 +417,7 @@ class _TimelinePageState extends State<TimelinePage> {
               context,
               state,
               datedRows,
+              sections,
               undatedRows,
               isLoadingDates,
               editable,
@@ -528,6 +536,7 @@ class _TimelinePageState extends State<TimelinePage> {
     var startId = selected?.id;
     var endId = end?.id;
     var mode = _openMode;
+    final categoryFields = _gridBloc.state.fields.where(_supportsCategory).toList();
     final result = await showDatabaseFeatureDialog<(TimelineViewSettings, DatabasePageOpenMode)>(
       context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, update) =>
         AlertDialog(title: const Text('چیدمان گانت'),
@@ -559,6 +568,14 @@ class _TimelinePageState extends State<TimelinePage> {
                 items: [for (final item in DatabasePageOpenMode.values)
                   DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr()))],
                 onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null),
+              DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.groupFieldId) ? draft.groupFieldId! : '', isExpanded: true,
+                decoration: const InputDecoration(labelText: 'گروه‌بندی'),
+                items: [const DropdownMenuItem(value: '', child: Text('بدون گروه‌بندی')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(groupFieldId: v, clearGroupFieldId: v == null || v.isEmpty)) : null),
+              DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.colorFieldId) ? draft.colorFieldId! : '', isExpanded: true,
+                decoration: const InputDecoration(labelText: 'رنگ‌بندی بر اساس ویژگی'),
+                items: [const DropdownMenuItem(value: '', child: Text('پیش‌فرض')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(colorFieldId: v, clearColorFieldId: v == null || v.isEmpty)) : null),
               const Divider(),
               ProjectDatabaseSettings(controller: widget.databaseController),
             ]))),
@@ -579,13 +596,16 @@ class _TimelinePageState extends State<TimelinePage> {
         final current = TimelineViewSettings.fromExtra(jsonEncode(extra));
         if (current.dateFieldId != before.dateFieldId || current.endDateFieldId != before.endDateFieldId ||
             current.showTable != before.showTable || current.showPageIcon != before.showPageIcon ||
-            current.showSourceTitle != before.showSourceTitle || _readOpenMode(jsonEncode(extra)) != beforeMode) throw StateError('Timeline changed');
+            current.showSourceTitle != before.showSourceTitle || current.groupFieldId != before.groupFieldId || current.colorFieldId != before.colorFieldId || _readOpenMode(jsonEncode(extra)) != beforeMode) throw StateError('Timeline changed');
         _mergeTimelineSettings(extra, {
           if (next.dateFieldId != null) 'date_field_id': next.dateFieldId,
           if (next.endDateFieldId != null) 'end_date_field_id': next.endDateFieldId,
           'show_table': next.showTable, 'show_page_icon': next.showPageIcon,
           'show_source_title': next.showSourceTitle, 'open_mode': openMode.name,
-        }, removeKeys: next.endDateFieldId == null ? const {'end_date_field_id'} : const {});
+          if (next.groupFieldId != null) 'group_field_id': next.groupFieldId,
+          if (next.colorFieldId != null) 'color_field_id': next.colorFieldId,
+        }, removeKeys: {if (next.endDateFieldId == null) 'end_date_field_id',
+          if (next.groupFieldId == null) 'group_field_id', if (next.colorFieldId == null) 'color_field_id'});
       });
       if (!mounted) return;
       if (saved.isFailure) throw StateError('Save failed');
@@ -593,6 +613,7 @@ class _TimelinePageState extends State<TimelinePage> {
         _settings = TimelineViewSettings.fromExtra(saved.getOrThrow().extra);
         _showTaskTable = _settings.showTable; _openMode = openMode;
       });
+      _invalidateCategories();
       _refreshDates();
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ذخیره چیدمان ناموفق بود.')));
@@ -635,6 +656,7 @@ class _TimelinePageState extends State<TimelinePage> {
     BuildContext context,
     GridState state,
     List<RowInfo> datedRows,
+    List<_TimelineGroupSection> sections,
     List<RowInfo> undatedRows,
     bool isLoadingDates,
     bool editable,
@@ -643,6 +665,12 @@ class _TimelinePageState extends State<TimelinePage> {
     final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
     final allRows = [...datedRows, ...undatedRows];
+    final positions = <String, int>{};
+    var lane = 0;
+    for (final section in sections) {
+      if (section.category != null) lane++;
+      for (final row in section.rows) { positions[row.rowId] = lane++; }
+    }
     final now = DateTime.now();
     final todayX = !now.isBefore(_rangeStart) && now.isBefore(_rangeEndExclusive)
         ? _xForDate(now, timed: _hourly) : null;
@@ -694,13 +722,16 @@ class _TimelinePageState extends State<TimelinePage> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 CustomPaint(
                   foregroundPainter: _TimelineDependencyPainter(
-                    _dependencyLinks(datedRows, totalWidth),
+                    _dependencyLinks(datedRows, totalWidth, positions: positions),
                     colors.onSurfaceVariant, colors.error, _laneHeight,
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    for (final row in datedRows)
-                      _buildTimelineLane(context, row, _dateByRowId[row.rowId]!,
-                        totalWidth, editable),
+                    for (final section in sections) ...[
+                      if (section.category != null) SizedBox(width: chartWidth, height: _laneHeight,
+                        child: tableWidth == 0 ? _groupHeader(section) : ColoredBox(color: colors.surfaceContainerHighest.withValues(alpha: .25))),
+                      for (final row in section.rows)
+                        _buildTimelineLane(context, row, _dateByRowId[row.rowId]!, totalWidth, editable),
+                    ],
                   ]),
                 ),
                 if (tableWidth > 0) for (final row in undatedRows)
@@ -751,8 +782,11 @@ class _TimelinePageState extends State<TimelinePage> {
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (tableWidth > 0)
                 Column(children: [
-                  for (final row in allRows)
-                    tableCell(_buildTaskTableRow(context, row)),
+                  for (final section in sections) ...[
+                    if (section.category != null) tableCell(_groupHeader(section)),
+                    for (final row in section.rows) tableCell(_buildTaskTableRow(context, row)),
+                  ],
+                  for (final row in undatedRows) tableCell(_buildTaskTableRow(context, row)),
                 ]),
               Expanded(child: chartBody()),
             ]),
@@ -760,6 +794,93 @@ class _TimelinePageState extends State<TimelinePage> {
         )),
       ]);
     });
+  }
+
+  bool _supportsCategory(FieldInfo field) => field.fieldType == FieldType.SingleSelect || field.fieldType == FieldType.Checkbox;
+
+  void _invalidateCategories() {
+    _categoryGeneration++;
+    _categories.clear();
+    _categoryLoading = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadCategories(_gridBloc.state));
+    });
+  }
+
+  Future<void> _loadCategories(GridState state) async {
+    if (!mounted || _categoryLoading) return;
+    final selected = {_settings.groupFieldId, _settings.colorFieldId}.whereType<String>().toSet();
+    final fields = state.fields.where((f) => selected.contains(f.id) && _supportsCategory(f)).toList();
+    final rows = state.rowInfos.take(state.visibleRows).toList();
+    if (fields.isEmpty || !rows.any((row) => fields.any((f) => !(_categories[f.id]?.containsKey(row.rowId) ?? false)))) return;
+    _categoryLoading = true;
+    final generation = _categoryGeneration;
+    try {
+      if (!await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id) || !mounted || generation != _categoryGeneration) return;
+      for (final field in fields) {
+        final map = _categories.putIfAbsent(field.id, () => {});
+        final missing = rows.where((row) => !map.containsKey(row.rowId)).toList();
+        for (var start = 0; start < missing.length; start += 12) {
+          if (!mounted || generation != _categoryGeneration) return;
+          final batch = await Future.wait(missing.skip(start).take(12).map((row) async {
+            try {
+              final result = await CellBackendService.getCell(viewId: widget.view.id,
+                cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
+              if (result.isFailure) return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن'));
+              final data = result.getOrThrow().data;
+              if (field.fieldType == FieldType.Checkbox) {
+                final checked = data.isNotEmpty && CheckboxCellDataPB.fromBuffer(data).isChecked;
+                return MapEntry(row.rowId, _TimelineCategory(checked ? 'yes' : 'no', checked ? 'انجام‌شده' : 'انجام‌نشده',
+                  checked ? SelectOptionColorPB.Green : null));
+              }
+              final option = data.isEmpty ? null : SelectOptionCellDataPB.fromBuffer(data).selectOptions.firstOrNull;
+              return MapEntry(row.rowId, option == null ? const _TimelineCategory('__empty', 'بدون مقدار') :
+                _TimelineCategory(option.id, option.name, option.color));
+            } catch (_) { return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن')); }
+          }));
+          if (!mounted || generation != _categoryGeneration) return;
+          setState(() => map.addEntries(batch));
+        }
+      }
+    } finally { if (mounted && generation == _categoryGeneration) _categoryLoading = false; }
+  }
+
+  List<_TimelineGroupSection> _projectGroups(List<RowInfo> rows, List<FieldInfo> fields) {
+    final byId = {for (final row in rows) row.rowId: row};
+    _hierarchy = {};
+    List<RowInfo> project(List<RowInfo> members) {
+      final entries = _subItems.project(members.map((r) => r.rowId), _collapsedTasks);
+      _hierarchy.addEntries(entries.map((entry) => MapEntry(entry.id, entry)));
+      return [for (final entry in entries) byId[entry.id]!];
+    }
+    final groupId = _settings.groupFieldId;
+    if (groupId == null || !fields.any((f) => f.id == groupId && _supportsCategory(f))) {
+      return [_TimelineGroupSection(null, project(rows), rows.length)];
+    }
+    final labels = <String, _TimelineCategory>{};
+    final members = <String, List<RowInfo>>{};
+    for (final row in rows) {
+      final cat = _categories[groupId]?[row.rowId] ?? const _TimelineCategory('__pending', 'در حال خواندن');
+      labels[cat.id] = cat;
+      members.putIfAbsent(cat.id, () => []).add(row);
+    }
+    return [for (final entry in members.entries) _TimelineGroupSection(labels[entry.key],
+      _collapsedGroups.contains('$groupId:${entry.key}') ? const [] : project(entry.value), entry.value.length)];
+  }
+
+  Widget _groupHeader(_TimelineGroupSection section) {
+    final category = section.category!;
+    final id = '${_settings.groupFieldId}:${category.id}';
+    return InkWell(onTap: () => setState(() { if (!_collapsedGroups.add(id)) _collapsedGroups.remove(id); }),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Row(children: [
+        Icon(_collapsedGroups.contains(id) ? Icons.chevron_left : Icons.expand_more, size: 16),
+        const SizedBox(width: 4),
+        if (category.color != null) ...[
+          Icon(Icons.circle, size: 10, color: category.color!.toColor(context)), const SizedBox(width: 5),
+        ],
+        Flexible(child: Text(category.name, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+        const SizedBox(width: 8), Text(_persianDigits(section.count.toString()), style: Theme.of(context).textTheme.bodySmall),
+      ])));
   }
 
   Widget _buildTaskTableRow(BuildContext context, RowInfo row) {
@@ -918,10 +1039,10 @@ class _TimelinePageState extends State<TimelinePage> {
     return (left, width);
   }
 
-  List<_TimelineDependencyLink> _dependencyLinks(List<RowInfo> rows, double totalWidth) {
+  List<_TimelineDependencyLink> _dependencyLinks(List<RowInfo> rows, double totalWidth, {Map<String, int>? positions}) {
     final graph = _dependencies;
     if (graph == null || !graph.enabled || rows.isEmpty) return const [];
-    final indices = {for (var i = 0; i < rows.length; i++) rows[i].rowId: i};
+    final indices = positions ?? {for (var i = 0; i < rows.length; i++) rows[i].rowId: i};
     final result = <_TimelineDependencyLink>[];
     for (final row in rows) {
       final range = _dateByRowId[row.rowId]!;
@@ -955,6 +1076,7 @@ class _TimelinePageState extends State<TimelinePage> {
     bool editable,
   ) {
     final (left, width) = _dependencyBarBounds(range, totalWidth);
+    final color = _categories[_settings.colorFieldId]?[row.rowId]?.color?.toColor(context);
     final offRange = !_intersectsVisibleRange(range) && _activeDateDrag?.rowId != row.rowId;
     final (markerLeft, markerWidth) = _geometry.offRangeMarker(
       before: range.end.isBefore(_rangeStart),
@@ -996,14 +1118,14 @@ class _TimelinePageState extends State<TimelinePage> {
               onAcceptWithDetails: (details) => _linkTasks(details.data.rowId,row.rowId),
               builder: (context, candidates, rejected) => DecoratedBox(
                 position: DecorationPosition.foreground,
-                decoration: BoxDecoration(border: candidates.isEmpty ? null :
+                decoration: BoxDecoration(color: color?.withValues(alpha: .17), border: candidates.isEmpty ? (color == null ? null : Border.all(color: color.withValues(alpha: .75))) :
                   Border.all(color:Theme.of(context).colorScheme.primary,width:2),
                   borderRadius:BorderRadius.circular(4)),
                 child: width < 40
                     ? Tooltip(
                         message: '${_formatTaskDate(range.start)} – ${_formatTaskDate(range.end)}',
                         child: Material(
-                          color: Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+                          color: (color ?? Theme.of(context).colorScheme.primary).withValues(alpha: .30),
                           borderRadius: BorderRadius.circular(4),
                           child: InkWell(
                             onTap: () => _rowSelectionController.isSelecting
@@ -1547,6 +1669,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _loadVisibleDates(GridState state) {
+    unawaited(_loadCategories(state));
     final fieldId = _effectiveDateFieldId(state.fields);
     if (fieldId == null) return;
     final endFieldId = _effectiveEndDateFieldId(state.fields);
@@ -2098,6 +2221,19 @@ class _TimelinePageState extends State<TimelinePage> {
 
   String _persianDigits(String value) => TimelineCalendar.digits(value);
 
+}
+
+class _TimelineCategory {
+  const _TimelineCategory(this.id, this.name, [this.color]);
+  final String id, name;
+  final SelectOptionColorPB? color;
+}
+
+class _TimelineGroupSection {
+  const _TimelineGroupSection(this.category, this.rows, this.count);
+  final _TimelineCategory? category;
+  final List<RowInfo> rows;
+  final int count;
 }
 
 class _TimelineDateRange {
