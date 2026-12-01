@@ -1,9 +1,12 @@
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_selection_snapshot.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_block.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_component.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 
@@ -17,11 +20,13 @@ class BlockLinkPasteServices {
     required this.readWorkspaceId,
     required this.canReadPage,
     required this.baseWebDomain,
+    required this.isLocalWorkspace,
   });
 
   final Future<String?> Function() readWorkspaceId;
   final Future<bool> Function(String pageId) canReadPage;
   final String? baseWebDomain;
+  final bool isLocalWorkspace;
 }
 
 extension PasteFromBlockLink on EditorState {
@@ -50,9 +55,23 @@ extension PasteFromBlockLink on EditorState {
             : parseCloudBlockLink(sharePageLink, baseWebDomain));
     if (link != null) {
       Future<String?> readWorkspace() async {
-        if (services != null) return services.readWorkspaceId();
-        final workspace = await FolderEventReadCurrentWorkspace().send();
-        return workspace.fold((value) => value.id, (_) => null);
+        try {
+          if (services != null) return await services.readWorkspaceId();
+          final workspace = await FolderEventReadCurrentWorkspace().send();
+          return workspace.fold((value) => value.id, (_) => null);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      Future<bool> canReadSource() async {
+        try {
+          if (services != null) return await services.canReadPage(link.pageId);
+          return await RustPageAccessLevelRepositoryImpl()
+              .canReadPage(link.pageId);
+        } catch (_) {
+          return false;
+        }
       }
 
       final workspaceId = await readWorkspace();
@@ -63,15 +82,36 @@ extension PasteFromBlockLink on EditorState {
         return false;
       }
 
+      if (link is LocalBlockLink && link.isSyncedBlock) {
+        final rootContext = document.root.context;
+        var isLocalWorkspace = services?.isLocalWorkspace ?? false;
+        if (services == null) {
+          try {
+            isLocalWorkspace =
+                rootContext?.read<DocumentBloc?>()?.state.userProfilePB?.workspaceType ==
+                    WorkspaceTypePB.LocalW;
+          } catch (_) {
+            isLocalWorkspace = false;
+          }
+        }
+        if (!isLocalWorkspace) return false;
+      }
+
       // Do not create a mention to a page the current workspace cannot read.
-      final canRead = services != null
-          ? await services.canReadPage(link.pageId)
-          : await RustPageAccessLevelRepositoryImpl()
-              .canReadPage(link.pageId);
+      final canRead = await canReadSource();
       if (!snapshot.isCurrent(this) || !canRead) return false;
       final currentWorkspaceId = await readWorkspace();
       if (!snapshot.isCurrent(this) || currentWorkspaceId != workspaceId) {
         return false;
+      }
+
+      if (link is LocalBlockLink && link.isSyncedBlock) {
+        return _insertSyncedBlock(
+          snapshot,
+          workspaceId: link.workspaceId,
+          pageId: link.pageId,
+          blockId: link.blockId!,
+        );
       }
 
       return _insertPageMention(
@@ -81,6 +121,50 @@ extension PasteFromBlockLink on EditorState {
       );
     }
     return false;
+  }
+
+  Future<bool> _insertSyncedBlock(
+    ClipboardSelectionSnapshot snapshot, {
+    required String workspaceId,
+    required String pageId,
+    required String blockId,
+  }) async {
+    if (!snapshot.isCurrent(this) ||
+        !editable ||
+        snapshot.type == SelectionType.block) {
+      return false;
+    }
+    final selection = snapshot.selection.normalized;
+    if (!selection.isCollapsed || !selection.isSingle) return false;
+
+    final node = getNodeAtPath(selection.start.path);
+    if (node == null ||
+        node.path.length != 1 ||
+        node.type != ParagraphBlockKeys.type ||
+        node.delta == null ||
+        node.delta!.toPlainText().isNotEmpty ||
+        selection.startIndex != 0) {
+      return false;
+    }
+
+    final transaction = this.transaction
+      ..insertNodes(
+        node.path,
+        [
+          syncedBlockNode(
+            workspaceId: workspaceId,
+            pageId: pageId,
+            blockId: blockId,
+          ),
+          paragraphNode(),
+        ],
+      )
+      ..deleteNode(node)
+      ..afterSelection = Selection.collapsed(
+        Position(path: node.path.next),
+      );
+    await apply(transaction);
+    return true;
   }
 
   Future<bool> _insertPageMention(

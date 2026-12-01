@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_block_link.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_html.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_image.dart';
@@ -97,6 +98,14 @@ Future<void> doPaste(EditorState editorState) async {
       return Log.info('Pasted in app json');
     }
     if (!snapshot.isCurrent(editorState)) return;
+  }
+
+  // A synced-block link is an instruction to create a local reference. If it
+  // cannot be applied in this editor, keep it out of the document as raw URL
+  // text instead of silently turning it into an ordinary page mention.
+  if (LocalBlockLink.tryParse(plainText ?? '')?.isSyncedBlock == true) {
+    await editorState.pasteAppFlowySharePageLink(plainText);
+    return Log.info('Handled local synced block link');
   }
 
   if (await editorState.pasteAppFlowySharePageLink(plainText)) {

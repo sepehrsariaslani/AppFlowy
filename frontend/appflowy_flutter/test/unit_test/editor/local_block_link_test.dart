@@ -31,6 +31,37 @@ void main() {
       expect(LocalBlockLink.tryParse(link)?.blockId, isNull);
     });
 
+    test('round trips an explicit synced-block reference', () {
+      final link = LocalBlockLink.build(
+        workspaceId: 'workspace-1',
+        pageId: 'page-2',
+        blockId: 'block-3',
+        isSyncedBlock: true,
+      );
+
+      expect(
+        LocalBlockLink.tryParse(link)?.isSyncedBlock,
+        isTrue,
+      );
+      expect(
+        LocalBlockLink.tryParse(
+          'appflowy-local:/workspace/workspace-1/page/page-2?blockId=block-3',
+        )?.isSyncedBlock,
+        isFalse,
+      );
+    });
+
+    test('requires a block identity for synced-block links', () {
+      expect(
+        () => LocalBlockLink.build(
+          workspaceId: 'workspace-1',
+          pageId: 'page-2',
+          isSyncedBlock: true,
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects unsupported schemes, paths, and query fields', () {
       expect(
         LocalBlockLink.tryParse(
@@ -47,6 +78,18 @@ void main() {
       expect(
         LocalBlockLink.tryParse(
           'appflowy-local:/workspace/workspace-1/page/page-2?other=value',
+        ),
+        isNull,
+      );
+      expect(
+        LocalBlockLink.tryParse(
+          'appflowy-local:/workspace/workspace-1/page/page-2?sync=1',
+        ),
+        isNull,
+      );
+      expect(
+        LocalBlockLink.tryParse(
+          'appflowy-local:/workspace/workspace-1/page/page-2?blockId=block-3&sync=2',
         ),
         isNull,
       );

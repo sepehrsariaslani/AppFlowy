@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mo
 import 'package:appflowy/plugins/document/presentation/editor_plugins/code_block/code_block_copy_button.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart'
     hide QuoteBlockComponentBuilder, quoteNode, QuoteBlockKeys;
 import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart';
@@ -19,6 +20,7 @@ import 'package:universal_platform/universal_platform.dart';
 
 import 'editor_plugins/link_preview/custom_link_preview_block_component.dart';
 import 'editor_plugins/page_block/custom_page_block_component.dart';
+import 'editor_plugins/synced_block/synced_block_component.dart';
 
 /// A global configuration for the editor.
 class EditorGlobalConfiguration {
@@ -163,9 +165,18 @@ List<OptionAction> _buildOptionActions(BuildContext context, String type) {
     OptionAction.duplicate,
   ];
 
-  standardActions.add(OptionAction.copyLinkToBlock);
-
-  standardActions.add(OptionAction.turnInto);
+  if (type != SyncedBlockKeys.type) {
+    standardActions.add(OptionAction.copyLinkToBlock);
+  }
+  final isLocalWorkspace =
+      context.read<DocumentBloc>().state.userProfilePB?.workspaceType ==
+          WorkspaceTypePB.LocalW;
+  if (type == ParagraphBlockKeys.type && isLocalWorkspace) {
+    standardActions.add(OptionAction.copyAsSyncedBlock);
+  }
+  if (type != SyncedBlockKeys.type) {
+    standardActions.add(OptionAction.turnInto);
+  }
 
   if (SimpleTableBlockKeys.type == type) {
     standardActions.addAll([
@@ -407,6 +418,9 @@ Map<String, BlockComponentBuilder> _buildBlockComponentBuilderMap(
       context,
       configuration,
       styleCustomizer: styleCustomizer,
+    ),
+    SyncedBlockKeys.type: SyncedBlockComponentBuilder(
+      configuration: configuration,
     ),
     errorBlockComponentBuilderKey: ErrorBlockComponentBuilder(
       configuration: configuration,

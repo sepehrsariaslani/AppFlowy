@@ -16,6 +16,7 @@ import 'package:appflowy_editor/appflowy_editor.dart'
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'notion_block_range.dart';
+import '../synced_block/synced_block_copy.dart';
 import '../undo_redo/notion_history.dart';
 
 class BlockActionOptionState {}
@@ -68,6 +69,9 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         return;
       case OptionAction.copyLinkToBlock:
         await _copyLinkToBlock(node);
+        break;
+      case OptionAction.copyAsSyncedBlock:
+        await _copyAsSyncedBlock(node);
         break;
       case OptionAction.setToPageWidth:
         await _setToPageWidth(node);
@@ -298,6 +302,11 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
     );
 
     emit(BlockActionOptionState()); // Emit a new state to trigger UI update
+  }
+
+  Future<void> _copyAsSyncedBlock(Node node) async {
+    await copySyncedBlockReference(editorState, node: node);
+    emit(BlockActionOptionState());
   }
 
   static Future<bool> turnIntoBlock(

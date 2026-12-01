@@ -64,6 +64,7 @@ enum OptionAction {
   moveUp,
   moveDown,
   copyLinkToBlock,
+  copyAsSyncedBlock,
 
   /// callout background color
   color,
@@ -99,6 +100,8 @@ enum OptionAction {
         return FlowySvgs.tag_s;
       case OptionAction.copyLinkToBlock:
         return FlowySvgs.share_tab_copy_s;
+      case OptionAction.copyAsSyncedBlock:
+        return FlowySvgs.share_tab_copy_s;
       case OptionAction.setToPageWidth:
         return FlowySvgs.table_set_to_page_width_s;
       case OptionAction.distributeColumnsEvenly:
@@ -126,6 +129,8 @@ enum OptionAction {
         return LocaleKeys.document_plugins_optionAction_depth.tr();
       case OptionAction.copyLinkToBlock:
         return LocaleKeys.document_plugins_optionAction_copyLinkToBlock.tr();
+      case OptionAction.copyAsSyncedBlock:
+        return 'notionUi.copyAsSyncedBlock'.tr();
       case OptionAction.divider:
         throw UnsupportedError('Divider does not have description');
       case OptionAction.setToPageWidth:
