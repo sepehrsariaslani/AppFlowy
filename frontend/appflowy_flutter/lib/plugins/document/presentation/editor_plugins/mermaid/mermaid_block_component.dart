@@ -108,16 +108,17 @@ class _MermaidBlockWidgetState
   Widget build(BuildContext context) {
     final editor = context.read<EditorState>();
     final theme = Theme.of(context);
+    final appFlowyTheme = AppFlowyTheme.of(context);
     final colors = theme.colorScheme;
     final diagram = MermaidFlowchart.parse(source);
     final editable = !editor.isDisposed && editor.editable;
     Widget child = Container(
       key: widgetKey,
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(appFlowyTheme.spacing.l),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(appFlowyTheme.borderRadius.m),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,7 +127,7 @@ class _MermaidBlockWidgetState
           Row(
             children: [
               Icon(Icons.account_tree_outlined, color: colors.primary),
-              const SizedBox(width: 8),
+              SizedBox(width: appFlowyTheme.spacing.m),
               Expanded(
                 child: Text(
                   'notionUi.mermaidBlock'.tr(),
@@ -144,7 +145,7 @@ class _MermaidBlockWidgetState
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: appFlowyTheme.spacing.m),
           if (diagram != null)
             MermaidFlowchartPreview(
               diagram: diagram,
@@ -173,8 +174,8 @@ class _UnsupportedMermaidSource extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final appFlowyTheme = AppFlowyTheme.of(context);
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -182,26 +183,30 @@ class _UnsupportedMermaidSource extends StatelessWidget {
           source.trim().isEmpty
               ? 'notionUi.mermaidEmpty'.tr()
               : 'notionUi.mermaidUnsupported'.tr(),
-          style: theme.textTheme.bodySmall?.copyWith(
+          style: appFlowyTheme.textStyle.caption.standard(
             color: colors.onSurfaceVariant,
           ),
         ),
         if (source.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: appFlowyTheme.spacing.m),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(10),
+            padding: EdgeInsets.all(appFlowyTheme.spacing.m),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(appFlowyTheme.borderRadius.s),
               border: Border.all(color: colors.outlineVariant),
             ),
             child: SelectableText(
               source,
               textDirection: TextDirection.ltr,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
-              ),
+              style: appFlowyTheme.textStyle.caption
+                  .standard(
+                    color: colors.onSurface,
+                  )
+                  .copyWith(
+                    fontFamily: 'monospace',
+                  ),
             ),
           ),
         ],
@@ -236,6 +241,8 @@ class _MermaidSourceDialogState extends State<_MermaidSourceDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final appFlowyTheme = AppFlowyTheme.of(context);
+    final colors = Theme.of(context).colorScheme;
     return AlertDialog(
       title: Text('notionUi.mermaidEdit'.tr()),
       content: SizedBox(
@@ -247,7 +254,11 @@ class _MermaidSourceDialogState extends State<_MermaidSourceDialog> {
           maxLines: 16,
           textDirection: TextDirection.ltr,
           textAlign: TextAlign.left,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          style: appFlowyTheme.textStyle.body
+              .standard(
+                color: colors.onSurface,
+              )
+              .copyWith(
                 fontFamily: 'monospace',
               ),
           decoration: InputDecoration(

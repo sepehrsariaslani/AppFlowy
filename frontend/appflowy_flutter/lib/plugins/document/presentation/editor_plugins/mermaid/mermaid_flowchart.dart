@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
 
 /// A deliberately small, local Mermaid flowchart reader.
@@ -305,6 +306,7 @@ class MermaidFlowchartPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = diagram.layout();
+    final appFlowyTheme = AppFlowyTheme.of(context);
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       container: true,
@@ -320,8 +322,11 @@ class MermaidFlowchartPreview extends StatelessWidget {
             textDirection: textDirection,
             nodeFill: colors.surface,
             nodeBorder: colors.primary,
-            textColor: colors.onSurface,
             edgeColor: colors.onSurfaceVariant,
+            labelStyle: appFlowyTheme.textStyle.caption.standard(
+              color: colors.onSurface,
+            ),
+            nodeCornerRadius: appFlowyTheme.borderRadius.l,
           ),
         ),
       ),
@@ -336,8 +341,9 @@ class _MermaidFlowchartPainter extends CustomPainter {
     required this.textDirection,
     required this.nodeFill,
     required this.nodeBorder,
-    required this.textColor,
     required this.edgeColor,
+    required this.labelStyle,
+    required this.nodeCornerRadius,
   });
 
   final MermaidFlowchart diagram;
@@ -345,8 +351,9 @@ class _MermaidFlowchartPainter extends CustomPainter {
   final TextDirection textDirection;
   final Color nodeFill;
   final Color nodeBorder;
-  final Color textColor;
   final Color edgeColor;
+  final TextStyle labelStyle;
+  final double nodeCornerRadius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -392,7 +399,7 @@ class _MermaidFlowchartPainter extends CustomPainter {
           break;
         case MermaidNodeShape.rounded:
           final shape =
-              RRect.fromRectAndRadius(rect, const Radius.circular(12));
+              RRect.fromRectAndRadius(rect, Radius.circular(nodeCornerRadius));
           canvas.drawRRect(shape, fill);
           canvas.drawRRect(shape, border);
           break;
@@ -414,7 +421,7 @@ class _MermaidFlowchartPainter extends CustomPainter {
       final text = TextPainter(
         text: TextSpan(
           text: node.label,
-          style: TextStyle(color: textColor, fontSize: 13),
+          style: labelStyle,
         ),
         textDirection: textDirection,
         textAlign: TextAlign.center,
@@ -457,7 +464,8 @@ class _MermaidFlowchartPainter extends CustomPainter {
       oldDelegate.layout != layout ||
       oldDelegate.nodeFill != nodeFill ||
       oldDelegate.nodeBorder != nodeBorder ||
-      oldDelegate.textColor != textColor ||
       oldDelegate.edgeColor != edgeColor ||
+      oldDelegate.labelStyle != labelStyle ||
+      oldDelegate.nodeCornerRadius != nodeCornerRadius ||
       oldDelegate.textDirection != textDirection;
 }
