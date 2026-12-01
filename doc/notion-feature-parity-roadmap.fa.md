@@ -508,6 +508,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - هفت تست مدل/هندسه در notion_timeline_calendar_test.dart اضافه شدند؛ اجرای build/analyze/test و بررسی تصویری runtime انجام نشده است. پنل دقیق View settings به شکل side panel با همهٔ layout tiles، تبدیل layout، copy-link/source-management/lock یکپارچه، full table properties/resize، scroll پیوسته، zoom/drag دقیق در همه عرض‌ها، و AI Autofill/Automations واقعی هنوز باز هستند. AI و Automation به صورت دکمهٔ نمایشی اضافه نشده‌اند. این مرحله partial است، نه تأیید تطابق pixel-perfect. مرجع https://www.notion.com/help/timelines و شش تصویر کاربر.
 - ۱ دسامبر — P07 URL validation: بررسی مختصات اکنون داخل مرز خطای اعتبارسنجی URL قرار دارد؛ درصدگذاری UTF-8 ناقص/نامعتبر در پارامتر Google Maps و OSM باید به‌صورت URL نامعتبر رد شود. آزمون موجود برای UTF-8 درصدگذاری‌شده حفظ شده؛ تست، analyze و build اجرا نشده‌اند و در QA گروهی بررسی می‌شود.
 
+
 - ۱ دسامبر — feat: semantics ردیف List در موبایل؛ P04.01. MobileRowCardTapTarget نقش button و action screen reader را به همان callback بازکردن وصل می‌کند؛ pointer tap حفظ شده است. تست widget برای role/action و لمس نوشته شد اما اجرا نشده؛ analyze/build/Cloud طبق plan به صف QA موکول‌اند. هیچ کد Rust، صفحه‌بندی یا Chart لمس نشد. گام بعد: اجرای regression و QA VoiceOver/TalkBack؛ native List و visibility مستقل گروه همچنان بازند.
 
 
@@ -516,3 +517,11 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - روی `5cefb8f`، Location و parser موجود تکرار نشدند. FieldType محلی در Rust wire valueهای ۰ تا ۱۴ دارد و مقدار ناشناخته به `RichText` تبدیل می‌شود؛ `collab-database` روی revision `4dfccef` pin است و CellPB بایت opaque حمل می‌کند. افزودن نوع فقط در این checkout می‌تواند داده را برای کلاینت قدیمی نادرست تعبیر کند.
 - سند `doc/p07-location-field-contract.fa.md` شکاف schema/API بین Collab، Rust و Flutter، guard سازگاری، changeset/codec، migration بدون تغییر ID و حفظ ACL/privacy را ثبت می‌کند. این پیشنهاد تا تأیید upstream قرارداد نیست؛ هیچ کد، provider، persistence یا دادهٔ ردیفی تغییر نکرد.
 - فقط `git diff --check` اجرا شد؛ تست/analyze/build و Cloud در صف QA گروهی باقی‌اند. Inventory ردیف Map view همچنان «غایب» است. گام بعد: تثبیت upstream schema/API و سپس round-trip field/cell در Rust و Flutter.
+
+
+### ممیزی قرارداد native List در P04.01 (۱ دسامبر ۲۰۲۶)
+
+- روی `origin/main=43bd33b`, List همچنان view نوع Grid است: Flutter `ViewLayoutPB.Grid` می‌فرستد و marker `list` را در `ViewPB.extra` نگه می‌دارد. مسیر Rust/API و Flutter layout فقط Grid/Board/Calendar را نگاشت می‌کند؛ handler و default database lifecycle نیز List را ندارند. این نتیجه با دسترس‌پذیری موبایل و card behavior قبلی سازگار است و آن‌ها را جایگزین native layout حساب نمی‌کند.
+- قرارداد لازم در `doc/native-list-layout-contract.fa.md` ثبت شد: variantهای هماهنگ در AppFlowy-Collab `collab_folder::ViewLayout` و `collab_database::DatabaseLayout` و در DTO/API/persistence پین AppFlowy-Cloud؛ سپس enumهای protobuf، تبدیل‌های Rust، folder/database dispatch، layout settings، Dart codegen و Flutter routing. در enumهای محلی مقدار append-only پیشنهادی ۵ برای `ViewLayoutPB` و ۳ برای `DatabaseLayoutPB` است؛ پیش از تغییر باید با upstream ثابت شود.
+- viewهای فعلی Grid-backed بدون بازنویسی حفظ می‌شوند. rollout باید unknown-enum round-trip و پشتیبانی نسخه‌های قدیمی را بیازماید؛ سپس migration همگام، قابل‌تکرار و بازیابی‌پذیر view/database layout با حفظ `extra`, row IDs, settings, lock و ACL طراحی شود. atomicity بین دو شیء Collab فرض نشده است. هیچ تغییر فرمت ردیف یا Gallery pagination در این گام نیست.
+- تست/analyze/build و Cloud اجرا نشدند؛ `git diff --check` تنها gate مستنداتی این commit است. P04.01 و QA محصول باز می‌مانند. گام بعد: هماهنگی و انتشار قرارداد AppFlowy-Collab/AppFlowy-Cloud؛ پس از آن پیاده‌سازی Rust/codegen/Flutter و regression/API/permission/migration و QA فارسی/RTL/accessibility.
