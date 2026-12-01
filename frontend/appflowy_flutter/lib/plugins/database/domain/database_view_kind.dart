@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
+import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 
@@ -63,6 +64,7 @@ class ChartViewSettings {
     this.aggregation = DatabaseChartAggregation.sum,
     this.dateBucket = DatabaseChartDateBucket.month,
     this.donutHoleSize = DatabaseChartDonutHoleSize.medium,
+    this.donutCategoryOrder = const [],
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
   });
@@ -114,6 +116,9 @@ class ChartViewSettings {
           (candidate) => candidate.name == settings['donut_hole_size'],
           orElse: () => DatabaseChartDonutHoleSize.medium,
         ),
+        donutCategoryOrder: parseDonutCategoryOrder(
+          settings['donut_category_order'],
+        ),
       );
   }
 
@@ -123,6 +128,7 @@ class ChartViewSettings {
   final DatabaseChartAggregation aggregation;
   final DatabaseChartDateBucket dateBucket;
   final DatabaseChartDonutHoleSize donutHoleSize;
+  final List<String> donutCategoryOrder;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
 
@@ -135,6 +141,7 @@ class ChartViewSettings {
     DatabaseChartAggregation? aggregation,
     DatabaseChartDateBucket? dateBucket,
     DatabaseChartDonutHoleSize? donutHoleSize,
+    List<String>? donutCategoryOrder,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
   }) =>
@@ -147,6 +154,7 @@ class ChartViewSettings {
         aggregation: aggregation ?? this.aggregation,
         dateBucket: dateBucket ?? this.dateBucket,
         donutHoleSize: donutHoleSize ?? this.donutHoleSize,
+        donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
       );
@@ -158,6 +166,8 @@ class ChartViewSettings {
         'aggregation': aggregation.name,
         'date_bucket': dateBucket.name,
         'donut_hole_size': donutHoleSize.name,
+        if (donutCategoryOrder.isNotEmpty)
+          'donut_category_order': donutCategoryOrder,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
       };

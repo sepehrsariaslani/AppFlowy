@@ -1193,6 +1193,8 @@
     "donutHoleSize_small": "کوچک",
     "donutHoleSize_medium": "متوسط",
     "donutHoleSize_large": "بزرگ",
+    "moveSectionUp": "بخش را بالا ببر",
+    "moveSectionDown": "بخش را پایین ببر",
     "number": "عدد (شاخص کلیدی)",
     "dateBucket": "بازهٔ تاریخ",
     "dateBucket_day": "روز",

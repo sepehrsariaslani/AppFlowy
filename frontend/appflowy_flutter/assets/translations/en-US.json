@@ -3941,6 +3941,8 @@
     "donutHoleSize_small": "Small",
     "donutHoleSize_medium": "Medium",
     "donutHoleSize_large": "Large",
+    "moveSectionUp": "Move section up",
+    "moveSectionDown": "Move section down",
     "number": "Number (KPI)",
     "dateBucket": "Date interval",
     "dateBucket_day": "Day",

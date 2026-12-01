@@ -26,4 +26,38 @@ void main() {
       );
     });
   });
+
+  group('ChartViewSettings donut category order', () {
+    test('persists for standalone views and dashboard cards', () {
+      const order = ['Active', 'Done', 'Backlog'];
+      final settings = ChartViewSettings(
+        chartType: DatabaseChartType.donut,
+        donutCategoryOrder: order,
+      );
+
+      expect(
+        ChartViewSettings.fromJson(settings.toJson()).donutCategoryOrder,
+        order,
+      );
+
+      final card = DashboardCardSettings(
+        id: 'card-1',
+        title: 'Tasks',
+        chart: settings,
+      );
+      expect(
+        DashboardCardSettings.fromJson(card.toJson())!
+            .chart.donutCategoryOrder,
+        order,
+      );
+    });
+
+    test('drops invalid and duplicate labels when loading metadata', () {
+      final settings = ChartViewSettings.fromJson({
+        'donut_category_order': ['Done', '', 3, 'Active', 'Done'],
+      });
+
+      expect(settings.donutCategoryOrder, ['Done', 'Active']);
+    });
+  });
 }
