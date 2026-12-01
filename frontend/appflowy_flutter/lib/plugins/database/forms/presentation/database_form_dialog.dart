@@ -1100,6 +1100,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
     if (_visibleFields.any((field) {
+      final isSelectField = field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.MultiSelect;
+      return isSelectField &&
+          (_requiredByFieldId[field.id] ?? false) &&
+          _selectOptions(field).isEmpty;
+    })) {
+      setState(() => _error = 'databaseForm.requiredSelectNeedsOptions'.tr());
+      return;
+    }
+    if (_visibleFields.any((field) {
       final condition = _conditionByFieldId[field.id];
       return condition != null && (condition['value']?.isEmpty ?? true);
     })) {

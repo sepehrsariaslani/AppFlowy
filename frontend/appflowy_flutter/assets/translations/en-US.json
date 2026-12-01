@@ -2951,6 +2951,7 @@
     "alwaysShow": "Always show",
     "chooseConditionValue": "Choose an answer",
     "required": "Required",
+    "requiredSelectNeedsOptions": "Add at least one database option before making this question required.",
     "loadFailed": "Could not load this form configuration.",
     "noSupportedFields": "This database has no fields that can be used in a form.",
     "saveForm": "Save form",

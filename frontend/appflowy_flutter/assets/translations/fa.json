@@ -860,6 +860,7 @@
     "alwaysShow": "همیشه نمایش بده",
     "chooseConditionValue": "یک پاسخ را انتخاب کنید",
     "required": "اجباری",
+    "requiredSelectNeedsOptions": "برای اجباری‌کردن این سؤال، ابتدا حداقل یک گزینه به فیلد دیتابیس اضافه کنید.",
     "loadFailed": "تنظیمات فرم بارگذاری نشد.",
     "noSupportedFields": "این دیتابیس فیلدی برای استفاده در فرم ندارد.",
     "saveForm": "ذخیرهٔ فرم",
