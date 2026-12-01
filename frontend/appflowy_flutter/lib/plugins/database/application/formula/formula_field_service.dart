@@ -7,7 +7,7 @@ import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 
 class FormulaFieldService {
-  static const _metadataKey = 'databaseFormulaFields';
+  static const _metadataKey = ComputedFieldMetadata.formulaFieldsKey;
 
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
@@ -22,7 +22,7 @@ class FormulaFieldService {
             ? Map<String, dynamic>.from(rawDefinitions)
             : <String, dynamic>{};
         definitions[fieldId] = expression;
-        final rawRollups = extra['databaseRollupFields'];
+        final rawRollups = extra[ComputedFieldMetadata.rollupFieldsKey];
         // Validate against the freshest available view metadata, not just
         // the open editor snapshot. Preserve the previous definition on error.
         FormulaDependencyPlan.forController(

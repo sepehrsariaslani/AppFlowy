@@ -141,7 +141,7 @@ class DatabaseController {
         return;
       }
 
-      final formulas = metadata['databaseFormulaFields'];
+      final formulas = metadata[ComputedFieldMetadata.formulaFieldsKey];
       if (formulas is Map) {
         _formulaFields
           ..clear()
@@ -150,7 +150,7 @@ class DatabaseController {
                 .map((fieldId, formula) => MapEntry(fieldId, '$formula')),
           );
       }
-      final rollups = metadata['databaseRollupFields'];
+      final rollups = metadata[ComputedFieldMetadata.rollupFieldsKey];
       if (rollups is Map) {
         for (final entry in Map<String, dynamic>.from(rollups).entries) {
           final definition = RollupDefinition.fromJson(entry.value);

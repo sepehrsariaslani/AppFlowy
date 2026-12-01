@@ -13,6 +13,28 @@ void main() {
       );
     });
 
+    test('extracts Formula and Rollup IDs from legacy and current metadata', () {
+      final definitions = <String, dynamic>{
+        ComputedFieldMetadata.formulaFieldsKey: {'formula-id': '1 + 1'},
+        ComputedFieldMetadata.rollupFieldsKey: {
+          'rollup-id': {'relationFieldId': 'relation-id'},
+        },
+      };
+
+      expect(
+        ComputedFieldMetadata.computedFieldIds(definitions),
+        {'formula-id', 'rollup-id'},
+      );
+      expect(
+        ComputedFieldMetadata.computedFieldIds({
+          ...definitions,
+          ComputedFieldMetadata.versionKey:
+              ComputedFieldMetadata.currentVersion,
+        }),
+        {'formula-id', 'rollup-id'},
+      );
+    });
+
     test('marks current format without replacing stored definitions', () {
       final metadata = <String, dynamic>{
         'databaseFormulaFields': {'formula-id': 'prop("number-id") + 1'},
@@ -58,6 +80,22 @@ void main() {
       expect(
         formulas['formula-id'],
         'future syntax',
+      );
+    });
+
+    test('refuses to project IDs from unknown or malformed metadata', () {
+      expect(
+        () => ComputedFieldMetadata.computedFieldIds({
+          ComputedFieldMetadata.versionKey: 2,
+          ComputedFieldMetadata.formulaFieldsKey: {'formula-id': 'future syntax'},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => ComputedFieldMetadata.computedFieldIds({
+          ComputedFieldMetadata.formulaFieldsKey: 'not-a-definition-map',
+        }),
+        throwsFormatException,
       );
     });
   });
