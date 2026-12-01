@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
@@ -20,6 +22,7 @@ Future<FormulaDraft?> showFormulaEditorDialog({
   String? initialName,
   String? initialExpression,
   String? initialFieldId,
+  Widget Function(String expression)? rowPreviewBuilder,
 }) {
   return showComputedPropertyDialog<FormulaDraft>(
     context: context,
@@ -28,6 +31,7 @@ Future<FormulaDraft?> showFormulaEditorDialog({
       initialName: initialName,
       initialExpression: initialExpression,
       initialFieldId: initialFieldId,
+      rowPreviewBuilder: rowPreviewBuilder,
     ),
   );
 }
@@ -38,12 +42,14 @@ class _FormulaEditorDialog extends StatefulWidget {
     this.initialName,
     this.initialExpression,
     this.initialFieldId,
+    this.rowPreviewBuilder,
   });
 
   final DatabaseController databaseController;
   final String? initialName;
   final String? initialExpression;
   final String? initialFieldId;
+  final Widget Function(String expression)? rowPreviewBuilder;
 
   @override
   State<_FormulaEditorDialog> createState() => _FormulaEditorDialogState();
@@ -93,6 +99,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     text: _initialExpression(),
   );
   final _formulaFocus = FocusNode();
+  Timer? _previewTimer;
+  String? _previewExpression;
+  bool _previewPending = false;
+  String? _previewError;
   String _query = '';
   (String, String, String)? _activeHelp;
   late final List<FieldInfo> _availableFields =
@@ -103,7 +113,45 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           .toList(growable: false);
 
   @override
+  void initState() {
+    super.initState();
+    _expressionController.addListener(_schedulePreview);
+    _schedulePreview();
+  }
+
+  void _schedulePreview() {
+    if (widget.rowPreviewBuilder == null) return;
+    _previewTimer?.cancel();
+    _previewPending = true;
+    _previewTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      try {
+        final bound = _bindExpression(_expressionController.text.trim());
+        FormulaDependencyPlan.forController(
+          controller: widget.databaseController,
+          rootId: widget.initialFieldId ?? '',
+          expression: bound,
+        );
+        setState(() {
+          _previewExpression = bound;
+          _previewError = null;
+          _previewPending = false;
+        });
+      } catch (error) {
+        setState(() {
+          _previewExpression = null;
+          _previewError = error is FormatException ? error.message.toString() : error.toString();
+          _previewPending = false;
+        });
+      }
+    });
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _previewTimer?.cancel();
+    _expressionController.removeListener(_schedulePreview);
     _nameController.dispose();
     _expressionController.dispose();
     _formulaFocus.dispose();
@@ -446,6 +494,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                         rootId: widget.initialFieldId ?? '',
                         expression: bound,
                       );
+                      // Actual row previews evaluate real property values.
+                      // A fabricated value must not reject a valid formula.
+                      if (widget.rowPreviewBuilder != null &&
+                          _evaluator.referencedFieldIds(bound).isNotEmpty) return null;
                       _evaluator.evaluate(
                         bound,
                         pageId: 'preview',
@@ -482,9 +534,32 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       return null;
                     } on FormatException catch (error) {
                       return error.message.toString();
+                    } catch (_) {
+                      return 'اعتبارسنجی فرمول ممکن نبود.';
                     }
                   },
                 ),
+                if (widget.rowPreviewBuilder != null) ...[
+                  const SizedBox(height: 8),
+                  Text('پیش‌نمایش ردیف جاری', style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 4),
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: theme.colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: _previewPending
+                        ? const LinearProgressIndicator(minHeight: 2)
+                        : _previewError != null
+                            ? Padding(padding: const EdgeInsets.all(8),
+                                child: Text(_previewError!, style: TextStyle(color: theme.colorScheme.error)))
+                            : _previewExpression == null
+                                ? const SizedBox.shrink()
+                                : KeyedSubtree(key: ValueKey(_previewExpression),
+                                    child: widget.rowPreviewBuilder!(_previewExpression!)),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 _referencePanel(context),
                 const SizedBox(height: 8),
