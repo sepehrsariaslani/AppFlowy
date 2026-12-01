@@ -2556,9 +2556,6 @@ impl FolderManager {
 
   pub async fn get_shared_view_section(&self, view_id: &str) -> FlowyResult<SharedViewSectionPB> {
     const MAX_LOOP_COUNT: usize = 20;
-    let mut loop_count = 0;
-    let mut current_view_id = view_id.to_string();
-
     let actual_section = {
       let lock = self
         .mutex_folder
@@ -2566,29 +2563,13 @@ impl FolderManager {
         .ok_or_else(folder_not_init_error)?;
       let folder = lock.read().await;
 
-      loop {
-        if loop_count >= MAX_LOOP_COUNT {
-          break SharedViewSectionPB::PublicSection;
-        }
-        loop_count += 1;
-
-        let view = folder
-          .get_view(&current_view_id)
-          .ok_or_else(|| FlowyError::record_not_found().with_context("View not found"))?;
-
-        if let Some(space_info) = view.space_info() {
-          break match space_info.space_permission {
-            SpacePermission::PublicToAll => SharedViewSectionPB::PublicSection,
-            _ => SharedViewSectionPB::PrivateSection,
-          };
-        }
-
-        let parent_view_id = view.parent_view_id.clone();
-        if parent_view_id == current_view_id {
-          break SharedViewSectionPB::PublicSection;
-        }
-        current_view_id = parent_view_id;
-      }
+      resolve_actual_view_section(view_id, MAX_LOOP_COUNT, |current_view_id| {
+        let view = folder.get_view(current_view_id)?;
+        let public_permission = view.space_info().map(|space_info| {
+          matches!(space_info.space_permission, SpacePermission::PublicToAll)
+        });
+        Some((view.parent_view_id.clone(), public_permission))
+      })?
     };
 
     let workspace = self.user.get_active_user_workspace()?;
@@ -2623,6 +2604,108 @@ impl FolderManager {
         Self::flatten_child_views(&child_views, flattened_views);
       }
     }
+  }
+}
+
+fn resolve_actual_view_section(
+  view_id: &str,
+  max_depth: usize,
+  mut get_parent_and_space_permission: impl FnMut(&str) -> Option<(String, Option<bool>)>,
+) -> FlowyResult<SharedViewSectionPB> {
+  let mut current_view_id = view_id.to_string();
+  let mut visited = HashSet::new();
+
+  for _ in 0..max_depth {
+    if !visited.insert(current_view_id.clone()) {
+      return Ok(SharedViewSectionPB::PrivateSection);
+    }
+
+    let (parent_view_id, public_permission) =
+      get_parent_and_space_permission(&current_view_id)
+        .ok_or_else(|| FlowyError::record_not_found().with_context("View not found"))?;
+
+    if let Some(is_public) = public_permission {
+      return Ok(if is_public {
+        SharedViewSectionPB::PublicSection
+      } else {
+        SharedViewSectionPB::PrivateSection
+      });
+    }
+
+    if parent_view_id == current_view_id {
+      return Ok(SharedViewSectionPB::PrivateSection);
+    }
+    current_view_id = parent_view_id;
+  }
+
+  // An incomplete or cyclic ancestry is not evidence that a page is public.
+  Ok(SharedViewSectionPB::PrivateSection)
+}
+
+#[cfg(test)]
+mod view_section_ancestry_tests {
+  use super::{resolve_actual_view_section, SharedViewSectionPB};
+  use std::collections::HashMap;
+
+  type ParentMap = HashMap<String, (String, Option<bool>)>;
+
+  fn resolve(parents: &ParentMap, view_id: &str, max_depth: usize) -> SharedViewSectionPB {
+    resolve_actual_view_section(view_id, max_depth, |id| parents.get(id).cloned()).unwrap()
+  }
+
+  #[test]
+  fn self_parent_without_space_permission_is_private() {
+    let parents = HashMap::from([("page".to_string(), ("page".to_string(), None))]);
+
+    assert_eq!(
+      resolve(&parents, "page", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+  }
+
+  #[test]
+  fn cyclic_ancestry_is_private() {
+    let parents = HashMap::from([
+      ("a".to_string(), ("b".to_string(), None)),
+      ("b".to_string(), ("a".to_string(), None)),
+    ]);
+
+    assert_eq!(
+      resolve(&parents, "a", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+  }
+
+  #[test]
+  fn public_space_at_depth_limit_is_resolved() {
+    let mut parents = ParentMap::new();
+    for depth in 0..19 {
+      parents.insert(format!("v{depth}"), (format!("v{}", depth + 1), None));
+    }
+    parents.insert("v19".to_string(), ("v19".to_string(), Some(true)));
+
+    assert_eq!(
+      resolve(&parents, "v0", 20),
+      SharedViewSectionPB::PublicSection,
+    );
+  }
+
+  #[test]
+  fn public_space_beyond_depth_limit_fails_closed() {
+    let mut parents = ParentMap::new();
+    for depth in 0..20 {
+      parents.insert(format!("v{depth}"), (format!("v{}", depth + 1), None));
+    }
+    parents.insert("v20".to_string(), ("v20".to_string(), Some(true)));
+
+    assert_eq!(
+      resolve(&parents, "v0", 20),
+      SharedViewSectionPB::PrivateSection,
+    );
+    assert_eq!(
+      resolve(&parents, "v0", 21),
+      SharedViewSectionPB::PublicSection,
+    );
   }
 }
 

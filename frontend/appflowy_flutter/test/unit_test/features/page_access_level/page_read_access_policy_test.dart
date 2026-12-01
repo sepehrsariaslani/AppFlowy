@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/data/repositories/page_read_access_policy.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_state.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
     hide AFRolePB;
@@ -6,6 +7,13 @@ import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('page section stays unknown until the backend confirms it', () {
+    final state = PageAccessLevelState.initial(ViewPB(id: 'page'));
+
+    expect(state.sectionType, SharedSectionType.unknown);
+    expect(state.isPublic, isFalse);
+  });
+
   group('page read access policy', () {
     test('owner and member can read a public page', () {
       for (final role in [AFRolePB.Owner, AFRolePB.Member]) {
@@ -55,6 +63,17 @@ void main() {
           isPageCreator: false,
           workspaceRole: AFRolePB.Guest,
           sectionType: SharedSectionType.public,
+        ),
+        isFalse,
+      );
+      expect(
+        canReadPageFromSectionSnapshot(
+          pageExists: true,
+          isLocalUser: false,
+          isLocalWorkspace: false,
+          isPageCreator: false,
+          workspaceRole: AFRolePB.Member,
+          sectionType: SharedSectionType.unknown,
         ),
         isFalse,
       );

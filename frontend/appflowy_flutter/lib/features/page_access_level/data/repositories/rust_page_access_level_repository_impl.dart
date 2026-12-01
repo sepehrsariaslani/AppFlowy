@@ -172,8 +172,7 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
       final isPageCreator = view.createdBy == user.id;
       if (isLocalUser || isLocalWorkspace || isPageCreator) return true;
 
-      final sectionType =
-          (await getSectionType(pageId)).toNullable()?.sharedSectionType;
+      final sectionType = (await getSectionType(pageId)).toNullable();
 
       return canReadPageFromSectionSnapshot(
         pageExists: true,
