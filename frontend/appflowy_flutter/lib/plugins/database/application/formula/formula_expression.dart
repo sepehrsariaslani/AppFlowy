@@ -252,6 +252,21 @@ class FormulaExpressionEvaluator {
     return double.tryParse(normalized);
   }
 
+  /// Formula string conversion is distinct from localized cell presentation.
+  /// Preserve boolean tokens, full numeric precision and list separators.
+  static String formulaText(Object? value) {
+    if (value == null) return '';
+    if (value is bool) return value.toString();
+    if (value is num) {
+      if (value.isFinite && value == value.roundToDouble()) {
+        return value.toInt().toString();
+      }
+      return value.toString();
+    }
+    if (value is Iterable) return value.map(formulaText).join(', ');
+    return displayValue(value);
+  }
+
   static String displayValue(Object? value) {
     if (value == null) return '';
     if (value is FormulaRichText) return value.text;
@@ -428,6 +443,10 @@ class _FormulaParser {
           throw const FormatException('نام تابع بعد از نقطه معتبر نیست.');
         }
         final methodName = method.text.toLowerCase();
+        if (methodName == 'length' && !_check('(')) {
+          left = _applyMethod(methodName, left, const []);
+          continue;
+        }
         _consume('(', 'پرانتز تابع بعد از نقطه باز نشده است.');
         if (methodName == 'prop') {
           if (left is! FormulaPageReference) {
@@ -487,9 +506,10 @@ class _FormulaParser {
         }
         continue;
       }
-      final precedence = _precedence(_peek.text);
+      final precedence = _peek.kind == _TokenKind.operator ||
+          _peek.kind == _TokenKind.identifier ? _precedence(_peek.text.toLowerCase()) : -1;
       if (precedence < minimumPrecedence) break;
-      final operator = _advance().text;
+      final operator = _advance().text.toLowerCase();
       final right = _parseExpression(precedence + (operator == '^' ? 0 : 1));
       left = _apply(operator, left, right);
     }
@@ -506,7 +526,7 @@ class _FormulaParser {
       case _TokenKind.operator:
         if (token.text == '-') return -_number(_parseExpression(6));
         if (token.text == '+') return _number(_parseExpression(6));
-        if (token.text == '!') return !_boolean(_parsePrefix());
+        if (token.text == '!') return !_boolean(_parseExpression(7));
         throw FormatException('عملگر «${token.text}» در اینجا مجاز نیست.');
       case _TokenKind.identifier:
         if (token.text.toLowerCase() == 'true') return true;
@@ -516,7 +536,7 @@ class _FormulaParser {
           return _variables[token.text.toLowerCase()];
         }
         if (token.text.toLowerCase() == 'not') {
-          return !_boolean(_parsePrefix());
+          return !_boolean(_parseExpression(7));
         }
         if (_match('(')) return _parseFunction(token.text);
         throw FormatException('نام «${token.text}» شناخته نشد.');
@@ -626,7 +646,7 @@ class _FormulaParser {
         final value = arguments.single;
         return value == null ||
             (value is num && value == 0) ||
-            (value is String && value.trim().isEmpty) ||
+            (value is String && value.isEmpty) ||
             (value is FormulaRichText && value.text.isEmpty) ||
             (value is Iterable && value.isEmpty);
       case 'length':
@@ -650,8 +670,8 @@ class _FormulaParser {
         if (name == 'includes') {
           throw const FormatException('ورودی اول includes باید فهرست باشد.');
         }
-        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
-        final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
+        final search = FormulaExpressionEvaluator.formulaText(arguments[1]);
         return switch (name) {
           'contains' => value.contains(search),
           'startswith' => value.startsWith(search),
@@ -661,10 +681,10 @@ class _FormulaParser {
       case 'replace':
       case 'replaceall':
         _requireArgumentCount(name, arguments, 3);
-        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
-        final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
+        final search = FormulaExpressionEvaluator.formulaText(arguments[1]);
         final replacement =
-            FormulaExpressionEvaluator.displayValue(arguments[2]);
+            FormulaExpressionEvaluator.formulaText(arguments[2]);
         try {
           return name == 'replace'
               ? value.replaceFirst(RegExp(search), replacement)
@@ -675,8 +695,8 @@ class _FormulaParser {
       case 'test':
       case 'match':
         _requireArgumentCount(name, arguments, 2);
-        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
-        final pattern = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
+        final pattern = FormulaExpressionEvaluator.formulaText(arguments[1]);
         try {
           final expression = RegExp(pattern);
           if (name == 'test') return expression.hasMatch(value);
@@ -689,15 +709,15 @@ class _FormulaParser {
         }
       case 'split':
         _requireArgumentCount(name, arguments, 2);
-        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
-        final separator = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
+        final separator = FormulaExpressionEvaluator.formulaText(arguments[1]);
         if (separator.isEmpty) {
           return value.runes.map(String.fromCharCode).toList(growable: false);
         }
         return value.split(separator);
       case 'repeat':
         _requireArgumentCount(name, arguments, 2);
-        final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
+        final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
         final count = _number(arguments[1]).toInt();
         if (count < 0 || count > 10000) {
           throw const FormatException('تعداد تکرار باید بین ۰ تا ۱۰۰۰۰ باشد.');
@@ -705,16 +725,16 @@ class _FormulaParser {
         return List<String>.filled(count, value).join();
       case 'trim':
         _requireArgumentCount(name, arguments, 1);
-        return FormulaExpressionEvaluator.displayValue(arguments.single).trim();
+        return FormulaExpressionEvaluator.formulaText(arguments.single).trim();
       case 'join':
         _requireArgumentCount(name, arguments, 2);
         final value = arguments[0];
         if (value is! Iterable || value is String) {
           throw const FormatException('ورودی اول join باید فهرست باشد.');
         }
-        final separator = FormulaExpressionEvaluator.displayValue(arguments[1]);
+        final separator = FormulaExpressionEvaluator.formulaText(arguments[1]);
         return value
-            .map(FormulaExpressionEvaluator.displayValue)
+            .map(FormulaExpressionEvaluator.formulaText)
             .join(separator);
       case 'first':
       case 'last':
@@ -805,7 +825,7 @@ class _FormulaParser {
       case 'tostring':
       case 'format':
         _requireArgumentCount(name, arguments, 1);
-        return FormulaExpressionEvaluator.displayValue(arguments.single);
+        return FormulaExpressionEvaluator.formulaText(arguments.single);
       case 'formatnumber':
         if (arguments.isEmpty || arguments.length > 3) {
           throw const FormatException(
@@ -814,7 +834,7 @@ class _FormulaParser {
         }
         final number = _number(arguments[0]);
         final style = arguments.length >= 2
-            ? FormulaExpressionEvaluator.displayValue(arguments[1])
+            ? FormulaExpressionEvaluator.formulaText(arguments[1])
                 .trim()
                 .toLowerCase()
             : 'number';
@@ -948,11 +968,11 @@ class _FormulaParser {
         if (arguments.isNotEmpty && arguments.every((value) => value is List)) {
           return arguments.expand((value) => value as List).toList();
         }
-        return arguments.map(FormulaExpressionEvaluator.displayValue).join();
+        return arguments.map(FormulaExpressionEvaluator.formulaText).join();
       case 'upper':
       case 'lower':
         _requireArgumentCount(name, arguments, 1);
-        final text = FormulaExpressionEvaluator.displayValue(arguments.single);
+        final text = FormulaExpressionEvaluator.formulaText(arguments.single);
         return name == 'upper' ? text.toUpperCase() : text.toLowerCase();
       case 'now':
         _requireArgumentCount(name, arguments, 0);
@@ -1016,7 +1036,7 @@ class _FormulaParser {
         }
         return _formatDate(
           date,
-          FormulaExpressionEvaluator.displayValue(arguments[1]),
+          FormulaExpressionEvaluator.formulaText(arguments[1]),
         );
       case 'year':
       case 'month':
@@ -1264,157 +1284,12 @@ class _FormulaParser {
     Object? receiver,
     List<Object?> arguments,
   ) {
-    final text = FormulaExpressionEvaluator.displayValue(receiver);
-    if (receiver is FormulaRichText &&
-        !{'style', 'unstyle', 'link'}.contains(name)) {
-      return _applyMethod(name, receiver.text, arguments);
-    }
-    switch (name) {
-      case 'length':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is String) return receiver.runes.length;
-        if (receiver is Iterable) return receiver.length;
-        throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
-      case 'includes':
-      case 'contains':
-        _requireArgumentCount(name, arguments, 1);
-        if (receiver is Iterable && receiver is! String) {
-          return receiver.any((value) => _sameValue(value, arguments.single));
-        }
-        if (receiver is String) {
-          return receiver.contains(
-            FormulaExpressionEvaluator.displayValue(arguments.single),
-          );
-        }
-        throw FormatException('تابع $name روی متن یا فهرست اجرا می‌شود.');
-      case 'startswith':
-      case 'endswith':
-        _requireArgumentCount(name, arguments, 1);
-        final search =
-            FormulaExpressionEvaluator.displayValue(arguments.single);
-        return name == 'startswith'
-            ? text.startsWith(search)
-            : text.endsWith(search);
-      case 'first':
-      case 'last':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is String) {
-          if (receiver.isEmpty) return '';
-          final characters = receiver.runes.map(String.fromCharCode);
-          return name == 'first' ? characters.first : characters.last;
-        }
-        if (receiver is Iterable) {
-          if (receiver.isEmpty) return null;
-          return name == 'first' ? receiver.first : receiver.last;
-        }
-        throw FormatException('تابع $name متن یا فهرست می‌خواهد.');
-      case 'at':
-        _requireArgumentCount(name, arguments, 1);
-        if (receiver is! Iterable || receiver is String) {
-          throw const FormatException('ورودی at باید فهرست باشد.');
-        }
-        final values = receiver.toList(growable: false);
-        final index = _number(arguments.single).toInt();
-        if (index < 0 || index >= values.length) return null;
-        return values[index];
-      case 'sort':
-      case 'reverse':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is! Iterable || receiver is String) {
-          throw FormatException('تابع $name به فهرست نیاز دارد.');
-        }
-        final values = receiver.toList();
-        if (name == 'reverse') return values.reversed.toList(growable: false);
-        values.sort(_compareValues);
-        return values;
-      case 'unique':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is! Iterable || receiver is String) {
-          throw const FormatException('تابع unique به فهرست نیاز دارد.');
-        }
-        final values = <Object?>[];
-        for (final value in receiver) {
-          if (!values.any((existing) => _sameValue(existing, value))) {
-            values.add(value);
-          }
-        }
-        return values;
-      case 'flat':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is! Iterable || receiver is String) {
-          throw const FormatException('تابع flat به فهرست نیاز دارد.');
-        }
-        return _flatten(receiver.cast<Object?>());
-      case 'join':
-        _requireArgumentCount(name, arguments, 1);
-        if (receiver is! Iterable || receiver is String) {
-          throw const FormatException('تابع join به فهرست نیاز دارد.');
-        }
-        final separator =
-            FormulaExpressionEvaluator.displayValue(arguments.single);
-        return receiver
-            .map(FormulaExpressionEvaluator.displayValue)
-            .join(separator);
-      case 'trim':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is! String) {
-          throw const FormatException('تابع trim به متن نیاز دارد.');
-        }
-        return receiver.trim();
-      case 'upper':
-      case 'lower':
-        _requireArgumentCount(name, arguments, 0);
-        if (receiver is! String) {
-          throw FormatException('تابع $name به متن نیاز دارد.');
-        }
-        return name == 'upper'
-            ? receiver.toUpperCase()
-            : receiver.toLowerCase();
-      case 'split':
-        _requireArgumentCount(name, arguments, 1);
-        if (receiver is! String) {
-          throw const FormatException('تابع split به متن نیاز دارد.');
-        }
-        final separator =
-            FormulaExpressionEvaluator.displayValue(arguments.single);
-        if (separator.isEmpty) {
-          return receiver.runes
-              .map(String.fromCharCode)
-              .toList(growable: false);
-        }
-        return receiver.split(separator);
-      case 'replace':
-      case 'replaceall':
-        _requireArgumentCount(name, arguments, 2);
-        if (receiver is! String) {
-          throw FormatException('تابع $name به متن نیاز دارد.');
-        }
-        final pattern = FormulaExpressionEvaluator.displayValue(arguments[0]);
-        final replacement =
-            FormulaExpressionEvaluator.displayValue(arguments[1]);
-        try {
-          return name == 'replace'
-              ? receiver.replaceFirst(RegExp(pattern), replacement)
-              : receiver.replaceAll(RegExp(pattern), replacement);
-        } on FormatException {
-          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
-        }
-      case 'substring':
-        if (arguments.isEmpty || arguments.length > 2) {
-          throw const FormatException('تابع substring یک یا دو ورودی می‌گیرد.');
-        }
-        if (receiver is! String) {
-          throw const FormatException('تابع substring به متن نیاز دارد.');
-        }
-        final characters = receiver.runes.map(String.fromCharCode).toList();
-        return _sliceList(
-          characters,
-          _number(arguments[0]).toInt(),
-          arguments.length == 2 ? _number(arguments[1]).toInt() : null,
-        ).join();
-      default:
-        return _evaluateFunction(name, [receiver, ...arguments], name);
-    }
+    // All ordinary calls share one implementation, so f(x, y) and
+    // x.f(y) cannot diverge. List lambdas and page access are parsed above.
+    final value = receiver is FormulaRichText &&
+        !{'style', 'unstyle', 'link'}.contains(name)
+        ? receiver.text : receiver;
+    return _evaluateFunction(name, [value, ...arguments], name);
   }
 
   void _skipUntilTopLevel(
@@ -1495,7 +1370,14 @@ class _FormulaParser {
       return left.id == right.id;
     }
     if (left is num && right is num) return left == right;
-    if (left is DateTime && right is DateTime) return left == right;
+    if (left is DateTime && right is DateTime) return left.isAtSameMomentAs(right);
+    if (left is List && right is List) {
+      if (left.length != right.length) return false;
+      for (var index = 0; index < left.length; index++) {
+        if (!_sameValue(left[index], right[index])) return false;
+      }
+      return true;
+    }
     return left == right;
   }
 
@@ -1746,8 +1628,8 @@ class _FormulaParser {
           ]);
         }
         if (left is String || right is String) {
-          return FormulaExpressionEvaluator.displayValue(left) +
-              FormulaExpressionEvaluator.displayValue(right);
+          return FormulaExpressionEvaluator.formulaText(left) +
+              FormulaExpressionEvaluator.formulaText(right);
         }
         return _number(left) + _number(right);
       case '-':
@@ -1800,13 +1682,7 @@ class _FormulaParser {
   int _compare(Object? left, Object? right) {
     if (left is DateTime && right is DateTime) return left.compareTo(right);
     if (left is num && right is num) return left.compareTo(right);
-    if (left is String && right is String) {
-      final leftNumber = double.tryParse(_normalizeNumber(left.trim()));
-      final rightNumber = double.tryParse(_normalizeNumber(right.trim()));
-      if (leftNumber != null && rightNumber != null) {
-        return leftNumber.compareTo(rightNumber);
-      }
-    }
+    if (left is String && right is String) return left.compareTo(right);
     return FormulaExpressionEvaluator.displayValue(left)
         .compareTo(FormulaExpressionEvaluator.displayValue(right));
   }
