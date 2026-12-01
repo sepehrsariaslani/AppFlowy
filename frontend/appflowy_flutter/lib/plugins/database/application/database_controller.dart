@@ -154,23 +154,13 @@ class DatabaseController {
         return;
       }
 
-      final formulas = ComputedFieldMetadata.readDefinitions(
-        metadata,
-        ComputedFieldMetadata.formulaFieldsKey,
-      );
-      final rollups = ComputedFieldMetadata.readDefinitions(
-        metadata,
-        ComputedFieldMetadata.rollupFieldsKey,
-      );
+      final definitions = ComputedFieldMetadata.read(metadata);
       _formulaFields
         ..clear()
-        ..addAll(
-          formulas.map((fieldId, formula) => MapEntry(fieldId, '$formula')),
-        );
-      for (final entry in rollups.entries) {
-        final definition = RollupDefinition.fromJson(entry.value);
-        if (definition != null) _rollupFields[entry.key] = definition;
-      }
+        ..addAll(definitions.formulas);
+      _rollupFields
+        ..clear()
+        ..addAll(definitions.rollups);
     } catch (error) {
       Log.error('Failed to read calculated database property metadata: $error');
     }

@@ -1,3 +1,5 @@
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
+
 /// Version marker for the computed-property definitions stored in ViewPB.extra.
 ///
 /// Version 0 is the legacy unmarked representation. Version 1 keeps the same
@@ -51,18 +53,46 @@ class ComputedFieldMetadata {
     return definitions;
   }
 
-  /// Extracts computed property IDs for consumers that must hide the backing
-  /// RichText cells, such as read-only previews and source selectors.
-  static Set<String> computedFieldIds(Object? value) {
+  /// Parses the currently supported in-memory model without changing [value].
+  static ComputedFieldDefinitions read(Object? value) {
     if (value is! Map) {
       throw const FormatException('Invalid computed database metadata');
     }
 
-    final ids = <String>{};
-    for (final key in [formulaFieldsKey, rollupFieldsKey]) {
-      ids.addAll(readDefinitions(value, key).keys);
+    final formulaValues = readDefinitions(value, formulaFieldsKey);
+    final rollupValues = readDefinitions(value, rollupFieldsKey);
+    final formulas = <String, String>{};
+    for (final entry in formulaValues.entries) {
+      if (entry.value is! String) {
+        throw const FormatException('Invalid Formula expression');
+      }
+      formulas[entry.key] = entry.value as String;
     }
-    return Set.unmodifiable(ids);
+
+    final rollups = <String, RollupDefinition>{};
+    for (final entry in rollupValues.entries) {
+      final definition = RollupDefinition.fromJson(entry.value);
+      if (definition == null) {
+        throw const FormatException('Invalid Rollup definition');
+      }
+      rollups[entry.key] = definition;
+    }
+    if (formulas.keys.any(rollups.containsKey)) {
+      throw const FormatException(
+        'این ویژگی هم‌زمان Formula و Rollup تعریف شده است.',
+      );
+    }
+
+    return ComputedFieldDefinitions._(
+      formulas: Map.unmodifiable(formulas),
+      rollups: Map.unmodifiable(rollups),
+    );
+  }
+
+  /// Extracts computed property IDs for consumers that must hide the backing
+  /// RichText cells, such as read-only previews and source selectors.
+  static Set<String> computedFieldIds(Object? value) {
+    return ComputedFieldMetadata.read(value).fieldIds;
   }
 
   /// Marks a metadata map written by this implementation without changing any
@@ -74,5 +104,86 @@ class ComputedFieldMetadata {
       );
     }
     metadata[versionKey] = currentVersion;
+  }
+}
+
+/// Typed view of the existing per-view Formula/Rollup metadata contract.
+///
+/// This model deliberately writes back to the existing keys so legacy clients
+/// keep reading the definitions while native Collab field types are unavailable.
+class ComputedFieldDefinitions {
+  const ComputedFieldDefinitions._({
+    required this.formulas,
+    required this.rollups,
+  });
+
+  final Map<String, String> formulas;
+  final Map<String, RollupDefinition> rollups;
+
+  Set<String> get fieldIds => Set.unmodifiable({
+        ...formulas.keys,
+        ...rollups.keys,
+      });
+
+  void writeFormula(
+    Map<String, dynamic> metadata, {
+    required String fieldId,
+    required String expression,
+  }) {
+    if (fieldId.isEmpty) {
+      throw const FormatException('شناسهٔ ویژگی محاسباتی خالی است.');
+    }
+    final current = ComputedFieldMetadata.read(metadata);
+    if (current.rollups.containsKey(fieldId)) {
+      throw const FormatException(
+        'این ویژگی از قبل به‌عنوان Rollup تعریف شده است.',
+      );
+    }
+    final updated = ComputedFieldMetadata.readDefinitions(
+      metadata,
+      ComputedFieldMetadata.formulaFieldsKey,
+    )
+      ..[fieldId] = expression;
+    _write(metadata, ComputedFieldMetadata.formulaFieldsKey, updated);
+  }
+
+  void writeRollup(
+    Map<String, dynamic> metadata, {
+    required String fieldId,
+    required RollupDefinition definition,
+  }) {
+    if (fieldId.isEmpty) {
+      throw const FormatException('شناسهٔ ویژگی محاسباتی خالی است.');
+    }
+    final current = ComputedFieldMetadata.read(metadata);
+    if (current.formulas.containsKey(fieldId)) {
+      throw const FormatException(
+        'این ویژگی از قبل به‌عنوان Formula تعریف شده است.',
+      );
+    }
+    final updated = ComputedFieldMetadata.readDefinitions(
+      metadata,
+      ComputedFieldMetadata.rollupFieldsKey,
+    );
+    final existing = updated[fieldId];
+    final serialized = existing is Map
+        ? Map<String, dynamic>.from(existing)
+        : <String, dynamic>{};
+    serialized.addAll(definition.toJson());
+    updated[fieldId] = serialized;
+    _write(metadata, ComputedFieldMetadata.rollupFieldsKey, updated);
+  }
+
+  void _write(
+    Map<String, dynamic> metadata,
+    String key,
+    Map<String, dynamic> definitions,
+  ) {
+    final updatedMetadata = Map<String, dynamic>.from(metadata)
+      ..[key] = definitions;
+    ComputedFieldMetadata.markCurrent(updatedMetadata);
+    metadata
+      ..clear()
+      ..addAll(updatedMetadata);
   }
 }

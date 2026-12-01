@@ -16,8 +16,6 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:intl/intl.dart';
 
 class RollupFieldService {
-  static const _metadataKey = ComputedFieldMetadata.rollupFieldsKey;
-
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
     required String fieldId,
@@ -34,22 +32,12 @@ class RollupFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final definitions = ComputedFieldMetadata.readDefinitions(
+        final definitions = ComputedFieldMetadata.read(extra);
+        definitions.writeRollup(
           extra,
-          _metadataKey,
+          fieldId: fieldId,
+          definition: definition,
         );
-        final formulas = ComputedFieldMetadata.readDefinitions(
-          extra,
-          ComputedFieldMetadata.formulaFieldsKey,
-        );
-        if (formulas.containsKey(fieldId)) {
-          throw const FormatException(
-            'این ویژگی هم‌زمان به‌عنوان Formula تعریف شده است.',
-          );
-        }
-        definitions[fieldId] = definition.toJson();
-        extra[_metadataKey] = definitions;
-        ComputedFieldMetadata.markCurrent(extra);
       },
     );
 
