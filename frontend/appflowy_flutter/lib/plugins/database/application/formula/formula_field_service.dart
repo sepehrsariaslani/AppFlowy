@@ -1,13 +1,11 @@
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
-import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 
 class FormulaFieldService {
-  static const _metadataKey = 'databaseFormulaFields';
-
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
     required String fieldId,
@@ -16,12 +14,7 @@ class FormulaFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final rawDefinitions = extra[_metadataKey];
-        final definitions = rawDefinitions is Map
-            ? Map<String, dynamic>.from(rawDefinitions)
-            : <String, dynamic>{};
-        definitions[fieldId] = expression;
-        final rawRollups = extra['databaseRollupFields'];
+        final definitions = ComputedFieldMetadata.read(extra);
         // Validate against the freshest available view metadata, not just
         // the open editor snapshot. Preserve the previous definition on error.
         FormulaDependencyPlan.forController(
@@ -29,12 +22,14 @@ class FormulaFieldService {
           rootId: fieldId,
           expression: expression,
           formulaForField: (id) =>
-              definitions.containsKey(id) ? '${definitions[id]}' : null,
-          rollupForField: (id) => rawRollups is Map
-              ? RollupDefinition.fromJson(rawRollups[id])
-              : null,
+              id == fieldId ? expression : definitions.formulas[id],
+          rollupForField: (id) => definitions.rollups[id],
         );
-        extra[_metadataKey] = definitions;
+        definitions.writeFormula(
+          extra,
+          fieldId: fieldId,
+          expression: expression,
+        );
       },
     );
 

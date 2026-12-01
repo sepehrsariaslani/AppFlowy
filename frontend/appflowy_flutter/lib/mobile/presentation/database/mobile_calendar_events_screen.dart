@@ -71,15 +71,43 @@ class _MobileCalendarEventsScreenState
         controller: widget.selectionController,
         child: BlocProvider<CalendarBloc>.value(
           value: widget.calendarBloc,
-          child: BlocListener<CalendarBloc, CalendarState>(
-            listenWhen: (previous, current) =>
-                previous.deleteEventIds != current.deleteEventIds &&
-                current.deleteEventIds.isNotEmpty,
-            listener: (_, state) => setState(
-              () => _events.removeWhere(
-                (event) => state.deleteEventIds.contains(event.eventId),
+          child: MultiBlocListener(
+            listeners: [
+              BlocListener<CalendarBloc, CalendarState>(
+                listenWhen: (previous, current) =>
+                    previous.deleteEventIds != current.deleteEventIds &&
+                    current.deleteEventIds.isNotEmpty,
+                listener: (_, state) => setState(
+                  () => _events.removeWhere(
+                    (event) => state.deleteEventIds.contains(event.eventId),
+                  ),
+                ),
               ),
-            ),
+              BlocListener<CalendarBloc, CalendarState>(
+                listenWhen: (previous, current) =>
+                    previous.updateEvent != current.updateEvent &&
+                    current.updateEvent != null,
+                listener: (_, state) {
+                  final updatedData = state.updateEvent!;
+                  final updatedEvent = updatedData.event;
+                  if (updatedEvent == null) return;
+
+                  setState(() {
+                    _events.removeWhere(
+                      (event) => event.eventId == updatedEvent.eventId,
+                    );
+                    if (updatedData.date.withoutTime == widget.date) {
+                      _events.add(updatedEvent);
+                      _events.sort(
+                        (first, second) => first.event.timestamp.compareTo(
+                          second.event.timestamp,
+                        ),
+                      );
+                    }
+                  });
+                },
+              ),
+            ],
             child: Column(
               children: [
                 CalendarRowSelectionToolbar(

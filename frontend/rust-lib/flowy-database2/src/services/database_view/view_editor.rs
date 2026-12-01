@@ -6,9 +6,10 @@ use super::{DatabaseViewChanged, notify_did_update_calculation};
 use crate::entities::{
   CalculationChangesetNotificationPB, CalendarEventPB, CreateRowPayloadPB, DatabaseLayoutMetaPB,
   DatabaseLayoutSettingPB, DeleteSortPayloadPB, FieldSettingsChangesetPB, FieldType,
-  GroupChangesPB, GroupPB, InsertedRowPB, LayoutSettingChangeset, LayoutSettingParams, MoveFilterPB,
-  RemoveCalculationChangesetPB, ReorderSortPayloadPB, RowMetaPB, RowsChangePB,
-  SortChangesetNotificationPB, SortPB, UpdateCalculationChangesetPB, UpdateSortPayloadPB,
+  GroupChangesPB, GroupPB, GroupRowsPagePB, GroupSummaryPB, InsertedRowPB, LayoutSettingChangeset,
+  LayoutSettingParams, MoveFilterPB, RemoveCalculationChangesetPB, ReorderSortPayloadPB, RowMetaPB,
+  RowsChangePB, SortChangesetNotificationPB, SortPB, UpdateCalculationChangesetPB,
+  UpdateSortPayloadPB,
 };
 use crate::notification::{DatabaseNotification, database_notification_builder};
 use crate::services::calculations::{Calculation, CalculationChangeset, CalculationsController};
@@ -38,6 +39,7 @@ use collab_database::rows::{Cell, Cells, CreateRowParams, Row, RowCell, RowDetai
 use collab_database::views::{DatabaseLayout, RowOrder};
 use dashmap::DashMap;
 use flowy_error::{FlowyError, FlowyResult};
+use futures::future::join_all;
 
 use lib_infra::util::timestamp;
 use tokio::sync::{RwLock, broadcast};
@@ -472,6 +474,119 @@ impl DatabaseViewEditor {
       .collect::<Vec<_>>();
     tracing::trace!("Number of groups: {}", groups.len());
     Some(groups)
+  }
+
+  /// Loads group metadata and counts without cloning or serializing their rows.
+  #[tracing::instrument(level = "trace", skip(self))]
+  pub async fn v_load_group_summaries(&self) -> Option<Vec<GroupSummaryPB>> {
+    let group_controller = self.group_controller.read().await;
+    let groups = group_controller.as_ref()?.get_all_groups();
+    Some(
+      groups
+        .into_iter()
+        .map(|group| GroupSummaryPB {
+          field_id: group.field_id.clone(),
+          group_id: group.id.clone(),
+          is_default: group.is_default,
+          is_visible: group.is_visible,
+          row_count: group.number_of_row().min(i32::MAX as usize) as i32,
+          revision: group.rows_revision(),
+        })
+        .collect(),
+    )
+  }
+
+  /// Loads a bounded page only when the caller's group revision is current.
+  #[tracing::instrument(level = "trace", skip(self), err)]
+  pub async fn v_get_group_rows_page(
+    &self,
+    group_id: &str,
+    offset: usize,
+    limit: usize,
+    revision: &str,
+  ) -> FlowyResult<GroupRowsPagePB> {
+    let limit = limit.clamp(1, crate::entities::MAX_GROUP_ROWS_PAGE_SIZE as usize);
+    let response_offset = offset.min(i32::MAX as usize) as i32;
+    let response_limit = limit as i32;
+    let (row_ids, row_count, current_revision, has_more) = {
+      let group_controller = self.group_controller.read().await;
+      let controller = group_controller.as_ref().ok_or_else(|| {
+        FlowyError::record_not_found().with_context("No groups for database view")
+      })?;
+      let group = controller
+        .get_all_groups()
+        .into_iter()
+        .find(|group| group.id == group_id)
+        .ok_or_else(|| FlowyError::record_not_found().with_context("Can't find the group"))?;
+      let row_count = group.number_of_row();
+      let start = offset.min(row_count);
+      let end = start.saturating_add(limit).min(row_count);
+      (
+        group.rows[start..end]
+          .iter()
+          .map(|row| row.id.clone())
+          .collect::<Vec<_>>(),
+        row_count,
+        group.rows_revision(),
+        end < row_count,
+      )
+    };
+
+    let stale_response = |row_count: usize, current_revision: String| GroupRowsPagePB {
+      group_id: group_id.to_owned(),
+      offset: response_offset,
+      limit: response_limit,
+      rows: vec![],
+      row_count: row_count.min(i32::MAX as usize) as i32,
+      revision: current_revision,
+      has_more: false,
+      is_stale: true,
+    };
+    if current_revision != revision {
+      return Ok(stale_response(row_count, current_revision));
+    }
+
+    // Row metadata can change without changing group membership, so resolve the selected IDs
+    // against the live database rather than returning the group's initialization snapshot.
+    let row_details = join_all(
+      row_ids
+        .iter()
+        .map(|row_id| self.delegate.get_row_detail(&self.view_id, row_id)),
+    )
+    .await;
+    let rows = row_details
+      .into_iter()
+      .filter_map(|detail| detail.map(|(_, detail)| RowMetaPB::from(detail.as_ref())))
+      .collect::<Vec<_>>();
+
+    // A row may be deleted or moved while metadata is being read. Recheck the revision before
+    // returning so the caller can discard the whole page instead of mixing snapshots.
+    let group_controller = self.group_controller.read().await;
+    let group = group_controller
+      .as_ref()
+      .and_then(|controller| {
+        controller
+          .get_all_groups()
+          .into_iter()
+          .find(|group| group.id == group_id)
+      })
+      .ok_or_else(|| FlowyError::record_not_found().with_context("Can't find the group"))?;
+    let latest_revision = group.rows_revision();
+    let latest_row_count = group.number_of_row();
+    if latest_revision != current_revision || rows.len() != row_ids.len() {
+      return Ok(stale_response(latest_row_count, latest_revision));
+    }
+
+    Ok(GroupRowsPagePB {
+      group_id: group_id.to_owned(),
+      offset: response_offset,
+      limit: response_limit,
+      rows,
+      row_count: row_count.min(i32::MAX as usize) as i32,
+      revision: current_revision,
+      has_more,
+      is_stale: false,
+    })
   }
 
   #[tracing::instrument(level = "trace", skip(self))]
@@ -1087,7 +1202,7 @@ impl DatabaseViewEditor {
       )
       .await?;
 
-      if let Some(controller) = &mut new_group_controller {
+      let group_changes = if let Some(controller) = &mut new_group_controller {
         (*controller).load_group_data().await?;
 
         let new_groups = controller
@@ -1101,7 +1216,18 @@ impl DatabaseViewEditor {
           initial_groups: new_groups,
           ..Default::default()
         };
+        Some(changeset)
+      } else {
+        None
+      };
 
+      // Publish the replacement before notifying listeners. Paged clients reload summaries
+      // in response to this event, so they must observe the new controller and its revisions.
+      *self.group_controller.write().await = new_group_controller;
+
+      tracing::trace!("did write group_controller to cache");
+
+      if let Some(changeset) = group_changes {
         debug_assert!(!changeset.is_empty());
         if !changeset.is_empty() {
           database_notification_builder(&changeset.view_id, DatabaseNotification::DidGroupByField)
@@ -1109,10 +1235,6 @@ impl DatabaseViewEditor {
             .send();
         }
       }
-
-      *self.group_controller.write().await = new_group_controller;
-
-      tracing::trace!("did write group_controller to cache");
     }
 
     Ok(())

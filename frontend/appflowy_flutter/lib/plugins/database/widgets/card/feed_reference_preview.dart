@@ -13,6 +13,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
@@ -294,17 +295,11 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
           throw StateError('fields unavailable');
         }
         // Never show raw RichText placeholders for computed properties.
-        final computed = <String>{};
-        if (view.extra.isNotEmpty) {
-          final metadata = jsonDecode(view.extra);
-          if (metadata is! Map) throw const FormatException('view metadata');
-          for (final key in ['databaseFormulaFields', 'databaseRollupFields']) {
-            final value = metadata[key];
-            if (value == null) continue;
-            if (value is! Map) throw const FormatException('computed fields');
-            computed.addAll(value.keys.whereType<String>());
-          }
-        }
+        final computed = view.extra.isEmpty
+            ? <String>{}
+            : ComputedFieldMetadata.computedFieldIds(
+                jsonDecode(view.extra),
+              );
         final visibility = {
           for (final setting in settingsResult.getOrThrow())
             setting.fieldId: setting.visibility,

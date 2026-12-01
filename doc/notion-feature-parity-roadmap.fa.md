@@ -398,3 +398,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۱ دسامبر — feat: استخراج Location تایپ‌شده از لینک نقشه؛ P07.01. API `parseMapUrlLocation` برای پیوندهای پشتیبانی‌شدهٔ Google Maps/OSM/`geo:` نتیجهٔ `Location` برمی‌گرداند؛ invalid و not-coordinate-url بدون مدل باقی می‌مانند و wrapper status قدیمی برای URLCell حفظ شده است. تست‌ها فیلدهای برگشتی، statusها و آدرس بدون مختصات را پوشش می‌دهند اما اجرا نشده‌اند؛ persistence/provider وجود ندارد و تست/analyze/build به QA گروهی موکول است.
 
 - ۱ دسامبر — fix: مدیریت UTF-8 نامعتبر در پیوند نقشه؛ P07. parser پارامترهای Google Maps/OSM را در برابر FormatException محافظت می‌کند و URL نامعتبر را به‌عنوان invalid برمی‌گرداند؛ ورودی host ناشناخته تغییر نمی‌کند. تست regression افزوده شد؛ تست، analyze و build به علت نبود Flutter/Dart و ترتیب QA اجرا نشده‌اند. مدل Location هنوز client-only است.
+
+- ۱ دسامبر — fix: محافظت URLCell در برابر خطای parser نقشه؛ P07. بررسی نقشه در محدودهٔ try موجود URLCell قرار گرفت تا استثنای غیرمنتظره مسیر ویرایش را قطع نکند. تست/analyze/build اجرا نشده‌اند.

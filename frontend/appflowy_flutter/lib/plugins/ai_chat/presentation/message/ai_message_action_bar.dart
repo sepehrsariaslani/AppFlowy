@@ -574,7 +574,8 @@ class _SaveToPageButtonState extends State<SaveToPageButton> {
         onPressed: () async {
           final documentId = getOpenedDocumentId();
           if (documentId != null) {
-            await onAddToExistingPage(context, documentId);
+            final view = await onAddToExistingPage(context, documentId);
+            if (view == null) return;
             await forceReload(documentId);
             await Future.delayed(const Duration(milliseconds: 500));
             await updateSelection(documentId);
@@ -606,6 +607,7 @@ class _SaveToPageButtonState extends State<SaveToPageButton> {
           popoverController.close();
           final view = await onAddToExistingPage(context, documentId);
 
+          if (view == null) return;
           if (context.mounted) {
             openPageFromMessage(context, view);
           }
@@ -620,15 +622,13 @@ class _SaveToPageButtonState extends State<SaveToPageButton> {
     BuildContext context,
     String documentId,
   ) async {
-    await ChatEditDocumentService.addMessagesToPage(
+    final result = await ChatEditDocumentService.addMessagesToPage(
       documentId,
       [widget.textMessage],
     );
+    if (!showChatInsertResult(result)) return null;
     await Future.delayed(const Duration(milliseconds: 500));
     final view = await ViewBackendService.getView(documentId).toNullable();
-    if (context.mounted) {
-      showSaveMessageSuccessToast(context, view);
-    }
     return view;
   }
 

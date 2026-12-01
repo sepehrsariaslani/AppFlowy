@@ -340,3 +340,5 @@ flutter build macos --debug
 - ۱ دسامبر — feat: استخراج Location تایپ‌شده از لینک نقشه؛ P07.01. `parseMapUrlLocation` علاوه بر status، برای Google Maps query/path، OSM و `geo:` مختصات صریح را به `Location` تبدیل می‌کند؛ لینک آدرس‌محور و host پشتیبانی‌نشده `notCoordinateUrl` و مختصات خارج از دامنه `invalid` می‌مانند. API status قبلی برای URLCell حفظ شد. تست parser برای مقدار Location و نبود آن در ورودی آدرس‌محور گسترش یافت؛ تست/analyze/build طبق صف گروهی اجرا نشده‌اند. مدل همچنان client-only است و FieldType، persistence یا provider ندارد؛ `git diff --check` بررسی شد.
 
 - ۱ دسامبر — fix: مدیریت UTF-8 نامعتبر در پیوند نقشه؛ P07. parser پارامترهای Google Maps/OSM را در برابر FormatException محافظت می‌کند و URL نامعتبر را به‌عنوان invalid برمی‌گرداند؛ ورودی host ناشناخته تغییر نمی‌کند. تست regression افزوده شد؛ تست، analyze و build به علت نبود Flutter/Dart و ترتیب QA اجرا نشده‌اند. مدل Location هنوز client-only است.
+
+- ۱ دسامبر — fix: محافظت URLCell در برابر خطای parser نقشه؛ P07. بررسی نقشه در محدودهٔ try موجود URLCell قرار گرفت تا استثنای غیرمنتظره مسیر ویرایش را قطع نکند. تست/analyze/build اجرا نشده‌اند.

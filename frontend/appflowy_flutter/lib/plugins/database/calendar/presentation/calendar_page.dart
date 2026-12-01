@@ -109,8 +109,9 @@ class _CalendarPageState extends State<CalendarPage> {
   late final CalendarBloc _calendarBloc;
   late ViewPB _currentView = widget.view;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
-  late final PageController _jalaliPageController;
+  late PageController _calendarPageController;
   late int _currentPageIndex;
+  bool? _isPersianCalendar;
 
   static const _jalaliMonthNames = [
     'فروردین',
@@ -127,9 +128,9 @@ class _CalendarPageState extends State<CalendarPage> {
     'اسفند',
   ];
 
-  // Jalali weekday names are ordered Saturday through Friday. The user-facing
-  // week-start setting is stored as Sunday=0 / Monday=1, so rotate this list
-  // when rendering the calendar header.
+  // Jalali weekday names are ordered Saturday through Friday. The setting is
+  // stored in DateTime order (Sunday=0 through Saturday=6), so rotate this list
+  // when rendering the Persian calendar header.
   static const _weekDayNames = [
     'شنبه',
     'یکشنبه',
@@ -140,7 +141,8 @@ class _CalendarPageState extends State<CalendarPage> {
     'جمعه',
   ];
 
-  static const _lastCalendarPage = (3177 - 1) * 12 + 9;
+  static const _lastJalaliCalendarPage = (3177 - 1) * 12 + 9;
+  static const _lastGregorianCalendarPage = (9998 - 1) * 12 + 11;
 
   @override
   void initState() {
@@ -152,12 +154,34 @@ class _CalendarPageState extends State<CalendarPage> {
       }
       setState(() => _currentView = view);
     });
-    final now = Jalali.now();
-    _currentPageIndex = _pageIndexFor(now);
-    _jalaliPageController = PageController(initialPage: _currentPageIndex);
+    _currentPageIndex = _pageIndexForDate(DateTime.now(), isPersian: false);
+    _calendarPageController =
+        PageController(initialPage: _currentPageIndex);
     _calendarBloc = CalendarBloc(
       databaseController: widget.databaseController,
     )..add(const CalendarEvent.initial());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isPersianCalendar = context.locale.languageCode == 'fa';
+    if (_isPersianCalendar == isPersianCalendar) return;
+
+    final visibleMonth = _isPersianCalendar == null
+        ? DateTime.now()
+        : _monthAtPage(_currentPageIndex, _isPersianCalendar!);
+    _isPersianCalendar = isPersianCalendar;
+    _currentPageIndex =
+        _pageIndexForDate(visibleMonth, isPersian: isPersianCalendar);
+
+    if (_calendarPageController.hasClients) {
+      _calendarPageController.jumpToPage(_currentPageIndex);
+    } else {
+      _calendarPageController.dispose();
+      _calendarPageController =
+          PageController(initialPage: _currentPageIndex);
+    }
   }
 
   @override
@@ -171,7 +195,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   void dispose() {
-    _jalaliPageController.dispose();
+    _calendarPageController.dispose();
     _rowSelectionController.dispose();
     unawaited(_viewListener.stop());
     _calendarBloc.close();
@@ -330,13 +354,15 @@ class _CalendarPageState extends State<CalendarPage> {
         final height = widget.shrinkWrap
             ? 600.0
             : (constraints.maxHeight.isFinite ? constraints.maxHeight : 600.0);
-        final month = _monthAtPage(_currentPageIndex);
+        final isPersianCalendar = _isPersianCalendar ?? false;
+        final month = _monthAtPage(_currentPageIndex, isPersianCalendar);
         final firstDayOfWeek = _firstDayOfWeek(settings);
         final showWeekends = settings?.showWeekends ?? true;
         final isRtl = Directionality.of(context) == TextDirection.rtl;
         final visibleColumns = _visibleWeekdayOffsets(
           firstDayOfWeek,
           showWeekends,
+          isPersian: isPersianCalendar,
         );
         return SizedBox(
           height: height,
@@ -344,7 +370,7 @@ class _CalendarPageState extends State<CalendarPage> {
             padding: padding,
             child: Column(
               children: [
-                _headerNavigatorBuilder(month),
+                _headerNavigatorBuilder(month, isPersianCalendar),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -354,9 +380,11 @@ class _CalendarPageState extends State<CalendarPage> {
                           child: Padding(
                             padding: CalendarSize.daysOfWeekInsets,
                             child: FlowyText.regular(
-                              _weekDayNames[
-                                (firstDayOfWeek + 1 + column) % 7
-                              ],
+                              _weekdayLabel(
+                                (firstDayOfWeek + column) % 7,
+                                isPersianCalendar: isPersianCalendar,
+                                locale: context.locale.toLanguageTag(),
+                              ),
                               fontSize: 9,
                               color: Theme.of(context).hintColor,
                             ),
@@ -370,18 +398,19 @@ class _CalendarPageState extends State<CalendarPage> {
                   child: AnimatedBuilder(
                     animation: eventController,
                     builder: (context, _) => PageView.builder(
-                      controller: _jalaliPageController,
-                      itemCount: _lastCalendarPage + 1,
+                      controller: _calendarPageController,
+                      itemCount: _lastCalendarPage(isPersianCalendar) + 1,
                       onPageChanged: (index) => setState(
                         () => _currentPageIndex = index,
                       ),
-                      itemBuilder: (context, index) => _buildJalaliMonth(
+                      itemBuilder: (context, index) => _buildMonth(
                         context,
-                        _monthAtPage(index),
+                        _monthAtPage(index, isPersianCalendar),
                         eventController,
                         firstDayOfWeek: firstDayOfWeek,
                         showWeekends: showWeekends,
                         isRtl: isRtl,
+                        isPersianCalendar: isPersianCalendar,
                       ),
                     ),
                   ),
@@ -394,15 +423,16 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
-  Widget _buildJalaliMonth(
+  Widget _buildMonth(
     BuildContext context,
-    Jalali month,
+    DateTime month,
     EventController<CalendarDayEvent> eventController, {
     required int firstDayOfWeek,
     required bool showWeekends,
     required bool isRtl,
+    required bool isPersianCalendar,
   }) {
-    final firstDay = Jalali(month.year, month.month, 1).toDateTime();
+    final firstDay = month;
     final firstWeekday = firstDay.weekday % 7;
     final leadingDays = (firstWeekday - firstDayOfWeek + 7) % 7;
     final gridStart = DateTime(
@@ -410,8 +440,12 @@ class _CalendarPageState extends State<CalendarPage> {
       firstDay.month,
       firstDay.day - leadingDays,
     );
-    final visibleColumns =
-        _visibleWeekdayOffsets(firstDayOfWeek, showWeekends);
+    final visibleColumns = _visibleWeekdayOffsets(
+      firstDayOfWeek,
+      showWeekends,
+      isPersian: isPersianCalendar,
+    );
+    final jalaliMonth = isPersianCalendar ? Jalali.fromDateTime(month) : null;
 
     return Column(
       children: List.generate(6, (row) {
@@ -421,11 +455,14 @@ class _CalendarPageState extends State<CalendarPage> {
               final column = visibleColumns[visibleColumn];
               final cellIndex = row * 7 + column;
               final date = gridStart.add(Duration(days: cellIndex));
-              final jalaliDate = Jalali.fromDateTime(date);
               final dateOnly = DateTime(date.year, date.month, date.day);
               final events = eventController.getEventsOnDay(dateOnly);
-              final isInMonth = jalaliDate.year == month.year &&
-                  jalaliDate.month == month.month;
+              final jalaliDate =
+                  isPersianCalendar ? Jalali.fromDateTime(date) : null;
+              final isInMonth = isPersianCalendar
+                  ? jalaliDate!.year == jalaliMonth!.year &&
+                      jalaliDate!.month == jalaliMonth!.month
+                  : date.year == month.year && date.month == month.month;
 
               return Expanded(
                 child: _calendarDayBuilder(
@@ -474,16 +511,26 @@ class _CalendarPageState extends State<CalendarPage> {
 
   int _firstDayOfWeek(CalendarLayoutSettingPB? settings) {
     final configured = settings?.firstDayOfWeek ?? 0;
-    // The setting menu currently supports Sunday (0) and Monday (1).
-    return configured == 1 ? 1 : 0;
+    // DateTime weekday indexes are Sunday=0 through Saturday=6.
+    return configured >= 0 && configured <= 6
+        ? configured
+        : 0;
   }
 
-  List<int> _visibleWeekdayOffsets(int firstDayOfWeek, bool showWeekends) {
+  List<int> _visibleWeekdayOffsets(
+    int firstDayOfWeek,
+    bool showWeekends, {
+    required bool isPersianCalendar,
+  }) {
     return List.generate(7, (index) => index).where((column) {
       if (showWeekends) return true;
       final weekday = (firstDayOfWeek + column) % 7;
-      // The current Jalali calendar marks Saturday and Friday as weekends.
-      return weekday != 6 && weekday != 5;
+      final isWeekend = isPersianCalendar
+          ? weekday == DateTime.friday % 7 ||
+              weekday == DateTime.saturday % 7
+          : weekday == DateTime.saturday % 7 ||
+              weekday == DateTime.sunday % 7;
+      return !isWeekend;
     }).toList();
   }
 
@@ -492,33 +539,60 @@ class _CalendarPageState extends State<CalendarPage> {
       first.month == second.month &&
       first.day == second.day;
 
-  int _pageIndexFor(Jalali date) => (date.year - 1) * 12 + date.month - 1;
+  int _pageIndexForDate(DateTime date, {required bool isPersian}) {
+    final year = isPersian ? Jalali.fromDateTime(date).year : date.year;
+    final month = isPersian ? Jalali.fromDateTime(date).month : date.month;
+    return (year - 1) * 12 + month - 1;
+  }
 
-  Jalali _monthAtPage(int page) => Jalali(page ~/ 12 + 1, page % 12 + 1);
+  DateTime _monthAtPage(int page, bool isPersian) {
+    final year = page ~/ 12 + 1;
+    final month = page % 12 + 1;
+    return isPersian
+        ? Jalali(year, month).toDateTime()
+        : DateTime(year, month);
+  }
 
-  void _goToMonth(int year, int month) {
-    final page = _pageIndexFor(Jalali(year, month));
-    _jalaliPageController.animateToPage(
+  int _lastCalendarPage(bool isPersian) =>
+      isPersian ? _lastJalaliCalendarPage : _lastGregorianCalendarPage;
+
+  void _goToMonth(int year, int month, {required bool isPersian}) {
+    final page = (year - 1) * 12 + month - 1;
+    if (page < 0 || page > _lastCalendarPage(isPersian)) return;
+    _calendarPageController.animateToPage(
       page,
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
     );
   }
 
-  Future<void> _showJalaliMonthPicker(Jalali currentMonth) async {
-    var selectedYear = currentMonth.year;
-    var selectedMonth = currentMonth.month;
+  String _weekdayLabel(
+    int weekday, {
+    required bool isPersianCalendar,
+    required String locale,
+  }) {
+    if (isPersianCalendar) return _weekDayNames[(weekday + 1) % 7];
+    return DateFormat.E(locale).format(DateTime(2023, 1, 1 + weekday));
+  }
+
+  Future<void> _showJalaliMonthPicker(DateTime currentMonth) async {
+    final jalaliMonth = Jalali.fromDateTime(currentMonth);
+    var selectedYear = jalaliMonth.year;
+    var selectedMonth = jalaliMonth.month;
+    final firstYear = (selectedYear - 100).clamp(1, 3177 - 200).toInt();
     final result = await showDialog<Jalali>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('انتخاب ماه و سال'),
+          title: Text('calendar.quickJumpTitle'.tr()),
           content: Row(
             children: [
               Expanded(
                 child: DropdownButtonFormField<int>(
                   value: selectedMonth,
-                  decoration: const InputDecoration(labelText: 'ماه'),
+                  decoration: InputDecoration(
+                    labelText: 'calendar.quickJumpMonthLabel'.tr(),
+                  ),
                   items: List.generate(
                     12,
                     (index) => DropdownMenuItem(
@@ -537,8 +611,10 @@ class _CalendarPageState extends State<CalendarPage> {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   value: selectedYear,
-                  decoration: const InputDecoration(labelText: 'سال'),
-                  items: List.generate(201, (index) => 1300 + index)
+                  decoration: InputDecoration(
+                    labelText: 'calendar.quickJumpYearLabel'.tr(),
+                  ),
+                  items: List.generate(201, (index) => firstYear + index)
                       .map(
                         (year) => DropdownMenuItem(
                           value: year,
@@ -558,37 +634,121 @@ class _CalendarPageState extends State<CalendarPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('لغو'),
+              child: Text(LocaleKeys.button_cancel.tr()),
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(
                 Jalali(selectedYear, selectedMonth),
               ),
-              child: const Text('رفتن'),
+              child: Text('calendar.quickJumpAction'.tr()),
             ),
           ],
         ),
       ),
     );
-    if (result != null) _goToMonth(result.year, result.month);
+    if (result != null) {
+      _goToMonth(result.year, result.month, isPersian: true);
+    }
   }
 
-  Widget _headerNavigatorBuilder(Jalali currentMonth) {
+  Future<void> _showGregorianMonthPicker(DateTime currentMonth) async {
+    var selectedYear = currentMonth.year;
+    var selectedMonth = currentMonth.month;
+    final firstYear = (selectedYear - 100).clamp(1, 9998 - 200).toInt();
+    final locale = context.locale.toLanguageTag();
+    final result = await showDialog<DateTime>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('calendar.quickJumpTitle'.tr()),
+          content: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  value: selectedMonth,
+                  decoration: InputDecoration(
+                    labelText: 'calendar.quickJumpMonthLabel'.tr(),
+                  ),
+                  items: List.generate(
+                    12,
+                    (index) => DropdownMenuItem(
+                      value: index + 1,
+                      child: Text(DateFormat.MMMM(locale)
+                          .format(DateTime(2023, index + 1))),
+                    ),
+                  ),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedMonth = value);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  value: selectedYear,
+                  decoration: InputDecoration(
+                    labelText: 'calendar.quickJumpYearLabel'.tr(),
+                  ),
+                  items: List.generate(201, (index) => firstYear + index)
+                      .map(
+                        (year) => DropdownMenuItem(
+                          value: year,
+                          child: Text(year.toString()),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => selectedYear = value);
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(LocaleKeys.button_cancel.tr()),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(
+                DateTime(selectedYear, selectedMonth),
+              ),
+              child: Text('calendar.quickJumpAction'.tr()),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != null) {
+      _goToMonth(result.year, result.month, isPersian: false);
+    }
+  }
+
+  Widget _headerNavigatorBuilder(DateTime currentMonth, bool isPersian) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final currentJalali =
+        isPersian ? Jalali.fromDateTime(currentMonth) : null;
+    final monthLabel = currentJalali == null
+        ? DateFormat.yMMMM(context.locale.toLanguageTag()).format(currentMonth)
+        : '${_jalaliMonthNames[currentJalali.month - 1]} '
+            '${_persianDigits(currentJalali.year.toString())}';
     return SizedBox(
       height: 24,
       child: Row(
         children: [
           GestureDetector(
             onTap: UniversalPlatform.isMobile
-                ? () => _showJalaliMonthPicker(currentMonth)
+                ? () => isPersian
+                    ? _showJalaliMonthPicker(currentMonth)
+                    : _showGregorianMonthPicker(currentMonth)
                 : null,
             child: Row(
               children: [
-                FlowyText.medium(
-                  '${_jalaliMonthNames[currentMonth.month - 1]} '
-                  '${_persianDigits(currentMonth.year.toString())}',
-                ),
+                FlowyText.medium(monthLabel),
                 if (UniversalPlatform.isMobile) ...[
                   const HSpace(6),
                   const FlowySvg(FlowySvgs.arrow_down_s),
@@ -605,7 +765,7 @@ class _CalendarPageState extends State<CalendarPage> {
             ),
             tooltipText: LocaleKeys.calendar_navigation_previousMonth.tr(),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () => _jalaliPageController.previousPage(
+            onPressed: () => _calendarPageController.previousPage(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
             ),
@@ -619,7 +779,15 @@ class _CalendarPageState extends State<CalendarPage> {
             tooltip: LocaleKeys.calendar_navigation_jumpToday.tr(),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () => _goToMonth(Jalali.now().year, Jalali.now().month),
+            onPressed: () {
+              final now = DateTime.now();
+              if (isPersian) {
+                final today = Jalali.fromDateTime(now);
+                _goToMonth(today.year, today.month, isPersian: true);
+              } else {
+                _goToMonth(now.year, now.month, isPersian: false);
+              }
+            },
           ),
           FlowyIconButton(
             width: CalendarSize.navigatorButtonWidth,
@@ -629,7 +797,7 @@ class _CalendarPageState extends State<CalendarPage> {
             ),
             tooltipText: LocaleKeys.calendar_navigation_nextMonth.tr(),
             hoverColor: AFThemeExtension.of(context).lightGreyHover,
-            onPressed: () => _jalaliPageController.nextPage(
+            onPressed: () => _calendarPageController.nextPage(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
             ),

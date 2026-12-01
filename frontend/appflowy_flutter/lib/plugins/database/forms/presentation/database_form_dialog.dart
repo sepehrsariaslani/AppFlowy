@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -10,6 +11,7 @@ import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
+import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -609,6 +611,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         return false;
       }
       final isConditionType = field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.MultiSelect ||
           field.fieldType == FieldType.Checkbox;
       return isConditionType && _conditionChoices(field).isNotEmpty;
     }).toList();
@@ -618,7 +621,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (source.fieldType == FieldType.Checkbox) {
       return const [MapEntry('Yes', 'Yes'), MapEntry('No', 'No')];
     }
-    if (source.fieldType == FieldType.SingleSelect) {
+    if (source.fieldType == FieldType.SingleSelect ||
+        source.fieldType == FieldType.MultiSelect) {
       return [
         for (final option in _selectOptions(source))
           MapEntry(option.id, option.name),
@@ -683,6 +687,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (source == null) return true;
     return switch (source.fieldType) {
       FieldType.SingleSelect => _singleSelectAnswers[sourceId] == expectedValue,
+      FieldType.MultiSelect =>
+        _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
       FieldType.Checkbox =>
         ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') == expectedValue,
       _ => true,
@@ -770,7 +776,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               return 'databaseForm.requiredError'.tr();
             }
             if (text.isNotEmpty &&
-                num.tryParse(_normalizeNumber(text)) == null) {
+                (!_hasValidNumberGrouping(text) ||
+                    num.tryParse(_normalizeNumber(text)) == null)) {
               return 'databaseForm.invalidNumber'.tr();
             }
             return null;
@@ -997,7 +1004,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   } else {
                     updated.remove(option.id);
                   }
-                  _multiSelectAnswers[field.id] = updated;
+                  setState(() => _multiSelectAnswers[field.id] = updated);
                   fieldState.didChange(updated);
                 },
               ),
@@ -1067,6 +1074,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
+  Future<bool> _canWriteFormView() async {
+    final viewId = widget.controller.viewId;
+    if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
+
+    // Match PageAccessLevelBloc's legacy behavior when fine-grained sharing is
+    // disabled, while still refreshing the target view's lock state.
+    try {
+      final view = (await ViewBackendService.getView(viewId)).toNullable();
+      return view != null && !view.isLocked;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _saveFormConfiguration() async {
     if (_isPreview) return;
     final title = _titleController.text.trim();
@@ -1076,6 +1097,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
     if (_visibleFields.isEmpty) {
       setState(() => _error = 'databaseForm.chooseOneField'.tr());
+      return;
+    }
+    if (_visibleFields.any((field) {
+      final isSelectField = field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.MultiSelect;
+      return isSelectField &&
+          (_requiredByFieldId[field.id] ?? false) &&
+          _selectOptions(field).isEmpty;
+    })) {
+      setState(() => _error = 'databaseForm.requiredSelectNeedsOptions'.tr());
       return;
     }
     if (_visibleFields.any((field) {
@@ -1090,6 +1121,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _isSaving = true;
       _error = null;
     });
+
+    if (!await _canWriteFormView()) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
 
     final configuration = _formConfiguration();
     final result = await ViewBackendService.updateViewExtra(
@@ -1123,6 +1163,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _isSubmitting = true;
       _error = null;
     });
+
+    if (!await _canWriteFormView()) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
 
     RowMetaPB? row;
     try {
@@ -1368,5 +1417,42 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         .replaceAll('٫', '.')
         .replaceAll('٬', '')
         .replaceAll(',', '');
+  }
+
+  bool _hasValidNumberGrouping(String value) {
+    final normalized = value
+        .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
+          final code = match.group(0)!.runes.single;
+          final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
+          return String.fromCharCode(0x30 + asciiDigit);
+        })
+        .replaceAll('٫', '.');
+    final decimalParts = normalized.split('.');
+    if (decimalParts.length > 2) return false;
+
+    final integerPart = decimalParts.first;
+    final fractionPart = decimalParts.length == 2 ? decimalParts.last : '';
+    if (fractionPart.contains(',') || fractionPart.contains('٬')) return false;
+
+    final separators = {
+      if (integerPart.contains(',')) ',',
+      if (integerPart.contains('٬')) '٬',
+    };
+    if (separators.length > 1) return false;
+    if (separators.isEmpty) return true;
+
+    final unsignedInteger = integerPart.startsWith('+') ||
+            integerPart.startsWith('-')
+        ? integerPart.substring(1)
+        : integerPart;
+    final groups = unsignedInteger.split(separators.single);
+    if (groups.first.isEmpty ||
+        groups.first.length > 3 ||
+        !RegExp(r'^\d+$').hasMatch(groups.first)) {
+      return false;
+    }
+    return groups.skip(1).every(
+          (group) => group.length == 3 && RegExp(r'^\d{3}$').hasMatch(group),
+        );
   }
 }

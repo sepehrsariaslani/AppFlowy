@@ -49,7 +49,7 @@ List<ChatFile> chatFilesFromMetadataString(String? s) {
         .cast<ChatFile>()
         .toList();
   } else {
-    Log.error("Invalid metadata: $metadataJson");
+    Log.error("Invalid chat file metadata format");
     return [];
   }
 }
@@ -90,12 +90,16 @@ MetadataCollection parseMetadata(String? s) {
     }
 
     void processMap(Map<String, dynamic> map) {
-      if (map.containsKey("step") && map["step"] != null) {
-        progress = AIChatProgress.fromJson(map);
-      } else if (map.containsKey("id") && map["id"] != null) {
-        metadata.add(ChatMessageRefSource.fromJson(map));
-      } else {
-        Log.info("Unsupported metadata format: $map");
+      try {
+        if (map.containsKey("step") && map["step"] != null) {
+          progress = AIChatProgress.fromJson(map);
+        } else if (map.containsKey("id") && map["id"] != null) {
+          metadata.add(ChatMessageRefSource.fromJson(map));
+        } else {
+          Log.info("Unsupported chat metadata format");
+        }
+      } catch (_) {
+        Log.error("Invalid chat metadata item");
       }
     }
 
@@ -106,15 +110,14 @@ MetadataCollection parseMetadata(String? s) {
         if (element is Map<String, dynamic>) {
           processMap(element);
         } else {
-          Log.error("Invalid metadata element: $element");
+          Log.error("Invalid chat metadata element");
         }
       }
     } else {
-      Log.error("Invalid metadata format: $decodedJson");
+      Log.error("Invalid chat metadata format");
     }
-  } catch (e, stacktrace) {
-    Log.error("Failed to parse metadata: $e, input: $s");
-    Log.debug(stacktrace.toString());
+  } catch (_) {
+    Log.error("Failed to parse chat metadata");
   }
 
   return MetadataCollection(sources: metadata, progress: progress);

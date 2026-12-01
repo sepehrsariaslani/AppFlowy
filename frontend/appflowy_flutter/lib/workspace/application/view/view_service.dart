@@ -13,6 +13,8 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
 
 class ViewBackendService {
+  static final Map<String, Future<void>> _pendingExtraUpdates = {};
+
   static Future<FlowyResult<ViewPB, FlowyError>> createView({
     /// The [layoutType] is the type of the view.
     required ViewLayoutPB layoutType,
@@ -205,34 +207,62 @@ class ViewBackendService {
     return FolderEventUpdateView(payload).send();
   }
 
-  /// Updates a JSON key in [ViewPB.extra] without overwriting unrelated
-  /// metadata written by another page feature.
+  /// Updates a JSON key in [ViewPB.extra] while preserving unrelated metadata.
+  /// Updates for the same view are serialized within this Dart isolate.
   static Future<FlowyResult<ViewPB, FlowyError>> updateViewExtra({
     required String viewId,
     required void Function(Map<String, dynamic> extra) update,
-  }) async {
-    final currentResult = await getView(viewId);
-    if (currentResult.isFailure) {
-      return FlowyResult.failure(currentResult.getFailure());
-    }
-    final currentView = currentResult.getOrThrow();
+  }) {
+    return _withViewExtraUpdateLock(
+      viewId,
+      () async {
+        final currentResult = await getView(viewId);
+        if (currentResult.isFailure) {
+          return FlowyResult.failure(currentResult.getFailure());
+        }
+        final currentView = currentResult.getOrThrow();
+
+        try {
+          final decoded = currentView.extra.isEmpty
+              ? <String, dynamic>{}
+              : jsonDecode(currentView.extra);
+          if (decoded is! Map) {
+            throw const FormatException('Page metadata must be a JSON object');
+          }
+
+          final extra = Map<String, dynamic>.from(decoded);
+          update(extra);
+          return await updateView(viewId: viewId, extra: jsonEncode(extra));
+        } catch (error) {
+          Log.error('Failed to update page metadata: $error');
+          return FlowyResult.failure(
+            FlowyError(msg: 'Failed to update page metadata: $error'),
+          );
+        }
+      },
+    );
+  }
+
+  /// Serializes read-modify-write updates to [ViewPB.extra] within this Dart
+  /// isolate. Writes from other clients still require backend transaction or
+  /// compare-and-swap semantics.
+  static Future<T> _withViewExtraUpdateLock<T>(
+    String viewId,
+    Future<T> Function() update,
+  ) async {
+    final previous = _pendingExtraUpdates[viewId];
+    final gate = Completer<void>();
+    final pending = gate.future;
+    _pendingExtraUpdates[viewId] = pending;
 
     try {
-      final decoded = currentView.extra.isEmpty
-          ? <String, dynamic>{}
-          : jsonDecode(currentView.extra);
-      if (decoded is! Map) {
-        throw const FormatException('Page metadata must be a JSON object');
+      if (previous != null) await previous;
+      return await update();
+    } finally {
+      gate.complete();
+      if (identical(_pendingExtraUpdates[viewId], pending)) {
+        _pendingExtraUpdates.remove(viewId);
       }
-
-      final extra = Map<String, dynamic>.from(decoded);
-      update(extra);
-      return await updateView(viewId: viewId, extra: jsonEncode(extra));
-    } catch (error) {
-      Log.error('Failed to update page metadata: $error');
-      return FlowyResult.failure(
-        FlowyError(msg: 'Failed to update page metadata: $error'),
-      );
     }
   }
 

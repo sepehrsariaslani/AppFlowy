@@ -3,6 +3,7 @@ import 'package:appflowy/features/share_tab/data/models/share_access_level.dart'
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/document/presentation/snapshot_history_action.dart';
 import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
@@ -143,6 +144,10 @@ class _MoreViewActionsState extends State<MoreViewActions> {
     final actions = [
       ...widget.customActions,
       if (widget.view.isDocument) ...[
+        SnapshotHistoryAction(
+          documentId: widget.view.id,
+          mutex: popoverMutex,
+        ),
         const FontSizeAction(),
         FullWidthAction(viewId: widget.view.id),
         ViewAction(

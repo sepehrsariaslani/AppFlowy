@@ -1,17 +1,12 @@
-import 'dart:convert';
-
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
-
-const _verificationExtraKey = 'wiki_verification';
-const _verifiedStatus = 'verified';
-const _needsReviewStatus = 'needs_review';
 
 /// Review metadata for reference pages, persisted in the view's shared extra
 /// JSON so collaborators see the same verification state.
@@ -24,10 +19,18 @@ class WikiVerificationStatus extends StatelessWidget {
       buildWhen: (previous, current) =>
           previous.view.extra != current.view.extra,
       builder: (context, viewState) {
-        final metadata = _readMetadata(viewState.view.extra);
+        final metadata =
+            WikiVerificationMetadata.readFromExtra(viewState.view.extra);
         final status = metadata['status']?.toString();
-        final isVerified = status == _verifiedStatus;
-        final needsReview = status == _needsReviewStatus;
+        final isVerified = status == wikiVerificationVerifiedStatus;
+        final hasExpiry = metadata['verified_until'] != null;
+        final expiryDate = WikiVerificationMetadata.expirationDate(metadata);
+        final isExpired = isVerified &&
+            hasExpiry &&
+            (expiryDate == null ||
+                WikiVerificationMetadata.isExpired(expiryDate));
+        final needsReview =
+            status == wikiVerificationNeedsReviewStatus || isExpired;
         final userName = (isVerified
                 ? metadata['verified_by']
                 : metadata['review_requested_by'])
@@ -39,21 +42,23 @@ class WikiVerificationStatus extends StatelessWidget {
         return BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
           builder: (context, accessState) {
             final colors = Theme.of(context).colorScheme;
-            final foreground = isVerified
-                ? colors.primary
-                : needsReview
-                    ? colors.error
+            final foreground = needsReview
+                ? colors.error
+                : isVerified
+                    ? colors.primary
                     : colors.onSurfaceVariant;
-            final background = isVerified
-                ? colors.primaryContainer
-                : needsReview
-                    ? colors.errorContainer
+            final background = needsReview
+                ? colors.errorContainer
+                : isVerified
+                    ? colors.primaryContainer
                     : colors.surfaceContainerHighest;
-            final label = isVerified
-                ? 'wikiVerification.verified'.tr()
-                : needsReview
-                    ? 'wikiVerification.needsReview'.tr()
-                    : 'wikiVerification.pageReview'.tr();
+            final label = isExpired
+                ? 'wikiVerification.expired'.tr()
+                : isVerified
+                    ? 'wikiVerification.verified'.tr()
+                    : needsReview
+                        ? 'wikiVerification.needsReview'.tr()
+                        : 'wikiVerification.pageReview'.tr();
             final detail = userName == null || userName.isEmpty
                 ? null
                 : (isVerified
@@ -61,11 +66,20 @@ class WikiVerificationStatus extends StatelessWidget {
                     : 'wikiVerification.requestedBy'.tr(args: [userName]));
             final verifiedDate = verifiedAt == null
                 ? null
-                : DateFormat.yMMMd(context.locale.toLanguageTag())
-                    .format(verifiedAt.toLocal());
-            final tooltip = verifiedDate == null
-                ? label
-                : 'wikiVerification.verifiedOn'.tr(args: [verifiedDate]);
+                : formatAppFlowyDate(context, verifiedAt.toLocal());
+            final expiryLabel = expiryDate == null
+                ? null
+                : formatAppFlowyDate(context, expiryDate);
+            final String tooltip;
+            if (expiryLabel != null) {
+              tooltip = 'wikiVerification.expiresOn'.tr(args: [expiryLabel]);
+            } else if (isExpired) {
+              tooltip = 'wikiVerification.expirationInvalid'.tr();
+            } else if (verifiedDate != null) {
+              tooltip = 'wikiVerification.verifiedOn'.tr(args: [verifiedDate]);
+            } else {
+              tooltip = label;
+            }
 
             return Center(
               child: ConstrainedBox(
@@ -89,20 +103,34 @@ class WikiVerificationStatus extends StatelessWidget {
                           context,
                           viewState.view.id,
                           action,
+                          currentExpiry: expiryDate,
                         ),
                         itemBuilder: (context) => [
-                          if (!isVerified)
+                          if (!isVerified || isExpired)
                             PopupMenuItem(
                               value: 'verify',
                               child: Text('wikiVerification.markVerified'.tr()),
                             ),
-                          if (!needsReview)
+                          if (status != wikiVerificationNeedsReviewStatus)
                             PopupMenuItem(
                               value: 'review',
                               child:
                                   Text('wikiVerification.markNeedsReview'.tr()),
                             ),
-                          if (isVerified || needsReview)
+                          if (isVerified && !isExpired)
+                            PopupMenuItem(
+                              value: 'set_expiry',
+                              child:
+                                  Text('wikiVerification.setExpiration'.tr()),
+                            ),
+                          if (hasExpiry)
+                            PopupMenuItem(
+                              value: 'clear_expiry',
+                              child:
+                                  Text('wikiVerification.clearExpiration'.tr()),
+                            ),
+                          if (isVerified ||
+                              status == wikiVerificationNeedsReviewStatus)
                             PopupMenuItem(
                               value: 'clear',
                               child: Text('wikiVerification.clearStatus'.tr()),
@@ -124,11 +152,13 @@ class WikiVerificationStatus extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  isVerified
-                                      ? Icons.verified_outlined
-                                      : needsReview
-                                          ? Icons.rate_review_outlined
-                                          : Icons.fact_check_outlined,
+                                  isExpired
+                                      ? Icons.event_busy
+                                      : isVerified
+                                          ? Icons.verified_outlined
+                                          : needsReview
+                                              ? Icons.rate_review_outlined
+                                              : Icons.fact_check_outlined,
                                   size: 16,
                                   color: foreground,
                                 ),
@@ -172,32 +202,37 @@ class WikiVerificationStatus extends StatelessWidget {
     );
   }
 
-  Map<String, dynamic> _readMetadata(String extra) {
-    try {
-      final decoded = extra.isEmpty ? <String, dynamic>{} : jsonDecode(extra);
-      if (decoded is! Map) return const {};
-      final metadata = decoded[_verificationExtraKey];
-      return metadata is Map ? Map<String, dynamic>.from(metadata) : const {};
-    } catch (error) {
-      Log.error('Failed to read wiki verification metadata: $error');
-      return const {};
-    }
-  }
-
   Future<void> _applyAction(
     BuildContext context,
     String viewId,
-    String action,
-  ) async {
+    String action, {
+    DateTime? currentExpiry,
+  }) async {
     try {
+      String? expiration;
+      if (action == 'set_expiry') {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final selected = await showAppFlowyDatePicker(
+          context: context,
+          initialDate: currentExpiry ?? today.add(const Duration(days: 180)),
+          firstDate: today,
+          lastDate: DateTime(2100, 12, 31),
+        );
+        if (!context.mounted || selected == null) return;
+        expiration = WikiVerificationMetadata.encodeDate(selected);
+      }
+
       String? userName;
-      if (action != 'clear') {
+      String? userId;
+      if (action == 'verify' || action == 'review') {
         final profile =
             (await UserBackendService.getCurrentUserProfile()).toNullable();
         if (profile == null) {
           throw StateError('Could not load the current user profile');
         }
         userName = profile.name.isEmpty ? 'defaultUsername'.tr() : profile.name;
+        userId = profile.id.toString();
       }
 
       final now = DateTime.now().toUtc().toIso8601String();
@@ -205,11 +240,11 @@ class WikiVerificationStatus extends StatelessWidget {
         viewId: viewId,
         update: (extra) {
           if (action == 'clear') {
-            extra.remove(_verificationExtraKey);
+            extra.remove(wikiVerificationExtraKey);
             return;
           }
 
-          final current = extra[_verificationExtraKey];
+          final current = extra[wikiVerificationExtraKey];
           if (current != null && current is! Map) {
             throw const FormatException(
               'Wiki verification metadata must be an object',
@@ -219,18 +254,42 @@ class WikiVerificationStatus extends StatelessWidget {
               ? <String, dynamic>{}
               : Map<String, dynamic>.from(current as Map);
 
+          if (action == 'clear_expiry') {
+            metadata.remove('verified_until');
+            extra[wikiVerificationExtraKey] = metadata;
+            return;
+          }
+          if (action == 'set_expiry') {
+            if (metadata['status'] != wikiVerificationVerifiedStatus) {
+              throw StateError('The page is no longer marked as verified');
+            }
+            final selectedExpiry = expiration;
+            if (selectedExpiry == null) {
+              throw StateError('No verification expiration date was selected');
+            }
+            metadata['verified_until'] = selectedExpiry;
+            extra[wikiVerificationExtraKey] = metadata;
+            return;
+          }
           if (action == 'verify') {
             metadata
-              ..['status'] = _verifiedStatus
+              ..['status'] = wikiVerificationVerifiedStatus
               ..['verified_at'] = now
-              ..['verified_by'] = userName;
-          } else {
+              ..['verified_by'] = userName
+              ..['verified_by_user_id'] = userId
+              ..remove('review_requested_at')
+              ..remove('review_requested_by')
+              ..remove('review_requested_by_user_id')
+              ..remove('verified_until');
+          } else if (action == 'review') {
             metadata
-              ..['status'] = _needsReviewStatus
+              ..['status'] = wikiVerificationNeedsReviewStatus
               ..['review_requested_at'] = now
-              ..['review_requested_by'] = userName;
+              ..['review_requested_by'] = userName
+              ..['review_requested_by_user_id'] = userId
+              ..remove('verified_until');
           }
-          extra[_verificationExtraKey] = metadata;
+          extra[wikiVerificationExtraKey] = metadata;
         },
       );
 

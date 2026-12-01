@@ -139,4 +139,25 @@ class DatabaseViewBackendService {
     final payload = DatabaseViewIdPB(value: viewId);
     return DatabaseEventGetGroups(payload).send();
   }
+
+  Future<FlowyResult<RepeatedGroupSummaryPB, FlowyError>>
+      loadGroupSummaries() {
+    final payload = DatabaseViewIdPB(value: viewId);
+    return DatabaseEventGetGroupSummaries(payload).send();
+  }
+
+  Future<FlowyResult<GroupRowsPagePB, FlowyError>> loadGroupRowsPage({
+    required String groupId,
+    required int offset,
+    required int limit,
+    required String revision,
+  }) {
+    final payload = GroupRowsPagePayloadPB.create()
+      ..viewId = viewId
+      ..groupId = groupId
+      ..offset = offset
+      ..limit = limit
+      ..revision = revision;
+    return DatabaseEventGetGroupRowsPage(payload).send();
+  }
 }

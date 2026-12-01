@@ -753,6 +753,42 @@ pub(crate) async fn get_groups_handler(
 }
 
 #[tracing::instrument(level = "trace", skip_all, err)]
+pub(crate) async fn get_group_summaries_handler(
+  data: AFPluginData<DatabaseViewIdPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<RepeatedGroupSummaryPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let params: DatabaseViewIdPB = data.into_inner();
+  let database_editor = manager
+    .get_database_editor_with_view_id(params.as_ref())
+    .await?;
+  let summaries = database_editor.load_group_summaries(params.as_ref()).await?;
+  data_result_ok(summaries)
+}
+
+#[tracing::instrument(level = "trace", skip_all, err)]
+pub(crate) async fn get_group_rows_page_handler(
+  data: AFPluginData<GroupRowsPagePayloadPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<GroupRowsPagePB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let params: GroupRowsPageParams = data.into_inner().try_into()?;
+  let database_editor = manager
+    .get_database_editor_with_view_id(&params.view_id)
+    .await?;
+  let page = database_editor
+    .load_group_rows_page(
+      &params.view_id,
+      &params.group_id,
+      params.offset,
+      params.limit,
+      &params.revision,
+    )
+    .await?;
+  data_result_ok(page)
+}
+
+#[tracing::instrument(level = "trace", skip_all, err)]
 pub(crate) async fn get_group_handler(
   data: AFPluginData<DatabaseGroupIdPB>,
   manager: AFPluginState<Weak<DatabaseManager>>,

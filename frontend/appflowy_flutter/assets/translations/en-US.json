@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "chatSaveUncertain": "The result is uncertain and the page may have changed. Check the page before trying again.",
+    "chatSaveAccepted": "The document accepted the insert request. Check the page; local persistence and sync are not confirmed.",
+    "chatSaveFailed": "Could not save messages to this page. Check access and try again.",
     "shortcutIndentBlocks": "Indent selected blocks",
     "shortcutOutdentBlocks": "Outdent selected blocks",
     "shortcutSelectSiblingBlocks": "Select all sibling blocks",
@@ -335,7 +338,8 @@
     "databaseFromV010": "Database from v0.1.0",
     "notionZip": "Notion Exported Zip File",
     "csv": "CSV",
-    "database": "Database"
+    "database": "Database",
+    "importFailed": "Import failed. Check the file format and try again."
   },
   "emojiIconPicker": {
     "iconUploader": {
@@ -2492,6 +2496,10 @@
     },
     "referencedCalendarPrefix": "View of",
     "quickJumpYear": "Jump to",
+    "quickJumpTitle": "Jump to date",
+    "quickJumpMonthLabel": "Month",
+    "quickJumpYearLabel": "Year",
+    "quickJumpAction": "Go",
     "duplicateEvent": "Duplicate event"
   },
   "errorDialog": {
@@ -2951,6 +2959,7 @@
     "alwaysShow": "Always show",
     "chooseConditionValue": "Choose an answer",
     "required": "Required",
+    "requiredSelectNeedsOptions": "Add at least one database option before making this question required.",
     "loadFailed": "Could not load this form configuration.",
     "noSupportedFields": "This database has no fields that can be used in a form.",
     "saveForm": "Save form",
@@ -2962,6 +2971,7 @@
     "titleRequired": "Enter a title for the form.",
     "chooseOneField": "Include at least one field in the form.",
     "saveFailed": "Could not save the form. Try again.",
+    "permissionChanged": "Edit access to this database changed or could not be verified. No changes were made.",
     "submitFailed": "Could not save your response. Try again.",
     "rollbackFailed": "Your response could not be saved completely. A partial row may remain.",
     "textType": "Text",
@@ -2982,6 +2992,8 @@
     "previewNotice": "Preview only. Answers are not saved."
   },
   "databaseTemplates": {
+    "changedElsewhere": "Templates changed elsewhere. Reload to continue; your unsaved changes will be discarded.",
+    "reloadAfterConflict": "Discard and reload",
     "open": "Row templates",
     "title": "Database templates",
     "new": "New template",
@@ -2993,10 +3005,14 @@
     "saveFailed": "Could not save the template. Try again.",
     "createFailed": "Could not create a row from this template. Try again.",
     "rollbackFailed": "The row could not be created completely. A partial row may remain.",
+    "permissionDenied": "You do not have permission to edit this database.",
+    "permissionCheckFailed": "Could not verify edit permission; the action was not performed.",
     "deleteTitle": "Delete template",
     "deletePrompt": "Delete this template?",
     "delete": "Delete",
     "edit": "Edit",
+    "duplicate": "Duplicate template",
+    "copySuffix": "copy",
     "newTitle": "Create row template",
     "editTitle": "Edit row template",
     "name": "Template name",
@@ -3019,13 +3035,18 @@
   "wikiVerification": {
     "pageReview": "Page review",
     "verified": "Verified",
+    "expired": "Expired · review needed",
     "needsReview": "Needs review",
     "markVerified": "Mark as verified",
     "markNeedsReview": "Mark as needing review",
+    "setExpiration": "Set verification expiration",
+    "clearExpiration": "Remove verification expiration",
     "clearStatus": "Clear review status",
     "verifiedBy": "Verified by {}",
     "requestedBy": "Requested by {}",
     "verifiedOn": "Verified on {}",
+    "expiresOn": "Verification expires on {}",
+    "expirationInvalid": "The verification expiration date is invalid.",
     "updateFailed": "Could not update the page review status. Try again."
   },
   "pageBacklinks": {
@@ -3758,6 +3779,14 @@
     "resolved": "Resolved discussion",
     "showResolved": "Show resolved discussions"
   },
+  "versionHistory": {
+    "title": "Local version history",
+    "loading": "Loading snapshots…",
+    "empty": "No local snapshots are available for this page.",
+    "failed": "Could not load version history.",
+    "localOnly": "Snapshots are stored on this device and do not sync across devices. Restoring a version is not available yet.",
+    "close": "Close"
+  },
   "feedPlayback": {
     "title": "Media player",
     "play": "Play",
@@ -3891,12 +3920,20 @@
     "previewMode_image": "Page image",
     "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
     "searchProperties": "Search properties",
-    "showUngrouped": "Show ungrouped items"
+    "showUngrouped": "Show ungrouped items",
+    "groupsLoadFailed": "Could not load groups for this view.",
+    "retryGroupLoad": "Reload groups",
+    "groupRowsLoadFailed": "Could not load rows for this group.",
+    "retryGroupRows": "Retry",
+    "loadingGroupRows": "Loading items..."
   },
   "databaseList": {
     "name": "List",
     "createView": "Create List view",
     "layout": "List display",
+    "rowDensity": "Row density",
+    "rowDensity_compact": "Compact",
+    "rowDensity_comfortable": "Comfortable",
     "loadFailed": "List settings could not be loaded.",
     "saveFailed": "List settings could not be saved.",
     "empty": "There are no pages in this list yet."
@@ -3937,6 +3974,16 @@
     "bar": "Bar",
     "line": "Line",
     "donut": "Donut",
+    "donutHoleSize": "Hole size",
+    "donutHoleSize_small": "Small",
+    "donutHoleSize_medium": "Medium",
+    "donutHoleSize_large": "Large",
+    "donutPalette": "Color order",
+    "donutPalette_primary": "Primary first",
+    "donutPalette_secondary": "Secondary first",
+    "donutPalette_tertiary": "Tertiary first",
+    "moveSectionUp": "Move section up",
+    "moveSectionDown": "Move section down",
     "number": "Number (KPI)",
     "dateBucket": "Date interval",
     "dateBucket_day": "Day",
@@ -3979,7 +4026,9 @@
     "templateContent": "Template content",
     "markdownHint": "Markdown text is inserted as real document blocks.",
     "insertFailed": "Could not insert the template content.",
-    "createPageFailed": "Could not create the child page."
+    "createPageFailed": "Could not create the child page.",
+    "permissionDenied": "Page access was denied or could not be verified; the action was stopped.",
+    "createPageRollbackFailed": "The page reference was not saved and cleanup failed; an unlinked page may remain."
   },
   "databaseFilterTree": {
     "rootAnd": "All top-level conditions must match",
