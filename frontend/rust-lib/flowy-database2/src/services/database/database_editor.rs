@@ -28,6 +28,7 @@ use collab_database::database::Database;
 use collab_database::entity::DatabaseView;
 use collab_database::fields::media_type_option::MediaCellData;
 use collab_database::fields::relation_type_option::RelationTypeOption;
+use collab_database::fields::select_type_option::SelectOptionIds;
 use collab_database::fields::{Field, TypeOptionData};
 use collab_database::rows::{Cell, Cells, DatabaseRow, Row, RowCell, RowDetail, RowId, RowUpdate};
 use collab_database::template::timestamp_parse::TimestampCellData;
@@ -59,6 +60,72 @@ use uuid::Uuid;
 type OpenDatabaseResult = oneshot::Sender<FlowyResult<DatabasePB>>;
 
 const MAX_BULK_CELL_UPDATE_ROWS: usize = 1_000;
+
+#[derive(Clone, Copy, Debug, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum BulkSelectMode {
+  Replace,
+  Add,
+  Remove,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BulkSelectInput {
+  mode: BulkSelectMode,
+  ids: Vec<String>,
+}
+
+fn bulk_select_changeset(
+  input: &str,
+  single: bool,
+  known_ids: &HashSet<String>,
+  existing_ids: Vec<String>,
+) -> FlowyResult<SelectOptionCellChangeset> {
+  let input: BulkSelectInput = serde_json::from_str(input).map_err(|_| {
+    FlowyError::from(ErrorCode::InvalidParams).with_context("Invalid bulk select changeset")
+  })?;
+  let unique: HashSet<_> = input.ids.iter().collect();
+  if unique.len() != input.ids.len()
+    || input.ids.iter().any(|id| id.is_empty() || !known_ids.contains(id))
+    || (single && (input.mode != BulkSelectMode::Replace || input.ids.len() > 1))
+    || (input.mode != BulkSelectMode::Replace && input.ids.is_empty())
+  {
+    return Err(FlowyError::from(ErrorCode::InvalidParams)
+      .with_context("Invalid bulk select operation or option IDs"));
+  }
+  Ok(match input.mode {
+    BulkSelectMode::Replace => SelectOptionCellChangeset {
+      insert_option_ids: input.ids,
+      delete_option_ids: existing_ids,
+    },
+    BulkSelectMode::Add => SelectOptionCellChangeset::from_insert_options(input.ids),
+    BulkSelectMode::Remove => SelectOptionCellChangeset::from_delete_options(input.ids),
+  })
+}
+
+fn decode_bulk_cell_changeset(
+  field: &Field,
+  cell: Option<&Cell>,
+  input: &str,
+) -> FlowyResult<BoxAny> {
+  let field_type = FieldType::from(field.field_type);
+  if field_type.is_select_option() {
+    let type_option = select_type_option_from_field(field)?;
+    let known_ids = type_option.options().iter().map(|option| option.id.clone()).collect();
+    let existing_ids = cell
+      .map(SelectOptionIds::from)
+      .unwrap_or_default()
+      .into_inner();
+    let changeset = bulk_select_changeset(
+      input, field_type == FieldType::SingleSelect, &known_ids, existing_ids,
+    )?;
+    Ok(BoxAny::new(changeset))
+  } else {
+    Ok(BoxAny::new(input.to_owned()))
+  }
+}
+
 
 pub struct DatabaseEditor {
   database_id: Uuid,
@@ -1028,6 +1095,7 @@ impl DatabaseEditor {
     row_id: &RowId,
     field_id: &str,
     cell_changeset: &str,
+    expected_type: FieldType,
   ) -> FlowyResult<()> {
     self.init_database_row(row_id).await?;
 
@@ -1044,6 +1112,10 @@ impl DatabaseEditor {
           .with_context(format!("Field with id:{field_id} not found for bulk update"))
       })?;
       let field_type = FieldType::from(field.field_type);
+      if field_type != expected_type {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
+          .with_context("Field type changed during bulk update"));
+      }
       if matches!(field_type, FieldType::CreatedTime | FieldType::LastEditedTime) {
         return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
           .with_context("Created and last-edited fields cannot be bulk edited"));
@@ -1058,7 +1130,7 @@ impl DatabaseEditor {
 
       let cell = database.get_cell(field_id, row_id).await.cell;
       let new_cell = apply_cell_changeset(
-        BoxAny::new(cell_changeset.to_owned()),
+        decode_bulk_cell_changeset(&field, cell.as_ref(), cell_changeset)?,
         cell,
         &field,
         Some(self.cell_cache.clone()),
@@ -1116,7 +1188,7 @@ impl DatabaseEditor {
       .cloned()
       .collect::<Vec<_>>();
 
-    let (preflighted_row_ids, mut failed_row_ids) = {
+    let (preflighted_row_ids, mut failed_row_ids, expected_type) = {
       let database = self.database.read().await;
       let field = database.get_field(field_id).ok_or_else(|| {
         FlowyError::record_not_found()
@@ -1145,12 +1217,9 @@ impl DatabaseEditor {
         }
 
         let cell = database.get_cell(field_id, &collab_row_id).await.cell;
-        match apply_cell_changeset(
-          BoxAny::new(cell_changeset.to_owned()),
-          cell,
-          &field,
-          Some(self.cell_cache.clone()),
-        ) {
+        let checked = decode_bulk_cell_changeset(&field, cell.as_ref(), cell_changeset)
+          .and_then(|changeset| apply_cell_changeset(changeset, cell, &field, Some(self.cell_cache.clone())));
+        match checked {
           Ok(_) => preflighted_row_ids.push(row_id.clone()),
           Err(error) => {
             warn!(row_id = %row_id, error = %error, "Bulk cell update preflight failed");
@@ -1158,7 +1227,7 @@ impl DatabaseEditor {
           },
         }
       }
-      (preflighted_row_ids, failed_row_ids)
+      (preflighted_row_ids, failed_row_ids, field_type)
     };
 
     let mut updated_row_ids = Vec::with_capacity(preflighted_row_ids.len());
@@ -1170,6 +1239,7 @@ impl DatabaseEditor {
           &collab_row_id,
           field_id,
           cell_changeset,
+          expected_type,
         )
         .await
       {
@@ -2690,6 +2760,48 @@ async fn remove_row_sync_plugin(row_id: &str, row: Weak<RwLock<DatabaseRow>>) {
         .write()
         .await
         .remove_plugins_for_types(vec![CollabPluginType::CloudStorage]);
+    }
+  }
+}
+
+#[cfg(test)]
+mod bulk_select_tests {
+  use super::*;
+
+  fn known() -> HashSet<String> {
+    ["a", "b"].into_iter().map(str::to_owned).collect()
+  }
+
+  #[test]
+  fn replace_clears_old_ids_and_inserts_new_values() {
+    let result = bulk_select_changeset(
+      r#"{"mode":"replace","ids":["b"]}"#, false, &known(),
+      vec!["a".into(), "stale".into()],
+    ).unwrap();
+    assert_eq!(result.insert_option_ids, vec!["b".to_string()]);
+    assert_eq!(result.delete_option_ids, vec!["a".to_string(), "stale".to_string()]);
+  }
+
+  #[test]
+  fn add_remove_and_clear_have_distinct_semantics() {
+    let add = bulk_select_changeset(r#"{"mode":"add","ids":["a"]}"#, false, &known(), vec!["b".into()]).unwrap();
+    assert!(add.delete_option_ids.is_empty());
+    let remove = bulk_select_changeset(r#"{"mode":"remove","ids":["a"]}"#, false, &known(), vec![]).unwrap();
+    assert!(remove.insert_option_ids.is_empty());
+    assert_eq!(remove.delete_option_ids, vec!["a".to_string()]);
+    let clear = bulk_select_changeset(r#"{"mode":"replace","ids":[]}"#, true, &known(), vec!["a".into()]).unwrap();
+    assert_eq!(clear.delete_option_ids, vec!["a".to_string()]);
+  }
+
+  #[test]
+  fn rejects_removed_options_duplicates_and_invalid_single_select_modes() {
+    for input in [
+      r#"{"mode":"replace","ids":["missing"]}"#,
+      r#"{"mode":"replace","ids":["a","a"]}"#,
+      r#"{"mode":"replace","ids":["a","b"]}"#,
+      r#"{"mode":"add","ids":["a"]}"#,
+    ] {
+      assert!(bulk_select_changeset(input, true, &known(), vec![]).is_err());
     }
   }
 }

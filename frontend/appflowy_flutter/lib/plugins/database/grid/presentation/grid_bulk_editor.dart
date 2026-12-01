@@ -25,6 +25,8 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
   final _value = TextEditingController();
   FieldPB? _field;
   bool _checked = true;
+  String _selectMode = 'replace';
+  final _optionIds = <String>{};
   bool _confirmed = false;
 
   @override
@@ -33,8 +35,60 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
     super.dispose();
   }
 
-  String? get _encoded => _field == null ? null :
-      BulkCellValues.encode(_field!.fieldType, _value.text, checked: _checked);
+  String? get _encoded {
+    final field = _field;
+    if (field == null) return null;
+    return BulkCellValues.isSelect(field.fieldType)
+        ? BulkCellValues.encodeSelect(field, _selectMode, _optionIds)
+        : BulkCellValues.encode(field.fieldType, _value.text, checked: _checked);
+  }
+
+  Widget _selectEditor(FieldPB field) {
+    final multi = field.fieldType == FieldType.MultiSelect;
+    final options = BulkCellValues.options(field);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (multi)
+          DropdownButtonFormField<String>(
+            value: _selectMode,
+            decoration: InputDecoration(labelText: bulkText(context, 'عملیات', 'Operation')),
+            items: [
+              DropdownMenuItem(value: 'replace', child: Text(bulkText(context, 'جایگزینی', 'Replace'))),
+              DropdownMenuItem(value: 'add', child: Text(bulkText(context, 'افزودن', 'Add'))),
+              DropdownMenuItem(value: 'remove', child: Text(bulkText(context, 'حذف گزینه', 'Remove'))),
+            ],
+            onChanged: (mode) => setState(() {
+              _selectMode = mode ?? 'replace';
+              _confirmed = false;
+            }),
+          ),
+        const SizedBox(height: 8),
+        if (options.isEmpty)
+          Text(bulkText(context, 'این ویژگی گزینه‌ای ندارد.', 'This property has no options.')),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: options.map((option) => FilterChip(
+            label: Text(option.name),
+            selected: _optionIds.contains(option.id),
+            onSelected: (checked) => setState(() {
+              if (!multi) _optionIds.clear();
+              if (checked) {
+                _optionIds.add(option.id);
+              } else {
+                _optionIds.remove(option.id);
+              }
+              _confirmed = false;
+            }),
+          )).toList(),
+        ),
+        if (_selectMode == 'replace' && _optionIds.isEmpty)
+          Text(bulkText(context, 'بدون انتخاب گزینه، مقدار فعلی پاک می‌شود.',
+            'No selected options: existing selections will be cleared.')),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,12 +120,16 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
                 _field = widget.fields.where((f) => f.id == id).firstOrNull;
                 _value.clear();
                 _checked = true;
+                _selectMode = 'replace';
+                _optionIds.clear();
                 _confirmed = false;
               }),
             ),
             if (_field != null) ...[
               const SizedBox(height: 12),
-              if (_field!.fieldType == FieldType.Checkbox)
+              if (BulkCellValues.isSelect(_field!.fieldType))
+                _selectEditor(_field!)
+              else if (_field!.fieldType == FieldType.Checkbox)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(bulkText(context, 'علامت‌خورده', 'Checked')),
@@ -100,8 +158,8 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
                 ),
               const SizedBox(height: 12),
               Text(bulkText(context,
-                'مقدار قبلی این ویژگی در ردیف‌های انتخاب‌شده جایگزین می‌شود. در صورت خطا ممکن است فقط بخشی از ردیف‌ها تغییر کنند.',
-                'Existing values will be replaced. If a write fails, only some rows may change.'),
+                'عملیات انتخاب‌شده روی این ویژگی در همه ردیف‌های انتخاب‌شده اجرا می‌شود. در صورت خطا ممکن است فقط بخشی از ردیف‌ها تغییر کنند.',
+                'The chosen operation applies to this property in every selected row. If a write fails, only some rows may change.'),
                 style: TextStyle(color: colors.onSurfaceVariant)),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,

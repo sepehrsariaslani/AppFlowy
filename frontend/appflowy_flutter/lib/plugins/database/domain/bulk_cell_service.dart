@@ -15,7 +15,29 @@ class BulkCellValues {
 
   static bool supports(FieldType type) =>
       type == FieldType.RichText || type == FieldType.Number ||
-      type == FieldType.Checkbox || type == FieldType.URL;
+      type == FieldType.Checkbox || type == FieldType.URL || isSelect(type);
+
+  static bool isSelect(FieldType type) =>
+      type == FieldType.SingleSelect || type == FieldType.MultiSelect;
+
+  static List<SelectOptionPB> options(FieldPB field) {
+    if (field.fieldType == FieldType.SingleSelect) {
+      return SingleSelectTypeOptionPB.fromBuffer(field.typeOptionData).options;
+    }
+    if (field.fieldType == FieldType.MultiSelect) {
+      return MultiSelectTypeOptionPB.fromBuffer(field.typeOptionData).options;
+    }
+    return const [];
+  }
+
+  static String? encodeSelect(FieldPB field, String mode, Set<String> ids) {
+    if (!isSelect(field.fieldType) || !['replace', 'add', 'remove'].contains(mode) ||
+        (field.fieldType == FieldType.SingleSelect && (mode != 'replace' || ids.length > 1)) ||
+        (mode != 'replace' && ids.isEmpty)) return null;
+    final known = options(field).map((option) => option.id).toSet();
+    if (ids.any((id) => id.isEmpty || !known.contains(id))) return null;
+    return jsonEncode({'mode': mode, 'ids': ids.toList()});
+  }
 
   /// Null means invalid; an empty string explicitly clears a text/URL cell.
   static String? encode(FieldType type, String input, {bool checked = false}) {
