@@ -15,6 +15,7 @@ class ThemeUploadWidget extends StatefulWidget {
   static const double borderRadius = 8;
   static const double buttonFontSize = 14;
   static const Size buttonSize = Size(100, 32);
+  static const double touchTargetHeight = 44;
   static const EdgeInsets padding = EdgeInsets.all(12.0);
   static const Size iconSize = Size.square(48);
   static const Widget elementSpacer = SizedBox(height: 12);

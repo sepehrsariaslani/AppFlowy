@@ -236,7 +236,8 @@ void _customBlockOptionActions(
         final level = context.node.attributes[HeadingBlockKeys.level] ?? 0;
         if ((type == HeadingBlockKeys.type ||
                 type == ToggleListBlockKeys.type) &&
-            level is int && level > 0) {
+            level is int &&
+            level > 0) {
           final offset = [10.0, 8.0, 5.0, 4.0, 3.0, 2.0];
           top += offset[level.clamp(1, 6).toInt() - 1];
         } else if (type == SimpleTableBlockKeys.type) {
@@ -922,8 +923,8 @@ ToggleListBlockComponentBuilder _buildToggleListBlockComponentBuilder(
 
         final level = node.attributes[ToggleListBlockKeys.level];
         return level is int && level > 0
-          ? const EdgeInsets.only(top: 12, bottom: 4)
-          : configuration.padding(node);
+            ? const EdgeInsets.only(top: 12, bottom: 4)
+            : configuration.padding(node);
       },
       textStyle: (node, {TextSpan? textSpan}) {
         final textStyle = _buildTextStyleInTableCell(

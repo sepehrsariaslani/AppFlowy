@@ -5,6 +5,7 @@ import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/password/password_bloc.dart';
 import 'package:appflowy/workspace/application/user/prelude.dart';
+import 'package:appflowy/workspace/presentation/home/toast.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/change_password.dart';
 import 'package:appflowy/workspace/presentation/settings/pages/account/password/setup_password.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
@@ -40,49 +41,60 @@ class PersonalInfoSettingGroup extends StatelessWidget {
             ..add(PasswordEvent.checkHasPassword()),
         ),
       ],
-      child: BlocSelector<SettingsUserViewBloc, SettingsUserState, String>(
-        selector: (state) => state.userProfile.name,
-        builder: (context, userName) {
-          return MobileSettingGroup(
-            groupTitle: LocaleKeys.settings_accountPage_title.tr(),
-            settingItemList: [
-              MobileSettingItem(
-                name: 'User name',
-                trailing: MobileSettingTrailing(
-                  text: userName,
+      child: BlocListener<SettingsUserViewBloc, SettingsUserState>(
+        listenWhen: (previous, current) =>
+            !previous.successOrFailure.isFailure &&
+            current.successOrFailure.isFailure,
+        listener: (context, state) => showSnackBarMessage(
+          context,
+          'notionParity.saveFailed'.tr(),
+        ),
+        child: BlocSelector<SettingsUserViewBloc, SettingsUserState, String>(
+          selector: (state) => state.userProfile.name,
+          builder: (context, userName) {
+            return MobileSettingGroup(
+              groupTitle: LocaleKeys.settings_accountPage_title.tr(),
+              settingItemList: [
+                MobileSettingItem(
+                  name: LocaleKeys.settings_mobile_username.tr(),
+                  trailing: MobileSettingTrailing(
+                    text: userName,
+                  ),
+                  onTap: () {
+                    showMobileBottomSheet(
+                      context,
+                      showHeader: true,
+                      title: LocaleKeys.settings_mobile_username.tr(),
+                      showCloseButton: true,
+                      showDragHandle: true,
+                      showDivider: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      builder: (_) {
+                        return EditUsernameBottomSheet(
+                          context,
+                          userName: userName,
+                          onSubmitted: (value) => context
+                              .read<SettingsUserViewBloc>()
+                              .add(
+                                SettingsUserEvent.updateUserName(name: value),
+                              ),
+                        );
+                      },
+                    );
+                  },
                 ),
-                onTap: () {
-                  showMobileBottomSheet(
-                    context,
-                    showHeader: true,
-                    title: LocaleKeys.settings_mobile_username.tr(),
-                    showCloseButton: true,
-                    showDragHandle: true,
-                    showDivider: false,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    builder: (_) {
-                      return EditUsernameBottomSheet(
-                        context,
-                        userName: userName,
-                        onSubmitted: (value) => context
-                            .read<SettingsUserViewBloc>()
-                            .add(SettingsUserEvent.updateUserName(name: value)),
-                      );
-                    },
-                  );
-                },
-              ),
-              ...userProfile.userAuthType == AuthTypePB.Server
-                  ? [
-                      _buildEmailItem(context, userProfile),
-                      _buildPasswordItem(context, userProfile),
-                    ]
-                  : [
-                      _buildLoginItem(context, userProfile),
-                    ],
-            ],
-          );
-        },
+                ...userProfile.userAuthType == AuthTypePB.Server
+                    ? [
+                        _buildEmailItem(context, userProfile),
+                        _buildPasswordItem(context, userProfile),
+                      ]
+                    : [
+                        _buildLoginItem(context, userProfile),
+                      ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }

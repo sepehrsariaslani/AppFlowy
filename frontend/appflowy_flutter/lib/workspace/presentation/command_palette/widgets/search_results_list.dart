@@ -32,10 +32,10 @@ class SearchResultList extends StatefulWidget {
   final List<SearchSummaryPB> resultSummaries;
 
   @override
-  State<SearchResultList> createState() => SearchResultListState();
+  State<SearchResultList> createState() => SearchResultListWidgetState();
 }
 
-class SearchResultListState extends State<SearchResultList> {
+class SearchResultListWidgetState extends State<SearchResultList> {
   late final search_result.SearchResultListBloc bloc;
   SearchMetadataFilter _filter = const SearchMetadataFilter();
   bool _opening = false;

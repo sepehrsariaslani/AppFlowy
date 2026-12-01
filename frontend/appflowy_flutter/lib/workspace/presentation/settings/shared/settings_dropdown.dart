@@ -33,14 +33,22 @@ class SettingsDropdown<T> extends StatefulWidget {
 }
 
 class _SettingsDropdownState<T> extends State<SettingsDropdown<T>> {
-  late final TextEditingController controller = TextEditingController(
-    text: widget.selectedOption is String
-        ? widget.selectedOption as String
-        : widget.options
-                .firstWhereOrNull((e) => e.value == widget.selectedOption)
-                ?.label ??
-            '',
-  );
+  TextEditingController? _controller;
+
+  TextEditingController get controller => _controller ??= TextEditingController(
+        text: widget.selectedOption is String
+            ? widget.selectedOption as String
+            : widget.options
+                    .firstWhereOrNull((e) => e.value == widget.selectedOption)
+                    ?.label ??
+                '',
+      );
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +82,7 @@ class _SettingsDropdownState<T> extends State<SettingsDropdown<T>> {
               padding: const WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               ),
-              alignment: Alignment.bottomLeft,
+              alignment: AlignmentDirectional.bottomStart,
             ),
             inputDecorationTheme: InputDecorationTheme(
               contentPadding: const EdgeInsets.symmetric(

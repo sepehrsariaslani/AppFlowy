@@ -19,10 +19,12 @@ class PageStyleIcon extends StatefulWidget {
     super.key,
     required this.view,
     required this.tabs,
+    this.enabled = true,
   });
 
   final ViewPB view;
   final List<PickerTabType> tabs;
+  final bool enabled;
 
   @override
   State<PageStyleIcon> createState() => _PageStyleIconState();
@@ -37,33 +39,39 @@ class _PageStyleIconState extends State<PageStyleIcon> {
       child: BlocBuilder<PageStyleIconBloc, PageStyleIconState>(
         builder: (context, state) {
           final icon = state.icon;
-          return GestureDetector(
-            onTap: () => icon == null ? null : _showIconSelector(context, icon),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              height: 52,
-              decoration: BoxDecoration(
-                color: context.pageStyleBackgroundColor,
-                borderRadius: BorderRadius.circular(12.0),
-              ),
-              child: Row(
-                children: [
-                  const HSpace(16.0),
-                  FlowyText(LocaleKeys.document_plugins_emoji.tr()),
-                  const Spacer(),
-                  (icon?.isEmpty ?? true)
-                      ? FlowyText(
-                          LocaleKeys.pageStyle_none.tr(),
-                          fontSize: 16.0,
-                        )
-                      : RawEmojiIconWidget(
-                          emoji: icon!,
-                          emojiSize: 16.0,
-                        ),
-                  const HSpace(6.0),
-                  const FlowySvg(FlowySvgs.m_page_style_arrow_right_s),
-                  const HSpace(12.0),
-                ],
+          return Semantics(
+            button: true,
+            enabled: widget.enabled,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12.0),
+              onTap: widget.enabled && icon != null
+                  ? () => _showIconSelector(context, icon)
+                  : null,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 52),
+                decoration: BoxDecoration(
+                  color: context.pageStyleBackgroundColor,
+                  borderRadius: BorderRadius.circular(12.0),
+                ),
+                child: Row(
+                  children: [
+                    const HSpace(16.0),
+                    FlowyText(LocaleKeys.document_plugins_emoji.tr()),
+                    const Spacer(),
+                    (icon?.isEmpty ?? true)
+                        ? FlowyText(
+                            LocaleKeys.pageStyle_none.tr(),
+                            fontSize: 16.0,
+                          )
+                        : RawEmojiIconWidget(
+                            emoji: icon!,
+                            emojiSize: 16.0,
+                          ),
+                    const HSpace(6.0),
+                    const FlowySvg(FlowySvgs.m_page_style_arrow_right_s),
+                    const HSpace(12.0),
+                  ],
+                ),
               ),
             ),
           );
