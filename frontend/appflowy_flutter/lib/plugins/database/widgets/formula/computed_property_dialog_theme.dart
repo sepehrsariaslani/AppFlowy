@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 Future<T?> showComputedPropertyDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+}) => showDatabaseFeatureDialog<T>(context: context, builder: builder);
+
+/// Shared compact Notion-inspired surface for database feature dialogs.
+/// Preserves the app theme, workspace direction and existing data callbacks.
+Future<T?> showDatabaseFeatureDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
 }) {
   final direction = workspaceDirection(context);
   final theme = Theme.of(context);
@@ -18,7 +25,40 @@ Future<T?> showComputedPropertyDialog<T>({
     borderRadius: BorderRadius.circular(4),
     borderSide: BorderSide(color: colors.outline),
   );
+  final touchLayout = MediaQuery.sizeOf(context).width < 600;
+  final target = touchLayout ? 44.0 : 32.0;
+  final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
   final compact = theme.copyWith(
+    dialogTheme: theme.dialogTheme.copyWith(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 3,
+      shape: computedPropertyDialogShape(context),
+      titleTextStyle: text(16, FontWeight.w600),
+      contentTextStyle: body,
+    ),
+    listTileTheme: theme.listTileTheme.copyWith(
+      dense: !touchLayout,
+      minTileHeight: target,
+      contentPadding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+      titleTextStyle: body,
+      subtitleTextStyle: label,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: (theme.textButtonTheme.style ?? const ButtonStyle()).copyWith(
+        minimumSize: WidgetStatePropertyAll(Size(0, target)),
+        shape: WidgetStatePropertyAll(buttonShape),
+        textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: (theme.filledButtonTheme.style ?? const ButtonStyle()).copyWith(
+        minimumSize: WidgetStatePropertyAll(Size(0, target)),
+        shape: WidgetStatePropertyAll(buttonShape),
+        textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
+      ),
+    ),
     textTheme: theme.textTheme.copyWith(
       bodyLarge: body, bodyMedium: body, bodySmall: label,
       titleLarge: text(16, FontWeight.w600), titleMedium: text(14, FontWeight.w600),
