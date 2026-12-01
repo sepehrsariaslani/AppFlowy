@@ -76,7 +76,14 @@ class TimelinePage extends StatefulWidget {
 
 class _TimelinePageState extends State<TimelinePage> {
   static const _noEndDateField = '__no_end_date__';
-  static const _laneHeight = 36.0;
+  // Primary-only rows stay compact; additional visible card properties
+  // reserve vertical space without losing alignment with the task table.
+  double get _laneHeight {
+    final ids = _settings.visiblePropertyIds;
+    final count = ids == null ? 0 : widget.databaseController.fieldController.fieldInfos
+        .where((field) => !field.isPrimary && ids.contains(field.id)).length;
+    return 40.0 + count * 26.0;
+  }
   static const _tableWidth = 248.0;
   static const _headerHeight = 52.0;
 
@@ -638,9 +645,9 @@ class _TimelinePageState extends State<TimelinePage> {
       final tableWidth = _showTaskTable && constraints.maxWidth >= 520
           ? math.min(_tableWidth, constraints.maxWidth * .42).toDouble() : 0.0;
       final chartWidth = math.max(totalWidth, constraints.maxWidth - tableWidth).toDouble();
-      Widget tableCell(Widget child, {double height = _laneHeight}) => Container(
+      Widget tableCell(Widget child, {double? height}) => Container(
         width: tableWidth,
-        height: height,
+        height: height ?? _laneHeight,
         decoration: BoxDecoration(border: BorderDirectional(
           end: BorderSide(color: colors.outlineVariant),
           bottom: BorderSide(color: colors.outlineVariant),
@@ -735,20 +742,18 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _buildLaneGrid(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Row(children: List.generate(_visibleDays, (index) {
-      final date = _addCalendarDays(_rangeStart, index);
-      final isPersian = Intl.getCurrentLocale().startsWith('fa');
-      final weekend = isPersian ? date.weekday == DateTime.friday
-          : date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
-      return Container(width: _dayWidth, height: _laneHeight,
-        decoration: BoxDecoration(
-          color: weekend ? colors.surfaceContainerHighest.withValues(alpha: .25) : null,
-          border: BorderDirectional(
-            end: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
-            bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
-          ),
-        ));
-    }));
+    return SizedBox(
+      width: _visibleDays * _dayWidth,
+      height: _laneHeight,
+      child: CustomPaint(painter: _TimelineLaneGridPainter(
+        start: _rangeStart,
+        count: _visibleDays,
+        dayWidth: _dayWidth,
+        persian: Intl.getCurrentLocale().startsWith('fa'),
+        gridColor: colors.outlineVariant.withValues(alpha: .55),
+        weekendColor: colors.surfaceContainerHighest.withValues(alpha: .25),
+      )),
+    );
   }
 
   Widget _buildDateHeader() {
@@ -1400,7 +1405,7 @@ class _TimelinePageState extends State<TimelinePage> {
                       isRtl ? 32 : 8,
                       4,
                     )
-                  : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               hoverStyle: HoverStyle(
                 hoverColor:
                     Theme.of(context).colorScheme.primary.withValues(alpha: .1),
@@ -1976,8 +1981,8 @@ class _TimelinePageState extends State<TimelinePage> {
 
   String _formatTaskDate(DateTime date) {
     if (Intl.getCurrentLocale().startsWith('fa')) {
-      final j = Jalali.fromDateTime(date).formatter;
-      return _persianDigits('${j.y}/${j.m}/${j.d}');
+      final j = Jalali.fromDateTime(date);
+      return _persianDigits('${j.year}/${j.month}/${j.day}');
     }
     return DateFormat.yMMMd().format(date);
   }
@@ -2166,6 +2171,40 @@ class _TimelineDateDrag {
   final _TimelineDateDragMode mode;
   double draggedPixels = 0;
   int previewedDayDelta = 0;
+}
+
+/// One lightweight painter replaces hundreds of day-cell widgets per row.
+class _TimelineLaneGridPainter extends CustomPainter {
+  const _TimelineLaneGridPainter({
+    required this.start, required this.count, required this.dayWidth,
+    required this.persian, required this.gridColor, required this.weekendColor,
+  });
+  final DateTime start;
+  final int count;
+  final double dayWidth;
+  final bool persian;
+  final Color gridColor;
+  final Color weekendColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shade = Paint()..color = weekendColor;
+    final line = Paint()..color = gridColor..strokeWidth = .7;
+    for (var index = 0; index < count; index++) {
+      final weekday = DateTime(start.year, start.month, start.day + index).weekday;
+      final weekend = persian ? weekday == DateTime.friday
+          : weekday == DateTime.saturday || weekday == DateTime.sunday;
+      final x = index * dayWidth;
+      if (weekend) canvas.drawRect(Rect.fromLTWH(x, 0, dayWidth, size.height), shade);
+      canvas.drawLine(Offset(x + dayWidth, 0), Offset(x + dayWidth, size.height), line);
+    }
+    canvas.drawLine(Offset(0, size.height - .5), Offset(size.width, size.height - .5), line);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TimelineLaneGridPainter old) =>
+      old.start != start || old.count != count || old.dayWidth != dayWidth ||
+      old.persian != persian || old.gridColor != gridColor || old.weekendColor != weekendColor;
 }
 
 class _TimelineDependencyLink {
