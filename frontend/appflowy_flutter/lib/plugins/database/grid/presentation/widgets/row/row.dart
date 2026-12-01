@@ -16,6 +16,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
@@ -79,6 +80,10 @@ class GridRow extends StatelessWidget {
       ),
     );
 
+    final selection = GridRowSelectionScope.maybeOf(context);
+    if (selection?.selectedRowIds.contains(rowId) == true) {
+      rowContent = ColoredBox(color: Theme.of(context).colorScheme.primary.withValues(alpha: .08), child: rowContent);
+    }
     if (!editable) {
       rowContent = IgnorePointer(
         child: rowContent,
@@ -123,7 +128,7 @@ class _RowLeadingState extends State<_RowLeading> {
             semanticLabel: 'grid.row.selectRow'.tr(),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            onChanged: (_) => selectionController.toggle(widget.rowId),
+            onChanged: (_) => _selectRow(context, selectionController),
           ),
         ),
       );
@@ -151,18 +156,33 @@ class _RowLeadingState extends State<_RowLeading> {
             width: context
                 .read<DatabasePluginWidgetBuilderSize>()
                 .horizontalPadding,
-            child: state.onEnter ? _activeWidget() : null,
+            child: state.onEnter ? _activeWidget(context, selectionController) : null,
           );
         },
       ),
     );
   }
 
-  Widget _activeWidget() {
+  void _selectRow(BuildContext context, GridRowSelectionController controller) {
+    final rows = context.read<GridBloc>().state.rowInfos.map((r) => r.rowId);
+    final ordered = InlineSubItemsScope.of(context)?.project(rows).map((e) => e.id).toList() ?? rows.toList();
+    controller.toggle(widget.rowId, orderedRows: ordered,
+      extend: HardwareKeyboard.instance.isShiftPressed);
+  }
+
+  Widget _activeWidget(BuildContext context, GridRowSelectionController? selection) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        InsertRowButton(viewId: widget.viewId),
+        if (selection != null)
+          SizedBox(width: 20, child: Checkbox.adaptive(
+            value: selection.selectedRowIds.contains(widget.rowId),
+            semanticLabel: 'grid.row.selectRow'.tr(),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            onChanged: (_) => _selectRow(context, selection),
+          ))
+        else InsertRowButton(viewId: widget.viewId),
         if (widget.reorderable)
           ReorderableDragStartListener(index: widget.index, child: RowMenuButton(openMenu: popoverController.show))
         else RowMenuButton(openMenu: popoverController.show),

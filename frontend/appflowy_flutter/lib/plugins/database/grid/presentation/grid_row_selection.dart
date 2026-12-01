@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_bulk_editor.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -19,6 +20,7 @@ class GridRowSelectionController extends ChangeNotifier {
 
   bool _isSelecting = false;
   final Set<String> _selectedRowIds = {};
+  String? _anchor;
 
   bool get isSelecting => _isSelecting;
   Set<String> get selectedRowIds => Set.unmodifiable(_selectedRowIds);
@@ -33,6 +35,7 @@ class GridRowSelectionController extends ChangeNotifier {
     if (!_isSelecting && _selectedRowIds.isEmpty) return;
     _isSelecting = false;
     _selectedRowIds.clear();
+    _anchor = null;
     notifyListeners();
   }
 
@@ -42,10 +45,35 @@ class GridRowSelectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggle(String rowId) {
-    if (!_isSelecting) return;
-    if (!_selectedRowIds.add(rowId)) _selectedRowIds.remove(rowId);
+  void toggle(String rowId, {List<String>? orderedRows, bool extend = false}) {
+    if (rowId.isEmpty) return;
+    _isSelecting = true;
+    final from = orderedRows?.indexOf(_anchor ?? '') ?? -1;
+    final to = orderedRows?.indexOf(rowId) ?? -1;
+    if (extend && from >= 0 && to >= 0) {
+      final first = from < to ? from : to;
+      final last = from < to ? to : from;
+      _selectedRowIds.addAll(orderedRows!.getRange(first, last + 1));
+    } else {
+      if (!_selectedRowIds.add(rowId)) _selectedRowIds.remove(rowId);
+      _anchor = rowId;
+    }
+    if (_selectedRowIds.isEmpty) {
+      _isSelecting = false;
+      _anchor = null;
+    }
     notifyListeners();
+  }
+
+  void toggleAll(Iterable<String> rowIds) {
+    final ids = rowIds.where((id) => id.isNotEmpty).toSet();
+    if (ids.isEmpty) return;
+    if (BulkCellValues.sameSelection(ids, _selectedRowIds)) {
+      finish();
+      return;
+    }
+    _isSelecting = true;
+    selectRows(ids);
   }
 
   void selectRows(Iterable<String> rowIds) {
@@ -90,9 +118,11 @@ class GridRowSelectionToolbar extends StatefulWidget {
   const GridRowSelectionToolbar({
     super.key,
     required this.controller,
+    this.showStartButton = true,
   });
 
   final GridRowSelectionController controller;
+  final bool showStartButton;
 
   @override
   State<GridRowSelectionToolbar> createState() =>
@@ -203,9 +233,11 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final isSelecting = controller.isSelecting;
     final selectedCount = controller.selectedRowIds.length;
-    final availableIds = context.watch<GridBloc>().state.rowInfos.map((row) => row.rowId).toSet();
+    final rows = context.watch<GridBloc>().state.rowInfos.map((row) => row.rowId);
+    final availableIds = (InlineSubItemsScope.of(context)?.project(rows).map((e) => e.id) ?? rows).toSet();
 
     if (!isSelecting) {
+      if (!widget.showStartButton) return const SizedBox.shrink();
       return Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(
@@ -229,7 +261,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
               onPressed: _busy || !editable || BulkCellValues.sameSelection(
                 availableIds, controller.selectedRowIds) ? null :
                   () => controller.selectRows(availableIds),
-              child: Text(bulkText(context, 'انتخاب همه ردیف‌های نمای جاری', 'Select all rows in view')),
+              child: Text(bulkText(context, 'انتخاب همه', 'Select all')),
             ),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),

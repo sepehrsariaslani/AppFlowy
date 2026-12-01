@@ -463,7 +463,7 @@ class _GridPageContentState extends State<GridPageContent> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (!widget.shrinkWrap)
-              GridRowSelectionToolbar(controller: _rowSelectionController),
+              GridRowSelectionToolbar(controller: _rowSelectionController, showStartButton: false),
             if (!widget.shrinkWrap)
               GridSubItemsButton(onOpenRow: (id) => widget.openRow(context, id)),
             if (!widget.shrinkWrap)

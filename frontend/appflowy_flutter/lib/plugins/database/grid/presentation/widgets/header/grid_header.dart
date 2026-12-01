@@ -6,6 +6,8 @@ import 'package:appflowy/plugins/database/application/field/field_controller.dar
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_inline_sub_items.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_header_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_field_actions.dart';
@@ -97,6 +99,7 @@ class _GridHeader extends StatefulWidget {
 class _GridHeaderState extends State<_GridHeader> {
   final Map<String, ValueKey<String>> _gridMap = {};
   final _scrollController = ScrollController();
+  bool _hoveringLeading = false;
 
   @override
   void dispose() {
@@ -167,8 +170,30 @@ class _GridHeaderState extends State<_GridHeader> {
   }
 
   Widget _cellLeading() {
-    return SizedBox(
-      width: context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
+    final selection = GridRowSelectionScope.maybeOf(context);
+    final rows = context.watch<GridBloc>().state.rowInfos.map((r) => r.rowId);
+    final ids = (InlineSubItemsScope.of(context)?.project(rows).map((e) => e.id) ?? rows).toSet();
+    final selected = selection?.selectedRowIds ?? const <String>{};
+    final count = selected.intersection(ids).length;
+    final editable = context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hoveringLeading = true),
+      onExit: (_) => setState(() => _hoveringLeading = false),
+      child: SizedBox(
+        width: context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
+        height: GridSize.headerHeight,
+        child: selection != null && editable && ids.isNotEmpty &&
+            (_hoveringLeading || selection.isSelecting)
+          ? Center(child: Checkbox.adaptive(
+              value: count == 0 ? false : count == ids.length ? true : null,
+              tristate: true,
+              semanticLabel: context.locale.languageCode == 'fa' ? 'انتخاب همه ردیف‌ها' : 'Select all rows',
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: (_) => selection.toggleAll(ids),
+            ))
+          : null,
+      ),
     );
   }
 }
