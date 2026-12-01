@@ -2950,13 +2950,16 @@
   "databaseForm": {
     "open": "Open form",
     "defaultTitle": "New form",
+    "defaultSuccessTitle": "Response submitted",
     "defaultSuccess": "Your response was submitted. Thank you.",
     "configure": "Configure form",
     "edit": "Edit form",
     "close": "Close",
     "title": "Form title",
     "description": "Description",
-    "successMessage": "After-submission message",
+    "afterSubmit": "After submission",
+    "successTitle": "Confirmation title",
+    "successMessage": "Confirmation message",
     "chooseFields": "Choose fields to include",
     "showWhen": "Show when",
     "alwaysShow": "Always show",
@@ -2996,7 +2999,8 @@
     "reorderHint": "Drag the handles to change question order.",
     "reorderQuestion": "Reorder question",
     "preview": "Preview form",
-    "previewNotice": "Preview only. Answers are not saved."
+    "previewSubmit": "Preview submission",
+    "previewNotice": "Preview only. Submitting here only shows the confirmation screen; no answers are saved."
   },
   "databaseTemplates": {
     "changedElsewhere": "Templates changed elsewhere. Reload to continue; your unsaved changes will be discarded.",

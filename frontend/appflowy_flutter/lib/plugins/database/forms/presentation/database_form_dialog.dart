@@ -103,6 +103,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _responseFormKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _successTitleController = TextEditingController();
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
   final _dateAnswers = <String, DateTime?>{};
@@ -152,6 +153,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   void initState() {
     super.initState();
     _titleController.text = 'databaseForm.defaultTitle'.tr();
+    _successTitleController.text = 'databaseForm.defaultSuccessTitle'.tr();
     _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
     _setDefaultFieldOptions();
     final preview = widget.previewConfiguration;
@@ -167,6 +169,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _successTitleController.dispose();
     _successMessageController.dispose();
     for (final controller in _answerControllers.values) {
       controller.dispose();
@@ -206,6 +209,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _titleController.text =
         config['title']?.toString() ?? _titleController.text;
     _descriptionController.text = config['description']?.toString() ?? '';
+    _successTitleController.text =
+        config['success_title']?.toString() ?? _successTitleController.text;
     _successMessageController.text =
         config['success_message']?.toString() ??
             _successMessageController.text;
@@ -331,26 +336,28 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   _isPreview ? 'databaseForm.close'.tr() : 'cancel'.tr(),
                 ),
               ),
-              if (!_isPreview) ...[
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _isSaving || _isSubmitting
-                      ? null
-                      : _isEditing
-                          ? _saveFormConfiguration
-                          : _submitResponse,
-                  child: _isSaving || _isSubmitting
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          _isEditing
-                              ? 'databaseForm.saveForm'.tr()
-                              : 'databaseForm.submit'.tr(),
-                        ),
-                ),
-              ],
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _isSaving || _isSubmitting
+                    ? null
+                    : _isPreview
+                        ? _submitResponse
+                        : _isEditing
+                            ? _saveFormConfiguration
+                            : _submitResponse,
+                child: _isSaving || _isSubmitting
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        _isPreview
+                            ? 'databaseForm.previewSubmit'.tr()
+                            : _isEditing
+                                ? 'databaseForm.saveForm'.tr()
+                                : 'databaseForm.submit'.tr(),
+                      ),
+              ),
             ],
           ),
         ),
@@ -401,8 +408,23 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             ),
           ),
           const SizedBox(height: 14),
+          Text(
+            'databaseForm.afterSubmit'.tr(),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _successTitleController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.successTitle'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _successMessageController,
+            minLines: 2,
+            maxLines: 4,
             decoration: InputDecoration(
               labelText: 'databaseForm.successMessage'.tr(),
               border: const OutlineInputBorder(),
@@ -1083,6 +1105,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       'version': 1,
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
+      'success_title': _successTitleController.text.trim(),
       'success_message': _successMessageController.text.trim(),
       'fields': [
         for (final field in _fields)
@@ -1194,9 +1217,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Future<void> _submitResponse() async {
-    if (_isPreview) return;
     final formState = _responseFormKey.currentState;
     if (formState == null || !formState.validate()) return;
+    if (_isPreview) {
+      setState(() => _isSubmitted = true);
+      return;
+    }
 
     _submissionFileBytes.clear();
     _responseSubmissionGeneration++;
@@ -1454,6 +1480,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Widget _buildSuccessPage(BuildContext context) {
+    final successTitle = _successTitleController.text.trim();
+    final successMessage = _successMessageController.text.trim();
+
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Column(
@@ -1466,11 +1495,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           ),
           const SizedBox(height: 16),
           Text(
-            _successMessageController.text.trim().isEmpty
-                ? 'databaseForm.defaultSuccess'.tr()
-                : _successMessageController.text.trim(),
+            successTitle.isEmpty
+                ? 'databaseForm.defaultSuccessTitle'.tr()
+                : successTitle,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            successMessage.isEmpty
+                ? 'databaseForm.defaultSuccess'.tr()
+                : successMessage,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
           const SizedBox(height: 24),
           FilledButton(
