@@ -171,16 +171,23 @@ class CellController<T, D> {
 
   /// Saves the cell data to disk. You can set [debounce] to reduce the amount
   /// of save operations, which is useful when editing a [TextField].
+  /// [canSave] is checked again when a debounced write is flushed.
   Future<void> saveCellData(
     D data, {
     bool debounce = false,
+    bool Function()? canSave,
     void Function(FlowyError?)? onFinish,
   }) async {
+    if (canSave?.call() == false) return;
     _loadDataOperation?.cancel();
     if (debounce) {
       _saveDataOperation?.cancel();
       _completer = Completer();
       _saveDataOperation = Timer(const Duration(milliseconds: 300), () async {
+        if (canSave?.call() == false) {
+          if (!(_completer?.isCompleted ?? true)) _completer!.complete();
+          return;
+        }
         final result = await _cellDataPersistence.save(
           viewId: viewId,
           cellContext: _cellContext,

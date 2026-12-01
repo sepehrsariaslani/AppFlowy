@@ -62,14 +62,16 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
-    readOnly: widget.readOnly,
+    readOnly: _isReadOnly,
+    isReadOnly: () => _isReadOnly,
   );
 
-  bool get _protectsBacking =>
-      widget.readOnly ||
-      widget.databaseController.shouldProtectRichTextField(
-        widget.cellContext.fieldId,
-      );
+  // Hide only the legacy value behind a computed field or unsafe metadata.
+  bool get _protectsBacking => widget.databaseController
+      .shouldProtectRichTextField(widget.cellContext.fieldId);
+
+  // Ordinary read-only RichText remains visible, but cannot be edited.
+  bool get _isReadOnly => widget.readOnly || _protectsBacking;
 
   @override
   void initState() {
@@ -132,7 +134,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
                 cellBloc,
                 focusNode,
                 _textEditingController,
-                readOnly: widget.readOnly,
+                readOnly: _isReadOnly,
               ),
             ),
           },
@@ -146,7 +148,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
 
   @override
   void onRequestFocus() {
-    if (!_protectsBacking) focusNode.requestFocus();
+    if (!_isReadOnly) focusNode.requestFocus();
   }
 
   @override
@@ -154,7 +156,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
 
   @override
   Future<void> focusChanged() {
-    if (!_protectsBacking &&
+    if (!_isReadOnly &&
         mounted &&
         !cellBloc.isClosed &&
         cellBloc.state.content != _textEditingController.text.trim()) {

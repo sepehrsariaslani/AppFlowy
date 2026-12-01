@@ -82,6 +82,7 @@
 - معیار خروج: migration/rollback، parity tests و sync؛ بدون تبدیل دادهٔ موجود قبل از تکمیل مسیرها.
 
 - ۱ دسامبر — audit مسیرهای title lookup مستقیم: Dashboard linked view، جست‌وجوی Timeline، فهرست بدون تاریخ Timeline و انتخاب‌گرهای والد Grid/Inline Sub-items، Sprints و Task Dependencies اکنون backing عنوان RichText محاسباتی را نمایش نمی‌دهند؛ metadata ناشناخته از guard همان DatabaseController محافظت می‌شود و cache پاک می‌شود. rendererهای عمومی `EditableTextCell` و `TextCardCell` نیز مقدار محافظت‌شده را نمایش/کپی نمی‌کنند و فوکوس ویرایش را می‌بندند. `OpenRowPageButton` هنگام metadata محافظت‌شده backing را به‌عنوان `fixedTitle` نمی‌فرستد و از fallback ترجمه‌شده استفاده می‌کند. اصلاح Chart در worktree مالک Chart ثبت شده اما در `origin/main=7f4d0d1` نیست؛ برای پرهیز از هم‌پوشانی تغییر نکرد. تست/build طبق درخواست اجرا نشد.
+- ۲ دسامبر — اصلاح رگرسیون renderer مشترک P05: `readOnly` از hide guard جدا شد؛ RichText عادی در Grid/row detail و Card نمایش داده می‌شود و فقط غیرقابل‌ویرایش است. تنها `shouldProtectRichTextField` مقدار backing و copy را پنهان می‌کند؛ computed cell همچنان read-only و بدون focus می‌ماند. `TextCellBloc` predicate زنده را در handler رویداد و درست پیش از persistence پس از debounce دوباره می‌سنجد؛ pending save با فعال‌شدن guard لغو می‌شود. `git diff --check` اجرا شد؛ تست/build طبق درخواست اجرا نشد.
 
 ## P06 — Buttons و Templates
 - [ ] P06.01 database button property، تعریف و اجرای action، مجوز و تأیید destructive actions.
