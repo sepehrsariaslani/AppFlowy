@@ -82,6 +82,11 @@ class ChartViewSettings {
     this.horizontal = false,
     this.omitZero = false,
     this.sort = 'value_desc',
+    this.axisMin,
+    this.axisMax,
+    this.referenceLines = const [],
+    this.showValues = false,
+    this.showLegend = true,
   });
 
   factory ChartViewSettings.fromExtra(String rawExtra) {
@@ -117,8 +122,13 @@ class ChartViewSettings {
         additionalMetrics: List.unmodifiable(metrics),
         filters: ChartFilterSettings.fromJson(settings['filters']),
         horizontal: settings['horizontal'] == true,
+        axisMin: _finite(settings['axis_min']),
+        axisMax: _finite(settings['axis_max']),
+        referenceLines: settings['reference_lines'] is List ? (settings['reference_lines'] as List).map(_finite).whereType<double>().take(8).toList() : const [],
+        showValues: settings['show_values'] == true,
+        showLegend: settings['show_legend'] != false,
         omitZero: settings['omit_zero'] == true,
-        sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : 'value_desc',
+        sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
@@ -157,6 +167,13 @@ class ChartViewSettings {
   final bool horizontal;
   final bool omitZero;
   final String sort;
+  final double? axisMin;
+  final double? axisMax;
+  final List<double> referenceLines;
+  final bool showValues;
+  final bool showLegend;
+
+  static double? _finite(Object? value) => value is num && value.isFinite ? value.toDouble() : null;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -174,6 +191,13 @@ class ChartViewSettings {
     bool? horizontal,
     bool? omitZero,
     String? sort,
+    double? axisMin,
+    double? axisMax,
+    bool clearAxisMin = false,
+    bool clearAxisMax = false,
+    List<double>? referenceLines,
+    bool? showValues,
+    bool? showLegend,
   }) =>
       ChartViewSettings(
         groupByFieldId:
@@ -191,6 +215,11 @@ class ChartViewSettings {
         horizontal: horizontal ?? this.horizontal,
         omitZero: omitZero ?? this.omitZero,
         sort: sort ?? this.sort,
+        axisMin: clearAxisMin ? null : axisMin ?? this.axisMin,
+        axisMax: clearAxisMax ? null : axisMax ?? this.axisMax,
+        referenceLines: referenceLines ?? this.referenceLines,
+        showValues: showValues ?? this.showValues,
+        showLegend: showLegend ?? this.showLegend,
       );
 
   Map<String, Object?> toJson() => {
@@ -208,6 +237,11 @@ class ChartViewSettings {
         'horizontal': horizontal,
         'omit_zero': omitZero,
         'sort': sort,
+        'axis_min': axisMin,
+        'axis_max': axisMax,
+        'reference_lines': referenceLines,
+        'show_values': showValues,
+        'show_legend': showLegend,
       };
 }
 
