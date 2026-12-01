@@ -619,3 +619,5 @@
 - ۱ دسامبر — P04.02 / Feed reader snapshot: fallbackهای Quote/Code/Callout و بلوک ناشناخته از surface/radius/spacing توکن‌های AppFlowy UI استفاده می‌کنند؛ indent با EdgeInsetsDirectional در RTL/LTR حفظ می‌شود. تست widget برای light/dark و LTR/RTL افزوده شد ولی اجرا نشده؛ فایل‌ها `feed_document_snapshot.dart` و `feed_document_snapshot_theme_test.dart`. این بهبود style، رندر کامل بلوک‌ها یا مجوز/Cloud را تأیید نمی‌کند.
 
 - P13: log مستقیم متن prompt/پاسخ/context/query و JSON نامعتبر در مسیرهای منتخب AI حذف شد؛ ممیزی همهٔ خطاها و سرویس‌ها، تست log capture و runtime و پاک‌سازی داده‌های قبلی انجام نشده‌اند.
+
+- P13: [قرارداد پیشنهادی append AI](notion-ai-append-contract.fa.md) مرزهای anchor و مجوز و lease و idempotency و نتیجهٔ نامشخص را تعریف می‌کند؛ backend اتمیک و QA و persistence واقعی هنوز غایب یا تأییدنشده‌اند. رابط فعلی تغییری نکرده است.

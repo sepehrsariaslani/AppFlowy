@@ -530,3 +530,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۱ دسامبر — P04.02 / CSV ردیف ۱۲۲ Feed view: بلوک‌های read-only snapshot شامل quote/code/callout و fallback ناشناخته اکنون از `AppFlowyTheme.surfaceContainerColorScheme.layer01`, `borderRadius.s` و spacing tokens استفاده می‌کنند؛ indentation همچنان `EdgeInsetsDirectional` است. تست widget برای پوستهٔ روشن/تیره و LTR/RTL افزوده شد؛ تست، analyze و build اجرا نشده‌اند. محتوای سند، مجوز، pagination، Calendar، Chart و linked view دست‌نخورده‌اند؛ Feed همچنان partial است.
 
 - ۱ دسامبر — حذف محتوای خام از logهای منتخب chat و completion و retrieval؛ ممیزی جامع log و تست runtime باز است و این تغییر agent یا automation را تکمیل نمی‌کند.
+
+- ۱ دسامبر — قرارداد پیشنهادی append اتمیک، lease و نتیجهٔ نامشخص در [سند append AI](notion-ai-append-contract.fa.md) ثبت شد؛ پیاده‌سازی backend و QA بازند و UI فعلی تغییری نکرده است.
