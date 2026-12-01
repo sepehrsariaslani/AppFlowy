@@ -3983,7 +3983,16 @@
     "loadMore": "Load more items",
     "saveFailed": "Timeline settings could not be saved.",
     "dateSaveFailed": "The date could not be saved. Values were reloaded from the database.",
-    "createFailed": "The page could not be created."
+    "createFailed": "The page could not be created.",
+    "showTable": "Show task table",
+    "hideTable": "Hide task table",
+    "search": "Search tasks",
+    "goToDate": "Go to date",
+    "layoutSettings": "Timeline layout settings",
+    "showProperties": "Show properties",
+    "setDate": "Set date",
+    "collapseChildren": "Collapse subtasks",
+    "expandChildren": "Expand subtasks"
   },
   "databaseChart": {
     "name": "Chart",

@@ -504,12 +504,8 @@ GoRoute _mobileCalendarEventsPageRoute() {
         child: MobileCalendarEventsScreen(
           calendarBloc: args[MobileCalendarEventsScreen.calendarBlocKey],
           date: args[MobileCalendarEventsScreen.calendarDateKey],
-          rowCache: args[MobileCalendarEventsScreen.calendarRowCacheKey],
-          viewId: args[MobileCalendarEventsScreen.calendarViewIdKey],
-          selectionController:
-              args[MobileCalendarEventsScreen.calendarSelectionControllerKey],
-          canSelectRows:
-              args[MobileCalendarEventsScreen.calendarCanSelectRowsKey],
+          routeLifecycle:
+              args[MobileCalendarEventsScreen.calendarRouteLifecycleKey],
         ),
         name: MobileCalendarEventsScreen.routeName,
       );

@@ -465,21 +465,40 @@ class _TimelinePageState extends State<TimelinePage> {
     bool moreDates,
   ) {
     final colors = Theme.of(context).colorScheme;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Theme(
       data: databaseFeatureTheme(context),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
         child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            IconButton(tooltip: _showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول',
+            IconButton(
+              tooltip: _showTaskTable
+                  ? 'databaseTimeline.hideTable'.tr()
+                  : 'databaseTimeline.showTable'.tr(),
               onPressed: _savingTableVisibility || _savingLayout ? null : () => _toggleTaskTable(editable),
-              icon: Icon(_showTaskTable ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left, size: 18)),
+              icon: Icon(
+                _showTaskTable
+                    ? (isRtl
+                        ? Icons.keyboard_double_arrow_left
+                        : Icons.keyboard_double_arrow_right)
+                    : (isRtl
+                        ? Icons.keyboard_double_arrow_right
+                        : Icons.keyboard_double_arrow_left),
+                size: 18,
+              ),
+            ),
             if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
             Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
               style: Theme.of(context).textTheme.bodySmall),
             PopupMenuButton<TimelineScale>(
-              enabled: !_savingLayout && !_savingScale && _activeDateDrag == null && _creationAnchor == null, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
+              enabled: !_savingLayout &&
+                  !_savingScale &&
+                  _activeDateDrag == null &&
+                  _creationAnchor == null,
+              tooltip: 'databaseTimeline.scale'.tr(),
+              onSelected: (scale) => _saveScale(scale, editable: editable),
               itemBuilder: (_) => [for (final scale in TimelineScale.values)
                 PopupMenuItem(value: scale, child: Row(children: [
                   SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
@@ -488,21 +507,41 @@ class _TimelinePageState extends State<TimelinePage> {
               child: Padding(padding: const EdgeInsets.all(8), child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(_scaleLabel(_settings.scale)), const Icon(Icons.expand_more, size: 16),
               ]))),
-            IconButton(tooltip: 'بازه قبلی', onPressed: () => _moveRange(-1), icon: const Icon(Icons.chevron_left, size: 20)),
-            TextButton(onPressed: () => _goToDate(DateTime.now()), child: const Text('امروز')),
-            IconButton(tooltip: 'بازه بعدی', onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
+            IconButton(
+              tooltip: 'databaseTimeline.previousRange'.tr(),
+              onPressed: () => _moveRange(-1),
+              icon: Icon(
+                isRtl ? Icons.chevron_right : Icons.chevron_left,
+                size: 20,
+              ),
+            ),
+            TextButton(onPressed: () => _goToDate(DateTime.now()), child: Text('databaseTimeline.today'.tr())),
+            IconButton(
+              tooltip: 'databaseTimeline.nextRange'.tr(),
+              onPressed: () => _moveRange(1),
+              icon: Icon(
+                isRtl ? Icons.chevron_left : Icons.chevron_right,
+                size: 20,
+              ),
+            ),
             TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
               child: Text('بدون تاریخ (${_persianDigits(undatedRows.length.toString())}${moreDates ? '+' : ''})')),
-            IconButton(tooltip: 'جست‌وجوی وظایف', icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
+            IconButton(
+              tooltip: 'databaseTimeline.search'.tr(),
+              icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
               onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; })),
             TextButton.icon(onPressed: _calendarBusy ? null : _openCalendar,
               icon: const Icon(Icons.calendar_month_outlined, size: 16), label: const Text('مدیریت در تقویم')),
-            IconButton(tooltip: 'رفتن به تاریخ', icon: const Icon(Icons.calendar_today_outlined, size: 18),
+            IconButton(
+              tooltip: 'databaseTimeline.goToDate'.tr(),
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
               onPressed: () async {
                 final date = await _pickDate(_rangeStart);
                 if (mounted && date != null) _goToDate(date);
               }),
-            IconButton(tooltip: 'تنظیمات چیدمان', icon: const Icon(Icons.tune, size: 20),
+            IconButton(
+              tooltip: 'databaseTimeline.layoutSettings'.tr(),
+              icon: const Icon(Icons.tune, size: 20),
               onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
             if (!UniversalPlatform.isMobile)
               AppFlowyPopover(
@@ -511,7 +550,11 @@ class _TimelinePageState extends State<TimelinePage> {
                 direction: PopoverDirection.bottomWithCenterAligned,
                 offset: const Offset(0, 8),
                 triggerActions: PopoverTriggerFlags.none,
-                child: IconButton(tooltip: 'نمایش ویژگی‌ها', onPressed: _propertySettingsController.show, icon: const Icon(Icons.visibility_outlined, size: 18)),
+                child: IconButton(
+                  tooltip: 'databaseTimeline.showProperties'.tr(),
+                  onPressed: _propertySettingsController.show,
+                  icon: const Icon(Icons.visibility_outlined, size: 18),
+                ),
                 popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
                   databaseController: widget.databaseController,
                   settingsKey: appFlowyTimelineViewSettingsKey,
@@ -626,7 +669,9 @@ class _TimelinePageState extends State<TimelinePage> {
                   return _readTitle(row.rowId, primary.id);
                 }), builder: (context, snap) => Text(snap.hasError ? 'خواندن ناموفق' : snap.data?.isNotEmpty == true ? snap.data! : 'بدون عنوان')),
                 onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); })),
-              if (editable) IconButton(tooltip: 'تعیین تاریخ شمسی', icon: const Icon(Icons.event_available, size: 18),
+              if (editable) IconButton(
+                tooltip: 'databaseTimeline.setDate'.tr(),
+                icon: const Icon(Icons.event_available, size: 18),
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   final date = await _pickDate(DateTime.now());
@@ -1062,11 +1107,17 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _expandTaskButton(SubItemEntry entry) => SizedBox(width: 24, height: 28, child: IconButton(
     padding: EdgeInsets.zero, iconSize: 16,
-    tooltip: _collapsedTasks.contains(entry.id) ? 'باز کردن زیرمجموعه‌ها' : 'بستن زیرمجموعه‌ها',
+    tooltip: _collapsedTasks.contains(entry.id)
+        ? 'databaseTimeline.expandChildren'.tr()
+        : 'databaseTimeline.collapseChildren'.tr(),
     onPressed: () => setState(() {
       if (!_collapsedTasks.add(entry.id)) _collapsedTasks.remove(entry.id);
     }),
-    icon: Icon(_collapsedTasks.contains(entry.id) ? Icons.chevron_left : Icons.expand_more),
+    icon: Icon(_collapsedTasks.contains(entry.id)
+        ? (Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_right
+            : Icons.chevron_left)
+        : Icons.expand_more),
   ));
 
   Widget _buildLaneGrid(BuildContext context) {
