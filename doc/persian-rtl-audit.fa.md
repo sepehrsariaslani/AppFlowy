@@ -60,7 +60,7 @@
 
 ### تنظیمات Workspace و رنگ سند — ۶۱ کلید دارای call site؛ QA باز
 
-۴۷ کلید `settings.workspacePage.*` از ۴۹ و ۱۴ کلید `settings.appearance.documentSettings.*` از ۱۵ منتقل شدند؛ هر ۶۱ کلید call site مستقیم Dart دارند و ساختار/placeholder با en-US برابر است. سه کلید `settings.workspacePage.appearance.description`، `settings.workspacePage.resetWidth.resetSuccess` و `settings.appearance.documentSettings.changeWidth` بدون ارجاع مستقیم باقی ماندند. تغییر رفتار یا رنگ انجام نشد. کاتالوگ: «Workspace settings»، data row 323 (CSV line 324). QA اجرایی باز است.
+۴۷ کلید `settings.workspacePage.*` از ۴۹ و ۱۴ کلید `settings.appearance.documentSettings.*` از ۱۵ منتقل شدند؛ هر ۶۱ کلید call site مستقیم Dart دارند و ساختار/placeholder با en-US برابر است. سه کلید `settings.workspacePage.appearance.description`، `settings.workspacePage.resetWidth.resetSuccess` و `settings.appearance.documentSettings.changeWidth` بدون ارجاع مستقیم باقی ماندند. تطبیق رشته‌های موجود نشان داد `workspace.failedToLoad` نام محصول را hardcode کرده بود؛ placeholder `@:appName` تکمیل شد و کلید حفظ شد (Workspace switcher, data row 324). تغییر رفتار یا رنگ انجام نشد. کاتالوگ تنظیمات: «Workspace settings»، data row 323 (CSV line 324). QA اجرایی باز است.
 
 ### newSettings — ترجمهٔ ۳۷ کلید مستقیم؛ QA باز
 
