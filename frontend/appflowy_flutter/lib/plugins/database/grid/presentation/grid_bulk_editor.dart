@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/domain/bulk_cell_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -212,7 +213,7 @@ Future<void> showDatabaseBulkEdit({
       message('ویژگی قابل ویرایش گروهی یافت نشد.', 'No supported editable properties.');
       return;
     }
-    final draft = await showDialog<GridBulkEditDraft>(
+    final draft = await showDatabaseFeatureDialog<GridBulkEditDraft>(
       context: context,
       builder: (_) => GridBulkEditor(fields: fields, rowCount: selected.length),
     );
