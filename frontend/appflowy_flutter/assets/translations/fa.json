@@ -232,7 +232,7 @@
       "reportIssue": "گزارش مشکل",
       "reportIssueOnGithub": "گزارش مشکل در GitHub"
     },
-    "failedToLoad": "مشکلی پیش آمد؛ بارگیری فضای کاری ناموفق بود. همهٔ نمونه‌های باز AppFlowy را ببندید و دوباره تلاش کنید.",
+    "failedToLoad": "مشکلی پیش آمد؛ بارگیری فضای کاری ناموفق بود. همهٔ نمونه‌های باز @:appName را ببندید و دوباره تلاش کنید.",
     "fetchWorkspacesFailed": "دریافت فضاهای کاری ناموفق بود",
     "importFromNotion": "واردکردن از Notion",
     "leaveCurrentWorkspace": "ترک فضای کاری",
