@@ -521,3 +521,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - فقط `git diff --check` اجرا شد؛ تست/analyze/build و Cloud در صف QA گروهی باقی‌اند. Inventory ردیف Map view همچنان «غایب» است. گام بعد: تثبیت upstream schema/API و سپس round-trip field/cell در Rust و Flutter.
 
 - ۱ دسامبر — P02.02 / ردیف کاتالوگ ۲۷۶ «Sidebar edit controls»: کارت بازخورد drag صفحه در درخت sidebar از `AppFlowyTheme.of(context).surfaceColorScheme.primary` و `borderRadius.m` استفاده می‌کند؛ سفید/مشکی ثابت حذف شد تا تم سفارشی و روشن/تیره رعایت شوند. تست widget برای هر دو پوسته افزوده شد؛ تست، analyze و build اجرا نشده‌اند. این فقط بهبود نمایش feedback است؛ DnD، مجوز، pointer/RTL و QA واقعی همچنان بازند.
+
+- ۱ دسامبر — append پیام AI در صفحهٔ موجود به دلیل race anchor و مالکیت session fail closed شد؛ قرارداد اتمیک backend و lease و تست هم‌زمانی برای بازفعال‌سازی لازم‌اند.

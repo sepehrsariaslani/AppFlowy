@@ -129,7 +129,7 @@
 - معیار خروج: رفتار DST، همگام‌سازی و حفظ منطقهٔ زمانی/تاریخ.
 
 ## P13 — AI و Agents
-- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج دستی پیام در صفحه بررسی مجوز/قفل و خطای بارگیری دارد؛ تأیید ذخیرهٔ پایدار، QA و کنترل سرور بازند.
+- ممیزی و مرزهای تغییر محلی: [P11/P13](notion-p11-p13-audit.fa.md). درج پیام chat در صفحهٔ موجود تا قرارداد اتمیک و lease غیرفعال است؛ ذخیرهٔ پایدار، QA و کنترل سرور بازند.
 - [ ] P13.01 مدل محلی/ابری، scope و permissions، citations، search و chat history.
 - [ ] P13.02 agent builder، instructions، tools، trigger، runs/log و cancel.
 - [ ] P13.03 autofill، AI editing، meeting/action items، memory و opt-in.
@@ -427,3 +427,5 @@ flutter build macos --debug
 - ۱ دسامبر — fix: audit RTL سوییچر Workspace؛ P01.08/P02.01، CSV data row 324. overlay آیکون پیشرو و اقدام انتهایی به `PositionedDirectional` و فاصلهٔ اقدام به `EdgeInsetsDirectional` تغییر کرد تا با ترتیب جهت‌دار دکمه هم‌راستا باشد. تست، build و QA اجرا نشده‌اند و طبق صف پروژه باقی می‌مانند.
 
 - ۱ دسامبر — fix: هم‌نسل‌کردن summary و محدودکردن درخواست صفحهٔ Gallery/List؛ P04.01. `DatabaseController._loadGroups` دیگر summary بدون generation نمی‌فرستد؛ `GalleryPage` initial/refresh را با `RequestGeneration` می‌خواند و پاسخ موفق، خطای نتیجه و exception دیررس را پس از نسل جدید نادیده می‌گیرد. scheduler چهار درخواست صفحهٔ گروه را هم‌زمان اجرا می‌کند. selection با حذف واقعی پاک می‌شود و ID درج‌شدهٔ مجدد برای جابه‌جایی حذف محسوب نمی‌شود؛ union گروه/cache برای prune انتخاب حذف شد. تست‌های gate و انتخاب افزوده شدند؛ هیچ تست، analyze یا build اجرا نشده و طبق صف پس از پایان کدنویسی P04 اجرا می‌شود. `DatabasePB.rows` و `RowCache` همچنان eager هستند. Cloud در صف پایانی باقی است. گام بعد: تولید binding/اجرای تست یکپارچهٔ Rust-Dart و QA با اعلان هم‌زمان، مجوز، قفل و Sync.
+
+- ۱ دسامبر — fix: گارد fail closed برای append پاسخ AI بر پایهٔ `2186dd8`؛ P13. `chat_edit_document_service.dart` پیش از open/write/close نتیجهٔ unavailable می‌دهد؛ رابط و ترجمه‌های فارسی/انگلیسی پیام مناسب دارند. `chat_append_guard_test.dart` برای درخواست هم‌زمان و خالی نوشته شد؛ atomicity و lease و مجوز backend و persistence و QA بازند. بررسی diff و `git diff --check` و parse ترجمه/CSV؛ تست/analyze/build/Cloud طبق برنامه اجرا نشده‌اند.
