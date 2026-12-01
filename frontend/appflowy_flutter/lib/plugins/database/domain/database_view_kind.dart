@@ -224,6 +224,7 @@ class DashboardCardSettings {
     required this.chart,
     this.wide = false,
     this.height = 380,
+    this.linkedView = false,
     this.sourceViewId,
   });
   final String id;
@@ -231,6 +232,7 @@ class DashboardCardSettings {
   final ChartViewSettings chart;
   final bool wide;
   final double height;
+  final bool linkedView;
   /// Null is the dashboard's own view (legacy cards keep their source).
   final String? sourceViewId;
 
@@ -245,20 +247,22 @@ class DashboardCardSettings {
       title: raw['title'] as String,
       chart: ChartViewSettings.fromJson(raw['chart']),
       wide: raw['wide'] == true,
+      linkedView: raw['linked_view'] == true,
       height: raw['height'] is num && (raw['height'] as num).isFinite
           ? (raw['height'] as num).clamp(240, 720).toDouble() : 380,
     );
   }
 
-  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide, double? height,
+  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide, double? height, bool? linkedView,
     String? sourceViewId, bool clearSource = false}) =>
     DashboardCardSettings(id: id, title: title ?? this.title,
       chart: chart ?? this.chart, wide: wide ?? this.wide,
       height: height ?? this.height,
+      linkedView: linkedView ?? this.linkedView,
       sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
 
   Map<String, Object?> toJson() => {
-    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide, 'height': height,
+    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide, 'height': height, 'linked_view': linkedView,
     if (sourceViewId != null) 'source_view_id': sourceViewId,
   };
 }
