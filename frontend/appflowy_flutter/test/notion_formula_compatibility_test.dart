@@ -195,6 +195,38 @@ void main() {
       expect(() => evaluate('1 /* unfinished'), throwsFormatException);
     });
 
+    test('function and method calls use matching semantics', () {
+      for (final (function, method, expected) in <(String, String, Object?)>[
+        ('sum([1, 2, 3])', '[1, 2, 3].sum()', 6),
+        ('includes([1, 2], 2)', '[1, 2].includes(2)', true),
+        ('slice([1, 2, 3], 1)', '[1, 2, 3].slice(1)', [2, 3]),
+        ('join(["a", "b"], ", ")', '["a", "b"].join(", ")', 'a, b'),
+        ('substring("Notion", 0, 3)', '"Notion".substring(0, 3)', 'Not'),
+        ('replaceAll("aba", "a", "x")', '"aba".replaceAll("a", "x")', 'xbx'),
+        ('format(true)', 'true.format()', 'true'),
+      ]) {
+        expect(evaluate(function), expected);
+        expect(evaluate(method), expected);
+      }
+    });
+
+    test('formula string conversion is independent of localized cell text', () {
+      expect(evaluate('format(true)'), 'true');
+      expect(evaluate('format(false)'), 'false');
+      expect(evaluate('format(0.123456789)'), '0.123456789');
+      expect(evaluate('format([1, 2, 3])'), '1, 2, 3');
+      expect(evaluate('"value: " + true'), 'value: true');
+    });
+
+    test('typed equality and list property access', () {
+      expect(evaluate('[1, [2, 3]] == [1, [2, 3]]'), isTrue);
+      expect(evaluate('[1, 2] == [2, 1]'), isFalse);
+      expect(evaluate('[1, 2, 3].length'), 3);
+      expect(evaluate('["a", "bb"].filter(current.length > 1)'), ['bb']);
+      expect(evaluate('!([1, 2].includes(2))'), isFalse);
+      expect(evaluate('!([1, 2].includes(3))'), isTrue);
+    });
+
     test('incorrect function arity still reports an error', () {
       expect(() => evaluate('"12".toNumber(1)'), throwsFormatException);
       expect(() => evaluate('toNumber()'), throwsFormatException);
