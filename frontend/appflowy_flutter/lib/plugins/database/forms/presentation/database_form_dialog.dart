@@ -117,6 +117,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _requiredByFieldId = <String, bool>{};
   final _questionTitleByFieldId = <String, String>{};
   final _questionDescriptionByFieldId = <String, String>{};
+  final _longAnswerByFieldId = <String, bool>{};
+  final _choiceDisplayByFieldId = <String, String>{};
+  final _maxSelectionsTextByFieldId = <String, String>{};
   final _conditionByFieldId = <String, Map<String, String>>{};
   final _fieldOrder = <String>[];
 
@@ -241,6 +244,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             (saved['description'] ?? saved['question_description'])
                     ?.toString() ??
                 '';
+        if (saved['long_answer'] is bool) {
+          _longAnswerByFieldId[id] = saved['long_answer'] as bool;
+        }
+        final choiceDisplay = saved['choice_display']?.toString();
+        if (choiceDisplay == 'dropdown' || choiceDisplay == 'list') {
+          _choiceDisplayByFieldId[id] = choiceDisplay;
+        }
+        final maxSelections = saved['max_selections'];
+        if (maxSelections is num && maxSelections > 0) {
+          _maxSelectionsTextByFieldId[id] = maxSelections.toInt().toString();
+        } else if (maxSelections is String) {
+          _maxSelectionsTextByFieldId[id] = maxSelections;
+        }
         final condition = saved['condition'];
         if (condition is Map) {
           final sourceId = condition['field_id']?.toString();
@@ -605,6 +621,58 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               border: const OutlineInputBorder(),
             ),
           ),
+          if (field.fieldType == FieldType.RichText) ...[
+            const SizedBox(height: 4),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('databaseForm.longAnswer'.tr()),
+              value: _longAnswerByFieldId[field.id] ?? false,
+              onChanged: (value) => setState(() {
+                _longAnswerByFieldId[field.id] = value;
+              }),
+            ),
+          ],
+          if (field.fieldType == FieldType.SingleSelect ||
+              field.fieldType == FieldType.MultiSelect) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: _choiceDisplayForField(field),
+              decoration: InputDecoration(
+                labelText: 'databaseForm.showOptionsAs'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'list',
+                  child: Text('databaseForm.optionsAsList'.tr()),
+                ),
+                DropdownMenuItem(
+                  value: 'dropdown',
+                  child: Text('databaseForm.optionsAsDropdown'.tr()),
+                ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _choiceDisplayByFieldId[field.id] = value);
+              },
+            ),
+          ],
+          if (field.fieldType == FieldType.MultiSelect) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('max-selections-${field.id}'),
+              initialValue: _maxSelectionsTextByFieldId[field.id] ?? '',
+              keyboardType: TextInputType.number,
+              onChanged: (value) =>
+                  _maxSelectionsTextByFieldId[field.id] = value.trim(),
+              decoration: InputDecoration(
+                labelText: 'databaseForm.maxSelections'.tr(),
+                hintText: 'databaseForm.noSelectionLimit'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -614,6 +682,29 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final title = _questionTitleByFieldId[field.id]?.trim() ?? '';
     return title.isEmpty ? field.name : title;
   }
+
+  String _choiceDisplayForField(FieldInfo field) =>
+      _choiceDisplayByFieldId[field.id] ??
+      (field.fieldType == FieldType.SingleSelect ? 'dropdown' : 'list');
+
+  int? _maxSelectionsForField(String fieldId) {
+    final text = _maxSelectionsTextByFieldId[fieldId]?.trim() ?? '';
+    if (text.isEmpty) return null;
+    return _parseMaxSelections(text);
+  }
+
+  int? _parseMaxSelections(String text) {
+    if (!_hasValidNumberGrouping(text)) return null;
+    final value = int.tryParse(_normalizeNumber(text));
+    return value != null && value > 0 ? value : null;
+  }
+
+  bool _hasInvalidMaxSelections() => _visibleFields.any((field) {
+        if (field.fieldType != FieldType.MultiSelect) return false;
+        final text = _maxSelectionsTextByFieldId[field.id]?.trim() ?? '';
+        if (text.isEmpty) return false;
+        return _parseMaxSelections(text) == null;
+      });
 
   ButtonStyle? _submitButtonStyle(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -846,7 +937,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.RichText:
         return TextFormField(
           controller: _answerController(field.id),
-          maxLines: field.isPrimary ? 1 : 3,
+          maxLines: _longAnswerByFieldId[field.id] == true
+              ? 5
+              : field.isPrimary
+                  ? 1
+                  : 3,
           decoration: InputDecoration(
             labelText: label,
             border: const OutlineInputBorder(),
@@ -953,7 +1048,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           },
         );
       case FieldType.SingleSelect:
-        return _buildSingleSelectField(context, field, label, required);
+        return _choiceDisplayForField(field) == 'list'
+            ? _buildSingleSelectList(context, field, label, required)
+            : _buildSingleSelectField(context, field, label, required);
       case FieldType.MultiSelect:
         return _buildMultiSelectField(context, field, label, required);
       case FieldType.Media:
@@ -1103,6 +1200,44 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
+  Widget _buildSingleSelectList(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    final options = _selectOptions(field);
+    return FormField<String>(
+      initialValue: _singleSelectAnswers[field.id],
+      validator: (value) =>
+          required && value == null ? 'databaseForm.requiredError'.tr() : null,
+      builder: (fieldState) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          for (final option in options)
+            RadioListTile<String>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(option.name),
+              value: option.id,
+              groupValue: fieldState.value,
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _singleSelectAnswers[field.id] = value);
+                fieldState.didChange(value);
+              },
+            ),
+          if (fieldState.errorText != null)
+            Text(
+              fieldState.errorText!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMultiSelectField(
     BuildContext context,
     FieldInfo field,
@@ -1110,35 +1245,131 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     bool required,
   ) {
     final options = _selectOptions(field);
+    final maxSelections = _maxSelectionsForField(field.id);
     return FormField<Set<String>>(
       initialValue: Set<String>.from(_multiSelectAnswers[field.id] ?? {}),
-      validator: (value) => required && (value?.isEmpty ?? true)
-          ? 'databaseForm.requiredError'.tr()
-          : null,
+      validator: (value) {
+        if (required && (value?.isEmpty ?? true)) {
+          return 'databaseForm.requiredError'.tr();
+        }
+        if (maxSelections != null && (value?.length ?? 0) > maxSelections) {
+          return 'databaseForm.selectionLimitError'
+              .tr(namedArgs: {'count': maxSelections.toString()});
+        }
+        return null;
+      },
       builder: (fieldState) {
         final selectedIds = fieldState.value ?? <String>{};
+        final selectedLabels = options
+            .where((option) => selectedIds.contains(option.id))
+            .map((option) => option.name)
+            .join(', ');
+
+        void updateSelection(String optionId, bool selected) {
+          final updated = Set<String>.from(selectedIds);
+          if (selected) {
+            if (maxSelections != null && selectedIds.length >= maxSelections) {
+              return;
+            }
+            updated.add(optionId);
+          } else {
+            updated.remove(optionId);
+          }
+          setState(() => _multiSelectAnswers[field.id] = updated);
+          fieldState.didChange(updated);
+        }
+
+        final selectionHint = maxSelections == null
+            ? null
+            : 'databaseForm.maxSelectionsHint'
+                .tr(namedArgs: {'count': maxSelections.toString()});
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: Theme.of(context).textTheme.titleSmall),
-            for (final option in options)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(option.name),
-                value: selectedIds.contains(option.id),
-                onChanged: (checked) {
-                  final updated = Set<String>.from(selectedIds);
-                  if (checked == true) {
-                    updated.add(option.id);
-                  } else {
-                    updated.remove(option.id);
-                  }
-                  setState(() => _multiSelectAnswers[field.id] = updated);
-                  fieldState.didChange(updated);
-                },
-              ),
-            if (fieldState.errorText != null)
+            if (_choiceDisplayForField(field) == 'dropdown')
+              InputDecorator(
+                decoration: InputDecoration(
+                  labelText: label,
+                  helperText: selectionHint,
+                  errorText: fieldState.errorText,
+                  border: const OutlineInputBorder(),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: null,
+                    hint: Text(
+                      selectedLabels.isEmpty
+                          ? 'databaseForm.chooseOptions'.tr()
+                          : selectedLabels,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    items: [
+                      for (final option in options)
+                        DropdownMenuItem(
+                          value: option.id,
+                          enabled: selectedIds.contains(option.id) ||
+                              maxSelections == null ||
+                              selectedIds.length < maxSelections,
+                          child: Row(
+                            children: [
+                              Icon(
+                                selectedIds.contains(option.id)
+                                    ? Icons.check_box
+                                    : Icons.check_box_outline_blank,
+                                color: selectedIds.contains(option.id)
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  option.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    onChanged: (optionId) {
+                      if (optionId == null) return;
+                      updateSelection(
+                        optionId,
+                        !selectedIds.contains(optionId),
+                      );
+                    },
+                  ),
+                ),
+              )
+            else ...[
+              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              if (selectionHint != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  selectionHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              for (final option in options)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(option.name),
+                  value: selectedIds.contains(option.id),
+                  onChanged: selectedIds.contains(option.id) ||
+                          maxSelections == null ||
+                          selectedIds.length < maxSelections
+                      ? (checked) => updateSelection(option.id, checked == true)
+                      : null,
+                ),
+            ],
+            if (_choiceDisplayForField(field) != 'dropdown' &&
+                fieldState.errorText != null)
               Text(
                 fieldState.errorText!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -1188,6 +1419,14 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 _questionDescriptionByFieldId[field.id]?.trim() ?? '',
             'required': field.fieldType != FieldType.Checkbox &&
                 (_requiredByFieldId[field.id] ?? false),
+            if (field.fieldType == FieldType.RichText)
+              'long_answer': _longAnswerByFieldId[field.id] ?? false,
+            if (field.fieldType == FieldType.SingleSelect ||
+                field.fieldType == FieldType.MultiSelect)
+              'choice_display': _choiceDisplayForField(field),
+            if (field.fieldType == FieldType.MultiSelect &&
+                _maxSelectionsForField(field.id) != null)
+              'max_selections': _maxSelectionsForField(field.id),
             if (_conditionByFieldId[field.id] != null)
               'condition': _conditionByFieldId[field.id],
           },
@@ -1197,6 +1436,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<void> _openPreview() async {
     if (_isPreview || _isSaving) return;
+    if (_hasInvalidMaxSelections()) {
+      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
+      return;
+    }
     final configuration = _formConfiguration();
     await showDatabaseFeatureDialog<void>(
       context: context,
@@ -1230,6 +1473,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
     if (_visibleFields.isEmpty) {
       setState(() => _error = 'databaseForm.chooseOneField'.tr());
+      return;
+    }
+    if (_hasInvalidMaxSelections()) {
+      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
       return;
     }
     if (_visibleFields.any((field) {
