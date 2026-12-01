@@ -17,6 +17,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
+import 'package:appflowy/plugins/database/widgets/card/list_row_conditional_color.dart';
 import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/cell/card_cell_style_maps/desktop_board_card_cell_style.dart';
@@ -796,6 +797,21 @@ class _GalleryPageState extends State<GalleryPage> {
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
       forcePrimary: true,
     );
+    final colorFieldId = widget.isListView ? _listSettings.colorFieldId : null;
+    final colorField = colorFieldId == null
+        ? null
+        : databaseController.fieldController.getField(colorFieldId);
+    final Widget rowCard = colorField != null &&
+            (colorField.fieldType == FieldType.SingleSelect ||
+                colorField.fieldType == FieldType.MultiSelect)
+        ? ListRowConditionalColor(
+            key: ValueKey('${widget.view.id}_${rowMeta.id}_$colorFieldId'),
+            databaseController: databaseController,
+            rowId: rowMeta.id,
+            fieldId: colorFieldId,
+            child: card,
+          )
+        : card;
 
     return Row(
       children: [
@@ -821,7 +837,7 @@ class _GalleryPageState extends State<GalleryPage> {
         Expanded(
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: minRowHeight),
-            child: card,
+            child: rowCard,
           ),
         ),
       ],

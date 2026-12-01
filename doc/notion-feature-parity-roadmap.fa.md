@@ -553,3 +553,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - `FeedReferencePreview`، `DashboardSourceSession` و `RollupFieldService` شناسه‌های computed را از `ComputedFieldMetadata` می‌گیرند؛ exception ناشی از JSON/نسخه/تعریف نامعتبر به حالت خطا/رد منبع می‌رود. Dashboard chart از همان source IDs استفاده می‌کند.
 - شکاف دقیق در Chart مستقل: `ChartPage._filterFields` فقط `isFormulaField`، `isRollupField` و `sourceComputedFieldIds` را حذف می‌کند. اگر `DatabaseController` metadata ناخوانا داشته باشد، guard همهٔ RichTextها را read-only می‌کند اما Chart همچنان اجازهٔ استفاده از آن‌ها به‌عنوان گروه/فیلتر را می‌دهد. این یافته به هماهنگ‌کنندهٔ گفت‌وگوی فعال Chart گزارش شد؛ فایل Chart عمداً در این شاخه دست‌نخورده ماند.
 - تنها تغییر این ممیزی `row_page_button.dart` است؛ `git diff --check` پاک بود. تست، analyze و build اجرا نشدند. گام بعد: هماهنگی اصلاح Chart و سپس QA مصرف‌کننده‌های metadata ناخوانا؛ مهاجرت بومی Collab/Rust و پشتیبانی query همچنان بازند.
+
+
+### P04.01 — ممیزی viewهای Notion و رنگ گزینهٔ List (۲ دسامبر ۲۰۲۶)
+
+- گزارش [ممیزی parity نماها](notion-view-parity-audit.fa.md) فهرست viewهای فعلی Notion را با کد و inventory محلی تطبیق می‌دهد: Table/Grid، Board، Calendar، Timeline، List، Gallery، Chart، Dashboard، Feed، Map و Forms. Map به دلیل نبود Location ذخیره‌شده و قرارداد upstream در این checkout پیاده‌سازی نمی‌شود.
+- List اکنون یک property از نوع Select/Multi-select را برای tint پس‌زمینهٔ ردیف انتخاب می‌کند؛ برای چندانتخابی، نخستین مقدار انتخاب‌شده رنگ می‌دهد. رنگ‌ها از tint گزینه و surface semantic theme ساخته می‌شوند. تنظیم در metadata همان view است، بدون تغییر مدل row/cell یا schema. این فقط گام اول conditional color است؛ ruleهای سفارشی/چندگانه و سایر viewها و property typeها بازند.
+- تست round-trip تنظیمات نوشته شد؛ اجرا و Flutter QA هنوز pending است. `git diff --check` gate تحویل است. گام بعد: تست هدفمند و QA مجوز، روشن/تیره و fa/en RTL/LTR، سپس تعمیم rule engine به Board/Calendar/Feed یا تعیین قرارداد API upstream برای Map و native layout.

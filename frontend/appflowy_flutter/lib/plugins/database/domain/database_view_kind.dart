@@ -564,7 +564,10 @@ bool isFeedDatabaseView(ViewPB view) =>
 enum ListRowDensity { compact, comfortable }
 
 class ListViewSettings {
-  const ListViewSettings({this.rowDensity = ListRowDensity.compact});
+  const ListViewSettings({
+    this.rowDensity = ListRowDensity.compact,
+    this.colorFieldId,
+  });
 
   factory ListViewSettings.fromExtra(String rawExtra) {
     try {
@@ -572,11 +575,15 @@ class ListViewSettings {
       if (decoded is! Map) return const ListViewSettings();
       final settings = decoded[appFlowyListViewSettingsKey];
       if (settings is! Map) return const ListViewSettings();
+      final rawColorFieldId = settings['color_field_id'];
       return ListViewSettings(
         rowDensity: ListRowDensity.values.firstWhere(
           (density) => density.name == settings['row_density'],
           orElse: () => ListRowDensity.compact,
         ),
+        colorFieldId: rawColorFieldId is String && rawColorFieldId.isNotEmpty
+            ? rawColorFieldId
+            : null,
       );
     } on FormatException {
       return const ListViewSettings();
@@ -584,11 +591,23 @@ class ListViewSettings {
   }
 
   final ListRowDensity rowDensity;
+  final String? colorFieldId;
 
-  ListViewSettings copyWith({ListRowDensity? rowDensity}) =>
-      ListViewSettings(rowDensity: rowDensity ?? this.rowDensity);
+  ListViewSettings copyWith({
+    ListRowDensity? rowDensity,
+    String? colorFieldId,
+    bool clearColorFieldId = false,
+  }) =>
+      ListViewSettings(
+        rowDensity: rowDensity ?? this.rowDensity,
+        colorFieldId:
+            clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
+      );
 
-  Map<String, Object?> toJson() => {'row_density': rowDensity.name};
+  Map<String, Object?> toJson() => {
+        'row_density': rowDensity.name,
+        if (colorFieldId != null) 'color_field_id': colorFieldId,
+      };
 }
 
 String listDatabaseViewExtra() => jsonEncode({

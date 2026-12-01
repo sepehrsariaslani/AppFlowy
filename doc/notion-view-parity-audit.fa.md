@@ -1,0 +1,39 @@
+# ممیزی نماهای دیتابیس AppFlowy در برابر Notion
+
+تاریخ ممیزی: ۲ دسامبر ۲۰۲۶
+مبنای محلی: `origin/main` در `7f4d0d1`؛ شواهد کد و وضعیت‌ها از کاتالوگ ۳۲۶تایی و roadmap همین checkout گرفته شده‌اند.
+
+## نماها و وضعیت فعلی
+
+Notion تنظیمات view را per-view نگه می‌دارد و برای layout، visibility property، filter، sort، group و sub-group کنترل جدا دارد. صفحات در Side peek، Center peek یا Full page باز می‌شوند؛ چیدمان پیش‌فرض به نوع نما وابسته است. AppFlowy این رفتارها را در چند نما پوشش می‌دهد، اما بعضی layoutهای شخصی هنوز metadata روی Grid هستند، نه قرارداد native Rust/Collab. برای مقایسهٔ قابلیت‌های جاری Notion به [راهنمای viewها و گروه‌بندی](https://www.notion.com/help/views-filters-and-sorts) و [فهرست راهنماهای database view](https://www.notion.com/help/category/database-views/all) رجوع شد.
+
+| View در Notion | وضع AppFlowy در مبنای ممیزی | شکاف باقی‌ماندهٔ شاخص |
+|---|---|---|
+| Table | Grid دسکتاپ و موبایل، filter/sort، property و عملیات انتخاب ردیف دارد. | ویرایش گروهی و freeze ستون‌ها؛ QA کامل. |
+| Board | گروه‌بندی کارت‌ها، تنظیم property و انتخاب چند کارت دارد. | layout و query هنوز در بخش‌هایی Grid-backed است؛ color rules عمومی و QA بازند. |
+| Calendar | view تاریخ‌محور، تنظیم هفته و property کارت دارد؛ agenda موبایل از رویدادهای واقعی می‌آید. | Calendar یکپارچهٔ چندمنبعی و conditional color عمومی ندارد؛ چرخهٔ route و دسترسی نیازمند QA است. |
+| Timeline | بازهٔ شروع/پایان، مقیاس، جابه‌جایی/تغییر بازه، گروه و رنگ بر اساس property دارد. | مدل بومی database-wide و برخی گروه‌بندی/وابستگی‌ها و QA بازند. |
+| List | view فشردهٔ Grid-backed، density، property visibility، بازشدن صفحه و excerpt متن بدنه دارد. این commit رنگ ردیف را از گزینهٔ Select/Multi-select per-view می‌گیرد. | native List و conditional color عمومی با ruleهای چندگانه/انواع property بیشتر هنوز نیستند. |
+| Gallery | کارت کوچک/متوسط/بزرگ، cover، preview و property visibility دارد. | مدل native و preview کامل بلوک/رسانه و QA بازند. |
+| Chart | bar/line/donut/number و aggregation و filterهای مستقل دارد. | filterها گروه تودرتو نیستند؛ property محاسباتی و برخی کنترل‌های تحلیلی Notion بازند. |
+| Dashboard | کارت‌های مستقل با منبع view و layout واکنش‌گرا دارد. | filter سراسری و ترکیب کامل چند منبع در یک ویجت هنوز نیست. |
+| Feed | preview بلوکی/رسانه و reader و گفت‌وگوی ردیف دارد. | رندر کامل همهٔ بلوک‌ها، پخش/streaming خارجی و بخش‌هایی از Cloud/permission QA بازند. |
+| Map | در این checkout پیاده نشده است. | به Location ذخیره‌شده و قرارداد هماهنگ Collab/Rust/Flutter و migration سازگار نیاز دارد؛ value object محلی معادل property یا Map view نیست. Notion آن را به‌عنوان نقشهٔ تعاملی بر پایهٔ place property ارائه می‌کند؛ [راهنمای Map view](https://www.notion.com/help/maps). |
+| Forms | فرم‌ساز داخلی متصل به دیتابیس موجود است. | فرم عمومی/انتشاری Notion و قابلیت‌های کامل برندینگ و پاسخ‌دهی هنوز نیستند؛ فرم، layout معمول database view محسوب نشده است. |
+
+وضعیت‌های جزئی‌تر، از جمله pagination، subgroup و native layout، در [کاتالوگ CSV](notion-feature-inventory-326.fa.csv) و [gap register](notion-feature-gap-register.fa.md) باقی می‌مانند. راهنمای Notion نوع‌های layout و تنظیمات per-view را فهرست می‌کند؛ جزئیات و محدودیت هر view نیز در راهنمای [List](https://www.notion.com/help/lists)، [Board](https://www.notion.com/help/boards)، [Table](https://www.notion.com/help/tables)، [Timeline](https://www.notion.com/help/timelines)، [Chart](https://www.notion.com/help/charts) و [Dashboard](https://www.notion.com/help/dashboards) آمده است.
+
+## گام پیاده‌شده: رنگ گزینه برای کارت List
+
+Notion conditional color را per-view نگه می‌دارد و می‌تواند براساس property شرط، پس‌زمینهٔ صفحه را رنگ کند؛ دامنهٔ پشتیبانی اعلام‌شده شامل Table، Calendar، Timeline، List، Board و Feed و propertyهایی مانند Select، Multi-select، Status، Text، Number، Date و Checkbox است. [راهنمای رسمی database properties](https://www.notion.com/help/database-properties).
+
+در AppFlowy مسیر رنگ در Timeline وجود داشت، اما List چنین کنترلی نداشت. List اکنون یک فیلد Select/Multi-select برای رنگ‌کردن ردیف انتخاب می‌کند؛ رنگ همان option از پالت theme موجود می‌آید و به‌صورت tint کم‌رنگ روی surface معنایی اعمال می‌شود. در Multi-select نخستین گزینهٔ انتخاب‌شده رنگ می‌دهد. انتخاب per-view در `ViewPB.extra` ذخیره می‌شود؛ تغییر دادهٔ ردیف یا schema ندارد و ذخیره همچنان از guard قفل/مجوز تنظیمات List عبور می‌کند. در property نامعتبر یا رنگ ناشناخته، ردیف خنثی می‌ماند.
+
+این یک مرحلهٔ محدود از conditional color است، نه معادل کامل Notion: فقط List، فقط Select/Multi-select، یک property برای هر view، بدون ویرایشگر rule، بدون شرط‌های متنی/عددی/تاریخی/checkbox و بدون انتخاب رنگ مستقل از option. اجرای تم روشن/تیره و VoiceOver/TalkBack در این turn QA نشده و باید در صف P04 انجام شود.
+
+## گام‌های بعدی بر اساس وابستگی
+
+1. گسترش conditional color به Board، Calendar و Feed و افزودن rule editor/priority؛ ابتدا باید مدل metadata مشترک و ruleهای محدود و قابل‌اعتبارسنجی تعریف شود.
+2. تکمیل subgroup و filterهای تودرتو طبق ردیف‌های CSV؛ هر مسیر باید backend filter/group را حفظ کند و برای metadata ناشناخته fail-safe باشد.
+3. برای Map، ابتدا قرارداد Location در upstream Collab/Rust و version/migration لازم است؛ نمایش نقشه پیش از آن نباید mock شود.
+4. native layout و pagination واقعی Gallery/List/Timeline نیازمند تغییرهای backend جداگانه است؛ `DatabasePB.rows` و Grid cache هنوز eager هستند.
