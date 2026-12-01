@@ -27,7 +27,7 @@ Future<void> showSimpleAFDialog({
     context: context,
     barrierColor: theme.surfaceColorScheme.overlay,
     barrierDismissible: barrierDismissible,
-    builder: (_) {
+    builder: (dialogContext) {
       return AFModal(
         constraints: BoxConstraints(
           maxWidth: AFModalDimension.S,
@@ -41,7 +41,7 @@ Future<void> showSimpleAFDialog({
               ),
               trailing: [
                 AFGhostButton.normal(
-                  onTap: () => Navigator.of(context).pop(),
+                  onTap: () => Navigator.of(dialogContext).pop(),
                   padding: EdgeInsets.all(theme.spacing.xs),
                   builder: (context, isHovering, disabled) {
                     return FlowySvg(
@@ -53,17 +53,15 @@ Future<void> showSimpleAFDialog({
               ],
             ),
             Flexible(
-              child: ConstrainedBox(
-                // AFModalDimension.dialogHeight - header - footer
-                constraints: BoxConstraints(minHeight: 108.0),
-                child: AFModalBody(
-                  child: Text(
-                    content,
-                    style: theme.textStyle.body.standard(
-                      color: theme.textColorScheme.primary,
+              child: AFModalBody(
+                  child: SingleChildScrollView(
+                    child: Text(
+                      content,
+                      style: theme.textStyle.body.standard(
+                        color: theme.textColorScheme.primary,
+                      ),
                     ),
                   ),
-                ),
               ),
             ),
             AFModalFooter(
@@ -73,7 +71,9 @@ Future<void> showSimpleAFDialog({
                     text: secondaryAction.$1,
                     onTap: () {
                       secondaryAction.$2?.call(context);
-                      Navigator.of(context).pop();
+                      if (dialogContext.mounted && ModalRoute.of(dialogContext)?.isCurrent == true) {
+                        Navigator.of(dialogContext).pop();
+                      }
                     },
                   ),
                 isDestructive
@@ -81,14 +81,18 @@ Future<void> showSimpleAFDialog({
                         text: primaryAction.$1,
                         onTap: () {
                           primaryAction.$2?.call(context);
-                          Navigator.of(context).pop();
+                          if (dialogContext.mounted && ModalRoute.of(dialogContext)?.isCurrent == true) {
+                            Navigator.of(dialogContext).pop();
+                          }
                         },
                       )
                     : AFFilledTextButton.primary(
                         text: primaryAction.$1,
                         onTap: () {
                           primaryAction.$2?.call(context);
-                          Navigator.of(context).pop();
+                          if (dialogContext.mounted && ModalRoute.of(dialogContext)?.isCurrent == true) {
+                            Navigator.of(dialogContext).pop();
+                          }
                         },
                       ),
               ],
@@ -228,7 +232,7 @@ class _AFTextFieldDialogState extends State<AFTextFieldDialog> {
               ),
               ValueListenableBuilder(
                 valueListenable: textController,
-                builder: (contex, value, child) {
+                builder: (context, value, child) {
                   return AFFilledTextButton.primary(
                     text: LocaleKeys.button_confirm.tr(),
                     disabled: value.text.trim().isEmpty,
@@ -250,7 +254,10 @@ class _AFTextFieldDialogState extends State<AFTextFieldDialog> {
       return;
     }
 
+    final navigator = Navigator.of(context);
     widget.onConfirm?.call(text);
-    Navigator.of(context).pop(text);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      navigator.pop(text);
+    }
   }
 }
