@@ -1,12 +1,21 @@
 use crate::deps_resolve::CollabSnapshotSql;
+use crate::server_layer::ServerProvider;
 use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use collab_integrate::CollabKVDB;
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
-use flowy_document::manager::{DocumentManager, DocumentSnapshotService, DocumentUserService};
+use flowy_document::manager::{
+  DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
+};
 use flowy_document_pub::cloud::DocumentCloudService;
 use flowy_error::{FlowyError, FlowyResult};
+use flowy_folder::entities::ViewLayoutPB;
+use flowy_folder::manager::FolderManager;
+use flowy_folder::ViewLayout;
 use flowy_storage_pub::storage::StorageService;
 use flowy_user::services::authenticate_user::AuthenticateUser;
+use flowy_user_pub::entities::{AuthType, Role, WorkspaceType};
+use lib_infra::async_trait::async_trait;
+use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 use uuid::Uuid;
 
@@ -15,19 +24,170 @@ impl DocumentDepsResolver {
   pub fn resolve(
     authenticate_user: Weak<AuthenticateUser>,
     collab_builder: Weak<AppFlowyCollabBuilder>,
-    cloud_service: Arc<dyn DocumentCloudService>,
+    folder_manager: Weak<FolderManager>,
+    server_provider: Arc<ServerProvider>,
     storage_service: Weak<dyn StorageService>,
   ) -> Arc<DocumentManager> {
     let user_service: Arc<dyn DocumentUserService> =
       Arc::new(DocumentUserImpl(authenticate_user.clone()));
-    let snapshot_service = Arc::new(DocumentSnapshotImpl(authenticate_user));
+    let snapshot_service = Arc::new(DocumentSnapshotImpl(authenticate_user.clone()));
+    let snapshot_access_service = Arc::new(DocumentSnapshotAccessImpl {
+      authenticate_user,
+      folder_manager,
+      server_provider: server_provider.clone(),
+    });
+    let cloud_service: Arc<dyn DocumentCloudService> = server_provider.clone();
     Arc::new(DocumentManager::new(
       user_service.clone(),
       collab_builder,
       cloud_service,
       storage_service,
       snapshot_service,
+      snapshot_access_service,
     ))
+  }
+}
+
+struct DocumentSnapshotAccessImpl {
+  authenticate_user: Weak<AuthenticateUser>,
+  folder_manager: Weak<FolderManager>,
+  server_provider: Arc<ServerProvider>,
+}
+
+impl DocumentSnapshotAccessImpl {
+  fn deny_document_access() -> FlowyError {
+    FlowyError::record_not_found()
+  }
+
+  async fn get_current_shared_view_ids(
+    &self,
+    folder_manager: &FolderManager,
+    workspace_id: &Uuid,
+  ) -> FlowyResult<HashSet<String>> {
+    let current_shared_view_ids = folder_manager
+      .cloud_service()?
+      .get_shared_views(workspace_id)
+      .await?
+      .shared_views
+      .into_iter()
+      .map(|shared_view| shared_view.view_id.to_string())
+      .collect::<HashSet<_>>();
+    Ok(current_shared_view_ids)
+  }
+}
+
+#[async_trait]
+impl DocumentSnapshotAccessService for DocumentSnapshotAccessImpl {
+  async fn authorize_snapshot_read(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let authenticate_user = self
+      .authenticate_user
+      .upgrade()
+      .ok_or_else(|| FlowyError::internal().with_context("UserSession is unavailable"))?;
+    let workspace = authenticate_user.get_active_user_workspace()?;
+    let workspace_id = Uuid::parse_str(&workspace.id)?;
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+
+    let expected_auth_type = AuthType::from(workspace.workspace_type);
+    if self.server_provider.get_auth_type() != expected_auth_type {
+      return Err(Self::deny_document_access());
+    }
+
+    let role = match workspace.workspace_type {
+      WorkspaceType::Local => workspace.role,
+      WorkspaceType::Server => {
+        // Workspace membership and the document collab ACL must be checked
+        // against the server on each local snapshot read.
+        let current_workspace = self
+          .server_provider
+          .get_server()?
+          .user_service()
+          .open_workspace(&workspace_id)
+          .await?;
+        if Uuid::parse_str(&current_workspace.id)? != workspace_id
+          || current_workspace.workspace_type != WorkspaceType::Server
+        {
+          return Err(Self::deny_document_access());
+        }
+        self
+          .server_provider
+          .get_document_doc_state(document_id, &workspace_id)
+          .await?;
+        Some(
+          current_workspace
+            .role
+            .ok_or_else(Self::deny_document_access)?,
+        )
+      },
+    };
+
+    let folder_manager = self
+      .folder_manager
+      .upgrade()
+      .ok_or_else(FlowyError::ref_drop)?;
+    let document_id_string = document_id.to_string();
+    match workspace.workspace_type {
+      WorkspaceType::Local => {
+        // Local workspaces have no backend ACL; use the existing target-view
+        // gate and then verify that the target belongs to this workspace.
+        let view = folder_manager
+          .get_view_pb(&document_id_string)
+          .await?;
+        if view.id != document_id_string || view.layout != ViewLayoutPB::Document {
+          return Err(Self::deny_document_access());
+        }
+      },
+      WorkspaceType::Server if role == Some(Role::Guest) => {
+        // Cloud ACL is current and target-scoped. Avoid applying the guest
+        // view gate to ancestors; it rejects ancestors above a shared root.
+        let view = folder_manager
+          .get_view(&document_id_string)
+          .await
+          .map_err(|_| Self::deny_document_access())?;
+        if view.id != document_id_string || view.layout != ViewLayout::Document {
+          return Err(Self::deny_document_access());
+        }
+      },
+      WorkspaceType::Server => {
+        // The current backend ACL is authoritative; this target-only local
+        // gate also prevents exposing a locally trashed or private view.
+        let view = folder_manager
+          .get_view_pb(&document_id_string)
+          .await?;
+        if view.id != document_id_string || view.layout != ViewLayoutPB::Document {
+          return Err(Self::deny_document_access());
+        }
+      },
+    }
+
+    let shared_view_ids = if role == Some(Role::Guest) {
+      if workspace.workspace_type != WorkspaceType::Server {
+        return Err(Self::deny_document_access());
+      }
+      Some(
+        self
+          .get_current_shared_view_ids(&folder_manager, &workspace_id)
+          .await?,
+      )
+    } else {
+      None
+    };
+    if !folder_manager
+      .is_view_in_workspace(
+        &document_id_string,
+        &workspace_id,
+        shared_view_ids.as_ref(),
+      )
+      .await?
+    {
+      return Err(Self::deny_document_access());
+    }
+
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+    Ok(workspace_id)
   }
 }
 

@@ -1097,6 +1097,40 @@ impl FolderManager {
     }
   }
 
+  /// Check workspace ancestry without returning ancestor view metadata or
+  /// applying each ancestor's user-facing view permission gate.
+  ///
+  /// When `authorized_view_ids` is provided, at least one view in the path
+  /// from `view_id` to the workspace root must be present in that set. This is
+  /// used with a fresh backend share list; the method only returns a boolean.
+  pub async fn is_view_in_workspace(
+    &self,
+    view_id: &str,
+    workspace_id: &Uuid,
+    authorized_view_ids: Option<&HashSet<String>>,
+  ) -> FlowyResult<bool> {
+    if self.user.workspace_id()? != *workspace_id {
+      return Ok(false);
+    }
+
+    let lock = self
+      .mutex_folder
+      .load_full()
+      .ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    let workspace_id = workspace_id.to_string();
+    Ok(view_path_matches_workspace(
+      view_id,
+      &workspace_id,
+      authorized_view_ids,
+      |current_id| {
+        folder
+          .get_view(current_id)
+          .map(|view| view.parent_view_id.clone())
+      },
+    ))
+  }
+
   /// Update the view with the given params.
   #[tracing::instrument(level = "trace", skip(self), err)]
   pub async fn update_view_with_params(&self, params: UpdateViewParams) -> FlowyResult<()> {
@@ -2679,6 +2713,60 @@ pub(crate) fn get_workspace_private_view_pbs(workspace_id: &Uuid, folder: &Folde
       view_pb_with_child_views(view, child_views)
     })
     .collect()
+}
+
+fn view_path_matches_workspace(
+  view_id: &str,
+  workspace_id: &str,
+  authorized_view_ids: Option<&HashSet<String>>,
+  mut parent_view_id: impl FnMut(&str) -> Option<String>,
+) -> bool {
+  const MAX_ANCESTORS: usize = 64;
+
+  let mut current_id = view_id.to_string();
+  let mut visited = HashSet::new();
+  let mut has_authorized_view = authorized_view_ids.is_none();
+  for _ in 0..MAX_ANCESTORS {
+    if !visited.insert(current_id.clone()) {
+      return false;
+    }
+    if let Some(authorized_view_ids) = authorized_view_ids {
+      has_authorized_view |= authorized_view_ids.contains(&current_id);
+    }
+    let Some(parent_id) = parent_view_id(&current_id) else {
+      return false;
+    };
+    if parent_id == workspace_id {
+      return has_authorized_view;
+    }
+    if parent_id.is_empty() || parent_id == current_id {
+      return false;
+    }
+    current_id = parent_id;
+  }
+  false
+}
+
+#[cfg(test)]
+mod snapshot_access_path_tests {
+  use super::view_path_matches_workspace;
+  use std::collections::{HashMap, HashSet};
+
+  #[test]
+  fn directly_shared_nested_view_does_not_require_authorized_ancestors() {
+    let mut parents = HashMap::new();
+    parents.insert("document".to_string(), "nested-page".to_string());
+    parents.insert("nested-page".to_string(), "private-parent".to_string());
+    parents.insert("private-parent".to_string(), "workspace".to_string());
+    let shared_view_ids = HashSet::from(["document".to_string()]);
+
+    assert!(view_path_matches_workspace(
+      "document",
+      "workspace",
+      Some(&shared_view_ids),
+      |view_id| parents.get(view_id).cloned(),
+    ));
+  }
 }
 
 #[allow(clippy::large_enum_variant)]

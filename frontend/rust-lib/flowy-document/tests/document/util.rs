@@ -12,7 +12,9 @@ use collab_integrate::collab_builder::{
   CollabPluginProviderType, WorkspaceCollabIntegrate,
 };
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
-use flowy_document::manager::{DocumentManager, DocumentSnapshotService, DocumentUserService};
+use flowy_document::manager::{
+  DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
+};
 use flowy_document_pub::cloud::*;
 use flowy_error::{ErrorCode, FlowyError, FlowyResult};
 use flowy_storage_pub::storage::{CreatedUpload, FileProgressReceiver, StorageService};
@@ -33,6 +35,7 @@ pub struct DocumentTest {
 impl DocumentTest {
   pub fn new() -> Self {
     let user = FakeUser::new();
+    let workspace_id = user.workspace_id;
     let cloud_service = Arc::new(LocalTestDocumentCloudServiceImpl());
     let file_storage = Arc::new(DocumentTestFileStorageService) as Arc<dyn StorageService>;
     let document_snapshot = Arc::new(DocumentTestSnapshot);
@@ -51,11 +54,21 @@ impl DocumentTest {
       cloud_service,
       Arc::downgrade(&file_storage),
       document_snapshot,
+      Arc::new(TestSnapshotAccess(workspace_id)),
     );
     Self {
       inner: manager,
       builder,
     }
+  }
+}
+
+struct TestSnapshotAccess(Uuid);
+
+#[async_trait]
+impl DocumentSnapshotAccessService for TestSnapshotAccess {
+  async fn authorize_snapshot_read(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    Ok(self.0)
   }
 }
 
