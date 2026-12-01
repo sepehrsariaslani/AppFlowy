@@ -289,7 +289,9 @@
     "workInProgress": "به زودی",
     "markdown": "Markdown",
     "copyLink": "کپی کردن لینک",
-    "copyLinkSuccess": "پیوند در کلیپ‌بورد کپی شد"
+    "copyLinkSuccess": "پیوند در کلیپ‌بورد کپی شد",
+    "copyLinkFailed": "کپی پیوند در کلیپ‌بورد انجام نشد",
+    "copyLinkToBlockSuccess": "پیوند بلوک در کلیپ‌بورد کپی شد"
   },
   "moreAction": {
     "small": "کوچک",

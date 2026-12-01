@@ -1,3 +1,4 @@
+import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
@@ -8,11 +9,13 @@ import 'package:appflowy/plugins/shared/share/constants.dart';
 import 'package:appflowy/plugins/trash/application/prelude.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart'
     hide QuoteBlockKeys, quoteNode;
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'notion_block_range.dart';
@@ -269,7 +272,18 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
       return;
     }
 
+    final targets =
+        nodes.map((e) => (path: e.path.toList(), id: e.id)).toList();
+    bool targetsAreLive() =>
+        !isClosed &&
+        !editorState.isDisposed &&
+        editorState.editable &&
+        targets.isNotEmpty &&
+        targets.every((target) =>
+            editorState.getNodeAtPath(target.path)?.id == target.id);
+
     final workspace = await FolderEventReadCurrentWorkspace().send();
+    if (!targetsAreLive() || context?.mounted != true) return;
     final workspaceId = workspace.fold(
       (l) => l.id,
       (r) => '',
@@ -277,11 +291,20 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
 
     if (workspaceId.isEmpty || viewId.isEmpty) {
       Log.error('Failed to get workspace id: $workspaceId or view id: $viewId');
-      emit(BlockActionOptionState()); // Emit a new state to trigger UI update
       return;
     }
 
-    final blockIds = nodes.map((e) => e.id);
+    // The editor can remain mounted briefly while a workspace is changed.
+    // Check again before generating the link; source-document workspace
+    // identity still needs an authoritative backend binding.
+    final currentWorkspace = await FolderEventReadCurrentWorkspace().send();
+    if (!targetsAreLive() ||
+        context?.mounted != true ||
+        currentWorkspace.fold((value) => value.id, (_) => '') != workspaceId) {
+      return;
+    }
+
+    final blockIds = targets.map((e) => e.id);
     final links = blockIds.map((blockId) {
       if (documentBloc?.isLocalMode == true) {
         return LocalBlockLink.build(
@@ -297,11 +320,21 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
       );
     });
 
-    await getIt<ClipboardService>().setData(
-      ClipboardServiceData(plainText: links.join('\n')),
-    );
-
-    emit(BlockActionOptionState()); // Emit a new state to trigger UI update
+    var copied = false;
+    try {
+      copied = await getIt<ClipboardService>().trySetData(
+        ClipboardServiceData(plainText: links.join('\n')),
+      );
+    } catch (_) {
+      // Report a clipboard write failure instead of implying success.
+    }
+    if (context?.mounted == true) {
+      showToastNotification(
+        message: copied
+            ? LocaleKeys.shareAction_copyLinkToBlockSuccess.tr()
+            : LocaleKeys.shareAction_copyLinkFailed.tr(),
+      );
+    }
   }
 
   Future<void> _copyAsSyncedBlock(Node node) async {
