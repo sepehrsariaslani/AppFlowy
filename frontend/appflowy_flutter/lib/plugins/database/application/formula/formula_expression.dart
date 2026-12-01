@@ -179,6 +179,14 @@ class FormulaExpressionEvaluator {
         caseSensitive: false,
       ).hasMatch(expression);
 
+  /// Database number cells are encoded as strings by the existing backend.
+  /// Preserve numeric semantics (especially + and comparisons) in formulas.
+  static double? numberPropertyValue(Object? value) {
+    if (value == null || (value is String && value.trim().isEmpty)) return null;
+    final number = parseNumber(value);
+    return number != null && number.isFinite ? number : null;
+  }
+
   static double? parseNumber(Object? value) {
     if (value is num) return value.toDouble();
     if (value is bool) return value ? 1 : 0;
