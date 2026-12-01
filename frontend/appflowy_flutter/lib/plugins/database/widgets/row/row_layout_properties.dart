@@ -18,10 +18,14 @@ import 'row_property.dart';
 
 class RowLayoutProperties extends StatefulWidget {
   const RowLayoutProperties({super.key, required this.controller,
-    required this.cellBuilder, this.discussions});
+    required this.cellBuilder, this.discussions, this.contentTabs = false,
+    this.onContentVisibilityChanged, this.onFullWidthChanged});
   final DatabaseController controller;
   final EditableCellBuilder cellBuilder;
   final Widget? discussions;
+  final bool contentTabs;
+  final ValueChanged<bool>? onContentVisibilityChanged;
+  final ValueChanged<bool>? onFullWidthChanged;
 
   @override
   State<RowLayoutProperties> createState() => _RowLayoutPropertiesState();
@@ -34,6 +38,33 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
   bool _saving = false;
   bool _detailsOpen = false;
   String _tab = 'properties';
+
+  void _notifyParent() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onContentVisibilityChanged?.call(!widget.contentTabs ||
+          _layout.structure == RowPageStructure.simple || _tab == 'content');
+      widget.onFullWidthChanged?.call(_layout.fullWidth);
+    });
+  }
+
+  void _selectTab(String id) {
+    setState(() => _tab = id);
+    _notifyParent();
+  }
+
+  void _setLayout(RowPageLayout next) {
+    final switched = _layout.structure != next.structure;
+    setState(() {
+      _layout = next;
+      _ready = true;
+      if (switched || (_tab != 'properties' && _tab != 'content' &&
+          !_layout.groups.any((g) => g.id == _tab))) {
+        _tab = widget.contentTabs && next.structure == RowPageStructure.tabbed ? 'content' : 'properties';
+      }
+    });
+    _notifyParent();
+  }
 
   @override
   void initState() {
@@ -58,10 +89,10 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
         if (!mounted || _saving) return;
         try {
           final next = RowPageLayout.fromExtra(view.extra);
-          setState(() { _layout = next; _ready = true; });
+          _setLayout(next);
         } catch (_) { setState(() => _ready = false); }
       });
-      setState(() { _layout = layout; _ready = true; });
+      _setLayout(layout);
     } catch (_) {
       // Leave existing page rendering intact if metadata is unavailable.
     }
@@ -82,7 +113,8 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
     final fields = widget.controller.fieldController.fieldInfos.where((f) => !f.isPrimary).toList();
     final draft = await showDatabaseFeatureDialog<RowPageLayout>(context: context,
       builder: (_) => _RowLayoutEditor(initial: original,
-        fields: {for (final field in fields) field.id: field.name}));
+        fields: {for (final field in fields) field.id: field.name},
+        supportsFullWidth: widget.onFullWidthChanged != null));
     if (draft == null || !mounted || !await canWriteView(owner) ||
         !await canWriteView(widget.controller.viewId) || !mounted) return;
     setState(() => _saving = true);
@@ -97,7 +129,7 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
       });
       if (!mounted) return;
       if (result.isFailure) throw StateError('Save failed');
-      setState(() { _layout = RowPageLayout.fromExtra(result.getOrThrow().extra); _tab = 'properties'; });
+      _setLayout(RowPageLayout.fromExtra(result.getOrThrow().extra));
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(content: Text('ذخیره چیدمان ناموفق بود؛ دوباره بررسی کنید.')));
@@ -124,13 +156,14 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
         ? Column(children: [for (final g in _layout.groups) group(g), defaultProps])
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-            for (final (id, label) in [('properties', 'ویژگی‌ها'), for (final g in _layout.groups) (g.id, g.name)])
+            for (final (id, label) in [if (widget.contentTabs) ('content', 'محتوا'), ('properties', 'ویژگی‌ها'), for (final g in _layout.groups) (g.id, g.name)])
               Padding(padding: const EdgeInsetsDirectional.only(end: 5), child: ChoiceChip(
                 label: Text(label), selected: _tab == id, showCheckmark: false,
-                onSelected: (_) => setState(() => _tab = id))),
+                onSelected: (_) => _selectTab(id))),
           ])),
           const Divider(height: 12),
-          if (_tab == 'properties' || !_layout.groups.any((g) => g.id == _tab)) defaultProps
+          if (_tab == 'content' && widget.contentTabs) const SizedBox.shrink()
+          else if (_tab == 'properties' || !_layout.groups.any((g) => g.id == _tab)) defaultProps
           else for (final g in _layout.groups.where((g) => g.id == _tab)) group(g),
         ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -169,9 +202,10 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
 }
 
 class _RowLayoutEditor extends StatefulWidget {
-  const _RowLayoutEditor({required this.initial, required this.fields});
+  const _RowLayoutEditor({required this.initial, required this.fields, required this.supportsFullWidth});
   final RowPageLayout initial;
   final Map<String, String> fields;
+  final bool supportsFullWidth;
   @override
   State<_RowLayoutEditor> createState() => _RowLayoutEditorState();
 }
@@ -212,6 +246,8 @@ class _RowLayoutEditorState extends State<_RowLayoutEditor> {
                   Text(mode == RowPageStructure.simple ? 'ساده' : 'تب‌بندی‌شده')])))))]),
           SwitchListTile(title: const Text('گفت‌وگوهای صفحه'), value: _draft.discussions,
             onChanged: (v) => setState(() => _draft = _draft.copyWith(discussions: v))),
+          if (widget.supportsFullWidth) SwitchListTile(title: const Text('تمام عرض'), value: _draft.fullWidth,
+            onChanged: (v) => setState(() => _draft = _draft.copyWith(fullWidth: v))),
           Row(children: [
             const Expanded(child: Text('گروه‌ها و جایگاه ویژگی‌ها')),
             TextButton.icon(onPressed: _addGroup, icon: const Icon(Icons.add), label: const Text('گروه جدید')),
