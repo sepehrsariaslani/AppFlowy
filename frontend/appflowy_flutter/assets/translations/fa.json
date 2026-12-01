@@ -619,6 +619,9 @@
   },
   "settings": {
     "title": "تنظیمات",
+    "common": {
+      "reset": "بازنشانی"
+    },
     "workspacePage": {
       "menuLabel": "فضای کاری",
       "title": "فضای کاری",
