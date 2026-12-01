@@ -380,7 +380,14 @@ class _FormulaParser {
       } while (_match(','));
     }
     _consume(')', 'پرانتز تابع بسته نشده است.');
+    return _evaluateFunction(name, arguments, functionName);
+  }
 
+  Object? _evaluateFunction(
+    String name,
+    List<Object?> arguments,
+    String functionName,
+  ) {
     switch (name) {
       case 'and':
       case 'or':
@@ -395,8 +402,13 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         return !_boolean(arguments.single);
       case 'id':
-        _requireArgumentCount(name, arguments, 0);
-        return pageId;
+        if (arguments.isEmpty) return pageId;
+        _requireArgumentCount(name, arguments, 1);
+        final page = arguments.single;
+        if (page is! FormulaPageReference) {
+          throw const FormatException('تابع id به یک صفحهٔ مرتبط نیاز دارد.');
+        }
+        return page.id;
       case 'equal':
       case 'unequal':
         _requireArgumentCount(name, arguments, 2);
@@ -417,8 +429,8 @@ class _FormulaParser {
         throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
       case 'contains':
       case 'includes':
-      case 'startsWith':
-      case 'endsWith':
+      case 'startswith':
+      case 'endswith':
         _requireArgumentCount(name, arguments, 2);
         final source = arguments[0];
         if ((name == 'contains' || name == 'includes') &&
@@ -433,12 +445,12 @@ class _FormulaParser {
         final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
         return switch (name) {
           'contains' => value.contains(search),
-          'startsWith' => value.startsWith(search),
-          'endsWith' => value.endsWith(search),
+          'startswith' => value.startsWith(search),
+          'endswith' => value.endsWith(search),
           _ => false,
         };
       case 'replace':
-      case 'replaceAll':
+      case 'replaceall':
         _requireArgumentCount(name, arguments, 3);
         final value = FormulaExpressionEvaluator.displayValue(arguments[0]);
         final search = FormulaExpressionEvaluator.displayValue(arguments[1]);
@@ -574,18 +586,18 @@ class _FormulaParser {
           throw const FormatException('ورودی flat باید فهرست باشد.');
         }
         return _flatten(value);
-      case 'toNumber':
+      case 'tonumber':
         _requireArgumentCount(name, arguments, 1);
         final number = FormulaExpressionEvaluator.parseNumber(arguments.single);
         if (number == null) {
           throw FormatException('«${arguments.single}» عدد نیست.');
         }
         return number;
-      case 'toString':
+      case 'tostring':
       case 'format':
         _requireArgumentCount(name, arguments, 1);
         return FormulaExpressionEvaluator.displayValue(arguments.single);
-      case 'formatNumber':
+      case 'formatnumber':
         if (arguments.isEmpty || arguments.length > 3) {
           throw const FormatException(
             'تابع formatNumber یک تا سه ورودی می‌گیرد.',
@@ -740,24 +752,24 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 0);
         final now = DateTime.now();
         return DateTime(now.year, now.month, now.day);
-      case 'parseDate':
+      case 'parsedate':
         _requireArgumentCount(name, arguments, 1);
         final date = _date(arguments.single);
         if (date == null) {
           throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
         }
         return date;
-      case 'dateAdd':
-      case 'dateSubtract':
+      case 'dateadd':
+      case 'datesubtract':
         _requireArgumentCount(name, arguments, 3);
         final date = _date(arguments[0]);
         if (date == null) {
           throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
         }
         var amount = _number(arguments[1]).round();
-        if (name == 'dateSubtract') amount = -amount;
+        if (name == 'datesubtract') amount = -amount;
         return _addToDate(date, amount, _unit(arguments[2]));
-      case 'dateBetween':
+      case 'datebetween':
         _requireArgumentCount(name, arguments, 3);
         final start = _date(arguments[0]);
         final end = _date(arguments[1]);
@@ -767,7 +779,7 @@ class _FormulaParser {
           );
         }
         return _dateDifference(end, start, _unit(arguments[2]));
-      case 'dateRange':
+      case 'daterange':
         _requireArgumentCount(name, arguments, 2);
         final start = _date(arguments[0]);
         final end = _date(arguments[1]);
@@ -775,19 +787,19 @@ class _FormulaParser {
           throw const FormatException('dateRange به دو تاریخ معتبر نیاز دارد.');
         }
         return FormulaDateRangeValue(start: start, end: end);
-      case 'dateStart':
-      case 'dateEnd':
+      case 'datestart':
+      case 'dateend':
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         if (value is FormulaDateRangeValue) {
-          return name == 'dateStart' ? value.start : value.end ?? value.start;
+          return name == 'datestart' ? value.start : value.end ?? value.start;
         }
         final date = _date(value);
         if (date == null) {
           throw FormatException('«$value» تاریخ معتبری نیست.');
         }
         return date;
-      case 'formatDate':
+      case 'formatdate':
         _requireArgumentCount(name, arguments, 2);
         final date = _date(arguments[0]);
         if (date == null) {
@@ -831,7 +843,7 @@ class _FormulaParser {
           throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
         }
         return date.millisecondsSinceEpoch;
-      case 'fromTimestamp':
+      case 'fromtimestamp':
         _requireArgumentCount(name, arguments, 1);
         final timestamp = _number(arguments.single).toInt();
         final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
@@ -1062,12 +1074,12 @@ class _FormulaParser {
           );
         }
         throw FormatException('تابع $name روی متن یا فهرست اجرا می‌شود.');
-      case 'startsWith':
-      case 'endsWith':
+      case 'startswith':
+      case 'endswith':
         _requireArgumentCount(name, arguments, 1);
         final search =
             FormulaExpressionEvaluator.displayValue(arguments.single);
-        return name == 'startsWith'
+        return name == 'startswith'
             ? text.startsWith(search)
             : text.endsWith(search);
       case 'first':
@@ -1159,7 +1171,7 @@ class _FormulaParser {
         }
         return receiver.split(separator);
       case 'replace':
-      case 'replaceAll':
+      case 'replaceall':
         _requireArgumentCount(name, arguments, 2);
         if (receiver is! String) {
           throw FormatException('تابع $name به متن نیاز دارد.');
@@ -1188,7 +1200,7 @@ class _FormulaParser {
           arguments.length == 2 ? _number(arguments[1]).toInt() : null,
         ).join();
       default:
-        throw FormatException('تابع متد «$name» پشتیبانی نمی‌شود.');
+        return _evaluateFunction(name, [receiver, ...arguments], name);
     }
   }
 
