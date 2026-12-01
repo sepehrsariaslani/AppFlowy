@@ -409,17 +409,31 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     }
 
     try {
-      for (final field in _fields) {
+      final fields = List<FieldInfo>.of(_fields);
+      for (final field in fields) {
+        final value = template.values[field.id];
+        if (value == null) continue;
+        if (!mounted || !await _ensureCanEditView() || !mounted) {
+          throw StateError('Template access changed');
+        }
+        final currentField =
+            widget.controller.fieldController.getField(field.id);
+        if (currentField == null || currentField.fieldType != field.fieldType) {
+          throw StateError('Template property changed');
+        }
         final error = await _writeTemplateValue(
-          field: field,
+          field: currentField,
           rowId: row.id,
-          value: template.values[field.id],
+          value: value,
         );
         if (error != null) throw error;
       }
 
       final bodyMarkdown = template.bodyMarkdown.trim();
       if (bodyMarkdown.isNotEmpty) {
+        if (!mounted || !await _ensureCanEditView() || !mounted) {
+          throw StateError('Template access changed');
+        }
         final document = customMarkdownToDocument(bodyMarkdown);
         final initialData = DocumentDataPBFromTo.fromDocument(document);
         if (initialData == null) {
@@ -435,13 +449,15 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
         if (documentView.isFailure) throw documentView.getFailure();
       }
     } catch (_) {
-      var rollbackFailed = false;
+      var rollbackFailed = true;
       try {
-        rollbackFailed = (await RowBackendService.deleteRows(
-          widget.controller.viewId,
-          [row.id],
-        ))
-            .isFailure;
+        if (await _ensureCanEditView()) {
+          rollbackFailed = (await RowBackendService.deleteRows(
+            widget.controller.viewId,
+            [row.id],
+          ))
+              .isFailure;
+        }
       } catch (_) {
         rollbackFailed = true;
       }
