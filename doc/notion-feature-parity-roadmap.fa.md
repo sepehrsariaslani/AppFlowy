@@ -532,3 +532,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۱ دسامبر — حذف محتوای خام از logهای منتخب chat و completion و retrieval؛ ممیزی جامع log و تست runtime باز است و این تغییر agent یا automation را تکمیل نمی‌کند.
 
 - ۱ دسامبر — قرارداد پیشنهادی append اتمیک، lease و نتیجهٔ نامشخص در [سند append AI](notion-ai-append-contract.fa.md) ثبت شد؛ پیاده‌سازی backend و QA بازند و UI فعلی تغییری نکرده است.
+
+- ۱ دسامبر — ممیزی API واقعی append/lease و مالک لایه‌ها در [سند append AI](notion-ai-append-contract.fa.md)؛ helper ذخیره در صورت فقدان DB خطا می‌دهد، ولی فراخوان‌های کنونی همچنان خطا را log و ادامه می‌دهند. اتمیک‌بودن و persistence و QA بازند.

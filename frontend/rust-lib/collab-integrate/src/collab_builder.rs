@@ -372,26 +372,25 @@ impl AppFlowyCollabBuilder {
   where
     T: BorrowMut<Collab> + Send + Sync + 'static,
   {
-    if let Some(collab_db) = collab_db.upgrade() {
-      let write_txn = collab_db.write_txn();
-      trace!(
-        "flush workspace: {} {}:collab:{} to disk",
-        workspace_id, collab_type, object_id
-      );
-      let collab: &Collab = collab.borrow();
-      let encode_collab =
-        collab.encode_collab_v1(|collab| collab_type.validate_require_data(collab))?;
-      write_txn.flush_doc(
-        uid,
-        workspace_id,
-        object_id,
-        encode_collab.state_vector.to_vec(),
-        encode_collab.doc_state.to_vec(),
-      )?;
-      write_txn.commit_transaction()?;
-    } else {
-      error!("collab_db is dropped");
-    }
+    let collab_db = collab_db
+      .upgrade()
+      .ok_or_else(|| anyhow!("collab_db is dropped"))?;
+    let write_txn = collab_db.write_txn();
+    trace!(
+      "flush workspace: {} {}:collab:{} to disk",
+      workspace_id, collab_type, object_id
+    );
+    let collab: &Collab = collab.borrow();
+    let encode_collab =
+      collab.encode_collab_v1(|collab| collab_type.validate_require_data(collab))?;
+    write_txn.flush_doc(
+      uid,
+      workspace_id,
+      object_id,
+      encode_collab.state_vector.to_vec(),
+      encode_collab.doc_state.to_vec(),
+    )?;
+    write_txn.commit_transaction()?;
 
     Ok(())
   }
