@@ -549,10 +549,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### ممیزی مصرف‌کننده‌های Formula/Rollup — ۱ دسامبر ۲۰۲۶
 
-- `EditableCellBuilder` در Grid و custom row detail، `CardCellBuilder` در Card/Gallery، و `TextCellBloc` guard را برای backing RichText اعمال می‌کنند. `OpenRowPageButton` مسیر مستقیم دیگری داشت؛ `readOnly` آن اکنون از `DatabaseController.shouldProtectRichTextField` می‌آید. این دکمه فقط مقدار primary را برای `fixedTitle` می‌خواند؛ ارزیابی Formula تازه‌ای انجام نمی‌دهد و رویداد ذخیره هم dispatch نمی‌کند.
+- `EditableCellBuilder` در Grid و custom row detail، `CardCellBuilder` در Card/Gallery، و `TextCellBloc` guard را برای backing RichText اعمال می‌کنند. `OpenRowPageButton` مسیر مستقیم دیگری داشت؛ commit `7f4d0d1` نوشتن را می‌بست، اما همچنان backing را به `fixedTitle` می‌داد. این گام نمایش را با fallback ترجمه‌شده می‌بندد. این دکمه ارزیابی Formula تازه‌ای انجام نمی‌دهد و رویداد ذخیره هم dispatch نمی‌کند.
 - `FeedReferencePreview`، `DashboardSourceSession` و `RollupFieldService` شناسه‌های computed را از `ComputedFieldMetadata` می‌گیرند؛ exception ناشی از JSON/نسخه/تعریف نامعتبر به حالت خطا/رد منبع می‌رود. Dashboard chart از همان source IDs استفاده می‌کند.
 - شکاف دقیق در Chart مستقل: `ChartPage._filterFields` فقط `isFormulaField`، `isRollupField` و `sourceComputedFieldIds` را حذف می‌کند. اگر `DatabaseController` metadata ناخوانا داشته باشد، guard همهٔ RichTextها را read-only می‌کند اما Chart همچنان اجازهٔ استفاده از آن‌ها به‌عنوان گروه/فیلتر را می‌دهد. این یافته به هماهنگ‌کنندهٔ گفت‌وگوی فعال Chart گزارش شد؛ فایل Chart عمداً در این شاخه دست‌نخورده ماند.
-- تغییر commit قبلی این ممیزی در `row_page_button.dart` بود؛ `git diff --check` آن پاک بود. تست، analyze و build اجرا نشدند. گام بعد: هماهنگی اصلاح Chart و سپس QA مصرف‌کننده‌های metadata ناخوانا؛ مهاجرت بومی Collab/Rust و پشتیبانی query همچنان بازند.
+- commit `7f4d0d1` فقط write guard مسیر مستقیم را افزود؛ commit `7077d43` rendererهای مشترک RichText را fail-closed کرد؛ این گام `fixedTitle` را در `OpenRowPageButton` نیز محافظت می‌کند. `git diff --check` پاک بود؛ تست، analyze و build طبق درخواست اجرا نشدند. گام بعد: هماهنگی اصلاح Chart و QA مصرف‌کننده‌های metadata ناخوانا؛ مهاجرت بومی Collab/Rust و پشتیبانی query بازند.
 
 ### P05 — محافظت از title lookupهای مستقیم (۱ دسامبر ۲۰۲۶)
 

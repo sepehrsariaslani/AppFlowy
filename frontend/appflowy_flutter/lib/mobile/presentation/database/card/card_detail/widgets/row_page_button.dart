@@ -12,6 +12,7 @@ import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -36,6 +37,15 @@ class OpenRowPageButton extends StatefulWidget {
 }
 
 class _OpenRowPageButtonState extends State<OpenRowPageButton> {
+  bool get _protectsBackingTitle {
+    final field = widget.databaseController.fieldController
+        .getField(widget.cellContext.fieldId);
+    if (field == null) return true;
+    return field.fieldType == FieldType.RichText &&
+        widget.databaseController
+            .shouldProtectRichTextField(widget.cellContext.fieldId);
+  }
+
   late final cellBloc = TextCellBloc(
     cellController: makeCellController(
       widget.databaseController,
@@ -93,8 +103,10 @@ class _OpenRowPageButtonState extends State<OpenRowPageButton> {
               ),
             ),
             onPressed: () {
-              final name = state.content;
-              _openRowPage(context, name ?? "");
+              final name = _protectsBackingTitle
+                  ? 'databaseFeed.referenceUntitledRow'.tr()
+                  : state.content ?? "";
+              _openRowPage(context, name);
             },
           ),
         );
@@ -115,11 +127,14 @@ class _OpenRowPageButtonState extends State<OpenRowPageButton> {
 
     if (context.mounted) {
       // the document in row is an orphan document, so we don't add it to recent
+      final safeTitle = _protectsBackingTitle
+          ? 'databaseFeed.referenceUntitledRow'.tr()
+          : fieldName;
       await context.pushView(
         view!,
         addInRecent: false,
         showMoreButton: false,
-        fixedTitle: fieldName,
+        fixedTitle: safeTitle,
         tabs: [PickerTabType.emoji.name],
       );
     }
