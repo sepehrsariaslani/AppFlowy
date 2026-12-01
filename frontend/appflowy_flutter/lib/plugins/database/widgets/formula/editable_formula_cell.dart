@@ -14,6 +14,8 @@ import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dar
 import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class EditableFormulaCell extends EditableCellWidget {
   EditableFormulaCell({
@@ -404,14 +406,16 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: hasError ? Theme.of(context).colorScheme.error : null,
+        child: result is FormulaRichText
+            ? _FormulaRichTextCell(value: result)
+            : Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: hasError ? Theme.of(context).colorScheme.error : null,
+                    ),
               ),
-        ),
       ),
     );
     return Tooltip(
@@ -454,4 +458,134 @@ class _FormulaError {
 
 class _FormulaLoading {
   const _FormulaLoading();
+}
+
+
+/// A link is opened only after an explicit tap; unsafe schemes are not active.
+class _FormulaRichTextCell extends StatefulWidget {
+  const _FormulaRichTextCell({required this.value});
+
+  final FormulaRichText value;
+
+  @override
+  State<_FormulaRichTextCell> createState() => _FormulaRichTextCellState();
+}
+
+class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
+  final Map<int, TapGestureRecognizer> _recognizers = {};
+
+  Uri? _safeUri(String? url) {
+    final uri = url == null ? null : Uri.tryParse(url);
+    if (uri == null) return null;
+    if (uri.scheme == 'https' || uri.scheme == 'http') {
+      return uri.host.isNotEmpty ? uri : null;
+    }
+    if (uri.scheme == 'mailto' || uri.scheme == 'tel') {
+      return uri.path.isNotEmpty ? uri : null;
+    }
+    return null;
+  }
+
+  void _syncRecognizers() {
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+    for (var index = 0; index < widget.value.runs.length; index++) {
+      final uri = _safeUri(widget.value.runs[index].url);
+      if (uri == null) continue;
+      _recognizers[index] = TapGestureRecognizer()..onTap = () async {
+        try {
+          if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+        } catch (_) {
+          // A link may be unsupported on this platform.
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('باز کردن لینک ممکن نبود.')),
+        );
+      };
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRecognizers();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FormulaRichTextCell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) _syncRecognizers();
+  }
+
+  @override
+  void dispose() {
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  Color? _color(String name, bool dark) {
+    const light = {
+      'gray': Color(0xFF787774), 'brown': Color(0xFF976D57),
+      'orange': Color(0xFFCC782F), 'yellow': Color(0xFFC29343),
+      'green': Color(0xFF448361), 'blue': Color(0xFF337EA9),
+      'purple': Color(0xFF9065B0), 'pink': Color(0xFFC14C8A),
+      'red': Color(0xFFD44C47),
+    };
+    const darkColors = {
+      'gray': Color(0xFF9B9A97), 'brown': Color(0xFFBA856F),
+      'orange': Color(0xFFC77D48), 'yellow': Color(0xFFCAA558),
+      'green': Color(0xFF62A884), 'blue': Color(0xFF5E9ED1),
+      'purple': Color(0xFFAA86D0), 'pink': Color(0xFFD77FA8),
+      'red': Color(0xFFE16F6B),
+    };
+    return (dark ? darkColors : light)[name];
+  }
+
+  TextSpan _span(BuildContext context, FormulaTextRun run, int index) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    Color? foreground;
+    Color? background;
+    for (final style in run.styles) {
+      if (style.endsWith('_background')) {
+        background = _color(style.substring(0, style.length - 11), dark)
+            ?.withOpacity(dark ? .28 : .18);
+      } else {
+        foreground = _color(style, dark) ?? foreground;
+      }
+    }
+    final link = _recognizers[index];
+    final decorations = <TextDecoration>[
+      if (run.styles.contains('u') || link != null) TextDecoration.underline,
+      if (run.styles.contains('s')) TextDecoration.lineThrough,
+    ];
+    return TextSpan(
+      text: run.text,
+      recognizer: link,
+      style: TextStyle(
+        color: foreground ?? (link == null ? null : theme.colorScheme.primary),
+        backgroundColor: background,
+        fontWeight: run.styles.contains('b') ? FontWeight.bold : null,
+        fontStyle: run.styles.contains('i') ? FontStyle.italic : null,
+        fontFamily: run.styles.contains('c') ? 'RobotoMono' : null,
+        decoration: decorations.isEmpty ? null : TextDecoration.combine(decorations),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(children: [
+      for (var index = 0; index < widget.value.runs.length; index++)
+        _span(context, widget.value.runs[index], index),
+    ]),
+    style: Theme.of(context).textTheme.bodyMedium,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+  );
 }
