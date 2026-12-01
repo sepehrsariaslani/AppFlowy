@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/data/repositories/page_access_level_repository.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/page_read_access_policy.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/util/extensions.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -11,7 +12,6 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart'
     hide AFRolePB;
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:collection/collection.dart';
 
 class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   @override
@@ -63,7 +63,7 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   /// 2. local workspace users have full access
   /// 3. page creator has full access
   /// 4. owner and members in public page have full access
-  /// 5. check the shared users list
+  /// 5. use the current user's shared roots, including inherited descendants
   @override
   Future<FlowyResult<ShareAccessLevel, FlowyError>> getAccessLevel(
     String pageId, {
@@ -129,33 +129,22 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
       return FlowyResult.success(ShareAccessLevel.fullAccess);
     }
 
-    final email = user.email;
-
-    final request = GetSharedUsersPayloadPB(
-      viewId: pageId,
-    );
-    final result = await FolderEventGetSharedUsers(request).send();
-    return result.fold(
-      (success) {
-        final accessLevel = success.items
-                .firstWhereOrNull(
-                  (item) => item.email == email,
-                )
-                ?.accessLevel
-                .shareAccessLevel ??
+    final sharedViews = await FolderEventGetSharedViews().send();
+    return sharedViews.fold(
+      (snapshot) {
+        final accessLevel = sharedAccessLevelForPage(
+              snapshot.sharedViews,
+              pageId,
+            ) ??
             ShareAccessLevel.readOnly;
 
         Log.debug('current user access level: $accessLevel, in page: $pageId');
-
         return FlowyResult.success(accessLevel);
       },
       (failure) {
         Log.error(
-          'failed to get user access level: $failure, in page: $pageId',
+          'failed to get effective page access: $failure, in page: $pageId',
         );
-
-        // Legacy screens preserve their read-only fallback. Feed can opt out
-        // when permission lookup fails rather than continue showing cached data.
         if (failOnLookupError) return FlowyResult.failure(failure);
         return FlowyResult.success(ShareAccessLevel.readOnly);
       },
@@ -166,7 +155,7 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
   ///
   /// Unlike [getAccessLevel], this does not treat the legacy read-only
   /// fallback for an unlisted user as proof of access. Lookup errors and a
-  /// missing explicit share fail closed.
+  /// missing fresh direct or inherited share fail closed.
   Future<bool> canReadPage(String pageId) async {
     try {
       final user =
@@ -175,40 +164,24 @@ class RustPageAccessLevelRepositoryImpl implements PageAccessLevelRepository {
 
       final workspace = (await getCurrentWorkspace()).toNullable();
       if (workspace == null) return false;
-      final workspaceViews =
-          (await ViewBackendService.getAllViews()).toNullable();
-      if (workspaceViews == null ||
-          !workspaceViews.items.any((view) => view.id == pageId)) {
-        return false;
-      }
-
-      if (user.userAuthType == AuthTypePB.Local ||
-          user.workspaceType == WorkspaceTypePB.LocalW) {
-        return true;
-      }
-
       final view = (await getView(pageId)).toNullable();
       if (view == null) return false;
-      if (view.createdBy == user.id) return true;
 
-      final sectionType = (await getSectionType(pageId)).toNullable();
-      if (sectionType == null) return false;
-      if (sectionType == SharedSectionType.public &&
-          workspace.role != AFRolePB.Guest) {
-        return true;
-      }
+      final isLocalUser = user.userAuthType == AuthTypePB.Local;
+      final isLocalWorkspace = user.workspaceType == WorkspaceTypePB.LocalW;
+      final isPageCreator = view.createdBy == user.id;
+      if (isLocalUser || isLocalWorkspace || isPageCreator) return true;
 
-      final sharedUsers = await FolderEventGetSharedUsers(
-        GetSharedUsersPayloadPB(viewId: pageId),
-      ).send();
-      final userEmail = user.email.trim().toLowerCase();
-      if (userEmail.isEmpty) return false;
-      return sharedUsers.fold(
-        (result) => result.items.any(
-          (sharedUser) =>
-              sharedUser.email.trim().toLowerCase() == userEmail,
-        ),
-        (_) => false,
+      final sectionType =
+          (await getSectionType(pageId)).toNullable()?.sharedSectionType;
+
+      return canReadPageFromSectionSnapshot(
+        pageExists: true,
+        isLocalUser: isLocalUser,
+        isLocalWorkspace: isLocalWorkspace,
+        isPageCreator: isPageCreator,
+        workspaceRole: workspace.role,
+        sectionType: sectionType,
       );
     } catch (error) {
       Log.error('Failed to check page read access for $pageId: $error');

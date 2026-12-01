@@ -72,7 +72,7 @@ Connections management,C,غایب از این checkout,در مسیرهای مت�
 Consultants,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 Content ownership transfer,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Contrast support,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Copy link to block,C,ناتمام یا فقط بخشی,کپی/چسباندن لینک Local و دامنهٔ وب Cloud و self-host با کنترل workspace جاری و دسترسی صفحه در کد موجود است؛ ۵ تست EditorState با backend شبیه‌سازی‌شده شامل Undo/Redo محلی موفق شدند. لینک Local deep-link سیستم‌عامل یا قابل‌بازشدن روی دستگاه دیگر نیست؛ clipboard سیستم و sync واقعی هنوز QA نشده‌اند.
+Copy link to block,C,ناتمام یا فقط بخشی,لینک Local و دامنهٔ وب Cloud و self-host به mention بلوک تبدیل می‌شود؛ guard دسترسی اکنون از `GetView` و بخش/share شبکه‌ای backend استفاده می‌کند و مجوز ارثی را از ریشه‌های پاسخ محاسبه می‌کند. پاسخ freshness token ندارد و pinned Cloud `592f644` با `FeatureNotAvailable` جواب می‌دهد؛ خطا fail-closed است. تست سیاست Local/مالک/عضو/مهمان/ارث‌بری/لغو/خطا اضافه شده ولی اجرا نشده است؛ لینک Local deep-link دستگاه دیگر و synced block نیست؛ clipboard و مجوز زمان open/Cloud QA نشده‌اند.
 Creation controls,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Credit management,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 CSV importer,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
@@ -286,8 +286,8 @@ Stacked and grouped charts,S,غایب از این checkout,در مسیرهای �
 Sub-grouping,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Sub-items,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Suggested edits,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Synced block updates,S,غایب از این checkout,پیوند `appflowy-local:` فقط ناوبری به بلوک است؛ انتشار به‌روزرسانی مشترک، conflict handling و unlink/delete semantics وجود ندارد و به قرارداد backend و ACL نیاز دارد.
-Synced blocks,S,غایب از این checkout,مدل identity/reference مشترک و ویرایش همگام چندسندی در checkout نیست؛ لینک محلی `appflowy-local:` synced block محسوب نمی‌شود.
+Synced block updates,S,غایب از این checkout,پیوند `appflowy-local:` فقط ناوبری به بلوک است؛ انتشار به‌روزرسانی مشترک، conflict handling و unlink/delete semantics وجود ندارد. guard paste از پاسخ شبکه‌ای ACL استفاده می‌کند، ولی API freshness token/effective ACL ندارد و endpointهای pinned Cloud `592f644` فعلاً `FeatureNotAvailable` هستند؛ جایگزین قرارداد synced-block نیست.
+Synced blocks,S,غایب از این checkout,مدل identity/reference مشترک و ویرایش همگام چندسندی در checkout نیست؛ لینک محلی `appflowy-local:` synced block محسوب نمی‌شود. مجوز share مستقیم/ارثی از rootهای پاسخ شبکه‌ای و درخت محلی محاسبه می‌شود؛ freshness token/effective ACL سرور وجود ندارد و Cloud پین‌شده پشتیبانی نمی‌کند.
 Tabbed view,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Table,T,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Table of contents,T,موجود/معادل در کد,گردآوری عنوان‌ها با یک پیمایش و بدون کپی همهٔ بلوک‌ها انجام می‌شود؛ دو تست ترتیب تودرتو و سند ۵۰۰۰ پاراگرافی موفق شدند. benchmark و QA رابط و sync باز است.
@@ -314,7 +314,7 @@ View controls,V,ناتمام یا فقط بخشی,بخشی از جریان در 
 Web bookmark,W,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود. پیش‌نمایش واکنش‌گرا/اعتبارسنجی URL و guard چرخهٔ درخواست یا picker ثبت شد؛ QA باز.
 Web Clipper,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Webhook actions,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Wiki,W,ناتمام یا فقط بخشی,بازبینی صفحه در `View.extra` با تاریخ انقضای اختیاری و شناسهٔ پایدار تأییدکننده و backlinks محلی موجود است؛ wiki layout، مالک/مجوز owner-only و اعمال انقضا در backend وجود ندارد. sync metadata و آزمون ACL چندکاربره باز است.
+Wiki,W,ناتمام یا فقط بخشی,بازبینی صفحه در `View.extra` با تاریخ انقضای اختیاری و شناسهٔ پایدار تأییدکننده و backlinks محلی موجود است؛ wiki layout، مالک/مجوز owner-only و اعمال انقضا در backend وجود ندارد. sync metadata و آزمون ACL چندکاربره باز است؛ endpoint share Cloud پین‌شدهٔ `592f644` در این checkout پشتیبانی نمی‌شود.
 Word importer,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Workers,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Workspace analytics,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
