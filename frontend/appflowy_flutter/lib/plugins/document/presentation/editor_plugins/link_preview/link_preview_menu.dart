@@ -108,6 +108,9 @@ class _CustomLinkPreviewMenuState extends State<CustomLinkPreviewMenu> {
   Future<void> onTap(LinkPreviewMenuCommand command) async {
     final editorState = context.read<EditorState>();
     final node = widget.node;
+    if (editorState.isDisposed ||
+        editorState.getNodeAtPath(node.path)?.id != node.id ||
+        (!editorState.editable && command != LinkPreviewMenuCommand.copyLink)) return;
     final url = node.attributes[LinkPreviewBlockKeys.url];
     switch (command) {
       case LinkPreviewMenuCommand.convertToMention:
@@ -156,7 +159,7 @@ class _CustomLinkPreviewMenuState extends State<CustomLinkPreviewMenu> {
         await removeUrlPreviewLink(editorState, node);
         break;
     }
-    closePopover();
+    if (mounted) closePopover();
   }
 
   void showPopover() {
