@@ -611,6 +611,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         return false;
       }
       final isConditionType = field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.MultiSelect ||
           field.fieldType == FieldType.Checkbox;
       return isConditionType && _conditionChoices(field).isNotEmpty;
     }).toList();
@@ -620,7 +621,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (source.fieldType == FieldType.Checkbox) {
       return const [MapEntry('Yes', 'Yes'), MapEntry('No', 'No')];
     }
-    if (source.fieldType == FieldType.SingleSelect) {
+    if (source.fieldType == FieldType.SingleSelect ||
+        source.fieldType == FieldType.MultiSelect) {
       return [
         for (final option in _selectOptions(source))
           MapEntry(option.id, option.name),
@@ -685,6 +687,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (source == null) return true;
     return switch (source.fieldType) {
       FieldType.SingleSelect => _singleSelectAnswers[sourceId] == expectedValue,
+      FieldType.MultiSelect =>
+        _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
       FieldType.Checkbox =>
         ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') == expectedValue,
       _ => true,
@@ -1000,7 +1004,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   } else {
                     updated.remove(option.id);
                   }
-                  _multiSelectAnswers[field.id] = updated;
+                  setState(() => _multiSelectAnswers[field.id] = updated);
                   fieldState.didChange(updated);
                 },
               ),
