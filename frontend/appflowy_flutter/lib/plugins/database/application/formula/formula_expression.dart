@@ -247,6 +247,7 @@ class FormulaExpressionEvaluator {
 
   static String displayValue(Object? value) {
     if (value == null) return '';
+    if (value is FormulaRichText) return value.text;
     if (value is bool) return value ? 'بله' : 'خیر';
     if (value is DateTime) {
       if (_isPersianLocale) {
@@ -290,6 +291,69 @@ class FormulaExpressionEvaluator {
       return digits[int.parse(match.group(0)!)];
     });
   }
+}
+
+/// Immutable text runs preserve formatting and links through concatenation.
+class FormulaTextRun {
+  const FormulaTextRun(this.text, {this.styles = const {}, this.url});
+
+  final String text;
+  final Set<String> styles;
+  final String? url;
+}
+
+class FormulaRichText {
+  FormulaRichText(Iterable<FormulaTextRun> runs)
+      : runs = List.unmodifiable(runs);
+
+  final List<FormulaTextRun> runs;
+  String get text => runs.map((run) => run.text).join();
+
+  static FormulaRichText fromValue(Object? value) => value is FormulaRichText
+      ? value
+      : FormulaRichText([FormulaTextRun(FormulaExpressionEvaluator.displayValue(value))]);
+
+  static const styles = {'b', 'i', 'u', 's', 'c'};
+  static const colors = {
+    'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red',
+  };
+
+  static bool isStyle(String style) =>
+      styles.contains(style) || colors.contains(style) ||
+      (style.endsWith('_background') &&
+          colors.contains(style.substring(0, style.length - 11)));
+
+  FormulaRichText styled(List<String> requested) {
+    return FormulaRichText(runs.map((run) {
+      final result = {...run.styles};
+      for (final style in requested) {
+        if (colors.contains(style)) {
+          result.removeWhere(colors.contains);
+        } else if (style.endsWith('_background')) {
+          result.removeWhere((value) => value.endsWith('_background'));
+        }
+        result.add(style);
+      }
+      return FormulaTextRun(run.text, styles: Set.unmodifiable(result), url: run.url);
+    }));
+  }
+
+  FormulaRichText unstyled(List<String> requested) => FormulaRichText(
+    runs.map((run) => FormulaTextRun(
+      run.text,
+      styles: Set.unmodifiable(requested.isEmpty
+          ? <String>{}
+          : run.styles.difference(requested.toSet())),
+      url: run.url,
+    )),
+  );
+
+  FormulaRichText linked(String url) => FormulaRichText(
+    runs.map((run) => FormulaTextRun(run.text, styles: run.styles, url: url)),
+  );
+
+  @override
+  String toString() => text;
 }
 
 class FormulaDateRangeValue {
@@ -528,16 +592,40 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 2);
         final equal = _sameValue(arguments[0], arguments[1]);
         return name == 'equal' ? equal : !equal;
+      case 'style':
+      case 'unstyle':
+        if (arguments.isEmpty || (name == 'style' && arguments.length < 2)) {
+          throw FormatException('تابع $name به متن و سبک معتبر نیاز دارد.');
+        }
+        final value = FormulaRichText.fromValue(arguments.first);
+        final requested = arguments.skip(1).map((style) {
+          if (style is! String || !FormulaRichText.isStyle(style)) {
+            throw FormatException('سبک «$style» پشتیبانی نمی‌شود.');
+          }
+          return style;
+        }).toList();
+        return name == 'style'
+            ? value.styled(requested)
+            : value.unstyled(requested);
+      case 'link':
+        _requireArgumentCount(name, arguments, 2);
+        final url = arguments[1];
+        if (url is! String || url.trim().isEmpty) {
+          throw const FormatException('نشانی لینک معتبر نیست.');
+        }
+        return FormulaRichText.fromValue(arguments.first).linked(url);
       case 'empty':
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         return value == null ||
             (value is num && value == 0) ||
             (value is String && value.trim().isEmpty) ||
+            (value is FormulaRichText && value.text.isEmpty) ||
             (value is Iterable && value.isEmpty);
       case 'length':
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
+        if (value is FormulaRichText) return value.text.runes.length;
         if (value is String) return value.runes.length;
         if (value is Iterable) return value.length;
         throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
@@ -1170,6 +1258,10 @@ class _FormulaParser {
     List<Object?> arguments,
   ) {
     final text = FormulaExpressionEvaluator.displayValue(receiver);
+    if (receiver is FormulaRichText &&
+        !{'style', 'unstyle', 'link'}.contains(name)) {
+      return _applyMethod(name, receiver.text, arguments);
+    }
     switch (name) {
       case 'length':
         _requireArgumentCount(name, arguments, 0);
@@ -1390,6 +1482,11 @@ class _FormulaParser {
   }
 
   bool _sameValue(Object? left, Object? right) {
+    if (left is FormulaRichText) left = left.text;
+    if (right is FormulaRichText) right = right.text;
+    if (left is FormulaPageReference && right is FormulaPageReference) {
+      return left.id == right.id;
+    }
     if (left is num && right is num) return left == right;
     if (left is DateTime && right is DateTime) return left == right;
     return left == right;
@@ -1635,6 +1732,12 @@ class _FormulaParser {
   Object? _apply(String operator, Object? left, Object? right) {
     switch (operator) {
       case '+':
+        if (left is FormulaRichText || right is FormulaRichText) {
+          return FormulaRichText([
+            ...FormulaRichText.fromValue(left).runs,
+            ...FormulaRichText.fromValue(right).runs,
+          ]);
+        }
         if (left is String || right is String) {
           return FormulaExpressionEvaluator.displayValue(left) +
               FormulaExpressionEvaluator.displayValue(right);
@@ -1660,10 +1763,10 @@ class _FormulaParser {
         return math.pow(_number(left), _number(right));
       case '==':
       case '===':
-        return left == right;
+        return _sameValue(left, right);
       case '!=':
       case '!==':
-        return left != right;
+        return !_sameValue(left, right);
       case '>':
         return _compare(left, right) > 0;
       case '>=':
