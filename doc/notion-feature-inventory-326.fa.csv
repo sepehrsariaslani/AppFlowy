@@ -283,7 +283,7 @@ Slash commands,S,موجود/معادل در کد,منوی app-level دسکتاپ
 Small text,S,موجود/معادل در کد,اندازهٔ فونت صفحه از کنترل‌های view قابل تنظیم است؛ تنظیمات موبایل در عرض کم و text scale بالا تطبیقی است؛ QA باز.
 Sprints,S,ناتمام یا فقط بخشی,مدل اسپرینت per-view با Backlog و شروع و پایان و تاریخ جلالی و تخصیص ردیف و پیشرفت واقعی Checkbox و انتقال ناتمام‌ها و آمار تاریخی؛ UI Table/Timeline. Status/Select و recurrence و Board و مدل بومی database-wide و QA/build باز است.
 Stacked and grouped charts,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Sub-grouping,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Sub-grouping,S,ناتمام یا فقط بخشی,زیرگروه‌بندی per-view با Select/Multi-select/Checkbox روی سلول‌های واقعی و Gallery/List و Board swimlane دسکتاپ/موبایل؛ گروه‌بندی بومی Rust و drag/drop دو ویژگی و انواع دیگر و QA/build باز است.
 Sub-items,S,ناتمام یا فقط بخشی,مدل سلسله‌مراتبی نسخه‌دار per-view و پنجره مدیریت Grid دسکتاپ/موبایل به ردیف واقعی متصل شد؛ ساخت فرزند و جابه‌جایی والد و detach و collapse و جست‌وجوی فارسی با guard مجوز. مدل native Rust/Collab و نمایش inline و سایر نماها و sync/QA باز است.
 Suggested edits,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Synced block updates,S,غایب از این checkout,پیوند `appflowy-local:` فقط ناوبری به بلوک است؛ انتشار به‌روزرسانی مشترک، conflict handling و unlink/delete semantics وجود ندارد و به قرارداد backend و ACL نیاز دارد.
