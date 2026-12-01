@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -628,7 +629,7 @@ class _ChartPageState extends State<ChartPage> {
 
   Future<void> _editFilters(List<FieldInfo> fields) async {
     final before = jsonEncode(_settings.filters.toJson());
-    final result = await showDialog<ChartFilterSettings>(context: context,
+    final result = await showDatabaseFeatureDialog<ChartFilterSettings>(context: context,
       builder: (_) => ChartFilterDialog(fields: fields, initial: _settings.filters));
     if (!_canEdit || result == null || _isSavingSettings ||
         before != jsonEncode(_settings.filters.toJson())) return;
