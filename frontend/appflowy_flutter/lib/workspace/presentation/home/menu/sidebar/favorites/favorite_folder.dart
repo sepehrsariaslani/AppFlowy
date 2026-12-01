@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_order.dart';
 import 'package:appflowy/workspace/application/sidebar/folder/folder_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/presentation/home/home_sizes.dart';
@@ -81,10 +82,6 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
     final allPinned = favoriteBloc.state.pinnedViews.map((e) => e.item).toList();
     final archive = PageArchiveScope.of(context);
     final pinnedViews = allPinned.where((view) => archive?.hides(view) != true).toList();
-    // Do not reorder using filtered indices; archived pins retain their order.
-    if (pinnedViews.length != allPinned.length) {
-      return Column(children: pinnedViews.map(buildViewItem).toList());
-    }
 
     if (pinnedViews.isEmpty) return const SizedBox.shrink();
     if (pinnedViews.length == 1) {
@@ -114,7 +111,25 @@ class _FavoriteFolderState extends State<FavoriteFolder> {
           );
         },
         onReorder: (oldIndex, newIndex) {
-          favoriteBloc.add(FavoriteEvent.reorder(oldIndex, newIndex));
+          if (favoriteBloc.isClosed || favoriteBloc.isReordering) return;
+          final current = favoriteBloc.state.pinnedViews.map((e) => e.item).toList();
+          // Ignore stale drag indices when a notification changed the list.
+          if (current.length != allPinned.length) return;
+          for (var i = 0; i < current.length; i++) {
+            if (current[i].id != allPinned[i].id) return;
+          }
+          final currentVisible = current
+              .where((view) => archive?.hides(view) != true).toList();
+          if (currentVisible.length != pinnedViews.length) return;
+          for (var i = 0; i < currentVisible.length; i++) {
+            if (currentVisible[i].id != pinnedViews[i].id) return;
+          }
+          final move = FavoriteOrder.filteredMove(
+            current, currentVisible, oldIndex, newIndex, (view) => view.id,
+          );
+          if (move != null) {
+            favoriteBloc.add(FavoriteEvent.reorder(move.$1, move.$2));
+          }
         },
       ),
     );
