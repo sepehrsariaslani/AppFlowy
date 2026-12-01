@@ -336,8 +336,9 @@ class RollupFieldService {
     if (data.isEmpty) return null;
     try {
       return switch (fieldType) {
+        FieldType.Number =>
+          FormulaExpressionEvaluator.numberPropertyValue(utf8.decode(data)),
         FieldType.RichText ||
-        FieldType.Number ||
         FieldType.URL ||
         FieldType.Summary ||
         FieldType.Translate =>
