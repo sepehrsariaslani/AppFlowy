@@ -98,6 +98,7 @@ class _ChartPageState extends State<ChartPage> {
 
   late ChartViewSettings _settings;
   final Map<String, Map<String, Object?>> _cellValuesByRowId = {};
+  int? _hoveredPoint;
   final Map<String, CellListener> _cellListeners = {};
   String? _loadSignature;
   int _loadGeneration = 0;
@@ -764,9 +765,9 @@ class _ChartPageState extends State<ChartPage> {
             ),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, constraints) => CustomPaint(
-                size: Size(constraints.maxWidth, constraints.maxHeight),
-                painter: _DatabaseChartPainter(
+              builder: (context, constraints) {
+                final size = Size(constraints.maxWidth, constraints.maxHeight);
+                final painter = _DatabaseChartPainter(
                   points: points,
                   seriesCount: series.length,
                   chartType: chartType,
@@ -779,8 +780,46 @@ class _ChartPageState extends State<ChartPage> {
                   textDirection: Directionality.of(context),
                   formatValue: numberFormat.format,
                   formatPercent: percentFormat.format,
-                ),
-              ),
+                  highlighted: _hoveredPoint,
+                );
+                final index = _hoveredPoint;
+                final selected = index != null && index >= 0 && index < points.length
+                    ? points[index] : null;
+                return MouseRegion(
+                  cursor: selected == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+                  onHover: (event) {
+                    final hit = painter.categoryAt(event.localPosition, size);
+                    if (hit != _hoveredPoint) setState(() => _hoveredPoint = hit);
+                  },
+                  onExit: (_) { if (_hoveredPoint != null) setState(() => _hoveredPoint = null); },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (event) {
+                      final hit = painter.categoryAt(event.localPosition, size);
+                      if (hit != null) unawaited(_showPointRows(points[hit], series));
+                    },
+                    child: Stack(children: [
+                      Positioned.fill(child: CustomPaint(painter: painter)),
+                      if (selected != null)
+                        PositionedDirectional(top: 6, end: 6, child: IgnorePointer(
+                          child: Material(
+                            elevation: 3, borderRadius: BorderRadius.circular(8),
+                            color: Theme.of(context).colorScheme.surface,
+                            child: Padding(padding: const EdgeInsets.all(10),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(selected.label, style: Theme.of(context).textTheme.titleSmall),
+                                for (var i = 0; i < selected.values.length; i++)
+                                  Text('${series[i].label}: ${selected.values[i] == null ? '—' : numberFormat.format(selected.values[i]!)}'),
+                                const Divider(height: 12),
+                                Text('برای مشاهده داده‌ها کلیک کنید', style: Theme.of(context).textTheme.bodySmall),
+                              ]),
+                            ),
+                          ),
+                        )),
+                    ]),
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(height: 12),
@@ -799,6 +838,28 @@ class _ChartPageState extends State<ChartPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _showPointRows(_ChartPoint point, List<_ChartSeries> series) async {
+    final generation = _loadGeneration;
+    final authorize = widget.authorizeRead;
+    if (authorize != null && !await authorize()) return;
+    if (!mounted || generation != _loadGeneration || _isLoadingChartData) return;
+    final state = _gridBloc.state;
+    final rows = state.rowInfos.where((row) => point.rowIds.contains(row.rowId)).toList();
+    final primary = state.fields.firstWhereOrNull((field) => field.isPrimary);
+    final fields = <FieldInfo>[if (primary != null) primary,
+      for (final item in series) if (item.fieldId != null)
+        ...state.fields.where((field) => field.id == item.fieldId && field.id != primary?.id)];
+    await showDatabaseFeatureDialog<void>(context: context, builder: (context) =>
+      _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
+        rows: rows, read: (row, field) async {
+          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
+          if (authorize != null && !await authorize()) throw StateError('دسترسی وجود ندارد.');
+          final value = _cellValuesByRowId[row.rowId]?[field.id] ?? await _loadCell(row, field);
+          if (!mounted || generation != _loadGeneration) throw StateError('داده تغییر کرده است.');
+          return value?.toString() ?? '—';
+        }));
   }
 
   Widget _buildLegend(
@@ -971,6 +1032,7 @@ class _ChartPageState extends State<ChartPage> {
     List<_ChartSeries> series,
   ) {
     final totals = <String, List<_ChartAccumulator>>{};
+    final members = <String, Set<String>>{};
     final dateOrder = <String, int>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
     for (final row in _includedRows(state)) {
@@ -986,7 +1048,8 @@ class _ChartPageState extends State<ChartPage> {
       } else {
         labels = _categoryLabels(category, groupField.fieldType);
       }
-      for (final label in labels) {
+      for (final label in labels.toSet()) {
+        members.putIfAbsent(label, () => <String>{}).add(row.rowId);
         final accumulators = totals.putIfAbsent(label,
             () => List.generate(series.length, (_) => _ChartAccumulator()));
         for (var index = 0; index < series.length; index++) {
@@ -1009,7 +1072,7 @@ class _ChartPageState extends State<ChartPage> {
           .compareTo(values(a.value).first ?? double.negativeInfinity));
     }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
-        _ChartPoint(entry.key, values(entry.value));
+        _ChartPoint(entry.key, values(entry.value), rowIds: members[entry.key] ?? const {});
     final List<_ChartPoint> points;
     if (sorted.length <= 10) {
       points = sorted.map(point).toList();
@@ -1023,7 +1086,8 @@ class _ChartPageState extends State<ChartPage> {
         }
       }
       points = [...sorted.take(9).map(point),
-        _ChartPoint('databaseChart.other'.tr(), values(other))];
+        _ChartPoint('databaseChart.other'.tr(), values(other),
+          rowIds: {for (final entry in sorted.skip(9)) ...?members[entry.key]})];
     }
     final pointsWithStableColors = [
       for (var index = 0; index < points.length; index++)
@@ -1031,6 +1095,7 @@ class _ChartPageState extends State<ChartPage> {
           points[index].label,
           points[index].values,
           colorIndex: index,
+          rowIds: points[index].rowIds,
         ),
     ];
     if (!isDate && _settings.chartType == DatabaseChartType.donut) {
@@ -1581,10 +1646,11 @@ class _ChartSeries {
 }
 
 class _ChartPoint {
-  const _ChartPoint(this.label, this.values, {this.colorIndex});
+  const _ChartPoint(this.label, this.values, {this.colorIndex, this.rowIds = const {}});
   final String label;
   final List<double?> values;
   final int? colorIndex;
+  final Set<String> rowIds;
 }
 
 class _DatabaseChartPainter extends CustomPainter {
@@ -1601,6 +1667,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.textDirection,
     required this.formatValue,
     required this.formatPercent,
+    this.highlighted,
   });
 
   final List<_ChartPoint> points;
@@ -1615,6 +1682,33 @@ class _DatabaseChartPainter extends CustomPainter {
   final TextDirection textDirection;
   final String Function(num) formatValue;
   final String Function(num) formatPercent;
+  final int? highlighted;
+
+  int? categoryAt(Offset position, Size size) {
+    if (points.isEmpty) return null;
+    if (chartType == DatabaseChartType.donut) {
+      final side = math.min(size.width, size.height) * .78;
+      final center = Offset(size.width / 2, size.height / 2);
+      final delta = position - center;
+      final stroke = side * (1 - donutHoleSize.holeRatio) / (1 + donutHoleSize.holeRatio);
+      if ((delta.distance - side / 2).abs() > stroke / 2) return null;
+      final total = chartDonutTotal(points.map((point) => point.values.first));
+      if (total <= 0) return null;
+      final angle = (math.atan2(delta.dy, delta.dx) + math.pi / 2 + math.pi * 2) % (math.pi * 2);
+      var end = 0.0;
+      for (var i = 0; i < points.length; i++) {
+        end += math.pi * 2 * math.max(0.0, points[i].values.first ?? 0.0) / total;
+        if (angle < end) return i;
+      }
+      return null;
+    }
+    final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
+    final right = size.width - (textDirection == TextDirection.rtl ? 44.0 : 12.0);
+    if (right <= left || position.dx < left || position.dx >= right || position.dy < 16 || position.dy > size.height - 28) return null;
+    final fraction = (position.dx - left) / (right - left);
+    final index = (fraction * points.length).floor();
+    return textDirection == TextDirection.rtl ? points.length - 1 - index : index;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1697,6 +1791,10 @@ class _DatabaseChartPainter extends CustomPainter {
     final slotWidth = plotRect.width / points.length;
     final barWidth = math.min(42.0, slotWidth * .76 / seriesCount);
     final zeroY = _valueY(plotRect, 0, minimum, maximum);
+    if (highlighted != null && highlighted! >= 0 && highlighted! < points.length) {
+      canvas.drawRect(Rect.fromLTWH(_categoryX(plotRect, highlighted!) - slotWidth / 2,
+        plotRect.top, slotWidth, plotRect.height), Paint()..color = labelColor.withValues(alpha: .06));
+    }
     for (var index = 0; index < points.length; index++) {
       final centerX = _categoryX(plotRect, index);
       for (var series = 0; series < seriesCount; series++) {
@@ -1878,7 +1976,7 @@ class _DatabaseChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DatabaseChartPainter oldDelegate) =>
-      oldDelegate.points != points ||
+      oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
       oldDelegate.chartType != chartType ||
@@ -1889,4 +1987,43 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.donutLabelColor != donutLabelColor ||
       oldDelegate.surfaceColor != surfaceColor ||
       oldDelegate.formatPercent != formatPercent;
+}
+
+class _ChartRowsDialog extends StatefulWidget {
+  const _ChartRowsDialog({required this.title, required this.count,
+    required this.fields, required this.rows, required this.read});
+  final String title;
+  final int count;
+  final List<FieldInfo> fields;
+  final List<RowInfo> rows;
+  final Future<String> Function(RowInfo, FieldInfo) read;
+  @override
+  State<_ChartRowsDialog> createState() => _ChartRowsDialogState();
+}
+class _ChartRowsDialogState extends State<_ChartRowsDialog> {
+  int _limit = 20;
+  final _reads = <String, Future<String>>{};
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('${widget.title} · ${widget.count} ردیف'),
+    content: SizedBox(width: 560, height: 360, child: Column(children: [
+      Row(children: [for (final field in widget.fields)
+        Expanded(child: Text(field.name, style: Theme.of(context).textTheme.bodySmall))]),
+      const Divider(),
+      Expanded(child: ListView.builder(itemCount: math.min(_limit, widget.rows.length),
+        itemBuilder: (context, index) {
+          final row = widget.rows[index];
+          return Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [
+            for (final field in widget.fields) Expanded(child: FutureBuilder<String>(
+              future: _reads.putIfAbsent('${row.rowId}:${field.id}', () => widget.read(row, field)),
+              builder: (context, state) => Text(state.hasError ? 'دسترسی یا خواندن ناموفق' : state.data ?? '…',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            )),
+          ]));
+        })),
+      if (_limit < widget.rows.length) TextButton(onPressed: () => setState(() => _limit += 20),
+        child: const Text('نمایش بیشتر')),
+    ])),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+  );
 }
