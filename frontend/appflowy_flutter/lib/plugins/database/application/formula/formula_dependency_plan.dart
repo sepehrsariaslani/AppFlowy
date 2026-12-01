@@ -104,6 +104,13 @@ class FormulaDependencyPlan {
         } else {
           leaves.add(dependency);
           if (leaves.length > 256) fail('limit');
+          // Relation is a list of pages in Formula 2.0, not a list of IDs.
+          // Reuse the existing permission-aware reader even for first()/id()
+          // and expressions that do not access a related property.
+          if (fieldType(dependency) == FieldType.Relation) {
+            related.putIfAbsent(dependency, () => <String>{});
+            relatedByFormula.putIfAbsent(id, () => <String>{}).add(dependency);
+          }
         }
       }
       active.remove(id);
