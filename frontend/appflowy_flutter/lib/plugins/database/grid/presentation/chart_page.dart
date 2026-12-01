@@ -15,6 +15,7 @@ import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart
 import 'package:appflowy/plugins/database/domain/chart_donut_percentage.dart';
 import 'package:appflowy/plugins/database/domain/chart_field_eligibility.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
+import 'package:appflowy/plugins/database/domain/chart_series_colors.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
@@ -672,10 +673,11 @@ class _ChartPageState extends State<ChartPage> {
   List<_ChartSeries> _seriesDefinitions(FieldInfo? primary, List<ChartMetric> metrics, List<FieldInfo> fields) => [
     _ChartSeries(primary?.id, primary == null
         ? 'databaseChart.countRecords'.tr() : primary.name,
-        primary == null ? DatabaseChartAggregation.countValues : _settings.aggregation),
+        primary == null ? DatabaseChartAggregation.countValues : _settings.aggregation,
+        colorKey: chartSeriesColorKey(primary?.id)),
     for (final metric in metrics)
       _ChartSeries(metric.fieldId, fields.firstWhere((field) => field.id == metric.fieldId).name,
-        metric.aggregation),
+        metric.aggregation, colorKey: chartSeriesColorKey(metric.fieldId)),
   ];
 
   Widget _buildMetricControls(List<FieldInfo> fields, FieldInfo? primary,
@@ -861,6 +863,14 @@ class _ChartPageState extends State<ChartPage> {
       points,
       chartType,
     );
+    final resolvedSeriesColors = _resolveChartSeriesColors(
+      colorScheme,
+      series,
+      chartType,
+    );
+    final seriesPalette = [
+      for (final item in series) resolvedSeriesColors[item.colorKey],
+    ];
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
     );
@@ -887,6 +897,7 @@ class _ChartPageState extends State<ChartPage> {
                   chartType: chartType,
                   donutHoleSize: _settings.donutHoleSize,
                   donutCategoryColors: resolvedDonutCategoryColors,
+                  seriesColors: seriesPalette,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
@@ -952,6 +963,7 @@ class _ChartPageState extends State<ChartPage> {
               editable: editable,
               canReorderDonutCategories: canReorderDonutCategories,
               resolvedDonutCategoryColors: resolvedDonutCategoryColors,
+              resolvedSeriesColors: resolvedSeriesColors,
             )),
           ),
         ],
@@ -998,6 +1010,7 @@ class _ChartPageState extends State<ChartPage> {
     required bool editable,
     required bool canReorderDonutCategories,
     required Map<String, Color> resolvedDonutCategoryColors,
+    required Map<String, Color> resolvedSeriesColors,
   }) {
     final numberFormat = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toString(),
@@ -1024,12 +1037,15 @@ class _ChartPageState extends State<ChartPage> {
       final automaticColor =
           colors[(point.colorIndex ?? index) % colors.length];
       if (chartType != DatabaseChartType.donut) {
+        final seriesOverride =
+            chartType == DatabaseChartType.line || series.length == 1
+                ? resolvedSeriesColors[series.first.colorKey]
+                : null;
         return Icon(
           Icons.circle,
           size: 12,
-          color: chartType == DatabaseChartType.line
-              ? colors.first
-              : automaticColor,
+          color: seriesOverride ??
+              (chartType == DatabaseChartType.line ? colors.first : automaticColor),
         );
       }
 
@@ -1056,6 +1072,35 @@ class _ChartPageState extends State<ChartPage> {
         visibleColor: visibleColor,
         onSelected: (color) => unawaited(
           _setDonutCategoryColor(points, index, color),
+        ),
+      );
+    }
+    Widget seriesColorIndicator(int index) {
+      final item = series[index];
+      final automaticColor = colors[index % colors.length];
+      final selectedColor = _settings.seriesColors[item.colorKey] ??
+          DatabaseChartSeriesColor.automatic;
+      final visibleColor =
+          resolvedSeriesColors[item.colorKey] ?? automaticColor;
+      if (!editable || !_supportsMultipleSeries) {
+        return Semantics(
+          label: 'databaseChart.seriesColorDescription'
+              .tr(args: [item.label]),
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: Icon(Icons.square_rounded, size: 12, color: visibleColor),
+            ),
+          ),
+        );
+      }
+      return _ChartSeriesColorPicker(
+        seriesLabel: item.label,
+        selectedColor: selectedColor,
+        automaticColor: automaticColor,
+        visibleColor: visibleColor,
+        onSelected: (color) => unawaited(
+          _setChartSeriesColor(series, index, color),
         ),
       );
     }
@@ -1102,12 +1147,13 @@ class _ChartPageState extends State<ChartPage> {
         ],
       );
     }
-    if (chartType != DatabaseChartType.donut && series.length > 1) {
+    if (chartType == DatabaseChartType.bar ||
+        chartType == DatabaseChartType.line) {
       return Column(children: [
         Wrap(spacing: 16, runSpacing: 8, children: [
           for (var index = 0; index < series.length; index++)
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.square_rounded, size: 12, color: colors[index]),
+              seriesColorIndicator(index),
               const SizedBox(width: 4),
               Flexible(child: Text(
                 series[index].fieldId == null ? series[index].label :
@@ -1117,9 +1163,36 @@ class _ChartPageState extends State<ChartPage> {
             ]),
         ]),
         const SizedBox(height: 6),
-        for (final point in points)
-          Text('${point.label}: ${point.values.map((value) => value == null ? '—' : numberFormat.format(value)).join('  |  ')}',
-            style: Theme.of(context).textTheme.labelSmall),
+        if (series.length > 1)
+          for (final point in points)
+            Text('${point.label}: ${point.values.map((value) => value == null ? '—' : numberFormat.format(value)).join('  |  ')}',
+              style: Theme.of(context).textTheme.labelSmall)
+        else
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var index = 0; index < points.length; index++)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      categoryColorIndicator(index),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          pointValueLabel(points[index]),
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
       ]);
     }
     return Wrap(
@@ -1378,6 +1451,53 @@ class _ChartPageState extends State<ChartPage> {
       if (selected == null) continue;
       final color = colorFor(selected);
       if (color != null) colors[point.categoryKey] = color;
+    }
+    return Map.unmodifiable(colors);
+  }
+
+  Future<void> _setChartSeriesColor(
+    List<_ChartSeries> series,
+    int index,
+    DatabaseChartSeriesColor color,
+  ) async {
+    if (!_supportsMultipleSeries ||
+        !_canEdit ||
+        _isSavingSettings ||
+        index < 0 ||
+        index >= series.length) {
+      return;
+    }
+    final visibleSeriesKeys = series.map((item) => item.colorKey).toSet();
+    final nextColors = updateChartSeriesColor(
+      current: _settings.seriesColors,
+      visibleSeriesKeys: visibleSeriesKeys,
+      seriesKey: series[index].colorKey,
+      color: color,
+    );
+    await _saveSettings(_settings.copyWith(seriesColors: nextColors));
+  }
+
+  Map<String, Color> _resolveChartSeriesColors(
+    ColorScheme colorScheme,
+    List<_ChartSeries> series,
+    DatabaseChartType chartType,
+  ) {
+    if (chartType != DatabaseChartType.bar &&
+        chartType != DatabaseChartType.line) {
+      return const {};
+    }
+    Color? colorFor(DatabaseChartSeriesColor color) => switch (color) {
+          DatabaseChartSeriesColor.automatic => null,
+          DatabaseChartSeriesColor.primary => colorScheme.primary,
+          DatabaseChartSeriesColor.secondary => colorScheme.secondary,
+          DatabaseChartSeriesColor.tertiary => colorScheme.tertiary,
+        };
+    final colors = <String, Color>{};
+    for (final item in series) {
+      final selected = _settings.seriesColors[item.colorKey];
+      if (selected == null) continue;
+      final color = colorFor(selected);
+      if (color != null) colors[item.colorKey] = color;
     }
     return Map.unmodifiable(colors);
   }
@@ -1787,6 +1907,9 @@ class _ChartPageState extends State<ChartPage> {
         if (nextSettings.donutCategoryColors.isEmpty) {
           merged.remove('donut_category_colors');
         }
+        if (nextSettings.seriesColors.isEmpty) {
+          merged.remove('series_colors');
+        }
         extra[appFlowyChartViewSettingsKey] = merged;
       },
     );
@@ -1901,10 +2024,16 @@ class _ChartAccumulator {
 }
 
 class _ChartSeries {
-  const _ChartSeries(this.fieldId, this.label, this.aggregation);
+  const _ChartSeries(
+    this.fieldId,
+    this.label,
+    this.aggregation, {
+    required this.colorKey,
+  });
   final String? fieldId;
   final String label;
   final DatabaseChartAggregation aggregation;
+  final String colorKey;
 }
 
 class _ChartPoint {
@@ -1929,6 +2058,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.chartType,
     required this.donutHoleSize,
     required this.donutCategoryColors,
+    required this.seriesColors,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
@@ -1947,6 +2077,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final DatabaseChartType chartType;
   final DatabaseChartDonutHoleSize donutHoleSize;
   final Map<String, Color> donutCategoryColors;
+  final List<Color?> seriesColors;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
@@ -2095,7 +2226,10 @@ class _DatabaseChartPainter extends CustomPainter {
         if (value == null) continue;
         final top = y + (i - (seriesCount - 1) / 2) * width - width * .44;
         final rect = Rect.fromLTWH(math.min(x(0), x(value)), top, (x(value) - x(0)).abs(), width * .88);
-        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = colors[seriesCount == 1 ? index % colors.length : i]);
+        final color = seriesCount == 1
+            ? seriesColors.first ?? colors[index % colors.length]
+            : seriesColors[i] ?? colors[i % colors.length];
+        canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = color);
       }
     }
   }
@@ -2130,8 +2264,11 @@ class _DatabaseChartPainter extends CustomPainter {
             (textDirection == TextDirection.rtl ? -1 : 1);
         final rect = Rect.fromLTWH(centerX + offset - barWidth * .44,
           math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
+        final color = seriesCount == 1
+            ? seriesColors.first ?? colors[index % colors.length]
+            : seriesColors[series] ?? colors[series % colors.length];
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)),
-          Paint()..color = colors[seriesCount == 1 ? index % colors.length : series]);
+          Paint()..color = color);
         if (showValues && seriesCount == 1) {
           final label = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout(maxWidth: math.max(1.0, slotWidth));
           label.paint(canvas, Offset(centerX - label.width / 2, math.max(0.0, rect.top - 13)));
@@ -2177,9 +2314,10 @@ class _DatabaseChartPainter extends CustomPainter {
         else { path.moveTo(point.dx, point.dy); connected = true; }
         dots.add(point);
       }
-      canvas.drawPath(path, Paint()..color = colors[series]..style = PaintingStyle.stroke
+      final color = seriesColors[series] ?? colors[series % colors.length];
+      canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
         ..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-      for (final dot in dots) { canvas.drawCircle(dot, 3.5, Paint()..color = colors[series]); }
+      for (final dot in dots) { canvas.drawCircle(dot, 3.5, Paint()..color = color); }
     }
     _paintCategoryLabels(canvas, plotRect);
   }
@@ -2313,6 +2451,7 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.chartType != chartType ||
       oldDelegate.donutHoleSize != donutHoleSize ||
       oldDelegate.donutCategoryColors != donutCategoryColors ||
+      oldDelegate.seriesColors != seriesColors ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
@@ -2452,6 +2591,95 @@ class _DonutCategoryColorPickerState
         padding: EdgeInsets.zero,
         onPressed: _popoverController.toggle,
         icon: Icon(Icons.circle, size: 14, color: widget.visibleColor),
+      ),
+    );
+  }
+}
+
+class _ChartSeriesColorPicker extends StatefulWidget {
+  const _ChartSeriesColorPicker({
+    required this.seriesLabel,
+    required this.selectedColor,
+    required this.automaticColor,
+    required this.visibleColor,
+    required this.onSelected,
+  });
+
+  final String seriesLabel;
+  final DatabaseChartSeriesColor selectedColor;
+  final Color automaticColor;
+  final Color visibleColor;
+  final ValueChanged<DatabaseChartSeriesColor> onSelected;
+
+  @override
+  State<_ChartSeriesColorPicker> createState() =>
+      _ChartSeriesColorPickerState();
+}
+
+class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
+  final _popoverController = AFPopoverController();
+
+  @override
+  void dispose() {
+    _popoverController.dispose();
+    super.dispose();
+  }
+
+  Color _colorFor(
+    DatabaseChartSeriesColor color,
+    ColorScheme colorScheme,
+  ) =>
+      switch (color) {
+        DatabaseChartSeriesColor.automatic => widget.automaticColor,
+        DatabaseChartSeriesColor.primary => colorScheme.primary,
+        DatabaseChartSeriesColor.secondary => colorScheme.secondary,
+        DatabaseChartSeriesColor.tertiary => colorScheme.tertiary,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return AFPopover(
+      controller: _popoverController,
+      padding: EdgeInsets.zero,
+      decoration: const BoxDecoration(),
+      popover: (_) => AFMenu(
+        width: 200,
+        children: [
+          for (final color in DatabaseChartSeriesColor.values)
+            AFTextMenuItem(
+              selected: color == widget.selectedColor,
+              leading: Icon(
+                Icons.square_rounded,
+                size: 14,
+                color: _colorFor(color, colorScheme),
+              ),
+              title: 'databaseChart.seriesColor_${color.name}'.tr(),
+              trailing: color == widget.selectedColor
+                  ? Icon(
+                      Icons.check,
+                      size: 16,
+                      color: theme.iconColorScheme.primary,
+                    )
+                  : null,
+              onTap: () {
+                _popoverController.hide();
+                widget.onSelected(color);
+              },
+            ),
+        ],
+      ),
+      child: IconButton(
+        tooltip: 'databaseChart.seriesColor'.tr(args: [widget.seriesLabel]),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        padding: EdgeInsets.zero,
+        onPressed: _popoverController.toggle,
+        icon: Icon(
+          Icons.square_rounded,
+          size: 14,
+          color: widget.visibleColor,
+        ),
       ),
     );
   }
