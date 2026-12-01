@@ -25,6 +25,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flowy_infra/uuid.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -123,6 +124,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isConfigured = false;
   bool _isEditing = true;
   bool _isSubmitted = false;
+  int _responseSubmissionGeneration = 0;
   String? _error;
 
   List<FieldInfo> get _fields {
@@ -932,12 +934,18 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldInfo field,
     FormFieldState<List<XFile>> fieldState,
   ) async {
+    if (_isSubmitting) return;
+    final submissionGeneration = _responseSubmissionGeneration;
     final result = await getIt<FilePickerService>().pickFiles(
       dialogTitle: 'databaseForm.addFiles'.tr(),
       allowMultiple: true,
+      // file_picker exposes browser selections as XFile data, not a local path.
+      withData: kIsWeb,
     );
     if (!mounted ||
         !fieldState.mounted ||
+        _isSubmitting ||
+        submissionGeneration != _responseSubmissionGeneration ||
         result == null ||
         result.files.isEmpty) {
       return;
@@ -1160,6 +1168,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final formState = _responseFormKey.currentState;
     if (formState == null || !formState.validate()) return;
 
+    _responseSubmissionGeneration++;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -1170,6 +1179,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() {
         _isSubmitting = false;
         _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    final attachmentError = await _formAttachmentUploadError();
+    if (attachmentError != null) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = attachmentError;
       });
       return;
     }
@@ -1222,6 +1241,29 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             : 'databaseForm.submitFailed'.tr();
       });
     }
+  }
+
+  Future<String?> _formAttachmentUploadError() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Media) continue;
+
+      for (final file in _fileAnswers[field.id] ?? const <XFile>[]) {
+        if (file.path.isNotEmpty) continue;
+
+        try {
+          // XFile.fromData is readable even when its path is empty (as on Web).
+          await file.readAsBytes();
+        } catch (_) {
+          return 'databaseForm.fileUnreadable'.tr();
+        }
+
+        // The current Local and Cloud upload APIs both require a native path.
+        // Stop before creating a response row instead of losing readable data.
+        return 'databaseForm.fileUploadPathRequired'.tr();
+      }
+    }
+
+    return null;
   }
 
   Future<Object?> _writeAnswer(FieldInfo field, String rowId) async {
@@ -1291,7 +1333,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final uploadedFiles = <MediaFilePB>[];
         for (final file in files) {
           if (file.path.isEmpty) {
-            throw StateError('The selected file has no readable local path.');
+            throw StateError('The selected file has no local upload path.');
           }
 
           final fileType = file.fileType.toMediaFileTypePB();

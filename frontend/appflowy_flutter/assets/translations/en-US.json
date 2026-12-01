@@ -2967,6 +2967,8 @@
     "requiredError": "This field is required.",
     "invalidNumber": "Enter a valid number.",
     "invalidUrl": "Enter a valid web address.",
+    "fileUnreadable": "The selected file could not be read. No response was submitted.",
+    "fileUploadPathRequired": "The file is readable, but the current upload service requires a local file path. No response was submitted.",
     "selectDate": "Select a date",
     "titleRequired": "Enter a title for the form.",
     "chooseOneField": "Include at least one field in the form.",
