@@ -16,7 +16,7 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:intl/intl.dart';
 
 class RollupFieldService {
-  static const _metadataKey = 'databaseRollupFields';
+  static const _metadataKey = ComputedFieldMetadata.rollupFieldsKey;
 
   static Future<FlowyResult<void, FlowyError>> save({
     required DatabaseController databaseController,
@@ -34,12 +34,15 @@ class RollupFieldService {
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
-        final rawDefinitions = extra[_metadataKey];
-        final definitions = rawDefinitions is Map
-            ? Map<String, dynamic>.from(rawDefinitions)
-            : <String, dynamic>{};
-        final rawFormulas = extra['databaseFormulaFields'];
-        if (rawFormulas is Map && rawFormulas.containsKey(fieldId)) {
+        final definitions = ComputedFieldMetadata.readDefinitions(
+          extra,
+          _metadataKey,
+        );
+        final formulas = ComputedFieldMetadata.readDefinitions(
+          extra,
+          ComputedFieldMetadata.formulaFieldsKey,
+        );
+        if (formulas.containsKey(fieldId)) {
           throw const FormatException(
             'این ویژگی هم‌زمان به‌عنوان Formula تعریف شده است.',
           );
@@ -445,16 +448,6 @@ class RollupFieldService {
     );
     if (view.extra.isEmpty) return <String>{};
     final decoded = jsonDecode(view.extra);
-    if (decoded is! Map) {
-      throw const FormatException('Invalid related view metadata');
-    }
-    final fieldIds = <String>{};
-    for (final key in ['databaseFormulaFields', _metadataKey]) {
-      final fields = decoded[key];
-      if (fields is Map) {
-        fieldIds.addAll(fields.keys.map((id) => '$id'));
-      }
-    }
-    return fieldIds;
+    return ComputedFieldMetadata.computedFieldIds(decoded);
   }
 }
