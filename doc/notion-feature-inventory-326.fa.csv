@@ -171,7 +171,7 @@ Locking,L,موجود/معادل در کد,قابلیت معادل یا هم‌پ
 Login methods,L,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Loom embed,L,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Map embed,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Map view,M,غایب از این checkout,نمای مستقل و property/persistence از نوع Location وجود ندارد؛ value object محلی address/lat/lon و استخراج Location از مختصات صریح URL ساخته شده اما معادل نمای نقشه نیست.
+Map view,M,غایب از این checkout,نمای مستقل و property/persistence از نوع Location وجود ندارد؛ value object محلی address/lat/lon و استخراج Location از مختصات صریح URL ساخته شده اما معادل نمای نقشه نیست. FieldType محلی فقط ۰ تا ۱۴ است و مقدار ناشناخته به RichText می‌افتد؛ collab-database روی 4dfccef است. قرارداد schema/API/migration لازم در p07-location-field-contract.fa.md مستند شد؛ ردیف‌های دیتابیس تغییر نکردند.
 Markdown import,M,ناتمام یا فقط بخشی,پنل محلی فایل‌های md/txt را به سند تبدیل می‌کند؛ importerهای HTML و universal یا سرویس‌دهنده‌های دیگر غایب‌اند؛ runtime/QA باز است.
 Markdown shortcuts,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 MCP,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

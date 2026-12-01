@@ -153,7 +153,7 @@
 
 ### M
 
-- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و استخراج typed از URLهای مختصات‌دار وجود دارد، اما هنوز property/persistence ندارد و معادل Map view نیست.
+- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و استخراج typed از URLهای مختصات‌دار وجود دارد، اما هنوز property/persistence ندارد و معادل Map view نیست. FieldType محلی ۰–۱۴ است و unknown به RichText fallback می‌شود؛ `collab-database` روی `4dfccef` pin است و schema/API/migration Location ندارد. قرارداد پیشنهادی و گام upstream در [یادداشت P07](p07-location-field-contract.fa.md) است.
 - Meeting audio recording Beta
 - Meeting detection notifications Beta
 - Meeting transcription Beta
