@@ -150,7 +150,7 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
             showPopover();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: EdgeInsets.symmetric(horizontal: theme.spacing.m),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -159,7 +159,7 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
                   fontWeight: FontWeight.w400,
                   figmaLineHeight: 20,
                 ),
-                HSpace(4),
+                HSpace(theme.spacing.xs),
                 FlowySvg(
                   FlowySvgs.toolbar_arrow_down_m,
                   size: Size(12, 20),
@@ -182,7 +182,7 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
   }
 
   Widget buildPopoverContent(BuildContext context) {
-    final textColor = Color(0xff99A1A8);
+    final textColor = AppFlowyTheme.of(context).textColorScheme.tertiary;
     return MouseRegion(
       child: SingleChildScrollView(
         key: kSuggestionsItemListKey,
@@ -209,12 +209,13 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
 
   Widget buildItem(SuggestionItem item) {
     final isSelected = item.type == currentSuggestionItem.type;
+    final theme = AppFlowyTheme.of(context);
     return SizedBox(
       height: 36,
       child: FlowyButton(
         leftIconSize: const Size.square(20),
         leftIcon: FlowySvg(item.svg),
-        iconPadding: 12,
+        iconPadding: theme.spacing.l,
         text: FlowyText(
           item.title,
           fontWeight: FontWeight.w400,
@@ -231,11 +232,12 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
   }
 
   Widget buildSubTitle(String text, Color color) {
+    final theme = AppFlowyTheme.of(context);
     return Container(
       height: 32,
-      margin: EdgeInsets.symmetric(horizontal: 8),
+      margin: EdgeInsets.symmetric(horizontal: theme.spacing.m),
       child: Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: FlowyText.semibold(
           text,
           color: color,

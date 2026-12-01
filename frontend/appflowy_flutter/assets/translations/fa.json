@@ -260,7 +260,8 @@
     "buttonText": "اشتراک گذاری",
     "workInProgress": "به زودی",
     "markdown": "Markdown",
-    "copyLink": "کپی کردن لینک"
+    "copyLink": "کپی کردن لینک",
+    "copyLinkSuccess": "پیوند در کلیپ‌بورد کپی شد"
   },
   "moreAction": {
     "small": "کوچک",
@@ -1095,6 +1096,13 @@
       "calendar": {
         "selectACalendarToLinkTo": "یک تقویم برای لینک کردن انتخاب کنید.",
         "createANewCalendar": "ایجاد یک تقویم جدید"
+      },
+      "name": {
+        "bulletedList": "فهرست نشانه‌دار",
+        "code": "کد",
+        "numberedList": "فهرست شماره‌دار",
+        "quote": "نقل‌قول",
+        "toggleList": "فهرست تاشو"
       }
     },
     "selectionMenu": {
@@ -1104,6 +1112,17 @@
       "referencedBoard": "بورد مرجع",
       "referencedGrid": "شبکه‌نمایش مرجع",
       "referencedCalendar": "تقویم مرجع",
+      "callout": "کادر برجسته",
+      "file": {
+        "networkUrlInvalid": "نشانی اینترنتی نامعتبر است. آن را بررسی کنید و دوباره تلاش کنید."
+      },
+      "linkPreview": {
+        "linkPreviewMenu": {
+          "pasteHint": "پیوندی مانند https://... را جای‌گذاری کنید",
+          "toEmbed": "تبدیل به بلوک توکار",
+          "toMetion": "تبدیل به ارجاع"
+        }
+      },
       "autoGeneratorMenuItemName": "AI نویسنده",
       "autoGeneratorTitleName": "از هوش مصنوعی بخواهید هر چیزی بنویسد...",
       "autoGeneratorLearnMore": "بیشتر بدانید",
@@ -1224,7 +1243,50 @@
         "label": "لینک به صفحه",
         "tooltip": "برای باز کردن صفحه کلیک کنید"
       }
+    },
+    "toolbar": {
+      "textSize": "اندازهٔ متن",
+      "textColor": "رنگ متن",
+      "h1": "عنوان ۱",
+      "h2": "عنوان ۲",
+      "h3": "عنوان ۳",
+      "alignLeft": "چپ‌چین",
+      "alignRight": "راست‌چین",
+      "alignCenter": "وسط‌چین",
+      "link": "پیوند",
+      "textAlign": "تراز متن",
+      "moreOptions": "گزینه‌های بیشتر",
+      "font": "قلم",
+      "inlineCode": "کد درون‌خطی",
+      "suggestions": "پیشنهادها",
+      "turnInto": "تبدیل به",
+      "equation": "معادله",
+      "insert": "درج",
+      "linkInputHint": "پیوند را جای‌گذاری کنید یا صفحه‌ای را جست‌وجو کنید",
+      "pageOrURL": "صفحه یا نشانی اینترنتی",
+      "linkName": "نام پیوند",
+      "linkNameHint": "نام پیوند را وارد کنید"
     }
+  },
+  "editor": {
+    "bulletedListShortForm": "نشانه‌دار",
+    "checkbox": "چک‌باکس",
+    "convertTo": "تبدیل به",
+    "copyLink": "کپی پیوند",
+    "editLink": "ویرایش پیوند",
+    "numberedListShortForm": "شماره‌دار",
+    "page": "صفحه",
+    "quote": "نقل‌قول",
+    "removeLink": "حذف پیوند",
+    "strikethrough": "خط‌خورده",
+    "text": "متن",
+    "toggleHeading1ShortForm": "تغییر به عنوان ۱",
+    "toggleHeading2ShortForm": "تغییر به عنوان ۲",
+    "toggleHeading3ShortForm": "تغییر به عنوان ۳",
+    "toggleListShortForm": "فهرست تاشو"
+  },
+  "inlineActions": {
+    "recentPages": "صفحه‌های اخیر"
   },
   "board": {
     "column": {

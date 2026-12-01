@@ -9,11 +9,11 @@
 | وضعیت پس از این مرحله | تعداد برگ‌های JSON |
 |---|---:|
 | en-US | 3,414 |
-| fa | 1,617 |
-| موجود در en-US و غایب در fa | 1,812 |
+| fa | 1,665 |
+| موجود در en-US و غایب در fa | 1,764 |
 | فقط در fa | 15 |
 
-این شمارش روی شاخهٔ مستقل P01 مبتنی بر `origin/main=7f4d0d1` به‌علاوهٔ سه commit P01 انجام شده است: ۱٬۶۰۲ برگ از en-US در fa مقدار دارند؛ ۱٬۸۱۲ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
+این شمارش روی شاخهٔ مستقل P01 مبتنی بر `origin/main=7f4d0d1` به‌علاوهٔ commitهای P01 انجام شده است: ۱٬۶۵۰ برگ از en-US در fa مقدار دارند؛ ۱٬۷۶۴ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
@@ -71,6 +71,10 @@
 - `newSettings.myAccount`: `subtitle`, `profileLabel`, `profileNamePlaceholder`, `accountSecurity`, `2FA`, `aiKeys`, `accountLogin`, `updateNameError`, `updateIconError`, `deleteAccount.subtitle`, `deleteAccount.deleteMyAccount`, `deleteAccount.dialogTitle`, `deleteAccount.dialogContent1`, `deleteAccount.dialogContent2`, `deleteAccount.failedToGetCurrentUser`, `password.toast.passwordSetupFailed`, `password.hint.enterYourPassword`.
 - `newSettings.workplace`: `name`, `title`, `subtitle`, `workplaceName`, `workplaceNamePlaceholder`, `workplaceIcon`, `workplaceIconSubtitle`, `renameError`, `updateIconError`, `chooseAnIcon`, `appearance.name`, `appearance.themeMode.auto`, `appearance.themeMode.light`, `appearance.themeMode.dark`, `appearance.language`.
 
+### نوار ابزار قالب‌بندی متن و پیوند — ۴۸ کلید دارای مصرف؛ QA باز
+
+در `document.toolbar` هر ۲۲ کلید en-US فاقد ترجمه بودند. ۲۱ کلید دارای ارجاع مستقیم در toolbar ادیتور دسکتاپ/موبایل و منوی پیوند (۳۰ ارجاع Dart) به fa افزوده شدند. همچنین ۲۷ شناسهٔ دارای مصرف در همان بخش از `document.plugins`، `document.slashMenu`، `editor`، `inlineActions` و `shareAction` ترجمه شدند: خطای URL، نام بلوک‌های suggestion، پیام تبدیل لینک/کپی پیوند و صفحه‌های اخیر. عنوان `editor.text` نیز از طریق `EditorI18n` در toolbar مصرف می‌شود و ترجمه شد. `resetToDefaultFont` هیچ ارجاع مستقیمی ندارد و ترجمه نشده است. کلید en-US تازه و placeholder نداشتیم. کاتالوگ: «Rich text formatting»، data row 251؛ «Page links»، data row 222؛ «Page font options»، data row 219 برای کلید بی‌ارجاع. خطاهای جای‌گذاری فیزیکی در ویرایش پیوند به `PositionedDirectional` و `EdgeInsetsDirectional` با فاصلهٔ theme منتقل شدند؛ تراز آغازین suggestion/link hover و رنگ جداکننده از توکن متنی/حاشیه‌ای theme می‌آیند. بررسی runtime ترکیب متن فارسی/URL، اندازهٔ متن و دو پوسته باز است.
+
 ## شکاف‌های ترجمه به تفکیک اولویت
 
 تعدادهای زیر برگ‌های غایب فعلی از scan ایستا هستند؛ پیش از ترجمه هر بسته باید call site و فعال‌بودن مسیر بررسی شود.
@@ -78,7 +82,7 @@
 | اولویت | بخش‌ها | برگ غایب | اقدام |
 |---|---|---:|---|
 | بالا | `settings`, `newSettings` | 516 | از ۷۷۸ کلید، ۲۷۲ برگ فارسی دارند. ۹۶ کلید shortcuts، ۶۱ کلید workspace/document settings و ۳۷ کلید newSettings مستقیم ترجمه شده‌اند؛ ۳۲ کلید newSettings بی‌ارجاع در فهرست بالا ثبت شدند. ۴۸۴ برگ settings و موارد دارای call site را اولویت‌بندی کن. |
-| بالا | `document`, `editor` | 402 | منوها، پیام‌های خطا/خالی، tooltip و فرمان‌های پرکاربرد ادیتور؛ رشته‌های code، URL و فرمول باید LTR بمانند. |
+| بالا | `document`, `editor` | 356 | ۴۸ کلید دارای مصرف برای toolbar، پیوند و suggestion ترجمه شد؛ `resetToDefaultFont` بی‌ارجاع ماند. پیام‌ها و فرمان‌های دیگر را با call site اولویت‌بندی کن؛ code، URL و فرمول باید LTR بمانند. |
 | بالا | `grid`, `board` | 186 | property، گروه، فیلتر، کارت و مسیرهای موبایل دیتابیس؛ موارد Cloud جدا بمانند. |
 | متوسط | `signIn`, `autoUpdate`, `favorite`, `trash`, `pageStyle` | 82 | پیام‌های قابل‌مشاهدهٔ ورود، بازیابی، به‌روزرسانی و تنظیم صفحه. `error` و `errorDialog` از این بسته خارج شده‌اند. |
 | متوسط | `shareTab`, `globalComment`, `shareAction`, `publish`, `invitation`, `requestAccess` | 162 | ترجمهٔ مسیرهای محلی؛ عملیات استقرار/سرویس Cloud تا صف پایانی. |
@@ -95,6 +99,7 @@
 | باز | Calendar، شروع هفته | تنظیم per-view اکنون همهٔ روزهای هفته را می‌پذیرد، اما مقدار پیش‌فرض backend برای نماهای تازه هنوز یکشنبه است. تصمیم و QA برای پیش‌فرض محلی شنبه در تقویم شمسی باز است؛ نباید انتخاب یکشنبهٔ ذخیره‌شدهٔ کاربر بازنویسی شود. |
 | باز | Grid/List/Board و نماهای دیگر | موقعیت منو و popover، جهت جابه‌جایی property، متن ترکیبی فارسی/لاتین، کارت‌های موبایل و focus/selection را در RTL و LTR مقایسه کن. |
 | باز | Editor | متن فارسی همراه URL، کد و فرمول؛ caret/selection بعد از wrap، نوار ابزار، منوی context و میانبر صفحه‌کلید را در هر دو جهت بازبینی کن. |
+| اصلاح ایستای کد شد، QA باز | Toolbar و ویرایش پیوند Editor | labelهای toolbar استفاده‌شده ترجمه شدند؛ placement برچسب‌های ویرایش لینک و فاصلهٔ دکمهٔ تأیید موبایل جهت‌دار و مبتنی بر spacing token شد؛ alignment suggestion/link hover از start استفاده می‌کند و رنگ‌ها از semantic theme می‌آیند. آزمون واقعی RTL/LTR، viewport باریک و تم روشن/تیره باقی است. |
 | اصلاح ایستای کد شد، QA باز | Workspace switcher | در `_sidebar_workspace_menu.dart` آیکون پیشرو و اقدام‌های انتهایی با `PositionedDirectional` روی start/end قرار گرفتند و فاصلهٔ اقدام با `EdgeInsetsDirectional` تنظیم شد؛ پیش‌تر stack overlay با جایگاه فیزیکی چپ/راست با `FlowyButton` جهت‌دار هم‌راستا نبود. رفتار RTL/LTR، hover و حداقل هدف لمسی هنوز runtime بررسی نشده است. |
 | اصلاح ایستای کد شد، QA باز | فرم رمز عبور | آیکون trailing در `PasswordSuffixIcon` اکنون از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند؛ پیش‌تر فاصله به راست فیزیکی چسبیده بود. حفظ mirror در LTR/RTL و ظاهر Light/Dark هنوز بصری تأیید نشده است. |
 | باز | Workspace، Settings، Share و Dialog | ترتیب آیکون و متن، دکمه‌های trailing، عرض باریک، text scaling، focus و حداقل هدف لمسی را در Light/Dark و هر دو جهت بازبینی کن. |
