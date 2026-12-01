@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'dart:async';
 
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -682,7 +683,7 @@ class _FeedPageState extends State<FeedPage> {
       _message('databaseFeed.unavailable');
       return;
     }
-    await showDialog<void>(
+    await showDatabaseFeatureDialog<void>(
       context: context,
       builder: (_) => _FeedSettingsDialog(
         controller: widget.databaseController,
@@ -977,7 +978,7 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     final fields = widget.controller.fieldController.fieldInfos.where((field) =>
       !field.isPrimary && field.name.toLowerCase().contains(_fieldQuery.toLowerCase()));
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FeedUi.radius)),
+      shape: computedPropertyDialogShape(context),
       titlePadding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
       contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
       actionsPadding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 8),
