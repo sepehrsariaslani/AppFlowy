@@ -73,9 +73,9 @@ class TimelinePage extends StatefulWidget {
 
 class _TimelinePageState extends State<TimelinePage> {
   static const _noEndDateField = '__no_end_date__';
-  static const _standardDayWidth = 68.0;
-  static const _yearDayWidth = 28.0;
-  static const _laneHeight = 58.0;
+  static const _laneHeight = 36.0;
+  static const _tableWidth = 248.0;
+  static const _headerHeight = 52.0;
 
   late final GridBloc _gridBloc = GridBloc(
     view: widget.view,
@@ -88,6 +88,9 @@ class _TimelinePageState extends State<TimelinePage> {
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late DateTime _rangeStart;
   final ScrollController _chartScrollController = ScrollController();
+  final ScrollController _headerScrollController = ScrollController();
+  final ScrollController _verticalScrollController = ScrollController();
+  bool _showTaskTable = true;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
   final PopoverController _propertySettingsController = PopoverController();
@@ -129,14 +132,42 @@ class _TimelinePageState extends State<TimelinePage> {
     }
   }
 
-  double get _dayWidth =>
-      _settings.scale == TimelineScale.year ? _yearDayWidth : _standardDayWidth;
+  double get _dayWidth => switch (_settings.scale) {
+    TimelineScale.week => 104,
+    TimelineScale.month => 36,
+    TimelineScale.quarter => 18,
+    TimelineScale.year => 8,
+  };
+
+  void _syncHeaderScroll() {
+    if (!_chartScrollController.hasClients || !_headerScrollController.hasClients) return;
+    final position = _headerScrollController.position;
+    final offset = _chartScrollController.offset.clamp(
+      position.minScrollExtent, position.maxScrollExtent,
+    ).toDouble();
+    if ((position.pixels - offset).abs() > .1) {
+      _headerScrollController.jumpTo(offset);
+    }
+  }
+
+  void _goToDate(DateTime date) {
+    setState(() => _rangeStart = _startForScale(date, _settings.scale));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_chartScrollController.hasClients) return;
+      final position = _chartScrollController.position;
+      final offset = _calendarDaysBetween(_rangeStart, _startOfDay(date)) *
+          _dayWidth - position.viewportDimension / 2 + _dayWidth / 2;
+      _chartScrollController.jumpTo(offset.clamp(0.0, position.maxScrollExtent).toDouble());
+      _syncHeaderScroll();
+    });
+  }
   DateTime get _rangeEndExclusive => _endExclusiveFor(_rangeStart);
   int get _visibleDays => _calendarDaysBetween(_rangeStart, _rangeEndExclusive);
 
   @override
   void initState() {
     super.initState();
+    _chartScrollController.addListener(_syncHeaderScroll);
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
     _readDependencies(widget.view.extra);
     _openMode = _readOpenMode(widget.view.extra);
@@ -205,7 +236,10 @@ class _TimelinePageState extends State<TimelinePage> {
       onDatabaseChanged: _databaseCallbacks,
     );
     unawaited(_viewListener.stop());
+    _chartScrollController.removeListener(_syncHeaderScroll);
     _chartScrollController.dispose();
+    _headerScrollController.dispose();
+    _verticalScrollController.dispose();
     _rowSelectionController.dispose();
     _gridBloc.close();
     super.dispose();
@@ -268,15 +302,8 @@ class _TimelinePageState extends State<TimelinePage> {
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId));
     final datedRows = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
-      return range != null &&
-          (_intersectsVisibleRange(range) ||
-              _activeDateDrag?.rowId == row.rowId);
-    }).toList()
-      ..sort(
-        (left, right) => _dateByRowId[left.rowId]!
-            .start
-            .compareTo(_dateByRowId[right.rowId]!.start),
-      );
+      return range != null;
+    }).toList();
     final undatedRows = visibleRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
@@ -345,6 +372,21 @@ class _TimelinePageState extends State<TimelinePage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton(
+            tooltip: Intl.getCurrentLocale().startsWith('fa')
+                ? (_showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول')
+                : (_showTaskTable ? 'Hide table' : 'Show table'),
+            onPressed: () {
+              setState(() => _showTaskTable = !_showTaskTable);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _syncHeaderScroll();
+              });
+            },
+            icon: Icon(_showTaskTable
+                ? (isRtl ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left)
+                : (isRtl ? Icons.keyboard_double_arrow_left : Icons.keyboard_double_arrow_right),
+              size: 18),
+          ),
+          IconButton(
             tooltip: 'databaseTimeline.previousRange'.tr(),
             onPressed: () => _moveRange(-1),
             icon: Icon(
@@ -359,10 +401,7 @@ class _TimelinePageState extends State<TimelinePage> {
             ),
           ),
           OutlinedButton(
-            onPressed: () => setState(
-              () =>
-                  _rangeStart = _startForScale(DateTime.now(), _settings.scale),
-            ),
+            onPressed: () => _goToDate(DateTime.now()),
             child: Text('databaseTimeline.today'.tr()),
           ),
           Text(
@@ -578,80 +617,127 @@ class _TimelinePageState extends State<TimelinePage> {
     bool editable,
   ) {
     final totalWidth = _visibleDays * _dayWidth;
+    final colors = Theme.of(context).colorScheme;
     final showLoadMore = state.visibleRows < state.rowInfos.length;
-    return Scrollbar(
-      child: SingleChildScrollView(
-        child: Directionality(
-          textDirection: TextDirection.ltr,
+    final allRows = [...datedRows, ...undatedRows];
+    final todayIndex = _calendarDaysBetween(_rangeStart, _startOfDay(DateTime.now()));
+    final todayX = todayIndex >= 0 && todayIndex < _visibleDays
+        ? (todayIndex + .5) * _dayWidth : null;
+    return LayoutBuilder(builder: (context, constraints) {
+      final tableWidth = _showTaskTable && constraints.maxWidth >= 520
+          ? math.min(_tableWidth, constraints.maxWidth * .42).toDouble() : 0.0;
+      final chartWidth = math.max(totalWidth, constraints.maxWidth - tableWidth);
+      Widget tableCell(Widget child, {double height = _laneHeight}) => Container(
+        width: tableWidth,
+        height: height,
+        decoration: BoxDecoration(border: BorderDirectional(
+          end: BorderSide(color: colors.outlineVariant),
+          bottom: BorderSide(color: colors.outlineVariant),
+        )),
+        alignment: AlignmentDirectional.centerStart,
+        child: child,
+      );
+      Widget chartHeader() => Directionality(
+        textDirection: TextDirection.ltr,
+        child: SingleChildScrollView(
+          controller: _headerScrollController,
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          child: SizedBox(width: chartWidth, child: _buildDateHeader()),
+        ),
+      );
+      Widget chartBody() => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Scrollbar(
+          controller: _chartScrollController,
+          thumbVisibility: true,
+          notificationPredicate: (notification) => notification.metrics.axis == Axis.horizontal,
           child: SingleChildScrollView(
             controller: _chartScrollController,
             scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: math.max(totalWidth, 560),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (isLoadingDates)
-                    const LinearProgressIndicator(minHeight: 2),
-                  _buildDateHeader(),
-                  if (datedRows.isNotEmpty)
-                    CustomPaint(
-                      foregroundPainter: _TimelineDependencyPainter(
-                        _dependencyLinks(datedRows, totalWidth),
-                        Theme.of(context).colorScheme.primary,
-                        Theme.of(context).colorScheme.error,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final row in datedRows)
-                            _buildTimelineLane(
-                              context, row, _dateByRowId[row.rowId]!,
-                              totalWidth, editable,
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (undatedRows.isNotEmpty) ...[
-                    Padding(
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(16, 22, 16, 8),
-                      child: Text(
-                        'databaseTimeline.noDate'.tr(),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    for (final row in undatedRows)
-                      _buildUndatedRow(context, row),
-                  ],
-                  if (datedRows.isEmpty && undatedRows.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text('databaseTimeline.empty'.tr()),
-                    ),
-                  if (showLoadMore)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: FlowyButton(
-                        text: FlowyText(
-                          'databaseTimeline.loadMore'.tr(),
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        leftIcon: Icon(
-                          Icons.expand_more,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        onTap: () =>
-                            _gridBloc.add(const GridEvent.loadMoreRows()),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            child: SizedBox(width: chartWidth, child: Stack(children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                CustomPaint(
+                  foregroundPainter: _TimelineDependencyPainter(
+                    _dependencyLinks(datedRows, totalWidth),
+                    colors.onSurfaceVariant, colors.error,
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final row in datedRows)
+                      _buildTimelineLane(context, row, _dateByRowId[row.rowId]!,
+                        totalWidth, editable),
+                  ]),
+                ),
+                for (final row in undatedRows)
+                  SizedBox(height: _laneHeight, width: chartWidth, child: Stack(children: [
+                    _buildLaneGrid(context),
+                    if (tableWidth == 0) _buildUndatedRow(context, row),
+                  ])),
+                if (allRows.isEmpty && !isLoadingDates)
+                  Padding(padding: const EdgeInsets.all(16),
+                    child: Text('databaseTimeline.empty'.tr())),
+                if (showLoadMore)
+                  TextButton(
+                    onPressed: () => _gridBloc.add(const GridEvent.loadMoreRows()),
+                    child: Text('databaseTimeline.loadMore'.tr()),
+                  ),
+              ]),
+              if (todayX != null)
+                Positioned(top: 0, bottom: 0, left: todayX,
+                  child: IgnorePointer(child: Container(
+                    width: 1.5, color: colors.error,
+                  ))),
+            ])),
           ),
         ),
-      ),
-    );
+      );
+      return Column(children: [
+        if (isLoadingDates) const LinearProgressIndicator(minHeight: 2),
+        Row(children: [
+          if (tableWidth > 0) tableCell(
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(Intl.getCurrentLocale().startsWith('fa') ? 'نام وظیفه' : 'Name',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
+            height: _headerHeight,
+          ),
+          Expanded(child: chartHeader()),
+        ]),
+        Expanded(child: Scrollbar(
+          controller: _verticalScrollController,
+          child: SingleChildScrollView(
+            controller: _verticalScrollController,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (tableWidth > 0)
+                Column(children: [
+                  for (final row in allRows)
+                    tableCell(_buildRowCard(context,
+                      _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta,
+                      primaryOnly: true)),
+                ]),
+              Expanded(child: chartBody()),
+            ]),
+          ),
+        )),
+      ]);
+    });
+  }
+
+  Widget _buildLaneGrid(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(children: List.generate(_visibleDays, (index) {
+      final date = _addCalendarDays(_rangeStart, index);
+      final isPersian = Intl.getCurrentLocale().startsWith('fa');
+      final weekend = isPersian ? date.weekday == DateTime.friday
+          : date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+      return Container(width: _dayWidth, height: _laneHeight,
+        decoration: BoxDecoration(
+          color: weekend ? colors.surfaceContainerHighest.withValues(alpha: .25) : null,
+          border: BorderDirectional(
+            end: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
+            bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: .55)),
+          ),
+        ));
+    }));
   }
 
   Widget _buildDateHeader() {
@@ -837,36 +923,23 @@ class _TimelinePageState extends State<TimelinePage> {
       height: _laneHeight,
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Row(
-              children: List.generate(
-                _visibleDays,
-                (_) => Container(
-                  width: _dayWidth,
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      end: BorderSide(
-                        color: AFThemeExtension.of(context)
-                            .borderColor
-                            .withValues(alpha: .7),
-                      ),
-                      bottom: BorderSide(
-                        color: AFThemeExtension.of(context)
-                            .borderColor
-                            .withValues(alpha: .7),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Positioned.fill(child: _buildLaneGrid(context)),
           Positioned(
-            top: 7,
-            left: left + 4,
-            width: math.max(1.0, width - 8),
-            height: _laneHeight - 14,
-            child: DragTarget<_DependencyDragPayload>(
+            top: 4,
+            left: left + 2,
+            width: math.max(1.0, width - 4),
+            height: _laneHeight - 8,
+            child: !_intersectsVisibleRange(range) && _activeDateDrag?.rowId != row.rowId
+                ? Tooltip(
+                    message: _formatTaskDate(range.start),
+                    child: InkWell(
+                      onTap: () => _goToDate(range.start),
+                      child: Icon(range.end.isBefore(_rangeStart)
+                          ? Icons.arrow_back : Icons.arrow_forward,
+                        size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  )
+                : DragTarget<_DependencyDragPayload>(
               onWillAcceptWithDetails: (details) => editable &&
                 details.data.viewId == widget.view.id && _canLink(details.data.rowId,row.rowId),
               onAcceptWithDetails: (details) => _linkTasks(details.data.rowId,row.rowId),
@@ -879,7 +952,7 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             ),
           ),
-          if (editable && _dependencies?.enabled == true && !_rowSelectionController.isSelecting)
+          if (editable && _intersectsVisibleRange(range) && _dependencies?.enabled == true && !_rowSelectionController.isSelecting)
             Positioned(
               top: (_laneHeight - 22) / 2,
               left: (left + width).clamp(0.0, math.max(0.0,totalWidth-22)).toDouble(),
@@ -899,7 +972,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 ),
               ),
             ),
-          if (prerequisites.isNotEmpty)
+          if (prerequisites.isNotEmpty && _intersectsVisibleRange(range))
             Positioned(
               top: 0,
               left: left + 4,
@@ -1282,7 +1355,7 @@ class _TimelinePageState extends State<TimelinePage> {
     );
   }
 
-  Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta) {
+  Widget _buildRowCard(BuildContext context, RowMetaPB rowMeta, {bool primaryOnly = false}) {
     final selectionController =
         GridRowSelectionScope.maybeOf(context) ?? _rowSelectionController;
     final databaseController = _gridBloc.databaseController;
@@ -1293,7 +1366,7 @@ class _TimelinePageState extends State<TimelinePage> {
         selectionController.selectedRowIds.contains(rowMeta.id);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Directionality(
-      textDirection: Directionality.of(context),
+      textDirection: Intl.getCurrentLocale().startsWith('fa') ? TextDirection.rtl : Directionality.of(context),
       child: Stack(
         fit: StackFit.passthrough,
         children: [
@@ -1338,8 +1411,9 @@ class _TimelinePageState extends State<TimelinePage> {
             isCompact: true,
             showCover: false,
             forcePrimary: true,
-            visiblePropertyIds: _settings.visiblePropertyIds ??
-                (primaryField == null ? null : {primaryField.id}),
+            visiblePropertyIds: primaryOnly && primaryField != null
+                ? {primaryField.id}
+                : _settings.visiblePropertyIds ?? (primaryField == null ? null : {primaryField.id}),
           ),
           if (isSelecting)
             PositionedDirectional(
@@ -1838,8 +1912,9 @@ class _TimelinePageState extends State<TimelinePage> {
 
   void _jumpChartToStart() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_chartScrollController.hasClients) {
+      if (mounted && _chartScrollController.hasClients) {
         _chartScrollController.jumpTo(0);
+        _syncHeaderScroll();
       }
     });
   }
@@ -1856,6 +1931,14 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _intersectsVisibleRange(_TimelineDateRange range) {
     return !range.end.isBefore(_rangeStart) &&
         range.start.isBefore(_rangeEndExclusive);
+  }
+
+  String _formatTaskDate(DateTime date) {
+    if (Intl.getCurrentLocale().startsWith('fa')) {
+      final j = Jalali.fromDateTime(date).formatter;
+      return _persianDigits('${j.y}/${j.m}/${j.d}');
+    }
+    return DateFormat.yMMMd().format(date);
   }
 
   String _formatRangeLabel() {
