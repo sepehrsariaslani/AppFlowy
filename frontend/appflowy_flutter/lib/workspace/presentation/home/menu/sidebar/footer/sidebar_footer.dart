@@ -1,3 +1,4 @@
+import 'package:appflowy/workspace/presentation/library/workspace_library.dart';
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
@@ -28,6 +29,7 @@ class SidebarFooter extends StatelessWidget {
               return const SidebarToast();
             },
           ),
+        const SidebarLibraryButton(),
         const SidebarArchiveButton(),
         Row(
           // mainAxisAlignment: MainAxisAlignment.spaceBetween,
