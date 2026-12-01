@@ -265,6 +265,14 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
   ) -> FlowyResult<DocumentSnapshotData> {
     todo!()
   }
+
+  fn get_document_snapshot_size(
+    &self,
+    _document_id: &str,
+    _snapshot_id: &str,
+  ) -> FlowyResult<usize> {
+    todo!()
+  }
 }
 
 struct WorkspaceCollabIntegrateImpl {

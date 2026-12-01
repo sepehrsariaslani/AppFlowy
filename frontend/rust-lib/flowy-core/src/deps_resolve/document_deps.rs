@@ -80,6 +80,21 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
         FlowyError::record_not_found().with_context(format!("Snapshot {} not found", snapshot_id)),
       )
   }
+
+  fn get_document_snapshot_size(
+    &self,
+    document_id: &str,
+    snapshot_id: &str,
+  ) -> FlowyResult<usize> {
+    let authenticate_user = self.get_authenticate_user()?;
+    let uid = authenticate_user.user_id()?;
+    let mut db = authenticate_user.get_sqlite_connection(uid)?;
+    CollabSnapshotSql::get_snapshot_size(document_id, snapshot_id, &mut db)?
+      .ok_or_else(|| {
+        FlowyError::record_not_found()
+          .with_context(format!("Snapshot {} not found", snapshot_id))
+      })
+  }
 }
 
 struct DocumentUserImpl(Weak<AuthenticateUser>);

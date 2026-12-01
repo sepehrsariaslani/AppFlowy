@@ -4064,6 +4064,23 @@
     "op_hasOption": "Has option",
     "op_lacksOption": "Does not have option"
   },
+  "versionHistory": {
+    "title": "Version history",
+    "loading": "Loading versions…",
+    "failed": "Couldn't load version history.",
+    "close": "Close",
+    "empty": "No local versions were found for this page.",
+    "localOnly": "Only snapshots stored on this device are shown.",
+    "preview": "Preview",
+    "previewTitle": "Snapshot preview",
+    "previewLoading": "Loading preview…",
+    "previewFailed": "Couldn't load this snapshot preview.",
+    "previewEmpty": "This snapshot has no text to display.",
+    "previewUnavailable": "This snapshot is larger than the supported preview size.",
+    "previewTextOnly": "This preview shows plain text only; formatting and media are omitted.",
+    "previewTruncated": "Some text is omitted because of the preview limits.",
+    "previewReadOnly": "Read-only: this does not restore or change the snapshot."
+  },
   "notionParity": {
     "fullWidth": "Full width",
     "formula": "Formula",

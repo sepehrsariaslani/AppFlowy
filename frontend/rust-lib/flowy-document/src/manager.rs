@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Weak;
 
@@ -33,8 +34,16 @@ use uuid::Uuid;
 use crate::entities::UpdateDocumentAwarenessStatePB;
 use crate::entities::{
   DocumentSnapshotData, DocumentSnapshotMeta, DocumentSnapshotMetaPB, DocumentSnapshotPB,
+  DocumentSnapshotPreviewPB,
 };
+use crate::parser::utils::get_delta_for_block;
 use crate::reminder::DocumentReminderAction;
+
+const SNAPSHOT_PREVIEW_MAX_ENCODED_BYTES: usize = 8 * 1024 * 1024;
+const SNAPSHOT_PREVIEW_MAX_BLOCKS: usize = 120;
+const SNAPSHOT_PREVIEW_MAX_DELTA_BYTES: usize = 256 * 1024;
+const SNAPSHOT_PREVIEW_MAX_DELTA_OPS: usize = 512;
+const SNAPSHOT_PREVIEW_MAX_TEXT_CHARS: usize = 6_000;
 
 pub trait DocumentUserService: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
@@ -54,6 +63,11 @@ pub trait DocumentSnapshotService: Send + Sync {
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData>;
+  fn get_document_snapshot_size(
+    &self,
+    document_id: &str,
+    snapshot_id: &str,
+  ) -> FlowyResult<usize>;
 }
 
 pub struct DocumentManager {
@@ -449,6 +463,65 @@ impl DocumentManager {
     })
   }
 
+  /// Decode a small, read-only text preview for a snapshot of an open document.
+  /// The encoded snapshot stays inside Rust and is never returned to the caller.
+  pub async fn get_document_snapshot_preview(
+    &self,
+    document_id: &Uuid,
+    snapshot_id: &str,
+  ) -> FlowyResult<DocumentSnapshotPreviewPB> {
+    self.editable_document(document_id).await?;
+    let document_id_string = document_id.to_string();
+    let encoded_size = self
+      .snapshot_service
+      .get_document_snapshot_size(&document_id_string, snapshot_id)?;
+    if encoded_size > SNAPSHOT_PREVIEW_MAX_ENCODED_BYTES {
+      return Ok(DocumentSnapshotPreviewPB {
+        object_id: document_id_string,
+        text: String::new(),
+        is_available: false,
+        is_truncated: true,
+      });
+    }
+
+    let snapshot = self
+      .snapshot_service
+      .get_document_snapshot(&document_id_string, snapshot_id)?;
+    if snapshot.object_id != document_id_string {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot does not belong to the requested document"));
+    }
+
+    // Keep a defensive check in case the stored size changed between the
+    // size query and the read.
+    if snapshot.encoded_v1.len() > SNAPSHOT_PREVIEW_MAX_ENCODED_BYTES {
+      return Ok(DocumentSnapshotPreviewPB {
+        object_id: snapshot.object_id,
+        text: String::new(),
+        is_available: false,
+        is_truncated: true,
+      });
+    }
+
+    let encoded_v1 = snapshot.encoded_v1;
+    let preview_document_id = document_id_string.clone();
+    let (text, is_truncated) = tokio::task::spawn_blocking(move || {
+      decode_snapshot_preview(&preview_document_id, encoded_v1)
+    })
+    .await??;
+
+    // Recheck the open-document gate after decoding so a close during the
+    // potentially expensive decode does not return snapshot contents.
+    self.editable_document(document_id).await?;
+
+    Ok(DocumentSnapshotPreviewPB {
+      object_id: document_id_string,
+      text,
+      is_available: true,
+      is_truncated,
+    })
+  }
+
   #[instrument(level = "debug", skip_all, err)]
   pub async fn upload_file(
     &self,
@@ -516,6 +589,135 @@ impl DocumentManager {
     self.documents.insert(doc_id, doc.clone());
     Some(doc)
   }
+}
+
+fn decode_snapshot_preview(
+  document_id: &str,
+  encoded_v1: Vec<u8>,
+) -> FlowyResult<(String, bool)> {
+  let collab = Collab::new_with_source(
+    CollabOrigin::Empty,
+    document_id,
+    DataSource::DocStateV1(encoded_v1),
+    vec![],
+    true,
+  )
+  .map_err(internal_error)?;
+  let document = Document::open(collab).map_err(internal_error)?;
+  let data = document.get_document_data().map_err(internal_error)?;
+  Ok(bounded_snapshot_text(&data))
+}
+
+fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {
+  let mut pending = vec![data.page_id.clone()];
+  let mut visited = HashSet::with_capacity(SNAPSHOT_PREVIEW_MAX_BLOCKS);
+  let mut visited_text_ids = HashSet::with_capacity(SNAPSHOT_PREVIEW_MAX_BLOCKS);
+  let mut preview = String::new();
+  let mut written_chars = 0;
+  let mut is_truncated = false;
+
+  while let Some(block_id) = pending.pop() {
+    if visited.contains(&block_id) {
+      continue;
+    }
+    if visited.len() >= SNAPSHOT_PREVIEW_MAX_BLOCKS {
+      is_truncated = true;
+      break;
+    }
+    visited.insert(block_id.clone());
+
+    let Some(block) = data.blocks.get(&block_id) else {
+      continue;
+    };
+
+    if let Some(children) = data.meta.children_map.get(&block.children) {
+      let available_slots = SNAPSHOT_PREVIEW_MAX_BLOCKS
+        .saturating_sub(visited.len().saturating_add(pending.len()));
+      if children.len() > available_slots {
+        is_truncated = true;
+      }
+      pending.extend(children.iter().take(available_slots).rev().cloned());
+    }
+
+    if block_id == data.page_id {
+      continue;
+    }
+
+    if block.external_type.as_deref() != Some("text") {
+      continue;
+    }
+    let Some(text_id) = block.external_id.as_ref() else {
+      continue;
+    };
+    if !visited_text_ids.insert(text_id.clone()) {
+      is_truncated = true;
+      continue;
+    }
+    let Some(delta_json) = data
+      .meta
+      .text_map
+      .as_ref()
+      .and_then(|text_map| text_map.get(text_id))
+    else {
+      continue;
+    };
+    if delta_json.len() > SNAPSHOT_PREVIEW_MAX_DELTA_BYTES {
+      is_truncated = true;
+      continue;
+    }
+    let Some(delta) = get_delta_for_block(&block_id, data) else {
+      is_truncated = true;
+      continue;
+    };
+    let mut block_text = String::new();
+    let mut block_chars = 0;
+    for operation in delta.iter().take(SNAPSHOT_PREVIEW_MAX_DELTA_OPS) {
+      if operation.insert.is_empty() {
+        continue;
+      }
+      let separator_chars = if preview.is_empty() { 0 } else { 1 };
+      let remaining = SNAPSHOT_PREVIEW_MAX_TEXT_CHARS
+        .saturating_sub(
+          written_chars
+            .saturating_add(separator_chars)
+            .saturating_add(block_chars),
+        );
+      if remaining == 0 {
+        is_truncated = true;
+        break;
+      }
+
+      let mut source_chars = operation.insert.chars();
+      for character in source_chars.by_ref().take(remaining) {
+        block_text.push(character);
+        block_chars += 1;
+      }
+      if source_chars.next().is_some() {
+        is_truncated = true;
+        break;
+      }
+    }
+
+    if delta.len() > SNAPSHOT_PREVIEW_MAX_DELTA_OPS {
+      is_truncated = true;
+    }
+    if !block_text.is_empty() {
+      if !preview.is_empty() {
+        preview.push('\n');
+        written_chars += 1;
+      }
+      preview.push_str(&block_text);
+      written_chars += block_chars;
+    }
+    if is_truncated {
+      break;
+    }
+  }
+
+  if !pending.is_empty() {
+    is_truncated = true;
+  }
+  (preview, is_truncated)
 }
 
 async fn doc_state_from_document_data(

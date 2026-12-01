@@ -150,8 +150,9 @@ class _SnapshotHistoryDialogState extends State<_SnapshotHistoryDialog> {
             itemCount: items.length,
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, index) {
+              final snapshot = items[index];
               final createdAt = DateTime.fromMillisecondsSinceEpoch(
-                items[index].createdAt.toInt() * 1000,
+                snapshot.createdAt.toInt() * 1000,
               ).toLocal();
               return ListTile(
                 dense: true,
@@ -163,12 +164,145 @@ class _SnapshotHistoryDialogState extends State<_SnapshotHistoryDialog> {
                     widget.timeFormat,
                   ),
                 ),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _SnapshotPreviewDialog(
+                    documentId: widget.documentId,
+                    snapshotId: snapshot.snapshotId,
+                  ),
+                ),
+                trailing: IconButton(
+                  tooltip: LocaleKeys.versionHistory_preview.tr(),
+                  icon: const Icon(Icons.visibility_outlined),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _SnapshotPreviewDialog(
+                      documentId: widget.documentId,
+                      snapshotId: snapshot.snapshotId,
+                    ),
+                  ),
+                ),
               );
             },
           ),
         const SizedBox(height: 12),
         Text(
           LocaleKeys.versionHistory_localOnly.tr(),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SnapshotPreviewDialog extends StatefulWidget {
+  const _SnapshotPreviewDialog({
+    required this.documentId,
+    required this.snapshotId,
+  });
+
+  final String documentId;
+  final String snapshotId;
+
+  @override
+  State<_SnapshotPreviewDialog> createState() => _SnapshotPreviewDialogState();
+}
+
+class _SnapshotPreviewDialogState extends State<_SnapshotPreviewDialog> {
+  late final Future<FlowyResult<DocumentSnapshotPreviewPB, FlowyError>>
+      preview = DocumentService().getDocumentSnapshotPreview(
+    documentId: widget.documentId,
+    snapshotId: widget.snapshotId,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(LocaleKeys.versionHistory_previewTitle.tr()),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 440),
+        child: FutureBuilder<
+            FlowyResult<DocumentSnapshotPreviewPB, FlowyError>>(
+          future: preview,
+          builder: (context, state) {
+            if (state.connectionState != ConnectionState.done) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator.adaptive(),
+                    const SizedBox(height: 12),
+                    Text(LocaleKeys.versionHistory_previewLoading.tr()),
+                  ],
+                ),
+              );
+            }
+
+            final result = state.data;
+            if (state.hasError || result == null) {
+              return Center(
+                child: Text(LocaleKeys.versionHistory_previewFailed.tr()),
+              );
+            }
+
+            return result.fold(
+              _previewContent,
+              (_) => Center(
+                child: Text(LocaleKeys.versionHistory_previewFailed.tr()),
+              ),
+            );
+          },
+        ),
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(LocaleKeys.versionHistory_close.tr()),
+        ),
+      ],
+    );
+  }
+
+  Widget _previewContent(DocumentSnapshotPreviewPB snapshot) {
+    if (!snapshot.isAvailable) {
+      return Center(
+        child: Text(LocaleKeys.versionHistory_previewUnavailable.tr()),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (snapshot.isTruncated)
+          Text(
+            LocaleKeys.versionHistory_previewTruncated.tr(),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          )
+        else
+          Text(
+            LocaleKeys.versionHistory_previewTextOnly.tr(),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: snapshot.text.trim().isEmpty
+              ? Center(
+                  child: Text(LocaleKeys.versionHistory_previewEmpty.tr()),
+                )
+              : SingleChildScrollView(
+                  child: SelectableText(snapshot.text),
+                ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          LocaleKeys.versionHistory_previewReadOnly.tr(),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
