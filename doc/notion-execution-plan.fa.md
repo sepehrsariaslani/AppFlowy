@@ -51,6 +51,8 @@
 - [ ] P03.02 drag/drop/nesting/columns، keyboard selection، clipboard، undo/redo، code و equation.
 - [ ] P03.03 فایل، تصویر، ویدئو، embed، link preview، layout و page width/cover/icon. Full Width مستقل صفحه در منوی دسکتاپ و Page Style موبایل با metadata مشترک اضافه شد؛ تست اجرایی موبایل/تبلت و alignment باقی است.
 - [ ] P03.04 تکمیل block linking، accessibility، عملکرد سند بزرگ و sync. لینک محلی `appflowy-local:` برای کپی/چسباندن صفحه و بلوک داخل workspace جاری، guard درج mention با تطبیق workspace، قرارداشتن مقصد در فهرست viewهای workspace فعال و بررسی fail-closed عضویت/اشتراک خواندن مقصد، و semantics پیوندهای صفحه/tooltip کنش موبایل اضافه شده؛ محتوای مقصد باید هنگام بازشدن نیز از backend مجوز بگیرد. این کار فقط داخل برنامه قابل‌استفاده است و QA پلتفرم، sync، performance و cross-device باز است.
+- ۱ دسامبر — P03.03: بهبود Link Preview و Web Bookmark با سقف ۱ MiB پاسخ HTML، timeout، metadata استاندارد و fallback، URL نسبی و حذف favicon proxy عمومی؛ چهار تست parser با client تزریقی (`465ce6d`). مسیر YouTube مستقل و QA redirect/شبکه/کش باز است.
+- ۱ دسامبر — P03.01/03: اعتبارسنجی انتخاب لینک‌های inline و تبدیل Mention فقط برای یک URL معتبر در تمام selection، اصلاح offset پس از درج mention، guard بلوک و read-only و حفظ ID/metadata هنگام جایگزینی URL در همان نوع بلوک؛ سه تست منطق (`4decb4e`). تست Flutter و QA تراکنش، Undo و persistence اجرا نشده‌اند. Mermaid، Custom HTML، presentation mode و سایر موارد P03 همچنان بازند.
 - معیار خروج: سناریوی ایجاد/ویرایش/حذف/انتقال و sync در چند پلتفرم.
 
 ## P04 — Database Views (Table, Board, Calendar, Timeline, Gallery, List, Feed, Chart, Dashboard)
