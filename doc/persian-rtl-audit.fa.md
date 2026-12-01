@@ -9,15 +9,15 @@
 | وضعیت پس از این مرحله | تعداد برگ‌های JSON |
 |---|---:|
 | en-US | 3,407 |
-| fa | 1,503 |
-| موجود در en-US و غایب در fa | 1,919 |
+| fa | 1,564 |
+| موجود در en-US و غایب در fa | 1,858 |
 | فقط در fa | 15 |
 
-پیش از بستهٔ Calendar، ۲٬۲۵۶ برگ در fa غایب بود و یک کلید `calendar.settings.noDateHint` برخلاف ساختار plural انگلیسی به شکل scalar بود. پس از هفت بسته، ۳۳۷ برگِ موجود در en-US ترجمه شده‌اند؛ چهار کلید تازهٔ پرش ماه/سال نیز به هر دو زبان اضافه شدند و scalar به `zero/one/other` تبدیل شد. ۱۵ کلید فارسیِ بدون همتا در انگلیسی باقی مانده‌اند؛ اعتبار و مصرفشان هنوز بررسی نشده است. بنابراین شمارش بالا میزان کامل‌شدن رابط یا ترجمه‌های قابل‌مشاهده در runtime نیست.
+در snapshot فعلی، ۱٬۵۴۹ برگ از en-US در fa مقدار دارند؛ ۱٬۸۵۸ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. اصلاح Calendar ساختار plural `calendar.settings.noDateHint` را با en-US همسان کرد و چهار کلید پرش ماه/سال را در هر دو زبان افزود. ۱۵ کلید فارسیِ بدون همتا هنوز از نظر اعتبار و مصرف بررسی نشده‌اند؛ این شمارش میزان کامل‌شدن رابط یا متن واقعاً قابل‌مشاهده در runtime نیست.
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
-شاخهٔ قبلی `codex/fa-rtl-audit` حفظ شده است. در آغاز این نوبت `origin/main` روی `5cefb8f` بود و پیش از ساخت worktree تازه به `7e684e54` جلو رفت؛ commit اولی جدّ دومی است؛ worktree ابتدا از `7e684e54` ساخته شد و سپس روی `ae9da52` rebase شد؛ هنگام تحویل، `origin/main` به `43bd33b` رسیده و هر دو commit این بسته روی آن rebase شده‌اند. `5cefb8f` جدّ همهٔ این مبناهاست. در `main`، مقدار هر ۲۸۷ کلیدِ بسته‌های Calendar، button، commandPalette، sideBar، workspace، space، datePicker، relativeDates، blockPlaceholders، breadcrumbs، favorite و lockPage با worktree قبلی یکسان بود. منطق نام‌های میلادی/Jalali نیز در Calendar main حاضر است؛ تفاوت‌های دیگر فایل Calendar مربوط به API انتخاب ردیف، نام پارامتر و اندازهٔ popover بود و حفظ شد. کلیدهای `editor` (۱۳۱) و بسته‌های تنظیمات Workspace/رنگ سند (به‌ترتیب ۴۹ و ۱۵) در main غایب‌اند و در این commit منتقل نشدند. بستهٔ میانبر که در worktree قبلی ثبت‌نشده مانده بود، پس از تطبیق ۹۶ کلید با en-US به این شاخهٔ مستقل منتقل شد؛ فایل‌های WIP اصلی حذف یا بازنویسی نشدند.
+شاخهٔ قبلی `codex/fa-rtl-audit` حفظ شده است. در آغاز این نوبت `origin/main` روی `5cefb8f` بود و پیش از ساخت worktree تازه به `7e684e54` جلو رفت؛ commit اولی جدّ دومی است؛ worktree ابتدا از `7e684e54` ساخته شد و سپس روی `ae9da52` rebase شد؛ هنگام تحویل، `origin/main` به `43bd33b` رسیده و commitهای محلی روی آن rebase شدند. `5cefb8f` جدّ همهٔ این مبناهاست. در `main`، مقدار هر ۲۸۷ کلیدِ بسته‌های Calendar، button، commandPalette، sideBar، workspace، space، datePicker، relativeDates، blockPlaceholders، breadcrumbs، favorite و lockPage با worktree قبلی یکسان بود. منطق نام‌های میلادی/Jalali نیز در Calendar main حاضر است؛ تفاوت‌های دیگر فایل Calendar مربوط به API انتخاب ردیف، نام پارامتر و اندازهٔ popover بود و حفظ شد. در آغاز، کلیدهای `editor` (۱۳۱)، `settings.workspacePage` (۴۹) و `settings.appearance.documentSettings` (۱۵) در main غایب بودند؛ این بسته ۴۷ و ۱۴ کلید دارای call site مستقیم را افزوده و کلیدهای بدون ارجاع را منتقل نکرده است. بستهٔ میانبر ۹۶ ارجاع مستقیم دارد. فایل‌های WIP اصلی حذف یا بازنویسی نشدند.
 
 ## ترجمه‌های انجام‌شده
 
@@ -58,19 +58,24 @@
 
 هر ۹۶ کلید `settings.shortcutsPage.*` موجود در en-US به فارسی افزوده شد؛ همهٔ ۹۶ کلید ارجاع مستقیم Dart دارند. این بستهٔ محلی عنوان و خطاها، شرح کلیدهای حرکت/انتخاب، بلوک کد و سلول جدول، و تأیید بازنشانی/تعارض را پوشش می‌دهد. سه جای‌نگهدار کلید یا خطا با FSI/PDI در متن فارسی محصور شده‌اند تا رشته‌های LTR مانند `Ctrl+...` جهتشان را حفظ کنند. کلید انگلیسی تازه‌ای لازم نبود؛ رفتار و مقدار میانبرها تغییر نکردند. ردیف‌های کاتالوگ ۳۲۶: خط ۱۵۸ (دادهٔ ۱۵۷)، «Keyboard shortcuts»؛ خط ۱۱۷ (دادهٔ ۱۱۶)، «Equation block» برای برچسب inline equation. بررسی فهرست میانبرها و حرکت فیزیکی چپ/راست در LTR/RTL هنوز runtime لازم دارد.
 
+### تنظیمات Workspace و رنگ سند — ۶۱ کلید دارای call site؛ QA باز
+
+از WIP پیشین ۴۷ کلید `settings.workspacePage.*` از ۴۹ و ۱۴ کلید `settings.appearance.documentSettings.*` از ۱۵ به main اضافه شدند؛ مسیرها و جای‌نگهدارها با en-US برابرند و هر ۶۱ کلید call site مستقیم Dart دارند. سه کلید `settings.workspacePage.appearance.description`، `settings.workspacePage.resetWidth.resetSuccess` و `settings.appearance.documentSettings.changeWidth` ارجاع مستقیم نداشتند و منتقل نشدند. کلیدهای پوسته، زبان، جهت متن/چیدمان، تاریخ/زمان، مدیریت Workspace و خطاهای رنگ پوشش دارند؛ منطق تنظیمات و رنگ تغییر نکرد. کاتالوگ: «Workspace settings»، data row 323 (CSV line 324). بررسی زندهٔ فارسی/انگلیسی، LTR/RTL و Light/Dark باز است.
+
 ## شکاف‌های ترجمه به تفکیک اولویت
 
 تعدادهای زیر برگ‌های غایب فعلی از scan ایستا هستند؛ پیش از ترجمه هر بسته باید call site و فعال‌بودن مسیر بررسی شود.
 
 | اولویت | بخش‌ها | برگ غایب | اقدام |
 |---|---|---:|---|
-| بالا | `settings`, `newSettings` | 614 | صفحهٔ میانبرها در این بسته کامل شد؛ کلیدهای کم‌پوشش محلی باقی‌مانده را از روی call siteهای تنظیمات دسکتاپ/موبایل انتخاب کن. |
+| بالا | `settings`, `newSettings` | 553 | میانبرها کامل‌اند و ۶۱ کلید مستقیم Workspace/document settings افزوده شد؛ باقی‌مانده را از روی call siteهای محلی دسکتاپ/موبایل انتخاب کن. |
 | بالا | `document`, `editor` | 402 | منوها، پیام‌های خطا/خالی، tooltip و فرمان‌های پرکاربرد ادیتور؛ رشته‌های code، URL و فرمول باید LTR بمانند. |
 | بالا | `grid`, `board` | 186 | property، گروه، فیلتر، کارت و مسیرهای موبایل دیتابیس؛ موارد Cloud جدا بمانند. |
 | متوسط | `signIn`, `autoUpdate`, `favorite`, `trash`, `pageStyle` | 82 | پیام‌های قابل‌مشاهدهٔ ورود، بازیابی، به‌روزرسانی و تنظیم صفحه. `error` و `errorDialog` از این بسته خارج شده‌اند. |
 | متوسط | `shareTab`, `globalComment`, `shareAction`, `publish`, `invitation`, `requestAccess` | 162 | ترجمهٔ مسیرهای محلی؛ عملیات استقرار/سرویس Cloud تا صف پایانی. |
 | پایین/ممیزی | `time` | 18 | call site ایستا پیدا نشد؛ مصرف پویا را بررسی کن و سپس دربارهٔ ترجمه یا stale بودن کلید تصمیم بگیر. |
 | پایانی/وابسته | `ai`, `chat`, `notificationHub`, `subscribe`, `web`, `template` | 281 | ابتدا مسیر محلی و کلیدهای رابط را جدا کن؛ اتصال و سرویس میزبانی‌شده طبق برنامهٔ Cloud. |
+| سایر مسیرهای پراکنده | namespaceهای باقی‌مانده | 174 | call site و وابستگی محلی/Cloud را تعیین کن؛ پیش از ترجمه، کلیدهای stale را جدا کن. |
 
 ## یافته‌ها و کارهای RTL
 
@@ -87,7 +92,7 @@
 
 ## گام‌های بعد
 
-1. کلیدهای باقیماندهٔ تنظیمات و Editor/Database را با call site و row ID انتخاب کن؛ Cloud را تا صف پایانی نگه دار.
+1. ۵۵۳ کلید غایب `settings/newSettings` و سپس Editor/Database را با call site و row ID اولویت‌بندی کن؛ Cloud را تا صف پایانی نگه دار.
 2. audit سبک Notion در RTL شروع شد: اصلاح ایستای overlay سوییچر Workspace ثبت شد؛ ادامهٔ صفحات workspace، editor، database، settings و dialogs و ثبت اختلاف‌ها باز است.
 3. در هر بسته، `fa.json` را با en-US هم‌ساخت نگه دار و رشته‌های عددی/متغیر، rich-text و کلیدهای fallback را بازبینی کن.
 4. پس از جمع‌شدن کدنویسی مطابق برنامهٔ اصلی، تست/build و QA تصویری را در فارسی RTL و انگلیسی LTR، موبایل/دسکتاپ و تم روشن/تیره اجرا و شاهد را اینجا ثبت کن.
