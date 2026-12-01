@@ -25,6 +25,65 @@ class FormulaExpressionEvaluator {
     ).parse();
   }
 
+  /// Bind local property names while preserving stable IDs in saved formulas.
+  String bindPropertyNames(String expression, Map<String, String> fields) =>
+      _rewriteLocalProperties(expression, (reference) {
+        if (fields.containsKey(reference)) return reference;
+        final matches = fields.entries
+            .where((field) => field.value == reference)
+            .map((field) => field.key)
+            .toList();
+        if (matches.length != 1) {
+          throw FormatException(matches.isEmpty
+              ? 'ویژگی «$reference» پیدا نشد.'
+              : 'نام ویژگی «$reference» تکراری است.');
+        }
+        return matches.single;
+      });
+
+  /// Displays current property names without changing stored definitions.
+  String displayPropertyNames(String expression, Map<String, String> fields) =>
+      _rewriteLocalProperties(expression, (reference) {
+        final name = fields[reference];
+        if (name == null ||
+            (fields.containsKey(name) && name != reference) ||
+            fields.values.where((value) => value == name).length != 1) {
+          return reference;
+        }
+        return name;
+      });
+
+  String _rewriteLocalProperties(
+    String expression,
+    String Function(String) resolve,
+  ) {
+    final tokens = _FormulaParser._tokenize(expression);
+    final edits = <(int, int, String)>[];
+    for (var i = 0; i + 3 < tokens.length; i++) {
+      if (tokens[i].kind != _TokenKind.identifier ||
+          tokens[i].text.toLowerCase() != 'prop' ||
+          (i > 0 && tokens[i - 1].kind == _TokenKind.operator &&
+              tokens[i - 1].text == '.') ||
+          tokens[i + 1].kind != _TokenKind.leftParen ||
+          tokens[i + 2].kind != _TokenKind.string ||
+          tokens[i + 3].kind != _TokenKind.rightParen) {
+        continue;
+      }
+      final token = tokens[i + 2];
+      final resolved = resolve(token.text);
+      if (resolved == token.text) continue;
+      edits.add((token.start!, token.end!, quotePropertyReference(resolved)));
+    }
+    var result = expression;
+    for (final (start, end, value) in edits.reversed) {
+      result = result.replaceRange(start, end, value);
+    }
+    return result;
+  }
+
+  static String quotePropertyReference(String value) =>
+      '"' + value.replaceAll(r'\', r'\\').replaceAll('"', r'\"') + '"';
+
   Set<String> referencedFieldIds(String expression) {
     final tokens = _FormulaParser._tokenize(expression);
     final fieldIds = <String>{};
@@ -37,10 +96,9 @@ class FormulaExpressionEvaluator {
           tokens[index + 3].kind != _TokenKind.rightParen) {
         continue;
       }
-      final isCurrentPageProperty = index >= 2 &&
-          tokens[index - 1].text == '.' &&
-          tokens[index - 2].kind == _TokenKind.identifier &&
-          tokens[index - 2].text.toLowerCase() == 'current';
+      final isCurrentPageProperty = index > 0 &&
+          tokens[index - 1].kind == _TokenKind.operator &&
+          tokens[index - 1].text == '.';
       if (!isCurrentPageProperty) fieldIds.add(tokens[index + 2].text);
     }
     return fieldIds;
@@ -1631,7 +1689,8 @@ class _FormulaParser {
     return _tokens[_index++];
   }
 
-  bool _check(String text) => !_isAtEnd && _peek.text == text;
+  bool _check(String text) =>
+      !_isAtEnd && _peek.kind != _TokenKind.string && _peek.text == text;
 
   bool _match(String text) {
     if (!_check(text)) return false;
@@ -1654,6 +1713,7 @@ class _FormulaParser {
       }
 
       if (character == '"' || character == "'") {
+        final start = index;
         final quote = character;
         final value = StringBuffer();
         index++;
@@ -1670,7 +1730,7 @@ class _FormulaParser {
           }
         }
         if (!closed) throw const FormatException('کوتیشن بسته نشده است.');
-        tokens.add(_Token(_TokenKind.string, value.toString()));
+        tokens.add(_Token(_TokenKind.string, value.toString(), start, index));
         continue;
       }
 
@@ -1782,8 +1842,10 @@ enum _TokenKind {
 }
 
 class _Token {
-  const _Token(this.kind, this.text);
+  const _Token(this.kind, this.text, [this.start, this.end]);
 
   final _TokenKind kind;
   final String text;
+  final int? start;
+  final int? end;
 }
