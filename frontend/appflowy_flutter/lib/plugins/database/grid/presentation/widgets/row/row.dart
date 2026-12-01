@@ -116,6 +116,7 @@ class _RowLeadingState extends State<_RowLeading> {
 
   @override
   Widget build(BuildContext context) {
+    final hierarchy = InlineSubItemsScope.of(context);
     final selectionController = GridRowSelectionScope.maybeOf(context);
     if (selectionController?.isSelecting == true) {
       return SizedBox(
@@ -137,7 +138,7 @@ class _RowLeadingState extends State<_RowLeading> {
     return AppFlowyPopover(
       controller: popoverController,
       triggerActions: PopoverTriggerFlags.none,
-      constraints: BoxConstraints.loose(const Size(200, 200)),
+      constraints: BoxConstraints.loose(Size(220, hierarchy?.ready == true ? 320 : 200)),
       direction: PopoverDirection.rightWithCenterAligned,
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
       popupBuilder: (_) {
@@ -147,6 +148,12 @@ class _RowLeadingState extends State<_RowLeading> {
           child: RowActionMenu(
             viewId: bloc.viewId,
             rowId: bloc.rowId,
+            additionalActions: hierarchy?.ready == true ? [
+              _subItemMenuAction(context, hierarchy!, 'create', Icons.add, 'افزودن زیرمجموعه', 'Add sub-item'),
+              _subItemMenuAction(context, hierarchy!, 'move', Icons.subdirectory_arrow_right, 'تبدیل به زیرمجموعه', 'Turn into sub-item'),
+              if (hierarchy!.parentOf(widget.rowId) != null)
+                _subItemMenuAction(context, hierarchy!, 'detach', Icons.arrow_upward, 'تبدیل به ردیف مستقل', 'Turn into parent item'),
+            ] : const [],
           ),
         );
       },
@@ -161,6 +168,19 @@ class _RowLeadingState extends State<_RowLeading> {
         },
       ),
     );
+  }
+
+  Widget _subItemMenuAction(BuildContext context, InlineSubItemsController controller,
+      String action, IconData icon, String fa, String en) {
+    final bloc = context.read<GridBloc>();
+    return SizedBox(height: GridSize.popoverItemHeight, child: FlowyButton(
+      text: FlowyText(subItemText(context,fa,en),overflow:TextOverflow.ellipsis,lineHeight:1),
+      leftIcon: Icon(icon,size:16),
+      onTap: () {
+        popoverController.close();
+        performInlineSubItemAction(context,controller,bloc,widget.rowId,action);
+      },
+    ));
   }
 
   void _selectRow(BuildContext context, GridRowSelectionController controller) {

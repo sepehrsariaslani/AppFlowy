@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
@@ -49,6 +53,18 @@ class InlineSubItemsController extends ChangeNotifier{
   bool _disposed=false;
   bool busy=false;
   int _revision=0;
+  GridState? _projectedState;
+  Map<String,SubItemEntry> _entries={};
+  void _invalidateProjection(){_projectedState=null;_entries={};}
+  SubItemEntry? entry(GridState state,String id){
+    if(!identical(_projectedState,state)){
+      _projectedState=state;
+      _entries={for(final item in project(state.rowInfos.map((r)=>r.rowId)))item.id:item};
+    }
+    return _entries[id];
+  }
+  String? parentOf(String id)=>_tree?.parents[id];
+  bool canMove(String child,String parent)=>ready&&(_tree?.canMove(child,parent)??false)&&parentOf(child)!=parent;
   bool get ready=>_tree?.enabled==true;
   bool get hasHierarchy=>ready&&(_tree?.parents.isNotEmpty??false);
 
@@ -60,6 +76,7 @@ class InlineSubItemsController extends ChangeNotifier{
         final extra=view.extra.isEmpty?<String,dynamic>{}:jsonDecode(view.extra);
         _tree=SubItemTree.read(extra as Map);
       }catch(_){_tree=null;}
+      _invalidateProjection();
       notifyListeners();
     });
     unawaited(_load());
@@ -68,7 +85,7 @@ class InlineSubItemsController extends ChangeNotifier{
     final revision=++_revision;
     try{
       final tree=await SubItemService.load(viewId);
-      if(!_disposed&&revision==_revision){_tree=tree;notifyListeners();}
+      if(!_disposed&&revision==_revision){_tree=tree;_invalidateProjection();notifyListeners();}
     }catch(_){}
   }
   List<SubItemEntry> project(Iterable<String> ids)=>
@@ -76,6 +93,7 @@ class InlineSubItemsController extends ChangeNotifier{
   bool collapsed(String id)=>_collapsed.contains(id);
   void toggle(String id,Iterable<String> ids,GridRowSelectionController? selection){
     if(!_collapsed.add(id))_collapsed.remove(id);
+    _invalidateProjection();
     selection?.retainRows(project(ids).map((entry)=>entry.id).toSet());
     notifyListeners();
   }
@@ -91,11 +109,26 @@ class InlineSubItemsController extends ChangeNotifier{
       if(!_disposed){
         _tree=updated;
         _collapsed.remove(parent);
+        _invalidateProjection();
         notifyListeners();
       }
     }finally{
       if(!_disposed){busy=false;notifyListeners();}
     }
+  }
+
+  Future<void> move(String child,String? parent,String? expectedParent,bool Function() valid) async{
+    if(_disposed||busy||!ready||parentOf(child)!=expectedParent)return;
+    busy=true;notifyListeners();
+    try{
+      final updated=await SubItemService.move(viewId:viewId,child:child,parent:parent,
+        expectedParent:expectedParent,stillValid:()=>!_disposed&&ready&&valid());
+      if(!_disposed){
+        _tree=updated;
+        if(parent!=null)_collapsed.remove(parent);
+        _invalidateProjection();notifyListeners();
+      }
+    }finally{if(!_disposed){busy=false;notifyListeners();}}
   }
 
   @override
@@ -111,10 +144,9 @@ class InlineSubItemLeading extends StatelessWidget{
   Widget build(BuildContext context){
     final controller=InlineSubItemsScope.of(context);
     if(controller==null||!controller.ready)return const SizedBox.shrink();
-    final ids=context.watch<GridBloc>().state.rowInfos.map((r)=>r.rowId).toList();
-    final entries=controller.project(ids);
-    SubItemEntry? entry;
-    for(final item in entries){if(item.id==rowId){entry=item;break;}}
+    final state=context.watch<GridBloc>().state;
+    final ids=state.rowInfos.map((r)=>r.rowId);
+    final entry=controller.entry(state,rowId);
     if(entry==null)return const SizedBox.shrink();
     final selection=GridRowSelectionScope.maybeOf(context);
     final closed=controller.collapsed(rowId);
@@ -162,5 +194,84 @@ class InlineAddSubItem extends StatelessWidget{
         }
       },
     );
+  }
+}
+
+Future<void> performInlineSubItemAction(BuildContext context,
+    InlineSubItemsController controller, GridBloc bloc, String rowId, String action) async {
+  bool valid()=>context.mounted&&!bloc.isClosed&&controller.ready&&
+    bloc.state.rowInfos.any((r)=>r.rowId==rowId);
+  if(!valid()||controller.busy)return;
+  final expected=controller.parentOf(rowId);
+  try{
+    if(action=='create'){
+      await controller.createChild(rowId,valid);
+    }else if(action=='detach'){
+      await controller.move(rowId,null,expected,valid);
+    }else if(action=='move'){
+      final candidates=bloc.state.rowInfos.map((r)=>r.rowId)
+        .where((id)=>controller.canMove(rowId,id)).toList();
+      final parent=await showDialog<String>(context:context,
+        builder:(_)=>_InlineParentPicker(bloc:bloc,ids:candidates));
+      if(parent==null||!valid()||!controller.canMove(rowId,parent))return;
+      await controller.move(rowId,parent,expected,()=>valid()&&
+        bloc.state.rowInfos.any((r)=>r.rowId==parent));
+    }
+  }catch(_){
+    if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content:Text(subItemText(context,'تغییر زیرمجموعه تأیید نشد','Sub-item change was not confirmed'))));
+  }
+}
+
+class _InlineParentPicker extends StatefulWidget{
+  const _InlineParentPicker({required this.bloc,required this.ids});
+  final GridBloc bloc;
+  final List<String> ids;
+  @override
+  State<_InlineParentPicker> createState()=>_InlineParentPickerState();
+}
+class _InlineParentPickerState extends State<_InlineParentPicker>{
+  final _titles=<String,String>{};
+  String _query='';
+  bool _loading=true;
+  @override
+  void initState(){super.initState();_load();}
+  Future<void> _load()async{
+    try{
+      await SubItemService.checkRead(widget.bloc.viewId);
+      final primary=widget.bloc.state.fields.where((f)=>f.isPrimary).firstOrNull;
+      if(primary==null)return;
+      for(var i=0;i<widget.ids.length;i+=12){
+        if(!mounted||widget.bloc.isClosed)return;
+        final results=await Future.wait(widget.ids.skip(i).take(12).map((id)async{
+          try{
+            final cell=(await CellBackendService.getCell(viewId:widget.bloc.viewId,
+              cellContext:CellContext(rowId:id,fieldId:primary.id))).getOrThrow();
+            return MapEntry(id,utf8.decode(cell.data,allowMalformed:true));
+          }catch(_){return MapEntry(id,'');}
+        }));
+        if(mounted)setState(()=>_titles.addEntries(results));
+      }
+    }catch(_){}finally{if(mounted)setState(()=>_loading=false);}
+  }
+  String _title(String id)=>_titles[id]?.trim().isNotEmpty==true?_titles[id]!:
+    '${subItemText(context,'بدون عنوان','Untitled')} · ${id.length>8?id.substring(0,8):id}';
+  @override
+  Widget build(BuildContext context){
+    final ids=widget.ids.where((id)=>PersianSearch.compact(_query).isEmpty||
+      PersianSearch.matches(_title(id),_query)).toList();
+    return AlertDialog(title:Text(subItemText(context,'انتخاب والد','Select parent')),
+      content:SizedBox(width:400,height:320,child:Column(children:[
+        TextField(autofocus:true,onChanged:(value)=>setState(()=>_query=value),
+          decoration:InputDecoration(prefixIcon:const Icon(Icons.search),
+            hintText:subItemText(context,'جست‌وجوی ردیف','Search rows'))),
+        if(_loading)const LinearProgressIndicator(minHeight:2),
+        Expanded(child:ListView.builder(itemCount:ids.length,itemBuilder:(context,index){
+          final id=ids[index];
+          return ListTile(dense:true,title:Text(_title(id)),onTap:()=>Navigator.pop(context,id));
+        })),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),
+        child:Text(subItemText(context,'انصراف','Cancel')))]);
   }
 }

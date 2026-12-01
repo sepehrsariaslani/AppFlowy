@@ -18,6 +18,7 @@ class RowActionMenu extends StatelessWidget {
     required this.rowId,
     this.actions = RowAction.values,
     this.groupId,
+    this.additionalActions = const [],
   });
 
   const RowActionMenu.board({
@@ -25,12 +26,13 @@ class RowActionMenu extends StatelessWidget {
     required this.viewId,
     required this.rowId,
     required this.groupId,
-  }) : actions = const [RowAction.duplicate, RowAction.delete];
+  }) : actions = const [RowAction.duplicate, RowAction.delete], additionalActions = const [];
 
   final String viewId;
   final RowId rowId;
   final List<RowAction> actions;
   final String? groupId;
+  final List<Widget> additionalActions;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +43,7 @@ class RowActionMenu extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       separatorBuilder: () => VSpace(GridSize.typeOptionSeparatorHeight),
-      children: cells,
+      children: [...additionalActions, ...cells],
     );
   }
 
