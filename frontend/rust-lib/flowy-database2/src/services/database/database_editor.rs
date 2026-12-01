@@ -43,7 +43,7 @@ use futures::{StreamExt, pin_mut};
 use lib_infra::box_any::BoxAny;
 use lib_infra::priority_task::TaskDispatcher;
 use lib_infra::util::timestamp;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -57,6 +57,8 @@ use tracing::{debug, error, event, info, instrument, trace, warn};
 use uuid::Uuid;
 
 type OpenDatabaseResult = oneshot::Sender<FlowyResult<DatabasePB>>;
+
+const MAX_BULK_CELL_UPDATE_ROWS: usize = 1_000;
 
 pub struct DatabaseEditor {
   database_id: Uuid,
@@ -1014,6 +1016,175 @@ impl DatabaseEditor {
     let new_cell =
       apply_cell_changeset(cell_changeset, cell, &field, Some(self.cell_cache.clone()))?;
     self.update_cell(view_id, row_id, field_id, new_cell).await
+  }
+
+  /// Applies and writes a changeset only while the row still belongs to the
+  /// requested view. The membership check and row write share the database
+  /// write lock, so a concurrent view removal cannot turn a stale selection
+  /// into an update to a row outside that view.
+  async fn update_cell_with_changeset_in_view(
+    &self,
+    view_id: &str,
+    row_id: &RowId,
+    field_id: &str,
+    cell_changeset: &str,
+  ) -> FlowyResult<()> {
+    self.init_database_row(row_id).await?;
+
+    let old_row = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(view_id, row_id) {
+        return Err(FlowyError::record_not_found().with_context(format!(
+          "Row {row_id} is no longer in view {view_id}"
+        )));
+      }
+
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found()
+          .with_context(format!("Field with id:{field_id} not found for bulk update"))
+      })?;
+      let field_type = FieldType::from(field.field_type);
+      if matches!(field_type, FieldType::CreatedTime | FieldType::LastEditedTime) {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
+          .with_context("Created and last-edited fields cannot be bulk edited"));
+      }
+      if TypeOptionCellExt::new(&field, Some(self.cell_cache.clone()))
+        .get_type_option_cell_data_handler()
+        .is_none()
+      {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
+          .with_context(format!("Field with id:{field_id} has no cell update handler")));
+      }
+
+      let cell = database.get_cell(field_id, row_id).await.cell;
+      let new_cell = apply_cell_changeset(
+        BoxAny::new(cell_changeset.to_owned()),
+        cell,
+        &field,
+        Some(self.cell_cache.clone()),
+      )?;
+      let old_row = database.get_row(row_id).await;
+      database
+        .update_row(row_id.clone(), |row_update| {
+          row_update
+            .set_last_modified(timestamp())
+            .update_cells(|cell_update| {
+              cell_update.insert(field_id, new_cell);
+            });
+        })
+        .await;
+      old_row
+    };
+
+    self
+      .did_update_row(view_id, row_id, field_id, Some(old_row))
+      .await;
+    Ok(())
+  }
+
+  /// Applies one changeset to a field across distinct rows.
+  ///
+  /// The full request is checked before writes start so invalid changesets do
+  /// not cause a predictable mid-batch failure. Rows are then updated one at a
+  /// time through the standard cell update path. The operation is deliberately
+  /// not atomic: storage errors after earlier successful writes are returned in
+  /// `failed_row_ids`, alongside those already written in `updated_row_ids`.
+  pub async fn bulk_update_cells(
+    &self,
+    view_id: &str,
+    field_id: &str,
+    row_ids: &[String],
+    cell_changeset: &str,
+  ) -> FlowyResult<BulkCellUpdateResultPB> {
+    if field_id.is_empty() {
+      return Err(ErrorCode::FieldIdIsEmpty.into());
+    }
+    if row_ids.len() > MAX_BULK_CELL_UPDATE_ROWS {
+      return Err(
+        FlowyError::from(ErrorCode::InvalidParams).with_context(format!(
+          "Bulk cell updates are limited to {MAX_BULK_CELL_UPDATE_ROWS} rows per request"
+        )),
+      );
+    }
+
+    // Keep the first occurrence order so callers can reconcile the response
+    // with the selection, while ensuring every ID appears in one result list.
+    let mut seen_row_ids = HashSet::with_capacity(row_ids.len());
+    let row_ids = row_ids
+      .iter()
+      .filter(|row_id| seen_row_ids.insert(row_id.as_str()))
+      .cloned()
+      .collect::<Vec<_>>();
+
+    let (preflighted_row_ids, mut failed_row_ids) = {
+      let database = self.database.read().await;
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found()
+          .with_context(format!("Field with id:{field_id} not found for bulk update"))
+      })?;
+      let field_type = FieldType::from(field.field_type);
+      if matches!(field_type, FieldType::CreatedTime | FieldType::LastEditedTime) {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
+          .with_context("Created and last-edited fields cannot be bulk edited"));
+      }
+      if TypeOptionCellExt::new(&field, Some(self.cell_cache.clone()))
+        .get_type_option_cell_data_handler()
+        .is_none()
+      {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
+          .with_context(format!("Field with id:{field_id} has no cell update handler")));
+      }
+
+      let mut preflighted_row_ids = Vec::with_capacity(row_ids.len());
+      let mut failed_row_ids = Vec::new();
+      for row_id in row_ids {
+        let collab_row_id = RowId::from(row_id.clone());
+        if !database.contains_row(view_id, &collab_row_id) {
+          failed_row_ids.push(row_id.clone());
+          continue;
+        }
+
+        let cell = database.get_cell(field_id, &collab_row_id).await.cell;
+        match apply_cell_changeset(
+          BoxAny::new(cell_changeset.to_owned()),
+          cell,
+          &field,
+          Some(self.cell_cache.clone()),
+        ) {
+          Ok(_) => preflighted_row_ids.push(row_id.clone()),
+          Err(error) => {
+            warn!(row_id = %row_id, error = %error, "Bulk cell update preflight failed");
+            failed_row_ids.push(row_id.clone());
+          },
+        }
+      }
+      (preflighted_row_ids, failed_row_ids)
+    };
+
+    let mut updated_row_ids = Vec::with_capacity(preflighted_row_ids.len());
+    for row_id in preflighted_row_ids {
+      let collab_row_id = RowId::from(row_id.clone());
+      match self
+        .update_cell_with_changeset_in_view(
+          view_id,
+          &collab_row_id,
+          field_id,
+          cell_changeset,
+        )
+        .await
+      {
+        Ok(()) => updated_row_ids.push(row_id),
+        Err(error) => {
+          warn!(row_id = %row_id, error = %error, "Bulk cell update write failed");
+          failed_row_ids.push(row_id);
+        },
+      }
+    }
+
+    Ok(BulkCellUpdateResultPB {
+      updated_row_ids,
+      failed_row_ids,
+    })
   }
 
   /// Update a cell in the database.
