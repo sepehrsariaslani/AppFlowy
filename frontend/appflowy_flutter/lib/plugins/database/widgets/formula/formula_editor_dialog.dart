@@ -54,8 +54,26 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   late final _nameController = TextEditingController(
     text: widget.initialName ?? 'فرمول جدید',
   );
+  static const _evaluator = FormulaExpressionEvaluator();
+
+  Map<String, String> get _propertyNames => {
+        for (final field
+            in widget.databaseController.fieldController.fieldInfos)
+          field.id: field.name,
+      };
+
+  String _initialExpression() {
+    final expression = widget.initialExpression ?? '';
+    try {
+      return _evaluator.displayPropertyNames(expression, _propertyNames);
+    } on FormatException {
+      // Keep old invalid expressions editable rather than losing their content.
+      return expression;
+    }
+  }
+
   late final _expressionController = TextEditingController(
-    text: widget.initialExpression ?? '',
+    text: _initialExpression(),
   );
   late final List<FieldInfo> _availableFields =
       widget.databaseController.fieldController.fieldInfos
@@ -72,7 +90,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   }
 
   void _insertProperty(FieldInfo field) {
-    _insertExpression('prop("${field.id}")');
+    final reference = _evaluator.displayPropertyNames(
+      'prop(' + FormulaExpressionEvaluator.quotePropertyReference(field.id) + ')',
+      _propertyNames,
+    );
+    _insertExpression(reference);
   }
 
   void _insertExpression(String expression) {
@@ -150,7 +172,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     Navigator.of(context).pop(
       FormulaDraft(
         name: _nameController.text.trim(),
-        expression: _expressionController.text.trim(),
+        expression: _evaluator.bindPropertyNames(
+          _expressionController.text.trim(),
+          _propertyNames,
+        ),
       ),
     );
   }
@@ -206,7 +231,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   textAlign: TextAlign.left,
                   style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'RobotoMono', fontWeight: FontWeight.w400),
                   decoration: const InputDecoration(
-                    hintText: 'prop("شناسهٔ ویژگی") * 2',
+                    hintText: 'prop("قیمت") * 2',
                     alignLabelWithHint: true,
                   ),
                   validator: (value) {
@@ -214,13 +239,17 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       return 'فرمول را وارد کن.';
                     }
                     try {
+                      final bound = _evaluator.bindPropertyNames(
+                        value,
+                        _propertyNames,
+                      );
                       FormulaDependencyPlan.forController(
                         controller: widget.databaseController,
                         rootId: widget.initialFieldId ?? '',
-                        expression: value,
+                        expression: bound,
                       );
-                      const FormulaExpressionEvaluator().evaluate(
-                        value,
+                      _evaluator.evaluate(
+                        bound,
                         pageId: 'preview',
                         propertyValue: (fieldId) {
                           final field = widget
@@ -245,7 +274,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'برای افزودن ویژگی، روی نام آن بزن تا شناسهٔ ثابتش وارد فرمول شود.',
+                  'برای افزودن ویژگی، روی نام آن بزن یا نامش را در prop بنویس. شناسهٔ ثابت هنگام ذخیره ثبت می‌شود.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
