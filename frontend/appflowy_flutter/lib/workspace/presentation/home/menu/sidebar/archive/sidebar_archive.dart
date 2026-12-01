@@ -1,4 +1,5 @@
 import 'package:appflowy/workspace/application/view/page_archive.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
@@ -96,8 +97,6 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
   String _query = '';
   bool _opening = false;
 
-  String _normalize(String value) => value.toLowerCase()
-      .replaceAll('ي', 'ی').replaceAll('ك', 'ک').replaceAll('\u200c', ' ');
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +106,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
       animation: archive,
       builder: (context, _) {
         final pages = archive.archivedPages.where((page) =>
-            _normalize(page.nameOrDefault).contains(_query)).toList()
+            _query.isEmpty || PersianSearch.matches(page.nameOrDefault, _query)).toList()
           ..sort((a,b) => a.nameOrDefault.compareTo(b.nameOrDefault));
         return AlertDialog(
           title: Text(archiveText(context, 'Archived pages', 'صفحات آرشیوشده')),
@@ -120,7 +119,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                     'محتوا و محل اصلی صفحات آرشیوشده حفظ می‌شود.')),
                 const SizedBox(height: 12),
                 TextField(
-                  onChanged: (value) => setState(() => _query = _normalize(value.trim())),
+                  onChanged: (value) => setState(() => _query = PersianSearch.compact(value)),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText: archiveText(context, 'Search archive', 'جست‌وجوی آرشیو'),

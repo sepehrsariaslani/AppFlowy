@@ -3,6 +3,7 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/recent/recent_views_bloc.dart';
+import 'package:appflowy/workspace/application/recent/recent_sidebar_filter.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
@@ -44,6 +45,35 @@ class _RecentContents extends StatefulWidget {
 class _RecentContentsState extends State<_RecentContents> {
   bool _expanded = true;
   bool _showAll = false;
+  bool _searching = false;
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      if (_searching) {
+        _expanded = true;
+        _changed = true;
+      } else {
+        _query = '';
+        _searchController.clear();
+      }
+    });
+    if (_searching) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _searching && _expanded) _searchFocus.requestFocus();
+      });
+    }
+  }
   static const _previewCount = 8;
   bool _changed = false;
   String get _preference => 'notion.recentExpanded.${widget.workspaceId}';
@@ -85,7 +115,9 @@ class _RecentContentsState extends State<_RecentContents> {
             .where((view) => seen.add(view.id) && archive?.hides(view) != true).toList();
         if (views.isEmpty) return const SizedBox.shrink();
         final colors = Theme.of(context).colorScheme;
-        final shown = _showAll ? views : views.take(_previewCount);
+        final matching = RecentSidebarFilter.matching(views, _query, (view) => view.nameOrDefault);
+        final filtering = RecentSidebarFilter.hasQuery(_query);
+        final shown = _showAll || filtering ? matching : matching.take(_previewCount);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -116,6 +148,16 @@ class _RecentContentsState extends State<_RecentContents> {
                     ),
                   ),
                 ),
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: IconButton(
+                    tooltip: archiveText(context, 'Search recent pages', 'جست‌وجوی صفحات اخیر'),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(_searching ? Icons.close : Icons.search, size: 16),
+                    onPressed: _toggleSearch,
+                  ),
+                ),
                 SizedBox(width: 28, height: 28, child: PopupMenuButton<bool>(
                   tooltip: LocaleKeys.button_clear.tr(),
                   icon: const Icon(Icons.more_horiz, size: 18),
@@ -130,14 +172,45 @@ class _RecentContentsState extends State<_RecentContents> {
               ],
             ),
             if (_expanded) ...[
+              if (_searching)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: archiveText(context, 'Search recent pages', 'جست‌وجوی صفحات اخیر'),
+                      suffixIcon: _query.isEmpty ? null : IconButton(
+                        tooltip: LocaleKeys.button_clear.tr(),
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                          _searchFocus.requestFocus();
+                        },
+                      ),
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              if (filtering && matching.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(archiveText(context, 'No results', 'نتیجه‌ای یافت نشد'),
+                    style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+                ),
               for (final view in shown)
                 _RecentRow(key: ValueKey(view.id), view: view),
-              if (!_showAll && views.length > _previewCount)
+              if (!filtering && matching.length > _previewCount)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
-                    onPressed: () => setState(() => _showAll = true),
-                    child: Text(LocaleKeys.button_more.tr()),
+                    onPressed: () => setState(() => _showAll = !_showAll),
+                    child: Text(_showAll
+                        ? archiveText(context, 'Show less', 'نمایش کمتر')
+                        : LocaleKeys.button_more.tr()),
                   ),
                 ),
             ],
