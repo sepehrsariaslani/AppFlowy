@@ -415,6 +415,60 @@
     "clickToHideFavorites": "برای پنهان کردن بخش دلخواه کلیک کنید",
     "addAPage": "افزودن یک صفحه"
   },
+  "space": {
+    "addNewSpace": "افزودن فضای جدید",
+    "cannotMovePageToDatabase": "نمی‌توان صفحه را به دیتابیس منتقل کرد",
+    "changeIcon": "تغییر آیکون",
+    "collapseAllSubPages": "بستن همهٔ زیرصفحه‌ها",
+    "createNewSpace": "ساخت فضای جدید",
+    "createSpace": "ایجاد فضا",
+    "createSpaceDescription": "با ساخت فضاهای عمومی و خصوصی، کارهای خود را بهتر سازمان‌دهی کنید.",
+    "dangerZone": "بخش حساس",
+    "defaultSpaceName": "عمومی",
+    "delete": "حذف",
+    "deleteConfirmation": "حذف: ",
+    "deleteConfirmationDescription": "همهٔ صفحه‌های این فضا حذف و به زباله‌دان منتقل می‌شوند و صفحه‌های منتشرشده نیز از انتشار خارج می‌شوند.",
+    "duplicate": "تکثیر فضا",
+    "enableSpacesForYourWorkspace": "فعال‌کردن فضاها برای فضای کاری",
+    "error": {
+      "deleteSpace": "حذف فضا ناموفق بود",
+      "duplicateSpace": "تکثیر فضا ناموفق بود",
+      "renameSpace": "تغییر نام فضا ناموفق بود",
+      "updateSpace": "به‌روزرسانی فضا ناموفق بود"
+    },
+    "mSpaceIcon": "آیکون فضا",
+    "mSpaceIconColor": "رنگ آیکون فضا",
+    "manage": "مدیریت فضا",
+    "manageSpace": "مدیریت فضا",
+    "movePageToSpace": "انتقال صفحه به فضا",
+    "permission": "مجوز دسترسی فضا",
+    "privatePermission": "خصوصی",
+    "privatePermissionDescription": "فقط شما می‌توانید به این فضا دسترسی داشته باشید",
+    "publicPermission": "عمومی",
+    "publicPermissionDescription": "همهٔ اعضای فضای کاری که دسترسی کامل دارند می‌توانند به این فضا دسترسی داشته باشند",
+    "quicklySwitch": "رفتن سریع به فضای بعدی",
+    "rename": "تغییر نام فضا",
+    "renameSpace": "تغییر نام فضا",
+    "spaceIcon": "آیکون",
+    "spaceIconBackground": "رنگ پس‌زمینه",
+    "spaceName": "نام فضا",
+    "spaceNameCannotBeEmpty": "نام فضا نمی‌تواند خالی باشد",
+    "spaceNamePlaceholder": "برای نمونه: بازاریابی، مهندسی، منابع انسانی",
+    "success": {
+      "deleteSpace": "فضا حذف شد",
+      "duplicateSpace": "فضا تکثیر شد",
+      "renameSpace": "نام فضا تغییر کرد",
+      "updateSpace": "فضا به‌روزرسانی شد"
+    },
+    "switchSpace": "تغییر فضا",
+    "title": "فضاها",
+    "unableToDeleteLastSpace": "نمی‌توان آخرین فضا را حذف کرد",
+    "unableToDeleteSpaceNotCreatedByYou": "نمی‌توان فضایی را که خودتان ایجاد نکرده‌اید حذف کنید",
+    "upgrade": "به‌روزرسانی",
+    "upgradeSpaceDescription": "با ایجاد چندین فضای عمومی و خصوصی، فضای کاری خود را بهتر سازمان‌دهی کنید.",
+    "upgradeSpaceTitle": "فعال‌کردن فضاها",
+    "upgradeYourSpace": "ایجاد چندین فضا"
+  },
   "notifications": {
     "export": {
       "markdown": "متن به یادداشت تبدیل شود",
@@ -972,6 +1026,60 @@
     "quickJumpYearLabel": "سال",
     "quickJumpAction": "رفتن",
     "duplicateEvent": "ایجاد نسخهٔ کپی از رویداد"
+  },
+  "datePicker": {
+    "clearDate": "پاک‌کردن تاریخ",
+    "dateFormat": "قالب نمایش تاریخ",
+    "dateTimeFormatTooltip": "برای تغییر قالب تاریخ و ساعت به تنظیمات بروید",
+    "includeTime": "افزودن ساعت",
+    "isRange": "تاریخ پایان",
+    "reminderLabel": "یادآور",
+    "reminderOptions": {
+      "none": "هیچ‌کدام",
+      "atTimeOfEvent": "هنگام رویداد",
+      "fiveMinsBefore": "۵ دقیقه قبل",
+      "tenMinsBefore": "۱۰ دقیقه قبل",
+      "fifteenMinsBefore": "۱۵ دقیقه قبل",
+      "thirtyMinsBefore": "۳۰ دقیقه قبل",
+      "oneHourBefore": "یک ساعت قبل",
+      "twoHoursBefore": "دو ساعت قبل",
+      "onDayOfEvent": "روز رویداد",
+      "oneDayBefore": "یک روز قبل",
+      "twoDaysBefore": "دو روز قبل",
+      "oneWeekBefore": "یک هفته قبل",
+      "custom": "سفارشی"
+    },
+    "selectReminder": "انتخاب یادآور",
+    "timeFormat": "قالب نمایش ساعت"
+  },
+  "relativeDates": {
+    "oneWeek": "یک هفته",
+    "today": "امروز",
+    "tomorrow": "فردا",
+    "yesterday": "دیروز"
+  },
+  "blockPlaceholders": {
+    "bulletList": "فهرست نشانه‌دار",
+    "heading": "عنوان {}",
+    "numberList": "فهرست شماره‌دار",
+    "quote": "نقل‌قول",
+    "todoList": "فهرست کارهای انجام‌دادنی"
+  },
+  "breadcrumbs": {
+    "label": "مسیر پیمایش"
+  },
+  "favorite": {
+    "addToSidebar": "سنجاق‌کردن به نوار کناری",
+    "noFavorite": "صفحهٔ برگزیده‌ای ندارید",
+    "noFavoriteHintText": "برای افزودن صفحه به علاقه‌مندی‌ها، آن را به سمت چپ بکشید.",
+    "removeFromSidebar": "برداشتن از نوار کناری"
+  },
+  "lockPage": {
+    "lockPage": "قفل شده",
+    "lockTooltip": "صفحه برای جلوگیری از ویرایش ناخواسته قفل شده است. برای بازکردن قفل کلیک کنید.",
+    "lockedOperationTooltip": "صفحه برای جلوگیری از ویرایش ناخواسته قفل شده است.",
+    "pageLockedToast": "صفحه قفل است. تا زمانی که قفل آن باز نشود، نمی‌توانید ویرایش کنید.",
+    "reLockPage": "قفل‌کردن دوباره"
   },
   "errorDialog": {
     "title": "خطای @:appName",
