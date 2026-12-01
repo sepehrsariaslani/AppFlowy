@@ -98,6 +98,28 @@ class _TimelinePageState extends State<TimelinePage> {
   DatabaseCallbacks? _databaseCallbacks;
   _TimelineDateDrag? _activeDateDrag;
   TaskDependencyGraph? _dependencies;
+  bool _savingDependency = false;
+
+  bool _canLink(String source, String target) =>
+      !_savingDependency && _dependencies?.enabled == true &&
+      _dependencies!.canAdd(target, source) &&
+      _gridBloc.state.rowInfos.any((r) => r.rowId == source) &&
+      _gridBloc.state.rowInfos.any((r) => r.rowId == target);
+
+  Future<void> _linkTasks(String source, String target) async {
+    if (!mounted || !_canLink(source, target)) return;
+    final viewId = widget.view.id;
+    setState(() => _savingDependency = true);
+    try {
+      final graph = await TaskDependencyService.change(viewId: viewId,
+        task: target, prerequisite: source, add: true,
+        stillValid: () => mounted && widget.view.id == viewId && !_gridBloc.isClosed);
+      if (mounted && widget.view.id == viewId) setState(() => _dependencies = graph);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(dependencyText(context, 'ایجاد وابستگی تأیید نشد', 'Dependency could not be saved'))));
+    } finally { if (mounted) setState(() => _savingDependency = false); }
+  }
 
   void _readDependencies(String extra) {
     try {
@@ -765,7 +787,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   List<_TimelineDependencyLink> _dependencyLinks(List<RowInfo> rows, double totalWidth) {
     final graph = _dependencies;
-    if (graph == null || rows.isEmpty) return const [];
+    if (graph == null || !graph.enabled || rows.isEmpty) return const [];
     final indices = {for (var i = 0; i < rows.length; i++) rows[i].rowId: i};
     final result = <_TimelineDependencyLink>[];
     for (final row in rows) {
@@ -802,7 +824,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final (left, width) = _dependencyBarBounds(range, totalWidth);
     final rowMeta =
         _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta;
-    final prerequisites = _dependencies?.before(row.rowId) ?? const <String>{};
+    final prerequisites = _dependencies?.enabled == true ? _dependencies!.before(row.rowId) : const <String>{};
     final conflicts = prerequisites.where((id) {
       final prior = _dateByRowId[id];
       if (prior == null) return false;
@@ -844,13 +866,39 @@ class _TimelinePageState extends State<TimelinePage> {
             left: left + 4,
             width: math.max(1.0, width - 8),
             height: _laneHeight - 14,
-            child: _buildTimelineCard(
-              context,
-              rowMeta: rowMeta,
-              range: range,
-              editable: editable,
+            child: DragTarget<_DependencyDragPayload>(
+              onWillAcceptWithDetails: (details) => editable &&
+                details.data.viewId == widget.view.id && _canLink(details.data.rowId,row.rowId),
+              onAcceptWithDetails: (details) => _linkTasks(details.data.rowId,row.rowId),
+              builder: (context, candidates, rejected) => DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(border: candidates.isEmpty ? null :
+                  Border.all(color:Theme.of(context).colorScheme.primary,width:2),
+                  borderRadius:BorderRadius.circular(4)),
+                child: _buildTimelineCard(context,rowMeta:rowMeta,range:range,editable:editable),
+              ),
             ),
           ),
+          if (editable && _dependencies?.enabled == true && !_rowSelectionController.isSelecting)
+            Positioned(
+              top: (_laneHeight - 22) / 2,
+              left: (left + width).clamp(0.0, math.max(0.0,totalWidth-22)).toDouble(),
+              child: Draggable<_DependencyDragPayload>(
+                data: _DependencyDragPayload(widget.view.id,row.rowId),
+                maxSimultaneousDrags: _savingDependency ? 0 : 1,
+                feedback: Material(type:MaterialType.transparency,child:Icon(Icons.link,
+                  color:Theme.of(context).colorScheme.primary,size:24)),
+                child: Tooltip(
+                  message: dependencyText(context,'برای اتصال به وظیفه بعدی بکشید','Drag to connect the next task'),
+                  child: IconButton(
+                    padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:22,height:22),
+                    iconSize:16,icon:const Icon(Icons.link),
+                    onPressed:_savingDependency?null:()=>showDependenciesManager(context,
+                      widget.databaseController,editable,taskId:row.rowId),
+                  ),
+                ),
+              ),
+            ),
           if (prerequisites.isNotEmpty)
             Positioned(
               top: 0,
@@ -2056,4 +2104,10 @@ class _TimelineDependencyPainter extends CustomPainter {
   bool shouldRepaint(covariant _TimelineDependencyPainter oldDelegate) =>
       oldDelegate.links != links || oldDelegate.normal != normal ||
       oldDelegate.warning != warning;
+}
+
+class _DependencyDragPayload {
+  const _DependencyDragPayload(this.viewId,this.rowId);
+  final String viewId;
+  final String rowId;
 }

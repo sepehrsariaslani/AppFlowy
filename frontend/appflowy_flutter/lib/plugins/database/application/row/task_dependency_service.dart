@@ -19,6 +19,18 @@ class TaskDependencyService {
     return decode(view.extra);
   }
 
+  static Future<TaskDependencyGraph> setEnabled(String viewId, bool expected, bool enabled,
+      bool Function() stillValid) async {
+    await SubItemService.checkWrite(viewId);
+    if (!stillValid()) throw StateError('View changed');
+    final result = await ViewBackendService.updateViewExtra(viewId: viewId, update: (extra) {
+      final current = TaskDependencyGraph.read(extra);
+      if (!stillValid() || current.enabled != expected) throw StateError('Setting changed');
+      current.setEnabled(enabled).write(extra);
+    });
+    return decode(result.getOrThrow().extra);
+  }
+
   static Future<TaskDependencyGraph> change({
     required String viewId,
     required String task,
@@ -44,6 +56,7 @@ class TaskDependencyService {
       update: (extra) {
         if (!stillValid()) throw StateError('View changed');
         final graph = TaskDependencyGraph.read(extra);
+        if (!graph.enabled) throw StateError('Dependencies are disabled');
         if (graph.has(task, prerequisite) == add) {
           throw StateError('Dependency already changed');
         }

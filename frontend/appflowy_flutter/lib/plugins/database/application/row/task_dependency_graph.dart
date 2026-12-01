@@ -3,20 +3,22 @@ import 'dart:collection';
 /// Finish-to-start dependency graph: each task maps to its prerequisites.
 /// Stored row IDs refer to existing database rows, not copies of tasks.
 class TaskDependencyGraph {
-  TaskDependencyGraph._(Map<String, Set<String>> values)
+  TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
       : prerequisites = Map.unmodifiable(values.map(
           (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
         ));
 
   static const metadataKey = 'databaseTaskDependenciesV1';
   final Map<String, Set<String>> prerequisites;
+  final bool enabled;
 
-  factory TaskDependencyGraph.empty() => TaskDependencyGraph._({});
+  factory TaskDependencyGraph.empty() => TaskDependencyGraph._({}, enabled: false);
 
   factory TaskDependencyGraph.read(Map<dynamic, dynamic> extra) {
     final raw = extra[metadataKey];
     if (raw == null) return TaskDependencyGraph.empty();
-    if (raw is! Map || raw['version'] != 1 || raw['prerequisites'] is! Map) {
+    if (raw is! Map || raw['version'] != 1 || raw['prerequisites'] is! Map ||
+        (raw['enabled'] != null && raw['enabled'] is! bool)) {
       throw const FormatException('Unsupported dependency metadata');
     }
     final values = <String, Set<String>>{};
@@ -34,7 +36,7 @@ class TaskDependencyGraph {
       }
       if (incoming.isNotEmpty) values[task] = incoming;
     }
-    final graph = TaskDependencyGraph._(values);
+    final graph = TaskDependencyGraph._(values, enabled: raw['enabled'] as bool? ?? values.isNotEmpty);
     graph.topologicalOrder();
     return graph;
   }
@@ -72,7 +74,7 @@ class TaskDependencyGraph {
       values[task]?.remove(prerequisite);
       if (values[task]?.isEmpty == true) values.remove(task);
     }
-    return TaskDependencyGraph._(values);
+    return TaskDependencyGraph._(values, enabled: true);
   }
 
   List<String> topologicalOrder() {
@@ -115,11 +117,14 @@ class TaskDependencyGraph {
     return !start.isAfter(end);
   }
 
+  TaskDependencyGraph setEnabled(bool value) => TaskDependencyGraph._(prerequisites, enabled: value);
+
   void write(Map<String, dynamic> extra) {
     final previous = extra[metadataKey];
     extra[metadataKey] = {
       if (previous is Map) ...Map<String, dynamic>.from(previous),
       'version': 1,
+      'enabled': enabled,
       'prerequisites': prerequisites.map((id, ids) => MapEntry(id, ids.toList()..sort())),
     };
   }

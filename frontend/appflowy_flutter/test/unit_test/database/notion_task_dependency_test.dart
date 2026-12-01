@@ -40,6 +40,14 @@ void main() {
       'version':2,'prerequisites':{},
     }}), throwsFormatException);
   });
+  test('disabling dependencies preserves saved edges', () {
+    final graph = TaskDependencyGraph.empty().change('b','a',add:true).setEnabled(false);
+    final extra = <String,dynamic>{};
+    graph.write(extra);
+    final loaded = TaskDependencyGraph.read(extra);
+    expect(loaded.enabled, isFalse);
+    expect(loaded.setEnabled(true).before('b'), {'a'});
+  });
   test('deep graph traversal is iterative', () {
     final graph = TaskDependencyGraph.read({TaskDependencyGraph.metadataKey:{
       'version':1,'prerequisites':{for(var i=1;i<2000;i++) '$i':['${i-1}']},

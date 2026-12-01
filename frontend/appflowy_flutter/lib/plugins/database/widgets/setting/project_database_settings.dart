@@ -2,6 +2,8 @@ import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
+import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sub_items.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
@@ -22,6 +24,7 @@ class ProjectDatabaseSettings extends StatefulWidget{
 }
 class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
   SubItemTree? _tree;
+  TaskDependencyGraph? _dependencies;
   bool _editable=false;
   bool _busy=false;
   bool _error=false;
@@ -33,8 +36,9 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
     setState((){_busy=true;_error=false;});
     try{
       final tree=await SubItemService.load(widget.controller.viewId);
+      final dependencies=await TaskDependencyService.load(widget.controller.viewId);
       final editable=await canWriteView(widget.controller.viewId);
-      if(_valid)setState((){_tree=tree;_editable=editable;});
+      if(_valid)setState((){_tree=tree;_dependencies=dependencies;_editable=editable;});
     }catch(_){if(_valid)setState(()=>_error=true);}
     finally{if(_valid)setState(()=>_busy=false);}
   }
@@ -46,6 +50,17 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
       final tree=await SubItemService.setEnabled(widget.controller.viewId,before.enabled,
         enabled,()=>_valid);
       if(_valid)setState(()=>_tree=tree);
+    }catch(_){if(_valid)setState(()=>_error=true);}
+    finally{if(_valid)setState(()=>_busy=false);}
+  }
+  Future<void> _toggleDependencies(bool enabled)async{
+    final before=_dependencies;
+    if(!_valid||_busy||before==null||!_editable)return;
+    setState((){_busy=true;_error=false;});
+    try{
+      final graph=await TaskDependencyService.setEnabled(widget.controller.viewId,before.enabled,
+        enabled,()=>_valid);
+      if(_valid)setState(()=>_dependencies=graph);
     }catch(_){if(_valid)setState(()=>_error=true);}
     finally{if(_valid)setState(()=>_busy=false);}
   }
@@ -81,10 +96,16 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
             title:Text(_label(context,'مدیریت روابط والد و فرزند','Manage parent and child links')),
             onTap:_busy?null:_manageSubItems),
         const Divider(),
-        ListTile(dense:true,contentPadding:EdgeInsets.zero,
-          leading:const Icon(Icons.link,size:18),
+        SwitchListTile(contentPadding:EdgeInsets.zero,
           title:Text(_label(context,'وابستگی‌ها','Dependencies')),
-          onTap:tree==null||_busy?null:()=>showDependenciesManager(context,widget.controller,_editable)),
+          subtitle:Text(_label(context,'اتصال وظایف روی تایم‌لاین؛ بدون جابه‌جایی خودکار تاریخ','Connect tasks on timeline; no automatic date shifting')),
+          value:_dependencies?.enabled??false,
+          onChanged:_editable&&!_busy&&_dependencies!=null?_toggleDependencies:null),
+        if(_dependencies?.enabled==true)
+          ListTile(dense:true,contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.link,size:18),
+            title:Text(_label(context,'مدیریت وابستگی‌ها','Manage dependencies')),
+            onTap:_busy?null:()=>showDependenciesManager(context,widget.controller,_editable)),
         ListTile(dense:true,contentPadding:EdgeInsets.zero,
           leading:const Icon(Icons.flag_outlined,size:18),
           title:Text(_label(context,'اسپرینت‌ها','Sprints')),
