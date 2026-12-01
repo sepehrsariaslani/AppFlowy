@@ -508,3 +508,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - هفت تست مدل/هندسه در notion_timeline_calendar_test.dart اضافه شدند؛ اجرای build/analyze/test و بررسی تصویری runtime انجام نشده است. پنل دقیق View settings به شکل side panel با همهٔ layout tiles، تبدیل layout، copy-link/source-management/lock یکپارچه، full table properties/resize، scroll پیوسته، zoom/drag دقیق در همه عرض‌ها، و AI Autofill/Automations واقعی هنوز باز هستند. AI و Automation به صورت دکمهٔ نمایشی اضافه نشده‌اند. این مرحله partial است، نه تأیید تطابق pixel-perfect. مرجع https://www.notion.com/help/timelines و شش تصویر کاربر.
 
 - ۱ دسامبر — P07 URL validation: بررسی مختصات اکنون داخل مرز خطای اعتبارسنجی URL قرار دارد؛ درصدگذاری UTF-8 ناقص/نامعتبر در پارامتر Google Maps و OSM باید به‌صورت URL نامعتبر رد شود. آزمون موجود برای UTF-8 درصدگذاری‌شده حفظ شده؛ تست، analyze و build اجرا نشده‌اند و در QA گروهی بررسی می‌شود.
+
+- ۱ دسامبر — درج دستی پاسخ AI در یک isolate صف و snapshot و anchor و ساختار readback بررسی می‌شود؛ lease سراسری، atomicity و تأیید persistence و QA بازند. ممیزی P11 موتور automation پایدار را در مسیرهای بررسی‌شده تأیید نکرد.
