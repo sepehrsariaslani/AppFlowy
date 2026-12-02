@@ -1998,6 +1998,25 @@
     "uncertainAcknowledged": "A new attempt will send a separate request to the provider.",
     "agentLoadFailed": "Agent definitions could not be loaded; no edit can be prepared."
   },
+  "agentAutofill": {
+    "title": "AI autofill",
+    "localOnly": "Local workspace only (desktop or mobile). Fill one empty, non-computed text property using one explicitly selected source cell. The model runs through OpenAI API, not offline.",
+    "emptyOnly": "Autofill supports empty, loaded text properties only.",
+    "unavailable": "Cell or permissions unavailable. Check that the target is empty, the view is editable, and another text property exists.",
+    "source": "Source text property",
+    "sourceInvalid": "Source is empty or exceeds 10,000 characters.",
+    "sourcePreview": "Exact source to send",
+    "request": "What should AI generate?",
+    "consent": "Send only the displayed source, my request, and the fixed instruction to OpenAI using my API key. API usage may incur charges.",
+    "preview": "Proposed cell value",
+    "writeWarning": "Apply writes only this cell. Restore is available while this dialog remains open, if the value is unchanged. This client-side check is not atomic.",
+    "changed": "Source, target or permission changed. Close and reopen before attempting again.",
+    "requestFailed": "Request not confirmed. Inspect API usage before retrying; no cell was written.",
+    "writeUncertain": "Write outcome uncertain. Check the actual cell before further changes.",
+    "applied": "Cell value read back successfully. Durable persistence is not verified.",
+    "restore": "Restore empty value",
+    "restored": "Empty value read back successfully."
+  },
   "agentRunner": {
     "templateLibrary": "Agent template library",
     "templateLibraryHint": "Choose a template to replace the current unsaved form with a new draft. Saved agents remain unchanged. Review the instructions and model, then explicitly save. No request or connection is made.",

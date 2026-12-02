@@ -6,6 +6,9 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller_build
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
+import 'package:appflowy/plugins/database/widgets/cell_editor/local_ai_autofill_dialog.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -94,7 +97,7 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
         },
         child: Builder(
           builder: (context) {
-            return widget.skin.build(
+            final cell = widget.skin.build(
               context,
               widget.cellContainerNotifier,
               widget.databaseController.compactModeNotifier,
@@ -102,6 +105,37 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
               focusNode,
               _textEditingController,
               readOnly: widget.readOnly,
+            );
+            final rowDetail = widget.skin is DesktopRowDetailTextCellSkin ||
+                widget.skin is MobileRowDetailTextCellSkin;
+            if (!rowDetail || widget.readOnly || kIsWeb ||
+                cellBloc.cellController.fieldInfo.isPrimary) return cell;
+            return Row(
+              children: [
+                Expanded(child: cell),
+                IconButton(
+                  tooltip: 'agentAutofill.title'.tr(),
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  onPressed: () async {
+                    focusNode.unfocus();
+                    if (_textEditingController.text.isNotEmpty ||
+                        cellBloc.state.content != '') {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(content: Text('agentAutofill.emptyOnly'.tr())),
+                      );
+                      return;
+                    }
+                    await showLocalAiAutofill(
+                      context: context,
+                      viewId: widget.databaseController.viewId,
+                      cell: widget.cellContext,
+                      stillValid: () => mounted && !widget.readOnly &&
+                          !widget.databaseController.isDisposed &&
+                          !cellBloc.isClosed,
+                    );
+                  },
+                ),
+              ],
             );
           },
         ),
