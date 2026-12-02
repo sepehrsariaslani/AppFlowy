@@ -1,9 +1,11 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -41,6 +43,15 @@ class WikiVerificationStatus extends StatelessWidget {
 
         return BlocBuilder<PageAccessLevelBloc, PageAccessLevelState>(
           builder: (context, accessState) {
+            final workspaceType =
+                context.select<DocumentBloc, WorkspaceTypePB?>(
+              (bloc) => bloc.state.userProfilePB?.workspaceType,
+            );
+            final canEdit = canEditWikiVerification(
+              workspaceType: workspaceType,
+              isEditable: accessState.isEditable,
+              isLoadingLockStatus: accessState.isLoadingLockStatus,
+            );
             final colors = Theme.of(context).colorScheme;
             final foreground = needsReview
                 ? colors.error
@@ -81,6 +92,108 @@ class WikiVerificationStatus extends StatelessWidget {
               tooltip = label;
             }
 
+            final pill = DecoratedBox(
+              decoration: BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 6, 8, 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isExpired
+                          ? Icons.event_busy
+                          : isVerified
+                              ? Icons.verified_outlined
+                              : needsReview
+                                  ? Icons.rate_review_outlined
+                                  : Icons.fact_check_outlined,
+                      size: 16,
+                      color: foreground,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: Theme.of(context)
+                          .textTheme
+                          .labelMedium
+                          ?.copyWith(color: foreground),
+                    ),
+                    if (detail != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '· $detail',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelSmall
+                            ?.copyWith(color: foreground),
+                      ),
+                    ],
+                    if (canEdit) ...[
+                      const SizedBox(width: 2),
+                      Icon(Icons.arrow_drop_down, size: 18, color: foreground),
+                    ],
+                  ],
+                ),
+              ),
+            );
+
+            final Widget reviewControl;
+            final String reviewControlHint;
+            if (canEdit) {
+              reviewControlHint = tooltip;
+              reviewControl = PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                onSelected: (action) => _applyAction(
+                  context,
+                  viewState.view.id,
+                  action,
+                  currentExpiry: expiryDate,
+                ),
+                itemBuilder: (context) => [
+                  if (!isVerified || isExpired)
+                    PopupMenuItem(
+                      value: 'verify',
+                      child: Text('wikiVerification.markVerified'.tr()),
+                    ),
+                  if (status != wikiVerificationNeedsReviewStatus)
+                    PopupMenuItem(
+                      value: 'review',
+                      child: Text('wikiVerification.markNeedsReview'.tr()),
+                    ),
+                  if (isVerified && !isExpired)
+                    PopupMenuItem(
+                      value: 'set_expiry',
+                      child: Text('wikiVerification.setExpiration'.tr()),
+                    ),
+                  if (hasExpiry)
+                    PopupMenuItem(
+                      value: 'clear_expiry',
+                      child: Text('wikiVerification.clearExpiration'.tr()),
+                    ),
+                  if (isVerified ||
+                      status == wikiVerificationNeedsReviewStatus)
+                    PopupMenuItem(
+                      value: 'clear',
+                      child: Text('wikiVerification.clearStatus'.tr()),
+                    ),
+                ],
+                child: pill,
+              );
+            } else {
+              reviewControlHint = workspaceType == WorkspaceTypePB.LocalW
+                  ? 'wikiVerification.readOnlyHint'.tr()
+                  : 'wikiVerification.sharedReadOnlyHint'.tr();
+              reviewControl = Semantics(
+                button: false,
+                label: label,
+                hint: reviewControlHint,
+                child: pill,
+              );
+            }
+
             return Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
@@ -94,103 +207,8 @@ class WikiVerificationStatus extends StatelessWidget {
                       bottom: 12,
                     ),
                     child: Tooltip(
-                      message: tooltip,
-                      child: PopupMenuButton<String>(
-                        padding: EdgeInsets.zero,
-                        enabled: !accessState.isLoadingLockStatus &&
-                            accessState.isEditable,
-                        onSelected: (action) => _applyAction(
-                          context,
-                          viewState.view.id,
-                          action,
-                          currentExpiry: expiryDate,
-                        ),
-                        itemBuilder: (context) => [
-                          if (!isVerified || isExpired)
-                            PopupMenuItem(
-                              value: 'verify',
-                              child: Text('wikiVerification.markVerified'.tr()),
-                            ),
-                          if (status != wikiVerificationNeedsReviewStatus)
-                            PopupMenuItem(
-                              value: 'review',
-                              child:
-                                  Text('wikiVerification.markNeedsReview'.tr()),
-                            ),
-                          if (isVerified && !isExpired)
-                            PopupMenuItem(
-                              value: 'set_expiry',
-                              child:
-                                  Text('wikiVerification.setExpiration'.tr()),
-                            ),
-                          if (hasExpiry)
-                            PopupMenuItem(
-                              value: 'clear_expiry',
-                              child:
-                                  Text('wikiVerification.clearExpiration'.tr()),
-                            ),
-                          if (isVerified ||
-                              status == wikiVerificationNeedsReviewStatus)
-                            PopupMenuItem(
-                              value: 'clear',
-                              child: Text('wikiVerification.clearStatus'.tr()),
-                            ),
-                        ],
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: background,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              10,
-                              6,
-                              8,
-                              6,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  isExpired
-                                      ? Icons.event_busy
-                                      : isVerified
-                                          ? Icons.verified_outlined
-                                          : needsReview
-                                              ? Icons.rate_review_outlined
-                                              : Icons.fact_check_outlined,
-                                  size: 16,
-                                  color: foreground,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  label,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(color: foreground),
-                                ),
-                                if (detail != null) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '· $detail',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(color: foreground),
-                                  ),
-                                ],
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.arrow_drop_down,
-                                  size: 18,
-                                  color: foreground,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      message: reviewControlHint,
+                      child: reviewControl,
                     ),
                   ),
                 ),
@@ -208,6 +226,7 @@ class WikiVerificationStatus extends StatelessWidget {
     String action, {
     DateTime? currentExpiry,
   }) async {
+    if (!_canEditInCurrentContext(context)) return;
     try {
       String? expiration;
       if (action == 'set_expiry') {
@@ -234,6 +253,10 @@ class WikiVerificationStatus extends StatelessWidget {
         userName = profile.name.isEmpty ? 'defaultUsername'.tr() : profile.name;
         userId = profile.id.toString();
       }
+
+      // Recheck after dialogs/profile reads so a stale popup cannot write
+      // review metadata after the local page became read-only or locked.
+      if (!context.mounted || !_canEditInCurrentContext(context)) return;
 
       final now = DateTime.now().toUtc().toIso8601String();
       final result = await ViewBackendService.updateViewExtra(
@@ -308,6 +331,24 @@ class WikiVerificationStatus extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('wikiVerification.updateFailed'.tr())),
       );
+    }
+  }
+
+  bool _canEditInCurrentContext(BuildContext context) {
+    try {
+      final workspaceType = context
+          .read<DocumentBloc>()
+          .state
+          .userProfilePB
+          ?.workspaceType;
+      final accessState = context.read<PageAccessLevelBloc>().state;
+      return canEditWikiVerification(
+        workspaceType: workspaceType,
+        isEditable: accessState.isEditable,
+        isLoadingLockStatus: accessState.isLoadingLockStatus,
+      );
+    } catch (_) {
+      return false;
     }
   }
 }

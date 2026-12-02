@@ -3,11 +3,14 @@
 /// These links are intended for copy/paste within AppFlowy. They are not
 /// operating-system deep links and cannot be opened by a browser or another
 /// device.
+/// A synced-block link additionally asks paste to create a Local-only mirror
+/// reference to its page/block identity.
 class LocalBlockLink {
   const LocalBlockLink({
     required this.workspaceId,
     required this.pageId,
     this.blockId,
+    this.isSyncedBlock = false,
   });
 
   static const scheme = 'appflowy-local';
@@ -15,14 +18,19 @@ class LocalBlockLink {
   final String workspaceId;
   final String pageId;
   final String? blockId;
+  final bool isSyncedBlock;
 
   static String build({
     required String workspaceId,
     required String pageId,
     String? blockId,
+    bool isSyncedBlock = false,
   }) {
     if (workspaceId.isEmpty || pageId.isEmpty) {
       throw ArgumentError('Workspace and page IDs are required.');
+    }
+    if (isSyncedBlock && (blockId == null || blockId.isEmpty)) {
+      throw ArgumentError('A block ID is required for a synced block link.');
     }
 
     final path = [
@@ -31,12 +39,15 @@ class LocalBlockLink {
         'page',
         pageId,
       ].map(Uri.encodeComponent).join('/');
+    final queryParameters = {
+      if (blockId != null && blockId.isNotEmpty) 'blockId': blockId,
+      if (isSyncedBlock) 'sync': '1',
+    };
 
     return Uri(
       scheme: scheme,
       path: '/$path',
-      queryParameters:
-          blockId == null || blockId.isEmpty ? null : {'blockId': blockId},
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
     ).toString();
   }
 
@@ -70,18 +81,23 @@ class LocalBlockLink {
       return null;
     }
 
-    if (query.keys.any((key) => key != 'blockId') ||
-        (query['blockId']?.length ?? 0) > 1) {
+    if (query.keys.any((key) => key != 'blockId' && key != 'sync') ||
+        (query['blockId']?.length ?? 0) > 1 ||
+        (query['sync']?.length ?? 0) > 1) {
       return null;
     }
 
     final blockId = query['blockId']?.first;
+    final syncMode = query['sync']?.first;
     if (blockId != null && blockId.isEmpty) return null;
+    if (syncMode != null && syncMode != '1') return null;
+    if (syncMode == '1' && blockId == null) return null;
 
     return LocalBlockLink(
       workspaceId: segments[1],
       pageId: segments[3],
       blockId: blockId,
+      isSyncedBlock: syncMode == '1',
     );
   }
 }
