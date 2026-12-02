@@ -21,7 +21,7 @@ class PasswordSuffixIcon extends StatelessWidget {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Padding(
-          padding: EdgeInsets.only(right: theme.spacing.m),
+          padding: EdgeInsetsDirectional.only(end: theme.spacing.m),
           child: FlowySvg(
             isObscured ? FlowySvgs.show_s : FlowySvgs.hide_s,
             color: theme.textColorScheme.secondary,

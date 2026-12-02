@@ -232,7 +232,7 @@
       "reportIssue": "گزارش مشکل",
       "reportIssueOnGithub": "گزارش مشکل در GitHub"
     },
-    "failedToLoad": "مشکلی پیش آمد؛ بارگیری فضای کاری ناموفق بود. همهٔ نمونه‌های باز AppFlowy را ببندید و دوباره تلاش کنید.",
+    "failedToLoad": "مشکلی پیش آمد؛ بارگیری فضای کاری ناموفق بود. همهٔ نمونه‌های باز @:appName را ببندید و دوباره تلاش کنید.",
     "fetchWorkspacesFailed": "دریافت فضاهای کاری ناموفق بود",
     "importFromNotion": "واردکردن از Notion",
     "leaveCurrentWorkspace": "ترک فضای کاری",
@@ -260,7 +260,8 @@
     "buttonText": "اشتراک گذاری",
     "workInProgress": "به زودی",
     "markdown": "Markdown",
-    "copyLink": "کپی کردن لینک"
+    "copyLink": "کپی کردن لینک",
+    "copyLinkSuccess": "پیوند در کلیپ‌بورد کپی شد"
   },
   "moreAction": {
     "small": "کوچک",
@@ -588,6 +589,87 @@
   },
   "settings": {
     "title": "تنظیمات",
+    "workspacePage": {
+      "menuLabel": "فضای کاری",
+      "title": "فضای کاری",
+      "description": "ظاهر فضای کاری، پوسته، قلم، چیدمان متن، قالب تاریخ و زمان و زبان را سفارشی کنید.",
+      "workspaceName": {
+        "title": "نام فضای کاری"
+      },
+      "workspaceIcon": {
+        "title": "آیکون فضای کاری",
+        "description": "برای فضای کاری خود تصویری بارگذاری کنید یا از ایموجی استفاده کنید. آیکون در نوار کناری و اعلان‌ها نمایش داده می‌شود."
+      },
+      "appearance": {
+        "title": "ظاهر",
+        "options": {
+          "system": "خودکار",
+          "light": "روشن",
+          "dark": "تیره"
+        }
+      },
+      "resetCursorColor": {
+        "title": "بازنشانی رنگ مکان‌نمای سند",
+        "description": "آیا مطمئن هستید که می‌خواهید رنگ مکان‌نما را بازنشانی کنید؟"
+      },
+      "resetSelectionColor": {
+        "title": "بازنشانی رنگ انتخاب متن",
+        "description": "آیا مطمئن هستید که می‌خواهید رنگ انتخاب متن را بازنشانی کنید؟"
+      },
+      "theme": {
+        "title": "پوسته",
+        "description": "یک پوستهٔ آماده انتخاب کنید یا پوستهٔ سفارشی خود را بارگذاری کنید.",
+        "uploadCustomThemeTooltip": "بارگذاری پوستهٔ سفارشی",
+        "failedToLoadThemes": "بارگذاری پوسته‌ها ناموفق بود. لطفاً مجوز دسترسی به @:appName را در تنظیمات سیستم > حریم خصوصی و امنیت > فایل‌ها و پوشه‌ها بررسی کنید."
+      },
+      "workspaceFont": {
+        "title": "قلم فضای کاری",
+        "noFontHint": "قلمی پیدا نشد؛ عبارت دیگری را جست‌وجو کنید."
+      },
+      "textDirection": {
+        "title": "جهت متن",
+        "leftToRight": "چپ‌به‌راست",
+        "rightToLeft": "راست‌به‌چپ",
+        "auto": "خودکار",
+        "enableRTLItems": "فعال‌کردن گزینه‌های راست‌به‌چپ در نوار ابزار"
+      },
+      "layoutDirection": {
+        "title": "جهت چیدمان",
+        "leftToRight": "چپ‌به‌راست",
+        "rightToLeft": "راست‌به‌چپ"
+      },
+      "dateTime": {
+        "title": "تاریخ و زمان",
+        "example": "{}، ساعت {} ({})",
+        "24HourTime": "قالب ۲۴ ساعته",
+        "dateFormat": {
+          "label": "قالب تاریخ",
+          "local": "محلی",
+          "us": "آمریکایی (US)",
+          "iso": "استاندارد ISO",
+          "friendly": "خوانا",
+          "dmy": "روز/ماه/سال"
+        }
+      },
+      "language": {
+        "title": "زبان"
+      },
+      "deleteWorkspacePrompt": {
+        "title": "حذف فضای کاری",
+        "content": "آیا مطمئن هستید که می‌خواهید این فضای کاری را حذف کنید؟ این کار برگشت‌پذیر نیست و صفحه‌هایی که منتشر کرده‌اید نیز از حالت انتشار خارج می‌شوند."
+      },
+      "leaveWorkspacePrompt": {
+        "title": "خروج از فضای کاری",
+        "content": "آیا مطمئن هستید که می‌خواهید از این فضای کاری خارج شوید؟ دسترسی شما به همهٔ صفحه‌ها و داده‌های آن قطع می‌شود.",
+        "success": "با موفقیت از فضای کاری خارج شدید.",
+        "fail": "خروج از فضای کاری ناموفق بود."
+      },
+      "manageWorkspace": {
+        "title": "مدیریت فضای کاری",
+        "leaveWorkspace": "خروج از فضای کاری",
+        "deleteWorkspace": "حذف فضای کاری"
+      }
+    },
     "shortcutsPage": {
       "menuLabel": "میانبرها",
       "title": "میانبرهای صفحه‌کلید",
@@ -724,6 +806,22 @@
         "dark": "حالت تاریک",
         "system": "اعمال حالت"
       },
+      "documentSettings": {
+        "cursorColor": "رنگ مکان‌نمای سند",
+        "selectionColor": "رنگ انتخاب متن سند",
+        "width": "عرض سند",
+        "pickColor": "انتخاب رنگ",
+        "colorShade": "ته‌رنگ",
+        "opacity": "میزان کدری",
+        "hexEmptyError": "کد رنگ هگزادسیمال نمی‌تواند خالی باشد.",
+        "hexLengthError": "کد هگزادسیمال باید ۶ نویسه داشته باشد.",
+        "hexInvalidError": "کد هگزادسیمال نامعتبر است.",
+        "opacityEmptyError": "مقدار کدری نمی‌تواند خالی باشد.",
+        "opacityRangeError": "مقدار کدری باید بین ۱ تا ۱۰۰ باشد.",
+        "app": "برنامه",
+        "flowy": "Flowy",
+        "apply": "اعمال"
+      },
       "themeUpload": {
         "button": "بارگذاری",
         "description": "تم قالب @:appName خود را با استفاده از دکمه زیر آپلود کنید.",
@@ -790,6 +888,59 @@
       "resetToDefault": "بازگشت به میانبرهای پیش‌فرض",
       "couldNotLoadErrorMsg": "میانبرها بارگذاری نشد، دوباره امتحان کنید",
       "couldNotSaveErrorMsg": "میانبرها ذخیره نشد، دوباره امتحان کنید"
+    }
+  },
+  "newSettings": {
+    "myAccount": {
+      "title": "حساب و برنامه",
+      "aboutAppFlowy": "دربارهٔ @:appName",
+      "deleteAccount": {
+        "title": "حذف حساب کاربری",
+        "description": "حساب کاربری شما برای همیشه حذف می‌شود و دسترسی شما به همهٔ فضاهای کاری قطع خواهد شد.",
+        "confirmHint1": "برای تأیید، عبارت «@:newSettings.myAccount.deleteAccount.confirmHint3» را تایپ کنید.",
+        "confirmHint2": "می‌دانم این کار برگشت‌ناپذیر است و حساب کاربری و همهٔ داده‌های مرتبط را برای همیشه حذف می‌کند.",
+        "confirmHint3": "حسابم را حذف کن",
+        "checkToConfirmError": "برای تأیید حذف باید کادر را علامت بزنید.",
+        "confirmTextValidationFailed": "عبارت تأیید با «@:newSettings.myAccount.deleteAccount.confirmHint3» مطابقت ندارد.",
+        "deleteAccountSuccess": "حساب کاربری با موفقیت حذف شد."
+      },
+      "password": {
+        "title": "رمز عبور",
+        "confirmPassword": "تکرار رمز عبور",
+        "changePassword": "تغییر رمز عبور",
+        "currentPassword": "رمز عبور فعلی",
+        "newPassword": "رمز عبور جدید",
+        "confirmNewPassword": "تکرار رمز عبور جدید",
+        "setupPassword": "تنظیم رمز عبور",
+        "error": {
+          "currentPasswordIsRequired": "وارد کردن رمز عبور فعلی الزامی است.",
+          "newPasswordIsRequired": "وارد کردن رمز عبور جدید الزامی است.",
+          "confirmPasswordIsRequired": "تکرار رمز عبور الزامی است.",
+          "passwordsDoNotMatch": "رمزهای عبور یکسان نیستند.",
+          "newPasswordIsSameAsCurrent": "رمز عبور جدید نباید با رمز عبور فعلی یکسان باشد.",
+          "currentPasswordIsIncorrect": "رمز عبور فعلی نادرست است.",
+          "passwordShouldBeAtLeast6Characters": "رمز عبور باید دست‌کم \u2068{min}\u2069 نویسه داشته باشد.",
+          "passwordCannotBeLongerThan72Characters": "رمز عبور نباید بیش از \u2068{max}\u2069 نویسه داشته باشد."
+        },
+        "toast": {
+          "passwordUpdatedSuccessfully": "رمز عبور با موفقیت تغییر کرد.",
+          "passwordUpdatedFailed": "تغییر رمز عبور ناموفق بود.",
+          "passwordSetupSuccessfully": "رمز عبور با موفقیت تنظیم شد."
+        },
+        "hint": {
+          "confirmYourPassword": "رمز عبور را دوباره وارد کنید.",
+          "enterYourCurrentPassword": "رمز عبور فعلی را وارد کنید.",
+          "enterYourNewPassword": "رمز عبور جدید را وارد کنید.",
+          "confirmYourNewPassword": "رمز عبور جدید را دوباره وارد کنید."
+        }
+      },
+      "myAccount": "حساب کاربری",
+      "myProfile": "نمایهٔ من"
+    },
+    "syncState": {
+      "syncing": "در حال همگام‌سازی",
+      "synced": "همگام‌سازی شده",
+      "noNetworkConnected": "اتصال به شبکه برقرار نیست"
     }
   },
   "grid": {
@@ -1106,6 +1257,13 @@
       "calendar": {
         "selectACalendarToLinkTo": "یک تقویم برای لینک کردن انتخاب کنید.",
         "createANewCalendar": "ایجاد یک تقویم جدید"
+      },
+      "name": {
+        "bulletedList": "فهرست نشانه‌دار",
+        "code": "کد",
+        "numberedList": "فهرست شماره‌دار",
+        "quote": "نقل‌قول",
+        "toggleList": "فهرست تاشو"
       }
     },
     "selectionMenu": {
@@ -1115,6 +1273,17 @@
       "referencedBoard": "بورد مرجع",
       "referencedGrid": "شبکه‌نمایش مرجع",
       "referencedCalendar": "تقویم مرجع",
+      "callout": "کادر برجسته",
+      "file": {
+        "networkUrlInvalid": "نشانی اینترنتی نامعتبر است. آن را بررسی کنید و دوباره تلاش کنید."
+      },
+      "linkPreview": {
+        "linkPreviewMenu": {
+          "pasteHint": "پیوندی مانند https://... را جای‌گذاری کنید",
+          "toEmbed": "تبدیل به بلوک توکار",
+          "toMetion": "تبدیل به ارجاع"
+        }
+      },
       "autoGeneratorMenuItemName": "AI نویسنده",
       "autoGeneratorTitleName": "از هوش مصنوعی بخواهید هر چیزی بنویسد...",
       "autoGeneratorLearnMore": "بیشتر بدانید",
@@ -1235,7 +1404,50 @@
         "label": "لینک به صفحه",
         "tooltip": "برای باز کردن صفحه کلیک کنید"
       }
+    },
+    "toolbar": {
+      "textSize": "اندازهٔ متن",
+      "textColor": "رنگ متن",
+      "h1": "عنوان ۱",
+      "h2": "عنوان ۲",
+      "h3": "عنوان ۳",
+      "alignLeft": "چپ‌چین",
+      "alignRight": "راست‌چین",
+      "alignCenter": "وسط‌چین",
+      "link": "پیوند",
+      "textAlign": "تراز متن",
+      "moreOptions": "گزینه‌های بیشتر",
+      "font": "قلم",
+      "inlineCode": "کد درون‌خطی",
+      "suggestions": "پیشنهادها",
+      "turnInto": "تبدیل به",
+      "equation": "معادله",
+      "insert": "درج",
+      "linkInputHint": "پیوند را جای‌گذاری کنید یا صفحه‌ای را جست‌وجو کنید",
+      "pageOrURL": "صفحه یا نشانی اینترنتی",
+      "linkName": "نام پیوند",
+      "linkNameHint": "نام پیوند را وارد کنید"
     }
+  },
+  "editor": {
+    "bulletedListShortForm": "نشانه‌دار",
+    "checkbox": "چک‌باکس",
+    "convertTo": "تبدیل به",
+    "copyLink": "کپی پیوند",
+    "editLink": "ویرایش پیوند",
+    "numberedListShortForm": "شماره‌دار",
+    "page": "صفحه",
+    "quote": "نقل‌قول",
+    "removeLink": "حذف پیوند",
+    "strikethrough": "خط‌خورده",
+    "text": "متن",
+    "toggleHeading1ShortForm": "تغییر به عنوان ۱",
+    "toggleHeading2ShortForm": "تغییر به عنوان ۲",
+    "toggleHeading3ShortForm": "تغییر به عنوان ۳",
+    "toggleListShortForm": "فهرست تاشو"
+  },
+  "inlineActions": {
+    "recentPages": "صفحه‌های اخیر"
   },
   "board": {
     "column": {

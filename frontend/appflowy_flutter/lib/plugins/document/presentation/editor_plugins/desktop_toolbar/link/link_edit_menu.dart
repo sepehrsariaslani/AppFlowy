@@ -112,9 +112,9 @@ class _LinkEditMenuState extends State<LinkEditMenu> {
                   decoration: buildToolbarLinkDecoration(context),
                 ),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: 16,
-                left: 20,
+                start: theme.spacing.xxl,
                 child: FlowyText.semibold(
                   LocaleKeys.document_toolbar_pageOrURL.tr(),
                   color: theme.textColorScheme.tertiary,
@@ -122,9 +122,9 @@ class _LinkEditMenuState extends State<LinkEditMenu> {
                   figmaLineHeight: 16,
                 ),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: 80 + errorHeight,
-                left: 20,
+                start: theme.spacing.xxl,
                 child: FlowyText.semibold(
                   LocaleKeys.document_toolbar_linkName.tr(),
                   color: theme.textColorScheme.tertiary,
@@ -132,19 +132,19 @@ class _LinkEditMenuState extends State<LinkEditMenu> {
                   figmaLineHeight: 16,
                 ),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: 144 + errorHeight,
-                left: 20,
+                start: theme.spacing.xxl,
                 child: buildButtons(),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: 100 + errorHeight,
-                left: 20,
+                start: theme.spacing.xxl,
                 child: buildNameTextField(),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: 36,
-                left: 20,
+                start: theme.spacing.xxl,
                 child: buildLinkField(),
               ),
             ],

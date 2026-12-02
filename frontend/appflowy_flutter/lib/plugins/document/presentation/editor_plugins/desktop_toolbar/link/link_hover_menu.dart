@@ -19,6 +19,7 @@ import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor_plugins/appflowy_editor_plugins.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -350,6 +351,7 @@ class _LinkHoverMenuState extends State<LinkHoverMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -360,21 +362,27 @@ class _LinkHoverMenuState extends State<LinkHoverMenu> {
             width: max(320, widget.triggerSize.width),
             height: 48,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Container(
                 width: 320,
                 height: 48,
                 decoration: buildToolbarLinkDecoration(context),
-                padding: EdgeInsets.fromLTRB(12, 8, 8, 8),
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  theme.spacing.l,
+                  theme.spacing.m,
+                  theme.spacing.m,
+                  theme.spacing.m,
+                ),
                 child: Row(
                   children: [
                     Expanded(child: buildLinkWidget()),
                     Container(
                       height: 20,
                       width: 1,
-                      color: Color(0xffE8ECF3)
-                          .withAlpha(Theme.of(context).isLightMode ? 255 : 40),
-                      margin: EdgeInsets.symmetric(horizontal: 6),
+                      color: theme.borderColorScheme.primary,
+                      margin: EdgeInsets.symmetric(
+                        horizontal: theme.spacing.s,
+                      ),
                     ),
                     FlowyIconButton(
                       icon: FlowySvg(FlowySvgs.toolbar_link_m),
