@@ -270,7 +270,10 @@ class FormulaExpressionEvaluator {
   static String displayValue(Object? value) {
     if (value == null) return '';
     if (value is FormulaRichText) return value.text;
-    if (value is bool) return value ? 'بله' : 'خیر';
+    if (value is bool) {
+      if (_isPersianLocale) return value ? 'بله' : 'خیر';
+      return value ? 'true' : 'false';
+    }
     if (value is DateTime) {
       if (_isPersianLocale) {
         final formatter = Jalali.fromDateTime(value).formatter;
@@ -299,10 +302,12 @@ class FormulaExpressionEvaluator {
           .replaceFirst(RegExp(r'\.$'), '');
     }
     if (value is Iterable) {
-      return value.map(displayValue).join('، ');
+      return value.map(displayValue).join(displayListSeparator);
     }
     return value.toString();
   }
+
+  static String get displayListSeparator => _isPersianLocale ? '، ' : ', ';
 
   static bool get _isPersianLocale =>
       (Intl.defaultLocale ?? '').toLowerCase().startsWith('fa');
