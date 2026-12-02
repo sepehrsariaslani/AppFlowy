@@ -11,11 +11,17 @@ class MentionBlockTextTracker {
     required this.render,
     required this.onContent,
     required this.onError,
+    this.onUnavailable,
+    this.onRestored,
   }) : _delta = initialDelta;
 
   final Future<String> Function(Delta) render;
   final void Function(String) onContent;
   final void Function(Object) onError;
+  // When set, Removed invalidates pending renders without publishing an empty
+  // value, so a consumer can retain the last visible snapshot for recovery.
+  final void Function()? onUnavailable;
+  final void Function()? onRestored;
   Delta? _delta;
   int _generation = 0;
   bool _disposed = false;
@@ -30,11 +36,17 @@ class MentionBlockTextTracker {
     if (type == DeltaTypePB.Removed) {
       _generation++;
       _delta = null;
-      onContent('');
+      final onUnavailable = this.onUnavailable;
+      if (onUnavailable == null) {
+        onContent('');
+      } else {
+        onUnavailable();
+      }
       return;
     }
     if (type != DeltaTypePB.Updated && type != DeltaTypePB.Inserted) return;
     if (type == DeltaTypePB.Updated && _delta == null) return;
+    if (type == DeltaTypePB.Inserted) onRestored?.call();
 
     try {
       final eventDelta = Delta.fromJson(jsonDecode(value));

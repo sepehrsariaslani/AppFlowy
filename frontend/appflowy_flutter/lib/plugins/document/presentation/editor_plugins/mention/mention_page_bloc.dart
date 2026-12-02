@@ -25,7 +25,11 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
     required this.pageId,
     this.blockId,
     bool isSubPage = false,
+    bool requireParagraphBlock = false,
+    this.onBlockUnavailable,
+    this.onBlockRestored,
   })  : _isSubPage = isSubPage,
+        _requireParagraphBlock = requireParagraphBlock,
         super(MentionPageState.initial()) {
     on<MentionPageEvent>(
       (event, emit) async {
@@ -98,6 +102,11 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
   final String pageId;
   final String? blockId;
   final bool _isSubPage;
+  // Synced-block mirrors accept only Paragraph sources and can retain the last
+  // displayed text when the source's YText is removed during this session.
+  final bool _requireParagraphBlock;
+  final void Function()? onBlockUnavailable;
+  final void Function()? onBlockRestored;
 
   ViewListener? _viewListener;
   TrashListener? _trashListener;
@@ -175,6 +184,7 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
     );
     final documentNode = documentNodeResult.fold((l) => l, (f) => null);
     if (documentNode == null) {
+      if (_requireParagraphBlock) onBlockUnavailable?.call();
       Log.error(
         'unable to get the document node for block $blockId in page $pageId',
       );
@@ -183,6 +193,11 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
 
     final block = documentNode.$2;
     final node = documentNode.$3;
+    if (_requireParagraphBlock &&
+        (node.id != blockId || node.type != ParagraphBlockKeys.type)) {
+      onBlockUnavailable?.call();
+      return null;
+    }
 
     _blockTextId = (node.externalValues as ExternalValues?)?.externalId;
     _initialDelta = node.delta;
@@ -206,6 +221,8 @@ class MentionPageBloc extends Bloc<MentionPageEvent, MentionPageState> {
       onContent: (content) {
         if (!isClosed) add(MentionPageEvent.didUpdateBlockContent(content));
       },
+      onUnavailable: onBlockUnavailable,
+      onRestored: onBlockRestored,
       onError: (error) => Log.error('failed to update block content: $error'),
     );
 
