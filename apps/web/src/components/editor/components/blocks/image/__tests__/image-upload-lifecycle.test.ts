@@ -61,10 +61,7 @@ it.each(['upload', 'retry'])(
   async (kind) => {
     const doc = withTestingYDoc('parent') as YDoc;
     const file = new File(['test'], 'report.png', { type: 'image/png' });
-    let dataAtCleanup: ImageBlockData | undefined;
-    const cleanup = jest.fn().mockImplementation(async () => {
-      dataAtCleanup = yDocToSlateContent(doc)!.children[0].data as ImageBlockData;
-    });
+    const cleanup = jest.fn().mockResolvedValue(undefined);
     (FileHandler as jest.Mock).mockImplementation(() => ({
       handleFileUpload: async () => ({ id: 'local-file', url: 'blob:local' }),
       getStoredFile: async () => ({ file, url: 'blob:local' }),
@@ -115,8 +112,7 @@ it.each(['upload', 'retry'])(
       expect(isImageUploading(editor, blockId)).toBe(false);
       editor.connect();
       await retryImageUpload(editor, blockId, async () => 'https://example.com/uploaded.png');
-      expect(cleanup).toHaveBeenCalledTimes(1);
-      expect(dataAtCleanup).toMatchObject({ url: 'https://example.com/uploaded.png', retry_local_url: '' });
+      expect(cleanup).not.toHaveBeenCalled();
       expect((yDocToSlateContent(doc)!.children[0].data as ImageBlockData).url).toBe('https://example.com/uploaded.png');
     } finally {
       editor.disconnect();

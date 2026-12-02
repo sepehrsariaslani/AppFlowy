@@ -55,7 +55,7 @@ it('uploads images, with desktop metadata and without a second confirmation', as
       retry_local_url: '',
     },
   });
-  expect(cleanup).toHaveBeenCalledWith('local-file');
+  expect(cleanup).not.toHaveBeenCalled();
   expect(releaseUrl).toHaveBeenCalledWith('local-file');
   expect(isImageUploading(editor, 'file')).toBe(false);
 });
@@ -72,7 +72,7 @@ it.each(['deleted', 'replaced', 'converted'])('ignores upload completion after t
     },
   });
   expect(CustomEditor.setBlockData).toHaveBeenCalledTimes(1);
-  expect(cleanup).toHaveBeenCalledWith('local-file');
+  expect(cleanup).not.toHaveBeenCalled();
   expect(isImageUploading(editor, 'file')).toBe(false);
 });
 it.each(['editor', 'block'])(
@@ -100,7 +100,7 @@ it.each(['editor', 'block'])(
       pending_upload_id: '',
       upload_error: false,
     });
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(cleanup).not.toHaveBeenCalled();
   }
 );
 it('keeps failed uploads retryable and reports the original quota error', async () => {
