@@ -641,3 +641,9 @@
 
 - فیلدهای فرم Rollup که با `.tr()` ترجمه می‌شوند دیگر در سازندهٔ `const` نیستند؛ پیام‌های ذخیرهٔ نام/تعریف، وضعیت خطا و tooltip ویرایش برای fa/en کلید جدا دارند. تعریف‌ها، شناسه‌ها و دادهٔ سلولی تغییر نکردند.
 - تست/build اجرا نشد. سازگاری aggregationهای تازه با کلاینت قدیمی و پشتیبانی native در Collab هنوز blocker انتشار و مهاجرت است.
+
+### P05 — ممیزی parity رسمی Formula/Rollup (۲ دسامبر ۲۰۲۶)
+
+- مستند رسمی Notion، `name()` و `email()` و propertyهای Person، Created By/Edited By و Unique ID را نشان می‌دهد؛ در `FieldType`/evaluator فعلی پشتیبانی نداریم. ۸۹ مورد راهنمای فعلی معادل کامل زبان نیست.
+- در Rollup، ۱۸ aggregation موجود است؛ number format و تعداد اعشار، aggregate محاسبهٔ کل ستون و sort/filter روی خروجی هنوز معادل نیستند. `RollupDefinition` فقط Relation ID، target ID و aggregation را نگه می‌دارد.
+- منابع: [Formula syntax & functions](https://www.notion.com/help/formula-syntax) و [Relations & rollups](https://www.notion.com/help/relations-and-rollups). افزودن property type یا metadata نمایش بدون قرارداد native Collab، سازگاری کلاینت قدیمی و rollback قابل‌اثبات، فعلاً gate است؛ هیچ مهاجرت یا تغییر سلولی انجام نشد.

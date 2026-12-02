@@ -577,3 +577,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - ترجمه‌های فرم Rollup اکنون بدون `const` نامعتبر ساخته می‌شوند؛ خطاهای ذخیره و وضعیت عمومی نیز fa/en هستند. هیچ تغییری در مدل یا سلول‌ها انجام نشده است.
 - parity کامل Formula/Rollup حاصل نشده؛ native Collab، Person، query integration و آزمون سازگاری کلاینت قدیمی همچنان بازند.
+
+### P05 — تفاوت‌های تأییدشده با مستندات رسمی Notion (۲ دسامبر ۲۰۲۶)
+
+- Formula هنوز `name()`/`email()` و ورودی‌های Person، Created By/Edited By و Unique ID را ندارد. Rollup قالب عدد و اعشار، aggregate کل ستون و query sort/filter/group ندارد.
+- مرجع: [Formula syntax & functions](https://www.notion.com/help/formula-syntax)، [Relations & rollups](https://www.notion.com/help/relations-and-rollups). مدل native، نسخه‌بندی metadata و سازگاری کلاینت قدیمی پیش‌نیاز تغییر داده‌ماندگار است.
