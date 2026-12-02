@@ -809,3 +809,5 @@ flutter build macos --debug
 - ۲ دسامبر — P03، Mermaid flowchart: label اتصال در فرم `A -->|label| B` به parser، پیش‌نمایش و توضیح دسترس‌پذیری اضافه شد؛ `-.->` خط‌چین، `==>` ضخیم، `--o` دایره، و `--x` ضربدر رسم می‌شوند. فاصلهٔ لایه‌ها برای جلوگیری از هم‌پوشانی labelها بیشتر می‌شود؛ راهنمای fa/en به‌روز شد. تست، analyze و build اجرا نشده‌اند.
 
 - ۲ دسامبر — Quick capture: فرمان searchable در command palette پنجرهٔ فارسی/انگلیسی با عنوان اختیاری و متن Markdown باز می‌کند؛ متن کامل به‌عنوان بدنهٔ یک سند جدید در فضای جاری ذخیره و همان صفحه باز می‌شود. جریان سیستم‌عامل/Share Extension و inbox مستقل باقی است؛ تست/analyze/build اجرا نشده‌اند.
+
+- ۳ دسامبر — P11.01/02/03 (partial): قرارداد و اجرای native محدود Checkbox دستی در workspace محلی، کنترل native scope/lock و journal claim/result بدون retry خودکار؛ جزئیات و مرزهای QA در [سند P11](notion-p11-local-automation.fa.md). UI، codegen و integration/QA، scheduler، Cloud، webhook/email و secret store هنوز بازند؛ هیچ آیتم تکمیل اعلام نشده است.

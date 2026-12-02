@@ -223,6 +223,9 @@ impl AppFlowyCore {
         server_provider.clone(),
         server_provider.clone(),
         ai_manager.clone(),
+        Arc::downgrade(&folder_manager),
+        Arc::downgrade(&server_provider),
+        std::path::PathBuf::from(&user_config.storage_path),
       )
       .await;
 

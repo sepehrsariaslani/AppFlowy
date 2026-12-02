@@ -920,3 +920,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — P03 Mermaid: label اتصال‌های ساده مثل `A -->|label| B` اکنون در نمودار نمایش داده و در توضیح دسترس‌پذیری خوانده می‌شود؛ خط‌چین، اتصال ضخیم و نشانگرهای circle/cross هم مطابق source رسم می‌شوند و فاصلهٔ layout برای labelها تنظیم شد. Parser همچنان زیرمجموعه‌ای است و test/build/QA اجرا نشده‌اند.
 
 - ۲ دسامبر — Quick capture: command palette صفحهٔ سند جدید را از عنوان/متن Markdown در فضای جاری می‌سازد و باز می‌کند؛ ترجمهٔ فارسی/انگلیسی و فرم responsive از AppFlowy theme استفاده می‌کنند. سیستم‌عامل/Share Extension، inbox مستقل و QA اجرایی باقی‌اند.
+
+- ۳ دسامبر — P11.01/02/03 (partial): قرارداد و اجرای native محدود Checkbox دستی در workspace محلی، کنترل native scope/lock و journal claim/result بدون retry خودکار؛ جزئیات و مرزهای QA در [سند P11](notion-p11-local-automation.fa.md). UI، codegen و integration/QA، scheduler، Cloud، webhook/email و secret store هنوز بازند؛ هیچ آیتم تکمیل اعلام نشده است.

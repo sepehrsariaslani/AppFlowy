@@ -630,6 +630,26 @@ pub(crate) async fn bulk_update_cells_handler(
   data_result_ok(result)
 }
 
+pub(crate) async fn run_local_automation_handler(
+  data: AFPluginData<RunLocalAutomationPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let result = manager.run_local_automation(&data.into_inner().definition_json).await?;
+  data_result_ok(result.into())
+}
+
+pub(crate) async fn list_local_automation_runs_handler(
+  data: AFPluginData<ListLocalAutomationRunsPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<RepeatedLocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let items = manager.list_local_automation_runs(&data.into_inner().scope_json).await?;
+  data_result_ok(RepeatedLocalAutomationRunPB {
+    items: items.into_iter().map(Into::into).collect(),
+  })
+}
+
 #[tracing::instrument(level = "trace", skip_all, err)]
 pub(crate) async fn new_select_option_handler(
   data: AFPluginData<CreateSelectOptionPayloadPB>,

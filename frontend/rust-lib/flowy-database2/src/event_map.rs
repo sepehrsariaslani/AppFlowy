@@ -48,6 +48,8 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          .event(DatabaseEvent::GetCell, get_cell_handler)
          .event(DatabaseEvent::UpdateCell, update_cell_handler)
          .event(DatabaseEvent::BulkUpdateCells, bulk_update_cells_handler)
+         .event(DatabaseEvent::RunLocalAutomation, run_local_automation_handler)
+         .event(DatabaseEvent::ListLocalAutomationRuns, list_local_automation_runs_handler)
          // SelectOption
          .event(DatabaseEvent::CreateSelectOption, new_select_option_handler)
          .event(DatabaseEvent::InsertOrUpdateSelectOption, insert_or_update_select_option_handler)
@@ -286,6 +288,12 @@ pub enum DatabaseEvent {
   /// failure during the write phase can leave a partial update.
   #[event(input = "BulkCellUpdatePB", output = "BulkCellUpdateResultPB")]
   BulkUpdateCells = 74,
+
+  #[event(input = "RunLocalAutomationPB", output = "LocalAutomationRunPB")]
+  RunLocalAutomation = 75,
+
+  #[event(input = "ListLocalAutomationRunsPB", output = "RepeatedLocalAutomationRunPB")]
+  ListLocalAutomationRuns = 76,
 
   /// [UpdateDateCell] event is used to update a date cell's data. [DateCellChangesetPB]
   /// contains the date and the time string. It can be cast to [CellChangesetPB] that

@@ -45,11 +45,18 @@ use crate::services::share::csv::{CSVFormat, CSVImporter, ImportResult};
 use tokio::sync::RwLock as TokioRwLock;
 use uuid::Uuid;
 
+#[async_trait]
 pub trait DatabaseUser: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
   fn collab_db(&self, uid: i64) -> Result<Weak<CollabKVDB>, FlowyError>;
   fn workspace_id(&self) -> Result<Uuid, FlowyError>;
   fn workspace_database_object_id(&self) -> Result<Uuid, FlowyError>;
+
+  /// Trusted native access gate. Other implementations deny by default.
+  async fn authorize_local_automation(&self, _scope: &crate::automation::LocalAutomationScope)
+    -> FlowyResult<std::path::PathBuf> {
+    Err(FlowyError::not_support())
+  }
 }
 
 pub(crate) type DatabaseEditorMap = HashMap<String, Arc<DatabaseEditor>>;
@@ -71,6 +78,65 @@ impl Drop for DatabaseManager {
 }
 
 impl DatabaseManager {
+  pub(crate) async fn run_local_automation(
+    &self, input: &str,
+  ) -> FlowyResult<crate::automation::RunRecord> {
+    use crate::automation::{ClaimResult, Journal, LocalAutomationDefinition, RunRecord, RunStatus};
+    let definition = LocalAutomationDefinition::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let root = self.user.authorize_local_automation(&definition.scope).await?;
+    let database_id = self.get_database_id_with_view_id(&definition.scope.view_id).await?;
+    if database_id != definition.scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&database_id).await?;
+    let journal = Journal::new(&root, definition.scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    let claim_journal = journal.clone();
+    let claim_definition = definition.clone();
+    let claimed = tokio::task::spawn_blocking(move || claim_journal.claim(&claim_definition)).await;
+    let created_at = match claimed {
+      Ok(Ok(ClaimResult::Claimed(timestamp))) => timestamp,
+      Ok(Ok(ClaimResult::Existing(record))) => {
+        // Do not expose a history record if the active account changed.
+        self.user.authorize_local_automation(&definition.scope).await?;
+        return Ok(record);
+      },
+      _ => return Ok(RunRecord::new(definition.run_id, RunStatus::StorageError, 0)),
+    };
+    // Never dispatch twice, including after an unknown result. Native editor
+    // verifies scope, current fields and condition again before its write.
+    let mut status = editor.apply_local_automation(&definition).await;
+    let run_id = definition.run_id.clone();
+    let finished = tokio::task::spawn_blocking(move || journal.finish(&run_id, status)).await;
+    if !matches!(finished, Ok(Ok(()))) { status = RunStatus::Uncertain; }
+    self.user.authorize_local_automation(&definition.scope).await?;
+    Ok(RunRecord::new(definition.run_id, status, created_at))
+  }
+
+  pub(crate) async fn list_local_automation_runs(
+    &self, input: &str,
+  ) -> FlowyResult<Vec<crate::automation::RunRecord>> {
+    use crate::automation::{Journal, LocalAutomationScope};
+    let scope = LocalAutomationScope::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let root = self.user.authorize_local_automation(&scope).await?;
+    if self.get_database_id_with_view_id(&scope.view_id).await? != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&scope.database_id).await?;
+    if !editor.database.read().await.contains_row(&scope.view_id, &RowId::from(scope.row_id.clone())) {
+      return Err(FlowyError::record_not_found());
+    }
+    let journal = Journal::new(&root, scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    let records = tokio::task::spawn_blocking(move || journal.history()).await
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    Ok(records)
+  }
+
   pub fn new(
     database_user: Arc<dyn DatabaseUser>,
     task_scheduler: Arc<TokioRwLock<TaskDispatcher>>,

@@ -1214,6 +1214,66 @@ impl DatabaseEditor {
     Ok(())
   }
 
+  /// Execute one local manual checkbox rule. Condition and write share the
+  /// database write lock, unlike a client-side read followed by a cell update.
+  /// A successful result is native readback, not a durable collab flush.
+  pub(crate) async fn apply_local_automation(
+    &self, definition: &crate::automation::LocalAutomationDefinition,
+  ) -> crate::automation::RunStatus {
+    use crate::automation::{AutomationAction, AutomationCondition, RunStatus, checkbox_decision};
+    let scope = &definition.scope;
+    if !definition.valid() || self.database_id.to_string() != scope.database_id {
+      return RunStatus::Rejected;
+    }
+    if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
+    let row_id = RowId::from(scope.row_id.clone());
+    if self.init_database_row(&row_id).await.is_err() { return RunStatus::Rejected; }
+    let AutomationCondition::CheckboxEquals { field_id: condition_id, checked: expected } = &definition.condition;
+    let AutomationAction::SetCheckbox { field_id: action_id, checked: desired } = &definition.action;
+    let old_row = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) { return RunStatus::Rejected; }
+      let Some(condition_field) = database.get_field(condition_id) else { return RunStatus::Rejected; };
+      let Some(action_field) = database.get_field(action_id) else { return RunStatus::Rejected; };
+      if FieldType::from(condition_field.field_type) != FieldType::Checkbox
+        || FieldType::from(action_field.field_type) != FieldType::Checkbox {
+        return RunStatus::Rejected;
+      }
+      let condition_cell = database.get_cell(condition_id, &row_id).await.cell;
+      let action_cell = database.get_cell(action_id, &row_id).await.cell;
+      let condition = condition_cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      let target = action_cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      // Re-read native folder lock and current session immediately before any
+      // write; cross-manager lock changes are not a transactional server ACL.
+      if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
+      if let Some(status) = checkbox_decision(condition, *expected, target, *desired) { return status; }
+      let changeset = if *desired { "Yes" } else { "No" };
+      let new_cell = match apply_cell_changeset(
+        BoxAny::new(changeset.to_owned()), action_cell, &action_field, Some(self.cell_cache.clone()),
+      ) {
+        Ok(cell) => cell,
+        Err(_) => return RunStatus::Rejected,
+      };
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return RunStatus::Denied;
+      }
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          cells.insert(action_id, new_cell);
+        });
+      }).await;
+      let readback = database.get_cell(action_id, &row_id).await.cell;
+      if !readback.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked == *desired) {
+        return RunStatus::Uncertain;
+      }
+      old_row
+    };
+    self.did_update_row(&scope.view_id, &row_id, action_id, Some(old_row)).await;
+    RunStatus::Accepted
+  }
+
   /// Applies one changeset to a field across distinct rows.
   ///
   /// The full request is checked before writes start so invalid changesets do
