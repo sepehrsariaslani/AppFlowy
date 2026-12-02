@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "appflowy": {
+      "type": "http",
+      "url": "https://beta.appflowy.cloud/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": {
+              "mode": "cimd"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "appflowy-self-hosted",
+  "version": "0.2.0",
+  "description": "Search, read and edit the workspaces on your own AppFlowy server - pages, documents, databases and their views and dashboards (also embedded in documents), forms, comments, tasks and reminders - through its MCP server.",
+  "author": {
+    "name": "AppFlowy",
+    "url": "https://appflowy.com"
+  },
+  "homepage": "https://appflowy.com",
+  "repository": "https://github.com/AppFlowy-IO/appflowy-ai-plugins",
+  "license": "AGPL-3.0-only",
+  "keywords": ["appflowy", "self-hosted", "notes", "docs", "databases", "forms", "tasks", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "AppFlowy (self-hosted)",
+    "shortDescription": "Your own AppFlowy server",
+    "longDescription": "Connect Codex to the workspaces on your own AppFlowy server through its MCP server. Find pages by title or content, read long documents and databases, and, after you approve each change, create pages, add or edit document content, update database rows and properties, add Board, Calendar, Timeline, Chart and Dashboard views and edit their filters, sorts, charts and widgets, embed database views in documents, build forms and share them, and manage comments, tasks and reminders.\n\nThe server URL is part of this plugin: run scripts/set-server-url.py in your copy of github.com/AppFlowy-IO/appflowy-ai-plugins before you install it. Each connection works in the one workspace you choose when you sign in to AppFlowy, with the access you grant there: view and search, create and add, or edit and delete. The server needs MCP turned on and an AppFlowy One, Team or Enterprise license.",
+    "developerName": "AppFlowy",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://appflowy.com",
+    "supportURL": "https://appflowy.com/contact",
+    "privacyPolicyURL": "https://appflowy.com/privacy",
+    "termsOfServiceURL": "https://appflowy.com/terms",
+    "defaultPrompt": [
+      "Find my Q3 planning page in AppFlowy and summarize it",
+      "Which tasks in my AppFlowy task database are due this week?",
+      "Turn this conversation into a new AppFlowy page with action items"
+    ],
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.png"
+  }
+}

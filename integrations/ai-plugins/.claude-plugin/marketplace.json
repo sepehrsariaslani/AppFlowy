@@ -1,0 +1,20 @@
+{
+  "name": "appflowy-plugins",
+  "description": "AppFlowy for Claude: work in your AppFlowy workspace through AppFlowy's MCP server.",
+  "owner": {
+    "name": "AppFlowy",
+    "url": "https://appflowy.com"
+  },
+  "plugins": [
+    {
+      "name": "appflowy",
+      "source": "./claude/appflowy",
+      "description": "AppFlowy Cloud: search, read and edit your workspace through AppFlowy's MCP server."
+    },
+    {
+      "name": "appflowy-self-hosted",
+      "source": "./claude/appflowy-self-hosted",
+      "description": "Your own AppFlowy server: search, read and edit its workspaces through its MCP server. Asks for your server's MCP URL."
+    }
+  ]
+}

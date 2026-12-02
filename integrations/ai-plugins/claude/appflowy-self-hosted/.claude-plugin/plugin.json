@@ -1,0 +1,36 @@
+{
+  "name": "appflowy-self-hosted",
+  "displayName": "AppFlowy (self-hosted)",
+  "version": "0.2.0",
+  "description": "Search, read and edit the workspaces on your own AppFlowy server - pages, documents, databases and their views and dashboards (also embedded in documents), forms, comments, tasks and reminders - through its MCP server.",
+  "author": {
+    "name": "AppFlowy",
+    "url": "https://appflowy.com"
+  },
+  "homepage": "https://appflowy.com",
+  "repository": "https://github.com/AppFlowy-IO/appflowy-ai-plugins",
+  "license": "AGPL-3.0-only",
+  "documentationUrl": "https://github.com/AppFlowy-IO/appflowy-ai-plugins#self-hosted-appflowy",
+  "supportUrl": "https://appflowy.com/contact",
+  "privacyPolicyUrl": "https://appflowy.com/privacy",
+  "termsOfServiceUrl": "https://appflowy.com/terms",
+  "icon": "./icon.png",
+  "keywords": [
+    "appflowy",
+    "self-hosted",
+    "notes",
+    "docs",
+    "databases",
+    "forms",
+    "tasks",
+    "mcp"
+  ],
+  "userConfig": {
+    "server_url": {
+      "type": "string",
+      "title": "AppFlowy MCP server URL",
+      "description": "Your AppFlowy server's address followed by /mcp, for example https://appflowy.example.com/mcp. AppFlowy shows it in Settings -> MCP.",
+      "required": true
+    }
+  }
+}

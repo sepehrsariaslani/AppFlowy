@@ -1,0 +1,32 @@
+{
+  "name": "appflowy-plugins",
+  "interface": {
+    "displayName": "AppFlowy"
+  },
+  "plugins": [
+    {
+      "name": "appflowy",
+      "source": {
+        "source": "local",
+        "path": "./codex/appflowy"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "appflowy-self-hosted",
+      "source": {
+        "source": "local",
+        "path": "./codex/appflowy-self-hosted"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,4304 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get current AppFlowy user"
+      },
+      "description": "Read your identity and the workspace selected for this connection. Returns user_uuid, uid, email, name and workspace_id. Use this to establish the current workspace without asking the user to supply IDs. Resource access remains subject to your permissions in that workspace.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get-self",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "integer"
+          },
+          "user_uuid": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "workspace_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "user_uuid",
+          "workspace_id"
+        ],
+        "type": "object"
+      },
+      "title": "Get current AppFlowy user"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Fetch AppFlowy Document"
+      },
+      "description": "Read a document by view_id. Default body_format=blocks returns blocks with IDs, types, text and block_hash; continue with next_cursor while has_more is true. Use IDs from this response for block edits and pass the block's hash as expected_block_hash. Set include_inline_markdown=true to preserve links and formatting when editing a block. body_format=markdown returns the entire document as content without pagination, for review or replace-document-content. A non-null version can be passed as expected_version to reject a changed document version; it is not a guarantee that all intervening edits are detected.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "body_format": {
+            "default": "blocks",
+            "description": "Output shape. Use markdown to read the full body before replace-document-content.",
+            "enum": [
+              "blocks",
+              "markdown"
+            ],
+            "type": "string"
+          },
+          "include_inline_markdown": {
+            "default": false,
+            "description": "Only applies when body_format=blocks. When true, each block additionally returns a `markdown` field with inline links, bold/italic/strike/code re-encoded as markdown — symmetric with what update-block and create-block accept on write. The `text` field stays plain. Defaults to false to keep responses small for callers that only need plain text.",
+            "type": "boolean"
+          },
+          "max_depth": {
+            "default": 10,
+            "description": "Maximum block-tree depth (only applies when body_format=blocks).",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 100,
+            "description": "Page size in blocks (only applies when body_format=blocks).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "start_cursor": {
+            "description": "Cursor returned by a prior call (only applies when body_format=blocks).",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "name": "fetch",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "block_hash": {
+                  "type": "string"
+                },
+                "block_id": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object"
+                },
+                "depth": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "markdown": {
+                  "description": "Block text with inline formatting re-encoded as markdown. Present only when include_inline_markdown=true was requested.",
+                  "type": "string"
+                },
+                "parent_id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "block_id",
+                "type",
+                "parent_id",
+                "depth",
+                "text",
+                "block_hash"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "content": {
+            "description": "Markdown body (present only when format=markdown).",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "blocks",
+              "markdown"
+            ],
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_block_id": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Optimistic-concurrency token. Pass back as expected_version on writes. Null when the object has no version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "page_block_id",
+          "version",
+          "format"
+        ],
+        "type": "object"
+      },
+      "title": "Fetch AppFlowy Document"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Search AppFlowy"
+      },
+      "description": "Find accessible pages by name or content. Use fields=[\"title\"] when the user names a page to open or edit; use fields=[\"content\"] for a passage or topic inside a page. Omit fields to search both. These fields guide keyword matching; related semantic matches can also appear, so check titles and returned metadata before choosing a result. An empty query returns recently updated pages. Results include IDs and previews, up to page_size. has_more means additional matches exist; this tool has no continuation cursor, so narrow the query or increase page_size up to 50.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Restrict keyword matching to specific fields. Use [\"title\"] when the user named the page they want (\"open the X page\", \"find the doc called X\", or you need a view_id for a page they referenced by name). Use [\"content\"] when looking for something INSIDE a page (\"which doc mentioned X\"). Omit for both.",
+            "items": {
+              "enum": [
+                "title",
+                "content"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "page_size": {
+            "default": 10,
+            "description": "Maximum items requested in this page; continuation follows this tool's pagination rules.",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "preview_size": {
+            "description": "Maximum characters requested for each search preview, from 32 to 1024.",
+            "maximum": 1024,
+            "minimum": 32,
+            "type": "integer"
+          },
+          "query": {
+            "default": "",
+            "description": "Page name, words or passage to search for. Empty returns recently updated pages.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "search",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "content_type": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "database_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "database_row_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "database_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "layout": {
+                  "type": "string"
+                },
+                "object_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "object_type": {
+                  "enum": [
+                    "page",
+                    "space",
+                    "view",
+                    "database_row",
+                    "object"
+                  ],
+                  "type": "string"
+                },
+                "parent_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "preview": {
+                  "type": "string"
+                },
+                "score": {
+                  "type": "number"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "object_id",
+                "score"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "has_more"
+        ],
+        "type": "object"
+      },
+      "title": "Search AppFlowy"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Pages"
+      },
+      "description": "Create up to 25 pages, with an independent result for each input index; some items can succeed when others fail. layout=document (default) accepts a Markdown content body. layout=grid creates an empty database with a Title field and a Grid view; content is not accepted for grid. For a database result, view_id is its sidebar container, database_id is used by database tools, and database_view_id is the queryable Grid; these view IDs differ. Choose parent_view_id with get-spaces or search. If omitted, the page goes into the first space where you can add pages. After an uncertain result, search for created pages before repeating the request.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "pages": {
+            "description": "Requests in input order. Each result has the corresponding index; inspect every item because partial success is possible.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "description": "Markdown body. Only allowed when `layout` is `document` (or omitted).",
+                  "maxLength": 262144,
+                  "type": "string"
+                },
+                "layout": {
+                  "description": "Defaults to `document`. `grid` creates an empty database page.",
+                  "enum": [
+                    "document",
+                    "grid"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                "parent_view_id": {
+                  "description": "Optional. Omit to create the page in the first space, in the workspace's folder order, that you can add pages to: you can edit it, and its sidebar settings let you add pages at its top level (a space's owners always can; its members only when the space allows them, as General does in a new workspace). Private spaces you own or belong to count, as in the sidebar; other members' private spaces do not. To choose a space, call `get-spaces` (sorted by name) and pass its `view_id`; a space or page you can edit inside it works the same way.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "prev_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "pages",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-pages",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "database_id": {
+                  "description": "Database object used by database tools; present only for database pages.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "database_view_id": {
+                  "description": "Queryable initial Grid under the created database container. Different from the page's `view_id`; present only for database pages.",
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "index": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "layout": {
+                  "enum": [
+                    "document",
+                    "grid"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "parent_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "ok"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Pages"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Page"
+      },
+      "description": "Change a page's name, icon or trash state; supply at least one. Omitted properties are preserved. in_trash=true moves the page and descendants to Trash; false restores them. Returns the page ID and names of the changed properties. Use document or block tools to edit the body.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "icon": {
+            "additionalProperties": false,
+            "description": "Page icon: choose ty=emoji, icon or url and supply its value.",
+            "properties": {
+              "ty": {
+                "enum": [
+                  "emoji",
+                  "icon",
+                  "url"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 256,
+                "type": "string"
+              }
+            },
+            "required": [
+              "ty",
+              "value"
+            ],
+            "type": "object"
+          },
+          "in_trash": {
+            "description": "True moves the page and descendants to Trash; false restores them.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Display name to set.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-page",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "updated": {
+            "items": {
+              "enum": [
+                "name",
+                "icon",
+                "in_trash"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Page"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Move AppFlowy Pages"
+      },
+      "description": "Move up to 25 pages under new_parent_view_id, with an independent result for each input index. Moving a page keeps its contents and descendants. The destination must allow adding pages. Supply prev_view_id to position the page after a sibling in the destination. Check all results before retrying failed moves; some moves may already have succeeded.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "moves": {
+            "description": "Requests in input order. Each result has the corresponding index; inspect every item because partial success is possible.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "new_parent_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "prev_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "view_id",
+                "new_parent_view_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "moves",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "move-pages",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "index": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "new_parent_view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "view_id": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "index",
+                "ok"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
+      "title": "Move AppFlowy Pages"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Duplicate AppFlowy Page"
+      },
+      "description": "Copy a page, its descendants and embedded data under the same parent. name_suffix defaults to \" (Copy)\". Returns source_view_id and ok, not the copy's ID; use search to find the copy by name and parent. Generate one request_id and reuse it on retry; it is required when the copied pages include a Form or Chart. After an uncertain result, search for the copy before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "name_suffix": {
+            "default": " (Copy)",
+            "description": "Text appended to copied page names. Defaults to ' (Copy)'.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Generate once and reuse on retry. Required when the copied graph includes a Form or Chart.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "duplicate-page",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "source_view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_view_id",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "title": "Duplicate AppFlowy Page"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Append to AppFlowy Document"
+      },
+      "description": "Add Markdown to an existing document, at the end by default. Supply after_block_id from fetch to insert after a specific block. Each top-level Markdown element becomes a block. Returns appended_block_count. This adds content on every successful call; after an uncertain result, fetch the document before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "after_block_id": {
+            "description": "Insert the Markdown immediately after this block from fetch. Omit to append at the end of the document.",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Markdown content. This tool's description specifies insertion or replacement behavior.",
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "content",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "append-document-content",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "appended_block_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "appended_block_count"
+        ],
+        "type": "object"
+      },
+      "title": "Append to AppFlowy Document"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Replace AppFlowy Document Content"
+      },
+      "description": "Replace the entire document body with Markdown; an empty content string clears it. Fetch the full document with body_format=markdown and review the replacement first. When fetch returns a non-null version, pass it as expected_version to reject a changed document version; this token does not detect every intervening edit. Returns previous_version, the version read for this operation, not a new version. Existing block IDs can change. After an uncertain result, fetch and compare the current content before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Markdown body. Empty string is allowed and produces an empty document.",
+            "type": "string"
+          },
+          "expected_version": {
+            "description": "Optional document-version check. Pass a non-null version returned by fetch, or omit when no version is available. It does not detect every intervening edit.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parse_link_as_link_preview": {
+            "default": false,
+            "description": "Convert markdown links to rich link-preview blocks during import. Defaults to false.",
+            "type": "boolean"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "content",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "replace-document-content",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "previous_version": {
+            "description": "Document version read for this operation; it may be null. Fetch again to read the current document and version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "title": "Replace AppFlowy Document Content"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Block"
+      },
+      "description": "Insert one Markdown block into a document. Use parent_block_id from fetch, or its page_block_id for a top-level block. prev_block_id optionally places it after a sibling. content must contain the intended single paragraph, heading, list item or other block; only the first top-level element is used. Returns the new block_id. Fetch before retrying an uncertain insertion.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Markdown content. This tool's description specifies insertion or replacement behavior.",
+            "maxLength": 32768,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent_block_id": {
+            "description": "Parent block ID from fetch; use page_block_id for a top-level insertion.",
+            "type": "string"
+          },
+          "prev_block_id": {
+            "description": "Insert immediately after this sibling block from fetch. Omit for the tool's default position.",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "parent_block_id",
+          "content",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-block",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "parent_block_id": {
+            "type": "string"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_id",
+          "parent_block_id",
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Block"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Embed AppFlowy Database Views"
+      },
+      "description": "Insert a database block into a document, displaying existing database views as tabs in the supplied order. The views keep their filters, sorts and layouts. First use create-view with parent_view_id set to this document. All database_view_ids must be accessible views under this document from the same database; containers are not accepted. Use parent_block_id and optional prev_block_id from fetch; page_block_id places it at the document's top level. Returns the new block and view IDs. Fetch before retrying an uncertain insertion to avoid duplicates.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_view_ids": {
+            "description": "Existing views of the same database, in the order to display as tabs. Get IDs from create-view or get-databases.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "parent_block_id": {
+            "description": "Parent block ID from fetch; use page_block_id for a top-level insertion.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "prev_block_id": {
+            "description": "Insert immediately after this sibling block from fetch. Omit for the tool's default position.",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Target document page ID.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_view_ids",
+          "parent_block_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "embed-database-view",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "database_view_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent_block_id": {
+            "type": "string"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "block_id",
+          "parent_block_id",
+          "database_id",
+          "database_view_ids"
+        ],
+        "type": "object"
+      },
+      "title": "Embed AppFlowy Database Views"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Block"
+      },
+      "description": "Replace the content of one block, preserving its type and position. Get block_id and expected_block_hash from fetch; include_inline_markdown=true preserves links and formatting during read-modify-write. A changed hash rejects the edit, so fetch again and review before retrying. Changing the block type requires an authorized delete-block followed by create-block. Returns new_block_hash.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "description": "Existing block ID from fetch on this document.",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Markdown content. This tool's description specifies insertion or replacement behavior.",
+            "maxLength": 32768,
+            "type": "string"
+          },
+          "expected_block_hash": {
+            "description": "block_hash from fetch for this block. A mismatch rejects the edit; fetch and review the changed block before retrying.",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "block_id",
+          "content",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-block",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "type": "string"
+          },
+          "new_block_hash": {
+            "type": "string"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_id",
+          "new_block_hash",
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Block"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete AppFlowy Block"
+      },
+      "description": "Delete one block and all descendants. Get block_id and expected_block_hash from fetch, and pass the hash to reject a changed block. The document's root page block cannot be deleted. Returns the deleted block ID and descendant count. Fetch again after an uncertain result before deciding whether to retry.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "description": "Existing block ID from fetch on this document.",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "expected_block_hash": {
+            "description": "block_hash from fetch for this block. A mismatch rejects the edit; fetch and review the changed block before retrying.",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "block_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-block",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "deleted_block_id": {
+            "type": "string"
+          },
+          "deleted_descendant_count": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted_block_id",
+          "deleted_descendant_count",
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "title": "Delete AppFlowy Block"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List AppFlowy Users"
+      },
+      "description": "List visible members of this workspace, including names, emails, roles, profile pictures and invitation state. Other members' private reminders and page contents are not included. Returns users; this list is not paginated.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get-users",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "users": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "users"
+        ],
+        "type": "object"
+      },
+      "title": "List AppFlowy Users"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List AppFlowy Spaces"
+      },
+      "description": "List accessible top-level workspace spaces, sorted by name, with view_id, name, layout, privacy, child_count and created_at. Use a returned view_id as parent_view_id when creating pages in a specific space. Child counts include only accessible direct children. Returns spaces; this list is not paginated.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get-spaces",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "spaces": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "spaces"
+        ],
+        "type": "object"
+      },
+      "title": "List AppFlowy Spaces"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List AppFlowy Comments"
+      },
+      "description": "List comments and replies on a document page. Supply view_id from search. Returns comments, has_more and next_offset; while has_more is true, pass next_offset as offset to continue. Use IDs from the returned comments to reply, resolve or delete. limit defaults to 100, up to 200.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 100,
+            "description": "Maximum comments requested in this page. Defaults to 100, up to 200.",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "description": "Starting position. Use next_offset from the prior response to continue; omit for the first page.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-comments",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "comments": {
+            "type": "array"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "comments",
+          "has_more",
+          "next_offset"
+        ],
+        "type": "object"
+      },
+      "title": "List AppFlowy Comments"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Comment"
+      },
+      "description": "Add a comment to a document page. Use block_id from fetch to anchor it to a block, or reply_comment_id from get-comments to reply to a thread. Omit both for a page-level comment. Returns ok; use get-comments to read the result or check whether an uncertain creation succeeded before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "description": "Existing block ID from fetch on this document.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Comment text. Use reply_comment_id to reply to a top-level comment.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reply_comment_id": {
+            "description": "Top-level comment ID from get-comments to reply to on this page.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "content",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-comment",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Comment"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Resolve AppFlowy Comment"
+      },
+      "description": "Resolve a top-level comment with is_resolved=true, or reopen it with false. Use its comment_id from get-comments; replies cannot be resolved separately. Returns ok. Use get-comments to verify the current state after an uncertain result.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "comment_id": {
+            "description": "Existing comment ID from get-comments on this page.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "is_resolved": {
+            "description": "True resolves the top-level comment; false reopens it.",
+            "type": "boolean"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "comment_id",
+          "is_resolved",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "resolve-comment",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "title": "Resolve AppFlowy Comment"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete AppFlowy Comment"
+      },
+      "description": "Delete a comment using comment_id from get-comments on the same page. Only your own comments can be deleted, unless you are a workspace owner. Reply content is preserved when its parent comment is deleted. Returns ok. Read the comments again after an uncertain result before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "comment_id": {
+            "description": "Existing comment ID from get-comments on this page.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "comment_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-comment",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "title": "Delete AppFlowy Comment"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List AppFlowy Databases"
+      },
+      "description": "List accessible databases and their views. Each database's id is the database_id used by database tools. views contains view_id, name and layout; choose a queryable Grid, Board, Calendar, Timeline, Form or Chart view for view-specific operations. A database's sidebar container is not a queryable view. Returns the complete accessible database list.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get-databases",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "databases": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "databases"
+        ],
+        "type": "object"
+      },
+      "title": "List AppFlowy Databases"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List AppFlowy Database Properties"
+      },
+      "description": "Read a database's property definitions before querying or changing cells. Each field includes id, name, field_type, is_primary and type_option (such as select choices or a formula expression). Use these exact field IDs or unambiguous names in row tools, and existing option IDs or names for select cells. fields and properties contain the same list. Renaming or changing a property affects every view of this database.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-database-fields",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "type": "array"
+          },
+          "properties": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "fields",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "title": "List AppFlowy Database Properties"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Query AppFlowy Database"
+      },
+      "description": "Read database rows with optional selected fields and row documents. Returns rows, has_more, next_cursor and total_rows; the total can be null. Continue with next_cursor while has_more is true, even on short or empty pages. Keep the same query when continuing. Supply view_id to apply that view's saved filters and sorts, or supply filters and sorts directly; these choices are mutually exclusive. Filtering and sorting are limited to 1,000 rows inspected. Select only needed fields to reduce large results; unknown field names are ignored. Limits: 32 filter predicates, 8 sort keys, 256 fields and 16 MiB of row data per call. Formula cells return null; get-database-fields supplies their expressions. Creator/editor IDs are exact decimal strings or null. Timeline and Form views read the same response rows as other views of their database.",
+      "inputSchema": {
+        "$defs": {
+          "filterExpression": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "field": {
+                    "maxLength": 256,
+                    "type": "string"
+                  },
+                  "op": {
+                    "maxLength": 64,
+                    "type": "string"
+                  },
+                  "value": {}
+                },
+                "required": [
+                  "field",
+                  "op"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "and": {
+                    "items": {
+                      "$ref": "#/$defs/filterExpression"
+                    },
+                    "maxItems": 256,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "and"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "or": {
+                    "items": {
+                      "$ref": "#/$defs/filterExpression"
+                    },
+                    "maxItems": 256,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "or"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "body_format": {
+            "description": "Output format for inlined row documents when with_doc=true. Defaults to markdown (preserves headings, lists, links). Use plain when only unformatted text is needed.",
+            "enum": [
+              "markdown",
+              "plain"
+            ],
+            "type": "string"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "fields": {
+            "description": "Optional. Field names or ids to include in each row's cells. Omit to return every field. Unknown names are silently ignored.",
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 256,
+            "type": "array"
+          },
+          "filters": {
+            "description": "Multiple entries combine with AND. Entries are {field, op, value}, {and: [...]}, or {or: [...]}. At most 32 predicate leaves across the tree, 256 nodes and depth 32 including the implicit root; each operand is limited to 4 KiB. Empty AND matches all, empty OR matches none. Field is a name or id. Text/URL/Summary/Translate: is, is_not, contains, not_contains, starts_with, ends_with, is_empty, is_not_empty (string, case-insensitive). Number/Time: eq, ne, gt, lt, gte, lte, is_empty, is_not_empty; numbers use precise decimal comparisons (numeric strings preserve precision), Time uses integer milliseconds. Select: is/is_not compare complete sets, contains/not_contains compare overlap; is_empty/is_not_empty. Select targets are names or ids, or arrays; ambiguous duplicate names require option ids. Checkbox: is_checked, is_unchecked. DateTime/CreatedTime/LastEditedTime instant operators: is, before, after, on_or_before, on_or_after compare exact epoch seconds; is_empty/is_not_empty. Calendar operators use calendar days in timezone: on, between, today, yesterday, tomorrow, this_week, last_week, next_week, plus end_on/end_before/end_after/end_on_or_before/end_on_or_after/end_between/end_is_empty/end_is_not_empty/end_today/end_yesterday/end_tomorrow/end_this_week/end_last_week/end_next_week for DateTime. Dates accept ISO strings or epoch seconds; between takes [start,end]. For calendar operators, date-only and offsetless ISO strings denote dates in the query timezone; explicit offsets and epoch seconds denote instants. Instant operators interpret offsetless strings in UTC. Person: contains requires all user UUID targets, not_contains requires none, is_empty/is_not_empty. CreatedBy/LastEditedBy use the same operators with exact decimal UID strings; contains matches any target. Relation: contains/not_contains use any/no related row UUID targets, is_empty/is_not_empty. Checklist: is_complete, is_incomplete, is_empty, is_not_empty. Media: is_empty/is_not_empty. Rollup/Formula are unsupported. Invalid filters or malformed cells return an error.",
+            "items": {
+              "$ref": "#/$defs/filterExpression"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "page_size": {
+            "default": 50,
+            "description": "Maximum items requested in this page; continuation follows this tool's pagination rules.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sorts": {
+            "description": "Sort order applied after filters; first sort key wins ties. Direction is asc or desc (default asc). Empty cells always sort to the end.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field"
+              ],
+              "type": "object"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "start_cursor": {
+            "description": "Opaque cursor returned by the previous response; restart pagination when changing filters or sorts.",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "timezone": {
+            "default": "UTC",
+            "description": "IANA timezone for saved filters and calendar-date operators, for example America/New_York. Relative date comparisons use the same current time throughout this query.",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Apply this view's saved filters and sorts. Mutually exclusive with filters and sorts. Choose a view of the same database from get-databases.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "with_doc": {
+            "description": "Include each row's document in doc. body_format chooses Markdown or plain text.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "database_id"
+        ],
+        "type": "object"
+      },
+      "name": "query-database",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "data_source_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "array"
+          },
+          "total_rows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total_rows_is_exact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "database_id",
+          "data_source_id",
+          "rows",
+          "has_more",
+          "next_cursor",
+          "total_rows",
+          "total_rows_is_exact"
+        ],
+        "type": "object"
+      },
+      "title": "Query AppFlowy Database"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Database Row"
+      },
+      "description": "Create one database row and return row_id. First use get-database-fields to discover fields, types and select options. cells uses bare values keyed by exact field name or ID; the parameter description lists supported shapes. Unknown fields, unknown options and invalid values are rejected before changing data. document optionally creates the row's Markdown body. After an uncertain result, query for the row before repeating the creation.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "description": "Map each property name or field ID to a bare value, for example {\"Status\": \"Done\"}. Supply each property once, using its name or ID. Per-type input shapes:\n- Text / primary title: string\n- Number: number or numeric string (42 or \"42\"). Responses preserve large integers and high-precision decimals as strings when a JSON number would round them\n- Checkbox: boolean (also accepts 1, 0, \"true\", \"false\", \"yes\", \"no\")\n- URL: string (\"https://example.com\")\n- DateTime: RFC3339 string (\"2024-08-22T15:30:00Z\"), unix-seconds number, flexible date string (\"2024-08-22\"), or {\"timestamp\": 1724340600, \"end_timestamp\": 1724344200, \"include_time\": true, \"is_range\": true}\n- SingleSelect: option name as a string (\"Done\"), option id, or {\"name\": \"Done\"} / {\"id\": \"abc123\"}\n- MultiSelect: array of option names, ids, or {\"name\"|\"id\"} objects ([\"Planning\", \"MCP\"]), or comma-separated string (\"Planning,MCP\")\n- Checklist: {\"options\": [{\"id\": \"1\", \"name\": \"Item\", \"color\": \"Pink\"}], \"selected_option_ids\": [\"1\"]}\n- Time: integer milliseconds (3600000)\n- Media (Files & images): {\"files\": [{\"id\": \"unique-file-id\", \"name\": \"resort.jpg\", \"url\": \"https://example.com/resort.jpg\", \"upload_type\": 1, \"file_type\": 1}]}. upload_type: 0=local, 1=network, 2=cloud; file_type: 0=other, 1=image, 2=link, 3=document, 4=archive, 5=video, 6=audio, 7=text. Use {\"files\": []} to clear. This attaches references; it does not upload binary file contents\n- Relation: {\"row_ids\": [\"<row-uuid>\", ...]} (every id must be an existing row of the relation's target database; unknown ids are rejected)\n- CreatedBy / LastEditedBy: read-only; query responses return exact decimal UID strings (for example \"9007199254740993\") or null when attribution is unavailable\nNull explicitly clears writable cells. Invalid cell shapes reject the entire mutation. Computed and read-only fields (CreatedTime, LastEditedTime, Summary, Translate, Rollup, Formula, Person, CreatedBy, LastEditedBy) cannot be set here; Formula values are read-only through these tools.",
+            "type": "object"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "document": {
+            "description": "Markdown body for the row page. On update, a supplied string replaces its existing body.",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "parse_link_as_link_preview": {
+            "description": "Show standalone Markdown links as rich previews. Defaults to false.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "database_id",
+          "cells",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-database-row",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "row_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Database Row"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Database Row"
+      },
+      "description": "Update supplied cells and optionally replace an existing row's Markdown document. Omitted fields are preserved; null clears a writable cell. Use field names or IDs and existing select options from get-database-fields. Unknown fields, unknown options and malformed values reject the entire update, including its document, before any change. Returns row_id. Query the row after an uncertain result before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "description": "Map each property name or field ID to a bare value, for example {\"Status\": \"Done\"}. Supply each property once, using its name or ID. Per-type input shapes:\n- Text / primary title: string\n- Number: number or numeric string (42 or \"42\"). Responses preserve large integers and high-precision decimals as strings when a JSON number would round them\n- Checkbox: boolean (also accepts 1, 0, \"true\", \"false\", \"yes\", \"no\")\n- URL: string (\"https://example.com\")\n- DateTime: RFC3339 string (\"2024-08-22T15:30:00Z\"), unix-seconds number, flexible date string (\"2024-08-22\"), or {\"timestamp\": 1724340600, \"end_timestamp\": 1724344200, \"include_time\": true, \"is_range\": true}\n- SingleSelect: option name as a string (\"Done\"), option id, or {\"name\": \"Done\"} / {\"id\": \"abc123\"}\n- MultiSelect: array of option names, ids, or {\"name\"|\"id\"} objects ([\"Planning\", \"MCP\"]), or comma-separated string (\"Planning,MCP\")\n- Checklist: {\"options\": [{\"id\": \"1\", \"name\": \"Item\", \"color\": \"Pink\"}], \"selected_option_ids\": [\"1\"]}\n- Time: integer milliseconds (3600000)\n- Media (Files & images): {\"files\": [{\"id\": \"unique-file-id\", \"name\": \"resort.jpg\", \"url\": \"https://example.com/resort.jpg\", \"upload_type\": 1, \"file_type\": 1}]}. upload_type: 0=local, 1=network, 2=cloud; file_type: 0=other, 1=image, 2=link, 3=document, 4=archive, 5=video, 6=audio, 7=text. Use {\"files\": []} to clear. This attaches references; it does not upload binary file contents\n- Relation: {\"row_ids\": [\"<row-uuid>\", ...]} (every id must be an existing row of the relation's target database; unknown ids are rejected)\n- CreatedBy / LastEditedBy: read-only; query responses return exact decimal UID strings (for example \"9007199254740993\") or null when attribution is unavailable\nNull explicitly clears writable cells. Invalid cell shapes reject the entire mutation. Computed and read-only fields (CreatedTime, LastEditedTime, Summary, Translate, Rollup, Formula, Person, CreatedBy, LastEditedBy) cannot be set here; Formula values are read-only through these tools.",
+            "type": "object"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "document": {
+            "description": "Markdown body for the row page. On update, a supplied string replaces its existing body.",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "parse_link_as_link_preview": {
+            "description": "Show standalone Markdown links as rich previews. Defaults to false.",
+            "type": "boolean"
+          },
+          "row_id": {
+            "description": "Existing row ID from query-database or get-tasks in the specified database.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "cells",
+          "row_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-database-row",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "row_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Database Row"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete AppFlowy Database Rows"
+      },
+      "description": "Permanently delete up to 25 database rows and their row pages. Rows have no Trash, so review the exact row_ids from query-database first. The batch is rejected before changing data if any row ID is missing. Returns the deleted row IDs. After an uncertain result, query the database before retrying the batch.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "row_ids": {
+            "description": "Exact row IDs from query-database to delete together, up to 25.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 25,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "database_id",
+          "row_ids",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-database-rows",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "deleted_row_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "database_id",
+          "deleted_row_ids"
+        ],
+        "type": "object"
+      },
+      "title": "Delete AppFlowy Database Rows"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Database Property"
+      },
+      "description": "Create a property shared by every view of a database. Prefer a field_type name from the schema. SingleSelect and MultiSelect can include select_options; Relation requires relation.database_id; Formula requires formula.expression and is read-only in row tools. Formula expressions can reference a property name or ID with prop(\"Name\") or prop(\"<field_id>\"). Returns field_id and the equivalent property_id. Read get-database-fields after an uncertain creation before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "field_type": {
+            "description": "Prefer a supported type name. Numeric type IDs are also accepted (0 through 19), including 17=CreatedBy, 18=LastEditedBy and 19=Formula. CreatedBy and LastEditedBy are read-only. Formula requires its expression.",
+            "oneOf": [
+              {
+                "maximum": 19,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "RichText",
+                  "Number",
+                  "DateTime",
+                  "SingleSelect",
+                  "MultiSelect",
+                  "Checkbox",
+                  "URL",
+                  "Checklist",
+                  "LastEditedTime",
+                  "CreatedTime",
+                  "Relation",
+                  "Summary",
+                  "Translate",
+                  "Time",
+                  "Media",
+                  "Person",
+                  "Rollup",
+                  "CreatedBy",
+                  "LastEditedBy",
+                  "Formula"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "formula": {
+            "additionalProperties": false,
+            "description": "Required when field_type is Formula. `expression` is the formula source, e.g. prop(\"Price\") * prop(\"Qty\"); each prop(\"…\") argument may be a field id or an exact field name (resolved to the id server-side, so renames never break it). Unknown or ambiguous references are rejected. `format` is an optional number display format id applied when the result is numeric (0 = plain number, 1 = USD, 36 = Percent).",
+            "properties": {
+              "expression": {
+                "description": "Formula source. Reference properties with prop(\"Name\") or prop(\"<field_id>\").",
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "format": {
+                "description": "Number display format code for numeric results (0 = plain number, 1 = USD, 36 = Percent). Defaults to 0.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "expression"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "description": "Display name to set.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "relation": {
+            "additionalProperties": false,
+            "description": "Required when field_type is Relation. `database_id` is the UUID of the database that rows in this relation field point at.",
+            "properties": {
+              "database_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "database_id"
+            ],
+            "type": "object"
+          },
+          "select_options": {
+            "description": "Only valid when field_type is SingleSelect or MultiSelect. Each option's id is generated server-side; `color` is optional (auto-cycled when omitted).",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "enum": [
+                    "Purple",
+                    "Pink",
+                    "LightPink",
+                    "Orange",
+                    "Yellow",
+                    "Lime",
+                    "Green",
+                    "Aqua",
+                    "Blue",
+                    "Cream",
+                    "Mint",
+                    "Sky",
+                    "Lilac",
+                    "Pearl",
+                    "Sunset",
+                    "Coral",
+                    "Sapphire",
+                    "Moss",
+                    "Sand",
+                    "Charcoal"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "database_id",
+          "name",
+          "field_type",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-database-field",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "field_id": {
+            "type": "string"
+          },
+          "property_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field_id",
+          "property_id"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Database Property"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete AppFlowy Database Property"
+      },
+      "description": "Remove a database property from every view. Its old cell values will no longer be displayed; other properties and rows are preserved. The primary Title property cannot be deleted; rename it instead. Use a field_id from get-database-fields. Returns field_id and deleted. Read the fields after an uncertain result before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "field_id": {
+            "description": "Existing property ID from get-database-fields for this database.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "field_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-database-field",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "field_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field_id",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "title": "Delete AppFlowy Database Property"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Database Property"
+      },
+      "description": "Change a database property; supply at least one of name, field_type, select_options, relation or formula. Changes affect every view. The primary Title property can be renamed but cannot change type. Changing type does not convert existing values; incompatible cells can appear empty until rewritten with update-database-row. select_options REPLACES the complete list: retain every desired option, using its exact existing name to keep its ID; omitted options are removed. New options receive IDs and optional default colors. Type-specific settings reset when the type changes unless replacements are supplied. Formula cells are read-only through these tools; formula changes its expression and number display format. Returns field_id and updated.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "field_id": {
+            "description": "Existing property ID from get-database-fields for this database.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "field_type": {
+            "description": "Prefer a supported type name. Numeric type IDs are also accepted (0 through 19), including 17=CreatedBy, 18=LastEditedBy and 19=Formula. CreatedBy and LastEditedBy are read-only. Use formula to change a Formula expression.",
+            "oneOf": [
+              {
+                "maximum": 19,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "enum": [
+                  "RichText",
+                  "Number",
+                  "DateTime",
+                  "SingleSelect",
+                  "MultiSelect",
+                  "Checkbox",
+                  "URL",
+                  "Checklist",
+                  "LastEditedTime",
+                  "CreatedTime",
+                  "Relation",
+                  "Summary",
+                  "Translate",
+                  "Time",
+                  "Media",
+                  "Person",
+                  "Rollup",
+                  "CreatedBy",
+                  "LastEditedBy",
+                  "Formula"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "formula": {
+            "additionalProperties": false,
+            "description": "Replace the formula source/format. Only valid when the effective field_type is Formula. `expression` may reference properties as prop(\"Name\") or prop(\"<field_id>\") (references use field IDs); it must not reference this property itself. `format` is an optional Number display format code (0 = plain number, 36 = Percent).",
+            "properties": {
+              "expression": {
+                "description": "Formula source. Reference properties with prop(\"Name\") or prop(\"<field_id>\").",
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "format": {
+                "description": "Number display format code for numeric results (0 = plain number, 1 = USD, 36 = Percent). Defaults to 0.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "expression"
+            ],
+            "type": "object"
+          },
+          "name": {
+            "description": "Display name to set.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "relation": {
+            "additionalProperties": false,
+            "description": "Replace the relation target. Only valid when the effective field_type is Relation.",
+            "properties": {
+              "database_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "database_id"
+            ],
+            "type": "object"
+          },
+          "select_options": {
+            "description": "Complete replacement of select choices. Retain every desired existing option by its exact name; omitted choices are removed.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "enum": [
+                    "Purple",
+                    "Pink",
+                    "LightPink",
+                    "Orange",
+                    "Yellow",
+                    "Lime",
+                    "Green",
+                    "Aqua",
+                    "Blue",
+                    "Cream",
+                    "Mint",
+                    "Sky",
+                    "Lilac",
+                    "Pearl",
+                    "Sunset",
+                    "Coral",
+                    "Sapphire",
+                    "Moss",
+                    "Sand",
+                    "Charcoal"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "required": [
+          "database_id",
+          "field_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-database-field",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "field_id": {
+            "type": "string"
+          },
+          "field_type_id": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field_id",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Database Property"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Database View"
+      },
+      "description": "Add a view to an existing database and return its view_id, database_id and layout. Use get-databases and get-database-fields to discover IDs. A database container or one of its queryable views as parent_view_id adds a tab in that container; a document parent creates a view under that document. Board requires group_by_field_id; Calendar requires a DateTime calendar_field_id; Timeline requires timeline_field_id and optionally timeline_end_field_id. Form includes a read-only Respondent property: configure it with get-form/update-form and share it with the Form sharing tools. Chart requires chart.x_field_id. Dashboard starts empty; configure widgets with update-database-view. Plan limits apply to these layouts. Generate one request_id and reuse it on retry; it is required for Form and Chart. filters and sorts are saved with the view; their parameter descriptions define the condition codes and values. They do not configure Dashboard widgets. Read the current database views after an uncertain creation before retrying.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "calendar_field_id": {
+            "description": "DateTime property ID from get-database-fields. Required for a Calendar view.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "chart": {
+            "additionalProperties": false,
+            "description": "Chart display settings. A donut chart shows each category's share of the total; use count aggregation to compare category counts.",
+            "properties": {
+              "aggregation": {
+                "enum": [
+                  "count",
+                  "sum",
+                  "average",
+                  "min",
+                  "max"
+                ],
+                "type": "string"
+              },
+              "chart_type": {
+                "enum": [
+                  "bar",
+                  "line",
+                  "horizontal_bar",
+                  "donut"
+                ],
+                "type": "string"
+              },
+              "decimal_places": {
+                "maximum": 5,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "legend_position": {
+                "enum": [
+                  "auto",
+                  "off",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              "omit_empty_values": {
+                "type": "boolean"
+              },
+              "show_data_labels": {
+                "type": "boolean"
+              },
+              "sort": {
+                "enum": [
+                  "auto",
+                  "label_asc",
+                  "label_desc",
+                  "value_asc",
+                  "value_desc"
+                ],
+                "type": "string"
+              },
+              "x_field_id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "y_field_id": {
+                "description": "Number field required for sum/average/min/max; empty string clears the binding.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "filters": {
+            "description": "Filters applied to the new view. Multiple filters AND together.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "condition": {
+                  "description": "Condition codes depend on field type: Text/URL/Summary/Translate: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=starts_with, 5=ends_with, 6=is_empty, 7=is_not_empty. Number/Time: 0=equal, 1=not_equal, 2=greater, 3=less, 4=greater_or_equal, 5=less_or_equal, 6=is_empty, 7=is_not_empty. Select: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=is_empty, 5=is_not_empty; MultiSelect treats is/is_not as contains/not_contains. Checkbox: 0=checked, 1=unchecked. Checklist: 0=complete, 1=incomplete. Relation: 0=is_empty, 1=is_not_empty, 2=contains, 3=not_contains. Person/CreatedBy/LastEditedBy: 0=contains, 1=not_contains, 2=is_empty, 3=is_not_empty. Media: 0=is_empty, 1=is_not_empty. Date fields: 0=starts_on, 1=starts_before, 2=starts_after, 3=starts_on_or_before, 4=starts_on_or_after, 5=starts_between, 6=start_is_empty, 7=start_is_not_empty; 8..15 are the end-date equivalents. 16..21 mean start today/yesterday/tomorrow/this_week/last_week/next_week; 22..27 are the end-date equivalents. CreatedTime and LastEditedTime have no end date. Formula uses Text conditions, but formula evaluation is unavailable through these tools.",
+                  "maximum": 27,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_id": {
+                  "description": "Existing field ID from get-database-fields for this database.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Value for the selected field and condition: Text-like fields use a string. Number/Time accept a number or numeric string; Time uses integer milliseconds. Date fields accept epoch seconds or {start,end,timestamp} with optional epoch-second values. Select uses option ID strings in an array; Relation uses row UUIDs; Person uses user UUIDs; creator/editor fields use exact decimal user-ID strings. Checkbox and Checklist omit value. Empty/not-empty conditions omit value or use null."
+                }
+              },
+              "required": [
+                "field_id",
+                "condition"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "group_by_field_id": {
+            "description": "Required for Board layout. The field must be SingleSelect, MultiSelect, Checkbox, DateTime, Number, URL, RichText, CreatedBy, or LastEditedBy.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "layout": {
+            "default": "grid",
+            "description": "View layout. Board, Calendar, Timeline and Chart require their layout-specific field settings. Configure a new Form or Dashboard with its editing tools.",
+            "enum": [
+              "grid",
+              "board",
+              "calendar",
+              "timeline",
+              "form",
+              "dashboard",
+              "chart"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name to set.",
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "parent_view_id": {
+            "description": "Destination space, page or database container ID, as described by this tool. Discover it with get-spaces, search or get-databases.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "prev_view_id": {
+            "description": "Place the page/view immediately after this sibling in the destination parent.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Generate one UUID for this creation and reuse it on retry. Required for Form or Chart creation.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "sorts": {
+            "description": "Sort rows on the new view, evaluated in the given order (first = primary sort key).",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                },
+                "field_id": {
+                  "description": "Existing field ID from get-database-fields for this database.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field_id"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "timeline_end_field_id": {
+            "description": "Optional for Timeline layout. A different DateTime/CreatedTime/LastEditedTime field whose start is used as the bar's end.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "timeline_field_id": {
+            "description": "Required for Timeline layout. Field id used as each bar's start; must be DateTime, CreatedTime, or LastEditedTime.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "parent_view_id",
+          "name",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-view",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "layout": {
+            "enum": [
+              "grid",
+              "board",
+              "calendar",
+              "timeline",
+              "form",
+              "dashboard",
+              "chart"
+            ],
+            "type": "string"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_id",
+          "layout"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Database View"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get AppFlowy Database View Settings"
+      },
+      "description": "Read a database view's identity, Chart or Dashboard settings, saved filters and sorts, and settings_hash. Use query-database for rows. Pass the returned hash to update-database-view. Inspect a Dashboard widget's source view with another get-database-view call when you have access to it. Use get-form for Form questions and respondent copy.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-database-view",
+      "outputSchema": {
+        "properties": {
+          "chart": {
+            "type": "object"
+          },
+          "dashboard": {
+            "type": "object"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "layout": {
+            "type": "string"
+          },
+          "layout_settings": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "settings_hash": {
+            "type": "string"
+          },
+          "stored_filters": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "stored_sorts": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_id",
+          "name",
+          "layout",
+          "settings_hash",
+          "stored_filters",
+          "stored_sorts",
+          "layout_settings"
+        ],
+        "type": "object"
+      },
+      "title": "Get AppFlowy Database View Settings"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Edit AppFlowy Database View"
+      },
+      "description": "Change a view's saved filters or sorts, Chart settings, or Dashboard layout and global filters. First read get-database-view and pass its settings_hash as expected_settings_hash. A changed hash rejects the edit; read and review again before retrying. Omitted properties are preserved; supplied filter, sort and Dashboard layout lists replace their complete lists. Keep existing item IDs to preserve their settings, and omit IDs for new items. Dashboard edits accept up to 200 widgets and 16 source databases. Source views must be accessible, queryable views from their databases. Source rows and views are preserved when a widget is removed. Changing layout requires a new create-view call. Read current settings after an uncertain result.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "chart": {
+            "additionalProperties": false,
+            "description": "Chart display settings. A donut chart shows each category's share of the total; use count aggregation to compare category counts.",
+            "properties": {
+              "aggregation": {
+                "enum": [
+                  "count",
+                  "sum",
+                  "average",
+                  "min",
+                  "max"
+                ],
+                "type": "string"
+              },
+              "chart_type": {
+                "enum": [
+                  "bar",
+                  "line",
+                  "horizontal_bar",
+                  "donut"
+                ],
+                "type": "string"
+              },
+              "decimal_places": {
+                "maximum": 5,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "legend_position": {
+                "enum": [
+                  "auto",
+                  "off",
+                  "bottom"
+                ],
+                "type": "string"
+              },
+              "omit_empty_values": {
+                "type": "boolean"
+              },
+              "show_data_labels": {
+                "type": "boolean"
+              },
+              "sort": {
+                "enum": [
+                  "auto",
+                  "label_asc",
+                  "label_desc",
+                  "value_asc",
+                  "value_desc"
+                ],
+                "type": "string"
+              },
+              "x_field_id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "y_field_id": {
+                "description": "Number field required for sum/average/min/max; empty string clears the binding.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "dashboard": {
+            "additionalProperties": false,
+            "description": "Omitted properties are preserved. Supplying rows replaces the layout: add/remove/reorder rows or widgets and change height/width. Keep existing IDs from get-database-view; omit IDs for server-assigned new items. Removing a widget retains its source view and data. At most 200 widgets and 16 distinct source databases can be supplied in one edit.",
+            "properties": {
+              "global_filters": {
+                "description": "Replace global filters. Conditions and values use create-view's field-type rules. Targets map the same field type in source databases used by the widgets. Select options are matched by name across databases.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "condition": {
+                      "description": "Condition codes depend on field type: Text/URL/Summary/Translate: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=starts_with, 5=ends_with, 6=is_empty, 7=is_not_empty. Number/Time: 0=equal, 1=not_equal, 2=greater, 3=less, 4=greater_or_equal, 5=less_or_equal, 6=is_empty, 7=is_not_empty. Select: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=is_empty, 5=is_not_empty; MultiSelect treats is/is_not as contains/not_contains. Checkbox: 0=checked, 1=unchecked. Checklist: 0=complete, 1=incomplete. Relation: 0=is_empty, 1=is_not_empty, 2=contains, 3=not_contains. Person/CreatedBy/LastEditedBy: 0=contains, 1=not_contains, 2=is_empty, 3=is_not_empty. Media: 0=is_empty, 1=is_not_empty. Date fields: 0=starts_on, 1=starts_before, 2=starts_after, 3=starts_on_or_before, 4=starts_on_or_after, 5=starts_between, 6=start_is_empty, 7=start_is_not_empty; 8..15 are the end-date equivalents. 16..21 mean start today/yesterday/tomorrow/this_week/last_week/next_week; 22..27 are the end-date equivalents. CreatedTime and LastEditedTime have no end date. Formula uses Text conditions, but formula evaluation is unavailable through these tools.",
+                      "maximum": 27,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "id": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "targets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "database_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "field_id": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "database_id",
+                          "field_id"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 16,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "value": {
+                      "description": "Value for the selected field and condition: Text-like fields use a string. Number/Time accept a number or numeric string; Time uses integer milliseconds. Date fields accept epoch seconds or {start,end,timestamp} with optional epoch-second values. Select uses option ID strings in an array; Relation uses row UUIDs; Person uses user UUIDs; creator/editor fields use exact decimal user-ID strings. Checkbox and Checklist omit value. Empty/not-empty conditions omit value or use null."
+                    }
+                  },
+                  "required": [
+                    "condition",
+                    "targets"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "rows": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "height": {
+                      "description": "Row height in pixels.",
+                      "maximum": 1200,
+                      "minimum": 240,
+                      "type": "integer"
+                    },
+                    "id": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "widgets": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "database_id": {
+                            "description": "Optional database ID for this source view. When provided, it must match that view's database.",
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "id": {
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "view_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "width": {
+                            "description": "Widget width in a 12-column row.",
+                            "maximum": 12,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "view_id",
+                          "width"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 200,
+                      "minItems": 1,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "height",
+                    "widgets"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "show_icons_in_heading": {
+                "type": "boolean"
+              },
+              "show_widget_titles": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "expected_settings_hash": {
+            "description": "Use the current hash from get-database-view; changed settings require a fresh read and review.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "filters": {
+            "description": "Filters applied to the new view. Multiple filters AND together.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "condition": {
+                  "description": "Condition codes depend on field type: Text/URL/Summary/Translate: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=starts_with, 5=ends_with, 6=is_empty, 7=is_not_empty. Number/Time: 0=equal, 1=not_equal, 2=greater, 3=less, 4=greater_or_equal, 5=less_or_equal, 6=is_empty, 7=is_not_empty. Select: 0=is, 1=is_not, 2=contains, 3=not_contains, 4=is_empty, 5=is_not_empty; MultiSelect treats is/is_not as contains/not_contains. Checkbox: 0=checked, 1=unchecked. Checklist: 0=complete, 1=incomplete. Relation: 0=is_empty, 1=is_not_empty, 2=contains, 3=not_contains. Person/CreatedBy/LastEditedBy: 0=contains, 1=not_contains, 2=is_empty, 3=is_not_empty. Media: 0=is_empty, 1=is_not_empty. Date fields: 0=starts_on, 1=starts_before, 2=starts_after, 3=starts_on_or_before, 4=starts_on_or_after, 5=starts_between, 6=start_is_empty, 7=start_is_not_empty; 8..15 are the end-date equivalents. 16..21 mean start today/yesterday/tomorrow/this_week/last_week/next_week; 22..27 are the end-date equivalents. CreatedTime and LastEditedTime have no end date. Formula uses Text conditions, but formula evaluation is unavailable through these tools.",
+                  "maximum": 27,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "field_id": {
+                  "description": "Existing field ID from get-database-fields for this database.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "value": {
+                  "description": "Value for the selected field and condition: Text-like fields use a string. Number/Time accept a number or numeric string; Time uses integer milliseconds. Date fields accept epoch seconds or {start,end,timestamp} with optional epoch-second values. Select uses option ID strings in an array; Relation uses row UUIDs; Person uses user UUIDs; creator/editor fields use exact decimal user-ID strings. Checkbox and Checklist omit value. Empty/not-empty conditions omit value or use null."
+                }
+              },
+              "required": [
+                "field_id",
+                "condition"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "sorts": {
+            "description": "Sort rows on the new view, evaluated in the given order (first = primary sort key).",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
+                  "type": "string"
+                },
+                "field_id": {
+                  "description": "Existing field ID from get-database-fields for this database.",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "expected_settings_hash",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-database-view",
+      "outputSchema": {
+        "properties": {
+          "chart": {
+            "type": "object"
+          },
+          "dashboard": {
+            "type": "object"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "layout": {
+            "type": "string"
+          },
+          "layout_settings": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "settings_hash": {
+            "type": "string"
+          },
+          "stored_filters": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "stored_sorts": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_id",
+          "name",
+          "layout",
+          "settings_hash",
+          "stored_filters",
+          "stored_sorts",
+          "layout_settings"
+        ],
+        "type": "object"
+      },
+      "title": "Edit AppFlowy Database View"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get AppFlowy Tasks"
+      },
+      "description": "Read database rows as tasks, with their title, status, due date, progress, related tasks and categories. Returns tasks, a roles mapping of the fields used, valid status options, and pagination. Fields are detected by name and type; status_field, due_field and progress_field override detection. Filter by status or due_before/due_after. Results sort by due date when available. Filtering and sorting are limited to 1,000 rows inspected. total_rows may be null; continue with next_cursor while has_more is true, even on a short page. Use query-database for other fields, filters or saved views.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "due_after": {
+            "description": "Keep tasks due on or after this ISO date / epoch seconds.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "due_before": {
+            "description": "Keep tasks due on or before this ISO date / epoch seconds.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "due_field": {
+            "description": "Override due-date-role detection with a DateTime field name or id.",
+            "type": "string"
+          },
+          "page_size": {
+            "default": 50,
+            "description": "Maximum items requested in this page; continuation follows this tool's pagination rules.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "progress_field": {
+            "description": "Override progress-role detection with a Checkbox/Number/Checklist field name or id.",
+            "type": "string"
+          },
+          "start_cursor": {
+            "description": "Opaque cursor returned by the previous response; restart pagination when changing filters or sorts.",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "status": {
+            "description": "Status option name/id, or an array (rows matching ANY entry pass).",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "status_field": {
+            "description": "Override status-role detection with a SingleSelect field name or id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-tasks",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles": {
+            "type": "object"
+          },
+          "tasks": {
+            "type": "array"
+          },
+          "total_rows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total_rows_is_exact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "database_id",
+          "tasks",
+          "has_more",
+          "next_cursor",
+          "total_rows",
+          "total_rows_is_exact",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "title": "Get AppFlowy Tasks"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Task"
+      },
+      "description": "Create a task row with title and optional status, due dates, progress, related rows, categories and a Markdown document. Uses the same field-role detection as get-tasks. Status and category options must exist; related row IDs must belong to the relation's target database. Returns row_id. Use create-database-row for properties outside the task roles.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "MultiSelect option names or ids. Unknown options are rejected with the valid list.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category_field": {
+            "description": "MultiSelect field name or id. Required only when the database has several MultiSelect fields.",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "document": {
+            "description": "Markdown body for the task's row document.",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "due_date": {
+            "description": "ISO date (\"2026-08-01\" or \"2026-08-01T15:00:00Z\") or epoch seconds. A bare date is all-day; a value with a time component sets include_time.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "due_field": {
+            "description": "Override due-date-role detection with a DateTime field name or id.",
+            "type": "string"
+          },
+          "end_date": {
+            "description": "Range end (same formats as due_date). Requires due_date; marks the cell as a range.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "progress": {
+            "description": "Boolean when the progress role is a Checkbox field, number when it is a Number field.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "progress_field": {
+            "description": "Override progress-role detection with a Checkbox/Number/Checklist field name or id.",
+            "type": "string"
+          },
+          "related": {
+            "description": "Row ids to link into a Relation field. Each id must exist in the relation's target database.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "related_field": {
+            "description": "Relation field name or id. Required only when the database has several Relation fields.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status option name or id. Unknown options are rejected with the valid list.",
+            "type": "string"
+          },
+          "status_field": {
+            "description": "Override status-role detection with a SingleSelect field name or id.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title text to set.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "title",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-task",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "row_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Task"
+      },
+      "description": "Update the supplied task fields on an existing row; omitted cells are preserved. Use get-tasks to discover the field roles and valid status options. Supports title, status, dates, progress, related rows, categories and the row document. Use update-database-row to clear a cell with null or edit other properties. Returns row_id.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "MultiSelect option names or ids. Unknown options are rejected with the valid list.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category_field": {
+            "description": "MultiSelect field name or id. Required only when the database has several MultiSelect fields.",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "document": {
+            "description": "Markdown body for the task's row document.",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "due_date": {
+            "description": "ISO date (\"2026-08-01\" or \"2026-08-01T15:00:00Z\") or epoch seconds. A bare date is all-day; a value with a time component sets include_time.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "due_field": {
+            "description": "Override due-date-role detection with a DateTime field name or id.",
+            "type": "string"
+          },
+          "end_date": {
+            "description": "Range end (same formats as due_date). Requires due_date; marks the cell as a range.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "progress": {
+            "description": "Boolean when the progress role is a Checkbox field, number when it is a Number field.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "progress_field": {
+            "description": "Override progress-role detection with a Checkbox/Number/Checklist field name or id.",
+            "type": "string"
+          },
+          "related": {
+            "description": "Row ids to link into a Relation field. Each id must exist in the relation's target database.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "related_field": {
+            "description": "Relation field name or id. Required only when the database has several Relation fields.",
+            "type": "string"
+          },
+          "row_id": {
+            "description": "Existing row ID from query-database or get-tasks in the specified database.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status option name or id. Unknown options are rejected with the valid list.",
+            "type": "string"
+          },
+          "status_field": {
+            "description": "Override status-role detection with a SingleSelect field name or id.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title text to set.",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "row_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-task",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "row_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_id"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Task"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get AppFlowy Reminders"
+      },
+      "description": "List your reminders in this workspace, ordered by scheduled time. Other members' reminders are private. Filter by object_id for a page or view, or row_id for a database row. Returns reminders and total; scheduled_at uses epoch seconds, and is_ack indicates whether the scheduled time has passed. Use the returned reminder IDs for update-reminder or delete-reminder.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "object_id": {
+            "description": "Page or view ID associated with the reminder, from search or get-databases.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "row_id": {
+            "description": "Existing row ID from query-database or get-tasks in the specified database.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "get-reminders",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "reminders": {
+            "type": "array"
+          },
+          "total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reminders",
+          "total"
+        ],
+        "type": "object"
+      },
+      "title": "Get AppFlowy Reminders"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create AppFlowy Reminder"
+      },
+      "description": "Create a private reminder for yourself on object_id, a page or database view. scheduled_at accepts an ISO date/time or epoch seconds. For a database row's date-cell reminder, also supply database_id and row_id; choose date_field when needed. Existing dates and date ranges are preserved; an empty date cell starts at scheduled_at. This replaces that cell's reminder link. For a document block, supply block_id instead of row_id. The reminder appears in your inbox when due. Returns the reminder.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "description": "Document block the reminder is anchored to (mutually exclusive with row_id).",
+            "type": "string"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID from get-databases (databases[].id) or create-pages. Do not substitute a page/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "date_field": {
+            "description": "DateTime field name or id to stamp. Defaults to the row's due-date role.",
+            "type": "string"
+          },
+          "include_time": {
+            "description": "Defaults to true when scheduled_at carries a time component.",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Reminder message text.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "object_id": {
+            "description": "The page/view id this reminder is attached to (for a database row, a view of that database).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "row_id": {
+            "description": "Database row whose date cell should carry the reminder. Requires database_id.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "scheduled_at": {
+            "description": "When to fire: ISO date (\"2026-08-01T09:00:00Z\") or epoch seconds.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": {
+            "description": "Title text to set.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "scheduled_at",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-reminder",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "reminder": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "reminder"
+        ],
+        "type": "object"
+      },
+      "title": "Create AppFlowy Reminder"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Reminder"
+      },
+      "description": "Update your reminder using an ID from get-reminders. Omitted properties are preserved. Changing scheduled_at reactivates a read or archived reminder and updates whether its scheduled time has passed. Supply at least one change. Returns the updated reminder.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "is_read": {
+            "description": "True marks the reminder read; false marks it unread.",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "Reminder message text.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "reminder_id": {
+            "description": "Existing reminder ID from get-reminders.",
+            "type": "string"
+          },
+          "scheduled_at": {
+            "description": "New fire time: ISO date or epoch seconds.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "title": {
+            "description": "Title text to set.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reminder_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-reminder",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "reminder": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "reminder"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Reminder"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete AppFlowy Reminder"
+      },
+      "description": "Delete your reminder using an ID from get-reminders. A linked database date cell keeps its date. Returns deleted_reminder_id; use create-reminder to attach a new reminder later.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "reminder_id": {
+            "description": "Existing reminder ID from get-reminders.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reminder_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-reminder",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "deleted_reminder_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted_reminder_id"
+        ],
+        "type": "object"
+      },
+      "title": "Delete AppFlowy Reminder"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get AppFlowy Form"
+      },
+      "description": "Read a Form's respondent title and description, included questions in display order, available fields, Respondent binding and settings_hash. Pass the Form view_id, not its database container or Responses grid. Use get-database-fields for field types and select choices, query-database for responses, and get-form-share for its link. Question labels are shared database property names; changing them affects all views. The respondent title differs from the sidebar name. The hash tracks settings, field definitions and question order; response-row changes do not invalidate it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-form",
+      "outputSchema": {
+        "properties": {
+          "available_fields": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "respondent_field_id": {
+            "type": "string"
+          },
+          "settings_hash": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_id",
+          "name",
+          "title",
+          "description",
+          "settings_hash",
+          "respondent_field_id",
+          "questions",
+          "available_fields"
+        ],
+        "type": "object"
+      },
+      "title": "Get AppFlowy Form"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Configure AppFlowy Form"
+      },
+      "description": "Configure a Form after reading get-form; pass its settings_hash as expected_settings_hash. Omitted top-level properties are preserved. title and description change respondent copy; empty strings clear it and an empty title displays Untitled form. The questions array REPLACES the complete included question list in array order: retain every intended question, omit fields to hide them, or use [] to hide all. Hiding never deletes fields or response data. Retained questions preserve omitted settings. Input questions use field_id, required, description, description_visible and long_answer; do not send the display-only name, field_type or order. A supplied description becomes visible unless description_visible=false. long_answer=true applies only to RichText. Supported fields are RichText, Number, DateTime, SingleSelect, MultiSelect, Checkbox, URL and Media; Respondent and computed fields cannot be questions. At most 128 questions and 100 options per select question. Use database-field tools for shared labels or choices. Read and review again after a changed hash or uncertain edit. Sharing is a separate step.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "Respondent description; empty string clears it. Up to 8192 UTF-8 bytes.",
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "expected_settings_hash": {
+            "description": "Current settings_hash from get-form, not get-database-view.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "questions": {
+            "description": "Full included question list in display order. Omitted database fields are hidden, not deleted.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                "description_visible": {
+                  "type": "boolean"
+                },
+                "field_id": {
+                  "description": "Existing supported field ID from get-database-fields or get-form.available_fields.",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "long_answer": {
+                  "type": "boolean"
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "field_id"
+              ],
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "title": {
+            "description": "Respondent title, separate from the sidebar name. Up to 256 UTF-8 bytes.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact target page or view ID from search, get-databases or a creation result.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "expected_settings_hash",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-form",
+      "outputSchema": {
+        "properties": {
+          "available_fields": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "database_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "respondent_field_id": {
+            "type": "string"
+          },
+          "settings_hash": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "view_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id",
+          "database_id",
+          "name",
+          "title",
+          "description",
+          "settings_hash",
+          "respondent_field_id",
+          "questions",
+          "available_fields"
+        ],
+        "type": "object"
+      },
+      "title": "Configure AppFlowy Form"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get AppFlowy Form Sharing"
+      },
+      "description": "Read the Form's sharing policy and link using its exact database_id and Form view_id. Requires full access to manage sharing, even for this read. share=null means no active link; expired or closed links can still have a policy. Reuse an existing link when it suits the request. Share URLs grant access: return them only in the requested result and keep them out of unrelated pages and logs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "database_id": {
+            "description": "Database ID returned by get-form or get-databases; never a container/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact Form view ID from create-view or get-databases; never the container or Responses grid.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "view_id"
+        ],
+        "type": "object"
+      },
+      "name": "get-form-share",
+      "outputSchema": {
+        "properties": {
+          "share": {
+            "properties": {
+              "anonymous": {
+                "type": "boolean"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expires_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "share_url": {
+                "type": "string"
+              },
+              "submission_access": {
+                "enum": [
+                  "none"
+                ],
+                "type": "string"
+              },
+              "tier": {
+                "enum": [
+                  "workspace",
+                  "public",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "share"
+        ],
+        "type": "object"
+      },
+      "title": "Get AppFlowy Form Sharing"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Share AppFlowy Form"
+      },
+      "description": "Create a Form sharing link after sharing is authorized. Configure and review the Form first, then get-form-share: reuse a suitable existing link or change it with update-form-share. Create never replaces an existing link. The audience defaults to workspace, for authenticated workspace Owners and Members. Use public only when the user requests anyone-with-link access; public responses are always anonymous. closed keeps the link but refuses submissions. expires_at must be a future RFC3339 timestamp. Workspace policy may prohibit public sharing. Requires full sharing access. Use get-form-share before retrying an uncertain create; never rotate to recover it. Return share_url when present; if absent, report that no share URL is available.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "anonymous": {
+            "description": "Omit member identity for Workspace submissions. Public always forces true.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID returned by get-form or get-databases; never a container/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Future RFC3339 timestamp. On update/reset omit to preserve, null to clear. Reset clears inherited expired timestamps.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier": {
+            "description": "Workspace requires authenticated workspace Owners/Members. Public allows anyone with the link and forces anonymity. Closed rejects submissions.",
+            "enum": [
+              "workspace",
+              "public",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact Form view ID from create-view or get-databases; never the container or Responses grid.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "create-form-share",
+      "outputSchema": {
+        "properties": {
+          "share": {
+            "properties": {
+              "anonymous": {
+                "type": "boolean"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expires_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "share_url": {
+                "type": "string"
+              },
+              "submission_access": {
+                "enum": [
+                  "none"
+                ],
+                "type": "string"
+              },
+              "tier": {
+                "enum": [
+                  "workspace",
+                  "public",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "share"
+        ],
+        "type": "object"
+      },
+      "title": "Share AppFlowy Form"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Update AppFlowy Form Sharing"
+      },
+      "description": "Change an existing Form link's audience, anonymity or expiry without changing its URL. First read get-form-share; share=null means create-form-share is needed. Supply at least one setting; omitted settings are preserved. expires_at=null clears expiry; a future RFC3339 timestamp replaces it. tier=closed pauses submissions; workspace admits authenticated Owners and Members. Public responses are always anonymous. Moving public to workspace or closed without anonymous restores false. A workspace policy disabling public sharing still permits restricting, closing or revoking a link. Requires full sharing access. Read current sharing before retrying an uncertain edit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "anonymous": {
+            "description": "Omit member identity for Workspace submissions. Public always forces true.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID returned by get-form or get-databases; never a container/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Future RFC3339 timestamp. On update/reset omit to preserve, null to clear. Reset clears inherited expired timestamps.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier": {
+            "description": "Workspace requires authenticated workspace Owners/Members. Public allows anyone with the link and forces anonymity. Closed rejects submissions.",
+            "enum": [
+              "workspace",
+              "public",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact Form view ID from create-view or get-databases; never the container or Responses grid.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "update-form-share",
+      "outputSchema": {
+        "properties": {
+          "share": {
+            "properties": {
+              "anonymous": {
+                "type": "boolean"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expires_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "share_url": {
+                "type": "string"
+              },
+              "submission_access": {
+                "enum": [
+                  "none"
+                ],
+                "type": "string"
+              },
+              "tier": {
+                "enum": [
+                  "workspace",
+                  "public",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "share"
+        ],
+        "type": "object"
+      },
+      "title": "Update AppFlowy Form Sharing"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Revoke AppFlowy Form Sharing"
+      },
+      "description": "Revoke the Form's current link when revocation is authorized. Already unshared is success. Its URL becomes invalid; the Form, properties and responses are preserved. For a temporary pause use update-form-share with tier=closed. Creating a link later produces a different URL. Requires MCP admin scope and full sharing access.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID returned by get-form or get-databases; never a container/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact Form view ID from create-view or get-databases; never the container or Responses grid.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "delete-form-share",
+      "outputSchema": {
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "type": "object"
+      },
+      "title": "Revoke AppFlowy Form Sharing"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Rotate AppFlowy Form Sharing Link"
+      },
+      "description": "Replace the Form's sharing link only when the user authorizes URL rotation, for example after a leak. Old URLs become invalid. Use update-form-share for ordinary policy changes. Omitted settings inherit the existing policy; an inherited expired timestamp is cleared. expires_at=null also clears expiry. If no active link exists, creation defaults apply. Requires MCP admin scope and full sharing access. After uncertainty, call get-form-share and inspect the current link; NEVER automatically repeat reset because that would invalidate the replacement. Return the provided share_url when available.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "anonymous": {
+            "description": "Omit member identity for Workspace submissions. Public always forces true.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "const": true,
+            "description": "Set true only when the user's request or approval authorizes this specific change. Existing authorization need not be requested again.",
+            "type": "boolean"
+          },
+          "database_id": {
+            "description": "Database ID returned by get-form or get-databases; never a container/view ID.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Future RFC3339 timestamp. On update/reset omit to preserve, null to clear. Reset clears inherited expired timestamps.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier": {
+            "description": "Workspace requires authenticated workspace Owners/Members. Public allows anyone with the link and forces anonymity. Closed rejects submissions.",
+            "enum": [
+              "workspace",
+              "public",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "view_id": {
+            "description": "Exact Form view ID from create-view or get-databases; never the container or Responses grid.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database_id",
+          "view_id",
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "name": "reset-form-share",
+      "outputSchema": {
+        "properties": {
+          "share": {
+            "properties": {
+              "anonymous": {
+                "type": "boolean"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expires_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "share_url": {
+                "type": "string"
+              },
+              "submission_access": {
+                "enum": [
+                  "none"
+                ],
+                "type": "string"
+              },
+              "tier": {
+                "enum": [
+                  "workspace",
+                  "public",
+                  "closed"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "share"
+        ],
+        "type": "object"
+      },
+      "title": "Rotate AppFlowy Form Sharing Link"
+    }
+  ],
+  "tools_integrity": {
+    "algorithm": "sha-256",
+    "digest": "d801992edde4b28e327e76568c864970d0e6b9836f3a9b480a997a3067b94db9",
+    "tool_count": 45,
+    "version": "25"
+  }
+}
