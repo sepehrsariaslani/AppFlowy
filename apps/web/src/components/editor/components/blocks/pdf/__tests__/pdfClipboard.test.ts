@@ -4,6 +4,7 @@ import { ReactEditor, withReact } from 'slate-react';
 
 import { withYjs, YjsEditor } from '@/application/slate-yjs';
 import { withTestingYDoc } from '@/application/slate-yjs/__tests__/withTestingYjsEditor';
+import { withYHistory, YHistoryEditor } from '@/application/slate-yjs/plugins/withHistory';
 import { slateContentInsertToYData, yDocToSlateContent } from '@/application/slate-yjs/utils/convert';
 import { AlignType, BlockType, CollabOrigin, YjsEditorKey } from '@/application/types';
 import { withInsertData } from '@/components/editor/plugins/withInsertData';
@@ -12,6 +13,7 @@ jest.mock('@/utils/file', () => ({
   FileHandler: jest.fn().mockImplementation(() => ({
     handleFileUpload: async (file: File) => ({ id: file.name, url: `blob:${file.name}` }),
     cleanup: async () => undefined,
+    releaseUrl: () => undefined,
   })),
 }));
 
@@ -29,7 +31,7 @@ function setup(nodes = [paragraph()]) {
   const doc = withTestingYDoc('pdf-clipboard');
   slateContentInsertToYData('pdf-clipboard', 0, nodes, doc);
   const editor = withInsertData(
-    withReact(withYjs(createEditor(), doc, { readOnly: false, localOrigin: CollabOrigin.Local }))
+    withReact(withYHistory(withYjs(createEditor(), doc, { readOnly: false, localOrigin: CollabOrigin.Local })))
   ) as YjsEditor;
   editor.connect();
   editor.select(editor.start([0]));
@@ -149,4 +151,59 @@ it('does not start a file paste in read-only mode', async () => {
   expect(editor.children).toHaveLength(1);
   expect(editor.children[0]).toMatchObject({ type: BlockType.Paragraph });
   expect(upload).not.toHaveBeenCalled();
+});
+
+it('inserts a mixed attachment batch as a single structural undo item', async () => {
+  const editor = setup() as YHistoryEditor;
+  const original = JSON.stringify(editor.children);
+  const never = new Promise<string>(() => undefined);
+  editor.uploadFile = () => never;
+
+  editor.insertData({
+    files: [new File(['image'], 'photo.png', { type: 'image/png' }),
+      new File(['pdf'], 'paper.pdf', { type: 'application/pdf' }),
+      new File(['text'], 'notes.txt', { type: 'text/plain' })],
+    getData: () => '',
+    types: ['Files'],
+  } as unknown as DataTransfer);
+
+  await waitFor(() => expect(editor.children.map((node) => (node as Element).type))
+    .toEqual([BlockType.ImageBlock, BlockType.PDFBlock, BlockType.FileBlock, BlockType.Paragraph]));
+  expect(editor.undoManager.undoStack).toHaveLength(1);
+  editor.undo();
+  expect(JSON.stringify(editor.children)).toBe(original);
+  editor.redo();
+  expect(editor.children).toHaveLength(4);
+});
+
+it.each(['reject', 'empty'] as const)('marks a failed ordinary file upload (%s) and retains its recovery id', async (failure) => {
+  const editor = setup();
+  editor.uploadFile = async () => {
+    if (failure === 'reject') throw new Error('offline');
+    return '';
+  };
+  editor.insertData({
+    files: [new File(['text'], 'notes.txt')],
+    getData: () => '',
+    types: ['Files'],
+  } as unknown as DataTransfer);
+  await waitFor(() => expect(editor.children[0]).toMatchObject({
+    type: BlockType.FileBlock,
+    data: { pending_upload_id: '', retry_local_url: 'notes.txt', upload_error: true },
+  }));
+});
+
+it.each(['undo', 'readOnly', 'uploadChanged'] as const)('does not apply a late result after %s', async (change) => {
+  const editor = setup() as YHistoryEditor;
+  let finish!: (url: string) => void;
+  editor.uploadFile = () => new Promise((resolve) => { finish = resolve; });
+  pastePDF(editor);
+  await waitFor(() => expect(finish).toBeDefined());
+  if (change === 'undo') editor.undo();
+  if (change === 'readOnly') editor.readOnly = true;
+  if (change === 'uploadChanged') editor.uploadFile = async () => 'https://other.example/file';
+  const before = JSON.stringify(editor.children);
+  finish('https://example.com/report.pdf');
+  await settleFilePaste();
+  expect(JSON.stringify(editor.children)).toBe(before);
 });

@@ -1,29 +1,24 @@
 import { t } from 'i18next';
-import { Element, Node, Path, Range, Text } from 'slate';
+import { Element, Node } from 'slate';
 import { ReactEditor } from 'slate-react';
 
 import { isDatabaseBlockType } from '@/application/database-block';
 import { YjsEditor } from '@/application/slate-yjs';
-import { CustomEditor } from '@/application/slate-yjs/command';
 import { SOFT_BREAK_TYPES } from '@/application/slate-yjs/command/const';
-import { findSlateEntryByBlockId, getBlockEntry, isInsideSimpleTableCell } from '@/application/slate-yjs/utils/editor';
-import { BlockType, FieldURLType, FileBlockData, YjsEditorKey } from '@/application/types';
+import { getBlockEntry, isInsideSimpleTableCell } from '@/application/slate-yjs/utils/editor';
+import { BlockType, YjsEditorKey } from '@/application/types';
 import { notify } from '@/components/_shared/notify';
 import { extractAppFlowyClipboardFragment } from '@/components/editor/clipboard/appflowy-fragment';
 import { stripInlineCommentIds } from '@/components/editor/clipboard/inline-comment-metadata';
 import { containsSimpleTableBlocks, extractTSVFromTableFragment } from '@/components/editor/clipboard/table-fragment';
-import { uploadImageBlocks } from '@/components/editor/components/blocks/image/image-upload';
-import { reportImageUploadError } from '@/components/editor/components/blocks/image/image-upload-state';
-import { reportPDFUploadError } from '@/components/editor/components/blocks/pdf/pdf-block-state';
 import { insertFirstBodyFiles } from '@/components/editor/plugins/insert-first-body-files';
+import { pasteAttachments } from '@/components/editor/plugins/paste-attachments';
 import { convertSlateFragmentTo } from '@/components/editor/utils/fragment';
 import {
   insertBlocksAtCaret,
   shouldMergeFirstFragmentNodeInline,
 } from '@/components/editor/utils/insert-blocks-at-caret';
-import { FileHandler } from '@/utils/file';
 import { Log } from '@/utils/log';
-import { createPendingUploadId } from '@/utils/pending-upload';
 import { isSingleURLText } from '@/utils/url';
 
 type BlockElement = Element & { blockId?: string };
@@ -151,239 +146,17 @@ export const withInsertData = (editor: ReactEditor) => {
       // Malformed fragment data — fall through to other handlers.
     }
 
-    // Do something with the data...
-    const fileArray = Array.from(data.files);
-    const { selection } = editor;
+    const files = Array.from(data.files ?? []);
 
-    if (!entry) return;
-
-    const [node] = entry;
-
-    if (!node) return;
-
-    const blockId = node.blockId;
-
-    // A browser clipboard can carry both a file and its HTML <img>. The file
-    // handler below owns that paste; parsing the HTML as well inserts a duplicate.
-    if (!fileArray.length) insertData(data);
-
-    if (blockId && fileArray.length > 0 && selection) {
-      if (e.isElementReadOnly(node)) return;
-      const sourceRoot = e.sharedRoot;
-      const sourcePath = entry[1];
-      const sourceSnapshot = JSON.stringify(node);
-      const replaceEmptyParagraph =
-        Range.isCollapsed(selection) &&
-        node.type === BlockType.Paragraph &&
-        node.children.length === 1 &&
-        Element.isElement(node.children[0]) &&
-        node.children[0].type === YjsEditorKey.text &&
-        node.children[0].children.every((child) => Text.isText(child) && child.text === '');
-
-      const canWrite = () =>
-        YjsEditor.connected(e) &&
-        e.sharedRoot === sourceRoot &&
-        !e.readOnly &&
-        (!e.firstBody || e.firstBody.allowSlateMutation());
-      const unchangedAnchor = () => {
-        if (!canWrite()) return false;
-        const current = findSlateEntryByBlockId(e, blockId);
-
-        return !!current &&
-          Path.equals(current[1], sourcePath) &&
-          !e.isElementReadOnly(current[0]) &&
-          JSON.stringify(current[0]) === sourceSnapshot;
-      };
-
-      void (async () => {
-        let newBlockId: string = blockId;
-        let insertedCount = 0;
-        const pendingUploads: Promise<void>[] = [];
-
-        // One handler for the whole batch — each `new FileHandler()` opens
-        // its own IDB connection promise, so reusing avoids that overhead.
-        const fileHandler = new FileHandler();
-
-        // Best-effort: a missing local snapshot must not block the remote
-        // upload (IndexedDB may be unavailable in private mode or over
-        // quota). Persist every snapshot in parallel so paste latency
-        // scales with the slowest IDB write, not the sum.
-        const fileIds = await Promise.all(
-          fileArray.map(async (file) => {
-            if (file.type.startsWith('image/')) return '';
-            try {
-              const res = await fileHandler.handleFileUpload(file);
-
-              // Paste path never renders the local preview itself — the
-              // block creates its own object URL via `getStoredFile`.
-              // Revoke the one created here so it doesn't leak until the
-              // tab unloads.
-              URL.revokeObjectURL(res.url);
-              return res.id;
-            } catch (err) {
-              Log.warn('withInsertData: failed to persist local snapshot for pasted file', err);
-              return '';
-            }
-          })
-        );
-
-        // The asynchronous local snapshot write must not move a paste to a
-        // different selection, changed block, locked page or another document.
-        if (!unchangedAnchor() || !e.selection || !Range.equals(selection, e.selection)) {
-          await Promise.all(fileIds.filter(Boolean).map((id) => fileHandler.cleanup(id).catch(() => undefined)));
-          return;
-        }
-
-        for (let i = 0; i < fileArray.length; i++) {
-          const file = fileArray[i];
-          const fileId = fileIds[i];
-          const pendingUploadId = createPendingUploadId();
-          const isImage = file.type.startsWith('image/');
-          const isPDF = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-          let insertedBlockId: string | undefined;
-
-          if (isImage) {
-            insertedBlockId = CustomEditor.addBelowBlock(e, newBlockId, BlockType.ImageBlock, {});
-            newBlockId = insertedBlockId || newBlockId;
-            if (insertedBlockId) {
-              insertedCount++;
-              const imageId = insertedBlockId;
-
-              pendingUploads.push(
-                uploadImageBlocks({
-                  editor: e,
-                  blockId: imageId,
-                  files: [file],
-                  uploadFile: e.uploadFile,
-                  onError: (error) => reportImageUploadError(e, imageId, error),
-                })
-              );
-            }
-
-            continue;
-          } else {
-            const data = {
-              url: '',
-              name: file.name,
-              uploaded_at: Date.now(),
-              url_type: FieldURLType.Upload,
-              retry_local_url: fileId,
-              pending_upload_id: pendingUploadId,
-            } as FileBlockData;
-
-            insertedBlockId = CustomEditor.addBelowBlock(
-              e,
-              newBlockId,
-              isPDF ? BlockType.PDFBlock : BlockType.FileBlock,
-              data
-            );
-            newBlockId = insertedBlockId || newBlockId;
-          }
-
-          if (insertedBlockId) {
-            insertedCount++;
-            pendingUploads.push(
-              (async () => {
-                let url: string | undefined;
-                let uploadError: unknown;
-
-                try {
-                  url = await e.uploadFile?.(file);
-                } catch (error) {
-                  uploadError = error;
-                  // PDF placeholders retain their local file for retry.
-                }
-
-                if (!canWrite()) return;
-                if (!url) {
-                  const entry = isPDF && findSlateEntryByBlockId(e, insertedBlockId);
-
-                  if (
-                    entry &&
-                    entry[0].type === BlockType.PDFBlock &&
-                    !e.isElementReadOnly(entry[0]) &&
-                    (entry[0].data as FileBlockData)?.pending_upload_id === pendingUploadId
-                  ) {
-                    CustomEditor.setBlockData(e, insertedBlockId, {
-                      pending_upload_id: '',
-                      upload_error: true,
-                    } as FileBlockData);
-                    if (uploadError) reportPDFUploadError(e, insertedBlockId, uploadError);
-                  }
-
-                  return;
-                }
-
-                // The paste handler runs in the background after the user
-                // already moved on. Skip the write if the placeholder is gone
-                // or already finalised so we don't clobber later edits.
-                let currentData: { url?: string; pending_upload_id?: string } | undefined;
-
-                try {
-                  const entry = findSlateEntryByBlockId(e, insertedBlockId);
-
-                  currentData = entry &&
-                    !e.isElementReadOnly(entry[0]) &&
-                    entry[0].type === (isPDF ? BlockType.PDFBlock : BlockType.FileBlock)
-                    ? (entry[0] as { data?: { url?: string; pending_upload_id?: string } }).data ?? undefined
-                    : undefined;
-                } catch {
-                  return;
-                }
-
-                if (!currentData) return;
-                if (currentData.url) return;
-                if (currentData.pending_upload_id !== pendingUploadId) return;
-
-                CustomEditor.setBlockData(e, insertedBlockId, {
-                  url,
-                  name: file.name,
-                  uploaded_at: Date.now(),
-                  url_type: FieldURLType.Upload,
-                  retry_local_url: '',
-                  pending_upload_id: '',
-                } as FileBlockData);
-                e.flushLocalChanges();
-                const committed = findSlateEntryByBlockId(e, insertedBlockId)?.[0].data as FileBlockData | undefined;
-
-                if (fileId && committed?.url === url && !committed.retry_local_url) {
-                  await fileHandler.cleanup(fileId).catch(() => undefined);
-                }
-              })()
-            );
-          } else if (fileId) {
-            void fileHandler.cleanup(fileId).catch(() => undefined);
-          }
-        }
-
-        // Empty headings, embeds and parents can still contain meaningful
-        // structure. Only replace a verified empty leaf paragraph, and only
-        // after every requested attachment has actually been inserted.
-        if (replaceEmptyParagraph && insertedCount === fileArray.length && unchangedAnchor()) {
-          CustomEditor.deleteBlock(e, blockId);
-        }
-
-        const firstIsImage = fileArray[0].type.startsWith('image/');
-
-        if (insertedCount > 0 && firstIsImage && canWrite()) {
-          const id = CustomEditor.addBelowBlock(e, newBlockId, BlockType.Paragraph, {});
-
-          if (!id) return;
-
-          const entry = findSlateEntryByBlockId(e, id);
-
-          if (!entry) return;
-
-          const [, path] = entry;
-
-          editor.select(editor.start(path));
-        }
-
-        void Promise.all(pendingUploads).catch((err) => {
-          Log.warn('withInsertData: failed to finalize pasted file upload', err);
-        });
-      })();
+    // A clipboard can include both a file and an HTML representation.
+    // Exactly one handler owns this paste.
+    if (!files.length) {
+      insertData(data);
+      return;
     }
+    void pasteAttachments(e, files).catch((error) => {
+      Log.warn('File paste did not complete', error);
+    });
   };
 
   return editor;
