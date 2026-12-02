@@ -3,6 +3,29 @@ import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('wiki verification civil date', () {
+    test('rejects normalized invalid dates and timestamp values', () {
+      for (final raw in [
+        '2026-02-29', '2026-02-30', '2026-13-01', '2026-00-01',
+        '2026-12-00', '2026-12-3', '2026-12-03T00:00:00Z',
+        '2026-12-03 ', '0000-01-01',
+      ]) {
+        expect(WikiVerificationMetadata.expirationDate({'verified_until': raw}),
+            isNull, reason: raw);
+      }
+    });
+
+    test('accepts leap day and expires only after the civil day', () {
+      final date = WikiVerificationMetadata.expirationDate(
+        {'verified_until': '2028-02-29'},
+      );
+      expect(date, DateTime(2028, 2, 29));
+      expect(WikiVerificationMetadata.isExpired(date!, now: DateTime(2028, 2, 29, 23, 59)), isFalse);
+      expect(WikiVerificationMetadata.isExpired(date, now: DateTime(2028, 3, 1)), isTrue);
+      expect(WikiVerificationMetadata.encodeDate(date), '2028-02-29');
+    });
+  });
+
   group('canEditWikiVerification', () {
     test('allows an editable and unlocked local page', () {
       expect(

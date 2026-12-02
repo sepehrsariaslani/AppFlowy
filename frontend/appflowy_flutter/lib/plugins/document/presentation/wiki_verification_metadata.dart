@@ -44,8 +44,15 @@ class WikiVerificationMetadata {
   static DateTime? expirationDate(Map<String, dynamic> metadata) {
     final raw = metadata['verified_until'];
     if (raw is! String || raw.isEmpty) return null;
+    // DateTime.tryParse normalizes invalid civil dates (e.g. February 30)
+    // and accepts timestamps. Verification metadata must be an exact date.
+    if (raw.length != 10 || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
+      return null;
+    }
     final parsed = DateTime.tryParse(raw);
-    if (parsed == null) return null;
+    if (parsed == null || parsed.year < 1 || encodeDate(parsed) != raw) {
+      return null;
+    }
     return DateTime(parsed.year, parsed.month, parsed.day);
   }
 

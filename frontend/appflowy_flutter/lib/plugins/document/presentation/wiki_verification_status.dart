@@ -226,7 +226,7 @@ class WikiVerificationStatus extends StatelessWidget {
     String action, {
     DateTime? currentExpiry,
   }) async {
-    if (!_canEditInCurrentContext(context)) return;
+    if (!_canEditInCurrentContext(context, viewId)) return;
     try {
       String? expiration;
       if (action == 'set_expiry') {
@@ -256,12 +256,17 @@ class WikiVerificationStatus extends StatelessWidget {
 
       // Recheck after dialogs/profile reads so a stale popup cannot write
       // review metadata after the local page became read-only or locked.
-      if (!context.mounted || !_canEditInCurrentContext(context)) return;
+      if (!context.mounted || !_canEditInCurrentContext(context, viewId)) return;
 
       final now = DateTime.now().toUtc().toIso8601String();
       final result = await ViewBackendService.updateViewExtra(
         viewId: viewId,
         update: (extra) {
+          // This callback runs after the queued read of View.extra. Recheck
+          // the live page/lock again rather than trusting the old popup.
+          if (!context.mounted || !_canEditInCurrentContext(context, viewId)) {
+            throw StateError('Wiki verification context changed');
+          }
           if (action == 'clear') {
             extra.remove(wikiVerificationExtraKey);
             return;
@@ -316,7 +321,9 @@ class WikiVerificationStatus extends StatelessWidget {
         },
       );
 
-      if (!context.mounted) return;
+      if (!context.mounted || context.read<ViewBloc>().state.view.id != viewId) {
+        return;
+      }
       final updatedView = result.toNullable();
       if (updatedView == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -334,8 +341,12 @@ class WikiVerificationStatus extends StatelessWidget {
     }
   }
 
-  bool _canEditInCurrentContext(BuildContext context) {
+  bool _canEditInCurrentContext(BuildContext context, String viewId) {
     try {
+      if (context.read<ViewBloc>().state.view.id != viewId ||
+          context.read<DocumentBloc>().documentId != viewId) {
+        return false;
+      }
       final workspaceType = context
           .read<DocumentBloc>()
           .state

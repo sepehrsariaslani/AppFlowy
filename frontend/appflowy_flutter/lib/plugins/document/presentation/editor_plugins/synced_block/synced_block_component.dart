@@ -261,6 +261,7 @@ class _SyncedBlockComponentState
   bool _isDetaching = false;
   bool _unlinkFailed = false;
   int _sourceGeneration = 0;
+  int _sourceAccessEpoch = 0;
   int _snapshotGeneration = 0;
   int _snapshotRequestGeneration = 0;
 
@@ -282,6 +283,7 @@ class _SyncedBlockComponentState
         oldWidget.node.attributes[SyncedBlockKeys.blockId] !=
             node.attributes[SyncedBlockKeys.blockId]) {
       _sourceGeneration++;
+      _sourceAccessEpoch++;
       _snapshotRequestGeneration++;
       _stopSourceDocumentListener();
       _sourceSnapshot = null;
@@ -298,8 +300,9 @@ class _SyncedBlockComponentState
   }
 
   Future<void> _startSourceTracking(int generation) async {
+    final accessEpoch = _sourceAccessEpoch;
     final canRead = await _sourceAccessFuture;
-    if (!mounted || generation != _sourceGeneration) return;
+    if (!_isCurrentSource(generation, accessEpoch)) return;
     if (!canRead) {
       _snapshotRequestGeneration++;
       setState(() {
@@ -334,6 +337,7 @@ class _SyncedBlockComponentState
         },
         onViewDeleted: (_) {
           if (mounted && listenerGeneration == _sourceGeneration) {
+            _sourceAccessEpoch++;
             _snapshotRequestGeneration++;
             _stopSourceDocumentListener();
             setState(() {
@@ -355,9 +359,14 @@ class _SyncedBlockComponentState
   void _listenToSourceDocument() {
     if (pageId.isEmpty || _documentListener != null) return;
     final listenerGeneration = _sourceGeneration;
+    final accessEpoch = _sourceAccessEpoch;
     _documentListener = DocumentListener(id: pageId)
       ..start(
-        onDocEventUpdate: (_) => _scheduleSourceSnapshotRefresh(listenerGeneration),
+        onDocEventUpdate: (_) {
+          if (_isCurrentSource(listenerGeneration, accessEpoch)) {
+            _scheduleSourceSnapshotRefresh(listenerGeneration);
+          }
+        },
       );
   }
 
@@ -367,13 +376,22 @@ class _SyncedBlockComponentState
     _documentListener = null;
   }
 
+  bool _isCurrentSource(int generation, int accessEpoch) =>
+      mounted &&
+      generation == _sourceGeneration &&
+      accessEpoch == _sourceAccessEpoch;
+
   Future<void> _refreshSourceAccessAndSnapshot(int generation) async {
-    final access = _verifySourceAccess();
-    if (mounted && generation == _sourceGeneration) {
-      setState(() => _sourceAccessFuture = access);
-    }
-    final canRead = await access;
     if (!mounted || generation != _sourceGeneration) return;
+    // Invalidate reads and detach attempts started before this access event.
+    // A later restore/update/delete must win over an older lookup result.
+    final accessEpoch = ++_sourceAccessEpoch;
+    _snapshotRequestGeneration++;
+    _stopSourceDocumentListener();
+    final access = _verifySourceAccess();
+    setState(() => _sourceAccessFuture = access);
+    final canRead = await access;
+    if (!_isCurrentSource(generation, accessEpoch)) return;
     if (!canRead) {
       _snapshotRequestGeneration++;
       _stopSourceDocumentListener();
@@ -398,10 +416,10 @@ class _SyncedBlockComponentState
   }
 
   Future<Node?> _readAllowedSourceSnapshot(int generation) async {
+    final accessEpoch = _sourceAccessEpoch;
     try {
       if (!await _verifySourceAccess() ||
-          !mounted ||
-          generation != _sourceGeneration) {
+          !_isCurrentSource(generation, accessEpoch)) {
         return null;
       }
 
@@ -412,8 +430,7 @@ class _SyncedBlockComponentState
       final node = result.fold((value) => value.$3, (_) => null);
       final canStillRead = await _verifySourceAccess();
       if (!canStillRead ||
-          !mounted ||
-          generation != _sourceGeneration ||
+          !_isCurrentSource(generation, accessEpoch) ||
           node == null ||
           node.id != blockId ||
           !isSupportedSyncedBlockSnapshot(node)) {
@@ -426,13 +443,14 @@ class _SyncedBlockComponentState
   }
 
   Future<void> _refreshSourceSnapshot(int generation) async {
+    if (!mounted || generation != _sourceGeneration) return;
+    final accessEpoch = _sourceAccessEpoch;
     final request = ++_snapshotRequestGeneration;
     if (_sourceSnapshot == null && mounted) {
       setState(() => _sourceLoading = true);
     }
     final snapshot = await _readAllowedSourceSnapshot(generation);
-    if (!mounted ||
-        generation != _sourceGeneration ||
+    if (!_isCurrentSource(generation, accessEpoch) ||
         request != _snapshotRequestGeneration) {
       return;
     }
@@ -448,8 +466,7 @@ class _SyncedBlockComponentState
     }
 
     final canStillRead = await _verifySourceAccess();
-    if (!mounted ||
-        generation != _sourceGeneration ||
+    if (!_isCurrentSource(generation, accessEpoch) ||
         request != _snapshotRequestGeneration) {
       return;
     }
@@ -482,6 +499,7 @@ class _SyncedBlockComponentState
       final reference = SyncedBlockReference.fromNode(node);
       if (reference == null) return false;
       final requestGeneration = _sourceGeneration;
+      final accessEpoch = _sourceAccessEpoch;
       final documentBloc = context.read<DocumentBloc>();
       if (documentBloc.state.userProfilePB?.workspaceType !=
           WorkspaceTypePB.LocalW) {
@@ -510,8 +528,7 @@ class _SyncedBlockComponentState
           .userProfilePB
           ?.workspaceType;
       final currentReference = SyncedBlockReference.fromNode(node);
-      return mounted &&
-          requestGeneration == _sourceGeneration &&
+      return _isCurrentSource(requestGeneration, accessEpoch) &&
           currentWorkspaceId == reference.workspaceId &&
           currentWorkspaceType == WorkspaceTypePB.LocalW &&
           currentReference != null &&
@@ -531,9 +548,10 @@ class _SyncedBlockComponentState
 
   @override
   Widget build(BuildContext context) {
-    final documentBloc = context.read<DocumentBloc>();
-    if (documentBloc.state.userProfilePB?.workspaceType !=
-        WorkspaceTypePB.LocalW) {
+    final workspaceType = context.select<DocumentBloc, WorkspaceTypePB?>(
+      (bloc) => bloc.state.userProfilePB?.workspaceType,
+    );
+    if (workspaceType != WorkspaceTypePB.LocalW) {
       return _buildUnavailable(context, 'notionUi.syncedBlockLocalOnly');
     }
 
@@ -751,22 +769,28 @@ class _SyncedBlockComponentState
 
     try {
       final generation = _sourceGeneration;
+      final accessEpoch = _sourceAccessEpoch;
       var sourceSnapshot = await _readAllowedSourceSnapshot(generation);
-      if (!mounted || generation != _sourceGeneration) return;
-      if (sourceSnapshot == null && !await _verifySourceAccess()) {
-        setState(() {
-          _sourceAccessFuture = Future<bool>.value(false);
-          _sourceSnapshot = null;
-          _unlinkFailed = true;
-        });
-        return;
+      if (!_isCurrentSource(generation, accessEpoch)) return;
+      if (sourceSnapshot == null) {
+        final canRead = await _verifySourceAccess();
+        if (!_isCurrentSource(generation, accessEpoch)) return;
+        if (!canRead) {
+          setState(() {
+            _sourceAccessFuture = Future<bool>.value(false);
+            _sourceSnapshot = null;
+            _unlinkFailed = true;
+          });
+          return;
+        }
+        sourceSnapshot = _sourceSnapshot?.deepCopy();
       }
-      sourceSnapshot ??= _sourceSnapshot?.deepCopy();
       if (sourceSnapshot == null) {
         setState(() => _unlinkFailed = true);
         return;
       }
 
+      if (!_isCurrentSource(generation, accessEpoch)) return;
       final current = editorState.getNodeAtPath(node.path);
       if (editorState.isDisposed ||
           !editorState.editable ||
