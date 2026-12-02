@@ -39,10 +39,13 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       DocumentCommentRepository(documentId: widget.documentId);
   late final _viewListener = ViewListener(viewId: widget.documentId);
   final _draft = TextEditingController();
+  final _editingDraft = TextEditingController();
   final _focus = FocusNode();
+  final _editFocus = FocusNode();
   Timer? _timer;
   DocumentDiscussionPage? _page;
   DocumentDiscussionComment? _replyTo;
+  String? _editingCommentId;
   String? _pendingId;
   String? _errorKey;
   bool _loading = true;
@@ -72,7 +75,9 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     _timer?.cancel();
     unawaited(_viewListener.stop());
     _draft.dispose();
+    _editingDraft.dispose();
     _focus.dispose();
+    _editFocus.dispose();
     super.dispose();
   }
 
@@ -86,6 +91,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           'documentComments.cloudUnavailable',
         DocumentCommentFailure.invalid => 'documentComments.invalid',
         DocumentCommentFailure.limit => 'documentComments.limit',
+        DocumentCommentFailure.conflict => 'documentComments.changed',
         DocumentCommentFailure.unavailable => 'documentComments.failed',
       };
 
@@ -122,6 +128,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         if (_unavailable) {
           _replyTo = null;
           _draft.clear();
+          _editingCommentId = null;
+          _editingDraft.clear();
           _pendingId = null;
         }
       });
@@ -143,6 +151,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       _errorKey = 'documentComments.forbidden';
       _replyTo = null;
       _draft.clear();
+      _editingCommentId = null;
+      _editingDraft.clear();
       _pendingId = null;
     });
   }
@@ -151,10 +161,35 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     if (_saving || _page?.canComment != true || comment.resolved) return;
     setState(() {
       _replyTo = comment;
+      _editingCommentId = null;
+      _editingDraft.clear();
       _pendingId = null;
       _errorKey = null;
     });
     _focus.requestFocus();
+  }
+
+  void _edit(DocumentDiscussionComment comment) {
+    if (_saving ||
+        _page?.canComment != true ||
+        comment.authorId != _page?.currentUserId) {
+      return;
+    }
+    setState(() {
+      _editingCommentId = comment.id;
+      _editingDraft.text = comment.body;
+      _replyTo = null;
+      _errorKey = null;
+    });
+    _editFocus.requestFocus();
+  }
+
+  void _cancelEdit() {
+    setState(() {
+      _editingCommentId = null;
+      _editingDraft.clear();
+      _errorKey = null;
+    });
   }
 
   void _cancelReply() {
@@ -191,6 +226,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         setState(() {
           _page = null;
           _draft.clear();
+          _editingCommentId = null;
+          _editingDraft.clear();
           _replyTo = null;
           _pendingId = null;
         });
@@ -213,10 +250,115 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       _errorKey = null;
     });
     try {
-      await _repository.resolve(comment.threadId, !comment.resolved);
+      await _repository.resolve(
+        comment.threadId,
+        !comment.resolved,
+        expectedRevision: comment.revision,
+      );
     } catch (error) {
       if (!mounted || _invalidated) return;
       setState(() => _errorKey = _failure(error));
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _refresh();
+  }
+
+  Future<void> _saveEdit(DocumentDiscussionComment comment) async {
+    final body = _editingDraft.text.trim();
+    if (_saving ||
+        _page?.canComment != true ||
+        comment.authorId != _page?.currentUserId ||
+        body.isEmpty) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorKey = null;
+    });
+    try {
+      await _repository.edit(
+        commentId: comment.id,
+        body: body,
+        expectedRevision: comment.revision,
+      );
+      if (!mounted || _invalidated) return;
+      setState(() {
+        _editingCommentId = null;
+        _editingDraft.clear();
+      });
+    } catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() => _errorKey = _failure(error));
+      if (_errorKey == 'documentComments.forbidden') {
+        setState(() {
+          _page = null;
+          _editingCommentId = null;
+          _editingDraft.clear();
+        });
+      } else if (_errorKey == 'documentComments.changed') {
+        setState(() {
+          _editingCommentId = null;
+          _editingDraft.clear();
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _refresh();
+  }
+
+  Future<void> _delete(DocumentDiscussionComment comment) async {
+    if (_saving ||
+        _page?.canComment != true ||
+        comment.authorId != _page?.currentUserId) {
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('documentComments.deleteTitle'.tr()),
+        content: Text('documentComments.deleteWarning'.tr()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('documentComments.cancel'.tr()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('documentComments.delete'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _errorKey = null;
+    });
+    try {
+      await _repository.delete(
+        commentId: comment.id,
+        expectedRevision: comment.revision,
+      );
+      if (!mounted || _invalidated) return;
+      setState(() {
+        _editingCommentId = null;
+        _editingDraft.clear();
+      });
+    } catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() => _errorKey = _failure(error));
+      if (_errorKey == 'documentComments.forbidden') {
+        setState(() {
+          _page = null;
+          _editingCommentId = null;
+          _editingDraft.clear();
+        });
+      }
       return;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -285,26 +427,86 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(_date(comment.createdAt),
-                            style: theme.textTheme.bodySmall),
+                        Text(
+                          comment.updatedAt == null
+                              ? _date(comment.createdAt)
+                              : '${_date(comment.updatedAt!)} · ${'documentComments.edited'.tr()}',
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ],
                     ),
                   ),
-                  if (comment.id == comment.threadId && isOwn)
-                    IconButton(
-                      tooltip: comment.resolved
-                          ? 'documentComments.reopen'.tr()
-                          : 'documentComments.resolve'.tr(),
-                      onPressed:
-                          _saving ? null : () => unawaited(_resolve(comment)),
-                      icon: Icon(comment.resolved
-                          ? Icons.refresh
-                          : Icons.check_circle_outline),
+                  if (isOwn && _page?.canComment == true)
+                    PopupMenuButton<String>(
+                      tooltip: 'documentComments.actions'.tr(),
+                      onSelected: (action) {
+                        switch (action) {
+                          case 'edit':
+                            _edit(comment);
+                            break;
+                          case 'delete':
+                            unawaited(_delete(comment));
+                            break;
+                          case 'resolve':
+                            unawaited(_resolve(comment));
+                            break;
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'edit',
+                          child: Text('documentComments.edit'.tr()),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text('documentComments.delete'.tr()),
+                        ),
+                        if (comment.id == comment.threadId)
+                          PopupMenuItem(
+                            value: 'resolve',
+                            child: Text(comment.resolved
+                                ? 'documentComments.reopen'.tr()
+                                : 'documentComments.resolve'.tr()),
+                          ),
+                      ],
                     ),
                 ],
               ),
               const SizedBox(height: 8),
-              SelectableText(comment.body),
+              if (_editingCommentId == comment.id) ...[
+                TextField(
+                  controller: _editingDraft,
+                  focusNode: _editFocus,
+                  enabled: !_saving,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 4000,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'documentComments.composerHint'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: _saving ? null : _cancelEdit,
+                        child: Text('documentComments.cancel'.tr()),
+                      ),
+                      FilledButton(
+                        onPressed: _saving || _editingDraft.text.trim().isEmpty
+                            ? null
+                            : () => unawaited(_saveEdit(comment)),
+                        child: Text('documentComments.saveEdit'.tr()),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else
+                SelectableText(comment.body),
               if (canReply && comment.id == comment.threadId)
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
@@ -398,8 +600,21 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
               if (_errorKey != null && page != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_errorKey!.tr(),
-                      style: TextStyle(color: theme.colorScheme.error)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _errorKey!.tr(),
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _saving ? null : _refresh,
+                        icon: const Icon(Icons.refresh),
+                        label: Text('documentComments.retry'.tr()),
+                      ),
+                    ],
+                  ),
                 ),
               if (page?.canComment == true) ...[
                 if (_replyTo != null)

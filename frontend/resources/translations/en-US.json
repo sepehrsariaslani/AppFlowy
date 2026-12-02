@@ -3765,7 +3765,15 @@
     "composerHint": "Write a comment…",
     "cancel": "Cancel",
     "close": "Close",
-    "retry": "Retry"
+    "retry": "Retry",
+    "actions": "Comment actions",
+    "edit": "Edit",
+    "saveEdit": "Save",
+    "edited": "Edited",
+    "deleteTitle": "Delete this comment?",
+    "deleteWarning": "Deleting this message also removes replies below it. This cannot be undone.",
+    "delete": "Delete",
+    "changed": "This comment changed elsewhere. Refresh the discussion before editing again."
   },
   "feedPlayback": {
     "title": "Media player",

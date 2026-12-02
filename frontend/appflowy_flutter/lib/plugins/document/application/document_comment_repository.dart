@@ -12,7 +12,14 @@ import 'package:collection/collection.dart';
 import 'package:flowy_infra/uuid.dart';
 import 'package:path/path.dart' as p;
 
-enum DocumentCommentFailure { unavailable, forbidden, notSupported, invalid, limit }
+enum DocumentCommentFailure {
+  unavailable,
+  forbidden,
+  notSupported,
+  invalid,
+  limit,
+  conflict,
+}
 
 class DocumentCommentException implements Exception {
   const DocumentCommentException(this.reason);
@@ -29,6 +36,8 @@ class DocumentDiscussionComment {
     required this.createdAt,
     this.replyTo,
     this.resolved = false,
+    this.revision = 0,
+    this.updatedAt,
   });
 
   factory DocumentDiscussionComment.fromJson(Map<String, dynamic> json) {
@@ -41,6 +50,10 @@ class DocumentDiscussionComment {
       createdAt: DateTime.parse(json['created_at'] as String).toUtc(),
       replyTo: json['reply_to'] as String?,
       resolved: json['resolved'] == true,
+      revision: (json['revision'] as num?)?.toInt() ?? 0,
+      updatedAt: json['updated_at'] == null
+          ? null
+          : DateTime.parse(json['updated_at'] as String).toUtc(),
     );
   }
 
@@ -52,6 +65,8 @@ class DocumentDiscussionComment {
   final DateTime createdAt;
   final String? replyTo;
   final bool resolved;
+  final int revision;
+  final DateTime? updatedAt;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -62,6 +77,8 @@ class DocumentDiscussionComment {
         'created_at': createdAt.toIso8601String(),
         'reply_to': replyTo,
         'resolved': resolved,
+        'revision': revision,
+        'updated_at': updatedAt?.toIso8601String(),
       };
 
   DocumentDiscussionComment withResolved(bool value) =>
@@ -74,6 +91,22 @@ class DocumentDiscussionComment {
         createdAt: createdAt,
         replyTo: replyTo,
         resolved: value,
+        revision: revision + 1,
+        updatedAt: updatedAt,
+      );
+
+  DocumentDiscussionComment withBody(String value) =>
+      DocumentDiscussionComment(
+        id: id,
+        threadId: threadId,
+        authorId: authorId,
+        authorName: authorName,
+        body: value,
+        createdAt: createdAt,
+        replyTo: replyTo,
+        resolved: resolved,
+        revision: revision + 1,
+        updatedAt: DateTime.now().toUtc(),
       );
 }
 
@@ -225,7 +258,11 @@ class DocumentCommentRepository {
     }, write: true);
   }
 
-  Future<void> resolve(String threadId, bool resolved) async {
+  Future<void> resolve(
+    String threadId,
+    bool resolved, {
+    required int expectedRevision,
+  }) async {
     threadId = _validId(threadId);
     final identity = await _identity();
     if (!identity.local) {
@@ -240,7 +277,78 @@ class DocumentCommentRepository {
       if (index < 0 || comments[index].authorId != identity.accountId) {
         throw const DocumentCommentException(DocumentCommentFailure.forbidden);
       }
+      if (comments[index].revision != expectedRevision) {
+        throw const DocumentCommentException(DocumentCommentFailure.conflict);
+      }
       comments[index] = comments[index].withResolved(resolved);
+    }, write: true);
+  }
+
+  Future<void> edit({
+    required String commentId,
+    required String body,
+    required int expectedRevision,
+  }) async {
+    commentId = _validId(commentId);
+    body = _validBody(body);
+    final identity = await _identity();
+    if (!identity.local) {
+      throw const DocumentCommentException(DocumentCommentFailure.notSupported);
+    }
+    if (!identity.canComment) {
+      throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+    }
+    await _localTransaction<void>(identity, (comments) {
+      final index = comments.indexWhere((comment) => comment.id == commentId);
+      if (index < 0 || comments[index].authorId != identity.accountId) {
+        throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+      }
+      if (comments[index].revision != expectedRevision) {
+        throw const DocumentCommentException(DocumentCommentFailure.conflict);
+      }
+      comments[index] = comments[index].withBody(body);
+    }, write: true);
+  }
+
+  Future<void> delete({
+    required String commentId,
+    required int expectedRevision,
+  }) async {
+    commentId = _validId(commentId);
+    final identity = await _identity();
+    if (!identity.local) {
+      throw const DocumentCommentException(DocumentCommentFailure.notSupported);
+    }
+    if (!identity.canComment) {
+      throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+    }
+    await _localTransaction<void>(identity, (comments) {
+      final target = comments.firstWhere(
+        (comment) => comment.id == commentId,
+        orElse: () => throw const DocumentCommentException(
+          DocumentCommentFailure.forbidden,
+        ),
+      );
+      if (target.authorId != identity.accountId) {
+        throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+      }
+      if (target.revision != expectedRevision) {
+        throw const DocumentCommentException(DocumentCommentFailure.conflict);
+      }
+
+      final removedIds = <String>{commentId};
+      var foundDescendant = true;
+      while (foundDescendant) {
+        foundDescendant = false;
+        for (final comment in comments) {
+          if (comment.replyTo != null &&
+              removedIds.contains(comment.replyTo) &&
+              removedIds.add(comment.id)) {
+            foundDescendant = true;
+          }
+        }
+      }
+      comments.removeWhere((comment) => removedIds.contains(comment.id));
     }, write: true);
   }
 
@@ -369,7 +477,8 @@ class DocumentCommentRepository {
           _validId(comment.threadId) != comment.threadId ||
           comment.body != _validBody(comment.body) ||
           comment.authorId.isEmpty ||
-          comment.authorName.runes.length > 200) {
+          comment.authorName.runes.length > 200 ||
+          comment.revision < 0) {
         throw const DocumentCommentException(DocumentCommentFailure.unavailable);
       }
       if (comment.id == comment.threadId) {
