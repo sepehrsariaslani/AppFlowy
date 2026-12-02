@@ -27,10 +27,43 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
   bool _isLoading = false;
   bool _hasLoaded = false;
   String? _error;
+  BacklinkScope? _scope;
+  int _generation = 0;
+
+  void _clearResults() {
+    _generation++;
+    _scope = null;
+    _references = const [];
+    _scannedCount = 0;
+    _totalCount = 0;
+    _unavailableCount = 0;
+    _isLoading = false;
+    _hasLoaded = false;
+    _error = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant PageBacklinksPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.viewId != widget.viewId) {
+      _clearResults();
+      if (_isExpanded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _isExpanded) _loadBacklinks();
+        });
+      }
+    }
+  }
 
   Future<void> _loadBacklinks() async {
-    if (_isLoading) return;
+    if (_isLoading || !_isExpanded) return;
+    final generation = ++_generation;
+    final targetViewId = widget.viewId;
+    bool isCurrent() => mounted && generation == _generation &&
+        _isExpanded && widget.viewId == targetViewId;
     setState(() {
+      _references = const [];
+      _scope = null;
       _isLoading = true;
       _hasLoaded = false;
       _error = null;
@@ -41,10 +74,10 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
 
     try {
       final result = await BacklinksService().findForPage(
-        targetViewId: widget.viewId,
-        shouldCancel: () => !mounted,
+        targetViewId: targetViewId,
+        shouldCancel: () => !isCurrent(),
         onProgress: (scanned, total) {
-          if (!mounted) return;
+          if (!isCurrent()) return;
           if (scanned == total || scanned % 5 == 0) {
             setState(() {
               _scannedCount = scanned;
@@ -53,8 +86,9 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
           }
         },
       );
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
+        _scope = result.scope;
         _references = result.references;
         _scannedCount = result.scannedCount;
         _totalCount = result.scannedCount;
@@ -63,7 +97,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
         _hasLoaded = true;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _isLoading = false;
         _error = 'pageBacklinks.loadFailed'.tr();
@@ -94,10 +128,11 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
                 leading: const Icon(Icons.link_outlined),
                 title: Text('pageBacklinks.title'.tr()),
                 onExpansionChanged: (expanded) {
-                  setState(() => _isExpanded = expanded);
-                  if (expanded && !_hasLoaded && !_isLoading) {
-                    _loadBacklinks();
-                  }
+                  setState(() {
+                    _isExpanded = expanded;
+                    if (!expanded) _clearResults();
+                  });
+                  if (expanded) _loadBacklinks();
                 },
                 children: [
                   if (_isLoading) _buildProgress(context),
@@ -191,14 +226,35 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
               args: [reference.blockCount.toString()],
             ),
           ),
-          onTap: () => context.read<ActionNavigationBloc>().add(
-                ActionNavigationEvent.performAction(
-                  action: NavigationAction(objectId: reference.view.id),
-                ),
-              ),
+          onTap: () => _openReference(reference),
         ),
       if (_unavailableCount > 0) _buildUnavailableHint(context),
     ];
+  }
+
+  Future<void> _openReference(BacklinkReference reference) async {
+    final scope = _scope;
+    final generation = _generation;
+    final target = widget.viewId;
+    if (scope == null) return;
+    final allowed = await BacklinksService().canOpenReference(
+      scope: scope,
+      targetViewId: target,
+      referenceViewId: reference.view.id,
+    );
+    if (!mounted || generation != _generation || widget.viewId != target) {
+      return;
+    }
+    if (!allowed) {
+      setState(() => _clearResults());
+      await _loadBacklinks();
+      return;
+    }
+    context.read<ActionNavigationBloc>().add(
+      ActionNavigationEvent.performAction(
+        action: NavigationAction(objectId: reference.view.id),
+      ),
+    );
   }
 
   Widget _buildUnavailableHint(BuildContext context) {

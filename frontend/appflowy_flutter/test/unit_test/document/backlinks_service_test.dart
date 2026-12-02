@@ -1,0 +1,80 @@
+import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const scope = (workspaceId: 'local', userId: 'user');
+  ViewPB page(String id) => ViewPB(id: id, name: id, layout: ViewLayoutPB.Document);
+  DocumentDataPB document(String id) => DocumentDataPB(pageId: id)
+    ..blocks['mirror'] = BlockPB(
+      id: 'mirror',
+      ty: 'synced_block_reference',
+      data: '{"workspace_id":"local","source_page_id":"target","source_block_id":"block"}',
+    );
+
+  test('counts only same-workspace synced references', () {
+    final data = document('source');
+    data.blocks['foreign'] = BlockPB(
+      id: 'foreign',
+      ty: 'synced_block_reference',
+      data: '{"workspace_id":"other","source_page_id":"target","source_block_id":"block"}',
+    );
+    data.blocks['invalid'] = BlockPB(
+      id: 'invalid',
+      ty: 'synced_block_reference',
+      data: '{"workspace_id":"local","source_page_id":"target","source_block_id":""}',
+    );
+    expect(BacklinksService.countReferencingBlocks(
+      data, 'target', workspaceId: 'local',
+    ), 1);
+  });
+
+  test('does not read denied pages or publish revoked pages', () async {
+    final reads = <String>[];
+    final access = <String>{'target', 'allowed'};
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => [page('target'), page('denied'), page('allowed')],
+      canReadPage: (id) async => access.contains(id),
+      readDocument: (id) async {
+        reads.add(id);
+        access.remove(id);
+        return document(id);
+      },
+    );
+    final result = await service.findForPage(targetViewId: 'target');
+    expect(reads, ['allowed']);
+    expect(result.references, isEmpty);
+    expect(result.unavailableCount, 2);
+  });
+
+  test('rejects a workspace switch during document read', () async {
+    BacklinkScope currentScope = scope;
+    final service = BacklinksService(
+      readScope: () async => currentScope,
+      readViews: () async => [page('target'), page('source')],
+      canReadPage: (_) async => true,
+      readDocument: (id) async {
+        currentScope = (workspaceId: 'other', userId: 'user');
+        return document(id);
+      },
+    );
+    await expectLater(
+      service.findForPage(targetViewId: 'target'),
+      throwsStateError,
+    );
+  });
+
+  test('rejects nonlocal context before reading pages', () async {
+    final service = BacklinksService(
+      readScope: () async => null,
+      readViews: () async => throw StateError('must not enumerate'),
+      canReadPage: (_) async => true,
+    );
+    await expectLater(
+      service.findForPage(targetViewId: 'target'),
+      throwsStateError,
+    );
+  });
+}
