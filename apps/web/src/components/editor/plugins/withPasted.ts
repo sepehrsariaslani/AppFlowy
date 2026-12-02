@@ -1,4 +1,5 @@
 import { BasePoint, Editor, Range, Transforms } from 'slate';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { ReactEditor } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
@@ -40,6 +41,8 @@ export const withPasted = (editor: ReactEditor) => {
    * Main paste handler - processes clipboard data
    */
   editor.insertTextData = (data: DataTransfer) => {
+    // Consume a refused paste so Slate cannot fall through to a destructive default.
+    if (!guardTextRange(editor as YjsEditor)) return true;
     // Code blocks (and other soft-break types) accept only plain text.
     // Insert directly so the content goes inside the block, not below it.
     const entry = getBlockEntry(editor as YjsEditor);
@@ -92,13 +95,11 @@ export const withPasted = (editor: ReactEditor) => {
 
     // Priority 1: HTML (if available)
     if (html && html.trim().length > 0) {
-      console.log('[AppFlowy] Handling HTML paste', html);
       return handleHTMLPaste(editor, html, text);
     }
 
     // Priority 2: Plain text
     if (text && text.trim().length > 0) {
-      console.log('[AppFlowy] Handling Plain Text paste', text);
       return handlePlainTextPaste(editor, text);
     }
 
@@ -278,7 +279,6 @@ function handleHTMLPaste(editor: ReactEditor, html: string, fallbackText?: strin
     // Parse HTML to structured blocks
     const blocks = parseHTML(html);
 
-    console.log('[AppFlowy] Parsed HTML blocks:', JSON.stringify(blocks, null, 2));
 
     if (blocks.length === 0) {
       // If HTML parsing fails, fallback to plain text

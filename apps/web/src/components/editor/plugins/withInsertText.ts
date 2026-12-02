@@ -1,4 +1,5 @@
 import { BaseRange, NodeEntry, Point, Range, Text, Transforms } from 'slate';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { TextInsertTextOptions } from 'slate/dist/interfaces/transforms/text';
 import { ReactEditor } from 'slate-react';
 
@@ -13,6 +14,8 @@ export const withInsertText = (editor: ReactEditor) => {
 
   editor.insertText = (text: string, options?: TextInsertTextOptions) => {
     const newAt = (options?.at || editor.selection) as BaseRange;
+    if ((editor as YjsEditor).readOnly) return;
+    if (Range.isRange(newAt) && Range.isExpanded(newAt) && !guardTextRange(editor as YjsEditor, newAt)) return;
 
     if (!newAt || !Range.isCollapsed(newAt)) {
       insertText(text, options);

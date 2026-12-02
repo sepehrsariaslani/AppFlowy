@@ -1,4 +1,5 @@
 import { Editor, Element, Transforms } from 'slate';
+import { resolveSiblingSelection, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
@@ -38,13 +39,14 @@ export async function duplicateBlockSelection(
 ): Promise<{ source: Element; blockId: string }[]> {
   if (editor.readOnly || context.readOnly || !YjsEditor.connected(editor)) return [];
   editor.flushLocalChanges();
-  const selected = blockIds.flatMap((blockId) => {
-    const entry = findSlateEntryByBlockId(editor, blockId);
-
-    return entry ? [{ source: entry[0], blockId }] : [];
-  });
-
-  if (selected.length === 0 || selected.some(({ source }) => hasUnfinishedImageUpload(editor, source))) return [];
+  const sourceRoot = editor.sharedRoot;
+  const resolved = resolveSiblingSelection(editor, blockIds);
+  if (!resolved) {
+    warnUnsafeSelection();
+    return [];
+  }
+  const selected = resolved.entries.map(([source]) => ({ source, blockId: source.blockId! }));
+  if (selected.some(({ source }) => hasUnfinishedImageUpload(editor, source))) return [];
   const prepared = await prepareSubpageFragment(
     selected.map(({ source }) => source),
     context
@@ -52,8 +54,10 @@ export async function duplicateBlockSelection(
   let inserted = false;
 
   try {
-    if (editor.readOnly || !YjsEditor.connected(editor)) return [];
+    if (editor.readOnly || !YjsEditor.connected(editor) || editor.sharedRoot !== sourceRoot) return [];
     editor.flushLocalChanges();
+    const live = resolveSiblingSelection(editor, blockIds);
+    if (!live || live.signature !== resolved.signature) return [];
     if (selected.some(({ blockId }) => !getBlock(blockId, editor.sharedRoot))) return [];
     if (
       selected.some(({ blockId }) => {

@@ -1,4 +1,5 @@
 import { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
+import { resolveSiblingSelection, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 import { DropIndicator } from '@atlaskit/pragmatic-drag-and-drop-react-drop-indicator/box';
 import React, { FC, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import { ErrorBoundary, FallbackProps } from 'react-error-boundary';
@@ -154,6 +155,12 @@ export const Element = ({
   const onDropBlock = useCallback(
     ({ sourceBlockId, targetBlockId, edge }: { sourceBlockId: string; targetBlockId: string; edge: Edge }) => {
       if (!allowBlockDrop) return;
+      if ((selectedBlockIds?.length ?? 0) > 1 && selectedBlockIds?.includes(sourceBlockId)) {
+        warnUnsafeSelection();
+        return;
+      }
+      if (!resolveSiblingSelection(editor as YjsEditor, [sourceBlockId]) ||
+          !resolveSiblingSelection(editor as YjsEditor, [targetBlockId])) return;
 
       handleBlockDrop({
         editor: editor as YjsEditor,
@@ -162,7 +169,7 @@ export const Element = ({
         edge,
       });
     },
-    [allowBlockDrop, editor]
+    [allowBlockDrop, editor, selectedBlockIds]
   );
 
   const { isDraggingOver, dropEdge } = useBlockDrop({

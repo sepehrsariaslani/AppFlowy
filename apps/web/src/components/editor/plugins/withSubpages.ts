@@ -1,4 +1,5 @@
 import { t } from 'i18next';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { Editor, Element } from 'slate';
 import { ReactEditor } from 'slate-react';
 
@@ -46,7 +47,7 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       extractAppFlowyClipboardFragment(data)?.fragment ?? clipboardPayloadToSlateFragment(slateData || '');
 
     if (!fragment || !containsSubpage(fragment)) return insertData(data);
-    if (e.readOnly || !e.selection) return;
+    if (e.readOnly || !e.selection || !guardTextRange(e)) return;
     if (e.firstBody) {
       // Copy/move preparation writes Folder objects before inserting the block.
       // A detached first body cannot own those objects in its atomic request.
@@ -61,16 +62,23 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       return;
     }
 
+    const sourceRoot = e.sharedRoot;
+    const sourceContext = getContext();
+    const signature = JSON.stringify(Editor.fragment(editor, e.selection));
     const target = Editor.rangeRef(editor, e.selection);
 
     void (async () => {
-      const prepared = await prepareSubpageFragment(fragment, getContext(), true);
+      const prepared = await prepareSubpageFragment(fragment, sourceContext, true);
       let inserted = false;
 
       try {
         const range = target.current;
 
-        if (!range || !YjsEditor.connected(e) || e.readOnly) return;
+        const currentContext = getContext();
+        if (!range || !YjsEditor.connected(e) || e.readOnly || e.sharedRoot !== sourceRoot ||
+            currentContext.readOnly || currentContext.viewId !== sourceContext.viewId ||
+            currentContext.workspaceId !== sourceContext.workspaceId || !guardTextRange(e, range) ||
+            JSON.stringify(Editor.fragment(editor, range)) !== signature) return;
         Editor.withoutNormalizing(editor, () => {
           editor.select(range);
           e.flushLocalChanges();

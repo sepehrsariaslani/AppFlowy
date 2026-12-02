@@ -41,6 +41,7 @@
   "and": "and",
   "failedToOpenUrl": "Failed to open url: {}",
   "blockActions": {
+    "unsafeSelection": "This selection cannot be edited safely. Select contiguous sibling blocks, or edit the blocks separately.",
     "addBelowTooltip": "Click to add below",
     "addAboveCmd": "Alt+click",
     "addAboveMacCmd": "Option+click",

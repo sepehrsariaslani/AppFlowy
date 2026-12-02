@@ -1,4 +1,5 @@
 import { t } from 'i18next';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { Element, Node } from 'slate';
 import { ReactEditor } from 'slate-react';
 
@@ -39,7 +40,7 @@ export const withInsertData = (editor: ReactEditor) => {
   editor.insertData = (data: DataTransfer) => {
     if (e.readOnly || (e.firstBody && !e.firstBody.allowSlateMutation())) return;
     if (e.firstBody && insertFirstBodyFiles(editor, Array.from(data.files ?? []))) return;
-    if (!e.selection) return;
+    if (!e.selection || !guardTextRange(e)) return;
     const entry = getBlockEntry(e);
 
     // Internal copies also carry rich fragments. Code blocks must consume the

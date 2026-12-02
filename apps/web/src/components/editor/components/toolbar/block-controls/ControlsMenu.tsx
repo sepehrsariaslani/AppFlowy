@@ -1,4 +1,5 @@
 import { Button, Divider } from '@mui/material';
+import { deleteSiblingSelection, resolveSiblingSelection, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 import { PopoverProps } from '@mui/material/Popover';
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -667,6 +668,14 @@ function ControlsMenu({
         icon: isSimpleTable ? SimpleTableMenuIcons.deleteRow : <DeleteIcon />,
         onClick: () => {
           const blockIds = selectedBlockIds ?? [];
+          if (!resolveSiblingSelection(editor, blockIds)) {
+            warnUnsafeSelection();
+            return;
+          }
+          if (blockIds.length > 1) {
+            if (!deleteSiblingSelection(editor, blockIds)) warnUnsafeSelection();
+            return;
+          }
 
           if (
             blockIds.some((blockId) => findSlateEntryByBlockId(editor, blockId)?.[0].type === BlockType.SimpleTableBlock)
@@ -829,7 +838,7 @@ function ControlsMenu({
           );
         })}
 
-        {onlySingleBlockSelected && node && <BlockTurnInto key={node.blockId} node={node} onClose={onClose} />}
+        {node && <BlockTurnInto key={node.blockId} node={node} blockIds={selectedBlockIds} onClose={onClose} />}
 
         {isSimpleTable && selectedBlockId ? (
           <SimpleTableBlockControls key={selectedBlockId} blockId={selectedBlockId} onClose={onClose} />

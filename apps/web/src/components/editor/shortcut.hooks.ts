@@ -1,4 +1,5 @@
 import { isHotkey } from 'is-hotkey';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
 import { KeyboardEvent, useCallback } from 'react';
 import { BasePoint, Editor, Element, NodeEntry, Path, Range, Text, Transforms } from 'slate';
 import { ReactEditor, useReadOnly } from 'slate-react';
@@ -298,7 +299,7 @@ export function useShortcuts(editor: ReactEditor) {
             break;
           }
 
-          CustomEditor.tabEvent(yjsEditor, e);
+          if (guardTextRange(yjsEditor, selection)) CustomEditor.tabEvent(yjsEditor, e);
           break;
         /**
          * Outdent block: Shift+Tab
@@ -314,7 +315,7 @@ export function useShortcuts(editor: ReactEditor) {
             break;
           }
 
-          CustomEditor.tabEvent(yjsEditor, e);
+          if (guardTextRange(yjsEditor, selection)) CustomEditor.tabEvent(yjsEditor, e);
           break;
         /**
          * Split block: Enter
