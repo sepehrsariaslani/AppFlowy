@@ -6,6 +6,9 @@ import 'package:appflowy/plugins/document/application/document_listener.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_configuration.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_source_snapshot.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_snapshot_cache.dart';
+import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy/user/application/user_settings_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/link_preview/default_selectable_mixin.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_bloc.dart';
@@ -111,18 +114,21 @@ Future<bool> unlinkSyncedBlockReference(
   final currentReference = current == null
       ? null
       : SyncedBlockReference.fromNode(current);
-  if (current?.id != referenceNode.id ||
+  if (current == null || current.id != referenceNode.id ||
       reference == null ||
       currentReference == null ||
       !reference.hasSameSource(currentReference)) {
     return false;
   }
 
+  final detached = independentSyncedSnapshot(sourceSnapshot);
+  if (detached == null) return false;
+  final path = current.path;
   final transaction = editorState.transaction
-    ..insertNode(current.path, sourceSnapshot.deepCopy())
+    ..insertNode(path, detached, deepCopy: false)
     ..deleteNode(current);
   await editorState.apply(transaction);
-  return true;
+  return editorState.getNodeAtPath(path)?.id == detached.id;
 }
 
 class _SyncedBlockSnapshotView extends StatefulWidget {
@@ -415,28 +421,70 @@ class _SyncedBlockComponentState
     });
   }
 
-  Future<Node?> _readAllowedSourceSnapshot(int generation) async {
+  Future<({Node? snapshot, bool missing})> _readAllowedSourceSnapshot(
+    int generation,
+  ) async {
     final accessEpoch = _sourceAccessEpoch;
     try {
       if (!await _verifySourceAccess() ||
           !_isCurrentSource(generation, accessEpoch)) {
-        return null;
+        return (snapshot: null, missing: false);
       }
 
-      final result = await DocumentService().getDocumentNode(
-        documentId: pageId,
-        blockId: blockId,
-      );
-      final node = result.fold((value) => value.$3, (_) => null);
+      final result = await DocumentService().getDocument(documentId: pageId);
+      final document = result.toNullable();
       final canStillRead = await _verifySourceAccess();
       if (!canStillRead ||
           !_isCurrentSource(generation, accessEpoch) ||
-          node == null ||
-          node.id != blockId ||
-          !isSupportedSyncedBlockSnapshot(node)) {
-        return null;
+          document == null) {
+        return (snapshot: null, missing: false);
       }
-      return node.deepCopy();
+      if (!document.blocks.containsKey(blockId)) {
+        return (snapshot: null, missing: true);
+      }
+      final source = buildSyncedSourceSnapshot(document, blockId);
+      return (
+        snapshot: source == null ? null : independentSyncedSnapshot(source),
+        missing: false,
+      );
+    } catch (_) {
+      return (snapshot: null, missing: false);
+    }
+  }
+
+  /// Persist only for a native, locally authenticated account. The Rust
+  /// user directory is account-scoped; no View.extra, clipboard or collab
+  /// payload is used for the cache.
+  Future<SyncedSnapshotCacheScope?> _cacheScope(
+    int generation, int epoch,
+  ) async {
+    try {
+      if (!_isCurrentSource(generation, epoch)) return null;
+      final reference = SyncedBlockReference.fromNode(node);
+      final bloc = context.read<DocumentBloc>();
+      final profile = bloc.state.userProfilePB;
+      if (reference == null || profile == null ||
+          profile.userAuthType != AuthTypePB.Local ||
+          profile.workspaceType != WorkspaceTypePB.LocalW) return null;
+      final actual = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final setting = (await const UserSettingsBackendService()
+          .getUserSetting()).toNullable();
+      if (actual == null || setting == null || setting.userFolder.isEmpty ||
+          actual.id != profile.id || actual.userAuthType != AuthTypePB.Local ||
+          actual.workspaceType != WorkspaceTypePB.LocalW ||
+          !await _verifySourceAccess() ||
+          !_isCurrentSource(generation, epoch)) return null;
+      final current = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      if (!_isCurrentSource(generation, epoch) || current == null ||
+          current.id != actual.id || current.userAuthType != AuthTypePB.Local ||
+          current.workspaceType != WorkspaceTypePB.LocalW) return null;
+      return (
+        userFolder: setting.userFolder,
+        userId: actual.id.toString(),
+        workspaceId: reference.workspaceId,
+        pageId: reference.pageId,
+        blockId: reference.blockId,
+      );
     } catch (_) {
       return null;
     }
@@ -449,7 +497,8 @@ class _SyncedBlockComponentState
     if (_sourceSnapshot == null && mounted) {
       setState(() => _sourceLoading = true);
     }
-    final snapshot = await _readAllowedSourceSnapshot(generation);
+    final read = await _readAllowedSourceSnapshot(generation);
+    final snapshot = read.snapshot;
     if (!_isCurrentSource(generation, accessEpoch) ||
         request != _snapshotRequestGeneration) {
       return;
@@ -462,6 +511,14 @@ class _SyncedBlockComponentState
         _sourceUnavailable = false;
         _snapshotGeneration++;
       });
+      final scope = await _cacheScope(generation, accessEpoch);
+      if (scope != null && request == _snapshotRequestGeneration) {
+        await writeSyncedSnapshotCache(scope, snapshot, canCommit: () async =>
+            _isCurrentSource(generation, accessEpoch) &&
+            request == _snapshotRequestGeneration &&
+            await _cacheScope(generation, accessEpoch) == scope &&
+            request == _snapshotRequestGeneration);
+      }
       return;
     }
 
@@ -482,16 +539,40 @@ class _SyncedBlockComponentState
       return;
     }
 
-    // Keep only an in-memory snapshot for this open mirror. It is discarded
-    // when the destination closes, and never survives a permission failure.
-    if (_sourceSnapshot != null) {
-      setState(() => _sourceUnavailable = true);
-    } else {
-      setState(() {
-        _sourceLoading = false;
-        _sourceUnavailable = true;
-      });
+    // A persisted fallback is only used when a fresh document read
+    // positively confirms a missing block, not on permission/read failure.
+    Node? cached;
+    if (_sourceSnapshot == null && read.missing) {
+      final scope = await _cacheScope(generation, accessEpoch);
+      if (scope != null && request == _snapshotRequestGeneration) {
+        cached = await readSyncedSnapshotCache(scope);
+        if (await _cacheScope(generation, accessEpoch) != scope) cached = null;
+      }
     }
+    if (!_isCurrentSource(generation, accessEpoch) ||
+        request != _snapshotRequestGeneration) return;
+    if (!await _verifySourceAccess() ||
+        !_isCurrentSource(generation, accessEpoch) ||
+        request != _snapshotRequestGeneration) {
+      if (_isCurrentSource(generation, accessEpoch) &&
+          request == _snapshotRequestGeneration) {
+        setState(() {
+          _sourceSnapshot = null;
+          _sourceLoading = false;
+          _sourceUnavailable = true;
+          _sourceAccessFuture = Future<bool>.value(false);
+        });
+      }
+      return;
+    }
+    setState(() {
+      if (cached != null) {
+        _sourceSnapshot = cached;
+        _snapshotGeneration++;
+      }
+      _sourceLoading = false;
+      _sourceUnavailable = true;
+    });
   }
 
   Future<bool> _verifySourceAccess() async {
@@ -770,7 +851,8 @@ class _SyncedBlockComponentState
     try {
       final generation = _sourceGeneration;
       final accessEpoch = _sourceAccessEpoch;
-      var sourceSnapshot = await _readAllowedSourceSnapshot(generation);
+      final read = await _readAllowedSourceSnapshot(generation);
+      var sourceSnapshot = read.snapshot;
       if (!_isCurrentSource(generation, accessEpoch)) return;
       if (sourceSnapshot == null) {
         final canRead = await _verifySourceAccess();
@@ -794,11 +876,11 @@ class _SyncedBlockComponentState
       final current = editorState.getNodeAtPath(node.path);
       if (editorState.isDisposed ||
           !editorState.editable ||
-          current?.id != node.id ||
-          current?.type != SyncedBlockKeys.type ||
-          current?.attributes[SyncedBlockKeys.workspaceId] != workspaceId ||
-          current?.attributes[SyncedBlockKeys.pageId] != pageId ||
-          current?.attributes[SyncedBlockKeys.blockId] != blockId) {
+          current == null || current.id != node.id ||
+          current.type != SyncedBlockKeys.type ||
+          current.attributes[SyncedBlockKeys.workspaceId] != workspaceId ||
+          current.attributes[SyncedBlockKeys.pageId] != pageId ||
+          current.attributes[SyncedBlockKeys.blockId] != blockId) {
         setState(() => _unlinkFailed = true);
         return;
       }
