@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — جهت و ترجمهٔ List در وب
+
+- وب: جهت List بر اساس زبان فعال تنظیم می‌شود؛ فاصلهٔ ردیف، کنترل صفحه‌بندی و گروه و فلش گروه برای RTL تنظیم شدند و عنوان/بارگیری/بازکردن ردیف و کنترل گروه در fa/en ترجمه شدند. این فقط بهبود رابط List بومی وب است؛ List سفارشی Grid-backed Flutter با List بومی وب مدل یکسانی ندارد و سازگاری metadata و همگام‌سازی هنوز پیاده نشده است؛ QA/runtime باز است.
+- فایل‌های `apps/web/src/components/database/list/{List,ListRow,ListRowPeekButton,ListControls,ListGroup}.tsx` و `apps/web/src/@types/translations/{fa,en}.json` تغییر کردند. JSON و کلیدهای تازه و `git diff --check` بررسی شد؛ تست، build، sync و QA بصری انجام نشدند. گام بعد: قرارداد سازگاری layout و View.extra میان Web و Flutter و سپس پیاده‌سازی بدون تغییر یا مهاجرت خودکار داده.
+
+
 ## P04.01 — بهبود پیش‌نمایش تصویر List و Gallery
 
 - List/Gallery image preview اکنون با پیمایش ترتیب سند تا ۲۰۰ بلوک تصویر را مستقل از سقف ۱۲ مورد Feed پیدا می‌کند و فرزندان Toggle بسته را نشان نمی‌دهد؛ پس از خواندن سند، preview فشرده ردیف و دسترسی view/سند را دوباره بررسی می‌کند. ترتیب/همگام‌سازی و مجوز Cloud نیازمند QA است؛ تصویر پس از ۲۰۰ بلوک به متن fallback می‌کند.

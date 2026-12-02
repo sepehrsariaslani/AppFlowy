@@ -1,6 +1,7 @@
 import { reorder } from '@atlaskit/pragmatic-drag-and-drop/reorder';
 import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import {
   FieldVisibility,
@@ -40,6 +41,8 @@ const LIST_FIELD_VISIBILITIES = [
 ];
 
 function ListContent() {
+  const { i18n } = useTranslation();
+  const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const grouping = useListGrouping();
   const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES);
   const aiEnabled = useAIEnabled();
@@ -161,7 +164,7 @@ function ListContent() {
 
   if (rowOrders === undefined) {
     return (
-      <div className={containerClassName} data-testid='database-list' ref={scrollContainerRef}>
+      <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
         <ListLoadingIndicator fillAvailable={!isDocumentBlock} />
       </div>
     );
@@ -170,7 +173,7 @@ function ListContent() {
   // A settled search with no match replaces the rows and the new row (WP09 §1.2).
   if (searchQuery !== '' && rowOrders.length === 0) {
     return (
-      <div className={containerClassName} data-testid='database-list' ref={scrollContainerRef}>
+      <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
         <DatabaseSearchEmptyState />
       </div>
     );
@@ -254,7 +257,7 @@ function ListContent() {
   );
 
   return (
-    <div className={containerClassName} data-testid='database-list' ref={scrollContainerRef}>
+    <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
       <ListRowLayoutScope className='w-full py-2' style={contentStyle}>
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>

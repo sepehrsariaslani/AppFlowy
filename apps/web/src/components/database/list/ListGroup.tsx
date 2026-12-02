@@ -30,7 +30,7 @@ import { getListGroupCellsData } from './ListRowActions';
 const collapsedIcon = (
   <ArrowRightFilledIcon
     aria-hidden='true'
-    className='h-5 w-5 text-icon-primary'
+    className='h-5 w-5 text-icon-primary rtl:rotate-180'
     data-collapsed='true'
     data-testid='list-group-collapse-icon'
   />
@@ -106,8 +106,8 @@ export function ListGroupHeader({
   return (
     <div
       className={cn(
-        'group/list-group-header flex min-w-0 items-center pr-1 text-sm text-text-primary',
-        className ?? 'h-11 pl-10'
+        'group/list-group-header flex min-w-0 items-center pr-1 rtl:pr-0 rtl:pl-1 text-sm text-text-primary',
+        className ?? 'h-11 pl-10 rtl:pl-0 rtl:pr-10'
       )}
       data-group-id={group.id}
       data-testid={`list-group-header-${group.id}`}
@@ -115,7 +115,7 @@ export function ListGroupHeader({
       <Button
         aria-expanded={!group.collapsed}
         aria-label={group.collapsed ? t('button.expand', 'Expand group') : t('button.collapse', 'Collapse group')}
-        className={isGallery ? 'mr-1' : 'mr-2'}
+        className={isGallery ? 'mr-1 rtl:mr-0 rtl:ml-1' : 'mr-2 rtl:mr-0 rtl:ml-2'}
         data-testid='list-group-collapse-toggle'
         onClick={() => toggleCollapsed(group.id, !group.collapsed)}
         size='icon-sm'
@@ -166,7 +166,7 @@ export function ListGroupHeader({
         <span className='max-w-[360px] truncate'>{group.label}</span>
       )}
 
-      <span className={cn('ml-2 px-1 py-px text-text-secondary', isGallery && 'font-medium')} data-testid='list-group-row-count'>
+      <span className={cn('ml-2 rtl:ml-0 rtl:mr-2 px-1 py-px text-text-secondary', isGallery && 'font-medium')} data-testid='list-group-row-count'>
         {group.rows.length}
       </span>
 
@@ -176,7 +176,7 @@ export function ListGroupHeader({
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t('button.more', 'Group actions')}
-                className={cn('ml-2', actionButtonClassName)}
+                className={cn('ml-2 rtl:ml-0 rtl:mr-2', actionButtonClassName)}
                 data-testid='list-group-actions'
                 size='icon'
                 type='button'
@@ -240,9 +240,9 @@ export function ListGroupFooter({ fieldId, groupId }: { fieldId?: string; groupI
   const { pending, run } = useRowCreationAction();
 
   return (
-    <div className='ml-10 h-9 px-1' data-testid={`list-group-footer-${groupId}`}>
+    <div className='ml-10 rtl:ml-0 rtl:mr-10 h-9 px-1' data-testid={`list-group-footer-${groupId}`}>
       <button
-        className='flex h-9 w-full items-center gap-1.5 rounded-[6px] px-2 text-left text-sm text-text-tertiary hover:bg-fill-content-hover'
+        className='flex h-9 w-full items-center gap-1.5 rounded-[6px] px-2 text-left rtl:text-right text-sm text-text-tertiary hover:bg-fill-content-hover'
         disabled={pending}
         aria-busy={pending}
         onClick={() => void run(createRow)}

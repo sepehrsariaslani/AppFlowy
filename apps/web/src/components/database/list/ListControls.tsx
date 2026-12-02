@@ -6,9 +6,11 @@ import { RowCreationSpinner, useRowCreationAction } from '@/components/database/
 import { cn } from '@/lib/utils';
 
 export function ListLoadingIndicator({ fillAvailable = false }: { fillAvailable?: boolean }) {
+  const { t } = useTranslation();
+
   return (
     <div
-      aria-label='Loading rows'
+      aria-label={t('grid.row.loadingRows')}
       className={cn('flex w-full justify-center pt-[30px]', fillAvailable && 'h-full items-center')}
       role='status'
     >
@@ -30,7 +32,7 @@ export function ListLoadMore({
 
   return (
     <button
-      className='ml-10 flex h-8 w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-[4px] text-left text-sm font-medium text-text-tertiary hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+      className='ml-10 rtl:ml-0 rtl:mr-10 flex h-8 w-[calc(100%_-_2.5rem)] items-center gap-2 rounded-[4px] text-left rtl:text-right text-sm font-medium text-text-tertiary hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
       data-group-id={groupId}
       data-testid='list-load-more'
       onClick={onLoadMore}
@@ -43,8 +45,10 @@ export function ListLoadMore({
 }
 
 export function ListLoadMoreIndicator() {
+  const { t } = useTranslation();
+
   return (
-    <div aria-label='Loading more rows' className='flex h-14 items-center justify-center' role='status'>
+    <div aria-label={t('grid.row.loadingRows')} className='flex h-14 items-center justify-center' role='status'>
       <span className='h-6 w-6 animate-spin rounded-full border-2 border-border-primary border-t-fill-theme-thick motion-reduce:animate-none' />
     </div>
   );
@@ -57,7 +61,7 @@ export function ListNewRow() {
 
   return (
     <button
-      className='ml-10 flex h-10 w-[calc(100%_-_2.5rem)] items-center gap-1.5 rounded-[4px] px-2 text-left text-sm text-text-tertiary hover:bg-fill-content-hover'
+      className='ml-10 rtl:ml-0 rtl:mr-10 flex h-10 w-[calc(100%_-_2.5rem)] items-center gap-1.5 rounded-[4px] px-2 text-left rtl:text-right text-sm text-text-tertiary hover:bg-fill-content-hover'
       data-testid='list-new-row'
       disabled={pending}
       aria-busy={pending}

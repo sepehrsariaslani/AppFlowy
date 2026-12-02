@@ -33,7 +33,7 @@ import { ListRowPeekButton } from './ListRowPeekButton';
 import { useListHasSorts } from './ListSortState';
 
 // Static, so the per-row re-renders skip it.
-const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 h-5 w-5 shrink-0 text-icon-secondary' />;
+const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 rtl:mr-0 rtl:ml-1 h-5 w-5 shrink-0 text-icon-secondary' />;
 
 // Desktop desktopListCardCellStyleMap: caption.standard (12/18) in text-primary.
 const listCellStyle: CSSProperties = {
@@ -45,7 +45,7 @@ const listCellStyle: CSSProperties = {
   maxWidth: '100%',
   minHeight: 20,
   overflow: 'hidden',
-  textAlign: 'left',
+  textAlign: 'start',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 };
@@ -69,7 +69,7 @@ function ListPropertyCell({ field, leading, rowId }: { field: Column; leading?: 
         'list-property-cell flex h-5 min-w-0 items-center overflow-hidden text-xs leading-[18px] text-text-primary',
         interactive ? 'pointer-events-auto' : 'pointer-events-none',
         // Desktop pads every trailing cell 12px on the left, the first one included.
-        !leading && 'shrink-0 pl-3'
+        !leading && 'shrink-0 pl-3 rtl:pl-0 rtl:pr-3'
       )}
       data-field-id={field.fieldId}
       data-testid={`list-field-${field.fieldId}-${rowId}`}
@@ -98,7 +98,7 @@ function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
         <span
           aria-hidden='true'
           className={cn(
-            'mr-1.5 flex h-4 w-4 shrink-0 items-center justify-center text-base leading-4',
+            'mr-1.5 rtl:mr-0 rtl:ml-1.5 flex h-4 w-4 shrink-0 items-center justify-center text-base leading-4',
             meta?.icon && isFlagEmoji(meta.icon) && 'icon'
           )}
         >
@@ -129,7 +129,7 @@ function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
       {commentCount > 0 ? (
         <span
           aria-label={t('comments.count', { count: commentCount, defaultValue: `${commentCount} comments` })}
-          className='ml-1 flex shrink-0 items-center gap-0.5 text-xs text-text-tertiary'
+          className='ml-1 rtl:ml-0 rtl:mr-1 flex shrink-0 items-center gap-0.5 text-xs text-text-tertiary'
           data-testid={`list-row-comment-count-${rowId}`}
         >
           <CommentIcon aria-hidden='true' className='h-3.5 w-3.5' />
@@ -207,7 +207,7 @@ export const ListRow = memo(function ListRow({
       >
         <button
           aria-label={t('grid.row.open', { defaultValue: 'Open row' })}
-          className='pointer-events-none absolute inset-y-0 left-10 right-0 z-10 rounded-300 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+          className='pointer-events-none absolute inset-y-0 left-10 right-0 rtl:left-0 rtl:right-10 z-10 rounded-300 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
           data-testid={`list-row-open-${rowId}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -249,7 +249,7 @@ export const ListRow = memo(function ListRow({
             data-testid={`list-row-title-${rowId}`}
           >
             {fieldGroups.leading.length > 0 ? (
-              <div className='mr-3 flex h-5 shrink-0 items-center gap-1.5 overflow-hidden'>
+              <div className='mr-3 rtl:mr-0 rtl:ml-3 flex h-5 shrink-0 items-center gap-1.5 overflow-hidden'>
                 {fieldGroups.leading.map((field) => (
                   <ListPropertyCell field={field} key={field.fieldId} leading rowId={rowId} />
                 ))}
@@ -273,7 +273,7 @@ export const ListRow = memo(function ListRow({
             <div
               className={cn(
                 'appflowy-hidden-scroller flex min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none]',
-                narrow ? 'mt-1.5 max-w-full' : 'ml-3 flex-1 flex-row-reverse'
+                narrow ? 'mt-1.5 max-w-full' : 'ml-3 rtl:ml-0 rtl:mr-3 flex-1 flex-row-reverse'
               )}
               data-testid={`list-row-trailing-${rowId}`}
             >

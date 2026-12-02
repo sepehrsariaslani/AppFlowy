@@ -732,6 +732,8 @@
     "editContact": "Edit Contact"
   },
   "button": {
+    "expand": "Expand group",
+    "collapse": "Collapse group",
     "ok": "Ok",
     "confirm": "Confirm",
     "done": "Done",
@@ -2179,6 +2181,8 @@
       "fieldInUse": "You are already sorting by this field"
     },
     "row": {
+      "open": "Open row",
+      "loading": "Loading row",
       "label": "Row",
       "duplicate": "Duplicate",
       "delete": "Delete",

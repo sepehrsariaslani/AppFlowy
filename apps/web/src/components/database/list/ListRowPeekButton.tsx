@@ -33,7 +33,7 @@ export function ListRowPeekButton({ rowId }: { rowId: string }) {
       <TooltipTrigger asChild>
         <button
           aria-label={label}
-          className='ml-1.5 hidden h-5 w-5 shrink-0 items-center justify-center rounded-300 text-icon-primary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick group-focus-within/list-row:flex group-hover/list-row:flex'
+          className='ml-1.5 rtl:ml-0 rtl:mr-1.5 hidden h-5 w-5 shrink-0 items-center justify-center rounded-300 text-icon-primary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick group-focus-within/list-row:flex group-hover/list-row:flex'
           data-testid={`list-row-peek-${rowId}`}
           onClick={(event) => {
             event.stopPropagation();
