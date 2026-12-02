@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/application/field/field_controller.dar
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
+import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mobile_block_action_buttons.dart';
@@ -496,6 +497,32 @@ class TemplateButtonBlockComponentWidgetState
         }
         data = value ? 'Yes' : 'No';
         break;
+      case FieldType.SingleSelect:
+        final options = _selectOptionsForField(field);
+        final requestedId = value is String ? value : null;
+        if (value != null && requestedId == null) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        if (requestedId != null &&
+            !options.any((option) => option.id == requestedId)) {
+          return 'notionTemplateButton.fieldChanged';
+        }
+        data = '';
+        break;
+      case FieldType.MultiSelect:
+        final options = _selectOptionsForField(field);
+        if (value is! List || value.any((id) => id is! String)) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        final requestedIds = value.cast<String>().toSet();
+        if (requestedIds.length != value.length ||
+            requestedIds.any(
+              (id) => !options.any((option) => option.id == id),
+            )) {
+          return 'notionTemplateButton.fieldChanged';
+        }
+        data = '';
+        break;
       default:
         return 'notionTemplateButton.fieldChanged';
     }
@@ -513,6 +540,20 @@ class TemplateButtonBlockComponentWidgetState
         date: DateTime.fromMillisecondsSinceEpoch((value as int) * 1000),
         includeTime: false,
       );
+      return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
+    }
+    if (field.fieldType == FieldType.SingleSelect ||
+        field.fieldType == FieldType.MultiSelect) {
+      final selectedIds = switch (field.fieldType) {
+        FieldType.SingleSelect => value is String ? [value] : const <String>[],
+        FieldType.MultiSelect => (value as List).cast<String>(),
+        _ => const <String>[],
+      };
+      final result = await SelectOptionCellBackendService(
+        viewId: databaseViewId,
+        fieldId: field.id,
+        rowId: rowId,
+      ).replaceSelection(optionIds: selectedIds);
       return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
     }
     final result = await CellBackendService.updateCell(
@@ -819,14 +860,33 @@ class _TemplateButtonActionDraft {
   String summary(List<FieldInfo> fields) {
     if (type == TemplateButtonAction.setProperty) {
       final field = fields.where((item) => item.id == fieldId).firstOrNull;
-      final renderedValue = value is bool
-          ? (value ? '✓' : '—')
-          : value is int && field?.fieldType == FieldType.DateTime
-              ? DateTime.fromMillisecondsSinceEpoch(value * 1000)
-                  .toIso8601String()
-                  .split('T')
-                  .first
-              : '$value';
+      var renderedValue = '$value';
+      if (value is bool) {
+        renderedValue = value ? '✓' : '—';
+      } else if (value is int && field?.fieldType == FieldType.DateTime) {
+        renderedValue = DateTime.fromMillisecondsSinceEpoch(value * 1000)
+            .toIso8601String()
+            .split('T')
+            .first;
+      } else if (field?.fieldType == FieldType.SingleSelect ||
+          field?.fieldType == FieldType.MultiSelect) {
+        try {
+          final selectedIds = value is String
+              ? {value}
+              : value is List
+                  ? value.whereType<String>().toSet()
+                  : const <String>{};
+          final selectedLabels = _selectOptionsForField(field!)
+              .where((option) => selectedIds.contains(option.id))
+              .map((option) => option.name)
+              .toList();
+          renderedValue = selectedLabels.isEmpty
+              ? 'notionTemplateButton.clearSelection'.tr()
+              : selectedLabels.join(', ');
+        } catch (_) {
+          renderedValue = 'notionTemplateButton.invalidConfiguration'.tr();
+        }
+      }
       return '${field?.name ?? fieldId}: $renderedValue';
     }
     if (type == TemplateButtonAction.createChildPage) return pageTitle;
@@ -861,6 +921,8 @@ class _TemplateButtonActionDraft {
       FieldType.DateTime =>
         value is int && _isValidDateTimestamp(value),
       FieldType.Checkbox => value is bool,
+      FieldType.SingleSelect => _isValidSelectSelection(field, value),
+      FieldType.MultiSelect => _isValidSelectSelection(field, value),
       _ => false,
     };
   }
@@ -924,17 +986,32 @@ class _TemplateButtonActionDraft {
     }
     if (type == TemplateButtonAction.setProperty &&
         _hasOnlyKeys(json, const {'type', 'field_id', 'field_type', 'value'}) &&
+        json.containsKey('value') &&
         json['field_id'] is String &&
         (json['field_id'] as String).isNotEmpty &&
         json['field_id'].length <= 256 &&
         json['field_type'] is int &&
-        const {0, 1, 2, 5, 6}.contains(json['field_type']) &&
+        const {0, 1, 2, 3, 4, 5, 6}.contains(json['field_type']) &&
         ((json['field_type'] == 5 &&
                 json['value'] is bool) ||
             (json['field_type'] == 2 &&
                 json['value'] is int &&
                 _isValidDateTimestamp(json['value'] as int)) ||
+            (json['field_type'] == 3 &&
+                (json['value'] == null ||
+                    json['value'] is String &&
+                        (json['value'] as String).length <= 256)) ||
+            (json['field_type'] == 4 &&
+                json['value'] is List &&
+                (json['value'] as List).length <= 100 &&
+                (json['value'] as List).every(
+                  (id) => id is String && id.isNotEmpty && id.length <= 256,
+                ) &&
+                (json['value'] as List).toSet().length ==
+                    (json['value'] as List).length) ||
             (json['field_type'] != 2 &&
+                json['field_type'] != 3 &&
+                json['field_type'] != 4 &&
                 json['field_type'] != 5 &&
                 json['value'] is String &&
                 (json['value'] as String).length <= 100000)) &&
@@ -1012,6 +1089,45 @@ bool _isFiniteNumber(String value) {
   return number != null && number.isFinite;
 }
 
+List<SelectOptionPB> _selectOptionsForField(FieldInfo field) =>
+    switch (field.fieldType) {
+      FieldType.SingleSelect =>
+        SingleSelectTypeOptionPB.fromBuffer(field.field.typeOptionData).options,
+      FieldType.MultiSelect =>
+        MultiSelectTypeOptionPB.fromBuffer(field.field.typeOptionData).options,
+      _ => const <SelectOptionPB>[],
+    };
+
+bool _isValidSelectSelection(FieldInfo field, Object? value) {
+  Set<String>? requestedIds;
+  if (field.fieldType == FieldType.SingleSelect) {
+    if (value == null) {
+      requestedIds = const {};
+    } else if (value is String && value.isNotEmpty && value.length <= 256) {
+      requestedIds = {value};
+    }
+  } else if (field.fieldType == FieldType.MultiSelect &&
+      value is List &&
+      value.length <= 100) {
+    if (value.every(
+      (id) => id is String && id.isNotEmpty && id.length <= 256,
+    )) {
+      final ids = value.cast<String>().toSet();
+      if (ids.length == value.length) requestedIds = ids;
+    }
+  }
+  if (requestedIds == null) return false;
+  try {
+    final availableIds = _selectOptionsForField(field)
+        .map((option) => option.id)
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    return availableIds.containsAll(requestedIds);
+  } catch (_) {
+    return false;
+  }
+}
+
 bool _isValidDateTimestamp(int value) =>
     value >= -62135596800 && value <= 253402300799;
 
@@ -1047,6 +1163,12 @@ class _TemplateButtonActionEditorState
       ? widget.initial.fieldId
       : _supportedFields.firstOrNull?.id;
   late bool _checkboxValue = widget.initial.value == true;
+  late String? _singleSelectOptionId = widget.initial.value is String
+      ? widget.initial.value as String
+      : null;
+  late Set<String> _multiSelectOptionIds = widget.initial.value is List
+      ? (widget.initial.value as List).whereType<String>().toSet()
+      : <String>{};
   late DateTime? _dateValue = widget.initial.value is int &&
           _isValidDateTimestamp(widget.initial.value as int)
       ? DateTime.fromMillisecondsSinceEpoch(
@@ -1061,8 +1183,19 @@ class _TemplateButtonActionEditorState
             FieldType.DateTime,
             FieldType.Checkbox,
             FieldType.URL,
+            FieldType.SingleSelect,
+            FieldType.MultiSelect,
           }.contains(field.fieldType))
       .toList();
+
+  List<SelectOptionPB> _optionsFor(FieldInfo? field) {
+    if (field == null) return const [];
+    try {
+      return _selectOptionsForField(field);
+    } catch (_) {
+      return const [];
+    }
+  }
 
   @override
   void dispose() {
@@ -1079,6 +1212,7 @@ class _TemplateButtonActionEditorState
     final selectedField = _supportedFields
         .where((field) => field.id == _fieldId)
         .firstOrNull;
+    final selectedFieldOptions = _optionsFor(selectedField);
     final actionTypes = [
       TemplateButtonAction.insertContent,
       TemplateButtonAction.createChildPage,
@@ -1127,57 +1261,108 @@ class _TemplateButtonActionEditorState
                         child: Text(field.name),
                       ),
                   ],
-                  onChanged: (value) => setState(() => _fieldId = value),
+                  onChanged: (value) => setState(() {
+                    _fieldId = value;
+                    _checkboxValue = false;
+                    _singleSelectOptionId = null;
+                    _multiSelectOptionIds = <String>{};
+                    _dateValue = null;
+                    _propertyValueController.clear();
+                  }),
                 ),
                 SizedBox(height: appFlowyTheme.spacing.m),
-                if (selectedField?.fieldType == FieldType.Checkbox)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _checkboxValue,
-                    title: Text('notionTemplateButton.checkboxValue'.tr()),
-                    onChanged: (value) => setState(
-                      () => _checkboxValue = value ?? false,
+              if (selectedField?.fieldType == FieldType.SingleSelect)
+                DropdownButtonFormField<String>(
+                  value: selectedFieldOptions
+                          .any((option) => option.id == _singleSelectOptionId)
+                      ? _singleSelectOptionId
+                      : '',
+                  decoration: InputDecoration(
+                    labelText: 'notionTemplateButton.selectOption'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: '',
+                      child: Text('notionTemplateButton.clearSelection'.tr()),
                     ),
-                  )
-                else if (selectedField?.fieldType == FieldType.DateTime)
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final today = DateTime.now();
-                        final date = await showDatePicker(
-                          context: context,
-                          initialDate: _dateValue ?? today,
-                          firstDate: DateTime(1),
-                          lastDate: DateTime(9999, 12, 31),
-                        );
-                        if (date != null && mounted) {
-                          setState(() => _dateValue = date);
-                        }
-                      },
-                      icon: const Icon(Icons.calendar_today_outlined),
-                      label: Text(
-                        _dateValue == null
-                            ? 'notionTemplateButton.selectDate'.tr()
-                            : MaterialLocalizations.of(context)
-                                .formatMediumDate(_dateValue!),
+                    for (final option in selectedFieldOptions)
+                      DropdownMenuItem(
+                        value: option.id,
+                        child: Text(option.name),
+                      ),
+                  ],
+                  onChanged: (value) => setState(
+                    () => _singleSelectOptionId =
+                        value == null || value.isEmpty ? null : value,
+                  ),
+                )
+              else if (selectedField?.fieldType == FieldType.MultiSelect)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text('notionTemplateButton.selectOptions'.tr()),
+                    ),
+                    SizedBox(height: appFlowyTheme.spacing.xs),
+                    _MultiSelectOptionPicker(
+                      options: selectedFieldOptions,
+                      selectedIds: _multiSelectOptionIds,
+                      onChanged: (value) => setState(
+                        () => _multiSelectOptionIds = value,
                       ),
                     ),
-                  )
-                else
-                  TextField(
-                    controller: _propertyValueController,
-                    keyboardType: selectedField?.fieldType == FieldType.Number
-                        ? const TextInputType.numberWithOptions(decimal: true)
-                        : TextInputType.text,
-                    decoration: InputDecoration(
-                      labelText: 'notionTemplateButton.propertyValue'.tr(),
-                      helperText: selectedField?.fieldType == FieldType.Number
-                          ? 'notionTemplateButton.numberHint'.tr()
-                          : null,
-                      border: const OutlineInputBorder(),
+                  ],
+                )
+              else if (selectedField?.fieldType == FieldType.Checkbox)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _checkboxValue,
+                  title: Text('notionTemplateButton.checkboxValue'.tr()),
+                  onChanged: (value) => setState(
+                    () => _checkboxValue = value ?? false,
+                  ),
+                )
+              else if (selectedField?.fieldType == FieldType.DateTime)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final today = DateTime.now();
+                      final date = await showDatePicker(
+                        context: context,
+                        initialDate: _dateValue ?? today,
+                        firstDate: DateTime(1),
+                        lastDate: DateTime(9999, 12, 31),
+                      );
+                      if (date != null && mounted) {
+                        setState(() => _dateValue = date);
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(
+                      _dateValue == null
+                          ? 'notionTemplateButton.selectDate'.tr()
+                          : MaterialLocalizations.of(context)
+                              .formatMediumDate(_dateValue!),
                     ),
                   ),
+                )
+              else
+                TextField(
+                  controller: _propertyValueController,
+                  keyboardType: selectedField?.fieldType == FieldType.Number
+                      ? const TextInputType.numberWithOptions(decimal: true)
+                      : TextInputType.text,
+                  decoration: InputDecoration(
+                    labelText: 'notionTemplateButton.propertyValue'.tr(),
+                    helperText: selectedField?.fieldType == FieldType.Number
+                        ? 'notionTemplateButton.numberHint'.tr()
+                        : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
               ],
               if (_type == TemplateButtonAction.createChildPage) ...[
                 SizedBox(height: appFlowyTheme.spacing.m),
@@ -1254,6 +1439,8 @@ class _TemplateButtonActionEditorState
                 _dateValue?.millisecondsSinceEpoch == null
                     ? null
                     : _dateValue!.millisecondsSinceEpoch ~/ 1000,
+              FieldType.SingleSelect => _singleSelectOptionId,
+              FieldType.MultiSelect => _multiSelectOptionIds.toList()..sort(),
               FieldType.RichText || FieldType.URL =>
                 _propertyValueController.text,
               _ => null,
@@ -1278,6 +1465,61 @@ class _TemplateButtonActionEditorState
           child: Text('save'.tr()),
         ),
       ],
+    );
+  }
+}
+
+class _MultiSelectOptionPicker extends StatelessWidget {
+  const _MultiSelectOptionPicker({
+    required this.options,
+    required this.selectedIds,
+    required this.onChanged,
+  });
+
+  final List<SelectOptionPB> options;
+  final Set<String> selectedIds;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    if (options.isEmpty) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: theme.spacing.s),
+          child: Text('notionTemplateButton.noSelectOptions'.tr()),
+        ),
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 220),
+      child: ListView.builder(
+        shrinkWrap: true,
+        itemCount: options.length,
+        itemBuilder: (context, index) {
+          final option = options[index];
+          return CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsetsDirectional.only(
+              start: theme.spacing.xs,
+              end: theme.spacing.xs,
+            ),
+            value: selectedIds.contains(option.id),
+            title: Text(option.name),
+            onChanged: (selected) {
+              final next = Set<String>.from(selectedIds);
+              if (selected == true) {
+                next.add(option.id);
+              } else {
+                next.remove(option.id);
+              }
+              onChanged(next);
+            },
+          );
+        },
+      ),
     );
   }
 }
