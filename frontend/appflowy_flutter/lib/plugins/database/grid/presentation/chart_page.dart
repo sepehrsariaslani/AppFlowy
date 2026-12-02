@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/database/widgets/cell_editor/extension.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
@@ -26,6 +27,7 @@ import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/select_option_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/log.dart';
@@ -35,6 +37,43 @@ import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+
+SelectOptionColorPB? _selectOptionColorForChartName(String name) =>
+    switch (name) {
+      'purple' => SelectOptionColorPB.Purple,
+      'pink' => SelectOptionColorPB.Pink,
+      'lightPink' => SelectOptionColorPB.LightPink,
+      'orange' => SelectOptionColorPB.Orange,
+      'yellow' => SelectOptionColorPB.Yellow,
+      'lime' => SelectOptionColorPB.Lime,
+      'green' => SelectOptionColorPB.Green,
+      'aqua' => SelectOptionColorPB.Aqua,
+      'blue' => SelectOptionColorPB.Blue,
+      _ => null,
+    };
+
+Color? _resolveChartColorName(
+  String name,
+  ColorScheme colorScheme,
+  BuildContext context,
+) {
+  final optionColor = _selectOptionColorForChartName(name);
+  if (optionColor != null) return optionColor.toColor(context);
+  return switch (name) {
+    'primary' => colorScheme.primary,
+    'secondary' => colorScheme.secondary,
+    'tertiary' => colorScheme.tertiary,
+    _ => null,
+  };
+}
+
+String _seriesColorLabel(DatabaseChartSeriesColor color) =>
+    _selectOptionColorForChartName(color.name)?.colorName() ??
+    'databaseChart.seriesColor_${color.name}'.tr();
+
+String _donutCategoryColorLabel(DatabaseChartDonutCategoryColor color) =>
+    _selectOptionColorForChartName(color.name)?.colorName() ??
+    'databaseChart.donutCategoryColor_${color.name}'.tr();
 
 /// Limits active backend cell reads across the entire dashboard. Cancelled
 /// chart generations never start new queued requests.
@@ -1033,6 +1072,7 @@ class _ChartPageState extends State<ChartPage> {
     );
     final valueRange = _chartPointValueRange(points);
     final resolvedDonutCategoryColors = _resolveDonutCategoryColors(
+      context,
       colorScheme,
       points,
       chartType,
@@ -1041,7 +1081,7 @@ class _ChartPageState extends State<ChartPage> {
       shadeColor: colorScheme.shadow,
     );
     final resolvedSeriesColors = _resolveChartSeriesColors(
-      colorScheme,
+      context,
       series,
       chartType,
     );
@@ -1782,6 +1822,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Map<String, Color> _resolveDonutCategoryColors(
+    BuildContext context,
     ColorScheme colorScheme,
     List<_ChartPoint> points,
     DatabaseChartType chartType, {
@@ -1790,12 +1831,8 @@ class _ChartPageState extends State<ChartPage> {
     required Color shadeColor,
   }) {
     if (chartType != DatabaseChartType.donut) return const {};
-    Color? colorFor(DatabaseChartDonutCategoryColor color) => switch (color) {
-          DatabaseChartDonutCategoryColor.automatic => null,
-          DatabaseChartDonutCategoryColor.primary => colorScheme.primary,
-          DatabaseChartDonutCategoryColor.secondary => colorScheme.secondary,
-          DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
-        };
+    Color? colorFor(DatabaseChartDonutCategoryColor color) =>
+        _resolveChartColorName(color.name, colorScheme, context);
     final colors = <String, Color>{};
     for (var index = 0; index < points.length; index++) {
       final point = points[index];
@@ -1840,7 +1877,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Map<String, Color> _resolveChartSeriesColors(
-    ColorScheme colorScheme,
+    BuildContext context,
     List<_ChartSeries> series,
     DatabaseChartType chartType,
   ) {
@@ -1848,12 +1885,9 @@ class _ChartPageState extends State<ChartPage> {
         chartType != DatabaseChartType.line) {
       return const {};
     }
-    Color? colorFor(DatabaseChartSeriesColor color) => switch (color) {
-          DatabaseChartSeriesColor.automatic => null,
-          DatabaseChartSeriesColor.primary => colorScheme.primary,
-          DatabaseChartSeriesColor.secondary => colorScheme.secondary,
-          DatabaseChartSeriesColor.tertiary => colorScheme.tertiary,
-        };
+    final colorScheme = Theme.of(context).colorScheme;
+    Color? colorFor(DatabaseChartSeriesColor color) =>
+        _resolveChartColorName(color.name, colorScheme, context);
     final colors = <String, Color>{};
     for (final item in series) {
       final selected = _settings.seriesColors[item.colorKey];
@@ -3387,12 +3421,8 @@ class _DonutCategoryColorPickerState
     DatabaseChartDonutCategoryColor color,
     ColorScheme colorScheme,
   ) =>
-      switch (color) {
-        DatabaseChartDonutCategoryColor.automatic => widget.automaticColor,
-        DatabaseChartDonutCategoryColor.primary => colorScheme.primary,
-        DatabaseChartDonutCategoryColor.secondary => colorScheme.secondary,
-        DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
-      };
+      _resolveChartColorName(color.name, colorScheme, context) ??
+      widget.automaticColor;
 
   @override
   Widget build(BuildContext context) {
@@ -3413,7 +3443,7 @@ class _DonutCategoryColorPickerState
                 size: 14,
                 color: _colorFor(color, colorScheme),
               ),
-              title: 'databaseChart.donutCategoryColor_${color.name}'.tr(),
+              title: _donutCategoryColorLabel(color),
               trailing: color == widget.selectedColor
                   ? Icon(
                       Icons.check,
@@ -3473,12 +3503,8 @@ class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
     DatabaseChartSeriesColor color,
     ColorScheme colorScheme,
   ) =>
-      switch (color) {
-        DatabaseChartSeriesColor.automatic => widget.automaticColor,
-        DatabaseChartSeriesColor.primary => colorScheme.primary,
-        DatabaseChartSeriesColor.secondary => colorScheme.secondary,
-        DatabaseChartSeriesColor.tertiary => colorScheme.tertiary,
-      };
+      _resolveChartColorName(color.name, colorScheme, context) ??
+      widget.automaticColor;
 
   @override
   Widget build(BuildContext context) {
@@ -3499,7 +3525,7 @@ class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
                 size: 14,
                 color: _colorFor(color, colorScheme),
               ),
-              title: 'databaseChart.seriesColor_${color.name}'.tr(),
+              title: _seriesColorLabel(color),
               trailing: color == widget.selectedColor
                   ? Icon(
                       Icons.check,

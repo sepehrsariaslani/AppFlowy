@@ -7,6 +7,15 @@ enum DatabaseChartSeriesColor {
   primary,
   secondary,
   tertiary,
+  purple,
+  pink,
+  lightPink,
+  orange,
+  yellow,
+  lime,
+  green,
+  aqua,
+  blue,
 }
 
 /// Keeps a color override attached to a metric field, independent of order.

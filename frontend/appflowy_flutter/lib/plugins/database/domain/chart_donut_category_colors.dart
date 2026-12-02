@@ -7,6 +7,15 @@ enum DatabaseChartDonutCategoryColor {
   primary,
   secondary,
   tertiary,
+  purple,
+  pink,
+  lightPink,
+  orange,
+  yellow,
+  lime,
+  green,
+  aqua,
+  blue,
 }
 
 /// Keeps an override attached to a source field and stable category identity.
