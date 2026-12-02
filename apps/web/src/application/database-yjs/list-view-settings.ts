@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
+import { APP_EVENTS } from '@/application/constants';
 import { useDatabaseContext } from '@/application/database-yjs/context';
-import type { ViewExtra } from '@/application/types';
+import { EventType, on } from '@/application/session/event';
+import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
+import type { View, ViewExtra } from '@/application/types';
 
 export type ListRowDensity = 'compact' | 'comfortable';
 export type ListCardPreviewMode = 'none' | 'cover' | 'content' | 'image';
@@ -19,12 +22,14 @@ export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
   cardPreview: 'content',
 };
 
+// Until metadata is confirmed, do not start private row-document previews.
+const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none' };
 const EXTRA_KEY = 'appflowy_list_view_settings';
 const stores = new Map<string, ListViewSettingsStore>();
 const updateQueues = new Map<string, Promise<void>>();
 
 class ListViewSettingsStore {
-  private value = DEFAULT_LIST_VIEW_SETTINGS;
+  private value = UNAVAILABLE_LIST_VIEW_SETTINGS;
   private loaded = false;
   private revision = 0;
   private loading: Promise<void> | null = null;
@@ -34,24 +39,12 @@ class ListViewSettingsStore {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
-
   readonly getSnapshot = () => this.value;
-
-  get isLoaded() {
-    return this.loaded;
-  }
-
-  getLoad() {
-    return this.loading;
-  }
-
-  getRevision() {
-    return this.revision;
-  }
-
-  setLoad(load: Promise<void>) {
-    this.loading = load;
-  }
+  get isLoaded() { return this.loaded; }
+  get canEvict() { return this.listeners.size === 0 && this.loading === null; }
+  getLoad() { return this.loading; }
+  getRevision() { return this.revision; }
+  setLoad(load: Promise<void>) { this.loading = load; }
 
   set(value: ListViewSettings) {
     this.value = value;
@@ -60,11 +53,25 @@ class ListViewSettingsStore {
     this.loading = null;
     this.listeners.forEach((listener) => listener());
   }
+
+  invalidate() {
+    this.value = { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
+    this.loaded = false;
+    this.loading = null;
+    this.revision += 1;
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSettings {
+  if (extra !== null && extra !== undefined && !isRecord(extra)) return { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
   const raw = extra?.[EXTRA_KEY];
-  const settings: Record<string, unknown> = typeof raw === 'object' && raw !== null ? raw : {};
+  if (raw !== undefined && !isRecord(raw)) return { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
+  const settings = isRecord(raw) ? raw : {};
   const rawDensity = settings.row_density;
   const rawPreview = settings.card_preview;
 
@@ -73,7 +80,7 @@ function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSet
     cardPreview:
       rawPreview === 'none' || rawPreview === 'cover' || rawPreview === 'image' || rawPreview === 'content'
         ? rawPreview
-        : DEFAULT_LIST_VIEW_SETTINGS.cardPreview,
+        : rawPreview === undefined ? DEFAULT_LIST_VIEW_SETTINGS.cardPreview : 'none',
     ...(typeof settings.color_field_id === 'string' && settings.color_field_id
       ? { colorFieldId: settings.color_field_id }
       : {}),
@@ -82,97 +89,170 @@ function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSet
 
 function storeFor(key: string) {
   let store = stores.get(key);
-
   if (!store) {
+    // Evict only inactive entries; mounted views keep their subscription.
+    if (stores.size >= 200) {
+      for (const [candidate, entry] of stores) {
+        if (entry.canEvict) { stores.delete(candidate); break; }
+      }
+    }
     store = new ListViewSettingsStore();
     stores.set(key, store);
   }
-
   return store;
 }
 
-function settingsQueueKey(workspaceId: string, viewId: string) {
-  return `${workspaceId}/${viewId}`;
+function checkedExtra(view: View | null, viewId: string, workspaceId: string): ViewExtra {
+  if (!view || view.view_id !== viewId || (view.workspace_id && view.workspace_id !== workspaceId) || view.is_locked) {
+    throw new Error('List view is unavailable or locked');
+  }
+  if (view.extra !== null && view.extra !== undefined && !isRecord(view.extra)) {
+    throw new Error('Invalid view metadata');
+  }
+  const extra: ViewExtra = view.extra ?? {};
+  if (EXTRA_KEY in extra && !isRecord(extra[EXTRA_KEY])) throw new Error('Invalid List metadata');
+  return extra;
 }
 
 /** Read the same `View.extra` settings written by Flutter Desktop. */
 export function useListViewSettings(): ListViewSettings {
-  const { activeViewId, databasePageId, loadViewMeta, workspaceId } = useDatabaseContext();
+  const { activeViewId, databasePageId, dataSource, eventEmitter, loadViewMeta, workspaceId } = useDatabaseContext();
   const viewId = activeViewId || databasePageId;
-  const key = settingsQueueKey(workspaceId, viewId);
+  const session = captureTokenSession();
+  const key = JSON.stringify([session.generation, session.userId, workspaceId, viewId, dataSource?.id ?? 'live']);
   const store = useMemo(() => storeFor(key), [key]);
   const settings = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   useEffect(() => {
-    if (store.isLoaded || store.getLoad() || !loadViewMeta || !viewId) return;
+    const invalidate = () => store.invalidate();
+    const onViewChanged = (view?: View) => {
+      if (!view || view.view_id === viewId) invalidate();
+    };
+    const onAccessChanged = () => invalidate();
+    eventEmitter?.on(APP_EVENTS.VIEW_META_CHANGED, onViewChanged);
+    eventEmitter?.on(APP_EVENTS.PERMISSION_CHANGED, onAccessChanged);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_REVOKED, onAccessChanged);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_RESTORED, onAccessChanged);
+    const unsubscribeInvalid = on(EventType.SESSION_INVALID, invalidate);
+    const unsubscribeExpired = on(EventType.SESSION_EXPIRED, invalidate);
+    const unsubscribeRefresh = on(EventType.SESSION_REFRESH, invalidate);
+    return () => {
+      eventEmitter?.off(APP_EVENTS.VIEW_META_CHANGED, onViewChanged);
+      eventEmitter?.off(APP_EVENTS.PERMISSION_CHANGED, onAccessChanged);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_REVOKED, onAccessChanged);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_RESTORED, onAccessChanged);
+      unsubscribeInvalid();
+      unsubscribeExpired();
+      unsubscribeRefresh();
+    };
+  }, [eventEmitter, store, viewId]);
 
+  useEffect(() => {
+    if (store.isLoaded || store.getLoad() || !loadViewMeta || !viewId || dataSource?.type === 'history') return;
+    const witness = captureTokenSession();
     const revision = store.getRevision();
-    const loading = loadViewMeta(viewId)
+    const loading = loadViewMeta(viewId, undefined, { authoritative: true })
       .then((view) => {
-        if (store.getRevision() === revision) store.set(parseListViewSettings(view?.extra));
+        if (store.getRevision() !== revision || !isTokenSessionCurrent(witness)) return;
+        if (!view || view.view_id !== viewId || (view.workspace_id && view.workspace_id !== workspaceId)) {
+          store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
+          return;
+        }
+        store.set(parseListViewSettings(view.extra));
       })
       .catch(() => {
-        if (store.getRevision() === revision) store.set(DEFAULT_LIST_VIEW_SETTINGS);
+        if (store.getRevision() === revision && isTokenSessionCurrent(witness)) store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
       });
-
     store.setLoad(loading);
-  }, [loadViewMeta, store, viewId]);
+  }, [dataSource?.type, loadViewMeta, settings, store, viewId, workspaceId]);
 
   return settings;
 }
 
 /**
- * Persist additively in the folder metadata shared with Flutter. Each view is
- * serialized locally and re-read before patching, preserving settings and
- * metadata written by other actions in this client.
+ * Patch only requested keys after fresh reads. A second read detects observed
+ * changes before the write; only server-side CAS can close the remaining race.
  */
 export function useUpdateListViewSettings() {
-  const { activeViewId, databasePageId, loadViewMeta, updatePage, workspaceId } = useDatabaseContext();
+  const { activeViewId, databasePageId, canWrite, dataSource, eventEmitter, loadViewMeta, readOnly, updatePage, workspaceId } = useDatabaseContext();
   const viewId = activeViewId || databasePageId;
+  const current = useRef({ viewId, workspaceId, readOnly, canWrite, dataSource });
+  current.current = { viewId, workspaceId, readOnly, canWrite, dataSource };
+  const accessEpoch = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const invalidate = () => { accessEpoch.current += 1; };
+    eventEmitter?.on(APP_EVENTS.PERMISSION_CHANGED, invalidate);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_REVOKED, invalidate);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_RESTORED, invalidate);
+    return () => {
+      mounted.current = false;
+      accessEpoch.current += 1;
+      eventEmitter?.off(APP_EVENTS.PERMISSION_CHANGED, invalidate);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_REVOKED, invalidate);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_RESTORED, invalidate);
+    };
+  }, [eventEmitter]);
 
-  return useCallback(
-    async (changes: ListViewSettingsChanges) => {
-      if (!loadViewMeta || !updatePage || !viewId) throw new Error('List settings are unavailable');
-
-      const key = settingsQueueKey(workspaceId, viewId);
-      const store = storeFor(key);
-      const previous = updateQueues.get(key) ?? Promise.resolve();
-      const next = previous.catch(() => undefined).then(async () => {
-        const view = await loadViewMeta(viewId, undefined, { authoritative: true });
-
-        if (!view) throw new Error('List view could not be loaded');
-
-        const latestSettings = parseListViewSettings(view.extra);
-        const mergedSettings = { ...latestSettings, ...changes };
-        const rawSettings = view.extra?.[EXTRA_KEY];
-        const preservedSettings: NonNullable<ViewExtra['appflowy_list_view_settings']> =
-          typeof rawSettings === 'object' && rawSettings !== null ? rawSettings : {};
-        const persistedSettings: NonNullable<ViewExtra['appflowy_list_view_settings']> = {
-          ...preservedSettings,
-          row_density: mergedSettings.rowDensity,
-          card_preview: mergedSettings.cardPreview,
-        };
-
-        if (mergedSettings.colorFieldId) persistedSettings.color_field_id = mergedSettings.colorFieldId;
-        else delete persistedSettings.color_field_id;
-
-        const extra: ViewExtra = {
-          ...(view.extra ?? {}),
-          [EXTRA_KEY]: persistedSettings,
-        };
-
-        await updatePage(viewId, { name: view.name, extra });
-        store.set(mergedSettings);
-      });
-
-      updateQueues.set(key, next);
-
-      try {
-        await next;
-      } finally {
-        if (updateQueues.get(key) === next) updateQueues.delete(key);
+  return useCallback(async (changes: ListViewSettingsChanges) => {
+    if (!loadViewMeta || !updatePage || !viewId || !workspaceId) throw new Error('List settings are unavailable');
+    const witness = captureTokenSession();
+    const expectedEpoch = accessEpoch.current;
+    const assertCurrent = () => {
+      const state = current.current;
+      if (!mounted.current || accessEpoch.current !== expectedEpoch || !isTokenSessionCurrent(witness) ||
+          state.viewId !== viewId || state.workspaceId !== workspaceId || state.readOnly || state.canWrite === false || state.dataSource?.type === 'history') {
+        throw new Error('List settings access changed');
       }
-    },
-    [loadViewMeta, updatePage, viewId, workspaceId]
-  );
+    };
+    assertCurrent();
+    const queueKey = JSON.stringify([workspaceId, viewId]);
+    // The display store also includes the data source to isolate history.
+    const displayStore = storeFor(JSON.stringify([witness.generation, witness.userId, workspaceId, viewId, 'live']));
+    const previous = updateQueues.get(queueKey) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(async () => {
+      assertCurrent();
+      const view = await loadViewMeta(viewId, undefined, { authoritative: true });
+      assertCurrent();
+      const originalExtra = checkedExtra(view, viewId, workspaceId);
+      const rawSettings = originalExtra[EXTRA_KEY];
+      const nextSettings: Record<string, unknown> = isRecord(rawSettings) ? { ...rawSettings } : {};
+      if (Object.prototype.hasOwnProperty.call(changes, 'rowDensity')) {
+        if (changes.rowDensity !== 'compact' && changes.rowDensity !== 'comfortable') throw new Error('Invalid density');
+        nextSettings.row_density = changes.rowDensity;
+      }
+      if (Object.prototype.hasOwnProperty.call(changes, 'cardPreview')) {
+        if (!['none', 'cover', 'content', 'image'].includes(changes.cardPreview ?? '')) throw new Error('Invalid preview');
+        nextSettings.card_preview = changes.cardPreview;
+      }
+      if (Object.prototype.hasOwnProperty.call(changes, 'colorFieldId')) {
+        if (changes.colorFieldId === undefined || changes.colorFieldId === '') delete nextSettings.color_field_id;
+        else if (typeof changes.colorFieldId === 'string') nextSettings.color_field_id = changes.colorFieldId;
+        else throw new Error('Invalid color field');
+      }
+      const original = JSON.stringify(originalExtra);
+      const latest = await loadViewMeta(viewId, undefined, { authoritative: true });
+      assertCurrent();
+      const latestExtra = checkedExtra(latest, viewId, workspaceId);
+      if (!view || !latest || view.name !== latest.name || JSON.stringify(latestExtra) !== original) {
+        throw new Error('List metadata changed');
+      }
+      const revision = displayStore.getRevision();
+      const extra: ViewExtra = {
+        ...latestExtra,
+        [EXTRA_KEY]: nextSettings as NonNullable<ViewExtra['appflowy_list_view_settings']>,
+      };
+      await updatePage(viewId, { name: latest.name, extra });
+      assertCurrent();
+      const parsed = parseListViewSettings(extra);
+      if (displayStore.getRevision() === revision) displayStore.set(parsed);
+    });
+    updateQueues.set(queueKey, next);
+    try {
+      await next;
+    } finally {
+      if (updateQueues.get(queueKey) === next) updateQueues.delete(queueKey);
+    }
+  }, [loadViewMeta, updatePage, viewId, workspaceId]);
 }
