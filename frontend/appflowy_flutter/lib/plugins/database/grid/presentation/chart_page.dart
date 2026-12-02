@@ -147,8 +147,8 @@ class _ChartPageState extends State<ChartPage> {
   late ChartViewSettings _settings;
   final Map<String, Map<String, Object?>> _cellValuesByRowId = {};
   int? _hoveredPoint;
-  final Set<String> _hiddenSeriesKeys = {};
-  final Set<String> _hiddenDonutCategoryKeys = {};
+  final Map<String, bool> _seriesVisibilityOverrides = {};
+  final Map<String, bool> _donutVisibilityOverrides = {};
   bool _advancedControls = false;
   final Map<String, CellListener> _cellListeners = {};
   String? _loadSignature;
@@ -166,22 +166,71 @@ class _ChartPageState extends State<ChartPage> {
         access.state.isEditable && !access.state.isLoadingLockStatus;
   }
 
-  void _toggleSeriesVisibility(_ChartSeries series) {
-    setState(() {
-      if (!_hiddenSeriesKeys.add(series.colorKey)) {
-        _hiddenSeriesKeys.remove(series.colorKey);
+  Set<String> get _hiddenSeriesKeys => _effectiveHiddenKeys(
+        _settings.hiddenSeriesKeys,
+        _seriesVisibilityOverrides,
+      );
+
+  Set<String> get _hiddenDonutCategoryKeys => _effectiveHiddenKeys(
+        _settings.hiddenDonutCategoryKeys,
+        _donutVisibilityOverrides,
+      );
+
+  Set<String> _effectiveHiddenKeys(
+    List<String> storedKeys,
+    Map<String, bool> overrides,
+  ) {
+    final hidden = storedKeys.toSet();
+    for (final entry in overrides.entries) {
+      if (entry.value) {
+        hidden.add(entry.key);
+      } else {
+        hidden.remove(entry.key);
       }
-      _hoveredPoint = null;
-    });
+    }
+    return hidden;
+  }
+
+  void _toggleSeriesVisibility(_ChartSeries series) {
+    final key = series.colorKey;
+    final hide = !_hiddenSeriesKeys.contains(key);
+    _hoveredPoint = null;
+    if (_canEdit) {
+      final next = _settings.hiddenSeriesKeys.toSet();
+      if (hide) {
+        next.add(key);
+        if (next.length > 8) next.remove(next.first);
+      } else {
+        next.remove(key);
+      }
+      _seriesVisibilityOverrides.remove(key);
+      unawaited(_saveSettings(
+        _settings.copyWith(hiddenSeriesKeys: next.take(8).toList()),
+      ));
+      return;
+    }
+    setState(() => _seriesVisibilityOverrides[key] = hide);
   }
 
   void _toggleDonutCategoryVisibility(_ChartPoint point) {
-    setState(() {
-      if (!_hiddenDonutCategoryKeys.add(point.categoryKey)) {
-        _hiddenDonutCategoryKeys.remove(point.categoryKey);
+    final key = point.categoryKey;
+    final hide = !_hiddenDonutCategoryKeys.contains(key);
+    _hoveredPoint = null;
+    if (_canEdit) {
+      final next = _settings.hiddenDonutCategoryKeys.toSet();
+      if (hide) {
+        next.add(key);
+        if (next.length > 100) next.remove(next.first);
+      } else {
+        next.remove(key);
       }
-      _hoveredPoint = null;
-    });
+      _donutVisibilityOverrides.remove(key);
+      unawaited(_saveSettings(
+        _settings.copyWith(hiddenDonutCategoryKeys: next.toList()),
+      ));
+      return;
+    }
+    setState(() => _donutVisibilityOverrides[key] = hide);
   }
   Timer? _chartRefreshTimer;
 
@@ -206,9 +255,9 @@ class _ChartPageState extends State<ChartPage> {
     if (next != null && (jsonEncode(next.toJson()) != jsonEncode(_settings.toJson()) ||
         !const SetEquality<String>().equals(widget.sourceComputedFieldIds, oldWidget.sourceComputedFieldIds)) &&
         !_isSavingSettings) {
+      _seriesVisibilityOverrides.clear();
+      _donutVisibilityOverrides.clear();
       if (oldWidget.cardSettings?.sourceViewId != next.sourceViewId) {
-        _hiddenSeriesKeys.clear();
-        _hiddenDonutCategoryKeys.clear();
         _hoveredPoint = null;
       }
       _settings = next;
@@ -2305,6 +2354,12 @@ class _ChartPageState extends State<ChartPage> {
         }
         if (nextSettings.seriesColors.isEmpty) {
           merged.remove('series_colors');
+        }
+        if (nextSettings.hiddenSeriesKeys.isEmpty) {
+          merged.remove('hidden_series_keys');
+        }
+        if (nextSettings.hiddenDonutCategoryKeys.isEmpty) {
+          merged.remove('hidden_donut_category_keys');
         }
         if (nextSettings.xAxisName == null) {
           merged.remove('x_axis_name');

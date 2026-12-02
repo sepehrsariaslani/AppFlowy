@@ -235,6 +235,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     };
     if (card.chart.groupByFieldId == null) chart.remove('group_by_field_id');
     if (card.chart.valueFieldId == null) chart.remove('value_field_id');
+    if (card.chart.hiddenSeriesKeys.isEmpty) {
+      chart.remove('hidden_series_keys');
+    }
+    if (card.chart.hiddenDonutCategoryKeys.isEmpty) {
+      chart.remove('hidden_donut_category_keys');
+    }
     merged['chart'] = chart;
     return merged;
   }

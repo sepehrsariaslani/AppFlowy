@@ -104,6 +104,8 @@ class ChartViewSettings {
     this.donutCategoryOrder = const [],
     this.donutCategoryColors = const {},
     this.seriesColors = const {},
+    this.hiddenSeriesKeys = const [],
+    this.hiddenDonutCategoryKeys = const [],
     this.chartHeight = DatabaseChartHeight.medium,
     this.xAxisName,
     this.yAxisName,
@@ -191,6 +193,14 @@ class ChartViewSettings {
           settings['donut_category_colors'],
         ),
         seriesColors: parseChartSeriesColors(settings['series_colors']),
+        hiddenSeriesKeys: _parseStringList(
+          settings['hidden_series_keys'],
+          limit: 8,
+        ),
+        hiddenDonutCategoryKeys: _parseStringList(
+          settings['hidden_donut_category_keys'],
+          limit: 100,
+        ),
         chartHeight: DatabaseChartHeight.values.firstWhere(
           (candidate) => candidate.name == settings['chart_height'],
           orElse: () => DatabaseChartHeight.medium,
@@ -220,6 +230,8 @@ class ChartViewSettings {
   final List<String> donutCategoryOrder;
   final Map<String, DatabaseChartDonutCategoryColor> donutCategoryColors;
   final Map<String, DatabaseChartSeriesColor> seriesColors;
+  final List<String> hiddenSeriesKeys;
+  final List<String> hiddenDonutCategoryKeys;
   final DatabaseChartHeight chartHeight;
   final String? xAxisName;
   final String? yAxisName;
@@ -258,6 +270,8 @@ class ChartViewSettings {
     List<String>? donutCategoryOrder,
     Map<String, DatabaseChartDonutCategoryColor>? donutCategoryColors,
     Map<String, DatabaseChartSeriesColor>? seriesColors,
+    List<String>? hiddenSeriesKeys,
+    List<String>? hiddenDonutCategoryKeys,
     DatabaseChartHeight? chartHeight,
     String? xAxisName,
     bool clearXAxisName = false,
@@ -295,6 +309,9 @@ class ChartViewSettings {
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         donutCategoryColors: donutCategoryColors ?? this.donutCategoryColors,
         seriesColors: seriesColors ?? this.seriesColors,
+        hiddenSeriesKeys: hiddenSeriesKeys ?? this.hiddenSeriesKeys,
+        hiddenDonutCategoryKeys:
+            hiddenDonutCategoryKeys ?? this.hiddenDonutCategoryKeys,
         chartHeight: chartHeight ?? this.chartHeight,
         xAxisName: clearXAxisName ? null : xAxisName ?? this.xAxisName,
         yAxisName: clearYAxisName ? null : yAxisName ?? this.yAxisName,
@@ -338,6 +355,11 @@ class ChartViewSettings {
             for (final entry in seriesColors.entries)
               entry.key: entry.value.name,
           },
+        if (hiddenSeriesKeys.isNotEmpty)
+          'hidden_series_keys': hiddenSeriesKeys.take(8).toList(),
+        if (hiddenDonutCategoryKeys.isNotEmpty)
+          'hidden_donut_category_keys':
+              hiddenDonutCategoryKeys.take(100).toList(),
         'chart_height': chartHeight.name,
         if (xAxisName != null) 'x_axis_name': xAxisName,
         if (yAxisName != null) 'y_axis_name': yAxisName,
@@ -358,6 +380,18 @@ class ChartViewSettings {
         'show_values': showValues,
         'show_legend': showLegend,
       };
+}
+
+List<String> _parseStringList(Object? value, {required int limit}) {
+  if (value is! List) return const [];
+  final result = <String>{};
+  for (final item in value) {
+    if (item is String && item.trim().isNotEmpty) {
+      result.add(item);
+      if (result.length == limit) break;
+    }
+  }
+  return List.unmodifiable(result);
 }
 
 String chartDatabaseViewExtra() => jsonEncode({
