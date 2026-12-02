@@ -1,6 +1,7 @@
 pub use manager::*;
 
 pub mod automation;
+mod automation_rules;
 pub mod entities;
 mod event_handler;
 pub mod event_map;

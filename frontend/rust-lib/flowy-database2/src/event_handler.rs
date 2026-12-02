@@ -650,6 +650,33 @@ pub(crate) async fn list_local_automation_runs_handler(
   })
 }
 
+pub(crate) async fn save_local_automation_rule_handler(
+  data: AFPluginData<SaveLocalAutomationRulePB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRulePB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let rule_json = manager.save_local_automation_rule(&data.into_inner().rule_json).await?;
+  data_result_ok(LocalAutomationRulePB { rule_json })
+}
+
+pub(crate) async fn list_local_automation_rules_handler(
+  data: AFPluginData<ListLocalAutomationRunsPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRulesPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let rules_json = manager.list_local_automation_rules(&data.into_inner().scope_json).await?;
+  data_result_ok(LocalAutomationRulesPB { rules_json })
+}
+
+pub(crate) async fn run_saved_local_automation_handler(
+  data: AFPluginData<RunSavedLocalAutomationPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let result = manager.run_saved_local_automation(&data.into_inner().request_json).await?;
+  data_result_ok(result.into())
+}
+
 #[tracing::instrument(level = "trace", skip_all, err)]
 pub(crate) async fn new_select_option_handler(
   data: AFPluginData<CreateSelectOptionPayloadPB>,

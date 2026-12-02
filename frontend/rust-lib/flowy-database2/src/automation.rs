@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const VERSION: u8 = 1;
+const PLAN_VERSION: u8 = 2;
+const MAX_STEPS: usize = 8;
 const MAX_INPUT_BYTES: usize = 8192;
 const MAX_HISTORY: usize = 500;
 
@@ -21,11 +23,11 @@ pub struct LocalAutomationScope {
   pub row_id: String,
 }
 
-fn canonical_uuid(value: &str) -> bool {
+pub(crate) fn canonical_uuid(value: &str) -> bool {
   Uuid::parse_str(value).is_ok_and(|id| !id.is_nil() && id.to_string() == value)
 }
 
-fn field_id_valid(value: &str) -> bool {
+pub(crate) fn field_id_valid(value: &str) -> bool {
   !value.is_empty() && value.len() <= 128 &&
     value.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
@@ -62,6 +64,40 @@ pub enum AutomationAction {
   SetCheckbox { field_id: String, checked: bool },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionMode {
+  #[default]
+  All,
+  Any,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleOrigin {
+  pub rule_id: String,
+  pub revision: u32,
+}
+
+pub(crate) fn valid_steps<'a>(
+  conditions: impl IntoIterator<Item = &'a AutomationCondition>,
+  actions: impl IntoIterator<Item = &'a AutomationAction>,
+) -> bool {
+  let mut condition_ids = std::collections::HashSet::new();
+  let mut action_ids = std::collections::HashSet::new();
+  for condition in conditions {
+    let AutomationCondition::CheckboxEquals { field_id, .. } = condition;
+    if !field_id_valid(field_id) || !condition_ids.insert(field_id.as_str())
+      || condition_ids.len() > MAX_STEPS { return false; }
+  }
+  for action in actions {
+    let AutomationAction::SetCheckbox { field_id, .. } = action;
+    if !field_id_valid(field_id) || !action_ids.insert(field_id.as_str())
+      || action_ids.len() > MAX_STEPS { return false; }
+  }
+  !condition_ids.is_empty() && !action_ids.is_empty()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalAutomationDefinition {
@@ -73,20 +109,42 @@ pub struct LocalAutomationDefinition {
   pub trigger: AutomationTrigger,
   pub condition: AutomationCondition,
   pub action: AutomationAction,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub additional_conditions: Vec<AutomationCondition>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub additional_actions: Vec<AutomationAction>,
+  #[serde(default)]
+  pub condition_mode: ConditionMode,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub source_rule: Option<RuleOrigin>,
 }
 
 impl LocalAutomationDefinition {
   pub(crate) fn parse(input: &str) -> Option<Self> {
     if input.len() > MAX_INPUT_BYTES { return None; }
     let definition: Self = serde_json::from_str(input).ok()?;
-    definition.valid().then_some(definition)
+    (definition.valid() && definition.source_rule.is_none()).then_some(definition)
+  }
+
+  pub(crate) fn conditions(&self) -> impl Iterator<Item = &AutomationCondition> {
+    std::iter::once(&self.condition).chain(self.additional_conditions.iter())
+  }
+
+  pub(crate) fn actions(&self) -> impl Iterator<Item = &AutomationAction> {
+    std::iter::once(&self.action).chain(self.additional_actions.iter())
   }
 
   pub fn valid(&self) -> bool {
-    let AutomationCondition::CheckboxEquals { field_id: condition_id, .. } = &self.condition;
-    let AutomationAction::SetCheckbox { field_id: action_id, .. } = &self.action;
-    self.version == VERSION && self.enabled && canonical_uuid(&self.run_id)
-      && self.scope.valid() && field_id_valid(condition_id) && field_id_valid(action_id)
+    let version_ok = match self.version {
+      VERSION => self.additional_conditions.is_empty()
+        && self.additional_actions.is_empty() && self.condition_mode == ConditionMode::All
+        && self.source_rule.is_none(),
+      PLAN_VERSION => self.source_rule.as_ref().map_or(true, |origin|
+        canonical_uuid(&origin.rule_id) && origin.revision > 0),
+      _ => false,
+    };
+    version_ok && self.enabled && canonical_uuid(&self.run_id)
+      && self.scope.valid() && valid_steps(self.conditions(), self.actions())
   }
 }
 
@@ -137,11 +195,12 @@ pub(crate) struct RunRecord {
   pub status: RunStatus,
   pub created_at: i64,
   pub duplicate: bool,
+  pub source_rule: Option<RuleOrigin>,
 }
 
 impl RunRecord {
   pub(crate) fn new(run_id: String, status: RunStatus, created_at: i64) -> Self {
-    Self { run_id, status, created_at, duplicate: false }
+    Self { run_id, status, created_at, duplicate: false, source_rule: None }
   }
 }
 
@@ -156,11 +215,11 @@ pub(crate) struct Journal {
   scope: LocalAutomationScope,
 }
 
-fn invalid() -> io::Error {
+pub(crate) fn invalid() -> io::Error {
   io::Error::new(io::ErrorKind::InvalidData, "invalid automation journal")
 }
 
-fn write_new<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub(crate) fn write_new<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
   let bytes = serde_json::to_vec(value).map_err(|_| invalid())?;
   // Exclusive creation is the claim. Never remove a partial file: a crash or
   // write failure may have happened after creation, so the safe answer is unknown.
@@ -172,7 +231,7 @@ fn write_new<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
   Ok(())
 }
 
-fn read_record<T: for<'a> Deserialize<'a>>(path: &Path) -> io::Result<T> {
+pub(crate) fn read_record<T: for<'a> Deserialize<'a>>(path: &Path) -> io::Result<T> {
   let file = File::open(path)?;
   if file.metadata()?.len() > MAX_INPUT_BYTES as u64 * 2 {
     return Err(invalid());
@@ -201,7 +260,17 @@ impl Journal {
     } else { RunStatus::Uncertain };
     RunRecord {
       run_id: id.to_owned(), status,
-      created_at: claim.map_or(0, |record| record.created_at), duplicate: true,
+      created_at: claim.as_ref().map_or(0, |record| record.created_at), duplicate: true,
+      source_rule: claim.and_then(|record| record.definition.source_rule),
+    }
+  }
+
+  fn existing_for(&self, definition: &LocalAutomationDefinition) -> RunRecord {
+    let existing = self.existing(&definition.run_id);
+    match read_record::<ClaimRecord>(&self.claim_path(&definition.run_id)) {
+      Ok(record) if record.definition == *definition => existing,
+      Ok(_) => RunRecord { status: RunStatus::Rejected, source_rule: None, ..existing },
+      Err(_) => RunRecord { status: RunStatus::Uncertain, source_rule: None, ..existing },
     }
   }
 
@@ -215,7 +284,7 @@ impl Journal {
     }
     let path = self.claim_path(&definition.run_id);
     if path.try_exists()? {
-      return Ok(ClaimResult::Existing(self.existing(&definition.run_id)));
+      return Ok(ClaimResult::Existing(self.existing_for(definition)));
     }
     if self.history()?.len() >= MAX_HISTORY {
       return Err(io::Error::other("automation history limit"));
@@ -225,7 +294,7 @@ impl Journal {
     match write_new(&path, &record) {
       Ok(()) => Ok(ClaimResult::Claimed(created_at)),
       Err(error) if error.kind() == io::ErrorKind::AlreadyExists =>
-        Ok(ClaimResult::Existing(self.existing(&definition.run_id))),
+        Ok(ClaimResult::Existing(self.existing_for(definition))),
       Err(error) => Err(error),
     }
   }
@@ -271,6 +340,8 @@ mod tests {
       },
       condition: AutomationCondition::CheckboxEquals { field_id: "check1".into(), checked: true },
       action: AutomationAction::SetCheckbox { field_id: "check2".into(), checked: false },
+      additional_conditions: vec![], additional_actions: vec![],
+      condition_mode: ConditionMode::All, source_rule: None,
     }
   }
   fn temp() -> PathBuf {
@@ -315,6 +386,35 @@ mod tests {
       ClaimResult::Existing(RunRecord { status: RunStatus::Accepted, .. })));
     assert_eq!(reopened.history().unwrap().len(), 1);
     fs::remove_dir_all(root).unwrap();
+  }
+
+  #[test]
+  fn same_run_id_with_different_plan_is_rejected() {
+    let root = temp();
+    let definition = rule();
+    let journal = Journal::new(&root, definition.scope.clone()).unwrap();
+    assert!(matches!(journal.claim(&definition).unwrap(), ClaimResult::Claimed(_)));
+    journal.finish(&definition.run_id, RunStatus::Accepted).unwrap();
+    let mut changed = definition.clone();
+    changed.action = AutomationAction::SetCheckbox { field_id: "different".into(), checked: true };
+    assert!(matches!(journal.claim(&changed).unwrap(),
+      ClaimResult::Existing(RunRecord { status: RunStatus::Rejected, .. })));
+    fs::remove_dir_all(root).unwrap();
+  }
+
+  #[test]
+  fn v2_supports_multiple_steps_and_rejects_duplicate_targets() {
+    let mut definition = rule();
+    definition.additional_actions.push(AutomationAction::SetCheckbox { field_id: "check3".into(), checked: true });
+    assert!(!definition.valid());
+    definition.version = 2;
+    assert!(definition.valid());
+    definition.additional_actions.push(definition.action.clone());
+    assert!(!definition.valid());
+    definition.additional_actions.pop();
+    definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
+    assert!(definition.valid());
+    assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());
   }
 
   #[test]

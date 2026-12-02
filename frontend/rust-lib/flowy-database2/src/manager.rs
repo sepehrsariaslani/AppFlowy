@@ -69,6 +69,7 @@ pub struct DatabaseManager {
   collab_builder: Weak<AppFlowyCollabBuilder>,
   cloud_service: Arc<dyn DatabaseCloudService>,
   ai_service: Arc<dyn DatabaseAIService>,
+  automation_rule_gate: Mutex<()>,
 }
 
 impl Drop for DatabaseManager {
@@ -81,9 +82,16 @@ impl DatabaseManager {
   pub(crate) async fn run_local_automation(
     &self, input: &str,
   ) -> FlowyResult<crate::automation::RunRecord> {
-    use crate::automation::{ClaimResult, Journal, LocalAutomationDefinition, RunRecord, RunStatus};
-    let definition = LocalAutomationDefinition::parse(input)
+    let definition = crate::automation::LocalAutomationDefinition::parse(input)
       .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    self.execute_local_automation(definition).await
+  }
+
+  async fn execute_local_automation(
+    &self, definition: crate::automation::LocalAutomationDefinition,
+  ) -> FlowyResult<crate::automation::RunRecord> {
+    use crate::automation::{ClaimResult, Journal, RunRecord, RunStatus};
     let root = self.user.authorize_local_automation(&definition.scope).await?;
     let database_id = self.get_database_id_with_view_id(&definition.scope.view_id).await?;
     if database_id != definition.scope.database_id {
@@ -121,7 +129,82 @@ impl DatabaseManager {
     let finished = tokio::task::spawn_blocking(move || journal.finish(&run_id, status)).await;
     if !matches!(finished, Ok(Ok(()))) { status = RunStatus::Uncertain; }
     self.user.authorize_local_automation(&definition.scope).await?;
-    Ok(RunRecord::new(definition.run_id, status, created_at))
+    let mut record = RunRecord::new(definition.run_id, status, created_at);
+    record.source_rule = definition.source_rule;
+    Ok(record)
+  }
+
+  async fn authorized_rule_store(
+    &self, scope: &crate::automation::LocalAutomationScope,
+  ) -> FlowyResult<(crate::automation_rules::RuleStore, Arc<DatabaseEditor>)> {
+    let root = self.user.authorize_local_automation(scope).await?;
+    if self.get_database_id_with_view_id(&scope.view_id).await? != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&scope.database_id).await?;
+    if !editor.database.read().await.contains_row(&scope.view_id, &RowId::from(scope.row_id.clone())) {
+      return Err(FlowyError::record_not_found());
+    }
+    let store = crate::automation_rules::RuleStore::new(&root, scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation rule storage unavailable"))?;
+    Ok((store, editor))
+  }
+
+  pub(crate) async fn save_local_automation_rule(&self, input: &str) -> FlowyResult<String> {
+    use crate::automation::{AutomationAction, AutomationCondition};
+    let rule = crate::automation_rules::SavedAutomationRule::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, editor) = self.authorized_rule_store(&rule.scope).await?;
+    if rule.enabled {
+      let db = editor.database.read().await;
+      let valid = rule.conditions.iter().all(|condition| {
+        let AutomationCondition::CheckboxEquals { field_id, .. } = condition;
+        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)
+      }) && rule.actions.iter().all(|action| {
+        let AutomationAction::SetCheckbox { field_id, .. } = action;
+        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)
+      });
+      if !valid { return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams)); }
+    }
+    self.user.authorize_local_automation(&rule.scope).await?;
+    let scope = rule.scope.clone();
+    let saved = tokio::task::spawn_blocking(move || store.save(rule)).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rule save not confirmed"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rule save not confirmed"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    serde_json::to_string(&saved).map_err(|_| FlowyError::internal())
+  }
+
+  pub(crate) async fn list_local_automation_rules(&self, input: &str) -> FlowyResult<String> {
+    let scope = crate::automation::LocalAutomationScope::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = self.authorized_rule_store(&scope).await?;
+    let rules = tokio::task::spawn_blocking(move || store.list()).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rules unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rules unavailable"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    serde_json::to_string(&rules).map_err(|_| FlowyError::internal())
+  }
+
+  pub(crate) async fn run_saved_local_automation(&self, input: &str)
+    -> FlowyResult<crate::automation::RunRecord> {
+    let request = crate::automation_rules::SavedRuleRun::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = self.authorized_rule_store(&request.scope).await?;
+    let rule_id = request.rule_id;
+    let rule = tokio::task::spawn_blocking(move || store.get(&rule_id)).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
+      .ok_or_else(FlowyError::record_not_found)?;
+    if rule.revision != request.revision {
+      return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams));
+    }
+    let definition = rule.definition(request.run_id)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    self.execute_local_automation(definition).await
   }
 
   pub(crate) async fn list_local_automation_runs(
@@ -163,6 +246,7 @@ impl DatabaseManager {
       collab_builder,
       cloud_service,
       ai_service,
+      automation_rule_gate: Mutex::new(()),
     }
   }
 

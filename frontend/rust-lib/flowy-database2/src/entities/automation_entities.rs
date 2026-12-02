@@ -25,6 +25,10 @@ pub struct LocalAutomationRunPB {
   pub created_at: i64,
   #[pb(index = 4)]
   pub duplicate: bool,
+  #[pb(index = 5)]
+  pub source_rule_id: String,
+  #[pb(index = 6)]
+  pub source_rule_revision: u32,
 }
 
 impl From<RunRecord> for LocalAutomationRunPB {
@@ -34,6 +38,8 @@ impl From<RunRecord> for LocalAutomationRunPB {
       status: record.status.as_str().to_owned(),
       created_at: record.created_at,
       duplicate: record.duplicate,
+      source_rule_id: record.source_rule.as_ref().map(|origin| origin.rule_id.clone()).unwrap_or_default(),
+      source_rule_revision: record.source_rule.map(|origin| origin.revision).unwrap_or_default(),
     }
   }
 }
@@ -42,4 +48,28 @@ impl From<RunRecord> for LocalAutomationRunPB {
 pub struct RepeatedLocalAutomationRunPB {
   #[pb(index = 1)]
   pub items: Vec<LocalAutomationRunPB>,
+}
+
+#[derive(ProtoBuf, Default)]
+pub struct SaveLocalAutomationRulePB {
+  #[pb(index = 1)]
+  pub rule_json: String,
+}
+
+#[derive(ProtoBuf, Default)]
+pub struct LocalAutomationRulePB {
+  #[pb(index = 1)]
+  pub rule_json: String,
+}
+
+#[derive(ProtoBuf, Default)]
+pub struct LocalAutomationRulesPB {
+  #[pb(index = 1)]
+  pub rules_json: String,
+}
+
+#[derive(ProtoBuf, Default)]
+pub struct RunSavedLocalAutomationPB {
+  #[pb(index = 1)]
+  pub request_json: String,
 }

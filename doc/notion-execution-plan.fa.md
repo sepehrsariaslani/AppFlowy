@@ -813,3 +813,5 @@ flutter build macos --debug
 - ۳ دسامبر — P11.01/02/03 (partial): قرارداد و اجرای native محدود Checkbox دستی در workspace محلی، کنترل native scope/lock و journal claim/result بدون retry خودکار؛ جزئیات و مرزهای QA در [سند P11](notion-p11-local-automation.fa.md). UI، codegen و integration/QA، scheduler، Cloud، webhook/email و secret store هنوز بازند؛ هیچ آیتم تکمیل اعلام نشده است.
 
 - ۳ دسامبر — P11: builder و تاریخچهٔ یک‌بارهٔ دستی در جزئیات ردیف Flutter desktop/mobile، ترجمهٔ fa/en-US، تاریخ جلالی و تأیید صریح، لغو قبل از dispatch؛ مسیر native متصل است. ثبت duplicate/uncertain بدون ارسال دوباره، کنترل عضویت ردیف و notification عادی حفظ شدند. تست و codegen و QA و build اجرا نشده‌اند؛ وب، trigger پایدار، scheduler، server ACL و integrations هنوز بسته نشده‌اند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: قرارداد native قواعد دستی نسخه‌دار قابل ذخیره و فعال‌سازی جدا، CAS revision، AND/OR و ۸ شرط/عمل Checkbox در همان ردیف، provenance و رد replay متفاوت. تست‌ها اضافه شدند ولی اجرا نشده‌اند؛ codegen، UI، trigger خودکار، scheduler و server/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
