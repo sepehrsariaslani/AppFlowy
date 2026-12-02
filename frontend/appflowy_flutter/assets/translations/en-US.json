@@ -4062,6 +4062,7 @@
     "continueAction": "Continue",
     "property": "Property",
     "propertyValue": "Value",
+    "selectDate": "Choose a date",
     "checkboxValue": "Checked",
     "numberHint": "Use a period for the decimal separator.",
     "pageTitle": "New page title",

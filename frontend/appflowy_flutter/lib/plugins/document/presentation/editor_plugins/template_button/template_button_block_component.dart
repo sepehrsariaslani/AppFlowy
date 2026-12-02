@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mobile_block_action_buttons.dart';
@@ -483,6 +484,12 @@ class TemplateButtonBlockComponentWidgetState
         }
         data = value.trim();
         break;
+      case FieldType.DateTime:
+        if (value is! int || !_isValidDateTimestamp(value)) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        data = '';
+        break;
       case FieldType.Checkbox:
         if (value is! bool) {
           return 'notionTemplateButton.invalidConfiguration';
@@ -496,6 +503,17 @@ class TemplateButtonBlockComponentWidgetState
     if (!await canWriteView(databaseViewId) ||
         !await canWriteView(bloc.documentId)) {
       return 'notionTemplateButton.permissionDenied';
+    }
+    if (field.fieldType == FieldType.DateTime) {
+      final result = await DateCellBackendService(
+        viewId: databaseViewId,
+        fieldId: field.id,
+        rowId: rowId,
+      ).update(
+        date: DateTime.fromMillisecondsSinceEpoch((value as int) * 1000),
+        includeTime: false,
+      );
+      return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
     }
     final result = await CellBackendService.updateCell(
       viewId: databaseViewId,
@@ -801,7 +819,14 @@ class _TemplateButtonActionDraft {
   String summary(List<FieldInfo> fields) {
     if (type == TemplateButtonAction.setProperty) {
       final field = fields.where((item) => item.id == fieldId).firstOrNull;
-      final renderedValue = value is bool ? (value as bool ? '✓' : '—') : '$value';
+      final renderedValue = value is bool
+          ? (value ? '✓' : '—')
+          : value is int && field?.fieldType == FieldType.DateTime
+              ? DateTime.fromMillisecondsSinceEpoch(value * 1000)
+                  .toIso8601String()
+                  .split('T')
+                  .first
+              : '$value';
       return '${field?.name ?? fieldId}: $renderedValue';
     }
     if (type == TemplateButtonAction.createChildPage) return pageTitle;
@@ -833,6 +858,8 @@ class _TemplateButtonActionDraft {
       FieldType.RichText || FieldType.URL => value is String,
       FieldType.Number =>
         value is String && _isFiniteNumber(value),
+      FieldType.DateTime =>
+        value is int && _isValidDateTimestamp(value),
       FieldType.Checkbox => value is bool,
       _ => false,
     };
@@ -901,10 +928,14 @@ class _TemplateButtonActionDraft {
         (json['field_id'] as String).isNotEmpty &&
         json['field_id'].length <= 256 &&
         json['field_type'] is int &&
-        const {0, 1, 5, 6}.contains(json['field_type']) &&
+        const {0, 1, 2, 5, 6}.contains(json['field_type']) &&
         ((json['field_type'] == 5 &&
                 json['value'] is bool) ||
-            (json['field_type'] != 5 &&
+            (json['field_type'] == 2 &&
+                json['value'] is int &&
+                _isValidDateTimestamp(json['value'] as int)) ||
+            (json['field_type'] != 2 &&
+                json['field_type'] != 5 &&
                 json['value'] is String &&
                 (json['value'] as String).length <= 100000)) &&
         (json['field_type'] != 1 ||
@@ -981,6 +1012,9 @@ bool _isFiniteNumber(String value) {
   return number != null && number.isFinite;
 }
 
+bool _isValidDateTimestamp(int value) =>
+    value >= -62135596800 && value <= 253402300799;
+
 class _TemplateButtonActionEditor extends StatefulWidget {
   const _TemplateButtonActionEditor({
     required this.fields,
@@ -1013,11 +1047,18 @@ class _TemplateButtonActionEditorState
       ? widget.initial.fieldId
       : _supportedFields.firstOrNull?.id;
   late bool _checkboxValue = widget.initial.value == true;
+  late DateTime? _dateValue = widget.initial.value is int &&
+          _isValidDateTimestamp(widget.initial.value as int)
+      ? DateTime.fromMillisecondsSinceEpoch(
+          (widget.initial.value as int) * 1000,
+        )
+      : null;
 
   List<FieldInfo> get _supportedFields => widget.fields
       .where((field) => const {
             FieldType.RichText,
             FieldType.Number,
+            FieldType.DateTime,
             FieldType.Checkbox,
             FieldType.URL,
           }.contains(field.fieldType))
@@ -1096,6 +1137,31 @@ class _TemplateButtonActionEditorState
                     title: Text('notionTemplateButton.checkboxValue'.tr()),
                     onChanged: (value) => setState(
                       () => _checkboxValue = value ?? false,
+                    ),
+                  )
+                else if (selectedField?.fieldType == FieldType.DateTime)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final today = DateTime.now();
+                        final date = await showDatePicker(
+                          context: context,
+                          initialDate: _dateValue ?? today,
+                          firstDate: DateTime(1),
+                          lastDate: DateTime(9999, 12, 31),
+                        );
+                        if (date != null && mounted) {
+                          setState(() => _dateValue = date);
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(
+                        _dateValue == null
+                            ? 'notionTemplateButton.selectDate'.tr()
+                            : MaterialLocalizations.of(context)
+                                .formatMediumDate(_dateValue!),
+                      ),
                     ),
                   )
                 else
@@ -1184,6 +1250,10 @@ class _TemplateButtonActionEditorState
             final value = switch (field?.fieldType) {
               FieldType.Checkbox => _checkboxValue,
               FieldType.Number => _propertyValueController.text.trim(),
+              FieldType.DateTime =>
+                _dateValue?.millisecondsSinceEpoch == null
+                    ? null
+                    : _dateValue!.millisecondsSinceEpoch ~/ 1000,
               FieldType.RichText || FieldType.URL =>
                 _propertyValueController.text,
               _ => null,
