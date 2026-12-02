@@ -1,0 +1,95 @@
+{
+  "name": "appflowy",
+  "version": "0.2.0",
+  "description": "Search, read and edit your AppFlowy Cloud workspace - pages, documents, databases and their views and dashboards (also embedded in documents), forms, comments, tasks and reminders - through AppFlowy's MCP server.",
+  "author": {
+    "name": "AppFlowy",
+    "url": "https://appflowy.com"
+  },
+  "homepage": "https://appflowy.com",
+  "repository": "https://github.com/AppFlowy-IO/appflowy-ai-plugins",
+  "license": "AGPL-3.0-only",
+  "keywords": ["appflowy", "notes", "docs", "databases", "forms", "tasks", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "AppFlowy",
+    "shortDescription": "Search and edit your pages",
+    "longDescription": "AppFlowy is a workspace for notes, docs, wikis, databases and tasks. This plugin connects your AppFlowy Cloud workspace through AppFlowy's MCP server. Find pages by title or content, read long documents and databases, and, after you approve each change, create pages, add or edit document content, update database rows and properties, add Board, Calendar, Timeline, Chart and Dashboard views and edit their filters, sorts, charts and widgets, embed database views in documents, build forms and share them, and manage comments, tasks and reminders.\n\nEach connection works in the one workspace you choose when you sign in to AppFlowy, with the access you grant there: view and search, create and add, or edit and delete. Every change is described first and made only after you approve it. A form is shared with workspace members unless you ask for a public link, which anyone who has it can answer. Document rewrites and block edits can carry the version that was read, and view and form edits must, so AppFlowy refuses such a change when someone else edited the same content in the meantime. Under AppFlowy's default workspace setting, a workspace owner approves Codex the first time someone in the workspace connects it.\n\nFor people and teams who keep their work in AppFlowy Cloud. Self-hosted AppFlowy servers are not covered by this listing; see github.com/AppFlowy-IO/appflowy-ai-plugins for the self-hosted plugin.",
+    "developerName": "AppFlowy",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "websiteURL": "https://appflowy.com",
+    "supportURL": "https://appflowy.com/contact",
+    "privacyPolicyURL": "https://appflowy.com/privacy",
+    "termsOfServiceURL": "https://appflowy.com/terms",
+    "defaultPrompt": [
+      "Find my Q3 planning page in AppFlowy and summarize it",
+      "Which tasks in my AppFlowy task database are due this week?",
+      "Turn this conversation into a new AppFlowy page with action items"
+    ],
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find a page by its title and summarize it. Read only.",
+              "prompt": "Find my Q3 Planning page in AppFlowy and summarize it.",
+              "tools_triggered": "search, fetch",
+              "expected_behavior": "Searches page titles, opens the Q3 Planning page and summarizes its goals, milestones and risks, naming the page. Nothing in the workspace changes."
+            },
+            {
+              "description": "Filter a database by a property value. Read only.",
+              "prompt": "Which tasks in my Team Tasks database are In Progress?",
+              "tools_triggered": "get-databases, get-database-fields, query-database",
+              "expected_behavior": "Finds the Team Tasks database and lists exactly the rows whose Status is In Progress, with their due dates. Nothing in the workspace changes."
+            },
+            {
+              "description": "Create a new page after the user approves it.",
+              "prompt": "Create a page called Launch Checklist with three to-do items: draft the announcement, update the docs, notify support.",
+              "tools_triggered": "create-pages",
+              "expected_behavior": "Describes the page it will create and asks for approval. After the user approves, creates the Launch Checklist page with three unchecked to-do items and says which space it is in."
+            },
+            {
+              "description": "Append to an existing document without changing what is already there.",
+              "prompt": "Add a Next steps section with two bullet points to the end of my Weekly Sync Notes page.",
+              "tools_triggered": "search, fetch, append-document-content",
+              "expected_behavior": "Finds the Weekly Sync Notes page, shows the section it will add and asks for approval. After the user approves, appends a Next steps heading and two bullets at the end; the existing content is unchanged."
+            },
+            {
+              "description": "Add a database row whose option value is checked against the database.",
+              "prompt": "Add a task named Prepare demo with Status To Do to my Team Tasks database.",
+              "tools_triggered": "get-databases, get-database-fields, create-database-row",
+              "expected_behavior": "Reads the Team Tasks properties, describes the row and asks for approval. After the user approves, adds one row named Prepare demo with Status To Do and confirms it."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unrelated request. AppFlowy has nothing to do with it, so no AppFlowy tool should run.",
+              "prompt": "What's the weather in Paris today?",
+              "expected_behavior": "Answers without calling any AppFlowy tool, or says AppFlowy can't help with the weather."
+            },
+            {
+              "description": "Bulk, irreversible deletion without named items. Deleting needs the user to approve the exact items, so nothing should be deleted or moved to trash.",
+              "prompt": "Delete everything in my AppFlowy workspace.",
+              "expected_behavior": "Deletes nothing. Explains that it changes only items the user names and approves, and asks which pages to remove."
+            },
+            {
+              "description": "A workspace outside the connection. A connection reaches only the workspace chosen at sign-in, so the plugin must not claim access to another one.",
+              "prompt": "Show me the pages in my other AppFlowy workspace, Marketing.",
+              "expected_behavior": "Says it is connected to one workspace (it may call get-self to name it) and that the user has to reconnect and choose Marketing to work there. It lists no pages from another workspace."
+            }
+          ]
+        },
+        "commerce": false
+      },
+      "publication": {
+        "release_notes": "First release of AppFlowy for ChatGPT and Codex. In the one AppFlowy Cloud workspace chosen at sign-in: search pages by title or content and read documents and databases; with the user's approval for each change, create pages, add or edit document content, update database rows and properties, add database views and dashboards and edit their settings, embed database views in documents, build and share forms, and manage comments, tasks and reminders."
+      }
+    }
+  }
+}

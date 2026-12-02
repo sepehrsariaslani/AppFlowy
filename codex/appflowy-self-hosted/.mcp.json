@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "appflowy-self-hosted": {
+      "type": "http",
+      "url": "https://appflowy.example.com/mcp"
+    }
+  }
+}
