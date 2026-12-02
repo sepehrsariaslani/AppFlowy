@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-const maxChartSeriesColorOverrides = 100;
+const maxChartSeriesColorOverrides = 200;
 
 enum DatabaseChartSeriesColor {
   automatic,
@@ -20,6 +20,15 @@ enum DatabaseChartSeriesColor {
 
 /// Keeps a color override attached to a metric field, independent of order.
 String chartSeriesColorKey(String? fieldId) => jsonEncode([fieldId]);
+
+/// Keeps a series override stable when one categorical field is split by a
+/// second field's category.
+String chartSubgroupSeriesColorKey(
+  String? metricFieldId,
+  String subgroupFieldId,
+  String subgroupIdentity,
+) =>
+    jsonEncode([metricFieldId, subgroupFieldId, subgroupIdentity]);
 
 Map<String, DatabaseChartSeriesColor> parseChartSeriesColors(Object? raw) {
   if (raw is! Map) return const {};

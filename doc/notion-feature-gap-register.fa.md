@@ -256,7 +256,7 @@
 ### B
 
 - Backups
-- Bar charts (نمودار گروه‌بندی‌شده با شمارش ردیف و جمع/میانگین/کمینه/بیشینه/شمارش مقدار عددی؛ تنظیمات و برچسب‌گذاری کامل نیست)
+- Bar charts (نمودار میله‌ای با شمارش ردیف یا تجمیع عددی و دسته‌بندی متن/انتخاب/چک‌باکس/عدد/تاریخ دارد؛ چهار معیار و subgroup دوم تا ۵۰ دسته به‌صورت سری مستقل در Bar واقعی رسم می‌شوند، با grouped/stacked و cumulative Sum/Count. محور تاریخ روز/ماه/سال بازهٔ خالی را حفظ می‌کند و فضای هر bucket را با طول واقعی زمان متناسب می‌سازد. محور دلخواه، computed property، multi-axis، stacked area و QA کامل هنوز نیست)
 - Block action
 - Breadcrumb
 - Button actions (بلوک دکمهٔ قالب سند تا ۸ action مرتب دارد: تنظیم property موجود ردیف برای RichText/Number/Checkbox/URL، درج Markdown یا ساخت صفحهٔ زیرمجموعه. تغییرها اتمی نیستند، trigger خودکار ندارد و propertyهای دیگر/QA بازند.)
@@ -264,8 +264,8 @@
 
 ### C
 
-- Chart axes and colors (بازهٔ محور و خطوط مرجع، ارتفاع، خطوط شبکه و نام محورها قابل تنظیم‌اند؛ رنگ دسته و سری از theme در metadata مستقل view/card می‌ماند؛ Bar چندسری در حالت stacked بازه را از مجموع مثبت/منفی سری‌های قابل‌مشاهده می‌سازد؛ برچسب محور X با عرض نمودار کم‌تراکم می‌شود؛ محور زمان نسبی، محور چندگانه و انتخاب RGB آزاد هنوز نیست)
-- Chart view (میله‌ای/خطی/حلقه‌ای/عدد (KPI)، تا چهار سری، filter گروهی AND/OR تا دو سطح، grouped/stacked Bar، و تنظیمات جداگانهٔ هر view/card موجود است؛ Bar/Line تاریخ بازه‌های خالی میان داده را حفظ می‌کنند و تا ۲۰۰ بازهٔ اخیر می‌نمایانند؛ برچسب دسته با عرض محور تطبیق می‌یابد؛ فاصلهٔ متناسب زمان، بازهٔ انتخابی، subgroup دوویژگی و property محاسباتی هنوز نیست)
+- Chart axes and colors (محور مقدار و تنظیمات ظاهر/رنگ در view/card موجودند؛ Bar افقی/عمودی و Line فاصلهٔ تاریخ را بر اساس طول واقعی بازهٔ روز/ماه/سال جلالی/میلادی می‌سازند و label/hit-test همان مختصات را دنبال می‌کنند؛ subgroup دوم تا ۵۰ دسته و حداکثر چهار معیار (۲۰۰ سری) با رنگ و visibility per-view/card وصل است. بازهٔ تاریخ دلخواه، multi-axis، RGB آزاد، stacked area و QA بازند)
+- Chart view (Bar/Line/Donut/KPI، چهار معیار، فیلترهای تودرتو و تنظیم per-view/card موجود است؛ Bar چندسری grouped/stacked و cumulative Sum/Count را حفظ می‌کند. Bar/Line تاریخ روز/ماه/سال جلالی/میلادی را به مختصات زمانی واقعی می‌برند؛ بازه‌های خالی تا ۲۰۰ مورد اخیر باقی می‌مانند و hit-test/labelها از همان مقیاس استفاده می‌کنند. subgroup دوم تا ۵۰ دسته (۴۹ + «سایر» در overflow) با حداکثر چهار معیار به داده و painter وصل است؛ metadata رنگ/visibility برای هر view یا Dashboard card مستقل است. انتخاب تاریخ دلخواه، computed property، multi-axis، stacked area و QA بازند)
 - Closed access
 - Comment resolution — حل/بازکردن بحث ردیف با فیلتر نمایش بحث‌های حل‌شده؛ استقرار Cloud و بررسی اجرایی باقی است.
 - Comments — بحث ردیف و پاسخ و ویرایش/حذف با ذخیرهٔ پایدار Local و افزونهٔ خصوصی Cloud؛ مجوز مستقل comment-only، نظرگذاری روی بلوک سند و استقرار/تأیید اجرایی باقی‌اند.
@@ -317,7 +317,7 @@
 
 ### L
 
-- Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی تا ۲۰۰ بازه دارد؛ شکاف‌های بدون ردیف حفظ و خط در مقدار ناموجود قطع می‌شود؛ تا چهار سری موجود است؛ فاصله‌گذاری زمان نسبی و بازهٔ دلخواه نیست)
+- Line charts (گروه‌بندی روز/ماه/سال جلالی/میلادی تا ۲۰۰ bucket دارد؛ بازهٔ خالی حفظ و خط در مقدار ناموجود قطع می‌شود. مختصات هر نقطه در بازهٔ واقعی زمان قرار می‌گیرد، پس ماه‌ها/سال‌ها با مدت واقعی فاصله دارند؛ labelها نمونه‌برداری و hit-test متناسب‌اند. چهار معیار با subgroup دوم تا ۵۰ دسته قابل ترکیب است؛ cumulative Sum/Count برای هر سری حفظ می‌شود. انتخاب پنجرهٔ تاریخ، computed properties، stacked area و QA هنوز نیست)
 - List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ ردیف موبایل semantics button و عمل screen-reader دارد؛ native List در Rust و QA باز است؛ چک‌باکس popover برای پنهان/آشکارکردن گروه‌های مقدار‌دار با summary Rust و ذخیره از مسیر مجاز اضافه شد؛ گروه بدون مقدار کنترل جدا دارد) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است. Flutter اکنون excerpt متن بدنهٔ ردیف را فقط‌خواندنی و بعد از guard دسترسی نمایش می‌دهد؛ متن خالی/بدون متن/بارگیری/دسترس‌ناپذیر ترجمه شده‌اند؛ پیش‌نمایش کامل رسانه و بلوک و QA باز است. در ۲ دسامبر، انتخاب per-view پیش‌نمایش List با حالت‌های بدون پیش‌نمایش/جلد/متن/تصویر اضافه شد؛ مقدار قدیمی همچنان متن را نشان می‌دهد. تصویر نخست از سند با مسیر رسانهٔ محدود و پس از guard دسترسی نمایش داده می‌شود و نبود تصویر به متن fallback می‌کند؛ QA تصویر، جلد و runtime باز است.
 - Link previews
 - Linked view of data source
@@ -380,7 +380,7 @@
 - Sharing permissions
 - Sidebar edit controls
 - Site themes and styling
-- Stacked and grouped charts (Bar چندسری بین grouped و stacked جابه‌جا می‌شود؛ stacking مثبت/منفی و بازهٔ محور از دادهٔ visible محاسبه می‌شود. subgroup با دو property و stacked area در Line باقی است.)
+- Stacked and grouped charts (Bar چندسری grouped/stacked با محور مثبت/منفی و persistence مستقل view/card دارد. subgroup دوم تا ۵۰ دسته با حداکثر چهار معیار ترکیب شده و grouped/stacked/cumulative Sum/Count در مسیر واقعی query و painter حفظ می‌شود؛ «سایر» slot آخر overflow است. stacked area در Line، computed property و QA همچنان بازند)
 
 ### T
 

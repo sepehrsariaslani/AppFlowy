@@ -48,6 +48,12 @@ enum DatabaseChartHeight {
 }
 
 const int databaseChartMaxVisibleGroups = 200;
+// Match the documented maximum of 50 subgroup series. When more values exist,
+// the last slot is reserved for the aggregated Other series.
+const int databaseChartMaxVisibleSubgroups = 50;
+// Four metrics (the main value and three additional metrics) can each have 50
+// subgroup series.
+const int databaseChartMaxHiddenSeries = 200;
 
 enum DatabaseChartDonutDataLabelMode {
   none,
@@ -101,6 +107,7 @@ class ChartMetric {
 class ChartViewSettings {
   const ChartViewSettings({
     this.groupByFieldId,
+    this.subgroupByFieldId,
     this.valueFieldId,
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
@@ -149,6 +156,7 @@ class ChartViewSettings {
   factory ChartViewSettings.fromJson(Object? settings) {
     if (settings is! Map) return const ChartViewSettings();
     final groupByFieldId = settings['group_by_field_id'];
+    final subgroupByFieldId = settings['subgroup_by_field_id'];
     final valueFieldId = settings['value_field_id'];
     final chartType = DatabaseChartType.values.firstWhere(
       (candidate) => candidate.name == settings['chart_type'],
@@ -175,6 +183,8 @@ class ChartViewSettings {
         omitZero: settings['omit_zero'] == true,
         sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
         groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
+        subgroupByFieldId:
+            subgroupByFieldId is String ? subgroupByFieldId : null,
         valueFieldId: valueFieldId is String ? valueFieldId : null,
         chartType: chartType,
         aggregation: DatabaseChartAggregation.values.firstWhere(
@@ -202,7 +212,7 @@ class ChartViewSettings {
         seriesColors: parseChartSeriesColors(settings['series_colors']),
         hiddenSeriesKeys: _parseStringList(
           settings['hidden_series_keys'],
-          limit: 8,
+          limit: databaseChartMaxHiddenSeries,
         ),
         hiddenGroupKeys: _parseStringList(
           settings['hidden_group_keys'] ??
@@ -231,6 +241,7 @@ class ChartViewSettings {
   }
 
   final String? groupByFieldId;
+  final String? subgroupByFieldId;
   final String? valueFieldId;
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
@@ -273,6 +284,8 @@ class ChartViewSettings {
   ChartViewSettings copyWith({
     String? groupByFieldId,
     bool clearGroupByFieldId = false,
+    String? subgroupByFieldId,
+    bool clearSubgroupByFieldId = false,
     String? valueFieldId,
     bool clearValueFieldId = false,
     DatabaseChartType? chartType,
@@ -314,6 +327,9 @@ class ChartViewSettings {
       ChartViewSettings(
         groupByFieldId:
             clearGroupByFieldId ? null : groupByFieldId ?? this.groupByFieldId,
+        subgroupByFieldId: clearSubgroupByFieldId
+            ? null
+            : subgroupByFieldId ?? this.subgroupByFieldId,
         valueFieldId:
             clearValueFieldId ? null : valueFieldId ?? this.valueFieldId,
         chartType: chartType ?? this.chartType,
@@ -353,6 +369,8 @@ class ChartViewSettings {
 
   Map<String, Object?> toJson() => {
         if (groupByFieldId != null) 'group_by_field_id': groupByFieldId,
+        if (subgroupByFieldId != null)
+          'subgroup_by_field_id': subgroupByFieldId,
         if (valueFieldId != null) 'value_field_id': valueFieldId,
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
@@ -372,7 +390,8 @@ class ChartViewSettings {
               entry.key: entry.value.name,
           },
         if (hiddenSeriesKeys.isNotEmpty)
-          'hidden_series_keys': hiddenSeriesKeys.take(8).toList(),
+          'hidden_series_keys':
+              hiddenSeriesKeys.take(databaseChartMaxHiddenSeries).toList(),
         if (hiddenGroupKeys.isNotEmpty)
           'hidden_group_keys':
               hiddenGroupKeys.take(databaseChartMaxVisibleGroups).toList(),
