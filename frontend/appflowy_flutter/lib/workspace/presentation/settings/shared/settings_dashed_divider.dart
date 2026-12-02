@@ -47,8 +47,8 @@ class SettingsDashedDivider extends StatelessWidget {
             children: List.generate(
               items,
               (index) => Container(
-                margin: EdgeInsets.only(
-                  right: direction == Axis.horizontal ? gap : 0,
+                margin: EdgeInsetsDirectional.only(
+                  end: direction == Axis.horizontal ? gap : 0,
                   bottom: direction == Axis.vertical ? gap : 0,
                 ),
                 width: direction == Axis.horizontal ? gap : strokeWidth,
