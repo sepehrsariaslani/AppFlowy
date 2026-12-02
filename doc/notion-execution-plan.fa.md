@@ -1,5 +1,15 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.02 — یکپارچگی وابستگی Formula و مقدار یکتای Rollup (ایجنت ۵)
+
+- مبنا: `18ffb3d901e117c66fb5314b323e628467846e20`، شاخهٔ مستقل `codex/notion-formula-rollup`. نمودار وابستگی Formula در Flutter ارتفاع زیرگراف مشترک را نگه می‌دارد؛ مسیر طولانی‌تر نمی‌تواند با استفاده از گرهٔ قبلاً دیده‌شده محدودیت عمق ۳۲ را دور بزند. چرخه همچنان رد می‌شود. دادهٔ Relation که هنوز خوانده نشده با Relation خالی یکسان نیست.
+- `RollupFieldService` اکنون شمارش/نمایش یکتا را با کلیدهای نوع‌دار و ساختاری انجام می‌دهد، نه رشتهٔ نمایش locale؛ تاریخ با زمان دقیق، بازه با هر دو endpoint، لیست با مقایسهٔ عناصر و عدد با برابری عددی مقایسه می‌شود. اولین وقوع حفظ می‌شود. شمارش و سایر aggregationها تغییری در قرارداد metadata ندارند. برای Relation خالی نیز schema مقصد بررسی می‌شود؛ بدون property قابل خواندن، هویت صفحه ساخته نمی‌شود.
+- `ComputedQueryService` و `EditableFormulaCell` از resolver مشترک استفاده می‌کنند: ترتیب Relation حفظ، ID تکراری حذف و پاسخ ناقص یا ID ناسازگار رد می‌شود؛ Rollup در Query دیگر تعداد صفحات را با فهرست ناقص مقدارها مخلوط نمی‌کند. خواندن همچنان از API موجود است؛ وجود قطعی ردیف حذف‌شده در صورتی که backend سلول خالی برگرداند و سازگاری snapshot چنددستگاهی تضمین نشده است.
+- فایل‌های اصلی: `formula_dependency_plan.dart`، `rollup_field_service.dart`، `computed_query_service.dart`، `editable_formula_cell.dart`؛ تست رگرسیون جدید `test/unit_test/computed_dependency_integrity_test.dart`. متن خطای موجود ترجمه‌شده استفاده شد؛ schema، ID، دادهٔ سلول، marker نسخه ۰/۱ و query v1/v2 تغییر نکرده‌اند. هیچ migration یا مسیر جدید نوشتن داده/مجوز اضافه نشده است.
+- وب (موتور TypeScript/Yjs مستقل)، Feed، Chart، Dashboard، Collab/Rust و فیلتر سروری تغییری نکرده‌اند؛ parity و QA بین‌پلتفرمی، Rollup تودرتو، اعتبارسنجی نوع در زمان تغییر schema مقصد، invalidation زندهٔ schema/Relation و مجوز اتمیک سرور همچنان بازند. این بسته تأیید کامل P05.02 یا P05.03 نیست؛ CSV بدون تغییر می‌ماند.
+- بررسی: تطبیق ایستای anchorهای تغییر، بررسی فاصلهٔ انتهای خطوط افزوده، مقایسهٔ شاخه با مبنا از طریق GitHub؛ تست Flutter/analyze/build اجرا نشده‌اند (بدون checkout و toolchain محلی و طبق دستور عدم بیلد). گام بعد: ممیزی schema/ACL و invalidation تغییر مقصد Relation در widget و Query، سپس آزمون parity وب/Flutter و اتصال typed query به نماهای دیگر.
+
+
 ## P04.01 — انتخاب منبع ذخیرهٔ ثبت‌شده و جلوگیری از حذف دیرهنگام فایل
 
 - در خواندن تک‌موردی Cloud legacy، ردیف PostgreSQL با workspace، object و partition معتبر خوانده می‌شود؛ ردیف inline غیرتهی منبع اصلی است و فقط placeholder خالی و حذف‌نشده اجازهٔ خواندن کلید قدیمی S3 می‌دهد. بعد از دریافت S3 حتی در صورت خطای دریافت، ردیف دوباره بررسی می‌شود؛ inline تازه اولویت دارد، حذف/نبود ردیف رد می‌شود و تغییر timestamp در placeholder خطا می‌دهد. timestamp یکسان اثبات نسل یا نسخهٔ S3 نیست. cursor قدیمی S3 عمداً ساخته نمی‌شود.

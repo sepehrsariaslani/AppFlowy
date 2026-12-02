@@ -13,7 +13,7 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
-import 'package:intl/intl.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class RollupFieldService {
   static Future<FlowyResult<void, FlowyError>> save({
@@ -193,8 +193,6 @@ class RollupFieldService {
     required Set<String> targetFieldIds,
     required List<String> relatedRowIds,
   }) async {
-    if (relatedRowIds.isEmpty) return const {};
-
     final relationField =
         databaseController.fieldController.getField(relationFieldId);
     if (relationField == null ||
@@ -221,6 +219,12 @@ class RollupFieldService {
       if (primaryField != null && !computedFieldIds.contains(primaryField.id))
         primaryField.id,
     };
+
+    // Never synthesize page identities when there is no readable property
+    // through which to resolve the requested rows.
+    if (relatedRowIds.isNotEmpty && fieldIds.isEmpty) {
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
+    }
 
     final valuesByField = <String, List<Object?>>{};
     for (final fieldId in fieldIds) {
@@ -251,6 +255,22 @@ class RollupFieldService {
     };
   }
 
+  /// Resolve every requested ID, preserving its first occurrence and order.
+  /// A partial read is not an empty relation and must not silently affect a
+  /// count, percentage, filter, sort, or formula result.
+  static List<FormulaPageReference> resolveRelatedPages(
+    Iterable<String> rowIds,
+    Map<String, FormulaPageReference> loaded,
+  ) {
+    return [
+      for (final id in rowIds.toSet())
+        if (id.isNotEmpty && loaded[id]?.id == id)
+          loaded[id]!
+        else
+          throw FormatException('databaseFormulaGraph.invalidRollup'.tr()),
+    ];
+  }
+
   static Object? aggregate({
     required RollupAggregation aggregation,
     required List<Object?> values,
@@ -258,24 +278,29 @@ class RollupFieldService {
     bool typed = false,
   }) {
     final nonEmpty = values.where(_hasValue).toList(growable: false);
-    final uniqueValues = <Object?>[];
-    final seen = <String>{};
-    for (final value in nonEmpty) {
-      final key = _display(value);
-      if (seen.add(key)) uniqueValues.add(value);
+    // Distinctness must not depend on the current locale, display precision,
+    // a list separator, or formatted date strings. Only compute it for the
+    // two operations that need it.
+    List<Object?> uniqueValues() {
+      final seen = <Object?>{};
+      return [
+        for (final value in nonEmpty)
+          if (seen.add(_distinctKey(value))) value,
+      ];
     }
 
     switch (aggregation) {
       case RollupAggregation.showOriginal:
         return typed ? List<Object?>.of(nonEmpty) : nonEmpty.map(_display).join('، ');
       case RollupAggregation.showUnique:
-        return typed ? uniqueValues : uniqueValues.map(_display).join('، ');
+        final unique = uniqueValues();
+        return typed ? unique : unique.map(_display).join('، ');
       case RollupAggregation.countAll:
         return totalRelatedRows;
       case RollupAggregation.countValues:
         return nonEmpty.length;
       case RollupAggregation.countUnique:
-        return uniqueValues.length;
+        return uniqueValues().length;
       case RollupAggregation.percentEmpty:
       case RollupAggregation.percentNotEmpty:
         if (totalRelatedRows == 0) return typed ? 0.0 : '0%';
@@ -401,6 +426,25 @@ class RollupFieldService {
     return null;
   }
 
+  static Object? _distinctKey(Object? value) {
+    if (value is DateTime) {
+      return (0, value.microsecondsSinceEpoch);
+    }
+    if (value is FormulaDateRangeValue) {
+      return (
+        1,
+        value.start.microsecondsSinceEpoch,
+        value.end?.microsecondsSinceEpoch,
+      );
+    }
+    if (value is Iterable) {
+      return _RollupListKey(value.map(_distinctKey));
+    }
+    // Dart numeric equality treats 1 and 1.0 alike but does not collapse
+    // numbers, booleans and strings with the same displayed spelling.
+    return value;
+  }
+
   static bool _hasValue(Object? value) {
     if (value == null) return false;
     if (value is String) return value.trim().isNotEmpty;
@@ -440,4 +484,26 @@ class RollupFieldService {
     final decoded = jsonDecode(view.extra);
     return ComputedFieldMetadata.computedFieldIds(decoded);
   }
+}
+
+/// Structural list equality for typed Rollup values, including nested lists.
+class _RollupListKey {
+  _RollupListKey(Iterable<Object?> values)
+      : values = List<Object?>.unmodifiable(values);
+
+  final List<Object?> values;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! _RollupListKey || other.values.length != values.length) {
+      return false;
+    }
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] != other.values[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(values);
 }

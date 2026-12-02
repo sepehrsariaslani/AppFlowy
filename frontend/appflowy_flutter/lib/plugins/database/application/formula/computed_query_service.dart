@@ -319,10 +319,10 @@ class ComputedQueryService {
       for (final entry in formulaPlan.relatedReferences.entries) {
         final relatedIds = _relationIds(values[entry.key]);
         final loaded = relatedPagesByField[entry.key] ?? const {};
-        relatedPages[entry.key] = [
-          for (final id in relatedIds)
-            if (loaded[id] case final page?) page,
-        ];
+        relatedPages[entry.key] = RollupFieldService.resolveRelatedPages(
+          relatedIds,
+          loaded,
+        );
       }
       return formulaPlan.evaluate(
         rowId: rowId,
@@ -336,10 +336,12 @@ class ComputedQueryService {
       throw StateError('Computed field $fieldId no longer has a definition');
     }
     final relatedIds = _relationIds(values[rollup.relationFieldId]);
+    final relatedPages = RollupFieldService.resolveRelatedPages(
+      relatedIds,
+      relatedPagesByField[rollup.relationFieldId] ?? const {},
+    );
     final valuesForAggregation = [
-      for (final id in relatedIds)
-        if (relatedPagesByField[rollup.relationFieldId]?[id] case final page?)
-          page.property(rollup.targetFieldId),
+      for (final page in relatedPages) page.property(rollup.targetFieldId),
     ];
     return RollupFieldService.aggregate(
       aggregation: rollup.aggregation,
@@ -351,7 +353,7 @@ class ComputedQueryService {
 
   static List<String> _relationIds(Object? value) {
     if (value is! Iterable) return const [];
-    return value.whereType<String>().toList(growable: false);
+    return value.whereType<String>().toSet().toList(growable: false);
   }
 
   static bool _matchesTextFilter(Object? value, TextFilter filter) {

@@ -190,10 +190,10 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         relatedRowIds: rowIds,
       );
       if (!mounted || _relatedRequests[relationFieldId] != request) return;
-      final pages = rowIds.map((rowId) =>
-          pagesById[rowId] ??
-          (throw StateError('Related row could not be resolved: $rowId')),
-      ).toList(growable: false);
+      final pages = RollupFieldService.resolveRelatedPages(
+        rowIds,
+        pagesById,
+      );
       setState(() {
         _relatedPages[relationFieldId] = pages;
         _loadingRelatedPages.remove(relationFieldId);

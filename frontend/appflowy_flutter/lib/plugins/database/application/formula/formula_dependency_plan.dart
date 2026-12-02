@@ -52,6 +52,7 @@ class FormulaDependencyPlan {
   }) {
     final active = <String>{};
     final expressions = <String, String>{};
+    final heights = <String, int>{};
     final rollups = <String, RollupDefinition>{};
     final leaves = <String>{};
     final related = <String, Set<String>>{};
@@ -60,10 +61,18 @@ class FormulaDependencyPlan {
 
     Never fail(String key) => throw FormatException('databaseFormulaGraph.$key'.tr());
 
-    void visit(String id, String source, int depth) {
+    int visit(String id, String source, int depth) {
       if (active.contains(id)) fail('cycle');
-      if (expressions.containsKey(id)) return;
-      if (depth > 32 || expressions.length + rollups.length >= 256) fail('limit');
+      if (depth > 32) fail('limit');
+      final knownHeight = heights[id];
+      if (knownHeight != null) {
+        // A shared subtree may be reached by a longer path than its first
+        // visit. Check the full path even when reusing the dependency plan.
+        if (depth + knownHeight > 32) fail('limit');
+        return knownHeight;
+      }
+      if (expressions.length + rollups.length >= 256) fail('limit');
+      var height = 0;
       active.add(id);
       // Mark the current expression before walking children, but check active
       // before consulting the visited map so a back edge cannot be hidden.
@@ -100,7 +109,8 @@ class FormulaDependencyPlan {
             ? expression
             : formulaForField(dependency);
         if (definition != null) {
-          visit(dependency, definition, depth + 1);
+          final childHeight = visit(dependency, definition, depth + 1) + 1;
+          if (childHeight > height) height = childHeight;
         } else {
           leaves.add(dependency);
           if (leaves.length > 256) fail('limit');
@@ -114,6 +124,8 @@ class FormulaDependencyPlan {
         }
       }
       active.remove(id);
+      heights[id] = height;
+      return height;
     }
 
     visit(rootId, expression, 0);
@@ -171,7 +183,11 @@ class FormulaDependencyPlan {
             throw FormatException('databaseFormulaGraph.missingField'.tr());
           }
           if (relatedByFormula[id]?.contains(dependency) ?? false) {
-            return relatedPages[dependency] ?? const <FormulaPageReference>[];
+            final pages = relatedPages[dependency];
+            if (pages == null) {
+              throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
+            }
+            return pages;
           }
           return values[dependency];
         },
