@@ -679,3 +679,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — P03 Mermaid به‌صورت partial روی main: بلوک محلی flowchart، source editor و parser محدود با نمایش متن برای syntax پشتیبانی‌نشده اضافه شد. directiveهای Mermaid دیگر بی‌صدا نادیده گرفته نمی‌شوند؛ ارتفاع نمودار بزرگ پیمایش عمودی و افقی دارد. fa/en در هر دو مسیر ترجمه‌اند. sequence/state/class diagram و QA هنوز باقی‌اند؛ build/test اجرا نشده‌اند.
 
 - ۲ دسامبر — P03 Mermaid: label اتصال‌های ساده مثل `A -->|label| B` اکنون در نمودار نمایش داده و در توضیح دسترس‌پذیری خوانده می‌شود؛ خط‌چین، اتصال ضخیم و نشانگرهای circle/cross هم مطابق source رسم می‌شوند و فاصلهٔ layout برای labelها تنظیم شد. Parser همچنان زیرمجموعه‌ای است و test/build/QA اجرا نشده‌اند.
+
+- ۲ دسامبر — Quick capture: command palette صفحهٔ سند جدید را از عنوان/متن Markdown در فضای جاری می‌سازد و باز می‌کند؛ ترجمهٔ فارسی/انگلیسی و فرم responsive از AppFlowy theme استفاده می‌کنند. سیستم‌عامل/Share Extension، inbox مستقل و QA اجرایی باقی‌اند.

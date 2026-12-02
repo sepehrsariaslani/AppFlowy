@@ -1,24 +1,28 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/plugins/util.dart';
+import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/command_palette/command_palette_bloc.dart';
+import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
+import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
+import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
+import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
 import 'package:appflowy/workspace/application/sidebar/space/space_bloc.dart';
 import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/palette_command_list.dart';
+import 'package:appflowy/workspace/presentation/command_palette/widgets/quick_capture_dialog.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/recent_views_list.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_field.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_results_list.dart';
-import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/hotkeys.dart';
+import 'package:appflowy/workspace/presentation/home/menu/menu_shared_state.dart';
 import 'package:appflowy/workspace/presentation/home/shortcut_reference.dart';
-import 'package:appflowy/workspace/presentation/command_palette/widgets/palette_command_list.dart';
-import 'package:appflowy/workspace/application/home/home_setting_bloc.dart';
-import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
-import 'package:appflowy/workspace/application/settings/appearance/appearance_cubit.dart';
-import 'package:appflowy/workspace/application/sidebar/rename_view/rename_view_bloc.dart';
-import 'package:appflowy/plugins/util.dart';
-import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -329,6 +333,7 @@ class _PaletteCommands extends StatelessWidget {
     final home = context.read<HomeSettingBloc?>();
     final appearance = context.read<AppearanceSettingsCubit?>();
     final favoriteBloc = context.watch<FavoriteBloc?>();
+    final spaceBloc = context.read<SpaceBloc?>();
     final workspace = context.watch<UserWorkspaceBloc?>()?.state.currentWorkspace;
     final mod = UniversalPlatform.isMacOS ? '⌘' : 'Ctrl';
     return BlocBuilder<TabsBloc, TabsState>(
@@ -343,11 +348,19 @@ class _PaletteCommands extends StatelessWidget {
           final favorites = favoriteBloc?.state;
           final isFavorite = view != null && (favorites?.views.any((entry) => entry.item.id == view.id) ?? false);
           final canUseWorkspace = workspace != null && !tabs.isRestoringSession;
+          final canQuickCapture = canUseWorkspace &&
+              spaceBloc != null &&
+              !spaceBloc.isClosed &&
+              spaceBloc.state.currentSpace != null;
           PaletteCommand command(String id, String label, IconData icon,
             List<String> aliases, VoidCallback action, {bool enabled = true, String? shortcut}) =>
               PaletteCommand(id: id, label: label.tr(), icon: icon, aliases: aliases,
                 enabled: enabled, action: action, shortcut: shortcut);
           final commands = [
+            command('quickCapture', 'notionUi.quickCapture', Icons.bolt_outlined,
+              ['quick capture', 'quick note', 'capture note', 'یادداشت سریع', 'ثبت سریع'],
+              () => _openQuickCapture(context, tabs, spaceBloc),
+              enabled: canQuickCapture),
             command('newPage', 'notionUi.newPage', Icons.add, ['new page', 'create page', 'ساخت صفحه'],
               () => createNewPageNotifier.value++, enabled: canUseWorkspace, shortcut: '$mod + N'),
             command('back', 'notionUi.historyBack', Icons.undo, ['back', 'previous page', 'بازگشت'],
@@ -406,6 +419,47 @@ class _PaletteCommands extends StatelessWidget {
               command.action();
             });
         },
+      ),
+    );
+  }
+
+  void _openQuickCapture(
+    BuildContext context,
+    TabsBloc tabs,
+    SpaceBloc? spaceBloc,
+  ) {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        builder: (_) => QuickCaptureDialog(
+          onSave: (title, content) async {
+            if (spaceBloc == null || spaceBloc.isClosed) {
+              throw StateError('Workspace is no longer available.');
+            }
+            final space = spaceBloc.state.currentSpace;
+            if (space == null) {
+              throw StateError('Workspace is no longer available.');
+            }
+            final documentData = DocumentDataPBFromTo.fromDocument(
+              customMarkdownToDocument(content),
+            );
+            if (documentData == null) {
+              throw StateError('Could not create note content.');
+            }
+            final result = await ViewBackendService.createView(
+              parentViewId: space.id,
+              name: title,
+              layoutType: ViewLayoutPB.Document,
+              initialDataBytes: documentData.writeToBuffer(),
+            );
+            final view = result.fold((view) => view, (_) => null);
+            if (view == null) throw StateError('Could not save quick capture.');
+            if (!tabs.isClosed) {
+              tabs.add(TabsEvent.openPlugin(plugin: view.plugin(), view: view));
+            }
+          },
+        ),
       ),
     );
   }

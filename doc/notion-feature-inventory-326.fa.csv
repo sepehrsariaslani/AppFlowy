@@ -236,7 +236,7 @@ Property visibility,P,ناتمام یا فقط بخشی,Gallery/List/Feed/Board/
 Public integrations,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Public page publishing,P,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Public sharing restrictions,P,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Quick capture,Q,غایب از این checkout,جریان مشخص ثبت سریع یادداشت از هر صفحه/سیستم در کد پیدا نشد.
+Quick capture,Q,ناتمام یا فقط بخشی,فرمان command palette در فضای جاری عنوان و متن می‌گیرد و صفحهٔ سند Markdown را با محتوای اولیه می‌سازد و باز می‌کند؛ ثبت سریع از سیستم‌عامل/Share Extension، inbox مستقل و QA موبایل/دسکتاپ باقی است.
 Quick filters,Q,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Quick find,Q,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Quip importer,Q,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

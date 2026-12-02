@@ -27,7 +27,7 @@
 | Row selection/Bulk | checkbox hover، select-all header، Shift range، highlight، contextual toolbar | مقایسه منوی property با Notion، انواع دیگر فیلد، selection keyboard/accessibility، atomic bulk، موبایل و انواع نما، تست پوشش row collapse و sort/filter |
 | Sub-grouping | تنظیمات اصلی View settings، swimlane هم‌تراز Board، Gallery/List و حفظ pagination | drag/drop دو ویژگی بدون partial writes، ایجاد کارت در intersection، hidden groups و native Rust، Person/Relation/Date و سایر انواع، mobile settings و QA scroll |
 | Design System | کنترل‌های مشترک قبلاً اصلاح شده‌اند | visual matrix همه صفحه‌ها/کامپوننت‌ها در light/dark، spacing، accessibility، فونت و RTL؛ P01 باز |
-| Sidebar & Navigation | Favorite/Recent/Trash و Move To اصلاح شده‌اند | page tree و drag، Command Palette، advanced search، shortcuts، mobile navigation و persistence/permission QA؛ P02 باز |
+| Sidebar & Navigation | Favorite/Recent/Trash و Move To اصلاح شده‌اند؛ Command Palette ساخت Quick capture از متن Markdown در فضای جاری را دارد | page tree و drag، advanced search، shortcuts، mobile navigation و persistence/permission QA؛ ثبت سریع سیستم‌عامل و inbox مستقل هم بازند؛ P02 باز |
 | Block Editor | metadata لینک و conversion اصلاح شده‌اند؛ بلوک Mermaid محلی برای زیرمجموعهٔ flowchart، label و style اتصال، ویرایش منبع و fallback متن اضافه شد | full Mermaid grammar، HTML/Presentation، Clipboard/Undo، large documents، RTL cursor و QA؛ P03 همچنان باز |
 | Feed/Gallery/List/Timeline/Chart/Dashboard/Form | پیاده‌سازی‌های قبلی و اصلاحات پراکنده | parity در هر view، property editor، open mode، pagination/group/filter/sort و تست عملکرد؛ کاتالوگ اصلی ملاک وضعیت باز است |
 
