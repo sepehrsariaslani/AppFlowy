@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 /// A deliberately small, local Mermaid flowchart reader.
 ///
 /// It supports `graph`/`flowchart` with TD, TB, BT, LR, and RL direction,
-/// simple node declarations, directed or plain edges, and `|label|` edge
+/// simple node declarations, common edge styles/markers, and `|label|` edge
 /// labels. Unsupported Mermaid statements are rejected so the editor can keep
 /// the source visible instead of showing an incomplete or misleading diagram.
 class MermaidFlowchart {
@@ -117,7 +117,17 @@ class MermaidFlowchart {
         edges.add(MermaidFlowEdge(
           from: chain[index].id,
           to: chain[index + 1].id,
-          arrow: operator != '---',
+          marker: switch (operator) {
+            '---' => MermaidEdgeMarker.none,
+            '--o' => MermaidEdgeMarker.circle,
+            '--x' => MermaidEdgeMarker.cross,
+            _ => MermaidEdgeMarker.arrow,
+          },
+          stroke: switch (operator) {
+            '==>' => MermaidEdgeStroke.thick,
+            '-.->' => MermaidEdgeStroke.dashed,
+            _ => MermaidEdgeStroke.solid,
+          },
           label: separators[index].group(2)?.trim(),
         ));
       }
@@ -261,6 +271,8 @@ enum MermaidFlowDirection {
 }
 
 enum MermaidNodeShape { rectangle, rounded, diamond, circle }
+enum MermaidEdgeMarker { none, arrow, circle, cross }
+enum MermaidEdgeStroke { solid, dashed, thick }
 
 class MermaidFlowNode {
   const MermaidFlowNode({
@@ -280,13 +292,15 @@ class MermaidFlowEdge {
   const MermaidFlowEdge({
     required this.from,
     required this.to,
-    required this.arrow,
+    required this.marker,
+    required this.stroke,
     this.label,
   });
 
   final String from;
   final String to;
-  final bool arrow;
+  final MermaidEdgeMarker marker;
+  final MermaidEdgeStroke stroke;
   final String? label;
 }
 
@@ -393,8 +407,19 @@ class _MermaidFlowchartPainter extends CustomPainter {
           _edgeOffset(-direction, layout.nodeWidth, layout.nodeHeight);
       final start = from + startOffset;
       final end = to + endOffset;
-      canvas.drawLine(start, end, edgePaint);
-      if (edge.arrow) _drawArrow(canvas, end, direction, edgePaint);
+      switch (edge.stroke) {
+        case MermaidEdgeStroke.solid:
+        case MermaidEdgeStroke.thick:
+          edgePaint.strokeWidth =
+              edge.stroke == MermaidEdgeStroke.thick ? 3.0 : 1.5;
+          canvas.drawLine(start, end, edgePaint);
+          break;
+        case MermaidEdgeStroke.dashed:
+          edgePaint.strokeWidth = 1.5;
+          _drawDashedLine(canvas, start, end, edgePaint);
+          break;
+      }
+      _drawEdgeMarker(canvas, end, direction, edge.marker, edgePaint);
       final label = edge.label?.trim();
       if (label != null && label.isNotEmpty) {
         _drawEdgeLabel(canvas, (start + end) / 2, label);
@@ -486,6 +511,64 @@ class _MermaidFlowchartPainter extends CustomPainter {
       Paint()..color = nodeFill,
     );
     text.paint(canvas, Offset(rect.left + 4, rect.top + 2));
+  }
+
+  void _drawDashedLine(Canvas canvas, Offset start, Offset end, Paint paint) {
+    final delta = end - start;
+    final distance = delta.distance;
+    if (distance == 0) return;
+    final direction = delta / distance;
+    for (var offset = 0.0; offset < distance; offset += 10.0) {
+      final segmentEnd = math.min(offset + 6.0, distance).toDouble();
+      canvas.drawLine(
+        start + direction * offset,
+        start + direction * segmentEnd,
+        paint,
+      );
+    }
+  }
+
+  void _drawEdgeMarker(
+    Canvas canvas,
+    Offset end,
+    Offset direction,
+    MermaidEdgeMarker marker,
+    Paint paint,
+  ) {
+    switch (marker) {
+      case MermaidEdgeMarker.none:
+        return;
+      case MermaidEdgeMarker.arrow:
+        _drawArrow(canvas, end, direction, paint);
+        return;
+      case MermaidEdgeMarker.circle:
+        final center = end - direction * 3.5;
+        canvas.drawCircle(center, 3.5, Paint()..color = nodeFill);
+        canvas.drawCircle(
+          center,
+          3.5,
+          Paint()
+            ..color = edgeColor
+            ..strokeWidth = 1.5
+            ..style = PaintingStyle.stroke,
+        );
+        return;
+      case MermaidEdgeMarker.cross:
+        final center = end - direction * 3.5;
+        final along = direction * 3.5;
+        final across = Offset(-direction.dy, direction.dx) * 3.5;
+        canvas.drawLine(
+          center - along - across,
+          center + along + across,
+          paint,
+        );
+        canvas.drawLine(
+          center - along + across,
+          center + along - across,
+          paint,
+        );
+        return;
+    }
   }
 
   void _drawArrow(Canvas canvas, Offset tip, Offset direction, Paint paint) {

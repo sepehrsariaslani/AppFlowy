@@ -22,7 +22,7 @@
     "mermaidBlock": "Mermaid diagram",
     "mermaidEdit": "Edit source",
     "mermaidSource": "Mermaid source",
-    "mermaidSyntaxHint": "Local preview supports graph/flowchart TD, TB, BT, LR, or RL; simple nodes, connections using -->, --- or ==>, and edge labels such as -->|label|. Other syntax is preserved as source.",
+    "mermaidSyntaxHint": "Local preview supports graph/flowchart TD, TB, BT, LR, or RL; simple nodes, -->, --- and ==> connections, dashed -.-> links, --o/--x markers, and labels such as -->|label|. Other syntax is preserved as source.",
     "mermaidEmpty": "Add Mermaid source to preview a diagram.",
     "mermaidUnsupported": "This syntax is not supported in the local preview. The source is preserved.",
     "galleryImageCaptions": "Individual image captions",
