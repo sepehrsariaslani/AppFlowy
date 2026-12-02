@@ -2,6 +2,7 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_source_snapshot.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
@@ -22,19 +23,27 @@ bool canCopySyncedBlockReference(
   }
   if (sourceNode == null ||
       sourceNode.path.isEmpty ||
-      sourceNode.type != ParagraphBlockKeys.type ||
-      sourceNode.children.isNotEmpty ||
-      sourceNode.delta == null ||
-      sourceNode.delta!.toPlainText().trim().isEmpty ||
+      !isSupportedSyncedBlockSnapshot(sourceNode) ||
       editorState.getNodeAtPath(sourceNode.path)?.id != sourceNode.id) {
     return false;
   }
+  final sourcePath = sourceNode.path;
+  final sourceId = sourceNode.id;
 
   if (editorState.selectionType == SelectionType.block) {
     if (selection == null) return false;
     final selectedNodes =
         editorState.getNodesInSelection(selection.normalized);
-    if (selectedNodes.length != 1 || selectedNodes.single.id != sourceNode.id) {
+    final selectedInsideSource = selectedNodes.every((selected) {
+      if (selected.path.length < sourcePath.length) return false;
+      for (var index = 0; index < sourcePath.length; index++) {
+        if (selected.path[index] != sourcePath[index]) return false;
+      }
+      return true;
+    });
+    if (selectedNodes.isEmpty ||
+        !selectedNodes.any((selected) => selected.id == sourceId) ||
+        !selectedInsideSource) {
       return false;
     }
   }

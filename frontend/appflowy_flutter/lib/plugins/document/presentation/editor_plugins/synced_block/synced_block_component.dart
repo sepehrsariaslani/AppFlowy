@@ -1,5 +1,12 @@
+import 'dart:async';
+
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/plugins/document/application/document_listener.dart';
+import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy/plugins/document/presentation/editor_configuration.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_source_snapshot.dart';
+import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/link_preview/default_selectable_mixin.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/mention_page_block.dart';
@@ -86,16 +93,17 @@ class SyncedBlockReference {
   }
 }
 
-/// Replaces a live mirror with an independent plain-text paragraph.
+/// Replaces a live mirror with an independent deep copy of its source tree.
 /// The caller must recheck workspace and source access before calling.
 Future<bool> unlinkSyncedBlockReference(
   EditorState editorState,
   Node referenceNode,
-  String currentText,
+  Node sourceSnapshot,
 ) async {
   if (editorState.isDisposed ||
       !editorState.editable ||
-      referenceNode.path.isEmpty) {
+      referenceNode.path.isEmpty ||
+      !isSupportedSyncedBlockSnapshot(sourceSnapshot)) {
     return false;
   }
   final reference = SyncedBlockReference.fromNode(referenceNode);
@@ -111,13 +119,84 @@ Future<bool> unlinkSyncedBlockReference(
   }
 
   final transaction = editorState.transaction
-    ..insertNode(current.path, paragraphNode(text: currentText))
-    ..deleteNode(current)
-    ..afterSelection = Selection.collapsed(
-      Position(path: current.path, offset: currentText.length),
-    );
+    ..insertNode(current.path, sourceSnapshot.deepCopy())
+    ..deleteNode(current);
   await editorState.apply(transaction);
   return true;
+}
+
+class _SyncedBlockSnapshotView extends StatefulWidget {
+  const _SyncedBlockSnapshotView({
+    super.key,
+    required this.sourceNode,
+  });
+
+  final Node sourceNode;
+
+  @override
+  State<_SyncedBlockSnapshotView> createState() =>
+      _SyncedBlockSnapshotViewState();
+}
+
+class _SyncedBlockSnapshotViewState extends State<_SyncedBlockSnapshotView> {
+  late final EditorState _editorState;
+  late final EditorScrollController _scrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    _editorState = EditorState(
+      document: Document(
+        root: pageNode(children: [widget.sourceNode.deepCopy()]),
+      ),
+    );
+    _scrollController = EditorScrollController(
+      editorState: _editorState,
+      shrinkWrap: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _editorState.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final styleCustomizer = EditorStyleCustomizer(
+      context: context,
+      padding: EdgeInsets.zero,
+      editorState: _editorState,
+    );
+    final editorStyle = styleCustomizer.style().copyWith(
+          cursorColor: Colors.transparent,
+          cursorWidth: 0,
+        );
+    final blockBuilders = buildBlockComponentBuilders(
+      context: context,
+      editorState: _editorState,
+      styleCustomizer: styleCustomizer,
+      editable: false,
+      customPadding: (_) => EdgeInsets.zero,
+    );
+
+    return IgnorePointer(
+      child: IntrinsicHeight(
+        child: AppFlowyEditor(
+          editorState: _editorState,
+          editorStyle: editorStyle,
+          editorScrollController: _scrollController,
+          blockComponentBuilders: blockBuilders,
+          editable: false,
+          disableKeyboardService: true,
+          disableSelectionService: true,
+          shrinkWrap: true,
+        ),
+      ),
+    );
+  }
 }
 
 class SyncedBlockComponentBuilder extends BlockComponentBuilder {
@@ -174,17 +253,23 @@ class _SyncedBlockComponentState
 
   Future<bool> _sourceAccessFuture = Future<bool>.value(false);
   ViewListener? _viewListener;
-  String _lastKnownSourceText = '';
-  bool _sourceUnavailable = false;
+  DocumentListener? _documentListener;
+  Timer? _sourceRefreshTimer;
+  Node? _sourceSnapshot;
+  bool _sourceLoading = true;
+  bool _sourceUnavailable = true;
   bool _isDetaching = false;
   bool _unlinkFailed = false;
   int _sourceGeneration = 0;
+  int _snapshotGeneration = 0;
+  int _snapshotRequestGeneration = 0;
 
   @override
   void initState() {
     super.initState();
     _sourceAccessFuture = _verifySourceAccess();
     _listenToSourcePage();
+    unawaited(_startSourceTracking(_sourceGeneration));
   }
 
   @override
@@ -197,18 +282,40 @@ class _SyncedBlockComponentState
         oldWidget.node.attributes[SyncedBlockKeys.blockId] !=
             node.attributes[SyncedBlockKeys.blockId]) {
       _sourceGeneration++;
-      _lastKnownSourceText = '';
-      _sourceUnavailable = false;
+      _snapshotRequestGeneration++;
+      _stopSourceDocumentListener();
+      _sourceSnapshot = null;
+      _sourceLoading = true;
+      _sourceUnavailable = true;
       _isDetaching = false;
       _unlinkFailed = false;
       _viewListener?.stop();
+      _viewListener = null;
       _sourceAccessFuture = _verifySourceAccess();
       _listenToSourcePage();
+      unawaited(_startSourceTracking(_sourceGeneration));
     }
   }
 
+  Future<void> _startSourceTracking(int generation) async {
+    final canRead = await _sourceAccessFuture;
+    if (!mounted || generation != _sourceGeneration) return;
+    if (!canRead) {
+      _snapshotRequestGeneration++;
+      setState(() {
+        _sourceSnapshot = null;
+        _sourceLoading = false;
+        _sourceUnavailable = true;
+      });
+      return;
+    }
+    _listenToSourcePage();
+    _listenToSourceDocument();
+    await _refreshSourceSnapshot(generation);
+  }
+
   void _listenToSourcePage() {
-    if (pageId.isEmpty) return;
+    if (pageId.isEmpty || _viewListener != null) return;
     final listenerGeneration = _sourceGeneration;
     try {
       if (context.read<DocumentBloc>().state.userProfilePB?.workspaceType !=
@@ -221,21 +328,153 @@ class _SyncedBlockComponentState
     _viewListener = ViewListener(viewId: pageId)
       ..start(
         onViewUpdated: (_) {
-          if (listenerGeneration == _sourceGeneration) _refreshSourceAccess();
+          if (listenerGeneration == _sourceGeneration) {
+            unawaited(_refreshSourceAccessAndSnapshot(listenerGeneration));
+          }
         },
         onViewDeleted: (_) {
           if (mounted && listenerGeneration == _sourceGeneration) {
-            setState(() => _sourceAccessFuture = Future<bool>.value(false));
+            _snapshotRequestGeneration++;
+            _stopSourceDocumentListener();
+            setState(() {
+              _sourceAccessFuture = Future<bool>.value(false);
+              _sourceSnapshot = null;
+              _sourceLoading = false;
+              _sourceUnavailable = true;
+            });
           }
         },
         onViewRestored: (_) {
-          if (listenerGeneration == _sourceGeneration) _refreshSourceAccess();
+          if (listenerGeneration == _sourceGeneration) {
+            unawaited(_refreshSourceAccessAndSnapshot(listenerGeneration));
+          }
         },
       );
   }
 
-  void _refreshSourceAccess() {
-    if (mounted) setState(() => _sourceAccessFuture = _verifySourceAccess());
+  void _listenToSourceDocument() {
+    if (pageId.isEmpty || _documentListener != null) return;
+    final listenerGeneration = _sourceGeneration;
+    _documentListener = DocumentListener(id: pageId)
+      ..start(
+        onDocEventUpdate: (_) => _scheduleSourceSnapshotRefresh(listenerGeneration),
+      );
+  }
+
+  void _stopSourceDocumentListener() {
+    _sourceRefreshTimer?.cancel();
+    unawaited(_documentListener?.stop());
+    _documentListener = null;
+  }
+
+  Future<void> _refreshSourceAccessAndSnapshot(int generation) async {
+    final access = _verifySourceAccess();
+    if (mounted && generation == _sourceGeneration) {
+      setState(() => _sourceAccessFuture = access);
+    }
+    final canRead = await access;
+    if (!mounted || generation != _sourceGeneration) return;
+    if (!canRead) {
+      _snapshotRequestGeneration++;
+      _stopSourceDocumentListener();
+      setState(() {
+        _sourceSnapshot = null;
+        _sourceLoading = false;
+        _sourceUnavailable = true;
+      });
+      return;
+    }
+    _listenToSourceDocument();
+    await _refreshSourceSnapshot(generation);
+  }
+
+  void _scheduleSourceSnapshotRefresh(int generation) {
+    _sourceRefreshTimer?.cancel();
+    _sourceRefreshTimer = Timer(const Duration(milliseconds: 180), () {
+      if (mounted && generation == _sourceGeneration) {
+        unawaited(_refreshSourceSnapshot(generation));
+      }
+    });
+  }
+
+  Future<Node?> _readAllowedSourceSnapshot(int generation) async {
+    try {
+      if (!await _verifySourceAccess() ||
+          !mounted ||
+          generation != _sourceGeneration) {
+        return null;
+      }
+
+      final result = await DocumentService().getDocumentNode(
+        documentId: pageId,
+        blockId: blockId,
+      );
+      final node = result.fold((value) => value.$3, (_) => null);
+      final canStillRead = await _verifySourceAccess();
+      if (!canStillRead ||
+          !mounted ||
+          generation != _sourceGeneration ||
+          node == null ||
+          node.id != blockId ||
+          !isSupportedSyncedBlockSnapshot(node)) {
+        return null;
+      }
+      return node.deepCopy();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refreshSourceSnapshot(int generation) async {
+    final request = ++_snapshotRequestGeneration;
+    if (_sourceSnapshot == null && mounted) {
+      setState(() => _sourceLoading = true);
+    }
+    final snapshot = await _readAllowedSourceSnapshot(generation);
+    if (!mounted ||
+        generation != _sourceGeneration ||
+        request != _snapshotRequestGeneration) {
+      return;
+    }
+
+    if (snapshot != null) {
+      setState(() {
+        _sourceSnapshot = snapshot;
+        _sourceLoading = false;
+        _sourceUnavailable = false;
+        _snapshotGeneration++;
+      });
+      return;
+    }
+
+    final canStillRead = await _verifySourceAccess();
+    if (!mounted ||
+        generation != _sourceGeneration ||
+        request != _snapshotRequestGeneration) {
+      return;
+    }
+    if (!canStillRead) {
+      _snapshotRequestGeneration++;
+      _stopSourceDocumentListener();
+      setState(() {
+        _sourceAccessFuture = Future<bool>.value(false);
+        _sourceSnapshot = null;
+        _sourceLoading = false;
+        _sourceUnavailable = true;
+      });
+      return;
+    }
+
+    // Keep only an in-memory snapshot for this open mirror. It is discarded
+    // when the destination closes, and never survives a permission failure.
+    if (_sourceSnapshot != null) {
+      setState(() => _sourceUnavailable = true);
+    } else {
+      setState(() {
+        _sourceLoading = false;
+        _sourceUnavailable = true;
+      });
+    }
   }
 
   Future<bool> _verifySourceAccess() async {
@@ -285,6 +524,7 @@ class _SyncedBlockComponentState
 
   @override
   void dispose() {
+    _stopSourceDocumentListener();
     _viewListener?.stop();
     super.dispose();
   }
@@ -310,16 +550,11 @@ class _SyncedBlockComponentState
           );
         }
 
-        final sourceGeneration = _sourceGeneration;
         return BlocProvider(
           key: ValueKey((node.id, workspaceId, pageId, blockId)),
           create: (_) => MentionPageBloc(
             pageId: pageId,
-            blockId: blockId,
-            requireParagraphBlock: true,
-            onBlockUnavailable: () =>
-                _onSourceBlockUnavailable(sourceGeneration),
-            onBlockRestored: () => _onSourceBlockRestored(sourceGeneration),
+            isSubPage: true,
           )..add(const MentionPageEvent.initial()),
           child: BlocBuilder<MentionPageBloc, MentionPageState>(
             builder: (context, state) {
@@ -334,19 +569,16 @@ class _SyncedBlockComponentState
                 );
               }
 
-              if (_sourceUnavailable && _lastKnownSourceText.isEmpty) {
+              final sourceSnapshot = _sourceSnapshot;
+              if (sourceSnapshot == null) {
+                if (_sourceLoading) {
+                  return _wrapSelectable(context, const SizedBox(height: 52));
+                }
                 return _buildUnavailable(
                   context,
                   'notionUi.syncedBlockSourceUnavailable',
                 );
               }
-
-              if (state.blockContent.isNotEmpty) {
-                _lastKnownSourceText = state.blockContent;
-              }
-              final displayedText = _sourceUnavailable
-                  ? _lastKnownSourceText
-                  : state.blockContent;
 
               final editorState = context.read<EditorState>();
               final theme = Theme.of(context);
@@ -376,98 +608,74 @@ class _SyncedBlockComponentState
                               blockId: blockId,
                             ),
                             borderRadius: BorderRadius.circular(spacing.s),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.sync_alt_rounded,
-                                      size: 16,
-                                      color: theme.colorScheme.secondary,
-                                    ),
-                                    SizedBox(width: spacing.s),
-                                    Text(
-                                      'notionUi.syncedBlockLabel'.tr(),
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                        color: theme.colorScheme.secondary,
-                                      ),
-                                    ),
-                                    SizedBox(width: spacing.s),
-                                    Tooltip(
-                                      message:
-                                          'notionUi.syncedBlockLocalOnly'.tr(),
-                                      child: Container(
-                                        padding:
-                                            EdgeInsetsDirectional.symmetric(
-                                          horizontal: spacing.s,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: theme
-                                              .colorScheme.secondaryContainer,
-                                          borderRadius:
-                                              BorderRadius.circular(spacing.s),
-                                        ),
-                                        child: Text(
-                                          'notionUi.syncedBlockLocalOnlyLabel'
-                                              .tr(),
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                            color: theme.colorScheme
-                                                .onSecondaryContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(width: spacing.s),
-                                    Expanded(
-                                      child: Text(
-                                        view.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.labelMedium,
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.open_in_new_rounded,
-                                      size: 16,
-                                      color:
-                                          theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ],
+                                Icon(
+                                  Icons.sync_alt_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.secondary,
                                 ),
-                                SizedBox(height: spacing.s),
-                                if (_sourceUnavailable) ...[
-                                  Text(
-                                    'notionUi.syncedBlockSourceChanged'.tr(),
-                                    style:
-                                        theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.error,
+                                SizedBox(width: spacing.s),
+                                Text(
+                                  'notionUi.syncedBlockLabel'.tr(),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.secondary,
+                                  ),
+                                ),
+                                SizedBox(width: spacing.s),
+                                Tooltip(
+                                  message: 'notionUi.syncedBlockLocalOnly'.tr(),
+                                  child: Container(
+                                    padding: EdgeInsetsDirectional.symmetric(
+                                      horizontal: spacing.s,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: theme.colorScheme.secondaryContainer,
+                                      borderRadius:
+                                          BorderRadius.circular(spacing.s),
+                                    ),
+                                    child: Text(
+                                      'notionUi.syncedBlockLocalOnlyLabel'.tr(),
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: theme.colorScheme.onSecondaryContainer,
+                                      ),
                                     ),
                                   ),
-                                  SizedBox(height: spacing.s),
-                                ],
-                                Text(
-                                  displayedText.isEmpty
-                                      ? 'notionUi.syncedBlockEmptyOrUnavailable'
-                                          .tr()
-                                      : displayedText,
-                                  maxLines: 8,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: displayedText.isEmpty
-                                        ? theme.colorScheme.onSurfaceVariant
-                                        : theme.colorScheme.onSurface,
+                                ),
+                                SizedBox(width: spacing.s),
+                                Expanded(
+                                  child: Text(
+                                    view.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium,
                                   ),
+                                ),
+                                Icon(
+                                  Icons.open_in_new_rounded,
+                                  size: 16,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        if (displayedText.isNotEmpty &&
-                            editorState.editable) ...[
+                        SizedBox(height: spacing.s),
+                        if (_sourceUnavailable) ...[
+                          Text(
+                            'notionUi.syncedBlockSourceChanged'.tr(),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                          SizedBox(height: spacing.s),
+                        ],
+                        _SyncedBlockSnapshotView(
+                          key: ValueKey((node.id, _snapshotGeneration)),
+                          sourceNode: sourceSnapshot,
+                        ),
+                        if (editorState.editable) ...[
                           SizedBox(height: spacing.s),
                           Align(
                             alignment: AlignmentDirectional.centerStart,
@@ -476,10 +684,7 @@ class _SyncedBlockComponentState
                               child: TextButton.icon(
                                 onPressed: _isDetaching
                                     ? null
-                                    : () => _detachFromSource(
-                                        editorState,
-                                        displayedText,
-                                      ),
+                                    : () => _detachFromSource(editorState),
                                 icon: const Icon(Icons.link_off_rounded),
                                 label: Text('notionUi.unlinkSyncedBlock'.tr()),
                               ),
@@ -537,25 +742,7 @@ class _SyncedBlockComponentState
     return _wrapSelectable(context, child);
   }
 
-  void _onSourceBlockUnavailable(int generation) {
-    if (!mounted || generation != _sourceGeneration) return;
-    setState(() {
-      _sourceUnavailable = true;
-    });
-  }
-
-  void _onSourceBlockRestored(int generation) {
-    if (!mounted || generation != _sourceGeneration) return;
-    setState(() {
-      _sourceUnavailable = false;
-      _unlinkFailed = false;
-    });
-  }
-
-  Future<void> _detachFromSource(
-    EditorState editorState,
-    String displayedText,
-  ) async {
+  Future<void> _detachFromSource(EditorState editorState) async {
     if (_isDetaching) return;
     setState(() {
       _isDetaching = true;
@@ -563,13 +750,20 @@ class _SyncedBlockComponentState
     });
 
     try {
-      final canReadSource = await _verifySourceAccess();
-      if (!mounted) return;
-      if (!canReadSource) {
+      final generation = _sourceGeneration;
+      var sourceSnapshot = await _readAllowedSourceSnapshot(generation);
+      if (!mounted || generation != _sourceGeneration) return;
+      if (sourceSnapshot == null && !await _verifySourceAccess()) {
         setState(() {
           _sourceAccessFuture = Future<bool>.value(false);
+          _sourceSnapshot = null;
           _unlinkFailed = true;
         });
+        return;
+      }
+      sourceSnapshot ??= _sourceSnapshot?.deepCopy();
+      if (sourceSnapshot == null) {
+        setState(() => _unlinkFailed = true);
         return;
       }
 
@@ -585,13 +779,10 @@ class _SyncedBlockComponentState
         return;
       }
 
-      final currentText = _sourceUnavailable
-          ? _lastKnownSourceText
-          : displayedText;
       final detached = await unlinkSyncedBlockReference(
         editorState,
         current,
-        currentText,
+        sourceSnapshot,
       );
       if (!detached && mounted) setState(() => _unlinkFailed = true);
     } catch (_) {

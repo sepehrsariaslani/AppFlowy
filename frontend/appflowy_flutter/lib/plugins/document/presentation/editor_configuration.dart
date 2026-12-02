@@ -21,6 +21,7 @@ import 'package:universal_platform/universal_platform.dart';
 import 'editor_plugins/link_preview/custom_link_preview_block_component.dart';
 import 'editor_plugins/page_block/custom_page_block_component.dart';
 import 'editor_plugins/synced_block/synced_block_component.dart';
+import 'editor_plugins/synced_block/synced_block_source_snapshot.dart';
 
 /// A global configuration for the editor.
 class EditorGlobalConfiguration {
@@ -171,7 +172,7 @@ List<OptionAction> _buildOptionActions(BuildContext context, String type) {
   final isLocalWorkspace =
       context.read<DocumentBloc>().state.userProfilePB?.workspaceType ==
           WorkspaceTypePB.LocalW;
-  if (type == ParagraphBlockKeys.type && isLocalWorkspace) {
+  if (canMirrorSyncedBlockRootType(type) && isLocalWorkspace) {
     standardActions.add(OptionAction.copyAsSyncedBlock);
   }
   if (type != SyncedBlockKeys.type) {
