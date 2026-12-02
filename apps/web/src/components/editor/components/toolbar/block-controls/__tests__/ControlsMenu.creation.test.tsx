@@ -4,6 +4,8 @@ import { createEditor, Element } from 'slate';
 
 import { createLinkedDefaultDatabaseView } from '@/application/database-yjs/creation/create-linked-default-view';
 import { withYjs, YjsEditor } from '@/application/slate-yjs';
+import { withYHistory } from '@/application/slate-yjs/plugins/withHistory';
+import { yDocToSlateContent } from '@/application/slate-yjs/utils/convert';
 import { withTestingYDoc } from '@/application/slate-yjs/__tests__/withTestingYjsEditor';
 import { slateContentInsertToYData } from '@/application/slate-yjs/utils/convert';
 import { BlockType, CollabOrigin, ViewLayout, YjsEditorKey } from '@/application/types';
@@ -103,3 +105,32 @@ it.each([false, true])(
     }
   }
 );
+
+it('moves a selected group through the real block menu, retaining IDs and undo history', () => {
+  const doc = withTestingYDoc('document');
+  const ids = slateContentInsertToYData('document', 0,
+    ['one', 'two', 'three'].map((text) => ({
+      type: BlockType.Paragraph, data: {},
+      children: [{ type: YjsEditorKey.text, children: [{ text }] }],
+    } as Element)), doc);
+  const editor = withYHistory(withYjs(createEditor(), doc, { readOnly: false, localOrigin: CollabOrigin.Local }));
+  mockEditor = editor;
+  editor.connect();
+  mockSelectedBlockIds = ids.slice(0, 2);
+  mockContext = { workspaceId: 'workspace', viewId: 'document', readOnly: false };
+  const rendered = render(<ControlsMenu open anchorEl={null} onClose={() => undefined} />);
+  try {
+    expect((screen.getByTestId('move-blocks-up') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('move-blocks-down'));
+    expect(editor.children.map((node) => node.blockId)).toEqual([ids[2], ids[0], ids[1]]);
+    expect(editor.children).toEqual(yDocToSlateContent(doc)?.children);
+    expect(editor.undoManager.undoStack).toHaveLength(1);
+    editor.undo();
+    expect(editor.children.map((node) => node.blockId)).toEqual(ids);
+  } finally {
+    rendered.unmount();
+    editor.disconnect();
+    editor.undoManager.destroy();
+    doc.destroy();
+  }
+});

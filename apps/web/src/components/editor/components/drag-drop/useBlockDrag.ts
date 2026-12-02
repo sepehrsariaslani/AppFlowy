@@ -4,7 +4,7 @@ import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { findSlateEntryByBlockId, getSelectedPaths } from '@/application/slate-yjs/utils/editor';
-import { Node, Element } from 'slate';
+import { Editor, Node, Element, Path, Point, Range } from 'slate';
 import { captureBlockDrag } from '@/components/editor/components/drag-drop/handleBlockDrop';
 import { useEditorLocalState } from '@/components/editor/EditorContext';
 import { canDragBlock } from '@/components/editor/components/drag-drop/validation';
@@ -152,11 +152,23 @@ export function useBlockDrag({
           let ids = [blockId];
           if (selectedBlockIds?.includes(blockId)) ids = [...selectedBlockIds];
           else {
-            const selected = (getSelectedPaths(editor as ReactEditor) ?? []).flatMap((path) => {
-              const node = Node.get(editor, path);
-              return Element.isElement(node) && node.blockId ? [node.blockId] : [];
-            });
-            if (selected.includes(blockId)) ids = selected;
+            const paths = getSelectedPaths(editor as ReactEditor) ?? [];
+            const entries = paths.map((path) => ({ node: Node.get(editor, path), path }));
+            if (entries.some(({ node }) => Element.isElement(node) && node.blockId === blockId)) {
+              // A fully selected ancestor owns its subtree once. A partial
+              // ancestor/descendant selection must not be flattened.
+              const top = entries.filter(({ path }) => !entries.some((other) =>
+                Path.isAncestor(other.path, path)));
+              if (editor.selection && top.some(({ path }) => {
+                if (!entries.some((other) => Path.isAncestor(path, other.path))) return false;
+                const [start, end] = Range.edges(editor.selection!);
+                const [blockStart, blockEnd] = Range.edges(Editor.range(editor, path));
+                return Point.compare(start, blockStart) > 0 || Point.compare(end, blockEnd) < 0;
+              })) return { type: 'editor-block', blockId, parentId, snapshot: null };
+              ids = top.flatMap(({ node }) =>
+                Element.isElement(node) && node.blockId ? [node.blockId] : []);
+              if (!ids.includes(blockId)) return { type: 'editor-block', blockId, parentId, snapshot: null };
+            }
           }
           const snapshot = captureBlockDrag(editor, ids);
           return { type: 'editor-block', blockId, parentId, snapshot };

@@ -20,6 +20,9 @@ import { getDatabaseIdFromExtra } from '@/application/view-utils';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as DuplicateIcon } from '@/assets/icons/duplicate.svg';
 import { ReactComponent as CopyLinkIcon } from '@/assets/icons/link.svg';
+import { ReactComponent as MoveUpIcon } from '@/assets/icons/arrow_up.svg';
+import { ReactComponent as MoveDownIcon } from '@/assets/icons/arrow_down.svg';
+import { adjacentSiblingTarget, moveSelectionOneSlot } from '@/components/editor/components/drag-drop/handleBlockDrop';
 import { notify } from '@/components/_shared/notify';
 import { Popover } from '@/components/_shared/popover';
 import { AppOutlineContext } from '@/components/app/contexts/AppOutlineContext';
@@ -660,6 +663,13 @@ function ControlsMenu({
     }
   }, [editor, editorContext, resolveDuplicatedDatabaseBlockData, selectedBlockIds, setDatabaseBlockData, t]);
 
+  const moveSlots = useSlateSelector(useCallback((current) => {
+    if ((selectedBlockIds?.length ?? 0) < 2) return 0;
+    const ids = selectedBlockIds ?? [];
+    return (adjacentSiblingTarget(current as YjsEditor, ids, false) ? 1 : 0) |
+      (adjacentSiblingTarget(current as YjsEditor, ids, true) ? 2 : 0);
+  }, [selectedBlockIds]));
+
   const options = useMemo(() => {
     return [
       {
@@ -692,6 +702,24 @@ function ControlsMenu({
         icon: isSimpleTable ? SimpleTableMenuIcons.duplicate : <DuplicateIcon />,
         onClick: duplicateSelectedBlocks,
       },
+      (selectedBlockIds?.length ?? 0) > 1 && {
+        key: 'move-blocks-up',
+        content: t('blockActions.moveSelectionUp'),
+        icon: <MoveUpIcon />,
+        disabled: !(moveSlots & 1),
+        onClick: () => {
+          if (!moveSelectionOneSlot(editor, selectedBlockIds ?? [], false)) warnUnsafeSelection();
+        },
+      },
+      (selectedBlockIds?.length ?? 0) > 1 && {
+        key: 'move-blocks-down',
+        content: t('blockActions.moveSelectionDown'),
+        icon: <MoveDownIcon />,
+        disabled: !(moveSlots & 2),
+        onClick: () => {
+          if (!moveSelectionOneSlot(editor, selectedBlockIds ?? [], true)) warnUnsafeSelection();
+        },
+      },
       onlySingleBlockSelected && {
         key: 'copyLinkToBlock',
         content: t('document.plugins.optionAction.copyLinkToBlock'),
@@ -711,9 +739,10 @@ function ControlsMenu({
       key: string;
       content: string;
       icon: JSX.Element;
+      disabled?: boolean;
       onClick: () => void | Promise<void>;
     }[];
-  }, [t, duplicateSelectedBlocks, selectedBlockIds, onlySingleBlockSelected, editor, isSimpleTable]);
+  }, [t, duplicateSelectedBlocks, selectedBlockIds, onlySingleBlockSelected, editor, isSimpleTable, moveSlots]);
 
   if (open && onlySingleBlockSelected && node?.type === BlockType.CodeBlock && anchorEl) {
     return (
@@ -819,7 +848,7 @@ function ControlsMenu({
             <Button
               data-testid={option.key}
               key={option.key}
-              disabled={option.key === 'duplicate' && duplicateBlocked}
+              disabled={option.disabled || (option.key === 'duplicate' && duplicateBlocked)}
               startIcon={option.icon}
               size={'small'}
               color={'inherit'}

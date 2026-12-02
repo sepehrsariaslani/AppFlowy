@@ -9,6 +9,8 @@
   "youCanAlso": "همچنین می‌توانید",
   "and": "و",
   "blockActions": {
+    "moveSelectionUp": "انتقال بلوک‌ها به بالا",
+    "moveSelectionDown": "انتقال بلوک‌ها به پایین",
     "unsafeSelection": "این انتخاب برای ویرایش ایمن نیست. بلوک‌های متوالی هم‌والد را انتخاب کنید یا بلوک‌ها را جداگانه ویرایش کنید.",
     "addBelowTooltip": "برای افزودن در زیر کلیک کنید",
     "addAboveCmd": "Alt+click",

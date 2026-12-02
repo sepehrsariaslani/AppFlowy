@@ -2,6 +2,8 @@
 
 ### P03.02 — جابه‌جایی پایدار ID در وب (ایجنت ۴)
 
+- منوی واقعی block controls برای گروه انتخاب‌شده دو action بالا/پایین با آیکون موجود و ترجمهٔ en/fa دارد؛ مرز ابتدا/انتها و هدف قفل‌شده غیرفعال می‌شود، و همان engine و history استفاده می‌شوند. انتخاب کامل subtree در drag از تکرار ID فرزندان جلوگیری می‌کند؛ انتخاب ناقص والد/فرزند همچنان رد می‌شود. تست مسیر واقعی ControlsMenu.creation.test.tsx افزوده شد؛ JSON ترجمه parse شد، تست اجرایی/type-check اجرا نشده. کلیدهای میانبر موجود تغییر نکردند تا رفتار انتخاب متن Mod+Shift+Up/Down حفظ شود.
+
 - بازبینی تکمیلی: قبل از تراکنش live، projection فعلی Yjs و Slate هم‌خوانی مکانی دارد و نتیجهٔ reorder روی projection مستقل و editor موقت با عملیات واقعی Slate محاسبه می‌شود؛ اگر قابل نمایش نباشد drop رد می‌شود. در رویداد remote، interception در finally به وضعیت قبلی بازمی‌گردد؛ graph نامعتبر بدون اصلاح خودکار داده رد می‌شود. پوشش graph دارای ID تکراری و ستون تک‌فرزند افزوده شد؛ تست اجرایی همچنان اجرا نشده است.
 
 - مسیر واقعی Drag/Drop در `handleBlockDrop.ts` به `application/slate-yjs/utils/move-sibling-range.ts` وصل شد: همان block ID، relation ID، Y.Text و تمام subtree باقی می‌مانند؛ فقط ترتیب children_map و parent pointer تغییر می‌کند. ترتیب گروه متوالی از مدل گرفته می‌شود، مقصد بالا/پایین در یک transaction با LocalManual و مرز تاریخچهٔ موجود ثبت می‌شود. انتخاب چندوالد، stale، قفل، مقصد داخل subtree، table/meeting internal، خالی‌کردن صفحه/ستون و first-body رد می‌شوند. snapshot در شروع drag گرفته می‌شود و در مقصد، root و مالک editor و امضای انتخاب دوباره بررسی می‌شود؛ drop nested فقط یک مالک دارد.

@@ -3,6 +3,8 @@ import { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 import { YjsEditor } from '@/application/slate-yjs';
 import { moveSiblingRange, SiblingMove } from '@/application/slate-yjs/utils/move-sibling-range';
 import { canProjectSiblingMove } from '@/application/slate-yjs/utils/reconcile-child-order';
+import { getBlock, getChildrenArray } from '@/application/slate-yjs/utils/yjs';
+import { YjsEditorKey } from '@/application/types';
 import { resolveSiblingSelection, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 import { Log } from '@/utils/log';
 
@@ -52,4 +54,27 @@ export function handleBlockDrop({
     Log.warn('Block move refused', error);
     return false;
   }
+}
+
+/** The block menu uses the same move engine as drag. Boundary actions have
+ * no target and must be disabled rather than causing an unrelated move. */
+export function adjacentSiblingTarget(editor: YjsEditor, ids: string[], down: boolean): string | undefined {
+  const resolved = resolveSiblingSelection(editor, ids);
+  if (!resolved) return;
+  const parent = getBlock(resolved.parentId, editor.sharedRoot);
+  const children = parent && getChildrenArray(parent.get(YjsEditorKey.block_children), editor.sharedRoot);
+  const index = down ? resolved.index + resolved.ids.length : resolved.index - 1;
+  if (!children || index < 0 || index >= children.length) return;
+  const target = children.get(index);
+  return resolveSiblingSelection(editor, [target]) ? target : undefined;
+}
+
+export function moveSelectionOneSlot(editor: YjsEditor, ids: string[], down: boolean): boolean {
+  const snapshot = captureBlockDrag(editor, ids);
+  const target = adjacentSiblingTarget(editor, ids, down);
+  if (!snapshot || !target) return false;
+  return handleBlockDrop({
+    editor, sourceBlockId: snapshot.ids[0], targetBlockId: target,
+    edge: down ? 'bottom' : 'top', snapshot,
+  });
 }
