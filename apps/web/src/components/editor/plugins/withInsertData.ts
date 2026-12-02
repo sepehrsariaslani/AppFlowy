@@ -1,5 +1,5 @@
 import { t } from 'i18next';
-import { Element, Node } from 'slate';
+import { Element, Node, Path, Range, Text } from 'slate';
 import { ReactEditor } from 'slate-react';
 
 import { isDatabaseBlockType } from '@/application/database-block';
@@ -42,8 +42,9 @@ export const withInsertData = (editor: ReactEditor) => {
   const e = editor as YjsEditor;
 
   editor.insertData = (data: DataTransfer) => {
-    if (e.firstBody && !e.firstBody.allowSlateMutation()) return;
+    if (e.readOnly || (e.firstBody && !e.firstBody.allowSlateMutation())) return;
     if (e.firstBody && insertFirstBodyFiles(editor, Array.from(data.files ?? []))) return;
+    if (!e.selection) return;
     const entry = getBlockEntry(e);
 
     // Internal copies also carry rich fragments. Code blocks must consume the
@@ -167,9 +168,36 @@ export const withInsertData = (editor: ReactEditor) => {
     if (!fileArray.length) insertData(data);
 
     if (blockId && fileArray.length > 0 && selection) {
+      if (e.isElementReadOnly(node)) return;
+      const sourceRoot = e.sharedRoot;
+      const sourcePath = entry[1];
+      const sourceSnapshot = JSON.stringify(node);
+      const replaceEmptyParagraph =
+        Range.isCollapsed(selection) &&
+        node.type === BlockType.Paragraph &&
+        node.children.length === 1 &&
+        Element.isElement(node.children[0]) &&
+        node.children[0].type === YjsEditorKey.text &&
+        node.children[0].children.every((child) => Text.isText(child) && child.text === '');
+
+      const canWrite = () =>
+        YjsEditor.connected(e) &&
+        e.sharedRoot === sourceRoot &&
+        !e.readOnly &&
+        (!e.firstBody || e.firstBody.allowSlateMutation());
+      const unchangedAnchor = () => {
+        if (!canWrite()) return false;
+        const current = findSlateEntryByBlockId(e, blockId);
+
+        return !!current &&
+          Path.equals(current[1], sourcePath) &&
+          !e.isElementReadOnly(current[0]) &&
+          JSON.stringify(current[0]) === sourceSnapshot;
+      };
+
       void (async () => {
-        const text = CustomEditor.getBlockTextContent(node);
         let newBlockId: string = blockId;
+        let insertedCount = 0;
         const pendingUploads: Promise<void>[] = [];
 
         // One handler for the whole batch — each `new FileHandler()` opens
@@ -199,6 +227,13 @@ export const withInsertData = (editor: ReactEditor) => {
           })
         );
 
+        // The asynchronous local snapshot write must not move a paste to a
+        // different selection, changed block, locked page or another document.
+        if (!unchangedAnchor() || !e.selection || !Range.equals(selection, e.selection)) {
+          await Promise.all(fileIds.filter(Boolean).map((id) => fileHandler.cleanup(id).catch(() => undefined)));
+          return;
+        }
+
         for (let i = 0; i < fileArray.length; i++) {
           const file = fileArray[i];
           const fileId = fileIds[i];
@@ -211,6 +246,7 @@ export const withInsertData = (editor: ReactEditor) => {
             insertedBlockId = CustomEditor.addBelowBlock(e, newBlockId, BlockType.ImageBlock, {});
             newBlockId = insertedBlockId || newBlockId;
             if (insertedBlockId) {
+              insertedCount++;
               const imageId = insertedBlockId;
 
               pendingUploads.push(
@@ -245,6 +281,7 @@ export const withInsertData = (editor: ReactEditor) => {
           }
 
           if (insertedBlockId) {
+            insertedCount++;
             pendingUploads.push(
               (async () => {
                 let url: string | undefined;
@@ -257,12 +294,14 @@ export const withInsertData = (editor: ReactEditor) => {
                   // PDF placeholders retain their local file for retry.
                 }
 
+                if (!canWrite()) return;
                 if (!url) {
                   const entry = isPDF && findSlateEntryByBlockId(e, insertedBlockId);
 
                   if (
                     entry &&
                     entry[0].type === BlockType.PDFBlock &&
+                    !e.isElementReadOnly(entry[0]) &&
                     (entry[0].data as FileBlockData)?.pending_upload_id === pendingUploadId
                   ) {
                     CustomEditor.setBlockData(e, insertedBlockId, {
@@ -275,10 +314,6 @@ export const withInsertData = (editor: ReactEditor) => {
                   return;
                 }
 
-                if (fileId) {
-                  await fileHandler.cleanup(fileId).catch(() => undefined);
-                }
-
                 // The paste handler runs in the background after the user
                 // already moved on. Skip the write if the placeholder is gone
                 // or already finalised so we don't clobber later edits.
@@ -287,7 +322,9 @@ export const withInsertData = (editor: ReactEditor) => {
                 try {
                   const entry = findSlateEntryByBlockId(e, insertedBlockId);
 
-                  currentData = entry
+                  currentData = entry &&
+                    !e.isElementReadOnly(entry[0]) &&
+                    entry[0].type === (isPDF ? BlockType.PDFBlock : BlockType.FileBlock)
                     ? (entry[0] as { data?: { url?: string; pending_upload_id?: string } }).data ?? undefined
                     : undefined;
                 } catch {
@@ -306,18 +343,29 @@ export const withInsertData = (editor: ReactEditor) => {
                   retry_local_url: '',
                   pending_upload_id: '',
                 } as FileBlockData);
+                e.flushLocalChanges();
+                const committed = findSlateEntryByBlockId(e, insertedBlockId)?.[0].data as FileBlockData | undefined;
+
+                if (fileId && committed?.url === url && !committed.retry_local_url) {
+                  await fileHandler.cleanup(fileId).catch(() => undefined);
+                }
               })()
             );
+          } else if (fileId) {
+            void fileHandler.cleanup(fileId).catch(() => undefined);
           }
         }
 
-        if (!text) {
+        // Empty headings, embeds and parents can still contain meaningful
+        // structure. Only replace a verified empty leaf paragraph, and only
+        // after every requested attachment has actually been inserted.
+        if (replaceEmptyParagraph && insertedCount === fileArray.length && unchangedAnchor()) {
           CustomEditor.deleteBlock(e, blockId);
         }
 
         const firstIsImage = fileArray[0].type.startsWith('image/');
 
-        if (newBlockId && firstIsImage) {
+        if (insertedCount > 0 && firstIsImage && canWrite()) {
           const id = CustomEditor.addBelowBlock(e, newBlockId, BlockType.Paragraph, {});
 
           if (!id) return;

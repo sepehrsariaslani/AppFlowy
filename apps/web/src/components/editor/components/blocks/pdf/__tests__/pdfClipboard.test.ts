@@ -1,5 +1,5 @@
 import { waitFor } from '@testing-library/react';
-import { createEditor, Element } from 'slate';
+import { createEditor, Element, Node } from 'slate';
 import { ReactEditor, withReact } from 'slate-react';
 
 import { withYjs, YjsEditor } from '@/application/slate-yjs';
@@ -17,20 +17,17 @@ jest.mock('@/utils/file', () => ({
 
 const editors: YjsEditor[] = [];
 beforeEach(() => jest.spyOn(ReactEditor, 'focus').mockImplementation(() => undefined));
-function setup() {
+function paragraph(text = ''): Element {
+  return {
+    type: BlockType.Paragraph,
+    data: {},
+    children: [{ type: YjsEditorKey.text, children: [{ text }] }],
+  } as Element;
+}
+
+function setup(nodes = [paragraph()]) {
   const doc = withTestingYDoc('pdf-clipboard');
-  slateContentInsertToYData(
-    'pdf-clipboard',
-    0,
-    [
-      {
-        type: BlockType.Paragraph,
-        data: {},
-        children: [{ type: YjsEditorKey.text, children: [{ text: '' }] }],
-      } as Element,
-    ],
-    doc
-  );
+  slateContentInsertToYData('pdf-clipboard', 0, nodes, doc);
   const editor = withInsertData(
     withReact(withYjs(createEditor(), doc, { readOnly: false, localOrigin: CollabOrigin.Local }))
   ) as YjsEditor;
@@ -97,4 +94,59 @@ it('pastes copied Flutter PDF data without losing layout/caption or reusing the 
   expect(copied.blockId).not.toBe('source-pdf');
   editor.flushLocalChanges();
   expect(yDocToSlateContent(editor.sharedRoot.doc!).children[0]).toMatchObject({ type: BlockType.PDFBlock, data });
+});
+
+function pastePDF(editor: YjsEditor) {
+  editor.insertData({
+    files: [new File(['pdf'], 'report.pdf', { type: 'application/pdf' })],
+    getData: () => '',
+    types: ['Files'],
+  } as unknown as DataTransfer);
+}
+
+async function settleFilePaste() {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+}
+
+it.each(['text changed', 'selection changed', 'became read-only', 'block became read-only'] as const)(
+  'abandons an asynchronous file paste if the %s',
+  async (change) => {
+    const editor = setup([paragraph(), paragraph('Keep me')]);
+    const upload = jest.fn(async () => 'https://example.com/report.pdf');
+
+    editor.uploadFile = upload;
+    pastePDF(editor);
+    if (change === 'text changed') editor.insertText('New content');
+    if (change === 'selection changed') editor.select(editor.start([1]));
+    if (change === 'became read-only') editor.readOnly = true;
+    if (change === 'block became read-only') editor.isElementReadOnly = () => true;
+    const before = JSON.stringify(editor.children);
+
+    await settleFilePaste();
+    expect(JSON.stringify(editor.children)).toBe(before);
+    expect(upload).not.toHaveBeenCalled();
+  }
+);
+
+it('does not replace an empty parent with children during file paste', async () => {
+  const parent = { ...paragraph(), children: [...paragraph().children, paragraph('Nested content')] } as Element;
+  const editor = setup([parent]);
+
+  pastePDF(editor);
+  await waitFor(() => expect(editor.children).toHaveLength(2));
+  expect(Node.string(editor.children[0])).toBe('Nested content');
+  expect(editor.children[1]).toMatchObject({ type: BlockType.PDFBlock });
+});
+
+it('does not start a file paste in read-only mode', async () => {
+  const editor = setup();
+  const upload = jest.fn(async () => 'https://example.com/report.pdf');
+
+  editor.uploadFile = upload;
+  editor.readOnly = true;
+  pastePDF(editor);
+  await settleFilePaste();
+  expect(editor.children).toHaveLength(1);
+  expect(editor.children[0]).toMatchObject({ type: BlockType.Paragraph });
+  expect(upload).not.toHaveBeenCalled();
 });
