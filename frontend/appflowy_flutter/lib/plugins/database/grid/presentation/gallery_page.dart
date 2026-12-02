@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -61,6 +62,7 @@ class GalleryPage extends StatefulWidget {
 
 class _GalleryPageState extends State<GalleryPage> {
   static const _groupPageSize = 24;
+  static const _maxConcurrentGroupPageRequests = 4;
   final _rowSelectionController = GridRowSelectionController();
 
   late final GridBloc _gridBloc = GridBloc(
@@ -77,22 +79,33 @@ class _GalleryPageState extends State<GalleryPage> {
   final Map<String, bool> _groupHasMore = {};
   final Set<String> _loadingGroupPages = {};
   final Set<String> _failedGroupPages = {};
+  final Queue<_QueuedGroupPage> _queuedGroupPages = Queue();
+  final Set<String> _queuedGroupIds = {};
   final Map<String, int> _groupRequestEpochs = {};
   int _summaryRequestEpoch = 0;
+  int _activeGroupPageRequests = 0;
   bool _groupSummariesLoaded = false;
   bool _groupSummariesFailed = false;
   late String _galleryExtra = widget.view.extra;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
+  late final DatabaseCallbacks _databaseCallbacks = DatabaseCallbacks(
+    onRowsDeleted: (rowIds) => _rowSelectionController.removeDeletedRows(
+      rowIds.map((rowId) => rowId.toString()),
+    ),
+  );
   late final GroupCallbacks _groupCallbacks = GroupCallbacks(
-    onGroupSummaries: _replaceGroupSummaries,
+    onGroupSummaries: _onInitialGroupSummaries,
     onGroupsInvalidated: _refreshGroupSummaries,
-    onGroupSummariesFailed: _onGroupSummariesFailed,
+    onGroupSummariesFailed: _onInitialGroupSummariesFailed,
   );
 
   @override
   void initState() {
     super.initState();
-    widget.databaseController.addListener(onGroupChanged: _groupCallbacks);
+    widget.databaseController.addListener(
+      onDatabaseChanged: _databaseCallbacks,
+      onGroupChanged: _groupCallbacks,
+    );
     _viewListener.start(onViewUpdated: (view) {
       if (!mounted || view.id != widget.view.id || view.extra == _galleryExtra) return;
       setState(() => _galleryExtra = view.extra);
@@ -109,7 +122,12 @@ class _GalleryPageState extends State<GalleryPage> {
 
   @override
   void dispose() {
-    widget.databaseController.removeListener(onGroupChanged: _groupCallbacks);
+    widget.databaseController.removeListener(
+      onDatabaseChanged: _databaseCallbacks,
+      onGroupChanged: _groupCallbacks,
+    );
+    _queuedGroupPages.clear();
+    _queuedGroupIds.clear();
     for (final listener in _groupListeners.values) {
       unawaited(listener.stop());
     }
@@ -295,7 +313,8 @@ class _GalleryPageState extends State<GalleryPage> {
       if (field == null) continue;
       final rowCount = _groupRowCounts[group.groupId] ?? 0;
       final visibleRows = group.rows;
-      final isLoading = _loadingGroupPages.contains(group.groupId);
+      final isLoading = _loadingGroupPages.contains(group.groupId) ||
+          _queuedGroupIds.contains(group.groupId);
       final hasFailed = _failedGroupPages.contains(group.groupId);
       final groupChildren = <Widget>[];
       if (widget.isListView) {
@@ -437,6 +456,8 @@ class _GalleryPageState extends State<GalleryPage> {
     final nextGroups = <GroupPB>[];
     final nextGroupIds = summaries.map((summary) => summary.groupId).toSet();
     final groupsNeedingFirstPage = <String>[];
+    var selectionSnapshotChanged = _groups.length != nextGroupIds.length ||
+        _groups.any((group) => !nextGroupIds.contains(group.groupId));
 
     for (final removedGroupId in _groupRevisions.keys
         .where((groupId) => !nextGroupIds.contains(groupId))
@@ -459,6 +480,10 @@ class _GalleryPageState extends State<GalleryPage> {
           ? previousGroup.rows.toList()
           : <RowMetaPB>[];
       final rowCount = summary.rowCount.clamp(0, 0x7fffffff).toInt();
+      if (previousGroup != null &&
+          (!sameRevision || _groupRowCounts[summary.groupId] != rowCount)) {
+        selectionSnapshotChanged = true;
+      }
 
       if (!sameRevision) {
         _groupRequestEpochs[summary.groupId] =
@@ -487,6 +512,10 @@ class _GalleryPageState extends State<GalleryPage> {
       }
     }
 
+    // A row can leave the visible result set without being deleted (for
+    // example, a filter or group key changed). Do not keep such IDs selected
+    // for a later bulk action against a different Gallery snapshot.
+    if (selectionSnapshotChanged) _rowSelectionController.clearSelection();
     _groups
       ..clear()
       ..addAll(nextGroups);
@@ -495,8 +524,21 @@ class _GalleryPageState extends State<GalleryPage> {
     if (mounted) setState(() {});
 
     for (final groupId in groupsNeedingFirstPage) {
-      unawaited(_loadGroupPage(groupId));
+      _loadGroupPage(groupId);
     }
+  }
+
+  void _onInitialGroupSummaries(List<GroupSummaryPB> summaries) {
+    // DatabaseController starts this load while opening the view. If a later
+    // notification already started a versioned refresh, never let the unversioned
+    // open response replace that newer snapshot.
+    if (!mounted || _summaryRequestEpoch != 0) return;
+    _replaceGroupSummaries(summaries);
+  }
+
+  void _onInitialGroupSummariesFailed(error) {
+    if (!mounted || _summaryRequestEpoch != 0) return;
+    _onGroupSummariesFailed(error);
   }
 
   void _listenToGroup(String groupId, GroupPB group) {
@@ -544,12 +586,15 @@ class _GalleryPageState extends State<GalleryPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadGroupPage(String groupId, {bool reset = false}) async {
+  void _loadGroupPage(String groupId, {bool reset = false}) {
     final groupIndex = _groups.indexWhere((group) => group.groupId == groupId);
     final revision = _groupRevisions[groupId];
     if (groupIndex == -1 || revision == null) return;
     if (!reset && _groupHasMore[groupId] != true) return;
-    if (_loadingGroupPages.contains(groupId)) return;
+    if (_loadingGroupPages.contains(groupId) ||
+        !_queuedGroupIds.add(groupId)) {
+      return;
+    }
 
     if (reset) {
       _groupRequestEpochs[groupId] = (_groupRequestEpochs[groupId] ?? 0) + 1;
@@ -559,9 +604,47 @@ class _GalleryPageState extends State<GalleryPage> {
       _groupHasMore[groupId] = (_groupRowCounts[groupId] ?? 0) > 0;
     }
 
+    _queuedGroupPages.addLast(_QueuedGroupPage(groupId, reset: reset));
+    if (mounted) setState(() {});
+    _pumpGroupPageQueue();
+  }
+
+  void _pumpGroupPageQueue() {
+    var skippedActiveGroups = 0;
+    while (mounted &&
+        _activeGroupPageRequests < _maxConcurrentGroupPageRequests &&
+        _queuedGroupPages.isNotEmpty &&
+        skippedActiveGroups < _queuedGroupPages.length) {
+      final request = _queuedGroupPages.removeFirst();
+      _queuedGroupIds.remove(request.groupId);
+      if (_loadingGroupPages.contains(request.groupId)) {
+        _queuedGroupPages.addLast(request);
+        _queuedGroupIds.add(request.groupId);
+        skippedActiveGroups++;
+        continue;
+      }
+      final groupIndex =
+          _groups.indexWhere((group) => group.groupId == request.groupId);
+      if (groupIndex == -1 ||
+          _groupRevisions[request.groupId] == null ||
+          (!request.reset && _groupHasMore[request.groupId] != true)) {
+        continue;
+      }
+      skippedActiveGroups = 0;
+      unawaited(_loadGroupPageNow(request.groupId, reset: request.reset));
+    }
+  }
+
+  Future<void> _loadGroupPageNow(String groupId, {bool reset = false}) async {
+    final groupIndex = _groups.indexWhere((group) => group.groupId == groupId);
+    final revision = _groupRevisions[groupId];
+    if (groupIndex == -1 || revision == null) return;
+    if (!reset && _groupHasMore[groupId] != true) return;
+
     final offset = reset ? 0 : _groups[groupIndex].rows.length;
     final requestEpoch = _groupRequestEpochs[groupId] ?? 0;
     _loadingGroupPages.add(groupId);
+    _activeGroupPageRequests++;
     if (mounted) setState(() {});
 
     try {
@@ -628,10 +711,12 @@ class _GalleryPageState extends State<GalleryPage> {
         _failedGroupPages.add(groupId);
       }
     } finally {
+      _activeGroupPageRequests--;
       if (mounted && requestEpoch == _groupRequestEpochs[groupId]) {
         _loadingGroupPages.remove(groupId);
         setState(() {});
       }
+      _pumpGroupPageQueue();
     }
   }
 
@@ -766,9 +851,6 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   void _onGridStateChanged(BuildContext context, GridState state) {
-    final currentRowIds = state.rowInfos.map((rowInfo) => rowInfo.rowId).toSet()
-      ..addAll(_groups.expand((group) => group.rows.map((row) => row.id)));
-    _rowSelectionController.retainRows(currentRowIds);
     state.loadingState.whenOrNull(
       finish: (result) {
         result.fold(
@@ -922,4 +1004,11 @@ class _GalleryPageState extends State<GalleryPage> {
       _previewRevisions[rowId] = (_previewRevisions[rowId] ?? 0) + 1;
     });
   }
+}
+
+class _QueuedGroupPage {
+  const _QueuedGroupPage(this.groupId, {this.reset = false});
+
+  final String groupId;
+  final bool reset;
 }
