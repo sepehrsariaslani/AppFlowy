@@ -4,6 +4,7 @@ import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_configuration.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/background_color/theme_background_color.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/i18n/editor_i18n.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -135,6 +136,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
   DocumentBloc get documentBloc => context.read<DocumentBloc>();
 
   late final EditorScrollController editorScrollController;
+  late final DiscussionBlockViewport _discussionViewport;
 
   late final ViewInfoBloc viewInfoBloc = context.read<ViewInfoBloc>();
 
@@ -199,6 +201,13 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       shrinkWrap: widget.shrinkWrap,
       scrollController: effectiveScrollController,
     );
+    final editor = widget.editorState;
+    _discussionViewport = DiscussionBlockViewport(
+      editor: editor,
+      controller: editorScrollController,
+      hasHeader: () => widget.header != null,
+      isMounted: () => mounted && identical(widget.editorState, editor),
+    )..register();
 
     toolbarItemWhiteList.addAll([
       ToggleListBlockKeys.type,
@@ -342,6 +351,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
   @override
   void dispose() {
+    _discussionViewport.unregister();
     widget.editorState.selectionNotifier.removeListener(onSelectionChanged);
     widget.editorState.service.keyboardService?.unregisterInterceptor(
       editorKeyboardInterceptor,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -36,6 +37,7 @@ class DocumentCommentsButton extends StatelessWidget {
           context: context,
           builder: (_) => DocumentCommentsPanel(
             documentId: documentId,
+            sourceEditor: state,
             selectedBlockId: blockId != null && isValidDiscussionBlockId(blockId) ? blockId : null,
           ),
         ));
@@ -45,10 +47,16 @@ class DocumentCommentsButton extends StatelessWidget {
 }
 
 class DocumentCommentsPanel extends StatefulWidget {
-  const DocumentCommentsPanel({super.key, required this.documentId, this.selectedBlockId});
+  const DocumentCommentsPanel({
+    super.key,
+    required this.documentId,
+    this.selectedBlockId,
+    this.sourceEditor,
+  });
 
   final String documentId;
   final String? selectedBlockId;
+  final EditorState? sourceEditor;
 
   @override
   State<DocumentCommentsPanel> createState() => _DocumentCommentsPanelState();
@@ -427,6 +435,87 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     }
   }
 
+  bool get _hasUnsentDiscussion =>
+      _draft.text.trim().isNotEmpty ||
+      _editingCommentId != null ||
+      _replyTo != null ||
+      _pendingId != null;
+
+  bool _isCurrentNavigation(EditorState editor) {
+    if (!mounted || _invalidated || editor.isDisposed ||
+        _hasUnsentDiscussion || ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    final bloc = DocumentBloc.findOpen(widget.documentId);
+    return bloc != null && !bloc.isClosed && !bloc.isClosing &&
+        bloc.isLocalMode && !bloc.state.isDeleted &&
+        identical(bloc.state.editorState, editor);
+  }
+
+  Future<void> _goToAnchor(DocumentDiscussionComment comment) async {
+    final editor = widget.sourceEditor;
+    final id = comment.anchorBlockId;
+    if (_saving || _reading || editor == null || id == null ||
+        !_isCurrentNavigation(editor)) return;
+    setState(() {
+      _saving = true;
+      _errorKey = null;
+    });
+    try {
+      // Read the current scoped discussion and target, not the cached card.
+      final page = await _repository.list();
+      if (!_isCurrentNavigation(editor)) return;
+      if (!page.comments.any((current) =>
+              current.id == comment.id && current.anchorBlockId == id) ||
+          page.anchorStatuses[id] != DocumentDiscussionAnchorStatus.attached) {
+        setState(() {
+          _page = page;
+          _errorKey = 'documentComments.anchorUnavailable';
+        });
+        return;
+      }
+
+      final result = await DiscussionBlockViewport.reveal(
+        editor,
+        id,
+        isCurrent: () => _isCurrentNavigation(editor),
+      );
+      if (!_isCurrentNavigation(editor)) return;
+      if (result != DiscussionBlockRevealResult.revealed) {
+        setState(() => _errorKey = result == DiscussionBlockRevealResult.hidden
+            ? 'documentComments.anchorHidden'
+            : 'documentComments.anchorNavigationFailed');
+        return;
+      }
+      // Never dismiss the composer if the account, workspace or target changed
+      // while the viewport was being materialized.
+      final latest = await _repository.list();
+      if (!_isCurrentNavigation(editor)) return;
+      if (!latest.comments.any((current) =>
+              current.id == comment.id && current.anchorBlockId == id) ||
+          latest.anchorStatuses[id] != DocumentDiscussionAnchorStatus.attached) {
+        setState(() {
+          _page = latest;
+          _errorKey = 'documentComments.anchorUnavailable';
+        });
+        return;
+      }
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted && !_invalidated) {
+        final key = _failure(error);
+        if (key == 'documentComments.forbidden' ||
+            key == 'documentComments.cloudUnavailable') {
+          _invalidate();
+        } else {
+          setState(() => _errorKey = key);
+        }
+      }
+    } finally {
+      if (mounted && !_invalidated) setState(() => _saving = false);
+    }
+  }
+
   Widget _anchor(DocumentDiscussionComment comment) {
     final id = comment.anchorBlockId!;
     final status = _page?.anchorStatuses[id];
@@ -440,6 +529,17 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       spacing: 8,
       children: [
         Text(key.tr(), style: Theme.of(context).textTheme.bodySmall),
+        if (status == DocumentDiscussionAnchorStatus.attached && widget.sourceEditor != null)
+          TextButton.icon(
+            onPressed: _saving || _reading || _hasUnsentDiscussion
+                ? null
+                : () => unawaited(_goToAnchor(comment)),
+            icon: const Icon(Icons.my_location, size: 16),
+            label: Text('documentComments.goToAnchor'.tr()),
+          ),
+        if (status == DocumentDiscussionAnchorStatus.attached && _hasUnsentDiscussion)
+          Text('documentComments.finishDraftBeforeNavigation'.tr(),
+              style: Theme.of(context).textTheme.bodySmall),
         if (status == DocumentDiscussionAnchorStatus.attached)
           TextButton.icon(
             onPressed: _saving ? null : () => unawaited(_copyAnchorLink(id)),

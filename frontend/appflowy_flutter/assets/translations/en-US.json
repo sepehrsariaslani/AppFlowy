@@ -4027,6 +4027,10 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "goToAnchor": "Go to block",
+    "finishDraftBeforeNavigation": "Send or cancel the current discussion draft before going to the block.",
+    "anchorHidden": "The block is inside a collapsed section. Expand it in the document first.",
+    "anchorNavigationFailed": "Could not go to this block. Check the page and try again.",
     "attachSelectedBlock": "Attach to selected block",
     "anchorAttached": "Block discussion",
     "anchorOrphaned": "Original block is missing; discussion preserved.",

@@ -1503,6 +1503,10 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "goToAnchor": "رفتن به بلوک",
+    "finishDraftBeforeNavigation": "پیش از رفتن به بلوک، نظر یا پیش‌نویس فعلی را ارسال یا لغو کنید.",
+    "anchorHidden": "بلوک در بخش بسته قرار دارد؛ ابتدا آن بخش را در سند باز کنید.",
+    "anchorNavigationFailed": "رفتن به بلوک ممکن نشد. صفحه را بررسی و دوباره تلاش کنید.",
     "attachSelectedBlock": "اتصال به بلوک انتخاب‌شده",
     "anchorAttached": "گفت‌وگوی متصل به بلوک",
     "anchorOrphaned": "بلوک اصلی دیگر وجود ندارد؛ گفت‌وگو حفظ شده است.",
