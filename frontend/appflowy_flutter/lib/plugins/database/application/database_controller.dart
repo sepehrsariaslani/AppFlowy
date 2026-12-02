@@ -181,6 +181,39 @@ class DatabaseController {
   bool isComputedField(String fieldId) =>
       isFormulaField(fieldId) || isRollupField(fieldId);
 
+  /// Returns a computed field's scalar query type when its Rollup aggregation
+  /// guarantees one. Formula, percent-formatted, and list/range Rollup values
+  /// remain text-queryable until their result type and display scale are known.
+  FieldType? computedScalarQueryType(String fieldId) {
+    final aggregation = _rollupFields[fieldId]?.aggregation;
+    if (aggregation == null) return null;
+    if (aggregation.requiresNumbers ||
+        aggregation == RollupAggregation.countAll ||
+        aggregation == RollupAggregation.countValues ||
+        aggregation == RollupAggregation.countUnique) {
+      return FieldType.Number;
+    }
+    if (aggregation == RollupAggregation.earliestDate ||
+        aggregation == RollupAggregation.latestDate) {
+      return FieldType.DateTime;
+    }
+    return null;
+  }
+
+  bool supportsComputedFilter(DatabaseFilter filter) {
+    if (!isComputedField(filter.fieldId)) return false;
+    return switch (filter) {
+      TextFilter() => filter.fieldType == FieldType.RichText,
+      NumberFilter() =>
+        filter.fieldType == FieldType.Number &&
+            computedScalarQueryType(filter.fieldId) == FieldType.Number,
+      DateTimeFilter() =>
+        filter.fieldType == FieldType.DateTime &&
+            computedScalarQueryType(filter.fieldId) == FieldType.DateTime,
+      _ => false,
+    };
+  }
+
   /// Protects known computed backing cells and fails closed for this view when
   /// its computed metadata cannot be read safely.
   bool shouldProtectRichTextField(String fieldId) =>
@@ -271,8 +304,7 @@ class DatabaseController {
   Future<FlowyResult<void, FlowyError>> saveComputedFilter(
     DatabaseFilter filter,
   ) async {
-    if (filter is! TextFilter ||
-        !isComputedField(filter.fieldId) ||
+    if (!supportsComputedFilter(filter) ||
         !_supportsLocalComputedQuery) {
       return FlowyResult.failure(
         FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),

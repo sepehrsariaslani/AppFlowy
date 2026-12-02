@@ -2,6 +2,7 @@ import 'package:appflowy/mobile/presentation/database/field/mobile_field_bottom_
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_field_editor_action.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/header/desktop_field_cell.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -68,12 +69,26 @@ class _MobileFieldButtonState extends State<MobileFieldButton> {
       width: 200,
       decoration: _getDecoration(context),
       child: FlowyButton(
-        onTap: () => showQuickEditField(
-          context,
-          widget.viewId,
-          widget.fieldController,
-          widget.fieldInfo,
-        ),
+        onTap: () {
+          if (isFormula || isRollup) {
+            editComputedField(
+              context: context,
+              controller: _databaseController,
+              fieldId: widget.fieldInfo.id,
+            );
+          } else if (_databaseController.shouldProtectRichTextField(
+            widget.fieldInfo.id,
+          )) {
+            return;
+          } else {
+            showQuickEditField(
+              context,
+              widget.viewId,
+              widget.fieldController,
+              widget.fieldInfo,
+            );
+          }
+        },
         radius: widget.radius,
         margin: widget.margin,
         leftIconSize: const Size.square(18),

@@ -179,15 +179,36 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
         ),
       );
     }
-    return controller.saveComputedFilter(
-      TextFilter(
-        filterId: filterId ?? nanoid(8),
+    final id = filterId ?? nanoid(8);
+    final queryType = controller.computedScalarQueryType(field.id);
+    final DatabaseFilter filter;
+    if (queryType == FieldType.Number) {
+      filter = NumberFilter(
+        filterId: id,
+        fieldId: field.id,
+        fieldType: FieldType.Number,
+        condition: NumberFilterConditionPB.Equal,
+        content: '',
+      );
+    } else if (queryType == FieldType.DateTime) {
+      final now = DateTime.now();
+      filter = DateTimeFilter(
+        filterId: id,
+        fieldId: field.id,
+        fieldType: FieldType.DateTime,
+        condition: DateFilterConditionPB.DateStartsOn,
+        timestamp: DateTime(now.year, now.month, now.day),
+      );
+    } else {
+      filter = TextFilter(
+        filterId: id,
         fieldId: field.id,
         fieldType: FieldType.RichText,
         condition: TextFilterConditionPB.TextContains,
         content: '',
-      ),
-    );
+      );
+    }
+    return controller.saveComputedFilter(filter);
   }
 
   Future<FlowyResult<void, FlowyError>> _changeToComputedFilter(

@@ -29,12 +29,17 @@ class ComputedQueryService {
     };
     bool isComputed(String id) => controller.isComputedField(id);
 
-    final computedFilters = filters
-        .where((filter) => isComputed(filter.fieldId))
-        .toList(growable: false);
-    final computedSorts = sorts
-        .where((sort) => isComputed(sort.fieldId))
-        .toList(growable: false);
+    if (filters.any(
+      (filter) => !controller.supportsComputedFilter(filter),
+    )) {
+      throw StateError('Computed filter metadata is stale or incompatible');
+    }
+    if (sorts.any((sort) => !isComputed(sort.fieldId))) {
+      throw StateError('Computed sort metadata is stale or incompatible');
+    }
+
+    final computedFilters = filters;
+    final computedSorts = sorts;
     final requested = <String>{
       ...computedFilters.map((filter) => filter.fieldId),
       ...computedSorts.map((sort) => sort.fieldId),
@@ -144,10 +149,14 @@ class ComputedQueryService {
     final filteredRows = candidateRows.where((row) {
       final values = valuesByRow[row.id]!;
       return computedFilters.every((filter) {
-        if (filter is! TextFilter) {
-          throw StateError('Unsupported computed filter ${filter.runtimeType}');
-        }
-        return _matchesTextFilter(values[filter.fieldId], filter);
+        return switch (filter) {
+          TextFilter() => _matchesTextFilter(values[filter.fieldId], filter),
+          NumberFilter() => _matchesNumberFilter(values[filter.fieldId], filter),
+          DateTimeFilter() => _matchesDateFilter(values[filter.fieldId], filter),
+          _ => throw StateError(
+              'Unsupported computed filter ${filter.runtimeType}',
+            ),
+        };
       });
     }).toList(growable: false);
 
@@ -370,6 +379,115 @@ class ComputedQueryService {
       TextFilterConditionPB.TextIsEmpty => text.isEmpty,
       TextFilterConditionPB.TextIsNotEmpty => text.isNotEmpty,
       _ => throw StateError('Unsupported computed text condition'),
+    };
+  }
+
+  static bool _matchesNumberFilter(Object? value, NumberFilter filter) {
+    if (filter.condition == NumberFilterConditionPB.NumberIsEmpty) {
+      return value == null;
+    }
+    if (filter.condition == NumberFilterConditionPB.NumberIsNotEmpty) {
+      return value is num && value.isFinite;
+    }
+    if (filter.content.trim().isEmpty) return true;
+    final expected = _parseFilterNumber(filter.content);
+    if (expected == null || !expected.isFinite) return false;
+    if (value is! num || !value.isFinite) return false;
+    final actual = value.toDouble();
+    return switch (filter.condition) {
+      NumberFilterConditionPB.Equal => actual == expected,
+      NumberFilterConditionPB.NotEqual => actual != expected,
+      NumberFilterConditionPB.LessThan => actual < expected,
+      NumberFilterConditionPB.LessThanOrEqualTo => actual <= expected,
+      NumberFilterConditionPB.GreaterThan => actual > expected,
+      NumberFilterConditionPB.GreaterThanOrEqualTo => actual >= expected,
+      NumberFilterConditionPB.NumberIsEmpty ||
+      NumberFilterConditionPB.NumberIsNotEmpty => false,
+      _ => throw StateError('Unsupported computed number condition'),
+    };
+  }
+
+  static double? _parseFilterNumber(String value) {
+    const digits = <String, String>{
+      '۰': '0',
+      '۱': '1',
+      '۲': '2',
+      '۳': '3',
+      '۴': '4',
+      '۵': '5',
+      '۶': '6',
+      '۷': '7',
+      '۸': '8',
+      '۹': '9',
+      '٠': '0',
+      '١': '1',
+      '٢': '2',
+      '٣': '3',
+      '٤': '4',
+      '٥': '5',
+      '٦': '6',
+      '٧': '7',
+      '٨': '8',
+      '٩': '9',
+    };
+    var normalized = value
+        .trim()
+        .replaceAllMapped(
+          RegExp('[۰-۹٠-٩]'),
+          (match) => digits[match.group(0)]!,
+        )
+        .replaceAll('٫', '.')
+        .replaceAll('٬', '');
+    if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(normalized)) {
+      normalized = normalized.replaceAll(',', '');
+    } else {
+      normalized = normalized.replaceAll(',', '.');
+    }
+    return double.tryParse(normalized);
+  }
+
+  static bool _matchesDateFilter(Object? value, DateTimeFilter filter) {
+    final condition = filter.condition;
+    if (condition == DateFilterConditionPB.DateStartIsEmpty ||
+        condition == DateFilterConditionPB.DateEndIsEmpty) {
+      return value == null;
+    }
+    if (condition == DateFilterConditionPB.DateStartIsNotEmpty ||
+        condition == DateFilterConditionPB.DateEndIsNotEmpty) {
+      return value is DateTime;
+    }
+    if (value is! DateTime) return false;
+    DateTime day(DateTime date) {
+      final local = date.toLocal();
+      return DateTime(local.year, local.month, local.day);
+    }
+
+    final valueDay = day(value);
+    if (condition == DateFilterConditionPB.DateStartsBetween ||
+        condition == DateFilterConditionPB.DateEndsBetween) {
+      final start = filter.start == null ? null : day(filter.start!);
+      final end = filter.end == null ? null : day(filter.end!);
+      if (start == null && end == null) return true;
+      return (start == null || !valueDay.isBefore(start)) &&
+          (end == null || !valueDay.isAfter(end));
+    }
+
+    final timestamp = filter.timestamp;
+    if (timestamp == null) return false;
+    final targetDay = day(timestamp);
+    final comparison = valueDay.compareTo(targetDay);
+    return switch (condition) {
+      DateFilterConditionPB.DateStartsOn ||
+      DateFilterConditionPB.DateEndsOn => comparison == 0,
+      DateFilterConditionPB.DateStartsBefore ||
+      DateFilterConditionPB.DateEndsBefore => comparison < 0,
+      DateFilterConditionPB.DateStartsAfter ||
+      DateFilterConditionPB.DateEndsAfter => comparison > 0,
+      DateFilterConditionPB.DateStartsOnOrBefore ||
+      DateFilterConditionPB.DateEndsOnOrBefore => comparison <= 0,
+      DateFilterConditionPB.DateStartsOnOrAfter ||
+      DateFilterConditionPB.DateEndsOnOrAfter => comparison >= 0,
+      _ => throw StateError('Unsupported computed date condition'),
     };
   }
 
