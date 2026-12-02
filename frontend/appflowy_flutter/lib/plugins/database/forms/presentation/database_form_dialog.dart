@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:appflowy/plugins/base/emoji/emoji_picker.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -29,6 +30,7 @@ import 'package:flowy_infra/uuid.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:string_validator/string_validator.dart' show isEmail;
 
 const _databaseFormExtraKey = 'database_form';
 
@@ -99,6 +101,14 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldType.URL,
     FieldType.Media,
   };
+  static const _builtInFormCoverIds = [
+    'm_cover_image_1',
+    'm_cover_image_2',
+    'm_cover_image_3',
+    'm_cover_image_4',
+    'm_cover_image_5',
+    'm_cover_image_6',
+  ];
 
   final _responseFormKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -118,6 +128,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _questionTitleByFieldId = <String, String>{};
   final _questionDescriptionByFieldId = <String, String>{};
   final _longAnswerByFieldId = <String, bool>{};
+  final _textValidationByFieldId = <String, String>{};
   final _choiceDisplayByFieldId = <String, String>{};
   final _maxSelectionsTextByFieldId = <String, String>{};
   final _conditionByFieldId = <String, Map<String, String>>{};
@@ -132,6 +143,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isEditing = true;
   bool _isSubmitted = false;
   String _submitButtonColor = 'primary';
+  String _formIconEmoji = '';
+  String _formCoverImageId = '';
   int _responseSubmissionGeneration = 0;
   String? _error;
 
@@ -215,6 +228,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _titleController.text =
         config['title']?.toString() ?? _titleController.text;
     _descriptionController.text = config['description']?.toString() ?? '';
+    _formIconEmoji = config['icon_emoji']?.toString() ?? '';
+    final savedCover = config['cover_image']?.toString() ?? '';
+    _formCoverImageId = _builtInFormCoverIds.contains(savedCover)
+        ? savedCover
+        : '';
     _submitButtonTextController.text =
         config['submit_button_text']?.toString() ?? '';
     final savedSubmitButtonColor = config['submit_button_color']?.toString();
@@ -246,6 +264,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 '';
         if (saved['long_answer'] is bool) {
           _longAnswerByFieldId[id] = saved['long_answer'] as bool;
+        }
+        final textValidation = saved['text_validation']?.toString();
+        if (textValidation == 'email') {
+          _textValidationByFieldId[id] = 'email';
         }
         final choiceDisplay = saved['choice_display']?.toString();
         if (choiceDisplay == 'dropdown' || choiceDisplay == 'list') {
@@ -435,6 +457,70 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               labelText: 'databaseForm.description'.tr(),
               border: const OutlineInputBorder(),
             ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _isSaving ? null : _chooseFormIcon,
+                icon: _formIconEmoji.isEmpty
+                    ? const Icon(Icons.emoji_emotions_outlined)
+                    : Text(
+                        _formIconEmoji,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                label: Text('databaseForm.chooseIcon'.tr()),
+              ),
+              if (_formIconEmoji.isNotEmpty)
+                IconButton(
+                  tooltip: 'databaseForm.removeIcon'.tr(),
+                  onPressed: _isSaving
+                      ? null
+                      : () => setState(() => _formIconEmoji = ''),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _formCoverImageId.isEmpty ? 'none' : _formCoverImageId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.coverImage'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'none',
+                child: Text('databaseForm.noCover'.tr()),
+              ),
+              for (var index = 0;
+                  index < _builtInFormCoverIds.length;
+                  index++)
+                DropdownMenuItem(
+                  value: _builtInFormCoverIds[index],
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        _formCoverAsset(_builtInFormCoverIds[index])!,
+                        width: 64,
+                        height: 28,
+                        fit: BoxFit.cover,
+                      ),
+                      const SizedBox(width: 8),
+                      Text('databaseForm.coverNumber'.tr(
+                        namedArgs: {'number': '${index + 1}'},
+                      )),
+                    ],
+                  ),
+                ),
+            ],
+            onChanged: _isSaving
+                ? null
+                : (value) => setState(() {
+                      _formCoverImageId =
+                          value == null || value == 'none' ? '' : value;
+                    }),
           ),
           const SizedBox(height: 14),
           Text(
@@ -630,6 +716,30 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               value: _longAnswerByFieldId[field.id] ?? false,
               onChanged: (value) => setState(() {
                 _longAnswerByFieldId[field.id] = value;
+              }),
+            ),
+            DropdownButtonFormField<String>(
+              value: _textValidationByFieldId[field.id] ?? 'text',
+              decoration: InputDecoration(
+                labelText: 'databaseForm.textAnswerType'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'text',
+                  child: Text('databaseForm.plainText'.tr()),
+                ),
+                DropdownMenuItem(
+                  value: 'email',
+                  child: Text('databaseForm.emailAddress'.tr()),
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                if (value == 'email') {
+                  _textValidationByFieldId[field.id] = 'email';
+                } else {
+                  _textValidationByFieldId.remove(field.id);
+                }
               }),
             ),
           ],
@@ -883,14 +993,41 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Widget _buildResponseForm(BuildContext context) {
+    final coverAsset = _formCoverAsset(_formCoverImageId);
     return Form(
       key: _responseFormKey,
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            _titleController.text,
-            style: Theme.of(context).textTheme.headlineSmall,
+          if (coverAsset != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                coverAsset,
+                width: double.infinity,
+                height: 132,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (_formIconEmoji.isNotEmpty) ...[
+                Text(
+                  _formIconEmoji,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  _titleController.text,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+            ],
           ),
           if (_descriptionController.text.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -937,6 +1074,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.RichText:
         return TextFormField(
           controller: _answerController(field.id),
+          keyboardType: _textValidationByFieldId[field.id] == 'email'
+              ? TextInputType.emailAddress
+              : TextInputType.text,
+          autocorrect: _textValidationByFieldId[field.id] != 'email',
+          enableSuggestions: _textValidationByFieldId[field.id] != 'email',
           maxLines: _longAnswerByFieldId[field.id] == true
               ? 5
               : field.isPrimary
@@ -946,9 +1088,18 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             labelText: label,
             border: const OutlineInputBorder(),
           ),
-          validator: (value) => required && (value?.trim().isEmpty ?? true)
-              ? 'databaseForm.requiredError'.tr()
-              : null,
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (required && text.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (text.isNotEmpty &&
+                _textValidationByFieldId[field.id] == 'email' &&
+                !isEmail(text)) {
+              return 'databaseForm.invalidEmail'.tr();
+            }
+            return null;
+          },
         );
       case FieldType.Number:
         return TextFormField(
@@ -1405,6 +1556,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       'version': 1,
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
+      'icon_emoji': _formIconEmoji,
+      'cover_image': _formCoverImageId,
       'submit_button_text': _submitButtonTextController.text.trim(),
       'submit_button_color': _submitButtonColor,
       'success_title': _successTitleController.text.trim(),
@@ -1421,6 +1574,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 (_requiredByFieldId[field.id] ?? false),
             if (field.fieldType == FieldType.RichText)
               'long_answer': _longAnswerByFieldId[field.id] ?? false,
+            if (field.fieldType == FieldType.RichText &&
+                _textValidationByFieldId[field.id] == 'email')
+              'text_validation': 'email',
             if (field.fieldType == FieldType.SingleSelect ||
                 field.fieldType == FieldType.MultiSelect)
               'choice_display': _choiceDisplayForField(field),
@@ -1448,6 +1604,58 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         previewConfiguration: configuration,
       ),
     );
+  }
+
+  Future<void> _chooseFormIcon() async {
+    final size = MediaQuery.sizeOf(context);
+    final textDirection = Directionality.of(context);
+    final selectedEmoji = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final keyboardHeight = MediaQuery.viewInsetsOf(dialogContext).bottom;
+        return Directionality(
+          textDirection: textDirection,
+          child: Dialog(
+            child: SizedBox(
+              width: (size.width - 48).clamp(1, 420).toDouble(),
+              height: (size.height - keyboardHeight - 48)
+                  .clamp(1, 480)
+                  .toDouble(),
+              child: Column(
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'databaseForm.chooseIcon'.tr(),
+                        style: Theme.of(dialogContext).textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: FlowyEmojiPicker(
+                      ensureFocus: true,
+                      emojiPerLine: 8,
+                      onEmojiSelected: (result) =>
+                          Navigator.of(dialogContext).pop(result.emoji),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || selectedEmoji == null) return;
+    setState(() => _formIconEmoji = selectedEmoji);
+  }
+
+  String? _formCoverAsset(String imageId) {
+    if (!_builtInFormCoverIds.contains(imageId)) return null;
+    return 'assets/images/built_in_cover_images/$imageId.png';
   }
 
   Future<bool> _canWriteFormView() async {
