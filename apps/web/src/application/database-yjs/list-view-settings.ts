@@ -13,20 +13,25 @@ export interface ListViewSettings {
   rowDensity: ListRowDensity;
   cardPreview: ListCardPreviewMode;
   colorFieldId?: string;
+  visiblePropertyIds?: string[];
+  propertySelectionAvailable: boolean;
 }
 
-export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId'>> & {
+export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId' | 'visiblePropertyIds' | 'propertySelectionAvailable'>> & {
   colorFieldId?: string | null;
+  visiblePropertyIds?: string[] | null;
 };
 
 export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
   rowDensity: 'compact',
   cardPreview: 'content',
+  propertySelectionAvailable: true,
 };
 
 // Until metadata is confirmed, do not start private row-document previews.
-const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none' };
+const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: false };
 const EXTRA_KEY = 'appflowy_list_view_settings';
+const GALLERY_EXTRA_KEY = 'appflowy_gallery_view_settings';
 const stores = new Map<string, ListViewSettingsStore>();
 const updateQueues = new Map<string, Promise<void>>();
 const refreshQueues = new Map<string, Promise<void>>();
@@ -75,11 +80,18 @@ function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSet
   const raw = extra?.[EXTRA_KEY];
   if (raw !== undefined && !isRecord(raw)) return { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
   const settings = isRecord(raw) ? raw : {};
+  const rawGallery = extra?.[GALLERY_EXTRA_KEY];
+  const gallery = isRecord(rawGallery) ? rawGallery : undefined;
+  const rawProperties = gallery?.visible_property_ids;
+  const validProperties = (rawGallery === undefined || gallery !== undefined) &&
+    (rawProperties === undefined || (Array.isArray(rawProperties) && rawProperties.every((id) => typeof id === 'string')));
   const rawDensity = settings.row_density;
   const rawPreview = settings.card_preview;
 
   return {
     rowDensity: rawDensity === 'comfortable' ? 'comfortable' : 'compact',
+    propertySelectionAvailable: validProperties,
+    ...(validProperties && Array.isArray(rawProperties) ? { visiblePropertyIds: rawProperties as string[] } : {}),
     cardPreview:
       rawPreview === 'none' || rawPreview === 'cover' || rawPreview === 'image' || rawPreview === 'content'
         ? rawPreview
@@ -257,6 +269,8 @@ export function useUpdateListViewSettings() {
       const originalExtra = checkedExtra(view, viewId, workspaceId);
       const rawSettings = originalExtra[EXTRA_KEY];
       const nextSettings: Record<string, unknown> = isRecord(rawSettings) ? { ...rawSettings } : {};
+      const changesListSettings = ['rowDensity', 'cardPreview', 'colorFieldId']
+        .some((key) => Object.prototype.hasOwnProperty.call(changes, key));
       if (Object.prototype.hasOwnProperty.call(changes, 'rowDensity')) {
         if (changes.rowDensity !== 'compact' && changes.rowDensity !== 'comfortable') throw new Error('Invalid density');
         nextSettings.row_density = changes.rowDensity;
@@ -270,6 +284,20 @@ export function useUpdateListViewSettings() {
         else if (typeof changes.colorFieldId === 'string') nextSettings.color_field_id = changes.colorFieldId;
         else throw new Error('Invalid color field');
       }
+      let nextGallery: Record<string, unknown> | undefined;
+      if (Object.prototype.hasOwnProperty.call(changes, 'visiblePropertyIds')) {
+        const rawGallery = originalExtra[GALLERY_EXTRA_KEY];
+        if (rawGallery !== undefined && !isRecord(rawGallery)) throw new Error('Invalid Gallery metadata');
+        nextGallery = isRecord(rawGallery) ? { ...rawGallery } : {};
+        const previousIds = nextGallery.visible_property_ids;
+        if (previousIds !== undefined && (!Array.isArray(previousIds) || previousIds.some((id) => typeof id !== 'string'))) {
+          throw new Error('Invalid property visibility');
+        }
+        if (changes.visiblePropertyIds == null) delete nextGallery.visible_property_ids;
+        else if (Array.isArray(changes.visiblePropertyIds) && changes.visiblePropertyIds.every((id) => typeof id === 'string')) {
+          nextGallery.visible_property_ids = [...new Set(changes.visiblePropertyIds)];
+        } else throw new Error('Invalid property visibility');
+      }
       const original = JSON.stringify(originalExtra);
       const latest = await loadViewMeta(viewId, undefined, { authoritative: true });
       assertCurrent();
@@ -280,7 +308,8 @@ export function useUpdateListViewSettings() {
       const revision = displayStore.getRevision();
       const extra: ViewExtra = {
         ...latestExtra,
-        [EXTRA_KEY]: nextSettings as NonNullable<ViewExtra['appflowy_list_view_settings']>,
+        ...(changesListSettings ? { [EXTRA_KEY]: nextSettings as NonNullable<ViewExtra['appflowy_list_view_settings']> } : {}),
+        ...(nextGallery ? { [GALLERY_EXTRA_KEY]: nextGallery as NonNullable<ViewExtra['appflowy_gallery_view_settings']> } : {}),
       };
       await updatePage(viewId, { name: latest.name, extra });
       assertCurrent();

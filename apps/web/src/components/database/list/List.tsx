@@ -48,18 +48,20 @@ function ListContent() {
   const { showIcon, showCover } = useListDisplaySettings();
   const grouping = useListGrouping();
   const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES);
+  const listSettings = useListViewSettings();
   const aiEnabled = useAIEnabled();
   const fields = useMemo(
     () =>
       allFields.filter(
         (field) =>
-          (field.isPrimary || field.visibility !== FieldVisibility.AlwaysHidden) &&
+          (field.isPrimary || (listSettings.visiblePropertyIds
+            ? listSettings.visiblePropertyIds.includes(field.fieldId)
+            : field.visibility !== FieldVisibility.AlwaysHidden)) &&
           (aiEnabled || !isAIFieldType(field.fieldType))
       ),
-    [aiEnabled, allFields]
+    [aiEnabled, allFields, listSettings.visiblePropertyIds]
   );
   const readOnly = useReadOnly();
-  const listSettings = useListViewSettings();
   const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const rowOrders = grouping.rowOrders;
   // Stay in grouped mode even when every group is hidden. Falling back to the

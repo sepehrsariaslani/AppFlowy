@@ -2155,6 +2155,11 @@ export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
    * Desktop-compatible List presentation settings. Kept in folder View.extra
    * so Flutter and Web read the same per-view preferences.
    */
+  /** Flutter List/Gallery card property visibility; absence follows view visibility. */
+  appflowy_gallery_view_settings?: {
+    visible_property_ids?: string[];
+    [key: string]: unknown;
+  };
   appflowy_list_view_settings?: {
     row_density?: 'compact' | 'comfortable';
     color_field_id?: string;

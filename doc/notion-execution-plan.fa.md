@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — ویژگی‌های مستقل کارت List در وب
+
+- وب تنظیم `appflowy_gallery_view_settings.visible_property_ids` را مانند کارت List/Gallery در Flutter می‌خواند: مقدار غایب از visibility نما پیروی می‌کند، آرایهٔ خالی فقط عنوان را نگه می‌دارد و انتخاب صریح می‌تواند property پنهان در جدول را روی کارت نشان دهد. عنوان و فیلد گروه طبق رفتار موجود کارت حفظ می‌شوند.
+- منوی «ویژگی‌های کارت» با انتخاب مستقل و بازنشانی به visibility نما، ترجمهٔ فارسی/انگلیسی، حالت فقط‌خواندنی و history اضافه شد. نوشتن کلیدهای ناشناخته را حفظ و metadata ناسالم را رد می‌کند؛ از همان صف، بازخوانی و کنترل مجوز موجود استفاده می‌کند. این به معنی CAS سروری یا یکسان‌شدن مدل List بومی وب و Grid-backed Flutter نیست.
+- فایل‌های `apps/web/src/application/database-yjs/list-view-settings.ts`، `apps/web/src/application/types.ts`، `apps/web/src/components/database/list/List.tsx`، `apps/web/src/components/database/components/settings/ListLayoutSettings.tsx` و ترجمه‌های `apps/web/src/@types/translations/fa.json` و `en.json` تغییر کردند. JSON/CSV و `git diff --check` بررسی شد؛ تست، تحلیل TypeScript، build و اجرای واقعی انجام نشدند. گام بعد: قرارداد CAS در مسیر همگام‌سازی و سازگاری واقعی قالب دو کلاینت؛ QA دو دستگاه، مجوز، RTL و تم همچنان باز است.
+
+
 ## P04.01 — بازخوانی تنظیمات List/Gallery در برنامه
 
 - پنجرهٔ تنظیمات Flutter حالا تغییر metadata نما را از `ViewListener` دنبال می‌کند؛ خواندن قدیمی با شمارنده کنار گذاشته می‌شود و هنگام ذخیره، بازخوانی تا پایان همان عملیات به تعویق می‌افتد. برای جابه‌جایی نما در کنترل‌های دسکتاپ و موبایل، پنجره با هویت controller کلیدگذاری می‌شود تا تعویض context نیز state قبلی را حمل نکند. در بازخوانی مجدد، وضعیت ویرایش از مجوز و قفل خوانده می‌شود و خطای ذخیره هنگام refresh حفظ می‌شود.

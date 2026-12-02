@@ -1,7 +1,8 @@
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { FieldType, FieldVisibility, useFieldsSelector, useReadOnly } from '@/application/database-yjs';
+import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, useReadOnly } from '@/application/database-yjs';
 import {
   type ListCardPreviewMode,
   type ListRowDensity,
@@ -78,6 +79,11 @@ export function ListLayoutSettings() {
   const settings = useListViewSettings();
   const updateSettings = useUpdateListViewSettings();
   const readOnly = useReadOnly();
+  const { canWrite, dataSource } = useDatabaseContext();
+  const canEditProperties = !readOnly && canWrite !== false && dataSource?.type !== 'history';
+  const [savingProperties, setSavingProperties] = useState(false);
+  const savingPropertiesRef = useRef(false);
+  const propertySubmenu = useSubmenuPointerGuard();
   const fields = useFieldsSelector([
     FieldVisibility.AlwaysShown,
     FieldVisibility.HideWhenEmpty,
@@ -88,6 +94,23 @@ export function ListLayoutSettings() {
       !field.isPrimary &&
       (field.fieldType === FieldType.SingleSelect || field.fieldType === FieldType.MultiSelect)
   );
+
+  const selectableProperties = fields.filter((field) => !field.isPrimary);
+  const selectedIds = settings.visiblePropertyIds ?? selectableProperties
+    .filter((field) => field.visibility !== FieldVisibility.AlwaysHidden)
+    .map((field) => field.fieldId);
+  const selectedIdSet = new Set(selectedIds);
+  const updateProperties = (visiblePropertyIds: string[] | null) => {
+    if (savingPropertiesRef.current || !canEditProperties || !settings.propertySelectionAvailable) return;
+    savingPropertiesRef.current = true;
+    setSavingProperties(true);
+    void updateSettings({ visiblePropertyIds }).catch(() => {
+      toast.error(t('list.settings.saveFailed', 'Could not save List settings'));
+    }).finally(() => {
+      savingPropertiesRef.current = false;
+      setSavingProperties(false);
+    });
+  };
 
   const update = (changes: {
     rowDensity?: ListRowDensity;
@@ -133,6 +156,47 @@ export function ListLayoutSettings() {
         ]}
         onChange={(cardPreview) => update({ cardPreview })}
       />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger
+          className='h-8 gap-2 px-2 py-1.5'
+          data-testid='list-card-properties-trigger'
+          onPointerLeave={propertySubmenu.onTriggerPointerLeave}
+          disabled={!canEditProperties || savingProperties || !settings.propertySelectionAvailable}
+        >
+          <span>{t('list.settings.cardProperties', 'Card properties')}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent ref={propertySubmenu.contentRef} className='appflowy-scroller max-h-[360px] w-[220px] overflow-y-auto p-2' sideOffset={8}>
+            <DropdownMenuItem
+              data-testid='list-card-properties-reset'
+              disabled={settings.visiblePropertyIds === undefined || savingProperties}
+              onSelect={(event) => { event.preventDefault(); updateProperties(null); }}
+            >
+              {t('list.settings.followViewProperties', 'Follow view visibility')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator className='my-1' />
+            {selectableProperties.map((field) => (
+              <DropdownMenuItem
+                aria-checked={selectedIdSet.has(field.fieldId)}
+                data-testid={`list-card-property-${field.fieldId}`}
+                disabled={savingProperties}
+                key={field.fieldId}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  const next = new Set(selectedIds);
+                  if (next.has(field.fieldId)) next.delete(field.fieldId);
+                  else next.add(field.fieldId);
+                  updateProperties([...next]);
+                }}
+                role='menuitemcheckbox'
+              >
+                <span className='min-w-0 flex-1 truncate'>{field.fieldName || t('grid.field.untitled')}</span>
+                {selectedIdSet.has(field.fieldId) ? <DropdownMenuItemTick /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
       <ListChoice
         label={t('list.settings.colorByProperty', 'Color rows by')}
         value={colorProperties.some((field) => field.fieldId === settings.colorFieldId) ? settings.colorFieldId! : ''}
