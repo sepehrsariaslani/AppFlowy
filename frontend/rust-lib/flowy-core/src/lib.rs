@@ -229,6 +229,7 @@ impl AppFlowyCore {
       let document_manager = DocumentDepsResolver::resolve(
         Arc::downgrade(&authenticate_user),
         Arc::downgrade(&collab_builder),
+        Arc::downgrade(&folder_manager),
         server_provider.clone(),
         Arc::downgrade(&storage_manager.storage_service),
       );

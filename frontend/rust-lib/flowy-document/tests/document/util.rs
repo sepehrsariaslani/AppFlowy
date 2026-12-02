@@ -12,7 +12,9 @@ use collab_integrate::collab_builder::{
   CollabPluginProviderType, WorkspaceCollabIntegrate,
 };
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
-use flowy_document::manager::{DocumentManager, DocumentSnapshotService, DocumentUserService};
+use flowy_document::manager::{
+  DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
+};
 use flowy_document_pub::cloud::*;
 use flowy_error::{ErrorCode, FlowyError, FlowyResult};
 use flowy_storage_pub::storage::{CreatedUpload, FileProgressReceiver, StorageService};
@@ -33,6 +35,7 @@ pub struct DocumentTest {
 impl DocumentTest {
   pub fn new() -> Self {
     let user = FakeUser::new();
+    let workspace_id = user.workspace_id;
     let cloud_service = Arc::new(LocalTestDocumentCloudServiceImpl());
     let file_storage = Arc::new(DocumentTestFileStorageService) as Arc<dyn StorageService>;
     let document_snapshot = Arc::new(DocumentTestSnapshot);
@@ -40,10 +43,11 @@ impl DocumentTest {
     let builder = Arc::new(AppFlowyCollabBuilder::new(
       DefaultCollabStorageProvider(),
       WorkspaceCollabIntegrateImpl {
-        workspace_id: user.workspace_id,
+        workspace_id,
       },
       None,
     ));
+    let snapshot_access = Arc::new(DocumentTestSnapshotAccess { workspace_id });
 
     let manager = DocumentManager::new(
       Arc::new(user),
@@ -51,11 +55,27 @@ impl DocumentTest {
       cloud_service,
       Arc::downgrade(&file_storage),
       document_snapshot,
+      snapshot_access,
     );
     Self {
       inner: manager,
       builder,
     }
+  }
+}
+
+struct DocumentTestSnapshotAccess {
+  workspace_id: Uuid,
+}
+
+#[async_trait]
+impl DocumentSnapshotAccessService for DocumentTestSnapshotAccess {
+  async fn authorize_snapshot_read(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    Ok(self.workspace_id)
+  }
+
+  async fn authorize_snapshot_restore(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    Ok(self.workspace_id)
   }
 }
 
@@ -262,6 +282,7 @@ struct DocumentTestSnapshot;
 impl DocumentSnapshotService for DocumentTestSnapshot {
   fn get_document_snapshot_metas(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
@@ -270,6 +291,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
 
   fn get_document_snapshot(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData> {
@@ -278,10 +300,21 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
 
   fn get_document_snapshot_size(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<usize> {
     todo!()
+  }
+
+  fn create_document_snapshot(
+    &self,
+    _workspace_id: &str,
+    _document_id: &str,
+    _encoded_v1: Vec<u8>,
+    _preserve_snapshot_id: Option<&str>,
+  ) -> FlowyResult<()> {
+    Ok(())
   }
 }
 

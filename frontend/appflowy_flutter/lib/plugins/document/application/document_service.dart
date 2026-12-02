@@ -61,6 +61,16 @@ class DocumentService {
     return DocumentEventGetDocumentSnapshotPreview(payload).send();
   }
 
+  Future<FlowyResult<void, FlowyError>> restoreDocumentSnapshot({
+    required String documentId,
+    required String snapshotId,
+  }) async {
+    final payload = DocumentSnapshotPreviewPayloadPB()
+      ..documentId = documentId
+      ..snapshotId = snapshotId;
+    return DocumentEventRestoreDocumentSnapshot(payload).send();
+  }
+
   Future<FlowyResult<(DocumentDataPB, BlockPB, Node), FlowyError>>
       getDocumentNode({
     required String documentId,

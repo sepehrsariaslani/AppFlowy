@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+
+## بروزرسانی P10 — ۲ دسامبر ۲۰۲۶
+
+- Version History محلی اکنون snapshot خودکار پیش از ویرایش، preview محدود، مقایسهٔ متنی و restore پشتیبان‌دار دارد. بازیابی Server تا داشتن مجوز نوشتن تازه و کنترل revision/CAS غیرفعال است؛ history هنوز بین دستگاه‌ها sync نمی‌شود.
+- گفت‌وگوی صفحه در workspace محلی، با thread، reply، resolve/reopen، ویرایش/حذف پیام خود نویسنده و تشخیص تعارض revision در دسترس است. Inline anchor، mention اشخاص، Cloud sync/ACL و inbox همکاری هنوز شکاف‌اند.
+- جزئیات دسترسی و مرزهای backend در [قرارداد snapshot](snapshot-access-contract.fa.md) و [قرارداد همکاری](notion-p10-collaboration-contract.fa.md) ثبت شده‌اند. parity کامل P10 یا QA runtime تأیید نشده است.
+
 تاریخ بررسی: ۲۷ نوامبر ۲۰۲۶
 
 ## اصلاح build مک — ۱ دسامبر ۲۰۲۶

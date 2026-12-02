@@ -12,7 +12,9 @@ import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/mobile/presentation/widgets/flowy_mobile_state_container.dart';
 import 'package:appflowy/plugins/document/application/prelude.dart';
 import 'package:appflowy/plugins/document/presentation/document_collaborators.dart';
+import 'package:appflowy/plugins/document/presentation/document_comments.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
+import 'package:appflowy/plugins/document/presentation/snapshot_history_action.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/shared/icon_emoji_picker/flowy_icon_emoji_picker.dart';
@@ -262,6 +264,21 @@ class _MobileViewPageState extends State<MobileViewPage> {
           const HSpace(12.0),
         ]);
       }
+    }
+
+    if (view.layout.isDocumentView) {
+      actions.add(DocumentCommentsButton(documentId: view.id));
+    }
+
+    if (view.layout.isDocumentView &&
+        (!widget.showMoreButton || accessLevel == ShareAccessLevel.readOnly)) {
+      actions.add(
+        IconButton(
+          tooltip: LocaleKeys.versionHistory_title.tr(),
+          onPressed: () => showDocumentSnapshotHistory(context, view.id),
+          icon: const Icon(Icons.history),
+        ),
+      );
     }
 
     if (view.layout.isDocumentView && !isLocked) {

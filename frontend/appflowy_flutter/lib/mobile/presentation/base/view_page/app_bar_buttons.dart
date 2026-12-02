@@ -12,6 +12,7 @@ import 'package:appflowy/mobile/presentation/base/view_page/more_bottom_sheet.da
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/plugins/document/presentation/editor_notification.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/page_style/page_style_bottom_sheet.dart';
+import 'package:appflowy/plugins/document/presentation/snapshot_history_action.dart';
 import 'package:appflowy/plugins/shared/share/share_bloc.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/workspace/application/favorite/favorite_bloc.dart';
@@ -100,7 +101,7 @@ class MobileViewPageMoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppBarButton(
       padding: const EdgeInsetsDirectional.only(start: 8, end: 16),
-      onTap: (context) {
+      onTap: (context) async {
         EditorNotification.exitEditing().post();
         final workspaceBloc = context.read<UserWorkspaceBloc?>();
         final share = context.read<ShareBloc>();
@@ -111,7 +112,7 @@ class MobileViewPageMoreButton extends StatelessWidget {
             workspaceBloc.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW &&
             !share.isClosed && share.state.workspaceId == workspaceId;
 
-        showMobileBottomSheet(
+        final showHistory = await showMobileBottomSheet<bool>(
           context,
           showDragHandle: true,
           showDivider: false,
@@ -129,6 +130,9 @@ class MobileViewPageMoreButton extends StatelessWidget {
               archiveScopeIsCurrent: archiveScopeIsCurrent),
           ),
         );
+        if (showHistory == true && context.mounted) {
+          await showDocumentSnapshotHistory(context, view.id);
+        }
       },
       child: _ImmersiveAppBarButton(
         icon: FlowySvgs.m_app_bar_more_s,

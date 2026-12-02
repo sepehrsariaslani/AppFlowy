@@ -666,6 +666,104 @@ impl FolderManager {
     Ok(())
   }
 
+  /// Confirms that a local document belongs to the currently active folder workspace.
+  ///
+  /// Snapshot access must not rely on an open document or on a folder left over
+  /// from the previous workspace during a workspace switch. Local workspaces do
+  /// not have a remote ACL, so the active folder root and view state are used.
+  pub async fn ensure_local_document_snapshot_access(
+    &self,
+    workspace_id: &Uuid,
+    document_id: &str,
+  ) -> FlowyResult<()> {
+    if self.user.workspace_id()? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+
+    let lock = self
+      .mutex_folder
+      .load_full()
+      .ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    if folder.get_workspace_id() != Some(*workspace_id) {
+      return Err(FlowyError::record_not_found());
+    }
+
+    let view_ids_to_filter = Self::get_view_ids_should_be_filtered(&folder);
+    let root_id = workspace_id.to_string();
+    let mut current_id = document_id.to_string();
+    let mut visited = HashSet::new();
+    let mut is_target = true;
+    loop {
+      if current_id == root_id {
+        if is_target {
+          return Err(FlowyError::record_not_found());
+        }
+        break;
+      }
+      if !visited.insert(current_id.clone())
+        || view_ids_to_filter
+          .iter()
+          .any(|id| id.as_str() == current_id.as_str())
+      {
+        return Err(FlowyError::record_not_found());
+      }
+
+      let view = folder
+        .get_view(&current_id)
+        .ok_or_else(FlowyError::record_not_found)?;
+      if is_target && view.layout != ViewLayout::Document {
+        return Err(FlowyError::record_not_found());
+      }
+      is_target = false;
+      if view.parent_view_id.is_empty() {
+        return Err(FlowyError::record_not_found());
+      }
+      current_id.clone_from(&view.parent_view_id);
+    }
+    drop(folder);
+
+    // Recheck after reading the folder so a workspace switch cannot authorize
+    // a snapshot from the previous workspace.
+    if self.user.workspace_id()? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
+  }
+
+  /// Confirms that a local document is visible and unlocked before restoring
+  /// one of its locally stored snapshots.
+  pub async fn ensure_local_document_snapshot_restore_access(
+    &self,
+    workspace_id: &Uuid,
+    document_id: &str,
+  ) -> FlowyResult<()> {
+    self
+      .ensure_local_document_snapshot_access(workspace_id, document_id)
+      .await?;
+
+    let lock = self
+      .mutex_folder
+      .load_full()
+      .ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    if folder.get_workspace_id() != Some(*workspace_id) {
+      return Err(FlowyError::record_not_found());
+    }
+    let view = folder
+      .get_view(document_id)
+      .ok_or_else(FlowyError::record_not_found)?;
+    if view.is_locked.unwrap_or(false) {
+      return Err(FlowyError::view_is_locked());
+    }
+    drop(folder);
+
+    if self.user.workspace_id()? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
+  }
+
   /// Retrieves the view corresponding to the specified view ID.
   ///
   /// It is important to note that if the target view contains child views,

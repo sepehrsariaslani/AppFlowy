@@ -7,9 +7,9 @@ use collab::core::collab_plugin::CollabPersistence;
 use collab::core::origin::CollabOrigin;
 use collab::entity::EncodedCollab;
 use collab::lock::RwLock;
-use collab::preclude::Collab;
+use collab::preclude::{Collab, Map, MapExt, MapRef};
 use collab_document::blocks::DocumentData;
-use collab_document::document::Document;
+use collab_document::document::{Document, DocumentBody};
 use collab_document::document_awareness::DocumentAwarenessState;
 use collab_document::document_awareness::DocumentAwarenessUser;
 use collab_document::document_data::default_document_data;
@@ -26,6 +26,7 @@ use dashmap::DashMap;
 use flowy_document_pub::cloud::DocumentCloudService;
 use flowy_error::{ErrorCode, FlowyError, FlowyResult, internal_error};
 use flowy_storage_pub::storage::{CreatedUpload, StorageService};
+use lib_infra::async_trait::async_trait;
 use lib_infra::util::timestamp;
 use tracing::{event, instrument};
 use tracing::{info, trace};
@@ -44,6 +45,8 @@ const SNAPSHOT_PREVIEW_MAX_BLOCKS: usize = 120;
 const SNAPSHOT_PREVIEW_MAX_DELTA_BYTES: usize = 256 * 1024;
 const SNAPSHOT_PREVIEW_MAX_DELTA_OPS: usize = 512;
 const SNAPSHOT_PREVIEW_MAX_TEXT_CHARS: usize = 6_000;
+const SNAPSHOT_RESTORE_MAX_ENCODED_BYTES: usize = 64 * 1024 * 1024;
+const AUTO_SNAPSHOT_INTERVAL_SECONDS: i64 = 5 * 60;
 
 pub trait DocumentUserService: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
@@ -55,19 +58,37 @@ pub trait DocumentUserService: Send + Sync {
 pub trait DocumentSnapshotService: Send + Sync {
   fn get_document_snapshot_metas(
     &self,
+    workspace_id: &str,
     document_id: &str,
     limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>>;
   fn get_document_snapshot(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData>;
   fn get_document_snapshot_size(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<usize>;
+  fn create_document_snapshot(
+    &self,
+    workspace_id: &str,
+    document_id: &str,
+    encoded_v1: Vec<u8>,
+    preserve_snapshot_id: Option<&str>,
+  ) -> FlowyResult<()>;
+}
+
+/// Validates current workspace and document access before local snapshot data
+/// is returned.
+#[async_trait]
+pub trait DocumentSnapshotAccessService: Send + Sync {
+  async fn authorize_snapshot_read(&self, document_id: &Uuid) -> FlowyResult<Uuid>;
+  async fn authorize_snapshot_restore(&self, document_id: &Uuid) -> FlowyResult<Uuid>;
 }
 
 pub struct DocumentManager {
@@ -75,9 +96,11 @@ pub struct DocumentManager {
   collab_builder: Weak<AppFlowyCollabBuilder>,
   documents: Arc<DashMap<Uuid, Arc<RwLock<Document>>>>,
   removing_documents: Arc<DashMap<Uuid, Arc<RwLock<Document>>>>,
+  auto_snapshot_attempts: DashMap<(Uuid, Uuid), i64>,
   cloud_service: Arc<dyn DocumentCloudService>,
   storage_service: Weak<dyn StorageService>,
   snapshot_service: Arc<dyn DocumentSnapshotService>,
+  snapshot_access_service: Arc<dyn DocumentSnapshotAccessService>,
 }
 
 impl Drop for DocumentManager {
@@ -93,16 +116,61 @@ impl DocumentManager {
     cloud_service: Arc<dyn DocumentCloudService>,
     storage_service: Weak<dyn StorageService>,
     snapshot_service: Arc<dyn DocumentSnapshotService>,
+    snapshot_access_service: Arc<dyn DocumentSnapshotAccessService>,
   ) -> Self {
     Self {
       user_service,
       collab_builder,
       documents: Arc::new(Default::default()),
       removing_documents: Arc::new(Default::default()),
+      auto_snapshot_attempts: DashMap::new(),
       cloud_service,
       storage_service,
       snapshot_service,
+      snapshot_access_service,
     }
+  }
+
+  async fn authorize_snapshot_read(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let workspace_id = self
+      .snapshot_access_service
+      .authorize_snapshot_read(document_id)
+      .await?;
+    self.editable_document(document_id).await?;
+    Ok(workspace_id)
+  }
+
+  async fn reauthorize_snapshot_read(
+    &self,
+    document_id: &Uuid,
+    expected_workspace_id: &Uuid,
+  ) -> FlowyResult<()> {
+    let workspace_id = self.authorize_snapshot_read(document_id).await?;
+    if &workspace_id != expected_workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
+  }
+
+  async fn authorize_snapshot_restore(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let workspace_id = self
+      .snapshot_access_service
+      .authorize_snapshot_restore(document_id)
+      .await?;
+    self.editable_document(document_id).await?;
+    Ok(workspace_id)
+  }
+
+  async fn reauthorize_snapshot_restore(
+    &self,
+    document_id: &Uuid,
+    expected_workspace_id: &Uuid,
+  ) -> FlowyResult<()> {
+    let workspace_id = self.authorize_snapshot_restore(document_id).await?;
+    if &workspace_id != expected_workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
   }
 
   fn collab_builder(&self) -> FlowyResult<Arc<AppFlowyCollabBuilder>> {
@@ -358,6 +426,9 @@ impl DocumentManager {
   }
 
   pub async fn close_document(&self, doc_id: &Uuid) -> FlowyResult<()> {
+    self
+      .auto_snapshot_attempts
+      .retain(|key, _| key.1 != *doc_id);
     if let Some((doc_id, document)) = self.documents.remove(doc_id) {
       {
         // clear the awareness state when close the document
@@ -384,6 +455,9 @@ impl DocumentManager {
   }
 
   pub async fn delete_document(&self, doc_id: &Uuid) -> FlowyResult<()> {
+    self
+      .auto_snapshot_attempts
+      .retain(|key, _| key.1 != *doc_id);
     let uid = self.user_service.user_id()?;
     let workspace_id = self.user_service.workspace_id()?;
     if let Some(db) = self.user_service.collab_db(uid)?.upgrade() {
@@ -426,13 +500,14 @@ impl DocumentManager {
     document_id: &Uuid,
     limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMetaPB>> {
-    // Snapshot metadata is available only for a document opened in the
-    // authenticated workspace. This mirrors the authorization gate used by
-    // the editor before showing document data.
-    self.editable_document(document_id).await?;
+    let authorized_workspace_id = self.authorize_snapshot_read(document_id).await?;
     let metas = self
       .snapshot_service
-      .get_document_snapshot_metas(document_id.to_string().as_str(), limit)?
+      .get_document_snapshot_metas(
+        &authorized_workspace_id.to_string(),
+        document_id.to_string().as_str(),
+        limit,
+      )?
       .into_iter()
       .map(|meta| DocumentSnapshotMetaPB {
         snapshot_id: meta.snapshot_id,
@@ -441,7 +516,83 @@ impl DocumentManager {
       })
       .collect::<Vec<_>>();
 
+    self
+      .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
+      .await?;
+
     Ok(metas)
+  }
+
+  /// Preserve the last authorized state before a document mutation, at most
+  /// once per workspace/document every five minutes. Callers must log errors
+  /// and continue with the user's edit if snapshot storage is unavailable.
+  pub async fn maybe_create_snapshot_before_edit(&self, document_id: &Uuid) -> FlowyResult<()> {
+    let active_workspace_id = self.user_service.workspace_id()?;
+    let now = timestamp();
+    let active_key = (active_workspace_id, *document_id);
+    if self
+      .auto_snapshot_attempts
+      .get(&active_key)
+      .is_some_and(|last_attempt| {
+        now.saturating_sub(*last_attempt) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+      })
+    {
+      return Ok(());
+    }
+
+    let workspace_id = self.authorize_snapshot_read(document_id).await?;
+    let key = (workspace_id, *document_id);
+    if self
+      .auto_snapshot_attempts
+      .get(&key)
+      .is_some_and(|last_attempt| {
+        now.saturating_sub(*last_attempt) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+      })
+    {
+      return Ok(());
+    }
+    self.auto_snapshot_attempts.insert(key, now);
+
+    let document_id_string = document_id.to_string();
+    let workspace_id_string = workspace_id.to_string();
+    let latest = self.snapshot_service.get_document_snapshot_metas(
+      &workspace_id_string,
+      &document_id_string,
+      1,
+    )?;
+    if latest.first().is_some_and(|snapshot| {
+      now.saturating_sub(snapshot.created_at) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+    }) {
+      return Ok(());
+    }
+
+    let document = self.editable_document(document_id).await?;
+    let encoded_v1 = {
+      let document = document.read().await;
+      if document.get_page_id().as_deref() != Some(document_id_string.as_str()) {
+        return Err(FlowyError::record_not_found()
+          .with_context("Open document does not match the requested snapshot document"));
+      }
+      document
+        .encode_collab()
+        .map_err(internal_error)?
+        .doc_state
+        .to_vec()
+    };
+    if encoded_v1.len() > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Document is too large for a restorable local snapshot"));
+    }
+    self
+      .reauthorize_snapshot_read(document_id, &workspace_id)
+      .await?;
+    self.snapshot_service.create_document_snapshot(
+      &workspace_id_string,
+      &document_id_string,
+      encoded_v1,
+      None,
+    )?;
+    Ok(())
   }
 
   pub async fn get_document_snapshot(
@@ -449,32 +600,46 @@ impl DocumentManager {
     document_id: &Uuid,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotPB> {
-    self.editable_document(document_id).await?;
+    let authorized_workspace_id = self.authorize_snapshot_read(document_id).await?;
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(document_id.to_string().as_str(), snapshot_id)?;
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        document_id.to_string().as_str(),
+        snapshot_id,
+      )?;
     if snapshot.object_id != document_id.to_string() {
       return Err(FlowyError::record_not_found()
         .with_context("Snapshot does not belong to the requested document"));
     }
+    self
+      .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
+      .await?;
     Ok(DocumentSnapshotPB {
       object_id: snapshot.object_id,
       encoded_v1: snapshot.encoded_v1,
     })
   }
 
-  /// Decode a small, read-only text preview for a snapshot of an open document.
+  /// Decode a small, read-only text preview for an authorized, open document.
   /// The encoded snapshot stays inside Rust and is never returned to the caller.
   pub async fn get_document_snapshot_preview(
     &self,
     document_id: &Uuid,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotPreviewPB> {
-    self.editable_document(document_id).await?;
+    let authorized_workspace_id = self.authorize_snapshot_read(document_id).await?;
     let document_id_string = document_id.to_string();
     let encoded_size = self
       .snapshot_service
-      .get_document_snapshot_size(&document_id_string, snapshot_id)?;
+      .get_document_snapshot_size(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
+    self
+      .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
+      .await?;
     if encoded_size > SNAPSHOT_PREVIEW_MAX_ENCODED_BYTES {
       return Ok(DocumentSnapshotPreviewPB {
         object_id: document_id_string,
@@ -486,7 +651,11 @@ impl DocumentManager {
 
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(&document_id_string, snapshot_id)?;
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
     if snapshot.object_id != document_id_string {
       return Err(FlowyError::record_not_found()
         .with_context("Snapshot does not belong to the requested document"));
@@ -495,6 +664,9 @@ impl DocumentManager {
     // Keep a defensive check in case the stored size changed between the
     // size query and the read.
     if snapshot.encoded_v1.len() > SNAPSHOT_PREVIEW_MAX_ENCODED_BYTES {
+      self
+        .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
+        .await?;
       return Ok(DocumentSnapshotPreviewPB {
         object_id: snapshot.object_id,
         text: String::new(),
@@ -510,9 +682,11 @@ impl DocumentManager {
     })
     .await??;
 
-    // Recheck the open-document gate after decoding so a close during the
-    // potentially expensive decode does not return snapshot contents.
-    self.editable_document(document_id).await?;
+    // Recheck current access, workspace identity, and the open-document gate
+    // after decoding so a revoke or close cannot return snapshot contents.
+    self
+      .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
+      .await?;
 
     Ok(DocumentSnapshotPreviewPB {
       object_id: document_id_string,
@@ -520,6 +694,93 @@ impl DocumentManager {
       is_available: true,
       is_truncated,
     })
+  }
+
+  /// Restore a local snapshot as a new document transaction.
+  /// The current document state is saved as a safety snapshot before it changes.
+  pub async fn restore_document_snapshot(
+    &self,
+    document_id: &Uuid,
+    snapshot_id: &str,
+  ) -> FlowyResult<()> {
+    let authorized_workspace_id = self.authorize_snapshot_restore(document_id).await?;
+    let document_id_string = document_id.to_string();
+    let encoded_size = self
+      .snapshot_service
+      .get_document_snapshot_size(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+    if encoded_size > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Snapshot is too large to restore safely"));
+    }
+
+    let snapshot = self
+      .snapshot_service
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
+    if snapshot.object_id != document_id_string {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot does not belong to the requested document"));
+    }
+    if snapshot.encoded_v1.len() > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Snapshot is too large to restore safely"));
+    }
+
+    let decode_document_id = document_id_string.clone();
+    let snapshot_data = tokio::task::spawn_blocking(move || {
+      decode_snapshot_document(&decode_document_id, snapshot.encoded_v1)
+    })
+    .await??;
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+
+    let document = self.editable_document(document_id).await?;
+    let mut document = document.write().await;
+    if document.get_page_id().as_deref() != Some(document_id_string.as_str())
+      || snapshot_data.page_id != document_id_string
+    {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot page does not match the requested document"));
+    }
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+
+    // Keep an immediately recoverable copy before any document mutation while
+    // protecting the selected source from retention eviction during this write.
+    let current_state = document
+      .encode_collab()
+      .map_err(internal_error)?
+      .doc_state
+      .to_vec();
+    self
+      .snapshot_service
+      .create_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        current_state,
+        Some(snapshot_id),
+      )?;
+
+    // Recheck after the backup write and immediately before applying the
+    // restore. Server workspaces are rejected by the access service until a
+    // fresh server-side write ACL and revision/CAS contract exists.
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+    restore_document_data(&mut document, snapshot_data)?;
+    Ok(())
   }
 
   #[instrument(level = "debug", skip_all, err)]
@@ -622,6 +883,55 @@ fn decode_snapshot_preview(
   let document = Document::open(collab).map_err(internal_error)?;
   let data = document.get_document_data().map_err(internal_error)?;
   Ok(bounded_snapshot_text(&data))
+}
+
+fn decode_snapshot_document(
+  document_id: &str,
+  encoded_v1: Vec<u8>,
+) -> FlowyResult<DocumentData> {
+  let collab = Collab::new_with_source(
+    CollabOrigin::Empty,
+    document_id,
+    DataSource::DocStateV1(encoded_v1),
+    vec![],
+    true,
+  )
+  .map_err(internal_error)?;
+  let document = Document::open(collab).map_err(internal_error)?;
+  let data = document.get_document_data().map_err(internal_error)?;
+  if data.page_id != document_id {
+    return Err(FlowyError::record_not_found()
+      .with_context("Snapshot page does not match the requested document"));
+  }
+  Ok(data)
+}
+
+fn restore_document_data(
+  document: &mut Document,
+  data: DocumentData,
+) -> FlowyResult<()> {
+  let mut body = DocumentBody::from_collab(document)
+    .ok_or_else(|| FlowyError::record_not_found())?;
+  let mut txn = document.transact_mut();
+  let meta = body
+    .root
+    .get_with_txn::<_, MapRef>(&txn, "meta")
+    .ok_or_else(|| FlowyError::internal().with_context("Document metadata is missing"))?;
+  let text_map = meta
+    .get_with_txn::<_, MapRef>(&txn, "text_map")
+    .ok_or_else(|| FlowyError::internal().with_context("Document text map is missing"))?;
+  let old_text_ids = text_map
+    .iter(&txn)
+    .map(|(key, _)| key.to_string())
+    .collect::<Vec<_>>();
+  for text_id in old_text_ids {
+    text_map.remove(&mut txn, &text_id);
+  }
+
+  body
+    .reset_with_data(&mut txn, Some(data))
+    .map_err(internal_error)?;
+  Ok(())
 }
 
 fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {

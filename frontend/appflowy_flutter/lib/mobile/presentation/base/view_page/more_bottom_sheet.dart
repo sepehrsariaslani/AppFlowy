@@ -140,6 +140,10 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
         break;
       case MobileViewBottomSheetBodyAction.updatePathName:
         _updatePathName(context);
+        break;
+      case MobileViewBottomSheetBodyAction.versionHistory:
+        Navigator.of(context).pop(true);
+        break;
       case MobileViewBottomSheetBodyAction.lockPage:
         final isLocked =
             arguments?[MobileViewBottomSheetBodyActionArguments.isLockedKey] ??
