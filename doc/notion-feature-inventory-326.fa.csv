@@ -5,7 +5,7 @@ Add page,A,موجود/معادل در کد,قابلیت معادل یا هم‌�
 Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌های تو در توی AND/OR روی درخت واقعی Rust و ذخیرهٔ فیلتر همان view در desktop/mobile اضافه شد؛ کنترل‌های قفل و دسترسی تب فعال اضافه شدند؛ انتقال شرط یا گروه به گروه دیگر یا ریشه و جابه‌جایی ترتیب با عملیات اتمی Rust اضافه شد؛ Drag & Drop و فیلتر propertyهای محاسبه‌ای و تأیید runtime/Cloud هنوز نیست.
 Agent connected-app actions,A,ناتمام یا فقط بخشی,یک remote MCP در اجرای دستی Responses API با tool allowlist و تأیید هر فراخوانی قابل استفاده است؛ connection catalog/OAuth lifecycle و history مشترک/Cloud وجود ندارد.
 Agent instructions,A,ناتمام یا فقط بخشی,دستورهای ثابت روی تعریف محلی Agent ذخیره و در اجرای دستی به Responses API فرستاده می‌شوند؛ library page، sharing و server-managed definitions ندارند.
-Agent knowledge,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+Agent knowledge,A,ناتمام یا فقط بخشی,یادداشت دستی محلی با انتخاب صریح در هر اجرای runner و کنترل snapshot؛ RAG و چندمنبع و حافظه مشترک غایب‌اند.
 Agent MCP tools,A,ناتمام یا فقط بخشی,Runner محلی Responses API یک remote HTTPS MCP با allowlist و require_approval:always اجرا می‌کند؛ local stdio manager، connection management و runtime QA ندارند.؛ approval نامعتبر/تکراری یا بدون MCP فعال رد می‌شود.
 Agent Orchestration,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent permissions,A,ناتمام یا فقط بخشی,ارسال سند نیازمند opt-in و read ACL صفحهٔ جاری است و MCP هر فراخوانی را تأیید می‌گیرد؛ ACL ابزار سمت سرویس و مجوز server-side Agent وجود ندارد.؛ رضایت هر اجرای تازه و بررسی workspace قبل/بعد تأیید MCP و قبل درج؛ کنترل سرور باز است.
@@ -20,7 +20,7 @@ AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جری�
 AI editing,A,ناتمام یا فقط بخشی,Action محلی BYOK از toolbar دسکتاپ/موبایل و slash menu انتخاب چند بلوک متنی پیوسته (حداکثر ۶۴ بلوک/۲۵۶ run) یا مکان‌نمای صریح را می‌گیرد؛ متن selection و labelهای قالب‌بندی ارسال می‌شوند و زمینهٔ اختیاری فقط متن کامل همان بلوک‌های selection را اضافه می‌کند، نه بلوک مجاور. preview قبل/بعد قالب‌بندی و پیوند را نشان می‌دهد؛ پاسخ تعداد/ترتیب بلوک و run را حفظ می‌کند و یک transaction undoable run attributes را نگه می‌دارد. ACL و snapshot هدف دوباره بررسی می‌شوند؛ ساختار ناشناخته و selection stale fail-closed رد می‌شوند. MCP خاموش است و task/document/key/response/URL لینک در history/log این مسیر ذخیره نمی‌شوند؛ web، trigger/shared Agent، backend atomicity، persistence/sync و runtime/UI QA بازند.؛ نتیجه نامشخص apply پیش‌نمایش را باطل می‌کند؛ رضایت هر اجرا تازه است.
 AI image generation/editing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI meeting summaries,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI memory and personalization,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+AI memory and personalization,A,ناتمام یا فقط بخشی,یادداشت دستی تا ۴۰۰۰ نویسه با scope حساب و workspace و agent و opt-in هر اجرا؛ حذف و پیش‌نمایش و عدم ذخیره متن پاسخ و منع MCP؛ حافظه خودکار و Cloud و QA بازند.
 AI model selection,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI properties,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI Q&A New,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

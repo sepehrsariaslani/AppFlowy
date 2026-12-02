@@ -2018,6 +2018,24 @@
     "restore": "Restore empty value",
     "restored": "Empty value read back successfully."
   },
+  "agentMemory": {
+    "manage": "Agent memory",
+    "notes": "Preferences and reference notes",
+    "storageHint": "Write only notes you want this agent to remember. They stay in this device's unencrypted app preferences, scoped to this account, workspace and agent. Do not enter credentials or sensitive data. Nothing is learned automatically or sent by saving.",
+    "clearHint": "Clear the text and save to delete the stored note.",
+    "clearDraft": "Clear draft",
+    "save": "Save memory",
+    "exactPreview": "Exact memory available to send",
+    "include": "Use this memory for this run",
+    "includeHint": "Send the displayed note to OpenAI with this request. Tool calls and saving the response text to history are disabled for memory runs.",
+    "mcpDisabled": "Memory cannot be used with an MCP connection.",
+    "ready": "Memory saved or loaded; select it explicitly before each run.",
+    "cleared": "Local memory cleared.",
+    "changed": "Memory or its scope changed. Open the memory manager again before running.",
+    "unavailable": "The current account, workspace or saved agent could not be verified.",
+    "storageFailed": "Memory storage could not be confirmed. Reopen to check before trying again.",
+    "deleteAgentHint": "Deleting also removes this account's local memory for the agent first. If definition deletion fails, cleared memory cannot be restored."
+  },
   "agentRunner": {
     "templateLibrary": "Agent template library",
     "templateLibraryHint": "Choose a template to replace the current unsaved form with a new draft. Saved agents remain unchanged. Review the instructions and model, then explicitly save. No request or connection is made.",

@@ -4,6 +4,7 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
+import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
@@ -63,6 +64,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   final _store = const LocalAgentDefinitionStore();
   final _historyStore = const LocalAgentRunHistoryStore();
   final _runtime = const LocalAgentRuntime();
+  final _memoryStore = const LocalAgentMemoryStore();
   final _name = TextEditingController();
   final _instructions = TextEditingController();
   final _model = TextEditingController(text: 'gpt-6.2-astra');
@@ -88,6 +90,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   late final Future<void> _historyLoadFuture;
   String? _selectedAgentId;
   bool _includeDocument = false;
+  LocalAgentMemoryScope? _loadedMemoryScope;
+  String? _memoryNote;
+  bool _includeMemory = false;
   bool _confirmDataDisclosure = false;
   bool _saveResponseInHistory = false;
   bool _busy = false;
@@ -129,6 +134,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _onServerUrlChanged(String value) {
     final currentUrl = value.trim();
+    if (currentUrl.isNotEmpty) _includeMemory = false;
     if (_lastMcpUrl.isNotEmpty && currentUrl != _lastMcpUrl) {
       _mcpAuthorization.clear();
     }
@@ -335,6 +341,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _selectAgent(String? id) {
+    _resetMemorySelection();
     _mcpAuthorization.clear();
     _confirmDataDisclosure = false;
     _saveResponseInHistory = false;
@@ -359,6 +366,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _newAgent() {
+    _resetMemorySelection();
     _mcpAuthorization.clear();
     _confirmDataDisclosure = false;
     _saveResponseInHistory = false;
@@ -379,6 +387,88 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _insertStatusKey = null;
       _insertAccepted = false;
     });
+  }
+
+  void _resetMemorySelection() {
+    _loadedMemoryScope = null;
+    _memoryNote = null;
+    _includeMemory = false;
+  }
+
+  LocalAgentMemoryScope? _memoryScopeFor(String? agentId) {
+    if (!mounted || agentId == null || agentId.isEmpty || kIsWeb) return null;
+    final state = context.read<UserWorkspaceBloc?>()?.state;
+    if (state == null ||
+        state.currentWorkspace?.workspaceId != widget.workspaceId) return null;
+    final accountId = state.userProfile.id.toString();
+    if (accountId.isEmpty || accountId == '0') return null;
+    return LocalAgentMemoryScope(
+      accountId: accountId, workspaceId: widget.workspaceId, agentId: agentId,
+    );
+  }
+
+  bool _memoryScopeMatches(LocalAgentMemoryScope scope) =>
+      _memoryScopeFor(_selectedAgentId)?.key == scope.key;
+
+  Future<void> _manageMemory() async {
+    if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
+        !_agentStoreLoaded || _agentStoreFailed) return;
+    final scope = _memoryScopeFor(_selectedAgentId);
+    if (scope == null) {
+      _setStatus('agentMemory.unavailable');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _resetMemorySelection();
+      _confirmDataDisclosure = false;
+    });
+    try {
+      final original = await _memoryStore.load(scope);
+      if (!_memoryScopeMatches(scope)) {
+        _finishRunBeforeRequest('agentMemory.unavailable');
+        return;
+      }
+      final edited = await showDialog<String>(
+        context: context,
+        builder: (_) => _AgentMemoryNoteDialog(initialNote: original),
+      );
+      if (!_memoryScopeMatches(scope)) {
+        _finishRunBeforeRequest('agentMemory.unavailable');
+        return;
+      }
+      if (edited == null) {
+        setState(() => _busy = false);
+        return;
+      }
+      final confirmed = await _memoryStore.replace(
+        scope: scope, expected: original, note: edited,
+        stillValid: () => _memoryScopeMatches(scope),
+      );
+      if (!_memoryScopeMatches(scope)) {
+        _finishRunBeforeRequest('agentMemory.unavailable');
+        return;
+      }
+      if (!confirmed) {
+        _finishRunBeforeRequest('agentMemory.changed');
+        return;
+      }
+      final fresh = await _memoryStore.load(scope);
+      final expected = edited.trim().isEmpty ? '' : edited;
+      if (!_memoryScopeMatches(scope) || fresh != expected) {
+        _finishRunBeforeRequest('agentMemory.changed');
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _loadedMemoryScope = scope;
+        _memoryNote = fresh;
+        _statusKey = fresh.isEmpty ? 'agentMemory.cleared' : 'agentMemory.ready';
+        _statusArguments = null;
+      });
+    } catch (_) {
+      _finishRunBeforeRequest('agentMemory.storageFailed');
+    }
   }
 
   Future<void> _chooseTemplate() async {
@@ -491,11 +581,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     }
     final id = _selectedAgentId;
     if (id == null) return;
+    final memoryScope = _memoryScopeFor(id);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('agentRunner.deleteConfirmTitle'.tr()),
-        content: Text('agentRunner.deleteConfirmBody'.tr()),
+        content: Text('agentRunner.deleteConfirmBody'.tr() + '\n\n' +
+            'agentMemory.deleteAgentHint'.tr()),
         actions: [
           if (_activeCancellation != null)
             TextButton(
@@ -516,11 +608,35 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !_isCurrentWorkspace() ||
+        _selectedAgentId != id || _busy) return;
+    if (!kIsWeb && (memoryScope == null || !_memoryScopeMatches(memoryScope))) {
+      _setStatus('agentMemory.unavailable');
+      return;
+    }
     final next = _agents.where((agent) => agent.id != id).toList();
     setState(() => _busy = true);
     var saved = false;
     try {
+      if (memoryScope != null) {
+        final note = await _memoryStore.load(memoryScope);
+        if (!await _memoryStore.replace(
+          scope: memoryScope, expected: note, note: '',
+          stillValid: () => _memoryScopeMatches(memoryScope),
+        )) {
+          _finishRunBeforeRequest('agentMemory.changed');
+          return;
+        }
+        if (!_memoryScopeMatches(memoryScope)) {
+          _finishRunBeforeRequest('agentMemory.unavailable');
+          return;
+        }
+        setState(_resetMemorySelection);
+      }
+      if (!_isCurrentWorkspace()) {
+        _finishRunBeforeRequest('agentRunner.workspaceChanged');
+        return;
+      }
       saved = await _store.save(widget.workspaceId, next);
     } catch (_) {
       saved = false;
@@ -676,10 +792,20 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     final includeDocument = _includeDocument;
     final apiKey = _apiKey.text;
     final mcpAuthorization = _mcpAuthorization.text;
-    final saveResponse = _saveResponseInHistory;
+    final memoryScope = _includeMemory ? _loadedMemoryScope : null;
+    final memory = _includeMemory ? _memoryNote : null;
+    if (_includeMemory && (memoryScope == null || memory == null ||
+        memory.trim().isEmpty || !_memoryScopeMatches(memoryScope) ||
+        mcpUrl.isNotEmpty || !isValidLocalAgentMemory(memory))) {
+      _setStatus('agentMemory.changed');
+      return;
+    }
+    // A response can paraphrase notes; do not persist response text at all.
+    final saveResponse = _saveResponseInHistory && memory == null;
     setState(() {
       _confirmDataDisclosure = false;
       _saveResponseInHistory = false;
+      _includeMemory = false;
       _busy = true;
       _activeCancellation = cancellation;
       _statusKey = null;
@@ -739,8 +865,26 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _finishRunBeforeRequest('agentRunner.documentAccessDenied');
         return;
       }
+      if (memoryScope != null) {
+        final fresh = await _memoryStore.load(memoryScope);
+        if (!_memoryScopeMatches(memoryScope) || fresh != memory ||
+            cancellation.isCancelled) {
+          _resetMemorySelection();
+          _finishRunBeforeRequest('agentMemory.changed');
+          return;
+        }
+        if (includeDocument && !await _canReadCurrentPage()) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
+        if (!_memoryScopeMatches(memoryScope) || cancellation.isCancelled) {
+          _finishRunBeforeRequest('agentMemory.changed');
+          return;
+        }
+      }
       final result = await _runtime.run(
         agent: agent,
+        approvedMemory: memory,
         cancellation: cancellation,
         apiKey: apiKey,
         task: task,
@@ -769,7 +913,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _activeCancellation = null;
         switch (result.status) {
           case LocalAgentRunStatus.completed:
-            if (!_isCurrentWorkspace()) {
+            if (!_isCurrentWorkspace() ||
+                (memoryScope != null && !_memoryScopeMatches(memoryScope))) {
               _statusKey = 'agentRunner.workspaceChanged';
               break;
             }
@@ -1370,6 +1515,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         ? null
         : _agents.where((item) => item.id == _selectedAgentId).firstOrNull;
     final hasMcp = _serverUrl.text.trim().isNotEmpty;
+    // Rebuild on account/workspace changes and never show another scope's note.
+    context.watch<UserWorkspaceBloc?>();
+    final memoryScope = _loadedMemoryScope;
+    final memoryVisible = memoryScope != null &&
+        _memoryScopeMatches(memoryScope) && (_memoryNote?.isNotEmpty ?? false);
 
     return Dialog(
       child: ConstrainedBox(
@@ -1537,6 +1687,36 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                                  },
                               ),
                     ),
+                    if (!kIsWeb && selectedAgent != null) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || _historyMutationBusy ||
+                                  _runIsUncertain || _insertIsUncertain
+                              ? null : _manageMemory,
+                          icon: const Icon(Icons.psychology_outlined),
+                          label: Text('agentMemory.manage'.tr()),
+                        ),
+                      ),
+                      if (memoryVisible) ...[
+                        Text('agentMemory.exactPreview'.tr()),
+                        SelectableText(_memoryNote!),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: _includeMemory && !hasMcp,
+                          title: Text('agentMemory.include'.tr()),
+                          subtitle: Text('agentMemory.includeHint'.tr()),
+                          onChanged: _busy || _historyMutationBusy || hasMcp
+                              ? null
+                              : (value) => setState(() {
+                                  _includeMemory = value ?? false;
+                                  _confirmDataDisclosure = false;
+                                  if (_includeMemory) _saveResponseInHistory = false;
+                                }),
+                        ),
+                      ],
+                      if (hasMcp) Text('agentMemory.mcpDisabled'.tr()),
+                    ],
                     if (!kIsWeb) ...[
                       _field(_apiKey, 'agentRunner.apiKey', obscure: true),
                       Align(
@@ -1562,11 +1742,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     ),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      value: _saveResponseInHistory,
+                      value: _saveResponseInHistory && !_includeMemory,
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text('agentRunner.saveResponseInHistory'.tr()),
                       subtitle: Text('agentRunner.saveResponseInHistoryHint'.tr()),
-                      onChanged: _busy || _historyMutationBusy
+                      onChanged: _busy || _historyMutationBusy || _includeMemory
                           ? null
                           : (value) => setState(
                                 () => _saveResponseInHistory = value ?? false,
@@ -1751,4 +1931,70 @@ class _EphemeralRunInput {
 
   final String task;
   final bool includedDocument;
+}
+
+
+class _AgentMemoryNoteDialog extends StatefulWidget {
+  const _AgentMemoryNoteDialog({required this.initialNote});
+  final String initialNote;
+
+  @override
+  State<_AgentMemoryNoteDialog> createState() => _AgentMemoryNoteDialogState();
+}
+
+class _AgentMemoryNoteDialogState extends State<_AgentMemoryNoteDialog> {
+  late final TextEditingController _note =
+      TextEditingController(text: widget.initialNote);
+
+  @override
+  void dispose() {
+    _note.clear();
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('agentMemory.manage'.tr()),
+    content: SizedBox(
+      width: 480,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('agentMemory.storageHint'.tr()),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _note,
+              maxLength: maxLocalAgentMemoryCharacters,
+              minLines: 4,
+              maxLines: 10,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'agentMemory.notes'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            Text('agentMemory.clearHint'.tr()),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text('agentRunner.cancel'.tr()),
+      ),
+      TextButton(
+        onPressed: _note.text.isEmpty ? null : () => setState(_note.clear),
+        child: Text('agentMemory.clearDraft'.tr()),
+      ),
+      FilledButton(
+        onPressed: isValidLocalAgentMemory(_note.text)
+            ? () => Navigator.pop(context, _note.text) : null,
+        child: Text('agentMemory.save'.tr()),
+      ),
+    ],
+  );
 }
