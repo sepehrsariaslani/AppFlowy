@@ -299,10 +299,14 @@ class RowCommentRepository {
         identity.user.id.toString(), identity.workspaceId, identity.databaseId!));
     await directory.create(recursive: true);
     final resolved = await directory.resolveSymbolicLinks();
-    if (!p.isWithin(rootPath, resolved)) {
+    final expectedPath = p.normalize(directory.path);
+    final resolvedPath = p.normalize(resolved);
+    // Staying under the application root is not enough: a symlink to another
+    // account/workspace/database directory could expose that scope's comments.
+    if (resolvedPath != expectedPath || !p.isWithin(rootPath, resolvedPath)) {
       throw const RowCommentException(RowCommentFailure.forbidden);
     }
-    final path = p.join(resolved, _validId(rowId) + '.json');
+    final path = p.join(resolvedPath, _validId(rowId) + '.json');
     final previous = _localLocks[path] ?? Future<void>.value();
     final done = Completer<void>();
     _localLocks[path] = done.future;
