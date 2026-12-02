@@ -13,6 +13,49 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 enum _DiscussionFilter { all, open, resolved }
 
+bool _isCurrentLocalDiscussionEditor(String documentId, EditorState editor) {
+  final bloc = DocumentBloc.findOpen(documentId);
+  return !editor.isDisposed && bloc != null && !bloc.isClosed &&
+      !bloc.isClosing && bloc.isLocalMode && !bloc.state.isDeleted &&
+      identical(bloc.state.editorState, editor);
+}
+
+bool _containsAttachedDiscussion(
+  DocumentDiscussionPage page,
+  String commentId,
+  String blockId,
+) => page.comments.any((comment) =>
+    comment.id == commentId && comment.anchorBlockId == blockId) &&
+    page.anchorStatuses[blockId] == DocumentDiscussionAnchorStatus.attached;
+
+/// The dialog may be disposed when this continuation runs. Retain the same
+/// scoped repository, document ID and editor, not the dialog BuildContext.
+Future<void> _highlightDiscussionAfterClose({
+  required Future<dynamic> routeCompleted,
+  required DocumentCommentRepository repository,
+  required String documentId,
+  required EditorState editor,
+  required String commentId,
+  required String blockId,
+}) async {
+  try {
+    await routeCompleted;
+    bool isCurrent() => _isCurrentLocalDiscussionEditor(documentId, editor);
+    if (!isCurrent()) return;
+    await DiscussionBlockViewport.revealAndHighlight(
+      editor,
+      blockId,
+      isCurrent: isCurrent,
+      confirmAccess: () async => _containsAttachedDiscussion(
+        await repository.list(), commentId, blockId,
+      ),
+    );
+  } catch (_) {
+    // The dialog is already closed. Never fall back to another editor or
+    // display cached comment data when authorization or navigation fails.
+  }
+}
+
 class DocumentCommentsButton extends StatelessWidget {
   const DocumentCommentsButton({super.key, required this.documentId});
 
@@ -229,7 +272,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     });
   }
 
-  void _cancelReply() {
+  void _cancelComposer() {
     setState(() {
       _replyTo = null;
       _pendingId = null;
@@ -436,7 +479,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   }
 
   bool get _hasUnsentDiscussion =>
-      _draft.text.trim().isNotEmpty ||
+      _draft.text.isNotEmpty ||
       _editingCommentId != null ||
       _replyTo != null ||
       _pendingId != null;
@@ -446,10 +489,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         _hasUnsentDiscussion || ModalRoute.of(context)?.isCurrent != true) {
       return false;
     }
-    final bloc = DocumentBloc.findOpen(widget.documentId);
-    return bloc != null && !bloc.isClosed && !bloc.isClosing &&
-        bloc.isLocalMode && !bloc.state.isDeleted &&
-        identical(bloc.state.editorState, editor);
+    return _isCurrentLocalDiscussionEditor(widget.documentId, editor);
   }
 
   Future<void> _goToAnchor(DocumentDiscussionComment comment) async {
@@ -465,9 +505,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       // Read the current scoped discussion and target, not the cached card.
       final page = await _repository.list();
       if (!_isCurrentNavigation(editor)) return;
-      if (!page.comments.any((current) =>
-              current.id == comment.id && current.anchorBlockId == id) ||
-          page.anchorStatuses[id] != DocumentDiscussionAnchorStatus.attached) {
+      if (!_containsAttachedDiscussion(page, comment.id, id)) {
         setState(() {
           _page = page;
           _errorKey = 'documentComments.anchorUnavailable';
@@ -491,16 +529,26 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       // while the viewport was being materialized.
       final latest = await _repository.list();
       if (!_isCurrentNavigation(editor)) return;
-      if (!latest.comments.any((current) =>
-              current.id == comment.id && current.anchorBlockId == id) ||
-          latest.anchorStatuses[id] != DocumentDiscussionAnchorStatus.attached) {
+      if (!_containsAttachedDiscussion(latest, comment.id, id)) {
         setState(() {
           _page = latest;
           _errorKey = 'documentComments.anchorUnavailable';
         });
         return;
       }
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isCurrent) return;
+      final repository = _repository;
+      final documentId = widget.documentId;
       Navigator.of(context).pop();
+      unawaited(_highlightDiscussionAfterClose(
+        routeCompleted: route.completed,
+        repository: repository,
+        documentId: documentId,
+        editor: editor,
+        commentId: comment.id,
+        blockId: id,
+      ));
     } catch (error) {
       if (mounted && !_invalidated) {
         final key = _failure(error);
@@ -889,7 +937,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                       ),
                       IconButton(
                         tooltip: 'documentComments.cancel'.tr(),
-                        onPressed: _saving ? null : _cancelReply,
+                        onPressed: _saving ? null : _cancelComposer,
                         icon: const Icon(Icons.close),
                       ),
                     ],
@@ -908,6 +956,15 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                     border: const OutlineInputBorder(),
                   ),
                 ),
+                if (_replyTo == null &&
+                    (_draft.text.isNotEmpty || _pendingId != null))
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: _saving ? null : _cancelComposer,
+                      child: Text('documentComments.discardDraft'.tr()),
+                    ),
+                  ),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: FilledButton.icon(

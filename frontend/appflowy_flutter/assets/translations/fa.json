@@ -2813,6 +2813,7 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "discardDraft": "لغو پیش‌نویس",
     "goToAnchor": "رفتن به بلوک",
     "finishDraftBeforeNavigation": "پیش از رفتن به بلوک، نظر یا پیش‌نویس فعلی را ارسال یا لغو کنید.",
     "anchorHidden": "بلوک در بخش بسته قرار دارد؛ ابتدا آن بخش را در سند باز کنید.",

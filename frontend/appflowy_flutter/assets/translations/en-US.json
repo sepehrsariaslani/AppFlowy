@@ -4027,6 +4027,7 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "discardDraft": "Discard draft",
     "goToAnchor": "Go to block",
     "finishDraftBeforeNavigation": "Send or cancel the current discussion draft before going to the block.",
     "anchorHidden": "The block is inside a collapsed section. Expand it in the document first.",

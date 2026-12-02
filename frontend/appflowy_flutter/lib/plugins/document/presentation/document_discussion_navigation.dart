@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 
@@ -44,12 +46,16 @@ class DiscussionBlockViewport {
     required this.controller,
     required this.hasHeader,
     required this.isMounted,
+    required this.isVisible,
   });
 
   final EditorState editor;
   final EditorScrollController controller;
   final bool Function() hasHeader;
   final bool Function() isMounted;
+  final bool Function() isVisible;
+  final highlight = ValueNotifier<DiscussionBlockHighlightTarget?>(null);
+  Timer? _highlightExpiry;
 
   static final _viewports = Expando<Set<DiscussionBlockViewport>>();
 
@@ -58,9 +64,16 @@ class DiscussionBlockViewport {
   }
 
   void unregister() {
+    _highlightExpiry?.cancel();
+    highlight.value = null;
     final registered = _viewports[editor];
     registered?.remove(this);
     if (registered?.isEmpty == true) _viewports[editor] = null;
+  }
+
+  void dispose() {
+    unregister();
+    highlight.dispose();
   }
 
   static Future<DiscussionBlockRevealResult> reveal(
@@ -73,6 +86,43 @@ class DiscussionBlockViewport {
       return DiscussionBlockRevealResult.unavailable;
     }
     return candidates.single._reveal(id, isCurrent);
+  }
+
+  /// Run only after the dialog's exit transition. Focus restoration can
+  /// scroll the editor back to the old selection; reveal the target again.
+  /// Authorization is checked both before and after the asynchronous scroll.
+  static Future<void> revealAndHighlight(
+    EditorState editor,
+    String id, {
+    required bool Function() isCurrent,
+    required Future<bool> Function() confirmAccess,
+  }) async {
+    final candidates = _viewports[editor]?.where((v) => v.isMounted()).toList();
+    if (candidates == null || candidates.length != 1) return;
+    final viewport = candidates.single;
+    bool active() => !editor.isDisposed && isCurrent() &&
+        viewport.isMounted() && viewport.isVisible() &&
+        (_viewports[editor]?.contains(viewport) ?? false);
+    if (!active() || !await confirmAccess() || !active()) return;
+
+    final result = await viewport._reveal(id, active);
+    if (result != DiscussionBlockRevealResult.revealed ||
+        !active() || !await confirmAccess() || !active()) return;
+
+    final node = findDiscussionBlock(editor.document, id);
+    if (node == null || node.path.isEmpty ||
+        discussionBlockIsHidden(editor.document, node) ||
+        node.key.currentContext == null) return;
+
+    viewport._highlightExpiry?.cancel();
+    viewport.highlight.value = DiscussionBlockHighlightTarget(
+      node: node,
+      editor: editor,
+      isCurrent: isCurrent,
+    );
+    viewport._highlightExpiry = Timer(const Duration(seconds: 2), () {
+      viewport.highlight.value = null;
+    });
   }
 
   Future<DiscussionBlockRevealResult> _reveal(
@@ -127,4 +177,22 @@ class DiscussionBlockViewport {
         ? DiscussionBlockRevealResult.revealed
         : DiscussionBlockRevealResult.unavailable;
   }
+}
+
+/// Ephemeral viewport state, never serialized into the document or selection.
+class DiscussionBlockHighlightTarget {
+  DiscussionBlockHighlightTarget({
+    required this.node,
+    required this.editor,
+    required this.isCurrent,
+  }) : path = List<int>.unmodifiable(node.path);
+
+  final Node node;
+  final EditorState editor;
+  final bool Function() isCurrent;
+  final List<int> path;
+
+  bool get isValid => !editor.isDisposed && isCurrent() &&
+      identical(editor.getNodeAtPath(path), node) &&
+      !discussionBlockIsHidden(editor.document, node);
 }

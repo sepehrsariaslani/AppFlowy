@@ -5,6 +5,7 @@ import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_configuration.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_highlight.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/background_color/theme_background_color.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/i18n/editor_i18n.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -207,6 +208,8 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       controller: editorScrollController,
       hasHeader: () => widget.header != null,
       isMounted: () => mounted && identical(widget.editorState, editor),
+      isVisible: () => mounted && TickerMode.of(context) &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
     )..register();
 
     toolbarItemWhiteList.addAll([
@@ -351,7 +354,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
   @override
   void dispose() {
-    _discussionViewport.unregister();
+    _discussionViewport.dispose();
     widget.editorState.selectionNotifier.removeListener(onSelectionChanged);
     widget.editorState.service.keyboardService?.unregisterInterceptor(
       editorKeyboardInterceptor,
@@ -450,6 +453,11 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     if (isViewDeleted) {
       return editor;
     }
+
+    editor = DiscussionBlockHighlight(
+      viewport: _discussionViewport,
+      child: editor,
+    );
 
     final editorState = widget.editorState;
 
