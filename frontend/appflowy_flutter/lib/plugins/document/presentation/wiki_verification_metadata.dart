@@ -1,10 +1,24 @@
 import 'dart:convert';
 
 import 'package:appflowy_backend/log.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 
 const wikiVerificationExtraKey = 'wiki_verification';
 const wikiVerificationVerifiedStatus = 'verified';
 const wikiVerificationNeedsReviewStatus = 'needs_review';
+
+/// Client UI gate for wiki review metadata until shared-workspace owner
+/// authorization and current-permission checks are available from the server.
+/// This deliberately allows mutations only in a local workspace with an
+/// already-loaded editable, unlocked page state. It is not server ACL proof.
+bool canEditWikiVerification({
+  required WorkspaceTypePB? workspaceType,
+  required bool isEditable,
+  required bool isLoadingLockStatus,
+}) =>
+    workspaceType == WorkspaceTypePB.LocalW &&
+    isEditable &&
+    !isLoadingLockStatus;
 
 /// Reads verification state stored in a page's `ViewPB.extra` JSON.
 ///

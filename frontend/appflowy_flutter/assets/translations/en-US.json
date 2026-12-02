@@ -3057,6 +3057,8 @@
     "verifiedOn": "Verified on {}",
     "expiresOn": "Verification expires on {}",
     "expirationInvalid": "The verification expiration date is invalid.",
+    "readOnlyHint": "This page is read-only or locked.",
+    "sharedReadOnlyHint": "Review status changes are disabled for shared workspaces until server permissions are confirmed.",
     "updateFailed": "Could not update the page review status. Try again."
   },
   "pageBacklinks": {
