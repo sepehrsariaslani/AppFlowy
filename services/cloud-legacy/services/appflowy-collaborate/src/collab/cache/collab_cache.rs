@@ -31,7 +31,7 @@ use tracing::{debug, error, instrument, trace, warn};
 use uuid::Uuid;
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::{ReadTxn, StateVector, Update};
+use yrs::{DeleteSet, ReadTxn, StateVector, Update};
 
 pub struct CollabCache {
   thread_pool: Arc<ThreadPoolNoAbort>,
@@ -256,7 +256,7 @@ impl CollabCache {
   /// workspace stream over a supplied snapshot. This is deliberately not used
   /// by any read or write endpoint: stream incarnation, snapshot provenance
   /// and page permissions are not established here. Pending Yjs updates and
-  /// deletes are rejected; stream insert clocks must cover the snapshot.
+  /// deletes are rejected; stream inserts and deletes must cover the snapshot.
   /// Run this potentially expensive operation on a blocking worker.
   pub fn replay_unverified_folder_candidate(
     workspace_id: Uuid,
@@ -311,8 +311,19 @@ impl CollabCache {
     {
       return Ok(None);
     }
-    // State vectors cover inserts, not deletions or stream incarnation. This
-    // remains an unverified candidate and must not be used as a commit proof.
+    // State vectors do not cover deletions. Require the independently
+    // replayed stream to contain the snapshot's observed delete ranges too.
+    let snapshot_deletes = candidate_delete_set(workspace_id, decoded_snapshot.clone())?;
+    let mut stream_deletes = candidate_delete_set(workspace_id, stream_state)?;
+    stream_deletes.squash();
+    let mut combined_deletes = stream_deletes.clone();
+    combined_deletes.merge(snapshot_deletes);
+    combined_deletes.squash();
+    if combined_deletes != stream_deletes {
+      return Ok(None);
+    }
+    // These comparisons still do not establish provenance, stream incarnation,
+    // authorization or atomicity; this candidate must not be used as proof.
     let candidate = replaying_updates_with_pending_policy(
       EncoderVersion::V1,
       workspace_id,
@@ -860,6 +871,25 @@ fn replaying_updates(
     from,
     false,
   )
+}
+
+fn candidate_delete_set(object_id: Uuid, encoded: EncodedCollab) -> Result<DeleteSet, AppError> {
+  let options =
+    CollabOptions::new(object_id.to_string(), default_client_id()).with_data_source(match encoded
+      .version
+    {
+      EncoderVersion::V1 => DataSource::DocStateV1(encoded.doc_state.into()),
+      EncoderVersion::V2 => DataSource::DocStateV2(encoded.doc_state.into()),
+    });
+  let collab = Collab::new_with_options(CollabOrigin::Server, options)
+    .map_err(|error| AppError::Internal(error.into()))?;
+  let tx = collab.transact();
+  if tx.store().pending_update().is_some() || tx.store().pending_ds().is_some() {
+    return Err(AppError::Internal(anyhow!(
+      "folder candidate has unresolved Yjs updates or deletes"
+    )));
+  }
+  Ok(tx.snapshot().delete_set)
 }
 
 #[allow(clippy::too_many_arguments)]
