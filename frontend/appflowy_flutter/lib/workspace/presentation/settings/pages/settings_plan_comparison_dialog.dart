@@ -86,7 +86,11 @@ class _SettingsPlanComparisonDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 24, left: 24, right: 24),
+              padding: const EdgeInsetsDirectional.only(
+                top: 24,
+                start: 24,
+                end: 24,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -119,9 +123,9 @@ class _SettingsPlanComparisonDialogState
                 scrollDirection: Axis.horizontal,
                 child: SingleChildScrollView(
                   controller: verticalController,
-                  padding: const EdgeInsets.only(
-                    left: 24,
-                    right: 24,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 24,
+                    end: 24,
                     bottom: 24,
                   ),
                   child: Column(
@@ -366,8 +370,8 @@ class _PlanTable extends StatelessWidget {
               Opacity(
                 opacity: 1,
                 child: Padding(
-                  padding: EdgeInsets.only(
-                    left: 12 + (buttonType.isUpgrade ? 12 : 0),
+                  padding: EdgeInsetsDirectional.only(
+                    start: 12 + (buttonType.isUpgrade ? 12 : 0),
                   ),
                   child: _ActionButton(
                     label: buttonType.isUpgrade
@@ -672,7 +676,7 @@ final _planLabels = [
   ),
   _PlanItem(
     label: LocaleKeys.settings_comparePlanDialog_planLabels_itemSeven.tr(),
-    tooltip: LocaleKeys.settings_comparePlanDialog_planLabels_tooltipSix.tr(),
+    tooltip: LocaleKeys.settings_comparePlanDialog_planLabels_tooltipSeven.tr(),
   ),
   _PlanItem(
     label: LocaleKeys.settings_comparePlanDialog_planLabels_itemFileUpload.tr(),

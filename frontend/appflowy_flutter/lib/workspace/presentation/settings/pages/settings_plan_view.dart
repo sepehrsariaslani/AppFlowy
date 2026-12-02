@@ -242,18 +242,18 @@ class _CurrentPlanBoxState extends State<_CurrentPlanBox> {
             ],
           ),
         ),
-        Positioned(
+        PositionedDirectional(
           top: 0,
-          left: 0,
+          start: 0,
           child: Container(
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: 24),
             decoration: const BoxDecoration(
               color: Color(0xFF4F3F5F),
-              borderRadius: BorderRadius.only(
-                topLeft: Radius.circular(4),
-                topRight: Radius.circular(4),
-                bottomRight: Radius.circular(4),
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: Radius.circular(4),
+                topEnd: Radius.circular(4),
+                bottomEnd: Radius.circular(4),
               ),
             ),
             child: Center(
