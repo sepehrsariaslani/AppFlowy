@@ -502,6 +502,14 @@ class _CardContent extends StatelessWidget {
             userProfile: userProfile,
             isCompact: isCompact,
           ),
+        if (compactDocumentPreview &&
+            showCover &&
+            rowMeta.cover.data.isNotEmpty)
+          CardCover(
+            cover: rowMeta.cover,
+            userProfile: userProfile,
+            isCompact: true,
+          ),
         Padding(
           padding: styleConfiguration.cardPadding,
           child: Column(

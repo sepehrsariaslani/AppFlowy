@@ -760,10 +760,13 @@ bool isFeedDatabaseView(ViewPB view) =>
 
 enum ListRowDensity { compact, comfortable }
 
+enum ListCardPreviewMode { none, cover, content }
+
 class ListViewSettings {
   const ListViewSettings({
     this.rowDensity = ListRowDensity.compact,
     this.colorFieldId,
+    this.cardPreview = ListCardPreviewMode.content,
   });
 
   factory ListViewSettings.fromExtra(String rawExtra) {
@@ -773,6 +776,7 @@ class ListViewSettings {
       final settings = decoded[appFlowyListViewSettingsKey];
       if (settings is! Map) return const ListViewSettings();
       final rawColorFieldId = settings['color_field_id'];
+      final rawCardPreview = settings['card_preview'];
       return ListViewSettings(
         rowDensity: ListRowDensity.values.firstWhere(
           (density) => density.name == settings['row_density'],
@@ -781,6 +785,10 @@ class ListViewSettings {
         colorFieldId: rawColorFieldId is String && rawColorFieldId.isNotEmpty
             ? rawColorFieldId
             : null,
+        cardPreview: ListCardPreviewMode.values.firstWhere(
+          (mode) => mode.name == rawCardPreview,
+          orElse: () => ListCardPreviewMode.content,
+        ),
       );
     } on FormatException {
       return const ListViewSettings();
@@ -789,21 +797,25 @@ class ListViewSettings {
 
   final ListRowDensity rowDensity;
   final String? colorFieldId;
+  final ListCardPreviewMode cardPreview;
 
   ListViewSettings copyWith({
     ListRowDensity? rowDensity,
     String? colorFieldId,
     bool clearColorFieldId = false,
+    ListCardPreviewMode? cardPreview,
   }) =>
       ListViewSettings(
         rowDensity: rowDensity ?? this.rowDensity,
         colorFieldId:
             clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
+        cardPreview: cardPreview ?? this.cardPreview,
       );
 
   Map<String, Object?> toJson() => {
         'row_density': rowDensity.name,
         if (colorFieldId != null) 'color_field_id': colorFieldId,
+        'card_preview': cardPreview.name,
       };
 }
 

@@ -149,6 +149,48 @@ class _GalleryViewSettingsPopoverState
     }
   }
 
+  Future<void> _saveListCardPreview(ListCardPreviewMode cardPreview) async {
+    if (_disabled || !_isList) return;
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+
+    try {
+      if (!await _canEdit()) {
+        if (mounted) setState(() => _editable = false);
+        throw StateError('List view is read-only');
+      }
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.databaseController.viewId,
+        update: (extra) {
+          final storedSettings = extra[appFlowyListViewSettingsKey];
+          if (extra.containsKey(appFlowyListViewSettingsKey) &&
+              storedSettings is! Map) {
+            throw const FormatException('Invalid List metadata');
+          }
+          final nextSettings = storedSettings is Map
+              ? Map<String, dynamic>.from(storedSettings)
+              : <String, dynamic>{};
+          nextSettings['card_preview'] = cardPreview.name;
+          extra[appFlowyListViewSettingsKey] = nextSettings;
+        },
+      );
+      if (!mounted) return;
+      if (result.isFailure) throw StateError('List preview update failed');
+      setState(() {
+        _isSaving = false;
+        _listSettings = ListViewSettings.fromExtra(result.getOrThrow().extra);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = _saveFailedMessage;
+      });
+    }
+  }
+
   Future<void> _saveListColorField(String? fieldId) async {
     if (_disabled || !_isList) return;
     final supportedFieldIds = widget
@@ -331,6 +373,28 @@ class _GalleryViewSettingsPopoverState
                           onSelected: _disabled
                               ? null
                               : (_) => _saveListDensity(density),
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: spacing.m),
+                  Text(
+                    'databaseGallery.cardPreview'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final mode in ListCardPreviewMode.values)
+                        ChoiceChip(
+                          label: Text(
+                            'databaseGallery.previewMode_${mode.name}'.tr(),
+                          ),
+                          selected: _listSettings.cardPreview == mode,
+                          onSelected: _disabled
+                              ? null
+                              : (_) => _saveListCardPreview(mode),
                         ),
                     ],
                   ),

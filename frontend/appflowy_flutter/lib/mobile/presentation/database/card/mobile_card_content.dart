@@ -53,6 +53,14 @@ class MobileCardContent extends StatelessWidget {
             rowMeta.cover.data.isNotEmpty) ...[
           CardCover(cover: rowMeta.cover, userProfile: userProfile),
         ],
+        if (compactDocumentPreview &&
+            showCover &&
+            rowMeta.cover.data.isNotEmpty)
+          CardCover(
+            cover: rowMeta.cover,
+            userProfile: userProfile,
+            isCompact: true,
+          ),
         Padding(
           padding: styleConfiguration.cardPadding,
           child: Column(
