@@ -1,3 +1,5 @@
+> راهنمای ساختار مخزن و اتصال اجزا: [monorepo](doc/monorepo-guide.fa.md).
+
 <h1 align="center" style="border-bottom: none">
     <b>
         <a href="https://www.appflowy.com">AppFlowy</a><br>

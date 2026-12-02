@@ -1,0 +1,17 @@
+path,repository,branch,imported_commit,license
+apps/web,AppFlowy-Web,main,f504670efe12e913234273f71722e0c4f286a069,AGPL-3.0
+services/cloud-legacy,AppFlowy-Cloud,main,c5bcfd33edd46ced4a9b4fdb7ddb3bbf8c0326da,AGPL-3.0; archived
+services/collab,AppFlowy-Collab,main,be5aa89b4aeafd4e7159e92b86784c02caaa85ce,AGPL-3.0
+packages/editor,appflowy-editor,main,ed77189547534c7cf0dbc55bc7424bfdd41e6550,AGPL-3.0 or MPL-2.0
+packages/board,appflowy-board,main,804d7898ac0becabf73e45527baf5d5c573cd6bb,AGPL-3.0 or MPL-2.0
+packages/theme,AppFlowy-Theme,main,676f6ccf3d7a8f35fe8222937f68e8487ad8f40e,AGPL-3.0
+integrations/appflowy-supabase,AppFlowy-Supabase,main,009f232f894c14ecf7d046c4888e99f6bdfbda7a,AGPL-3.0
+templates/app-supabase,AppFlowy-App-Supabase-Template,main,db8139820fe56c8af04f3953cc87975e54766657,AGPL-3.0
+templates/cloud-build,AppFlowy-with-AppFlowy-Cloud-Build,main,bc7c8ecdc24ae4d0cec9b07db1c6cbc317b2e6b0,Apache-2.0
+packages/editor-plugins,AppFlowy-Plugins,main,9fe683f1efd1ee0ff69417d44d37bea5fd813225,AGPL-3.0 or MPL-2.0
+clients/cloud-billing,AppFlowy-Cloud-Billing-Client,main,9f9c2d1ad180987a31d18c6c067a56a5fa1f6da6,AGPL-3.0
+apps/lai,AppFlowy-LAI,main,093d3f4916a7b924ac66b4f0a9d81cc5fcc72eaa,AGPL-3.0
+apps/web-clipper,AppFlowy-Web-Clipper,main,404c91b18f1d7ef7b3f7175435ae0fa37422b56f,AGPL-3.0
+apps/chat,AppFlowy-Chat,main,2687766b62911f3ceb300a617bc7510f4b59d83b,AGPL-3.0
+integrations/ai-plugins,appflowy-ai-plugins,main,318a8c81cab86418fa3e71cc8e03b7cb874378a6,AGPL-3.0
+docs/upstream-appflowy,AppFlowy-Docs,main,6917d6d65aa43755244b29f2f13c61ed1725b2c6,CC BY-SA 4.0
