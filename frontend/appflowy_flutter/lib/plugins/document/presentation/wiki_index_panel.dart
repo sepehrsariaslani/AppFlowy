@@ -152,8 +152,9 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final result = _result;
-    final filtered = result?.entries.where((e) => _matches(e, result)).toList()
-        ?? const <WikiIndexEntry>[];
+    final filtered = result == null
+        ? const <WikiIndexEntry>[]
+        : result.entries.where((e) => _matches(e, result)).toList();
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
@@ -232,7 +233,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsetsDirectional.only(
-                          start: 8 + (entry.depth.clamp(1, 4) - 1) * 8.0,
+                          start: 8.0 + (entry.depth.clamp(1, 4).toDouble() - 1.0) * 8.0,
                           end: 4,
                         ),
                         leading: const Icon(Icons.description_outlined, size: 18),

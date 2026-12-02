@@ -125,7 +125,9 @@ class WikiIndexService {
     // pages (including children of a removed ancestor).
     final fresh = _uniqueViews(await _readViews());
     await check();
-    if (WikiPageSettings.read(fresh[rootId]?.extra ?? '')?.enabled != true ||
+    final freshRoot = fresh[rootId];
+    if (freshRoot == null || freshRoot.layout != ViewLayoutPB.Document ||
+        WikiPageSettings.read(freshRoot.extra)?.enabled != true ||
         !await _canReadPage(rootId)) throw StateError('Wiki unavailable');
     final accepted = <String>{rootId};
     final result = <WikiIndexEntry>[];
@@ -142,6 +144,7 @@ class WikiIndexService {
       accepted.add(view.id);
       result.add(WikiIndexEntry(view, entry.depth));
     }
+    if (!await _canReadPage(rootId)) throw StateError('Wiki unavailable');
     await check();
     return WikiIndexResult(scope, result, incomplete);
   }

@@ -608,23 +608,25 @@ class _SyncedBlockComponentState
           activeWorkspaceId != reference.workspaceId) {
         return false;
       }
-      final canRead = await RustPageAccessLevelRepositoryImpl()
-          .canReadPage(reference.pageId);
+      final access = RustPageAccessLevelRepositoryImpl();
+      final canRead = await access.canReadPage(reference.pageId) &&
+          await access.canReadPage(documentBloc.documentId);
       final currentWorkspaceResult =
           await FolderEventReadCurrentWorkspace().send();
       final currentWorkspaceId = currentWorkspaceResult.fold(
         (workspace) => workspace.id,
         (_) => null,
       );
-      final currentWorkspaceType = context
-          .read<DocumentBloc>()
-          .state
-          .userProfilePB
-          ?.workspaceType;
+      final currentProfile = context.read<DocumentBloc>().state.userProfilePB;
+      final actualProfile =
+          (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final currentWorkspaceType = currentProfile?.workspaceType;
       final currentReference = SyncedBlockReference.fromNode(node);
       return _isCurrentSource(requestGeneration, accessEpoch) &&
           currentWorkspaceId == reference.workspaceId &&
           currentWorkspaceType == WorkspaceTypePB.LocalW &&
+          actualProfile?.workspaceType == WorkspaceTypePB.LocalW &&
+          actualProfile?.id == currentProfile?.id &&
           currentReference != null &&
           reference.hasSameSource(currentReference) &&
           canRead;

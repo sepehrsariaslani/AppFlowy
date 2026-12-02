@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/backlinks_service.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
@@ -73,7 +74,7 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
         final settings = WikiPageSettings.read(viewState.view.extra);
         final status = metadata['status']?.toString();
         final isVerified = status == wikiVerificationVerifiedStatus;
-        final hasExpiry = metadata['verified_until'] != null;
+        final hasExpiry = metadata.containsKey('verified_until');
         final expiryDate = WikiVerificationMetadata.expirationDate(metadata);
         final isExpired = isVerified &&
             hasExpiry &&
@@ -340,7 +341,8 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
 
       // Recheck after dialogs/profile reads so a stale popup cannot write
       // review metadata after the local page became read-only or locked.
-      if (await BacklinksService.currentLocalScope() != scope ||
+      if (!await RustPageAccessLevelRepositoryImpl().canReadPage(viewId) ||
+          await BacklinksService.currentLocalScope() != scope ||
           !context.mounted || !_canEditInCurrentContext(context, viewId)) return;
 
       final now = DateTime.now().toUtc().toIso8601String();
@@ -445,7 +447,8 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
   bool _canEditInCurrentContext(BuildContext context, String viewId) {
     try {
       if (context.read<ViewBloc>().state.view.id != viewId ||
-          context.read<DocumentBloc>().documentId != viewId) {
+          context.read<DocumentBloc>().documentId != viewId ||
+          context.read<DocumentBloc>().state.isDeleted) {
         return false;
       }
       final workspaceType = context
