@@ -13,7 +13,8 @@ use collab::core::origin::CollabOrigin;
 use collab::entity::{EncodedCollab, EncoderVersion};
 use collab::preclude::Collab;
 use collab_entity::CollabType;
-use collab_stream::model::UpdateStreamMessage;
+use collab_folder::Folder;
+use collab_stream::model::{BoundedStreamRead, StreamWitness, UpdateStreamMessage};
 use dashmap::DashMap;
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database_entity::dto::{
@@ -249,6 +250,51 @@ impl CollabCache {
       )
       .await;
     Ok((rid, encode_collab))
+  }
+
+  /// Construct a *candidate* folder state by replaying a complete, bounded
+  /// workspace stream over a supplied snapshot. This is deliberately not used
+  /// by any read or write endpoint: stream incarnation, snapshot provenance,
+  /// pending Yjs dependencies and page permissions are not established here.
+  /// Run this potentially expensive operation on a blocking worker.
+  pub fn replay_unverified_folder_candidate(
+    workspace_id: Uuid,
+    snapshot: EncodedCollab,
+    stream: BoundedStreamRead,
+  ) -> Result<Option<(EncodedCollab, StreamWitness)>, AppError> {
+    if !stream.contains_full_current_history() {
+      return Ok(None);
+    }
+    let (witness, updates) = stream.into_parts();
+    if updates
+      .iter()
+      .any(|entry| entry.object_id == workspace_id && entry.collab_type != CollabType::Folder)
+    {
+      return Err(AppError::Internal(anyhow!(
+        "workspace folder update has wrong type"
+      )));
+    }
+    let folder_updates = updates
+      .into_iter()
+      .filter(|entry| entry.object_id == workspace_id)
+      .collect();
+    let candidate = replaying_updates(
+      EncoderVersion::V1,
+      workspace_id,
+      CollabType::Folder,
+      Some(snapshot),
+      folder_updates,
+      &StateVector::default(),
+    )?
+    .ok_or_else(|| AppError::Internal(anyhow!("folder replay produced no state")))?;
+    Folder::from_collab_doc_state(
+      CollabOrigin::Server,
+      candidate.clone().into(),
+      &workspace_id.to_string(),
+      default_client_id(),
+    )
+    .map_err(|error| AppError::Internal(anyhow!("invalid folder candidate: {}", error)))?;
+    Ok(Some((candidate, witness)))
   }
 
   #[instrument(level = "debug", skip_all)]

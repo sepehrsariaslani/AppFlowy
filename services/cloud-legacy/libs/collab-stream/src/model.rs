@@ -535,11 +535,17 @@ impl StreamWitness {
 /// A syntactically checked Redis reply. It does not prove that the provided
 /// snapshot covers updates removed before the first retained entry.
 pub struct BoundedStreamRead {
-  pub witness: StreamWitness,
-  pub updates: Vec<UpdateStreamMessage>,
+  witness: StreamWitness,
+  updates: Vec<UpdateStreamMessage>,
 }
 
 impl BoundedStreamRead {
+  /// Move the validated reply into its components after the caller has
+  /// checked whatever coverage policy it requires.
+  pub fn into_parts(self) -> (StreamWitness, Vec<UpdateStreamMessage>) {
+    (self.witness, self.updates)
+  }
+
   /// Parse the bounded script response without accepting malformed entries,
   /// duplicate field names, unknown flags or out-of-order stream IDs.
   /// A nil response is a conservative conflict/unavailable result.

@@ -74,3 +74,7 @@ List وب `appflowy_gallery_view_settings.visible_property_ids` را با هما
 ## شمارش entry و حدود پوشش
 
 witness پنج فیلد شامل طول stream دارد؛ توابع محافظه‌کارانه نبود حذف گزارش‌شده در incarnation فعلی و کامل‌بودن پاسخ نسبت به entryهای موجود را بررسی می‌کنند. این نتیجه اثبات منشأ snapshot یا عدم حذف و ساخت مجدد stream نیست و به مسیر ذخیره متصل نشده است؛ تست Redis و build انجام نشده‌اند.
+
+## بازپخش candidate تأییدنشدهٔ پوشه
+
+جزء cache فقط در صورت دریافت جریان کامل گزارش‌شده، updateهای پوشه را روی snapshot عرضه‌شده بازپخش می‌کند و ساختار Folder را بررسی می‌کند. نتیجه به endpoint وصل نیست و منشأ snapshot، نسل stream، Yjs pending و مجوز هنوز اثبات نشده‌اند؛ تست و build انجام نشده‌اند.

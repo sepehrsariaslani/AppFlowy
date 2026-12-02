@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — بازپخش آزمایشی جریان کامل پوشه
+
+- `CollabCache::replay_unverified_folder_candidate` در Cloud legacy فقط وقتی parser بازهٔ کامل incarnation فعلی را گزارش کند، updateهای پوشهٔ workspace را روی snapshot عرضه‌شده بازپخش و ساختار حاصل را با سازندهٔ Folder بررسی می‌کند؛ type ناسازگار برای خود workspace رد می‌شود. نتیجه صراحتاً candidate تأییدنشده است و هیچ endpoint آن را مصرف نمی‌کند. فیلدهای بازه خصوصی شدند تا ساخت آن از بیرون مسیر parser اعتبارسنجی‌شده دور زده نشود.
+- این کد منشأ snapshot، حذف و ساخت مجدد stream، وابستگی‌های Yjs در انتظار یا مجوز صفحه را تأیید نمی‌کند؛ بازپخش موفق به معنی CAS یا sync امن نیست. فایل‌های `services/cloud-legacy/libs/collab-stream/src/model.rs` و `services/cloud-legacy/services/appflowy-collaborate/src/collab/cache/collab_cache.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: تأیید provenance/generation و Yjs pending، سپس کنترل مجوز و endpoint مشروط.
+
+
 ## P04.01 — تشخیص محافظه‌کارانهٔ تاریخچهٔ کامل جریان
 
 - witness جریان اکنون تعداد entryهای موجود Redis را نیز نگه می‌دارد و ثبت مشروط همهٔ پنج فیلد را بررسی می‌کند. پاسخ ناسازگار از نظر تعداد، اولین entry یا شناسهٔ حذف‌شده رد می‌شود. توابع جداگانه بررسی می‌کنند آیا Redis برای incarnation فعلی نبود حذف گزارش می‌کند و آیا پاسخ محدود تمام entryهای آن جریان را دربر دارد.
