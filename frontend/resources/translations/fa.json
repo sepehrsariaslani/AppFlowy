@@ -12,6 +12,7 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "unsafeBlockSelection": "این انتخاب برای ویرایش ایمن نیست. بلوک‌های متنی متوالی هم‌والد را انتخاب کنید یا جداگانه ویرایش کنید.",
     "shortcutIndentBlocks": "تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutOutdentBlocks": "کاهش تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutSelectSiblingBlocks": "انتخاب تمام بلوک‌های هم‌سطح",

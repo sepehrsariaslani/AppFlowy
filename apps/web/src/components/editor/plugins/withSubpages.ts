@@ -1,6 +1,6 @@
 import { t } from 'i18next';
 import { guardTextRange } from '@/components/editor/utils/structural-selection';
-import { Editor, Element } from 'slate';
+import { Editor, Element, Range } from 'slate';
 import { ReactEditor } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
@@ -47,7 +47,7 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       extractAppFlowyClipboardFragment(data)?.fragment ?? clipboardPayloadToSlateFragment(slateData || '');
 
     if (!fragment || !containsSubpage(fragment)) return insertData(data);
-    if (e.readOnly || !e.selection || !guardTextRange(e)) return;
+    if (e.readOnly || !e.selection) return;
     if (e.firstBody) {
       // Copy/move preparation writes Folder objects before inserting the block.
       // A detached first body cannot own those objects in its atomic request.
@@ -55,6 +55,7 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       return;
     }
 
+    if (!guardTextRange(e)) return;
     if (block?.blockId && isInsideSimpleTableCell(e, block.blockId)) {
       // Preserve the existing table-to-TSV paste path before creating any pages.
       if (containsSimpleTableBlocks(fragment)) return insertData(data);
@@ -64,8 +65,10 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
 
     const sourceRoot = e.sharedRoot;
     const sourceContext = getContext();
-    const signature = JSON.stringify(Editor.fragment(editor, e.selection));
-    const target = Editor.rangeRef(editor, e.selection);
+    const sourceSelection = e.selection;
+    const signature = () => JSON.stringify([getBlockEntry(e)?.[0], e.selection && Editor.fragment(editor, e.selection)]);
+    const sourceSignature = signature();
+    const target = Editor.rangeRef(editor, sourceSelection);
 
     void (async () => {
       const prepared = await prepareSubpageFragment(fragment, sourceContext, true);
@@ -78,7 +81,8 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
         if (!range || !YjsEditor.connected(e) || e.readOnly || e.sharedRoot !== sourceRoot ||
             currentContext.readOnly || currentContext.viewId !== sourceContext.viewId ||
             currentContext.workspaceId !== sourceContext.workspaceId || !guardTextRange(e, range) ||
-            JSON.stringify(Editor.fragment(editor, range)) !== signature) return;
+            !e.selection || !Range.equals(sourceSelection, e.selection) ||
+            !Range.equals(sourceSelection, range) || signature() !== sourceSignature) return;
         Editor.withoutNormalizing(editor, () => {
           editor.select(range);
           e.flushLocalChanges();

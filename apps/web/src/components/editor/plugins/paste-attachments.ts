@@ -12,6 +12,7 @@ import { reportImageUploadError, setImageUploading } from '@/components/editor/c
 import { reportPDFUploadError } from '@/components/editor/components/blocks/pdf/pdf-block-state';
 import { FileHandler } from '@/utils/file';
 import { createPendingUploadId } from '@/utils/pending-upload';
+import { writableBlockPath, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 
 type AttachmentType = BlockType.ImageBlock | BlockType.PDFBlock | BlockType.FileBlock;
 type PendingAttachment = {
@@ -72,11 +73,14 @@ function historyBoundary(editor: YjsEditor, edit: () => void) {
  * instance. No local flush is a durable server acknowledgement. */
 export async function pasteAttachments(editor: YjsEditor, files: File[]) {
   const selection = editor.selection;
-  if (!files.length || !selection || !Range.isCollapsed(selection) ||
-      !YjsEditor.connected(editor) || editor.readOnly || editor.firstBody) return;
+  if (!files.length || !selection || !YjsEditor.connected(editor) || editor.readOnly || editor.firstBody) return;
+  if (!Range.isCollapsed(selection)) {
+    warnUnsafeSelection();
+    return;
+  }
 
   const entry = getBlockEntry(editor);
-  if (!entry || !entry[0].blockId || editor.isElementReadOnly(entry[0])) return;
+  if (!entry || !entry[0].blockId || !writableBlockPath(editor, entry)) return;
 
   const [source, path] = entry;
   const sourceId = source.blockId!;
@@ -107,7 +111,7 @@ export async function pasteAttachments(editor: YjsEditor, files: File[]) {
   ));
 
   const current = canWrite() ? findSlateEntryByBlockId(editor, sourceId) : null;
-  if (!current || !Path.equals(current[1], path) || editor.isElementReadOnly(current[0]) ||
+  if (!current || !Path.equals(current[1], path) || !writableBlockPath(editor, current) ||
       JSON.stringify(current[0]) !== signature || !editor.selection ||
       !Range.equals(selection, editor.selection) || !canWrite()) {
     await cleanupUnreferenced();
@@ -121,7 +125,10 @@ export async function pasteAttachments(editor: YjsEditor, files: File[]) {
   const parent = parentId && getBlock(parentId, sourceRoot);
   const siblings = parent && getChildrenArray(parent.get(YjsEditorKey.block_children), sourceRoot);
   const index = siblings ? siblings.toArray().indexOf(sourceId) : -1;
-  if (!parentId || !siblings || index < 0 || !canWrite()) {
+  const parentType = parent && parent.get(YjsEditorKey.block_type);
+  if (!parentId || !siblings || index < 0 || !canWrite() ||
+      parentType === BlockType.SimpleTableCellBlock || parentType === BlockType.TableCell ||
+      parentType === BlockType.SimpleTableRowBlock || parentType === BlockType.ColumnsBlock) {
     await cleanupUnreferenced();
     return;
   }
@@ -180,8 +187,9 @@ export async function pasteAttachments(editor: YjsEditor, files: File[]) {
     doc.on('afterTransaction', observe);
     const liveTarget = () => {
       if (invalidated || !canWrite() || !identity()) return;
-      const node = findSlateEntryByBlockId(editor, id)?.[0];
-      if (!node || node.type !== item.type || editor.isElementReadOnly(node)) return;
+      const entry = findSlateEntryByBlockId(editor, id);
+      if (!entry || !writableBlockPath(editor, entry) || entry[0].type !== item.type) return;
+      const [node] = entry;
       const data = node.data as { url?: string; pending_upload_id?: string; retry_local_url?: string };
       return !data.url && data.pending_upload_id === item.token &&
         data.retry_local_url === item.recovery ? node : undefined;

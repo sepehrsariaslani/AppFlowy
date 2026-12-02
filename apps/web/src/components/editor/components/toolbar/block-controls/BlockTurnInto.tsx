@@ -5,6 +5,7 @@ import { useReadOnly, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
+import { CONTAINER_BLOCK_TYPES } from '@/application/slate-yjs/command/const';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { BlockData, BlockType } from '@/application/types';
 import { ReactComponent as ChevronRightIcon } from '@/assets/icons/block-menu-chevron-right.svg';
@@ -102,7 +103,9 @@ export function BlockTurnInto({ node, blockIds, onClose }: { node: BlockNode; bl
                     convertibleTypes.has(currentNode.type as BlockType) &&
                     !editor.isElementReadOnly(currentNode)
                   ) {
-                    CustomEditor.turnToBlock(editor, node.blockId, choice.type, choice.data as BlockData);
+                    const hasNestedBlocks = currentNode.children.some((child) => 'blockId' in child && !!child.blockId);
+                    if (hasNestedBlocks && !CONTAINER_BLOCK_TYPES.includes(choice.type)) warnUnsafeSelection();
+                    else CustomEditor.turnToBlock(editor, node.blockId, choice.type, choice.data as BlockData);
                   }
 
                   setOpen(false);
