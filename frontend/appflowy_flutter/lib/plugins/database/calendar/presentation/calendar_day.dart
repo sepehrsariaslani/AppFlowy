@@ -17,7 +17,7 @@ import 'package:universal_platform/universal_platform.dart';
 import '../../grid/presentation/layout/sizes.dart';
 import '../application/calendar_bloc.dart';
 import 'calendar_event_card.dart';
-import 'calendar_row_selection.dart';
+import 'calendar_route_lifecycle.dart';
 
 class CalendarDayCard extends StatelessWidget {
   const CalendarDayCard({
@@ -30,8 +30,7 @@ class CalendarDayCard extends StatelessWidget {
     required this.events,
     required this.onCreateEvent,
     required this.position,
-    required this.selectionController,
-    required this.canSelectRows,
+    required this.routeLifecycle,
   });
 
   final String viewId;
@@ -42,8 +41,7 @@ class CalendarDayCard extends StatelessWidget {
   final List<CalendarDayEvent> events;
   final void Function(DateTime) onCreateEvent;
   final CellPosition position;
-  final CalendarRowSelectionController selectionController;
-  final bool canSelectRows;
+  final CalendarRouteLifecycle routeLifecycle;
 
   @override
   Widget build(BuildContext context) {
@@ -149,11 +147,7 @@ class CalendarDayCard extends StatelessWidget {
         MobileCalendarEventsScreen.calendarBlocKey:
             context.read<CalendarBloc>(),
         MobileCalendarEventsScreen.calendarDateKey: date,
-        MobileCalendarEventsScreen.calendarRowCacheKey: rowCache,
-        MobileCalendarEventsScreen.calendarViewIdKey: viewId,
-        MobileCalendarEventsScreen.calendarSelectionControllerKey:
-            selectionController,
-        MobileCalendarEventsScreen.calendarCanSelectRowsKey: canSelectRows,
+        MobileCalendarEventsScreen.calendarRouteLifecycleKey: routeLifecycle,
       },
     );
   }

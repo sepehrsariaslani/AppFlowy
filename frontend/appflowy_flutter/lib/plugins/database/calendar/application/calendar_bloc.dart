@@ -1,8 +1,11 @@
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_cache.dart';
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -39,6 +42,8 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
 
   DatabaseCallbacks? _databaseCallbacks;
   DatabaseLayoutSettingCallbacks? _layoutSettingCallbacks;
+  final Map<String, CalendarEventData<CalendarDayEvent>?> _eventOverrides = {};
+  int _allEventsLoadGeneration = 0;
 
   @override
   Future<void> close() async {
@@ -69,6 +74,7 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           didReceiveCalendarSettings: (CalendarLayoutSettingPB settings) {
             // If the field id changed, reload all events
             if (state.settings?.fieldId != settings.fieldId) {
+              _eventOverrides.clear();
               _loadAllEvents();
             }
             emit(state.copyWith(settings: settings));
@@ -77,10 +83,14 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             emit(state.copyWith(database: database));
           },
           didLoadAllEvents: (events) {
-            final calenderEvents = _calendarEventDataFromEventPBs(events);
+            final calenderEvents = applyCalendarEventOverrides(
+              calendarEventsFromSnapshot(
+                _calendarEventDataFromEventPBs(events),
+              ),
+              _eventOverrides,
+            );
             emit(
               state.copyWith(
-                initialEvents: calenderEvents,
                 allEvents: calenderEvents,
               ),
             );
@@ -89,6 +99,7 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             await _createEvent(date);
           },
           duplicateEvent: (String viewId, String rowId) async {
+            if (viewId != this.viewId || !await _canEditView()) return;
             final result = await RowBackendService.duplicateRow(viewId, rowId);
             result.fold(
               (_) => null,
@@ -96,6 +107,7 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             );
           },
           deleteEvent: (String viewId, String rowId) async {
+            if (viewId != this.viewId || !await _canEditView()) return;
             final result = await RowBackendService.deleteRows(viewId, [rowId]);
             result.fold(
               (_) => null,
@@ -118,38 +130,43 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           didUpdateEvent: (CalendarEventData<CalendarDayEvent> eventData) {
             final event = eventData.event;
             if (event == null) return;
-            final allEvents = [...state.allEvents];
-            final index = allEvents.indexWhere(
-              (element) => element.event?.eventId == event.eventId,
-            );
-            if (index != -1) {
-              allEvents[index] = eventData;
-            } else {
-              allEvents.add(eventData);
-            }
-            emit(state.copyWith(allEvents: allEvents, updateEvent: eventData));
+            final isHidden = event.event.rowMeta.isHiddenInView;
+            _eventOverrides[event.eventId] = isHidden ? null : eventData;
+            final allEvents = isHidden
+                ? removeCalendarEvents(state.allEvents, [event.eventId])
+                : upsertCalendarEvent(state.allEvents, eventData);
+            emit(state.copyWith(allEvents: allEvents));
           },
           didDeleteEvents: (List<RowId> deletedRowIds) {
-            final events = [...state.allEvents];
-            events.retainWhere(
-              (element) => !deletedRowIds.contains(element.event!.eventId),
+            for (final id in deletedRowIds) {
+              _eventOverrides[id] = null;
+            }
+            final events = removeCalendarEvents(
+              state.allEvents,
+              deletedRowIds,
             );
             emit(
               state.copyWith(
                 allEvents: events,
-                deleteEventIds: deletedRowIds,
               ),
             );
-            emit(state.copyWith(deleteEventIds: const []));
           },
           didReceiveEvent: (CalendarEventData<CalendarDayEvent> event) {
+            final receivedEvent = event.event;
+            if (receivedEvent == null) return;
+            final isHidden = receivedEvent.event.rowMeta.isHiddenInView;
+            _eventOverrides[receivedEvent.eventId] =
+                isHidden ? null : event;
             emit(
               state.copyWith(
-                allEvents: [...state.allEvents, event],
-                newEvent: event,
+                allEvents: isHidden
+                    ? removeCalendarEvents(
+                        state.allEvents,
+                        [receivedEvent.eventId],
+                      )
+                    : upsertCalendarEvent(state.allEvents, event),
               ),
             );
-            emit(state.copyWith(newEvent: null));
           },
           openRowDetail: (row) {
             emit(state.copyWith(openRow: row));
@@ -192,6 +209,10 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   Future<void> _createEvent(DateTime date) async {
+    if (!await canCreateEvent()) {
+      Log.warn('Calendar event creation is not allowed for this view');
+      return;
+    }
     final settings = state.settings;
     if (settings == null) {
       Log.warn('Calendar settings not found');
@@ -221,7 +242,43 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
     }
   }
 
+  /// Performs a fresh lock and access lookup before offering or creating a
+  /// calendar row. The UI also uses this before dispatching createEvent.
+  Future<bool> canCreateEvent() async {
+    return _canEditView();
+  }
+
+  Future<bool> _canEditView() async {
+    if (isClosed || databaseController.isDisposed) return false;
+
+    try {
+      final viewResult = await ViewBackendService.getView(viewId);
+      final view = viewResult.fold((value) => value, (_) => null);
+      if (view == null ||
+          view.isLocked ||
+          isClosed ||
+          databaseController.isDisposed) {
+        return false;
+      }
+
+      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+        viewId,
+        failOnLookupError: true,
+      );
+      if (isClosed || databaseController.isDisposed) return false;
+      return access.fold(
+        (level) => level == ShareAccessLevel.fullAccess ||
+            level == ShareAccessLevel.readAndWrite,
+        (_) => false,
+      );
+    } catch (error) {
+      Log.error('Failed to check Calendar view access: $error');
+      return false;
+    }
+  }
+
   Future<void> _moveEvent(CalendarDayEvent event, DateTime date) async {
+    if (!await _canEditView()) return;
     final timestamp = _eventTimestamp(event, date);
     final payload = MoveCalendarEventPB(
       cellPath: CellIdPB(
@@ -275,11 +332,12 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
   }
 
   void _loadAllEvents() async {
+    final generation = ++_allEventsLoadGeneration;
     final payload = CalendarEventRequestPB.create()..viewId = viewId;
     final result = await DatabaseEventGetAllCalendarEvents(payload).send();
     result.fold(
       (events) {
-        if (!isClosed) {
+        if (!isClosed && generation == _allEventsLoadGeneration) {
           add(CalendarEvent.didLoadAllEvents(events.items));
         }
       },
@@ -370,17 +428,11 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           if (!result.succeeded || isClosed) continue;
 
           final event = result.event;
-          if (event == null) {
-            if (_containsEvent(id)) {
-              add(CalendarEvent.didDeleteEvents([id]));
-            }
-            continue;
-          }
-
-          if (event.event?.rowMeta.isHiddenInView == true) {
-            if (_containsEvent(id)) {
-              add(CalendarEvent.didDeleteEvents([id]));
-            }
+          if (calendarEventLoadShouldRemove(
+            succeeded: result.succeeded,
+            event: event,
+          )) {
+            add(CalendarEvent.didDeleteEvents([id]));
             continue;
           }
 
@@ -454,6 +506,63 @@ class _CalendarEventLoadResult {
 }
 
 typedef Events = List<CalendarEventData<CalendarDayEvent>>;
+
+/// Keeps [CalendarState.allEvents] as the only event collection used by the
+/// calendar UI. Null wrappers and hidden rows are excluded at every ingress.
+Events upsertCalendarEvent(
+  Events current,
+  CalendarEventData<CalendarDayEvent> eventData,
+) {
+  final event = eventData.event;
+  if (event == null) return current;
+  if (event.event.rowMeta.isHiddenInView) {
+    return removeCalendarEvents(current, [event.eventId]);
+  }
+  return [
+    ...current.where((item) => item.event?.eventId != event.eventId),
+    eventData,
+  ];
+}
+
+Events removeCalendarEvents(Events current, Iterable<String> rowIds) {
+  final ids = rowIds.toSet();
+  return current
+      .where((item) => item.event != null && !ids.contains(item.event!.eventId))
+      .toList();
+}
+
+bool calendarEventLoadShouldRemove({
+  required bool succeeded,
+  required CalendarEventData<CalendarDayEvent>? event,
+}) {
+  if (!succeeded) return false;
+  return event == null ||
+      event.event == null ||
+      event.event!.event.rowMeta.isHiddenInView;
+}
+
+Events calendarEventsFromSnapshot(
+  Iterable<CalendarEventData<CalendarDayEvent>> events,
+) {
+  var result = <CalendarEventData<CalendarDayEvent>>[];
+  for (final event in events) {
+    result = upsertCalendarEvent(result, event);
+  }
+  return result;
+}
+
+Events applyCalendarEventOverrides(
+  Events snapshot,
+  Map<String, CalendarEventData<CalendarDayEvent>?> overrides,
+) {
+  var result = snapshot;
+  for (final entry in overrides.entries) {
+    result = entry.value == null
+        ? removeCalendarEvents(result, [entry.key])
+        : upsertCalendarEvent(result, entry.value!);
+  }
+  return result;
+}
 
 @freezed
 class CalendarEvent with _$CalendarEvent {

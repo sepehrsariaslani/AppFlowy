@@ -7,6 +7,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet.dart';
 import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dart';
+import 'package:appflowy/plugins/database/calendar/application/calendar_grid_date.dart';
 import 'package:appflowy/plugins/database/calendar/application/unschedule_event_bloc.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_event_card.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
@@ -31,6 +32,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'package:universal_platform/universal_platform.dart';
 
 import 'calendar_day.dart';
+import 'calendar_route_lifecycle.dart';
 import 'calendar_row_navigation.dart';
 import 'layout/sizes.dart';
 import 'toolbar/calendar_setting_bar.dart';
@@ -106,9 +108,13 @@ class CalendarPage extends StatefulWidget {
 class _CalendarPageState extends State<CalendarPage> {
   final _eventController = EventController<CalendarDayEvent>();
   final _rowSelectionController = CalendarRowSelectionController();
+  final _mobileRouteLifecycle = CalendarRouteLifecycle();
+  late final VoidCallback _onDatabaseControllerDisposed =
+      _mobileRouteLifecycle.invalidate;
   late final CalendarBloc _calendarBloc;
   late ViewPB _currentView = widget.view;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
+  StreamSubscription<UserWorkspaceState>? _workspaceSubscription;
   late PageController _calendarPageController;
   late int _currentPageIndex;
   bool? _isPersianCalendar;
@@ -147,6 +153,19 @@ class _CalendarPageState extends State<CalendarPage> {
   @override
   void initState() {
     super.initState();
+    widget.databaseController
+        .addOnDisposeListener(_onDatabaseControllerDisposed);
+    final workspaceBloc = context.read<UserWorkspaceBloc?>();
+    if (workspaceBloc != null) {
+      _mobileRouteLifecycle.observeWorkspaceId(
+        workspaceBloc.state.currentWorkspace?.workspaceId,
+      );
+      _workspaceSubscription = workspaceBloc.stream.listen((state) {
+        _mobileRouteLifecycle.observeWorkspaceId(
+          state.currentWorkspace?.workspaceId,
+        );
+      });
+    }
     _viewListener.start(onViewUpdated: (view) {
       if (!mounted || view.id != _currentView.id ||
           view.extra == _currentView.extra) {
@@ -195,6 +214,10 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   void dispose() {
+    _mobileRouteLifecycle.invalidate();
+    widget.databaseController
+        .removeOnDisposeListener(_onDatabaseControllerDisposed);
+    unawaited(_workspaceSubscription?.cancel() ?? Future<void>.value());
     _calendarPageController.dispose();
     _rowSelectionController.dispose();
     unawaited(_viewListener.stop());
@@ -229,51 +252,15 @@ class _CalendarPageState extends State<CalendarPage> {
                 BlocListener<CalendarBloc, CalendarState>(
                   listenWhen: (previous, current) =>
                       previous.allEvents != current.allEvents,
-                  listener: (_, state) => _rowSelectionController.retainRows(
-                    state.allEvents
-                        .map((event) => event.event?.eventId)
-                        .whereType<String>()
-                        .toSet(),
-                  ),
-                ),
-                BlocListener<CalendarBloc, CalendarState>(
-                  listenWhen: (p, c) => p.initialEvents != c.initialEvents,
-                  listener: (context, state) {
-                    _eventController.removeWhere((_) => true);
-                    _eventController.addAll(state.initialEvents);
-                  },
-                ),
-                BlocListener<CalendarBloc, CalendarState>(
-                  listenWhen: (p, c) => p.deleteEventIds != c.deleteEventIds,
-                  listener: (context, state) {
-                    _eventController.removeWhere(
-                      (element) => state.deleteEventIds
-                          .contains(element.event!.eventId),
+                  listener: (_, state) {
+                    _rowSelectionController.retainRows(
+                      state.allEvents
+                          .map((event) => event.event?.eventId)
+                          .whereType<String>()
+                          .toSet(),
                     );
-                  },
-                ),
-                BlocListener<CalendarBloc, CalendarState>(
-                  // Event create by click the + button or double click on the
-                  // calendar
-                  listenWhen: (p, c) => p.newEvent != c.newEvent,
-                  listener: (context, state) {
-                    if (state.newEvent != null) {
-                      _eventController.add(state.newEvent!);
-                    }
-                  },
-                ),
-                BlocListener<CalendarBloc, CalendarState>(
-                  // When an event is rescheduled
-                  listenWhen: (p, c) => p.updateEvent != c.updateEvent,
-                  listener: (context, state) {
-                    if (state.updateEvent != null) {
-                      _eventController.removeWhere(
-                        (element) =>
-                            element.event!.eventId ==
-                            state.updateEvent!.event!.eventId,
-                      );
-                      _eventController.add(state.updateEvent!);
-                    }
+                    _eventController.removeWhere((_) => true);
+                    _eventController.addAll(state.allEvents);
                   },
                 ),
                 BlocListener<CalendarBloc, CalendarState>(
@@ -457,11 +444,7 @@ class _CalendarPageState extends State<CalendarPage> {
             children: List.generate(visibleColumns.length, (visibleColumn) {
               final column = visibleColumns[visibleColumn];
               final cellIndex = row * 7 + column;
-              final date = DateTime(
-                gridStart.year,
-                gridStart.month,
-                gridStart.day + cellIndex.toInt(),
-              );
+              final date = calendarGridCellDate(gridStart, cellIndex.toInt());
               final dateOnly = DateTime(date.year, date.month, date.day);
               final events = eventController.getEventsOnDay(dateOnly);
               final jalaliDate =
@@ -829,7 +812,10 @@ class _CalendarPageState extends State<CalendarPage> {
     // Sort the events by timestamp. Because the database view is not
     // reserving the order of the events. Reserving the order of the rows/events
     // is implemnted in the develop branch(WIP). Will be replaced with that.
-    final events = calenderEvents.map((value) => value.event!).toList()
+    final events = calenderEvents
+        .map((value) => value.event)
+        .whereType<CalendarDayEvent>()
+        .toList()
       ..sort((a, b) => a.event.timestamp.compareTo(b.event.timestamp));
     final isEditable =
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
@@ -842,8 +828,7 @@ class _CalendarPageState extends State<CalendarPage> {
         events: events,
         date: date,
         rowCache: _calendarBloc.rowCache,
-        selectionController: _rowSelectionController,
-        canSelectRows: isEditable,
+        routeLifecycle: _mobileRouteLifecycle,
         onCreateEvent: (date) =>
             _calendarBloc.add(CalendarEvent.createEvent(date)),
         position: position,

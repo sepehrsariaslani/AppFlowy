@@ -55,6 +55,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:collection/collection.dart';
+import 'package:intl/intl.dart';
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
@@ -105,6 +106,7 @@ class _TimelinePageState extends State<TimelinePage> {
   late ViewPB _currentView = widget.view;
   late final ViewListener _viewListener = ViewListener(viewId: widget.view.id);
   late DateTime _rangeStart;
+  bool? _persianLocale;
   final ScrollController _chartScrollController = ScrollController();
   final ScrollController _headerScrollController = ScrollController();
   final ScrollController _verticalScrollController = ScrollController();
@@ -142,6 +144,8 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _categoryLoading = false;
   bool _savingDependency = false;
 
+  bool get _usesPersianCalendar => _persianLocale ?? false;
+
   bool _canLink(String source, String target) =>
       !_savingDependency && _dependencies?.enabled == true &&
       _dependencies!.canAdd(target, source) &&
@@ -159,7 +163,7 @@ class _TimelinePageState extends State<TimelinePage> {
       if (mounted && widget.view.id == viewId) setState(() => _dependencies = graph);
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text(dependencyText(context, 'ایجاد وابستگی تأیید نشد', 'Dependency could not be saved'))));
+        content: Text('databaseTimeline.dependencySaveFailed'.tr())));
     } finally { if (mounted) setState(() => _savingDependency = false); }
   }
 
@@ -179,10 +183,14 @@ class _TimelinePageState extends State<TimelinePage> {
   bool get _hourly => TimelineCalendar.hourly(_settings.scale);
 
   String _scaleLabel(TimelineScale scale) => switch (scale) {
-    TimelineScale.hours => 'ساعت‌ها', TimelineScale.day => 'روز',
-    TimelineScale.week => 'هفته', TimelineScale.biWeek => 'دو هفته',
-    TimelineScale.month => 'ماه', TimelineScale.quarter => 'فصل',
-    TimelineScale.year => 'سال', TimelineScale.fiveYears => '۵ سال',
+    TimelineScale.hours => 'databaseTimeline.scale_hours'.tr(),
+    TimelineScale.day => 'databaseTimeline.scale_day'.tr(),
+    TimelineScale.week => 'databaseTimeline.scale_week'.tr(),
+    TimelineScale.biWeek => 'databaseTimeline.scale_biWeek'.tr(),
+    TimelineScale.month => 'databaseTimeline.scale_month'.tr(),
+    TimelineScale.quarter => 'databaseTimeline.scale_quarter'.tr(),
+    TimelineScale.year => 'databaseTimeline.scale_year'.tr(),
+    TimelineScale.fiveYears => 'databaseTimeline.scale_fiveYears'.tr(),
   };
 
   double _xForDate(DateTime date, {bool timed = false}) {
@@ -228,6 +236,7 @@ class _TimelinePageState extends State<TimelinePage> {
     _chartScrollController.addListener(_syncHeaderScroll);
     _settings = TimelineViewSettings.fromExtra(widget.view.extra);
     _showTaskTable = _settings.showTable;
+    _rangeStart = DateTime.now();
     _readDependencies(widget.view.extra);
     _openMode = _readOpenMode(widget.view.extra);
     _viewListener.start(onViewUpdated: (view) {
@@ -255,7 +264,6 @@ class _TimelinePageState extends State<TimelinePage> {
         _openMode = _readOpenMode(view.extra);
       });
     });
-    _rangeStart = _startForScale(DateTime.now(), _settings.scale);
     unawaited(_loadSourceTitle());
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
@@ -284,6 +292,19 @@ class _TimelinePageState extends State<TimelinePage> {
     );
     widget.databaseController
         .addListener(onDatabaseChanged: _databaseCallbacks);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isPersian = context.locale.languageCode == 'fa';
+    final previous = _persianLocale;
+    _persianLocale = isPersian;
+    if (previous == null) {
+      _rangeStart = _startForScale(DateTime.now(), _settings.scale);
+    } else if (previous != isPersian) {
+      _rangeStart = _startForScale(_rangeStart, _settings.scale);
+    }
   }
 
   @override
@@ -412,11 +433,11 @@ class _TimelinePageState extends State<TimelinePage> {
           child: TextField(autofocus: true, onChanged: (value) {
             setState(() => _searchQuery = value.trim());
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
-          }, decoration: const InputDecoration(hintText: 'جست‌وجوی عنوان وظایف', prefixIcon: Icon(Icons.search), isDense: true))),
+          }, decoration: InputDecoration(hintText: 'databaseTimeline.searchHint'.tr(), prefixIcon: const Icon(Icons.search), isDense: true))),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
         if (_dateReadErrors.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-          Expanded(child: Text('خواندن تاریخ ${_persianDigits(_dateReadErrors.length.toString())} ردیف ناموفق بود.')),
-          TextButton(onPressed: _refreshDates, child: const Text('تلاش مجدد')),
+          Expanded(child: Text('databaseTimeline.readDateFailed'.tr(args: [_localizedDigits(_dateReadErrors.length.toString())]))),
+          TextButton(onPressed: _refreshDates, child: Text('databaseTimeline.retry'.tr())),
         ])),
         if (selectedField == null)
           if (widget.shrinkWrap)
@@ -465,21 +486,40 @@ class _TimelinePageState extends State<TimelinePage> {
     bool moreDates,
   ) {
     final colors = Theme.of(context).colorScheme;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Theme(
       data: databaseFeatureTheme(context),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 4),
         child: Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            IconButton(tooltip: _showTaskTable ? 'مخفی کردن جدول' : 'نمایش جدول',
+            IconButton(
+              tooltip: _showTaskTable
+                  ? 'databaseTimeline.hideTable'.tr()
+                  : 'databaseTimeline.showTable'.tr(),
               onPressed: _savingTableVisibility || _savingLayout ? null : () => _toggleTaskTable(editable),
-              icon: Icon(_showTaskTable ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left, size: 18)),
+              icon: Icon(
+                _showTaskTable
+                    ? (isRtl
+                        ? Icons.keyboard_double_arrow_left
+                        : Icons.keyboard_double_arrow_right)
+                    : (isRtl
+                        ? Icons.keyboard_double_arrow_right
+                        : Icons.keyboard_double_arrow_left),
+                size: 18,
+              ),
+            ),
             if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
             Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
               style: Theme.of(context).textTheme.bodySmall),
             PopupMenuButton<TimelineScale>(
-              enabled: !_savingLayout && !_savingScale && _activeDateDrag == null && _creationAnchor == null, tooltip: 'مقیاس زمان', onSelected: (scale) => _saveScale(scale, editable: editable),
+              enabled: !_savingLayout &&
+                  !_savingScale &&
+                  _activeDateDrag == null &&
+                  _creationAnchor == null,
+              tooltip: 'databaseTimeline.scale'.tr(),
+              onSelected: (scale) => _saveScale(scale, editable: editable),
               itemBuilder: (_) => [for (final scale in TimelineScale.values)
                 PopupMenuItem(value: scale, child: Row(children: [
                   SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
@@ -488,21 +528,44 @@ class _TimelinePageState extends State<TimelinePage> {
               child: Padding(padding: const EdgeInsets.all(8), child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(_scaleLabel(_settings.scale)), const Icon(Icons.expand_more, size: 16),
               ]))),
-            IconButton(tooltip: 'بازه قبلی', onPressed: () => _moveRange(-1), icon: const Icon(Icons.chevron_left, size: 20)),
-            TextButton(onPressed: () => _goToDate(DateTime.now()), child: const Text('امروز')),
-            IconButton(tooltip: 'بازه بعدی', onPressed: () => _moveRange(1), icon: const Icon(Icons.chevron_right, size: 20)),
+            IconButton(
+              tooltip: 'databaseTimeline.previousRange'.tr(),
+              onPressed: () => _moveRange(-1),
+              icon: Icon(
+                isRtl ? Icons.chevron_right : Icons.chevron_left,
+                size: 20,
+              ),
+            ),
+            TextButton(onPressed: () => _goToDate(DateTime.now()), child: Text('databaseTimeline.today'.tr())),
+            IconButton(
+              tooltip: 'databaseTimeline.nextRange'.tr(),
+              onPressed: () => _moveRange(1),
+              icon: Icon(
+                isRtl ? Icons.chevron_left : Icons.chevron_right,
+                size: 20,
+              ),
+            ),
             TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
-              child: Text('بدون تاریخ (${_persianDigits(undatedRows.length.toString())}${moreDates ? '+' : ''})')),
-            IconButton(tooltip: 'جست‌وجوی وظایف', icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
+              child: Text('databaseTimeline.noDateCount'.tr(args: [
+                _localizedDigits(undatedRows.length.toString()),
+                moreDates ? '+' : '',
+              ]))),
+            IconButton(
+              tooltip: 'databaseTimeline.search'.tr(),
+              icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
               onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; })),
             TextButton.icon(onPressed: _calendarBusy ? null : _openCalendar,
-              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: const Text('مدیریت در تقویم')),
-            IconButton(tooltip: 'رفتن به تاریخ', icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: Text('databaseTimeline.openCalendar'.tr())),
+            IconButton(
+              tooltip: 'databaseTimeline.goToDate'.tr(),
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
               onPressed: () async {
                 final date = await _pickDate(_rangeStart);
                 if (mounted && date != null) _goToDate(date);
               }),
-            IconButton(tooltip: 'تنظیمات چیدمان', icon: const Icon(Icons.tune, size: 20),
+            IconButton(
+              tooltip: 'databaseTimeline.layoutSettings'.tr(),
+              icon: const Icon(Icons.tune, size: 20),
               onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
             if (!UniversalPlatform.isMobile)
               AppFlowyPopover(
@@ -511,7 +574,11 @@ class _TimelinePageState extends State<TimelinePage> {
                 direction: PopoverDirection.bottomWithCenterAligned,
                 offset: const Offset(0, 8),
                 triggerActions: PopoverTriggerFlags.none,
-                child: IconButton(tooltip: 'نمایش ویژگی‌ها', onPressed: _propertySettingsController.show, icon: const Icon(Icons.visibility_outlined, size: 18)),
+                child: IconButton(
+                  tooltip: 'databaseTimeline.showProperties'.tr(),
+                  onPressed: _propertySettingsController.show,
+                  icon: const Icon(Icons.visibility_outlined, size: 18),
+                ),
                 popupBuilder: (_) => DatabaseCardPropertyVisibilitySettings(
                   databaseController: widget.databaseController,
                   settingsKey: appFlowyTimelineViewSettingsKey,
@@ -520,7 +587,7 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             FilledButton.icon(onPressed: editable && selectedField != null && !_creatingRow
                 ? () => _createRowOnDate(context, selectedField, _startOfDay(DateTime.now())) : null,
-              icon: const Icon(Icons.add, size: 16), label: const Text('جدید')),
+              icon: const Icon(Icons.add, size: 16), label: Text('databaseTimeline.newTask'.tr())),
           ])),
     );
   }
@@ -556,12 +623,14 @@ class _TimelinePageState extends State<TimelinePage> {
       }
       if (!mounted) return;
       if (matches.isEmpty) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('برای این دیتابیس هنوز نمای تقویم وجود ندارد. از منوی نمای جدید، تقویم بسازید.')));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseTimeline.calendarUnavailable'.tr())),
+        );
         return;
       }
       final selected = matches.length == 1 ? matches.first :
         await showDatabaseFeatureDialog<ViewPB>(context: context, builder: (context) => AlertDialog(
-          title: const Text('انتخاب نمای تقویم'), content: SizedBox(width: 350, height: 260,
+          title: Text('databaseTimeline.chooseCalendarView'.tr()), content: SizedBox(width: 350, height: 260,
             child: ListView(children: [for (final view in matches) ListTile(title: Text(view.name),
               leading: const Icon(Icons.calendar_month), onTap: () => Navigator.pop(context, view))])),
         ));
@@ -571,7 +640,11 @@ class _TimelinePageState extends State<TimelinePage> {
       final view = fresh.getOrThrow();
       getIt<TabsBloc>().add(TabsEvent.openPlugin(plugin: view.plugin(), view: view));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('باز کردن نمای تقویم ناموفق بود.')));
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseTimeline.openCalendarFailed'.tr())),
+        );
+      }
     } finally { if (mounted) setState(() => _calendarBusy = false); }
   }
 
@@ -605,7 +678,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<DateTime?> _pickDate(DateTime initial) => showAppFlowyDatePicker(
     context: context, initialDate: initial, firstDate: DateTime(1900), lastDate: DateTime(2200),
-    forcePersian: true,
+    forcePersian: _usesPersianCalendar,
   );
 
   Future<void> _showUndated(List<RowInfo> rows, FieldInfo field, bool editable, bool more) async {
@@ -613,20 +686,33 @@ class _TimelinePageState extends State<TimelinePage> {
     final primary = _gridBloc.state.fields.firstWhereOrNull((f) => f.isPrimary);
     final titles = <String, Future<String>>{};
     await showDatabaseFeatureDialog<void>(context: pageContext, builder: (dialogContext) => AlertDialog(
-      title: Text('بدون تاریخ (${_persianDigits(rows.length.toString())}${more ? '+' : ''})'),
+      title: Text('databaseTimeline.noDateCount'.tr(args: [
+        _localizedDigits(rows.length.toString()),
+        more ? '+' : '',
+      ])),
       content: SizedBox(width: 440, height: 360, child: Column(children: [
-        if (more) const Text('شمارش مربوط به ردیف‌های بارگیری‌شده است.'),
-        Expanded(child: rows.isEmpty ? const Center(child: Text('وظیفه بدون تاریخ در این بخش نیست.'))
+        if (more) Text('databaseTimeline.undatedRowsHint'.tr()),
+        Expanded(child: rows.isEmpty ? Center(child: Text('databaseTimeline.undatedEmpty'.tr()))
           : ListView.builder(itemCount: rows.length, itemBuilder: (_, index) {
             final row = rows[index];
             return Row(children: [
               Expanded(child: ListTile(dense: true, title: FutureBuilder<String>(
                 future: titles.putIfAbsent(row.rowId, () async {
-                  if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) return 'بدون عنوان';
+                  if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) {
+                    return 'databaseTimeline.untitled'.tr();
+                  }
                   return _readTitle(row.rowId, primary.id);
-                }), builder: (context, snap) => Text(snap.hasError ? 'خواندن ناموفق' : snap.data?.isNotEmpty == true ? snap.data! : 'بدون عنوان')),
+                }), builder: (context, snap) => Text(
+                  snap.hasError
+                      ? 'databaseTimeline.readTitleFailed'.tr()
+                      : snap.data?.isNotEmpty == true
+                          ? snap.data!
+                          : 'databaseTimeline.untitled'.tr(),
+                )),
                 onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); })),
-              if (editable) IconButton(tooltip: 'تعیین تاریخ شمسی', icon: const Icon(Icons.event_available, size: 18),
+              if (editable) IconButton(
+                tooltip: 'databaseTimeline.setDate'.tr(),
+                icon: const Icon(Icons.event_available, size: 18),
                 onPressed: () async {
                   Navigator.pop(dialogContext);
                   final date = await _pickDate(DateTime.now());
@@ -645,9 +731,9 @@ class _TimelinePageState extends State<TimelinePage> {
                 }),
             ]);
           })),
-        if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: const Text('بارگیری ردیف‌های بیشتر')),
+        if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: Text('databaseTimeline.loadMoreRows'.tr())),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr()))],
     ));
   }
 
@@ -661,51 +747,51 @@ class _TimelinePageState extends State<TimelinePage> {
     final categoryFields = _gridBloc.state.fields.where(_supportsCategory).toList();
     final result = await showDatabaseFeatureDialog<(TimelineViewSettings, DatabasePageOpenMode)>(
       context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, update) =>
-        AlertDialog(title: const Text('چیدمان گانت'),
+        AlertDialog(title: Text('databaseTimeline.layoutTitle'.tr()),
           content: SizedBox(width: 380, child: SingleChildScrollView(child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.view_timeline_outlined),
-                title: const Text('چیدمان'), trailing: const Text('گانت')),
+                title: Text('databaseTimeline.layout'.tr()), trailing: Text('databaseTimeline.name'.tr())),
               const Divider(),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش عنوان منبع داده'), value: draft.showSourceTitle,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showSourceTitle'.tr()), value: draft.showSourceTitle,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showSourceTitle: v)) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش آیکون صفحه'), value: draft.showPageIcon,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showPageIcon'.tr()), value: draft.showPageIcon,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showPageIcon: v)) : null),
               DropdownButtonFormField<String>(value: startId, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'نمایش گانت براساس'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.timelineBy'.tr()),
                 items: [for (final field in fields) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 onChanged: editable ? (id) => update(() { startId = id; if (endId == id) endId = null; }) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('تاریخ شروع و پایان جداگانه'), value: endId != null,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.separateStartEndDates'.tr()), value: endId != null,
                 onChanged: editable && fields.any((f) => f.id != startId) && startId != null ? (v) => update(() {
                   endId = v ? fields.firstWhere((f) => f.id != startId).id : null;
                 }) : null),
               if (endId != null) DropdownButtonFormField<String>(value: endId, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'ویژگی تاریخ پایان'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.endDateProperty'.tr()),
                 items: [for (final field in fields.where((f) => f.id != startId)) DropdownMenuItem(value: field.id, child: Text(field.name))],
                 onChanged: editable ? (id) => update(() => endId = id) : null),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('نمایش جدول'), value: draft.showTable,
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showTable'.tr()), value: draft.showTable,
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(showTable: v)) : null),
               DropdownButtonFormField<DatabasePageOpenMode>(value: mode, isExpanded: true,
-                decoration: const InputDecoration(labelText: 'باز کردن صفحات در'),
+                decoration: InputDecoration(labelText: 'databaseTimeline.openPagesIn'.tr()),
                 items: [for (final item in DatabasePageOpenMode.values)
                   DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr()))],
                 onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.groupFieldId) ? draft.groupFieldId! : '', isExpanded: true,
-                decoration: const InputDecoration(labelText: 'گروه‌بندی'),
-                items: [const DropdownMenuItem(value: '', child: Text('بدون گروه‌بندی')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                decoration: InputDecoration(labelText: 'databaseTimeline.groupBy'.tr()),
+                items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.noGrouping'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(groupFieldId: v, clearGroupFieldId: v == null || v.isEmpty)) : null),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.colorFieldId) ? draft.colorFieldId! : '', isExpanded: true,
-                decoration: const InputDecoration(labelText: 'رنگ‌بندی بر اساس ویژگی'),
-                items: [const DropdownMenuItem(value: '', child: Text('پیش‌فرض')), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
+                decoration: InputDecoration(labelText: 'databaseTimeline.colorByProperty'.tr()),
+                items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.defaultValue'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
                 onChanged: editable ? (v) => update(() => draft = draft.copyWith(colorFieldId: v, clearColorFieldId: v == null || v.isEmpty)) : null),
               const Divider(),
               ProjectDatabaseSettings(controller: widget.databaseController),
             ]))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن')),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr())),
             if (editable) FilledButton(onPressed: () => Navigator.pop(dialogContext, (
               draft.copyWith(dateFieldId: startId, endDateFieldId: endId, clearEndDateFieldId: endId == null), mode)),
-              child: const Text('ذخیره')),
+              child: Text('databaseTimeline.save'.tr())),
           ],
         )));
     if (result == null || !mounted || _savingLayout) return;
@@ -738,7 +824,11 @@ class _TimelinePageState extends State<TimelinePage> {
       _invalidateCategories();
       _refreshDates();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ذخیره چیدمان ناموفق بود.')));
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseTimeline.layoutSaveFailed'.tr())),
+        );
+      }
     } finally { if (mounted) setState(() => _savingLayout = false); }
   }
 
@@ -885,7 +975,7 @@ class _TimelinePageState extends State<TimelinePage> {
         Row(children: [
           if (tableWidth > 0) tableCell(
             Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text('نام وظیفه',
+              child: Text('databaseTimeline.taskName'.tr(),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
             height: _headerHeight,
           ),
@@ -956,7 +1046,7 @@ class _TimelinePageState extends State<TimelinePage> {
               border: Border.all(color: colors.primary), borderRadius: BorderRadius.circular(4)))),
           if (first == null) PositionedDirectional(start: 8, top: 4, bottom: 4, child: IgnorePointer(
             child: Row(children: [Icon(Icons.add, size: 16, color: colors.onSurfaceVariant), const SizedBox(width: 4),
-              Text('جدید؛ کلیک یا کشیدن برای تعیین بازه', style: TextStyle(color: colors.onSurfaceVariant))]))),
+              Text('databaseTimeline.creationHint'.tr(), style: TextStyle(color: colors.onSurfaceVariant))]))),
         ]))),
     );
   }
@@ -991,17 +1081,29 @@ class _TimelinePageState extends State<TimelinePage> {
             try {
               final result = await CellBackendService.getCell(viewId: widget.view.id,
                 cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
-              if (result.isFailure) return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن'));
+              if (result.isFailure) {
+                return MapEntry(
+                  row.rowId,
+                  _TimelineCategory('__error', 'databaseTimeline.categoryReadFailed'.tr()),
+                );
+              }
               final data = result.getOrThrow().data;
               if (field.fieldType == FieldType.Checkbox) {
                 final checked = data.isNotEmpty && CheckboxCellDataPB.fromBuffer(data).isChecked;
-                return MapEntry(row.rowId, _TimelineCategory(checked ? 'yes' : 'no', checked ? 'انجام‌شده' : 'انجام‌نشده',
+                return MapEntry(row.rowId, _TimelineCategory(checked ? 'yes' : 'no', checked
+                    ? 'databaseTimeline.completed'.tr()
+                    : 'databaseTimeline.notCompleted'.tr(),
                   checked ? SelectOptionColorPB.Green : null));
               }
               final option = data.isEmpty ? null : SelectOptionCellDataPB.fromBuffer(data).selectOptions.firstOrNull;
-              return MapEntry(row.rowId, option == null ? const _TimelineCategory('__empty', 'بدون مقدار') :
+              return MapEntry(row.rowId, option == null ? _TimelineCategory('__empty', 'databaseTimeline.noValue'.tr()) :
                 _TimelineCategory(option.id, option.name, option.color));
-            } catch (_) { return MapEntry(row.rowId, const _TimelineCategory('__error', 'خطا در خواندن')); }
+            } catch (_) {
+              return MapEntry(
+                row.rowId,
+                _TimelineCategory('__error', 'databaseTimeline.categoryReadFailed'.tr()),
+              );
+            }
           }));
           if (!mounted || generation != _categoryGeneration) return;
           setState(() => map.addEntries(batch));
@@ -1025,7 +1127,8 @@ class _TimelinePageState extends State<TimelinePage> {
     final labels = <String, _TimelineCategory>{};
     final members = <String, List<RowInfo>>{};
     for (final row in rows) {
-      final cat = _categories[groupId]?[row.rowId] ?? const _TimelineCategory('__pending', 'در حال خواندن');
+      final cat = _categories[groupId]?[row.rowId] ??
+          _TimelineCategory('__pending', 'databaseTimeline.loadingValue'.tr());
       labels[cat.id] = cat;
       members.putIfAbsent(cat.id, () => []).add(row);
     }
@@ -1044,7 +1147,7 @@ class _TimelinePageState extends State<TimelinePage> {
           Icon(Icons.circle, size: 10, color: category.color!.toColor(context)), const SizedBox(width: 5),
         ],
         Flexible(child: Text(category.name, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
-        const SizedBox(width: 8), Text(_persianDigits(section.count.toString()), style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(width: 8), Text(_localizedDigits(section.count.toString()), style: Theme.of(context).textTheme.bodySmall),
       ])));
   }
 
@@ -1062,11 +1165,17 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Widget _expandTaskButton(SubItemEntry entry) => SizedBox(width: 24, height: 28, child: IconButton(
     padding: EdgeInsets.zero, iconSize: 16,
-    tooltip: _collapsedTasks.contains(entry.id) ? 'باز کردن زیرمجموعه‌ها' : 'بستن زیرمجموعه‌ها',
+    tooltip: _collapsedTasks.contains(entry.id)
+        ? 'databaseTimeline.expandChildren'.tr()
+        : 'databaseTimeline.collapseChildren'.tr(),
     onPressed: () => setState(() {
       if (!_collapsedTasks.add(entry.id)) _collapsedTasks.remove(entry.id);
     }),
-    icon: Icon(_collapsedTasks.contains(entry.id) ? Icons.chevron_left : Icons.expand_more),
+    icon: Icon(_collapsedTasks.contains(entry.id)
+        ? (Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_right
+            : Icons.chevron_left)
+        : Icons.expand_more),
   ));
 
   Widget _buildLaneGrid(BuildContext context) {
@@ -1078,7 +1187,7 @@ class _TimelinePageState extends State<TimelinePage> {
         start: _rangeStart,
         count: _visibleDays,
         dayWidth: _dayWidth,
-        persian: true,
+        persian: _usesPersianCalendar,
         hourly: _hourly,
         gridColor: colors.outlineVariant.withValues(alpha: .55),
         weekendColor: colors.surfaceContainerHighest.withValues(alpha: .25),
@@ -1101,17 +1210,27 @@ class _TimelinePageState extends State<TimelinePage> {
     var start = 0;
     while (start < _visibleDays) {
       final first = _addCalendarDays(_rangeStart, start);
-      final j = Jalali.fromDateTime(first);
+      final firstYear = _calendarYear(first);
+      final firstMonth = _calendarMonth(first);
       var end = start + 1;
       while (end < _visibleDays) {
         final next = _addCalendarDays(_rangeStart, end);
-        final nextJalali = Jalali.fromDateTime(next);
-        if (_settings.scale == TimelineScale.fiveYears ? nextJalali.year != j.year : nextJalali.month != j.month) break;
+        if (_settings.scale == TimelineScale.fiveYears
+            ? _calendarYear(next) != firstYear
+            : _calendarMonth(next) != firstMonth ||
+                _calendarYear(next) != firstYear) {
+          break;
+        }
         end++;
       }
-      final name = _settings.scale == TimelineScale.fiveYears ? _persianDigits(j.formatter.y)
-          : _hourly ? '${_persianDigits(j.formatter.d)} ${j.formatter.mN} ${_persianDigits(j.formatter.y)}'
-          : '${j.formatter.mN} ${_persianDigits(j.formatter.y)}';
+      final yearLabel = _localizedDigits(firstYear.toString());
+      final monthLabel = _calendarMonthName(first);
+      final name = _settings.scale == TimelineScale.fiveYears
+          ? yearLabel
+          : _hourly
+              ? '${_localizedDigits(_calendarDay(first).toString())} '
+                  '$monthLabel $yearLabel'
+              : '$monthLabel $yearLabel';
       groups.add(Container(
         width: (end - start) * _dayWidth,
         alignment: AlignmentDirectional.centerStart,
@@ -1135,15 +1254,15 @@ class _TimelinePageState extends State<TimelinePage> {
               for (var hour = 0; hour < 24; hour++)
                 Container(width: _dayWidth / 24, alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
-                  child: Text(_persianDigits('${hour.toString().padLeft(2, '0')}:۰۰'),
+                  child: Text(_localizedDigits('${hour.toString().padLeft(2, '0')}:00'),
                     style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant))),
           if (_settings.scale == TimelineScale.fiveYears)
             for (var month = 0; month < 60; month++)
               Builder(builder: (context) {
-                final date = TimelineCalendar.addMonths(_rangeStart, month);
-                final end = TimelineCalendar.addMonths(date, 1);
+                final date = _addCalendarMonths(_rangeStart, month);
+                final end = _addCalendarMonths(date, 1);
                 return Container(width: _calendarDaysBetween(date, end) * _dayWidth,
-                  alignment: Alignment.center, child: Text(Jalali.fromDateTime(date).formatter.mN,
+                  alignment: Alignment.center, child: Text(_calendarMonthName(date),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall));
               }),
           if (!_hourly && _settings.scale != TimelineScale.fiveYears)
@@ -1152,7 +1271,7 @@ class _TimelinePageState extends State<TimelinePage> {
               final date = _addCalendarDays(_rangeStart, index);
               final count = math.min(step, _visibleDays - index);
               final isToday = step == 1 && _sameDay(date, today);
-              final label = _settings.scale == TimelineScale.fiveYears ? Jalali.fromDateTime(date).formatter.mN
+              final label = _settings.scale == TimelineScale.fiveYears ? _calendarMonthName(date)
                   : step == 1 && (_settings.scale == TimelineScale.week || _settings.scale == TimelineScale.biWeek)
                   ? '${_weekdayLabel(date)} ${_dayNumberLabel(date)}'
                   : _dayNumberLabel(date);
@@ -1338,7 +1457,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 feedback: Material(type:MaterialType.transparency,child:Icon(Icons.link,
                   color:Theme.of(context).colorScheme.primary,size:24)),
                 child: Tooltip(
-                  message: dependencyText(context,'برای اتصال به وظیفه بعدی بکشید','Drag to connect the next task'),
+                  message: 'databaseTimeline.connectNextTask'.tr(),
                   child: IconButton(
                     padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:22,height:22),
                     iconSize:16,icon:const Icon(Icons.link),
@@ -1355,13 +1474,15 @@ class _TimelinePageState extends State<TimelinePage> {
               child: IgnorePointer(
                 ignoring: false,
                 child: Tooltip(
-                  message: dependencyText(context,
-                    '${prerequisites.length} پیش‌نیاز، ${conflicts} تداخل تاریخ، ${unknown} تاریخ نامشخص',
-                    '${prerequisites.length} prerequisites, ${conflicts} date conflicts, ${unknown} unknown dates'),
+                  message: 'databaseTimeline.dependencySummary'.tr(args: [
+                    _localizedDigits(prerequisites.length.toString()),
+                    _localizedDigits(conflicts.toString()),
+                    _localizedDigits(unknown.toString()),
+                  ]),
                   child: Semantics(
-                    label: dependencyText(context,
-                      conflicts > 0 ? 'تداخل تاریخ پیش‌نیاز' : 'دارای پیش‌نیاز',
-                      conflicts > 0 ? 'Dependency date conflict' : 'Has prerequisite'),
+                    label: conflicts > 0
+                        ? 'databaseTimeline.dependencyDateConflict'.tr()
+                        : 'databaseTimeline.hasPrerequisite'.tr(),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: conflicts > 0 ? Theme.of(context).colorScheme.errorContainer
@@ -2000,11 +2121,19 @@ class _TimelinePageState extends State<TimelinePage> {
           }
         }
       } catch (_) { complete = false; }
-      if (!complete && mounted) ScaffoldMessenger.maybeOf(this.context)?.showSnackBar(const SnackBar(content: Text('وظیفه ساخته شد؛ ذخیره کامل بازه تأیید نشد.')));
+      if (!complete && mounted) {
+        ScaffoldMessenger.maybeOf(this.context)?.showSnackBar(
+          SnackBar(content: Text('databaseTimeline.partialDateSave'.tr())),
+        );
+      }
     }
     if (mounted && context.mounted) { _refreshDates(); _goToDate(date); unawaited(_openRowNow(context, row)); }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('ایجاد وظیفه ناموفق بود.')));
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseTimeline.createFailed'.tr())),
+        );
+      }
     } finally { if (mounted) setState(() => _creatingRow = false); }
   }
 
@@ -2207,7 +2336,12 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _moveRange(int step) {
-    final nextRangeStart = TimelineCalendar.advance(_rangeStart, _settings.scale, step);
+    final nextRangeStart = TimelineCalendar.advance(
+      _rangeStart,
+      _settings.scale,
+      step,
+      persian: _usesPersianCalendar,
+    );
     setState(() => _rangeStart = nextRangeStart);
     _jumpChartToStart();
   }
@@ -2271,22 +2405,68 @@ class _TimelinePageState extends State<TimelinePage> {
         range.start.isBefore(_rangeEndExclusive);
   }
 
-  String _formatTaskDate(DateTime date) => TimelineCalendar.dateLabel(date, includeTime: _hourly);
+  String _formatTaskDate(DateTime date) {
+    if (_usesPersianCalendar) {
+      return TimelineCalendar.dateLabel(date, includeTime: _hourly);
+    }
+
+    final locale = context.locale.toLanguageTag();
+    final dateLabel = DateFormat.yMd(locale).format(date);
+    return _hourly ? '$dateLabel ${DateFormat.jm(locale).format(date)}' : dateLabel;
+  }
 
   String _formatRangeLabel() {
     final end = _addCalendarDays(_rangeEndExclusive, -1);
+    if (!_usesPersianCalendar) {
+      final dateFormat = DateFormat.yMMMd(context.locale.toLanguageTag());
+      final first = dateFormat.format(_rangeStart);
+      if (_hourly) return first;
+      return '$first – ${dateFormat.format(end)}';
+    }
+
     final first = Jalali.fromDateTime(_rangeStart).formatter;
     final last = Jalali.fromDateTime(end).formatter;
-    if (_hourly) return '${_persianDigits(first.d)} ${first.mN} ${_persianDigits(first.y)}';
-    return '${_persianDigits(first.d)} ${first.mN} ${_persianDigits(first.y)} – '
-        '${_persianDigits(last.d)} ${last.mN} ${_persianDigits(last.y)}';
+    if (_hourly) return '${_localizedDigits(first.d)} ${first.mN} ${_localizedDigits(first.y)}';
+    return '${_localizedDigits(first.d)} ${first.mN} ${_localizedDigits(first.y)} – '
+        '${_localizedDigits(last.d)} ${last.mN} ${_localizedDigits(last.y)}';
   }
 
-  String _weekdayLabel(DateTime date) => const ['ی', 'د', 'س', 'چ', 'پ', 'ج', 'ش'][date.weekday % 7];
-  String _dayNumberLabel(DateTime date) => _persianDigits(Jalali.fromDateTime(date).formatter.d);
-  DateTime _startForScale(DateTime date, TimelineScale scale) => TimelineCalendar.start(date, scale);
-  DateTime _endExclusiveFor(DateTime start) => TimelineCalendar.advance(start, _settings.scale, 1);
+  String _weekdayLabel(DateTime date) =>
+      DateFormat.E(context.locale.toLanguageTag()).format(date);
+
+  String _dayNumberLabel(DateTime date) =>
+      _localizedDigits(_calendarDay(date).toString());
+
+  int _calendarYear(DateTime date) => _usesPersianCalendar
+      ? Jalali.fromDateTime(date).year
+      : date.year;
+
+  int _calendarMonth(DateTime date) => _usesPersianCalendar
+      ? Jalali.fromDateTime(date).month
+      : date.month;
+
+  int _calendarDay(DateTime date) => _usesPersianCalendar
+      ? Jalali.fromDateTime(date).day
+      : date.day;
+
+  String _calendarMonthName(DateTime date) => _usesPersianCalendar
+      ? Jalali.fromDateTime(date).formatter.mN
+      : DateFormat.MMMM(context.locale.toLanguageTag()).format(date);
+
+  DateTime _startForScale(DateTime date, TimelineScale scale) =>
+      TimelineCalendar.start(date, scale, persian: _usesPersianCalendar);
+
+  DateTime _endExclusiveFor(DateTime start) => TimelineCalendar.advance(
+        start,
+        _settings.scale,
+        1,
+        persian: _usesPersianCalendar,
+      );
+
   DateTime _addCalendarDays(DateTime date, int days) => TimelineCalendar.addDays(date, days);
+
+  DateTime _addCalendarMonths(DateTime date, int months) =>
+      TimelineCalendar.addMonths(date, months, persian: _usesPersianCalendar);
 
   int _calendarDaysBetween(DateTime start, DateTime end) {
     return TimelineGeometry.daysBetween(start, end);
@@ -2303,7 +2483,8 @@ class _TimelinePageState extends State<TimelinePage> {
       first.month == second.month &&
       first.day == second.day;
 
-  String _persianDigits(String value) => TimelineCalendar.digits(value);
+  String _localizedDigits(String value) =>
+      _usesPersianCalendar ? TimelineCalendar.digits(value) : value;
 
 }
 
@@ -2415,13 +2596,16 @@ class _TimelineLaneGridPainter extends CustomPainter {
     final shade = Paint()..color = weekendColor;
     final line = Paint()..color = gridColor..strokeWidth = .7;
     if (dayWidth < 8) {
-      var month = Jalali.fromDateTime(start);
-      var date = Jalali(month.year, month.month).toDateTime();
+      var monthStart = DateTime(start.year, start.month);
+      if (persian) {
+        final month = Jalali.fromDateTime(start);
+        monthStart = Jalali(month.year, month.month).toDateTime();
+      }
       for (var i = 0; i <= 61; i++) {
-        final index = TimelineGeometry.daysBetween(start, date);
+        final index = TimelineGeometry.daysBetween(start, monthStart);
         if (index > count) break;
         if (index >= 0) canvas.drawLine(Offset(index * dayWidth, 0), Offset(index * dayWidth, size.height), line);
-        date = TimelineCalendar.addMonths(date, 1);
+        monthStart = TimelineCalendar.addMonths(monthStart, 1, persian: persian);
       }
       canvas.drawLine(Offset(0, size.height - .5), Offset(size.width, size.height - .5), line);
       return;

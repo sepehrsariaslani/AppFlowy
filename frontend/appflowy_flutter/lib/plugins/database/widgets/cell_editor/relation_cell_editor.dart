@@ -24,6 +24,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../application/cell/bloc/relation_cell_bloc.dart';
 import '../../application/cell/bloc/relation_row_search_bloc.dart';
+import '../../application/cell/bloc/relation_row_search_paging.dart';
 
 class RelationCellEditor extends StatelessWidget {
   const RelationCellEditor({
@@ -122,91 +123,165 @@ class _RelationCellEditorContentState
         buildWhen: (previous, current) =>
             !listEquals(previous.filteredRows, current.filteredRows),
         builder: (context, state) {
-          final selected = <RelatedRowDataPB>[];
-          final unselected = <RelatedRowDataPB>[];
-          for (final row in state.filteredRows) {
-            if (widget.selectedRowIds.contains(row.rowId)) {
-              selected.add(row);
-            } else {
-              unselected.add(row);
-            }
-          }
-          return TextFieldTapRegion(
-            child: CustomScrollView(
-              shrinkWrap: true,
-              slivers: [
-                _CellEditorTitle(
-                  databaseMeta: widget.relatedDatabaseMeta,
-                ),
-                _SearchField(
-                  focusNode: focusNode,
-                  textEditingController: textEditingController,
-                ),
-                const SliverToBoxAdapter(
-                  child: TypeOptionSeparator(spacing: 0.0),
-                ),
-                if (state.filteredRows.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(6.0) +
-                          GridSize.typeOptionContentInsets,
-                      child: FlowyText.regular(
-                        LocaleKeys.grid_relation_emptySearchResult.tr(),
-                        color: Theme.of(context).hintColor,
-                      ),
-                    ),
-                  ),
-                if (selected.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6.0) +
-                          GridSize.typeOptionContentInsets,
-                      child: FlowyText.regular(
-                        LocaleKeys.grid_relation_linkedRowListLabel.plural(
-                          selected.length,
-                          namedArgs: {'count': '${selected.length}'},
-                        ),
-                        fontSize: 11,
-                        overflow: TextOverflow.ellipsis,
-                        color: Theme.of(context).hintColor,
-                      ),
-                    ),
-                  ),
-                  _RowList(
-                    databaseId: widget.relatedDatabaseMeta.databaseId,
-                    rows: selected,
-                    isSelected: true,
-                  ),
-                  const SliverToBoxAdapter(
-                    child: VSpace(4.0),
-                  ),
-                ],
-                if (unselected.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6.0) +
-                          GridSize.typeOptionContentInsets,
-                      child: FlowyText.regular(
-                        LocaleKeys.grid_relation_unlinkedRowListLabel.tr(),
-                        fontSize: 11,
-                        overflow: TextOverflow.ellipsis,
-                        color: Theme.of(context).hintColor,
-                      ),
-                    ),
-                  ),
-                  _RowList(
-                    databaseId: widget.relatedDatabaseMeta.databaseId,
-                    rows: unselected,
-                    isSelected: false,
-                  ),
-                  const SliverToBoxAdapter(
-                    child: VSpace(4.0),
-                  ),
-                ],
-              ],
-            ),
+          return ValueListenableBuilder<RelationRowsLoadStatus>(
+            valueListenable: bloc.loadStatus,
+            builder: (context, loadStatus, _) {
+              return ValueListenableBuilder<int>(
+                valueListenable: bloc.visibleRowsCount,
+                builder: (context, visibleRowsCount, _) {
+                  return _buildRelationRows(
+                    context,
+                    state,
+                    loadStatus,
+                    visibleRowsCount,
+                  );
+                },
+              );
+            },
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildRelationRows(
+    BuildContext context,
+    RelationRowSearchState state,
+    RelationRowsLoadStatus loadStatus,
+    int visibleRowsCount,
+  ) {
+    final selected = state.filteredRows
+        .where((row) => widget.selectedRowIds.contains(row.rowId))
+        .toList(growable: false);
+    final allUnselected = state.filteredRows
+        .where((row) => !widget.selectedRowIds.contains(row.rowId))
+        .toList(growable: false);
+    final unselected = visibleRelationRows(allUnselected, visibleRowsCount);
+
+    return TextFieldTapRegion(
+      child: CustomScrollView(
+        shrinkWrap: true,
+        slivers: [
+          _CellEditorTitle(databaseMeta: widget.relatedDatabaseMeta),
+          _SearchField(
+            focusNode: focusNode,
+            textEditingController: textEditingController,
+          ),
+          const SliverToBoxAdapter(
+            child: TypeOptionSeparator(spacing: 0.0),
+          ),
+          if (loadStatus == RelationRowsLoadStatus.loading)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: GridSize.typeOptionContentInsets,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    FlowyText.regular('grid.relation.loadingRows'.tr()),
+                  ],
+                ),
+              ),
+            ),
+          if (loadStatus == RelationRowsLoadStatus.error)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: GridSize.typeOptionContentInsets,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FlowyText.regular(
+                      'grid.relation.loadRowsFailed'.tr(),
+                      color: Theme.of(context).colorScheme.error,
+                      textAlign: TextAlign.center,
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          context.read<RelationRowSearchBloc>().retryLoad(),
+                      child: Text('grid.relation.retryLoadRows'.tr()),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (loadStatus == RelationRowsLoadStatus.loaded &&
+              state.filteredRows.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: GridSize.typeOptionContentInsets,
+                child: FlowyText.regular(
+                  LocaleKeys.grid_relation_emptySearchResult.tr(),
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            ),
+          if (loadStatus == RelationRowsLoadStatus.loaded &&
+              selected.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6.0) +
+                    GridSize.typeOptionContentInsets,
+                child: FlowyText.regular(
+                  LocaleKeys.grid_relation_linkedRowListLabel.plural(
+                    selected.length,
+                    namedArgs: {'count': '${selected.length}'},
+                  ),
+                  fontSize: 11,
+                  overflow: TextOverflow.ellipsis,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            ),
+            _RowList(
+              databaseId: widget.relatedDatabaseMeta.databaseId,
+              rows: selected,
+              isSelected: true,
+            ),
+            const SliverToBoxAdapter(child: VSpace(4.0)),
+          ],
+          if (loadStatus == RelationRowsLoadStatus.loaded &&
+              unselected.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6.0) +
+                    GridSize.typeOptionContentInsets,
+                child: FlowyText.regular(
+                  LocaleKeys.grid_relation_unlinkedRowListLabel.tr(),
+                  fontSize: 11,
+                  overflow: TextOverflow.ellipsis,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            ),
+            _RowList(
+              databaseId: widget.relatedDatabaseMeta.databaseId,
+              rows: unselected,
+              isSelected: false,
+            ),
+            if (allUnselected.length > unselected.length)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: GridSize.typeOptionContentInsets,
+                  child: SizedBox(
+                    height: 44,
+                    child: Center(
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            context.read<RelationRowSearchBloc>().loadMore(),
+                        icon: const Icon(Icons.expand_more),
+                        label: Text('grid.relation.showMoreRows'.tr()),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SliverToBoxAdapter(child: VSpace(4.0)),
+          ],
+        ],
       ),
     );
   }
@@ -291,7 +366,11 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.only(left: 6.0, bottom: 6.0, right: 6.0),
+        padding: const EdgeInsetsDirectional.only(
+          start: 6.0,
+          bottom: 6.0,
+          end: 6.0,
+        ),
         child: FlowyTextField(
           focusNode: focusNode,
           controller: textEditingController,

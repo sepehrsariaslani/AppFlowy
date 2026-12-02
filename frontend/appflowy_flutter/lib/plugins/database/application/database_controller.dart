@@ -122,11 +122,30 @@ class DatabaseController {
   final List<GroupCallbacks> _groupCallbacks = [];
   final List<DatabaseLayoutSettingCallbacks> _layoutCallbacks = [];
   final Set<ValueChanged<bool>> _compactModeCallbacks = {};
+  final Set<VoidCallback> _disposeCallbacks = {};
 
   // Getters
   RowCache get rowCache => _viewCache.rowCache;
 
   String get viewId => view.id;
+
+  /// Registers a callback for owners borrowing this controller's caches.
+  /// Late registrations run immediately after disposal has started.
+  void addOnDisposeListener(VoidCallback callback) {
+    if (_disposed) {
+      try {
+        callback();
+      } catch (error) {
+        Log.error('DatabaseController dispose callback failed: $error');
+      }
+      return;
+    }
+    _disposeCallbacks.add(callback);
+  }
+
+  void removeOnDisposeListener(VoidCallback callback) {
+    _disposeCallbacks.remove(callback);
+  }
 
   bool get _usesPagedGroups =>
       isGalleryDatabaseView(view) || isListDatabaseView(view);
@@ -765,6 +784,14 @@ class DatabaseController {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    for (final callback in List<VoidCallback>.of(_disposeCallbacks)) {
+      try {
+        callback();
+      } catch (error) {
+        Log.error('DatabaseController dispose callback failed: $error');
+      }
+    }
+    _disposeCallbacks.clear();
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
     computedFieldsRevision.dispose();

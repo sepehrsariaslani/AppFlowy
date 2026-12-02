@@ -1,8 +1,9 @@
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
-/// A civil-day axis is stable across daylight-saving changes. The Persian
-/// calendar determines month/year boundaries; stored timestamps stay intact.
+/// A civil-day axis is stable across daylight-saving changes. Calendar
+/// boundaries and date labels follow the active locale; stored timestamps stay
+/// intact.
 class TimelineCalendar {
   static bool hourly(TimelineScale scale) =>
       scale == TimelineScale.hours || scale == TimelineScale.day;
@@ -11,17 +12,36 @@ class TimelineCalendar {
   static DateTime addDays(DateTime date, int days) =>
       DateTime(date.year, date.month, date.day + days);
 
-  static DateTime addMonths(DateTime date, int months) {
+  static DateTime addMonths(
+    DateTime date,
+    int months, {
+    bool persian = true,
+  }) {
+    if (!persian) return DateTime(date.year, date.month + months);
+
     final j = Jalali.fromDateTime(date);
     final absolute = j.year * 12 + j.month - 1 + months;
     return Jalali(absolute ~/ 12, absolute % 12 + 1).toDateTime();
   }
 
-  static DateTime start(DateTime date, TimelineScale scale) {
+  static DateTime start(
+    DateTime date,
+    TimelineScale scale, {
+    bool persian = true,
+  }) {
     if (hourly(scale)) return day(date);
     if (scale == TimelineScale.week || scale == TimelineScale.biWeek) {
       return addDays(day(date), -((date.weekday + 1) % 7));
     }
+    if (!persian) {
+      final month = switch (scale) {
+        TimelineScale.year || TimelineScale.fiveYears => 1,
+        TimelineScale.quarter => ((date.month - 1) ~/ 3) * 3 + 1,
+        _ => date.month,
+      };
+      return DateTime(date.year, month);
+    }
+
     final j = Jalali.fromDateTime(date);
     final month = switch (scale) {
       TimelineScale.year || TimelineScale.fiveYears => 1,
@@ -31,15 +51,23 @@ class TimelineCalendar {
     return Jalali(j.year, month).toDateTime();
   }
 
-  static DateTime advance(DateTime start, TimelineScale scale, int direction) =>
+  static DateTime advance(
+    DateTime start,
+    TimelineScale scale,
+    int direction, {
+    bool persian = true,
+  }) =>
       switch (scale) {
         TimelineScale.hours || TimelineScale.day => addDays(start, direction),
         TimelineScale.week => addDays(start, direction * 7),
         TimelineScale.biWeek => addDays(start, direction * 14),
-        TimelineScale.month => addMonths(start, direction),
-        TimelineScale.quarter => addMonths(start, direction * 3),
-        TimelineScale.year => addMonths(start, direction * 12),
-        TimelineScale.fiveYears => addMonths(start, direction * 60),
+        TimelineScale.month => addMonths(start, direction, persian: persian),
+        TimelineScale.quarter =>
+          addMonths(start, direction * 3, persian: persian),
+        TimelineScale.year =>
+          addMonths(start, direction * 12, persian: persian),
+        TimelineScale.fiveYears =>
+          addMonths(start, direction * 60, persian: persian),
       };
 
   static double dayWidth(TimelineScale scale) => switch (scale) {
@@ -67,10 +95,19 @@ class TimelineCalendar {
       DateTime(date.year, date.month, date.day + (hourly ? 0 : delta),
         date.hour + (hourly ? delta : 0), date.minute, date.second);
 
-  static String dateLabel(DateTime date, {bool includeTime = false}) {
-    final j = Jalali.fromDateTime(date);
+  static String dateLabel(
+    DateTime date, {
+    bool includeTime = false,
+    bool persian = true,
+  }) {
     final time = includeTime
-      ? ' ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}' : '';
+        ? ' ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}'
+        : '';
+    if (!persian) {
+      return '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}$time';
+    }
+
+    final j = Jalali.fromDateTime(date);
     return digits('${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}$time');
   }
 }
