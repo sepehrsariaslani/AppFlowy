@@ -1,5 +1,11 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P04.01 — مقایسهٔ ساعت‌های درج snapshot و جریان
+
+- بازپخش آزمایشی Cloud legacy نسخهٔ snapshot را از bytes واقعی بازسازی و جریان کامل گزارش‌شده را مستقل از آن بازپخش می‌کند؛ اگر ساعت درج هر client در جریان، snapshot را پوشش ندهد candidate رد می‌شود. در هر دو بازپخش update/delete ناتمام رد می‌شود؛ state vector ذخیره‌شدهٔ جداگانه به‌عنوان منبع حقیقت فرض نمی‌شود. این شرط محافظه‌کارانه ممکن است جریان‌های سالمی را که تاریخچهٔ اولیه در stream ندارند رد کند.
+- state vector حذف‌ها را اثبات نمی‌کند و این مقایسه منشأ snapshot، حذف و ساخت مجدد stream، ACL صفحه یا هم‌زمانی commit را تضمین نمی‌کند. مسیر هنوز آزمایشی و بدون endpoint است. فایل‌های `services/cloud-legacy/libs/collab-stream/src/model.rs` و `services/cloud-legacy/services/appflowy-collaborate/src/collab/cache/collab_cache.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: قرارداد منشأ و نسل stream، ACL و revalidation پیش از commit.
+
+
 ## P04.01 — ترکیب آزمایشی درخواست و بازپخش List
 
 - `prepare_unverified_list_settings_draft` parser درخواست، بازپخش bounded جریان کامل، ساخت update روی کپی پوشه و بررسی نقش strong workspace را به یک مسیر آزمایشی متصل می‌کند؛ پردازش Yjs در worker انجام و نقش پس از آن دوباره بررسی می‌شود. در خطا یا بازپخش ناقص هیچ fallback به نوشتن بدون شرط انجام نمی‌شود.

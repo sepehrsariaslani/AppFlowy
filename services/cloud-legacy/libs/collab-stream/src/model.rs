@@ -471,7 +471,7 @@ impl Display for UpdateFlags {
   }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UpdateStreamMessage {
   pub last_message_id: Rid,
   pub sender: CollabOrigin,

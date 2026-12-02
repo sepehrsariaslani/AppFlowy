@@ -256,7 +256,7 @@ impl CollabCache {
   /// workspace stream over a supplied snapshot. This is deliberately not used
   /// by any read or write endpoint: stream incarnation, snapshot provenance
   /// and page permissions are not established here. Pending Yjs updates and
-  /// deletes are rejected.
+  /// deletes are rejected; stream insert clocks must cover the snapshot.
   /// Run this potentially expensive operation on a blocking worker.
   pub fn replay_unverified_folder_candidate(
     workspace_id: Uuid,
@@ -275,15 +275,49 @@ impl CollabCache {
         "workspace folder update has wrong type"
       )));
     }
-    let folder_updates = updates
+    let folder_updates: Vec<UpdateStreamMessage> = updates
       .into_iter()
       .filter(|entry| entry.object_id == workspace_id)
       .collect();
-    let candidate = replaying_updates_with_pending_policy(
+    // Derive clocks from the snapshot's actual document bytes rather than its
+    // separately stored state_vector, which may be stale or inconsistent.
+    let decoded_snapshot = replaying_updates_with_pending_policy(
       EncoderVersion::V1,
       workspace_id,
       CollabType::Folder,
       Some(snapshot),
+      Vec::new(),
+      &StateVector::default(),
+      true,
+    )?
+    .ok_or_else(|| AppError::Internal(anyhow!("folder snapshot produced no state")))?;
+    let stream_state = replaying_updates_with_pending_policy(
+      EncoderVersion::V1,
+      workspace_id,
+      CollabType::Folder,
+      None,
+      folder_updates.clone(),
+      &StateVector::default(),
+      true,
+    )?
+    .ok_or_else(|| AppError::Internal(anyhow!("folder stream produced no state")))?;
+    let snapshot_vector = StateVector::decode_v1(&decoded_snapshot.state_vector)
+      .map_err(|error| AppError::Internal(anyhow!("invalid snapshot vector: {}", error)))?;
+    let stream_vector = StateVector::decode_v1(&stream_state.state_vector)
+      .map_err(|error| AppError::Internal(anyhow!("invalid stream vector: {}", error)))?;
+    if snapshot_vector
+      .iter()
+      .any(|(client, clock)| stream_vector.get(client) < *clock)
+    {
+      return Ok(None);
+    }
+    // State vectors cover inserts, not deletions or stream incarnation. This
+    // remains an unverified candidate and must not be used as a commit proof.
+    let candidate = replaying_updates_with_pending_policy(
+      EncoderVersion::V1,
+      workspace_id,
+      CollabType::Folder,
+      Some(decoded_snapshot),
       folder_updates,
       &StateVector::default(),
       true,
