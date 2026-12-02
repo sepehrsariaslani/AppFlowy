@@ -110,3 +110,7 @@ parser داخلی برای یک تغییر با `expected_extra` صریح و ا�
 ## پیش‌بررسی نقش workspace
 
 پیش‌بررسی candidate نقش Member را با مسیر strong دوبار کنترل و حالت کنترل دسترسی غیرفعال را رد می‌کند. این مجوز صفحه یا حفاظت در زمان commit نیست؛ route، ACL صفحه، snapshot معتبر و CAS هنوز بازند. تست/build انجام نشده است.
+
+## ترکیب آزمایشی مراحل سرور
+
+parser، بازپخش محدود، candidate و نقش workspace در یک مسیر آزمایشی ترکیب شدند. uid و snapshot و stream از caller می‌آیند؛ این مسیر page ACL، منشأ، نسل stream یا commit اتمیک را اثبات نمی‌کند و به endpoint وصل نیست. تست و build انجام نشده‌اند.

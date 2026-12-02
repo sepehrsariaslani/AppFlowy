@@ -1,5 +1,11 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P04.01 — ترکیب آزمایشی درخواست و بازپخش List
+
+- `prepare_unverified_list_settings_draft` parser درخواست، بازپخش bounded جریان کامل، ساخت update روی کپی پوشه و بررسی نقش strong workspace را به یک مسیر آزمایشی متصل می‌کند؛ پردازش Yjs در worker انجام و نقش پس از آن دوباره بررسی می‌شود. در خطا یا بازپخش ناقص هیچ fallback به نوشتن بدون شرط انجام نمی‌شود.
+- این تابع نه route است و نه مجوز یا commit: uid، snapshot و stream را caller عرضه می‌کند و اصالت آن‌ها، نسل stream، ACL صفحه و کنترل اتمیک مجوز/قفل هنوز اثبات نشده‌اند؛ خروجی نباید منتشر شود. List بومی وب و اتصال کلاینت‌ها نیز بازند. فایل‌های `services/cloud-legacy/src/biz/workspace/list_settings_draft.rs` و `mod.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: تأمین snapshot/witness معتبر و ACL صفحه پیش از هر endpoint یا commit.
+
+
 ## P04.01 — پیش‌بررسی نقش workspace برای candidate
 
 - `preflight_unverified_list_settings` فقط وقتی کنترل دسترسی workspace در تنظیمات فعال است، نقش Member را با مسیر strong پیش و پس از آماده‌سازی candidate بررسی می‌کند. شناسهٔ نامعتبر، policy ناموفق و پیکربندی غیرفعال رد می‌شوند. هویت uid باید از احراز هویت caller بیاید و خود این تابع هویت را تأیید نمی‌کند.
