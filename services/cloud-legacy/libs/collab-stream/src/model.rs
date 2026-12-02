@@ -488,6 +488,7 @@ pub struct UpdateStreamMessage {
 pub struct StreamWitness {
   pub last_generated_id: String,
   pub entries_added: String,
+  pub length: String,
   pub max_deleted_entry_id: String,
   pub first_entry_id: String,
 }
@@ -495,20 +496,39 @@ pub struct StreamWitness {
 impl StreamWitness {
   /// Reject incomplete or malformed XINFO responses rather than guessing.
   pub fn from_fields(fields: Vec<String>) -> Option<Self> {
-    let [last_generated_id, entries_added, max_deleted_entry_id, first_entry_id]: [String; 4] =
-      fields.try_into().ok()?;
-    Rid::from_str(&last_generated_id).ok()?;
-    entries_added.parse::<u64>().ok()?;
-    Rid::from_str(&max_deleted_entry_id).ok()?;
-    if !first_entry_id.is_empty() {
-      Rid::from_str(&first_entry_id).ok()?;
+    let [last_generated_id, entries_added, length, max_deleted_entry_id, first_entry_id]: [String;
+      5] = fields.try_into().ok()?;
+    let last = Rid::from_str(&last_generated_id).ok()?;
+    let added = entries_added.parse::<u64>().ok()?;
+    let retained = length.parse::<u64>().ok()?;
+    let deleted = Rid::from_str(&max_deleted_entry_id).ok()?;
+    if added < retained || deleted > last || (retained == 0) != first_entry_id.is_empty() {
+      return None;
+    }
+    if !first_entry_id.is_empty() && Rid::from_str(&first_entry_id).ok()? > last {
+      return None;
     }
     Some(Self {
       last_generated_id,
       entries_added,
+      length,
       max_deleted_entry_id,
       first_entry_id,
     })
+  }
+
+  /// Whether this stream reports retaining all entries of its current
+  /// incarnation. This cannot detect deletion/recreation, administrative
+  /// counter changes, or establish that a snapshot belongs to that incarnation.
+  pub fn has_untrimmed_current_history(&self) -> bool {
+    match (
+      self.entries_added.parse::<u64>(),
+      self.length.parse::<u64>(),
+      Rid::from_str(&self.max_deleted_entry_id),
+    ) {
+      (Ok(added), Ok(length), Ok(deleted)) => added == length && deleted == Rid::default(),
+      _ => false,
+    }
   }
 }
 
@@ -558,7 +578,7 @@ impl BoundedStreamRead {
       return Err(anyhow!("first entry is newer than stream"));
     }
     let entries = array_only(&outer[1])?;
-    if entries.len() > 512 {
+    if entries.len() > 512 || entries.len() as u64 > witness.length.parse::<u64>()? {
       return Err(anyhow!("bounded stream response exceeds entry limit"));
     }
     let mut previous = None;
@@ -601,6 +621,29 @@ impl BoundedStreamRead {
     }
     Ok(Some(Self { witness, updates }))
   }
+
+  /// Check whether this response contains every retained entry of the current
+  /// stream and Redis reports no removals. This is not a snapshot coverage or
+  /// stream-incarnation proof; callers must establish those independently.
+  pub fn contains_full_current_history(&self) -> bool {
+    if !self.witness.has_untrimmed_current_history() {
+      return false;
+    }
+    let Ok(length) = self.witness.length.parse::<u64>() else {
+      return false;
+    };
+    if self.updates.len() as u64 != length {
+      return false;
+    }
+    match (self.updates.first(), self.updates.last()) {
+      (None, None) => self.witness.first_entry_id.is_empty(),
+      (Some(first), Some(last)) => {
+        first.last_message_id.to_string() == self.witness.first_entry_id
+          && last.last_message_id.to_string() == self.witness.last_generated_id
+      },
+      _ => false,
+    }
+  }
 }
 
 impl UpdateStreamMessage {
@@ -610,7 +653,7 @@ impl UpdateStreamMessage {
 
   /// Read all stream fields needed by the guarded append in one Redis script.
   /// A missing stream or unsupported XINFO field returns nil. Callers must
-  /// parse exactly four strings into a StreamWitness and fail closed otherwise.
+  /// parse exactly five strings into a StreamWitness and fail closed otherwise.
   pub fn prepare_stream_witness(stream_key: &str) -> Cmd {
     const READ_WITNESS: &str = r#"
       if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
@@ -622,10 +665,10 @@ impl UpdateStreamMessage {
         if info[i] == 'first-entry' then found_first = true end
       end
       if not found_first or not values['last-generated-id'] or not values['entries-added'] or
-         not values['max-deleted-entry-id'] then return false end
+         not values['max-deleted-entry-id'] or not values['length'] then return false end
       local first = values['first-entry']
       return { values['last-generated-id'], tostring(values['entries-added']),
-               values['max-deleted-entry-id'], first and first[1] or '' }
+               tostring(values['length']), values['max-deleted-entry-id'], first and first[1] or '' }
     "#;
     let mut cmd = cmd("EVAL");
     cmd.arg(READ_WITNESS).arg(1).arg(stream_key);
@@ -663,7 +706,7 @@ impl UpdateStreamMessage {
         if info[i] == 'first-entry' then found_first = true end
       end
       if not found_first or not values['last-generated-id'] or not values['entries-added'] or
-         not values['max-deleted-entry-id'] then return false end
+         not values['max-deleted-entry-id'] or not values['length'] then return false end
       local first = values['first-entry']
       local entries = redis.call('XRANGE', KEYS[1], ARGV[1], '+', 'COUNT', tonumber(ARGV[2]) + 1)
       if #entries > tonumber(ARGV[2]) then return false end
@@ -676,7 +719,7 @@ impl UpdateStreamMessage {
         end
       end
       local witness = { values['last-generated-id'], tostring(values['entries-added']),
-                        values['max-deleted-entry-id'], first and first[1] or '' }
+                        tostring(values['length']), values['max-deleted-entry-id'], first and first[1] or '' }
       return { witness, entries }
     "#;
     let mut cmd = cmd("EVAL");
@@ -717,15 +760,16 @@ impl UpdateStreamMessage {
         if info[i] == 'first-entry' then found_first = true end
       end
       if not found_first or not values['last-generated-id'] or not values['entries-added'] or
-         not values['max-deleted-entry-id'] then return false end
+         not values['max-deleted-entry-id'] or not values['length'] then return false end
       local first = values['first-entry']
       if values['last-generated-id'] ~= ARGV[1] or
          tostring(values['entries-added']) ~= ARGV[2] or
-         values['max-deleted-entry-id'] ~= ARGV[3] or
-         (first and first[1] or '') ~= ARGV[4] then return false end
+         tostring(values['length']) ~= ARGV[3] or
+         values['max-deleted-entry-id'] ~= ARGV[4] or
+         (first and first[1] or '') ~= ARGV[5] then return false end
       return redis.call('XADD', KEYS[1], '*',
-        'oid', ARGV[5], 'ct', ARGV[6], 'sender', ARGV[7],
-        'data', ARGV[8], 'flags', ARGV[9])
+        'oid', ARGV[6], 'ct', ARGV[7], 'sender', ARGV[8],
+        'data', ARGV[9], 'flags', ARGV[10])
     "#;
     let mut cmd = cmd("EVAL");
     cmd
@@ -734,6 +778,7 @@ impl UpdateStreamMessage {
       .arg(stream_key)
       .arg(&expected.last_generated_id)
       .arg(&expected.entries_added)
+      .arg(&expected.length)
       .arg(&expected.max_deleted_entry_id)
       .arg(&expected.first_entry_id)
       .arg(object_id)
