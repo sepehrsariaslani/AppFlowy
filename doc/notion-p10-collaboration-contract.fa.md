@@ -56,3 +56,8 @@ Audit log append-only و server-generated باشد: actor, workspace, target, ac
 ## شرط فعال‌سازی client
 
 Cloud UI را فقط وقتی فعال کن که schema/migration و endpointها روی backend هدف deploy شده باشند و integration QA این حالات را پوشش دهد: دو principal همزمان، writer/comment-only/guest، share مستقیم و ارثی، revoke هنگام بازبودن سند، workspace switch، anchor پس از edit/delete block، retry/idempotency، stale revision، عدم نشت بین workspace و پاسخ هم‌شکل برای target غیرمجاز/ناموجود. تا آن زمان Local row comments فقط در دامنهٔ فعلی خود باقی می‌مانند و ویژگی‌های document comment، people mention، collaboration inbox، workspace presence و audit به‌عنوان gap گزارش می‌شوند.
+
+## P10.02 — محافظت از داده بحث محلی
+- repository به حساب و workspace نخستین نشست مقید است، پس از واکشی ancestor دوباره scope را می‌سنجد و پیش از rename فایل نیز مجوز و scope را کنترل می‌کند. این gate محلی اتمیک با تغییر ACL نیست؛ Cloud همچنان بسته است.
+- حذف thread/reply با مجموعه کامل شناسه/revision پاسخ‌های وابسته که پیش از تأیید ثبت شده‌اند انجام می‌شود؛ تغییر یا اضافه‌شدن پاسخ باعث conflict بدون حذف می‌شود. حذف وابستهٔ نویسنده دیگر مجاز نیست. graph چرخه‌دار، orphan یا cross-thread رد می‌شود و فایل خراب بازنویسی نمی‌شود. retry همان create با ID/body/author/reply یکسان و revision صفر پذیرفته می‌شود.
+- UI revision شروع ویرایش را نگه می‌دارد و پس از conflict draft را حفظ می‌کند؛ بحث‌ها در فهرست به‌صورت root و پاسخ‌های همان thread گروه می‌شوند. تست logic اضافه شد ولی Flutter/Dart/QA اجرا نشده‌اند. anchor و sync، API/ACL سرور و تست واقعی موبایل/RTL باز هستند؛ P10 ناقص می‌ماند.

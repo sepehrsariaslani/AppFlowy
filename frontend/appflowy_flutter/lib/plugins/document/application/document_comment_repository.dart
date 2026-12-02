@@ -122,12 +122,64 @@ class DocumentDiscussionPage {
   final bool canComment;
 }
 
+/// Returns exactly the descendants that a confirmed deletion would remove.
+Map<String, int> documentDiscussionDeletionRevisions(
+  List<DocumentDiscussionComment> comments,
+  String commentId,
+) {
+  final ids = <String>{commentId};
+  var changed = true;
+  while (changed) {
+    changed = false;
+    for (final comment in comments) {
+      if (comment.replyTo != null &&
+          ids.contains(comment.replyTo) &&
+          ids.add(comment.id)) {
+        changed = true;
+      }
+    }
+  }
+  return {
+    for (final comment in comments)
+      if (ids.contains(comment.id)) comment.id: comment.revision,
+  };
+}
+
+/// Reject a corrupt graph without rewriting or deleting its stored data.
+void validateDocumentDiscussionGraph(List<DocumentDiscussionComment> comments) {
+  final byId = {for (final comment in comments) comment.id: comment};
+  if (byId.length != comments.length) {
+    throw const DocumentCommentException(DocumentCommentFailure.unavailable);
+  }
+  for (final comment in comments) {
+    final root = byId[comment.threadId];
+    if (root == null || root.threadId != root.id || root.replyTo != null) {
+      throw const DocumentCommentException(DocumentCommentFailure.unavailable);
+    }
+    var cursor = comment;
+    final seen = <String>{};
+    while (cursor.id != root.id) {
+      if (!seen.add(cursor.id) || cursor.resolved) {
+        throw const DocumentCommentException(DocumentCommentFailure.unavailable);
+      }
+      final parent = byId[cursor.replyTo];
+      if (parent == null || parent.threadId != root.id) {
+        throw const DocumentCommentException(DocumentCommentFailure.unavailable);
+      }
+      cursor = parent;
+    }
+  }
+}
+
 /// Local page-level discussions. Cloud document comments stay unavailable until
 /// a server endpoint enforces the document's current comment ACL.
 class DocumentCommentRepository {
   DocumentCommentRepository({required this.documentId});
 
   final String documentId;
+  // The dialog/repository instance must never silently migrate its drafts.
+  String? _sessionAccountId;
+  String? _sessionWorkspaceId;
 
   static const _maxLocalBytes = 8 * 1024 * 1024;
   static const _maxComments = 1000;
@@ -184,8 +236,24 @@ class DocumentCommentRepository {
     if (!belongsToWorkspace) {
       throw const DocumentCommentException(DocumentCommentFailure.forbidden);
     }
+    // Re-read both scopes after the view/ancestor awaits. A stale dialog
+    // must not write under a newly selected account or workspace.
+    final latestUserResult = await UserBackendService.getCurrentUserProfile();
+    final latestUser = latestUserResult.fold((value) => value, (_) => null);
+    final latestWorkspaceResult = await UserBackendService.getCurrentWorkspace();
+    final latestWorkspace = latestWorkspaceResult.fold((value) => value, (_) => null);
+    final accountId = user.id.toString();
+    if (latestUser?.id.toString() != accountId ||
+        latestWorkspace?.id.toLowerCase() != workspaceId ||
+        latestWorkspace?.workspaceType != WorkspaceTypePB.LocalW ||
+        (_sessionAccountId != null && _sessionAccountId != accountId) ||
+        (_sessionWorkspaceId != null && _sessionWorkspaceId != workspaceId)) {
+      throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+    }
+    _sessionAccountId ??= accountId;
+    _sessionWorkspaceId ??= workspaceId;
     return _DocumentCommentIdentity(
-      accountId: user.id.toString(),
+      accountId: accountId,
       authorName: String.fromCharCodes(user.name.runes.take(200)),
       workspaceId: workspaceId,
       local: true,
@@ -224,8 +292,15 @@ class DocumentCommentRepository {
     }
 
     await _localTransaction<void>(identity, (comments) {
-      if (comments.any((comment) => comment.id == id)) {
-        throw const DocumentCommentException(DocumentCommentFailure.invalid);
+      final existing = comments.firstWhereOrNull((comment) => comment.id == id);
+      if (existing != null) {
+        if (existing.authorId == identity.accountId &&
+            existing.body == body &&
+            existing.replyTo == replyTo &&
+            existing.revision == 0) {
+          return; // Safe replay of an already committed create.
+        }
+        throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
       if (comments.length >= _maxComments) {
         throw const DocumentCommentException(DocumentCommentFailure.limit);
@@ -313,7 +388,9 @@ class DocumentCommentRepository {
   Future<void> delete({
     required String commentId,
     required int expectedRevision,
+    required Map<String, int> expectedSubtree,
   }) async {
+    final confirmedSubtree = Map<String, int>.unmodifiable(expectedSubtree);
     commentId = _validId(commentId);
     final identity = await _identity();
     if (!identity.local) {
@@ -336,19 +413,16 @@ class DocumentCommentRepository {
         throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
 
-      final removedIds = <String>{commentId};
-      var foundDescendant = true;
-      while (foundDescendant) {
-        foundDescendant = false;
-        for (final comment in comments) {
-          if (comment.replyTo != null &&
-              removedIds.contains(comment.replyTo) &&
-              removedIds.add(comment.id)) {
-            foundDescendant = true;
-          }
-        }
+      final actual = documentDiscussionDeletionRevisions(comments, commentId);
+      if (!const MapEquality<String, int>().equals(actual, confirmedSubtree)) {
+        throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
-      comments.removeWhere((comment) => removedIds.contains(comment.id));
+      // Never cascade-delete a message authored by another account.
+      if (comments.any((comment) =>
+          actual.containsKey(comment.id) && comment.authorId != identity.accountId)) {
+        throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+      }
+      comments.removeWhere((comment) => actual.containsKey(comment.id));
     }, write: true);
   }
 
@@ -433,6 +507,7 @@ class DocumentCommentRepository {
         throw const DocumentCommentException(DocumentCommentFailure.forbidden);
       }
       if (write) {
+        _validateComments(comments);
         final bytes = utf8.encode(jsonEncode({
           'version': 1,
           'account_id': identity.accountId,
@@ -446,6 +521,12 @@ class DocumentCommentRepository {
         final temp = File('$path.${uuid()}.tmp');
         try {
           await temp.writeAsBytes(bytes, flush: true);
+          final beforeCommit = await _identity();
+          if (!beforeCommit.canComment ||
+              beforeCommit.accountId != identity.accountId ||
+              beforeCommit.workspaceId != identity.workspaceId) {
+            throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+          }
           await temp.rename(file.path);
         } finally {
           if (await temp.exists()) await temp.delete();
@@ -468,6 +549,7 @@ class DocumentCommentRepository {
     if (comments.length > _maxComments) {
       throw const DocumentCommentException(DocumentCommentFailure.limit);
     }
+    validateDocumentDiscussionGraph(comments);
     final byId = {for (final comment in comments) comment.id: comment};
     if (byId.length != comments.length) {
       throw const DocumentCommentException(DocumentCommentFailure.unavailable);

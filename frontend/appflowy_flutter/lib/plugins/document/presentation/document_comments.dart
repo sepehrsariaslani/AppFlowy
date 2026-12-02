@@ -48,6 +48,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   DocumentDiscussionPage? _page;
   DocumentDiscussionComment? _replyTo;
   String? _editingCommentId;
+  int? _editingBaseRevision;
   String? _pendingId;
   String? _errorKey;
   bool _loading = true;
@@ -132,6 +133,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           _replyTo = null;
           _draft.clear();
           _editingCommentId = null;
+          _editingBaseRevision = null;
           _editingDraft.clear();
           _pendingId = null;
         }
@@ -155,6 +157,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       _replyTo = null;
       _draft.clear();
       _editingCommentId = null;
+      _editingBaseRevision = null;
       _editingDraft.clear();
       _pendingId = null;
     });
@@ -165,6 +168,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     setState(() {
       _replyTo = comment;
       _editingCommentId = null;
+      _editingBaseRevision = null;
       _editingDraft.clear();
       _pendingId = null;
       _errorKey = null;
@@ -180,6 +184,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     }
     setState(() {
       _editingCommentId = comment.id;
+      _editingBaseRevision = comment.revision;
       _editingDraft.text = comment.body;
       _replyTo = null;
       _errorKey = null;
@@ -190,6 +195,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   void _cancelEdit() {
     setState(() {
       _editingCommentId = null;
+      _editingBaseRevision = null;
       _editingDraft.clear();
       _errorKey = null;
     });
@@ -230,6 +236,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           _page = null;
           _draft.clear();
           _editingCommentId = null;
+          _editingBaseRevision = null;
           _editingDraft.clear();
           _replyTo = null;
           _pendingId = null;
@@ -270,7 +277,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
 
   Future<void> _saveEdit(DocumentDiscussionComment comment) async {
     final body = _editingDraft.text.trim();
-    if (_saving ||
+    final baseRevision = _editingBaseRevision;
+    if (baseRevision == null || _editingCommentId != comment.id || _saving ||
         _page?.canComment != true ||
         comment.authorId != _page?.currentUserId ||
         body.isEmpty) {
@@ -284,11 +292,12 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       await _repository.edit(
         commentId: comment.id,
         body: body,
-        expectedRevision: comment.revision,
+        expectedRevision: baseRevision,
       );
       if (!mounted || _invalidated) return;
       setState(() {
         _editingCommentId = null;
+        _editingBaseRevision = null;
         _editingDraft.clear();
       });
     } catch (error) {
@@ -298,14 +307,12 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         setState(() {
           _page = null;
           _editingCommentId = null;
-          _editingDraft.clear();
-        });
-      } else if (_errorKey == 'documentComments.changed') {
-        setState(() {
-          _editingCommentId = null;
+          _editingBaseRevision = null;
           _editingDraft.clear();
         });
       }
+      // Preserve the draft on revision conflict. The base revision remains
+      // pinned; the user can copy the draft, cancel, and edit the new version.
       return;
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -319,6 +326,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         comment.authorId != _page?.currentUserId) {
       return;
     }
+    final page = _page!;
+    final expectedSubtree = documentDiscussionDeletionRevisions(page.comments, comment.id);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -336,7 +345,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _invalidated || _saving ||
+        _page?.canComment != true) return;
 
     setState(() {
       _saving = true;
@@ -346,10 +356,12 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       await _repository.delete(
         commentId: comment.id,
         expectedRevision: comment.revision,
+        expectedSubtree: expectedSubtree,
       );
       if (!mounted || _invalidated) return;
       setState(() {
         _editingCommentId = null;
+        _editingBaseRevision = null;
         _editingDraft.clear();
       });
     } catch (error) {
@@ -359,6 +371,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         setState(() {
           _page = null;
           _editingCommentId = null;
+          _editingBaseRevision = null;
           _editingDraft.clear();
         });
       }
@@ -559,10 +572,14 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
             })
         .map((comment) => comment.threadId)
         .toSet();
-    final visibleComments = page?.comments
-            .where((comment) => visibleThreadIds.contains(comment.threadId))
-            .toList() ??
-        const <DocumentDiscussionComment>[];
+    final visibleComments = [
+      for (final root in threadRoots)
+        if (visibleThreadIds.contains(root.id)) ...[
+          root,
+          for (final reply in page!.comments)
+            if (reply.threadId == root.id && reply.id != root.id) reply,
+        ],
+    ];
     return Dialog(
       child: ConstrainedBox(
         constraints: BoxConstraints(
