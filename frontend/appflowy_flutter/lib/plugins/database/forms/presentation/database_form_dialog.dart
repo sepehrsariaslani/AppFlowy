@@ -1,11 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/base/emoji/emoji_picker.dart';
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -13,15 +13,21 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
+import 'package:appflowy/shared/appflowy_network_image.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/util/default_extensions.dart';
 import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
 import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
@@ -31,10 +37,14 @@ import 'package:flowy_infra/uuid.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import 'package:string_validator/string_validator.dart' show isEmail;
+import 'package:string_validator/string_validator.dart' show isEmail, isURL;
 
 const _databaseFormExtraKey = 'database_form';
+const _formCoverTypeKey = 'cover_image_type';
+const _formCoverValueKey = 'cover_image_value';
+const _formCoverOwnedKey = 'cover_image_owned';
 
 class _FormRelationAccessChangedException implements Exception {}
 
@@ -85,10 +95,12 @@ class DatabaseFormDialog extends StatefulWidget {
     super.key,
     required this.controller,
     this.previewConfiguration,
+    this.previewCoverBytes,
   });
 
   final DatabaseController controller;
   final Map<String, dynamic>? previewConfiguration;
+  final Uint8List? previewCoverBytes;
 
   @override
   State<DatabaseFormDialog> createState() => _DatabaseFormDialogState();
@@ -123,6 +135,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
   final _relationSearchControllers = <String, TextEditingController>{};
+  final _localCoverBytesFutures = <String, Future<Uint8List?>>{};
   final _dateAnswers = <String, DateTime?>{};
   final _includeTimeByFieldId = <String, bool>{};
   final _singleSelectAnswers = <String, String?>{};
@@ -157,6 +170,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   String _submitButtonColor = 'primary';
   String _formIconEmoji = '';
   String _formCoverImageId = '';
+  String _formCoverType = '';
+  String _formCoverValue = '';
+  bool _formCoverOwned = false;
+  String _storedFormCoverType = '';
+  String _storedFormCoverValue = '';
+  bool _storedFormCoverOwned = false;
+  XFile? _pendingFormCoverFile;
+  Uint8List? _pendingFormCoverBytes;
+  Future<UserProfilePB?>? _formCoverProfileFuture;
+  int _coverPickerGeneration = 0;
   int _responseSubmissionGeneration = 0;
   String? _error;
 
@@ -182,6 +205,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   @override
   void initState() {
     super.initState();
+    _pendingFormCoverBytes = widget.previewCoverBytes;
     _titleController.text = 'databaseForm.defaultTitle'.tr();
     _successTitleController.text = 'databaseForm.defaultSuccessTitle'.tr();
     _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
@@ -197,6 +221,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   @override
   void dispose() {
+    _coverPickerGeneration++;
     _titleController.dispose();
     _descriptionController.dispose();
     _submitButtonTextController.dispose();
@@ -248,6 +273,22 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _formCoverImageId = _builtInFormCoverIds.contains(savedCover)
         ? savedCover
         : '';
+    final savedCoverType = config[_formCoverTypeKey]?.toString() ?? '';
+    final savedCoverValue = config[_formCoverValueKey]?.toString() ?? '';
+    if (savedCoverType == 'cloud' && _isValidCoverUrl(savedCoverValue)) {
+      _formCoverType = savedCoverType;
+      _formCoverValue = savedCoverValue;
+      _formCoverImageId = '';
+    } else if (savedCoverType == 'local' &&
+        _isSafeLocalCoverName(savedCoverValue)) {
+      _formCoverType = savedCoverType;
+      _formCoverValue = savedCoverValue;
+      _formCoverImageId = '';
+    }
+    _formCoverOwned = config[_formCoverOwnedKey] == true;
+    _storedFormCoverType = _formCoverType;
+    _storedFormCoverValue = _formCoverValue;
+    _storedFormCoverOwned = _formCoverOwned;
     _submitButtonTextController.text =
         config['submit_button_text']?.toString() ?? '';
     final savedSubmitButtonColor = config['submit_button_color']?.toString();
@@ -443,6 +484,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Widget _buildFormEditor(BuildContext context) {
     final fields = _fields;
+    final hasCustomCover =
+        _pendingFormCoverBytes != null || _formCoverType.isNotEmpty;
+    final coverSelection = hasCustomCover
+        ? 'custom'
+        : _formCoverImageId.isEmpty
+            ? 'none'
+            : _formCoverImageId;
     return ReorderableListView.builder(
       padding: const EdgeInsets.all(20),
       buildDefaultDragHandles: false,
@@ -508,7 +556,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: _formCoverImageId.isEmpty ? 'none' : _formCoverImageId,
+            value: coverSelection,
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'databaseForm.coverImage'.tr(),
@@ -539,14 +587,54 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                     ],
                   ),
                 ),
+              if (hasCustomCover)
+                DropdownMenuItem(
+                  value: 'custom',
+                  child: Text('databaseForm.customCoverSelected'.tr()),
+                ),
             ],
             onChanged: _isSaving
                 ? null
-                : (value) => setState(() {
-                      _formCoverImageId =
-                          value == null || value == 'none' ? '' : value;
-                    }),
+                : (value) {
+                    if (value == null || value == 'custom') return;
+                    _coverPickerGeneration++;
+                    setState(() {
+                      _formCoverImageId = value == 'none' ? '' : value;
+                      _formCoverType = '';
+                      _formCoverValue = '';
+                      _formCoverOwned = false;
+                      _pendingFormCoverFile = null;
+                      _pendingFormCoverBytes = null;
+                    });
+                  },
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _isSaving ? null : _pickCustomFormCover,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text('databaseForm.uploadCustomCover'.tr()),
+              ),
+              if (_pendingFormCoverFile != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _pendingFormCoverFile!.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (hasCustomCover) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 88,
+              child: _buildFormCoverImage(context),
+            ),
+          ],
           const SizedBox(height: 14),
           Text(
             'databaseForm.submitScreen'.tr(),
@@ -1156,20 +1244,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Widget _buildResponseForm(BuildContext context) {
-    final coverAsset = _formCoverAsset(_formCoverImageId);
+    final coverImage = _buildFormCoverImage(context);
     return Form(
       key: _responseFormKey,
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (coverAsset != null) ...[
+          if (coverImage != null) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: Image.asset(
-                coverAsset,
+              child: SizedBox(
                 width: double.infinity,
                 height: 132,
-                fit: BoxFit.cover,
+                child: coverImage,
               ),
             ),
             const SizedBox(height: 12),
@@ -1978,13 +2065,26 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
-  Map<String, dynamic> _formConfiguration() {
+  Map<String, dynamic> _formConfiguration({
+    String? coverType,
+    String? coverValue,
+    bool? coverOwned,
+  }) {
+    final effectiveCoverType = coverType ?? _formCoverType;
+    final effectiveCoverValue = coverValue ?? _formCoverValue;
+    final effectiveCoverOwned = coverOwned ?? _formCoverOwned;
     return {
       'version': 1,
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
       'icon_emoji': _formIconEmoji,
       'cover_image': _formCoverImageId,
+      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
+        _formCoverTypeKey: effectiveCoverType,
+      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
+        _formCoverValueKey: effectiveCoverValue,
+      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
+        _formCoverOwnedKey: effectiveCoverOwned,
       'submit_button_text': _submitButtonTextController.text.trim(),
       'submit_button_color': _submitButtonColor,
       'success_title': _successTitleController.text.trim(),
@@ -2046,6 +2146,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       builder: (_) => DatabaseFormDialog(
         controller: widget.controller,
         previewConfiguration: configuration,
+        previewCoverBytes: _pendingFormCoverBytes,
       ),
     );
   }
@@ -2102,6 +2203,233 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return 'assets/images/built_in_cover_images/$imageId.png';
   }
 
+  Widget? _buildFormCoverImage(BuildContext context) {
+    final pendingBytes = _pendingFormCoverBytes;
+    if (pendingBytes != null) {
+      return Image.memory(
+        pendingBytes,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+      );
+    }
+
+    final asset = _formCoverAsset(_formCoverImageId);
+    if (asset != null) {
+      return Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+      );
+    }
+
+    if (_formCoverType == 'cloud' && _isValidCoverUrl(_formCoverValue)) {
+      return FutureBuilder<UserProfilePB?>(
+        future: _formCoverProfileFuture ??= UserBackendService
+            .getCurrentUserProfile()
+            .then((result) => result.toNullable()),
+        builder: (context, snapshot) {
+          final profile = snapshot.data;
+          if (profile == null) {
+            return snapshot.connectionState == ConnectionState.done
+                ? const Center(child: Icon(Icons.broken_image_outlined))
+                : const Center(child: CircularProgressIndicator.adaptive());
+          }
+          return FlowyNetworkImage(
+            url: _formCoverValue,
+            userProfilePB: profile,
+            fit: BoxFit.cover,
+          );
+        },
+      );
+    }
+
+    if (_formCoverType == 'local' &&
+        !kIsWeb &&
+        _isSafeLocalCoverName(_formCoverValue)) {
+      return FutureBuilder<Uint8List?>(
+        future: _localFormCoverBytes(_formCoverValue),
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (bytes == null) {
+            return snapshot.connectionState == ConnectionState.done
+                ? const Center(child: Icon(Icons.broken_image_outlined))
+                : const Center(child: CircularProgressIndicator.adaptive());
+          }
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.broken_image_outlined),
+          );
+        },
+      );
+    }
+    return null;
+  }
+
+  Future<Uint8List?> _localFormCoverBytes(String fileName) {
+    return _localCoverBytesFutures.putIfAbsent(fileName, () async {
+      if (kIsWeb || !_isSafeLocalCoverName(fileName)) {
+        return null;
+      }
+      try {
+        final directory = await getIt<ApplicationDataStorage>().getPath();
+        return await File(p.join(directory, 'files', fileName)).readAsBytes();
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  bool _isValidCoverUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        isURL(value) &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.hasAuthority &&
+        uri.host.isNotEmpty;
+  }
+
+  bool _isSafeLocalCoverName(String value) =>
+      value.isNotEmpty &&
+      value != '.' &&
+      value != '..' &&
+      !value.contains('/') &&
+      !value.contains(String.fromCharCode(92)) &&
+      p.basename(value) == value;
+
+  Future<void> _pickCustomFormCover() async {
+    if (_isSaving || _isSubmitting) return;
+    final generation = ++_coverPickerGeneration;
+    try {
+      final result = await getIt<FilePickerService>().pickFiles(
+        dialogTitle: 'databaseForm.uploadCustomCover'.tr(),
+        type: FileType.custom,
+        allowedExtensions: defaultImageExtensions,
+        withData: true,
+        lockParentWindow: true,
+      );
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first.xFile;
+      final bytes = result.files.first.bytes ?? await file.readAsBytes();
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      if (bytes.isEmpty) throw StateError('The selected image is empty.');
+
+      setState(() {
+        _formCoverImageId = '';
+        _pendingFormCoverFile = file;
+        _pendingFormCoverBytes = bytes;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      setState(() => _error = 'databaseForm.coverPickerFailed'.tr());
+    }
+  }
+
+  Future<({String? type, String? value, String? error})>
+      _uploadPendingFormCover() async {
+    final file = _pendingFormCoverFile;
+    final bytes = _pendingFormCoverBytes;
+    if (file == null || bytes == null) {
+      return (type: null, value: null, error: null);
+    }
+
+    try {
+      final profile = (await UserBackendService.getCurrentUserProfile())
+          .toNullable();
+      if (profile == null) {
+        return (
+          type: null,
+          value: null,
+          error: 'databaseForm.coverUploadFailed'.tr(),
+        );
+      }
+
+      if (profile.workspaceType == WorkspaceTypePB.ServerW) {
+        final result = await DocumentService().uploadFileBytes(
+          fileBytes: bytes,
+          fileName: '${uuid()}${p.extension(file.name)}',
+          documentId: widget.controller.viewId,
+        );
+        final uploaded = result.toNullable();
+        if (uploaded == null || !_isValidCoverUrl(uploaded.url)) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverUploadFailed'.tr(),
+          );
+        }
+        return (type: 'cloud', value: uploaded.url, error: null);
+      }
+
+      if (profile.workspaceType == WorkspaceTypePB.LocalW) {
+        if (kIsWeb) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverLocalWebUnsupported'.tr(),
+          );
+        }
+        final path = await saveBytesToLocalStorage(bytes, file.name);
+        if (path == null) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverUploadFailed'.tr(),
+          );
+        }
+        return (type: 'local', value: p.basename(path), error: null);
+      }
+    } catch (_) {
+      return (
+        type: null,
+        value: null,
+        error: 'databaseForm.coverUploadFailed'.tr(),
+      );
+    }
+
+    return (
+      type: null,
+      value: null,
+      error: 'databaseForm.coverUploadFailed'.tr(),
+    );
+  }
+
+  Future<void> _deleteStoredFormCover(String type, String value) async {
+    try {
+      if (type == 'cloud' && _isValidCoverUrl(value)) {
+        await DocumentEventDeleteFile(DeleteFilePB(url: value)).send();
+      } else if (type == 'local' &&
+          !kIsWeb &&
+          _isSafeLocalCoverName(value)) {
+        final directory = await getIt<ApplicationDataStorage>().getPath();
+        final file = File(p.join(directory, 'files', value));
+        if (await file.exists()) await file.delete();
+        _localCoverBytesFutures.remove(value);
+      }
+    } catch (_) {
+      // Replaced cover cleanup is best effort after the metadata has changed.
+    }
+  }
+
   Future<bool> _canWriteFormView() async {
     final viewId = widget.controller.viewId;
     if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
@@ -2146,6 +2474,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
+    _coverPickerGeneration++;
     setState(() {
       _isSaving = true;
       _error = null;
@@ -2160,7 +2489,49 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
-    final configuration = _formConfiguration();
+    final uploadedCover = await _uploadPendingFormCover();
+    if (!mounted) {
+      if (uploadedCover.type != null && uploadedCover.value != null) {
+        await _deleteStoredFormCover(
+          uploadedCover.type!,
+          uploadedCover.value!,
+        );
+      }
+      return;
+    }
+    if (uploadedCover.error != null) {
+      setState(() {
+        _isSaving = false;
+        _error = uploadedCover.error;
+      });
+      return;
+    }
+
+    final nextCoverType = uploadedCover.type ?? _formCoverType;
+    final nextCoverValue = uploadedCover.value ?? _formCoverValue;
+    final nextCoverOwned = uploadedCover.type != null
+        ? true
+        : nextCoverType.isEmpty || nextCoverValue.isEmpty
+            ? false
+            : _formCoverOwned;
+    if (uploadedCover.type != null && !await _canWriteFormView()) {
+      await _deleteStoredFormCover(
+        uploadedCover.type!,
+        uploadedCover.value!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    final configuration = _formConfiguration(
+      coverType: nextCoverType,
+      coverValue: nextCoverValue,
+      coverOwned: nextCoverOwned,
+    );
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.controller.viewId,
       update: (extra) {
@@ -2168,15 +2539,42 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       },
     );
 
-    if (!mounted) return;
     if (result.isFailure) {
-      setState(() {
-        _isSaving = false;
-        _error = 'databaseForm.saveFailed'.tr();
-      });
+      if (uploadedCover.type != null && uploadedCover.value != null) {
+        await _deleteStoredFormCover(
+          uploadedCover.type!,
+          uploadedCover.value!,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _error = 'databaseForm.saveFailed'.tr();
+        });
+      }
       return;
     }
+
+    if (_storedFormCoverOwned &&
+        _storedFormCoverType.isNotEmpty &&
+        (_storedFormCoverType != nextCoverType ||
+            _storedFormCoverValue != nextCoverValue)) {
+      await _deleteStoredFormCover(
+        _storedFormCoverType,
+        _storedFormCoverValue,
+      );
+    }
+    if (!mounted) return;
     setState(() {
+      _formCoverType = nextCoverType;
+      _formCoverValue = nextCoverValue;
+      _formCoverOwned = nextCoverOwned;
+      _storedFormCoverType = nextCoverType;
+      _storedFormCoverValue = nextCoverValue;
+      _storedFormCoverOwned = nextCoverOwned;
+      _pendingFormCoverFile = null;
+      _pendingFormCoverBytes = null;
+      _coverPickerGeneration++;
       _isSaving = false;
       _isConfigured = true;
       _isEditing = false;
