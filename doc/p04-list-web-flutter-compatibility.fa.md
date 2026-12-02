@@ -1,0 +1,21 @@
+# سازگاری نمای List میان برنامه و وب
+
+مبنای بررسی: `origin/main@89e8d34ff`، ۲ دسامبر ۲۰۲۶. این سند قرارداد پیشنهادی و محدودیت پیاده‌سازی فعلی است؛ تأیید همگام‌سازی یا مهاجرت نیست.
+
+## مدل‌های فعلی
+
+- Flutter در `tab_bar_bloc.dart` یک view با `ViewLayoutPB.Grid` ایجاد و در JSON فیلد `ViewPB.extra` مقدار `appflowy_database_view_kind=list` را ذخیره می‌کند. تراکم، رنگ و پیش‌نمایش در `appflowy_list_view_settings` نگه‌داری می‌شوند. خود دیتابیس و query از Grid موجود استفاده می‌کنند.
+- Web در `database-view-doc-ops.ts` و `list-layout.ts` یک نمای تازه را با `DatabaseViewLayout.List=4` در Yjs می‌سازد و تنظیمات را در `layout_settings['4']` ذخیره می‌کند. `DatabaseViews.tsx` نمای فعال را از مقدار layout در Yjs انتخاب می‌کند؛ نشانگر Flutter را بررسی نمی‌کند. enum نمای پوشه و enum layout دیتابیس عددهای متفاوت دارند.
+- تبدیل `normalizeCreatedDatabaseListView` فیلدها و گروه‌ها را تغییر می‌دهد و فقط برای نمای تازه ایجادشده طراحی شده است؛ برای خواندن نمای موجود Flutter یا مهاجرت خودکار آن ایمن نیست.
+
+## تصمیم‌های لازم برای مسیر مشترک
+
+1. هنگام بازشدن view، هویت workspace/database/view، layout و extra پوشه و document دیتابیس باید به یک snapshot معتبر تعلق داشته باشند؛ نبود metadata، دادهٔ ناخوانا، تغییر workspace یا دسترسی نامعلوم نباید به تبدیل خودکار منجر شود.
+2. خواندن نمای Grid دارای نشانگر List باید بدون تغییر Yjs و بدون فراخوانی همگام‌سازی گروه‌ها یا تغییر field settings باشد. قبل از فعال‌سازی renderer وب، toolbar، layout settings، grouping، sort/filter، حالت بازشدن ردیف، مجوز و مسیر نوشتن باید صریحاً با layout Grid سازگار شوند.
+3. مسیر Web native List نباید برای Flutter فعلی به‌عنوان Grid فرض شود؛ تغییر schema یا تبدیل نوع نیازمند قرارداد versioned، سازگاری با نسخهٔ قدیمی، دادهٔ پشتیبان و rollback است.
+4. تنظیمات مشترک مانند visibility، پیش‌نمایش، تراکم و رنگ به نگاشت با اولویت و رفتار نسخهٔ ناشناخته نیاز دارند. هر client باید کلیدهای ناشناخته را حفظ کند. نوشتن JSON کامل `ViewPB.extra` بدون revision/CAS ممکن است تغییر هم‌زمان را از بین ببرد؛ ادعای sync امن پیش از قرارداد backend درست نیست.
+5. تأیید نهایی با دو client واقعی و سرور، تغییر هم‌زمان، مجوز read-only/revoke، حالت offline/reconnect، undo، حذف view و rollback و light/dark و fa/en انجام شود. تا آن زمان فهرست ۳۲۶ قابلیت باز می‌ماند.
+
+## برش فعلی وب
+
+تنظیم نمایش آیکن برای List بومی وب با کلید موجود `layout_settings['4'].show_icon` اضافه شده است. مقدار غایب به `true` برمی‌گردد؛ ساختار خراب جایگزین نمی‌شود؛ نوشتن در حالت read-only، history یا نبود اجازهٔ نوشتن رد می‌شود. این تنظیم به metadata اختصاصی List در Flutter متصل نیست و با آن sync نشده است. تست و build و QA اجرا نشده‌اند.

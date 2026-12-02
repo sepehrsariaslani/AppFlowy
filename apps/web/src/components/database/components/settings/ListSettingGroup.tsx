@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 import {
   useClearGroupByFieldDispatch,
   useGroupByFieldDispatch,
@@ -13,8 +15,13 @@ import {
   useGroupableProperties,
 } from '@/components/database/components/settings/GridSettingGroup';
 import { useListGrouping } from '@/components/database/list/ListGroupingContext';
+import { useListShowIcon } from '@/components/database/list/useListShowIcon';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Switch } from '@/components/ui/switch';
 
 function ListSettingGroup() {
+  const { t } = useTranslation();
+  const { showIcon, editable, setShowIcon } = useListShowIcon();
   const grouping = useListGrouping();
   const groupBy = useGroupByFieldDispatch();
   const clearGrouping = useClearGroupByFieldDispatch();
@@ -26,18 +33,39 @@ function ListSettingGroup() {
   const settingGrouping = useDatabaseSettingGrouping(grouping);
 
   return (
-    <DatabaseSettingGroup
-      clearGrouping={clearGrouping}
-      groupBy={groupBy}
-      grouping={settingGrouping}
-      layout={DatabaseViewLayout.List}
-      properties={properties}
-      setVisibility={setVisibility}
-      testIdPrefix='list'
-      toggleHideEmpty={toggleHideEmpty}
-      updateDateCondition={updateDateCondition}
-      updateNumberConfiguration={updateNumberConfiguration}
-    />
+    <>
+      <DropdownMenuItem
+        role='menuitemcheckbox'
+        aria-checked={showIcon}
+        data-testid='list-settings-show-icon'
+        disabled={!editable}
+        onSelect={(event) => {
+          event.preventDefault();
+          setShowIcon(!showIcon);
+        }}
+      >
+        <span>{t('list.showPageIcons')}</span>
+        <Switch
+          aria-hidden
+          checked={showIcon}
+          className='pointer-events-none ml-auto rtl:ml-0 rtl:mr-auto'
+          disabled={!editable}
+          tabIndex={-1}
+        />
+      </DropdownMenuItem>
+      <DatabaseSettingGroup
+        clearGrouping={clearGrouping}
+        groupBy={groupBy}
+        grouping={settingGrouping}
+        layout={DatabaseViewLayout.List}
+        properties={properties}
+        setVisibility={setVisibility}
+        testIdPrefix='list'
+        toggleHideEmpty={toggleHideEmpty}
+        updateDateCondition={updateDateCondition}
+        updateNumberConfiguration={updateNumberConfiguration}
+      />
+    </>
   );
 }
 

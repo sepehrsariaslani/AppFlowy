@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — آیکن List وب و قرارداد سازگاری
+
+- وب: در List بومی، کنترل نمایش آیکن صفحه به تنظیمات نما متصل است و کلید show_icon در layout_settings[4] با تاریخچهٔ Yjs ثبت می‌شود؛ حالت فقط‌خواندنی و metadata خراب نوشتن را می‌بندند. این تنظیم با List سفارشی Flutter همگام نشده؛ قرارداد و معیارها در p04-list-web-flutter-compatibility.fa.md ثبت شده و runtime/QA باز است.
+- فایل‌های `apps/web/src/components/database/list/useListShowIcon.ts`، `List.tsx`، `ListRow.tsx`، `ListRowLayout.tsx`، `ListSettingGroup.tsx` و ترجمهٔ fa/en تغییر کردند؛ `doc/p04-list-web-flutter-compatibility.fa.md` مسیر و موانع مدل مشترک را ثبت می‌کند. تست، analyze، build و QA اجرا نشده‌اند؛ گام بعد اتصال واقعی read/write میان مدل‌ها پس از تحقق معیارهای قرارداد است.
+
+
 ## P04.01 — جهت و ترجمهٔ List در وب
 
 - وب: جهت List بر اساس زبان فعال تنظیم می‌شود؛ فاصلهٔ ردیف، کنترل صفحه‌بندی و گروه و فلش گروه برای RTL تنظیم شدند و عنوان/بارگیری/بازکردن ردیف و کنترل گروه در fa/en ترجمه شدند. این فقط بهبود رابط List بومی وب است؛ List سفارشی Grid-backed Flutter با List بومی وب مدل یکسانی ندارد و سازگاری metadata و همگام‌سازی هنوز پیاده نشده است؛ QA/runtime باز است.

@@ -28,7 +28,7 @@ import {
 } from './list.utils';
 import { ListCell } from './ListCell';
 import { ListRowActions } from './ListRowActions';
-import { useListRowLayout } from './ListRowLayout';
+import { useListRowLayout, useListShowIconValue } from './ListRowLayout';
 import { ListRowPeekButton } from './ListRowPeekButton';
 import { useListHasSorts } from './ListSortState';
 
@@ -86,7 +86,8 @@ function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
   const meta = useRowMetaSelector(rowId);
   const commentCount = useRowCommentCount(rowId);
   const isRowLoaded = useIsRowLoaded(rowId);
-  const indicator = resolveListPrimaryIndicator(meta);
+  const showIcon = useListShowIconValue();
+  const indicator = showIcon ? resolveListPrimaryIndicator(meta) : 'none';
 
   return (
     <div

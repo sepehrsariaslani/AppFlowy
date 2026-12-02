@@ -17,6 +17,9 @@ export const ListRowLayoutProvider = ListRowLayoutContext.Provider;
 
 export const useListRowLayout = () => useContext(ListRowLayoutContext);
 
+const ListShowIconContext = createContext(true);
+export const useListShowIconValue = () => useContext(ListShowIconContext);
+
 /**
  * `rowWidth` is the row's full width, gutter included (the List content box).
  * An unmeasured width (hidden tab, jsdom) keeps the desktop default.
@@ -69,14 +72,20 @@ export function useMeasuredListRowLayout(element: HTMLElement | null): ListRowLa
  * measurement here keeps its re-render away from the List, so the rows and
  * the sort subscription only re-render when the layout actually flips.
  */
-export function ListRowLayoutScope({ children, ...props }: ComponentPropsWithoutRef<'div'>) {
+export function ListRowLayoutScope({
+  children,
+  showIcon = true,
+  ...props
+}: ComponentPropsWithoutRef<'div'> & { showIcon?: boolean }) {
   // Callback ref: the box mounts late (once the row orders resolve) and may remount.
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const layout = useMeasuredListRowLayout(element);
 
   return (
     <div {...props} ref={setElement}>
-      <ListRowLayoutProvider value={layout}>{children}</ListRowLayoutProvider>
+      <ListRowLayoutProvider value={layout}>
+        <ListShowIconContext.Provider value={showIcon}>{children}</ListShowIconContext.Provider>
+      </ListRowLayoutProvider>
     </div>
   );
 }

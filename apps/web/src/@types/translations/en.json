@@ -5123,6 +5123,7 @@
     }
   },
   "list": {
+    "showPageIcons": "Show page icons",
     "menuName": "List"
   },
   "common": {

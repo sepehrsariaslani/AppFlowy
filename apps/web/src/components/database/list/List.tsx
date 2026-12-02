@@ -31,6 +31,7 @@ import { useListGrouping } from './ListGroupingContext';
 import { ListRow } from './ListRow';
 import { ListRowLayoutScope } from './ListRowLayout';
 import { ListSortSubscription } from './ListSortState';
+import { useListShowIcon } from './useListShowIcon';
 
 import type { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 
@@ -43,6 +44,7 @@ const LIST_FIELD_VISIBILITIES = [
 function ListContent() {
   const { i18n } = useTranslation();
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
+  const { showIcon } = useListShowIcon();
   const grouping = useListGrouping();
   const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES);
   const aiEnabled = useAIEnabled();
@@ -258,7 +260,7 @@ function ListContent() {
 
   return (
     <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
-      <ListRowLayoutScope className='w-full py-2' style={contentStyle}>
+      <ListRowLayoutScope className='w-full py-2' showIcon={showIcon} style={contentStyle}>
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>
     </div>

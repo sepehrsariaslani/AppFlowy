@@ -174,6 +174,10 @@
     "addContact": "افزودن مخاطب",
     "editContact": "ویرایش مخاطب"
   },
+  "list": {
+    "menuName": "فهرست",
+    "showPageIcons": "نمایش آیکن صفحه‌ها"
+  },
   "button": {
     "expand": "باز کردن گروه",
     "collapse": "بستن گروه",
