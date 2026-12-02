@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/presentation/form_question_report_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -152,6 +154,15 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
         Text(
           'databaseForm.reportScope'.tr(),
           style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => showDatabaseFeatureDialog<void>(
+            context: context,
+            builder: (_) => FormQuestionReportDialog(viewId: widget.viewId),
+          ),
+          icon: const Icon(Icons.analytics_outlined),
+          label: Text('databaseForm.questionAnalysis'.tr()),
         ),
         const SizedBox(height: 20),
         Text(
