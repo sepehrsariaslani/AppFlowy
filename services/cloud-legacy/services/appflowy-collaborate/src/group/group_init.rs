@@ -29,7 +29,7 @@ use collab_stream::model::{
   AwarenessStreamUpdate, CollabStreamUpdate, MessageId, UpdateFlags, UpdateStreamMessage,
 };
 use dashmap::DashMap;
-use database::collab::{CollabStore, GetCollabOrigin};
+use database::collab::{CollabStore, GetCollabOrigin, SnapshotWriteCondition};
 use database_entity::dto::CollabParams;
 use futures::{pin_mut, Sink, Stream};
 use futures_util::{SinkExt, StreamExt};
@@ -1146,10 +1146,13 @@ impl CollabPersister {
       return Ok(());
     };
     let result = async {
+      let condition = self.storage.snapshot_write_condition(
+        &self.workspace_id, &self.object_id, self.collab_type,
+      ).await.map_err(|err| RealtimeError::Internal(err.into()))?;
       if let Some(snapshot) = self.load_if_changed().await? {
         tracing::debug!("requesting save for collab {}", self.object_id);
         if !snapshot.applied_messages.is_empty() {
-          self.save_attempt(snapshot, &lease).await?;
+          self.save_attempt(snapshot, &lease, condition).await?;
         }
       }
       Ok(())
@@ -1167,6 +1170,7 @@ impl CollabPersister {
     &self,
     snapshot: CollabSnapshot,
     lease: &LeaseAcquisition,
+    condition: SnapshotWriteCondition,
   ) -> Result<(), RealtimeError> {
     // The caller holds the best-effort snapshot lease; it is not a fencing token.
     let last_message_id = snapshot.applied_messages.last().cloned().ok_or_else(|| {
@@ -1196,7 +1200,7 @@ impl CollabPersister {
         )));
       }
       self
-        .write_collab(doc_state_light, state_vector, snapshot.rid.timestamp)
+        .write_collab(doc_state_light, state_vector, snapshot.rid.timestamp, condition)
         .await?;
 
       match self.collab_type {
@@ -1219,6 +1223,14 @@ impl CollabPersister {
         light_len
       );
 
+      // The reference-aware mode has a database CAS, not an atomic
+      // Redis-generation/lease + PostgreSQL commit. Preserve all messages
+      // until the remaining cursor and fencing contract is implemented.
+      if condition != SnapshotWriteCondition::Legacy {
+        tracing::debug!("retaining Redis updates for experimental versioned snapshot {}", self.object_id);
+        return Ok(());
+      }
+
       // 3. finally we can drop Redis messages
       let stream_key = UpdateStreamMessage::stream_key(&self.workspace_id);
       if !lease
@@ -1240,6 +1252,7 @@ impl CollabPersister {
     doc_state_v1: Vec<u8>,
     state_vector: StateVector,
     mills_secs: u64,
+    condition: SnapshotWriteCondition,
   ) -> Result<(), RealtimeError> {
     let updated_at = DateTime::<Utc>::from_timestamp_millis(mills_secs as i64);
     let encoded_collab = EncodedCollab::new_v1(state_vector.encode_v1(), doc_state_v1)
@@ -1258,7 +1271,7 @@ impl CollabPersister {
     };
     self
       .storage
-      .upsert_collab(self.workspace_id, &self.uid, params)
+      .upsert_snapshot(self.workspace_id, &self.uid, params, condition)
       .await
       .map_err(|err| RealtimeError::Internal(err.into()))?;
     Ok(())

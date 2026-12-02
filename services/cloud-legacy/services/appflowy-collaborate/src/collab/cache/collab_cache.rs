@@ -147,6 +147,11 @@ impl CollabCache {
       .bulk_insert_collab(workspace_id, uid, params_list.clone())
       .await?;
 
+    // Version-aware reads must not trust the old object-only Redis cache.
+    if CollabDiskCache::versioned_writes_enabled() {
+      return Ok(());
+    }
+
     // Group params by collab type for different batch sizes
     let mut database_rows = Vec::new();
     let mut other_types = Vec::new();
@@ -223,6 +228,9 @@ impl CollabCache {
     workspace_id: &Uuid,
     query: QueryCollab,
   ) -> Result<(Rid, EncodedCollab), AppError> {
+    if CollabDiskCache::versioned_writes_enabled() {
+      return self.disk_cache.get_encoded_collab_from_disk(workspace_id, query).await;
+    }
     // Attempt to retrieve encoded collab from memory cache, falling back to disk cache if necessary.
     if let Some((rid, encoded_collab)) = self.mem_cache.get_encode_collab(&query.object_id).await {
       debug!(
@@ -505,6 +513,9 @@ impl CollabCache {
     queries: Vec<T>,
   ) -> HashMap<Uuid, QueryCollabResult> {
     let queries = queries.into_iter().map(Into::into).collect::<Vec<_>>();
+    if CollabDiskCache::versioned_writes_enabled() {
+      return self.disk_cache.batch_get_collab(workspace_id, queries).await;
+    }
     let mut results = HashMap::new();
 
     // Group queries by collab_type for optimal batch sizing
@@ -704,9 +715,6 @@ impl CollabCache {
     params: CollabParams,
     transaction: &mut Transaction<'_, sqlx::Postgres>,
   ) -> Result<(), AppError> {
-    let collab_type = params.collab_type;
-    let object_id = params.object_id;
-    let encode_collab_data = params.encoded_collab_v1.clone();
     let s3 = self.disk_cache.s3_client();
     CollabDiskCache::upsert_collab_with_transaction(
       workspace_id,
@@ -719,14 +727,8 @@ impl CollabCache {
     )
     .await?;
 
-    self
-      .cache_collab(
-        object_id,
-        collab_type,
-        encode_collab_data,
-        MillisSeconds::now(),
-      )
-      .await;
+    // The outer transaction belongs to the caller. Publishing here would
+    // expose data before commit (including if it subsequently rolls back).
     Ok(())
   }
 
@@ -772,6 +774,10 @@ impl CollabCache {
       .upsert_collab(workspace_id, uid, params)
       .await?;
 
+    if CollabDiskCache::versioned_writes_enabled() {
+      return Ok(());
+    }
+
     self
       .cache_collab(
         p.object_id,
@@ -783,24 +789,44 @@ impl CollabCache {
     Ok(())
   }
 
+  pub async fn snapshot_write_condition(
+    &self,
+    workspace_id: &Uuid,
+    object_id: &Uuid,
+    collab_type: CollabType,
+  ) -> Result<database::collab::SnapshotWriteCondition, AppError> {
+    self.disk_cache.snapshot_write_condition(workspace_id, object_id, collab_type).await
+  }
+
+  pub async fn upsert_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    uid: &i64,
+    params: CollabParams,
+    condition: database::collab::SnapshotWriteCondition,
+  ) -> Result<(), AppError> {
+    if condition == database::collab::SnapshotWriteCondition::Legacy {
+      if CollabDiskCache::versioned_writes_enabled() {
+        return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
+      }
+      return self.insert_encode_collab_to_disk(workspace_id, uid, params).await;
+    }
+    // Reference-aware mode intentionally bypasses the object-only Redis
+    // cache. It must not publish a candidate that failed the database CAS.
+    self.disk_cache.upsert_snapshot(workspace_id, uid, params, condition).await
+  }
+
   pub async fn delete_collab(&self, workspace_id: &Uuid, object_id: &Uuid) -> Result<(), AppError> {
-    self.mem_cache.remove_encode_collab(object_id).await?;
     self
       .disk_cache
       .delete_collab(workspace_id, object_id)
       .await?;
+    self.mem_cache.remove_encode_collab(object_id).await?;
     Ok(())
   }
 
   pub async fn is_exist(&self, workspace_id: &Uuid, oid: &Uuid) -> Result<bool, AppError> {
-    if let Ok(value) = self.mem_cache.is_exist(oid).await {
-      if value {
-        return Ok(value);
-      }
-    }
-
-    let is_exist = self.disk_cache.is_exist(workspace_id, oid).await?;
-    Ok(is_exist)
+    self.disk_cache.is_exist(workspace_id, oid).await
   }
 
   #[instrument(level = "debug", skip_all)]
@@ -819,8 +845,13 @@ impl CollabCache {
       })
       .collect();
 
-    self.disk_cache.batch_insert_collab(records).await?;
-    for (oid, data, expire) in mem_cache_params {
+    let expected_count = mem_cache_params.len();
+    let committed = self.disk_cache.batch_insert_collab(records).await?;
+    let committed_count = committed.len();
+    for (index, (oid, data, expire)) in mem_cache_params.into_iter().enumerate() {
+      if CollabDiskCache::versioned_writes_enabled() || committed.binary_search(&index).is_err() {
+        continue;
+      }
       if let Err(err) = self
         .mem_cache
         .insert_encode_collab_data(&oid, &data, MillisSeconds::now(), Some(expire))
@@ -833,6 +864,12 @@ impl CollabCache {
       }
     }
 
+    if committed_count != expected_count {
+      return Err(AppError::Internal(anyhow!(
+        "Only {} of {} pending collab writes committed",
+        committed_count, expected_count
+      )));
+    }
     Ok(())
   }
 

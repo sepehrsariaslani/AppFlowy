@@ -1,0 +1,154 @@
+//! Database-only regression tests for the storage pointer and write condition.
+//! These do not simulate S3 availability or Redis fencing.
+use crate::sql_test::util::{create_test_user, setup_db};
+use bytes::Bytes;
+use chrono::Utc;
+use collab_entity::CollabType;
+use database::collab::{
+  collab_write_revision, insert_into_af_collab, insert_into_af_collab_bulk_for_user,
+  select_collab_storage_record, write_versioned_collab,
+};
+use database_entity::dto::CollabParams;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+fn inline(oid: Uuid, bytes: &'static [u8]) -> CollabParams {
+  CollabParams {
+    object_id: oid,
+    encoded_collab_v1: Bytes::from_static(bytes),
+    collab_type: CollabType::Document,
+    updated_at: Some(Utc::now()),
+  }
+}
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_concurrent_writers_and_rollback(pool: PgPool) {
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "storage@appflowy.io", "storage")
+    .await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let initial = inline(oid, b"initial");
+  let mut create = pool.begin().await.unwrap();
+  insert_into_af_collab(&mut create, &user.uid, &workspace, &initial).await.unwrap();
+  create.commit().await.unwrap();
+
+  let base = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  assert_eq!(base.blob, b"initial");
+  assert_eq!(base.s3_version, None);
+
+  // Both writers observe the same revision, before their independent uploads.
+  let mut first = pool.begin().await.unwrap();
+  let mut second = pool.begin().await.unwrap();
+  let expected_a = collab_write_revision(
+    &mut *first, &workspace, &oid, &CollabType::Document, true,
+  ).await.unwrap();
+  let expected_b = collab_write_revision(
+    &mut *second, &workspace, &oid, &CollabType::Document, true,
+  ).await.unwrap();
+  assert_eq!(expected_a, expected_b);
+  let pointer = inline(oid, b"");
+  let a = Uuid::new_v4();
+  let b = Uuid::new_v4();
+  write_versioned_collab(&mut first, &user.uid, &workspace, &pointer, Some(a), expected_a)
+    .await.unwrap();
+  first.commit().await.unwrap();
+  assert!(write_versioned_collab(&mut second, &user.uid, &workspace, &pointer, Some(b), expected_b)
+    .await.is_err());
+  second.rollback().await.unwrap();
+  let committed = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  assert_eq!(committed.s3_version, Some(a));
+  assert!(committed.blob.is_empty());
+
+  // A later uploaded key whose database transaction fails/rolls back does
+  // not replace the committed pointer. The object itself is not GC'd here.
+  let mut failed = pool.begin().await.unwrap();
+  write_versioned_collab(
+    &mut failed, &user.uid, &workspace, &pointer, Some(b), Some(committed.revision),
+  ).await.unwrap();
+  failed.rollback().await.unwrap();
+  let unchanged = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  assert_eq!(unchanged.s3_version, Some(a));
+  assert_eq!(unchanged.revision, committed.revision);
+
+  // A legacy SQL writer that does not change the pointer must fail.
+  let legacy = sqlx::query("UPDATE af_collab SET blob = $1, len = $2 WHERE oid = $3")
+    .bind(b"legacy".as_slice()).bind(6i32).bind(oid).execute(&pool).await;
+  assert!(legacy.is_err());
+
+  // A reference-aware transition back to inline is a conditional update.
+  let mut transition = pool.begin().await.unwrap();
+  write_versioned_collab(
+    &mut transition, &user.uid, &workspace, &inline(oid, b"new inline"),
+    None, Some(unchanged.revision),
+  ).await.unwrap();
+  transition.commit().await.unwrap();
+  let current = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  assert_eq!(current.blob, b"new inline");
+  assert_eq!(current.s3_version, None);
+  assert!(!unchanged.same_external_revision(&current));
+}
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_missing_row_conflict_and_deleted_scope(pool: PgPool) {
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "scope@appflowy.io", "scope")
+    .await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let params = inline(oid, b"data");
+  let mut a = pool.begin().await.unwrap();
+  let mut b = pool.begin().await.unwrap();
+  assert_eq!(collab_write_revision(&mut *a, &workspace, &oid, &CollabType::Document, true).await.unwrap(), None);
+  assert_eq!(collab_write_revision(&mut *b, &workspace, &oid, &CollabType::Document, true).await.unwrap(), None);
+  write_versioned_collab(&mut a, &user.uid, &workspace, &params, None, None).await.unwrap();
+  a.commit().await.unwrap();
+  assert!(write_versioned_collab(&mut b, &user.uid, &workspace, &params, None, None).await.is_err());
+  b.rollback().await.unwrap();
+
+  let record = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  sqlx::query("UPDATE af_collab SET deleted_at = NOW() WHERE oid = $1")
+    .bind(oid).execute(&pool).await.unwrap();
+  let deleted = select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid)
+    .await.unwrap();
+  assert!(deleted.deleted_at.is_some());
+  assert_ne!(record.revision, deleted.revision);
+
+  let mut stale = pool.begin().await.unwrap();
+  assert!(write_versioned_collab(
+    &mut stale, &user.uid, &workspace, &params, None, Some(record.revision),
+  ).await.is_err());
+  stale.rollback().await.unwrap();
+  assert!(collab_write_revision(&pool, &workspace, &oid, &CollabType::Document, true).await.is_err());
+  assert!(select_collab_storage_record(&pool, &Uuid::new_v4(), &CollabType::Document, &oid).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_bulk_scope_conflict_rolls_back(pool: PgPool) {
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "bulk@appflowy.io", "bulk")
+    .await.unwrap();
+  let other = create_test_user(&pool, Uuid::new_v4(), "other@appflowy.io", "other")
+    .await.unwrap();
+  let existing = Uuid::new_v4();
+  let fresh = Uuid::new_v4();
+  let mut initial = pool.begin().await.unwrap();
+  insert_into_af_collab(&mut initial, &other.uid, &other.workspace_id, &inline(existing, b"other"))
+    .await.unwrap();
+  initial.commit().await.unwrap();
+  let mut bulk = pool.begin().await.unwrap();
+  let result = insert_into_af_collab_bulk_for_user(
+    &mut bulk, &user.uid, user.workspace_id, &[inline(fresh, b"fresh"), inline(existing, b"overwrite")],
+  ).await;
+  assert!(result.is_err());
+  bulk.rollback().await.unwrap();
+  assert!(select_collab_storage_record(&pool, &user.workspace_id, &CollabType::Document, &fresh).await.is_err());
+  let preserved = select_collab_storage_record(&pool, &other.workspace_id, &CollabType::Document, &existing)
+    .await.unwrap();
+  assert_eq!(preserved.blob, b"other");
+}
