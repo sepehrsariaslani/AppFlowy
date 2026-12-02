@@ -1,9 +1,8 @@
 import { applyPatch, type Operation, type ReplaceOperation } from 'fast-json-patch';
 import { sortBy, uniqBy } from 'lodash-es';
 import isEqual from 'lodash-es/isEqual';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { validate as uuidValidate } from 'uuid';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { APP_EVENTS, ERROR_CODE } from '@/application/constants';
 import { deleteCollabDB } from '@/application/db';
@@ -19,6 +18,7 @@ import {
 import { invalidToken } from '@/application/session/token';
 import { DatabaseRelations, MentionablePerson, UIVariant, View, ViewLayout } from '@/application/types';
 import { isDatabaseLayout, isSpaceView } from '@/application/view-utils';
+import { isPermissionDeniedError, isRecordNotFoundError } from '@/application/utils/error-utils';
 import {
   addViewToOutline,
   deduplicateOutlineChildren,
@@ -568,8 +568,18 @@ export function useWorkspaceData() {
   const { eventEmitter } = useSyncInternal();
   const currentUserEmail = useCurrentUserOptional()?.email;
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeRef = useRef(location);
+  routeRef.current = location;
+  const mountedRef = useRef(true);
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const [outline, setOutline] = useState<View[]>();
+  const [rootNavigationStatus, setRootNavigationStatus] = useState<'loading' | 'empty' | 'error'>('loading');
   const stableOutlineRef = useRef<View[]>([]);
   const stableOutlineWorkspaceIdRef = useRef(currentWorkspaceId);
   const stableOutlineWorkspaceRevisionRef = useRef(0);
@@ -736,7 +746,7 @@ export function useWorkspaceData() {
     const workspaceRevision = workspaceRevisionRef.current;
     const permissionRevision = permissionRefreshRevisionRef.current;
     const isStaleRequest = () =>
-      currentWorkspaceIdRef.current !== workspaceId ||
+      !mountedRef.current || currentWorkspaceIdRef.current !== workspaceId ||
       workspaceRevisionRef.current !== workspaceRevision ||
       permissionRefreshRevisionRef.current !== permissionRevision ||
       favoriteViewsRequestSeqRef.current !== requestSeq;
@@ -812,7 +822,7 @@ export function useWorkspaceData() {
   );
 
   const isStaleWorkspaceRequest = useCallback((workspaceId: string, workspaceRevision: number) => {
-    return currentWorkspaceIdRef.current !== workspaceId || workspaceRevisionRef.current !== workspaceRevision;
+    return !mountedRef.current || currentWorkspaceIdRef.current !== workspaceId || workspaceRevisionRef.current !== workspaceRevision;
   }, []);
 
   const isStaleRootOutlineRequest = useCallback(
@@ -844,11 +854,18 @@ export function useWorkspaceData() {
 
   const loadOutline = useCallback(
     async (workspaceId: string, force = true) => {
+      if (!mountedRef.current || currentWorkspaceIdRef.current !== workspaceId) return;
       const workspaceRevision = workspaceRevisionRef.current;
       const permissionRevision = permissionRefreshRevisionRef.current;
       const metadataAccessToken = captureWorkspaceViewMetadataAccessToken(workspaceId);
       const isStalePermissionRequest = () => permissionRefreshRevisionRef.current !== permissionRevision;
       const requestSeq = ++rootOutlineRequestSeqRef.current;
+      const initialRoute = routeRef.current;
+      const stillOnInitialRoute = () => routeRef.current === initialRoute;
+      const isRoot = initialRoute.pathname === `/app/${workspaceId}` || initialRoute.pathname === `/app/${workspaceId}/`;
+      const canRestore = () => isRoot && stillOnInitialRoute() &&
+        !isStaleForcedOutlineNavigation(workspaceId, workspaceRevision, requestSeq) && !isStalePermissionRequest();
+      if (force && isRoot) setRootNavigationStatus('loading');
 
       if (force) {
         latestForcedOutlineRequestSeqRef.current = requestSeq;
@@ -921,62 +938,64 @@ export function useWorkspaceData() {
             return;
           }
 
-          const [, , routeWorkspaceId, routeViewId] = window.location.pathname.split('/');
-          const search = window.location.search;
-
-          // Skip /app/trash and /app/*other-pages
-          if (routeWorkspaceId && !normalizeAppRouteId(routeWorkspaceId)) {
-            return;
-          }
-
-          // Skip /app/:workspaceId/:pageId
-          if (routeWorkspaceId === workspaceId && routeViewId && normalizeAppRouteId(routeViewId)) {
-            return;
-          }
+          if (!canRestore()) return;
+          // Workspace-level settings/import intents survive restoration; a row,
+          // block, or database-tab query belongs to a concrete page, not a root.
+          const params = new URLSearchParams(initialRoute.search);
+          for (const key of ['v', 'r', 'blockId']) params.delete(key);
+          const query = params.toString();
+          const search = query ? `?${query}` : '';
+          const restorePage = (id: string) => {
+            if (canRestore()) navigate(`/app/${workspaceId}/${id}${search}`, { replace: true });
+          };
 
           // Use workspace and user specific key to avoid cross-user/workspace conflicts
           const userId = userWorkspaceInfo?.userId;
           const lastViewKey = userId ? `last_view_id_${workspaceId}_${userId}` : null;
-          const lastViewId = lastViewKey ? localStorage.getItem(lastViewKey) : null;
+          let lastViewId: string | null = null;
+          try { lastViewId = lastViewKey ? localStorage.getItem(lastViewKey) : null; } catch { /* Optional preference. */ }
+          const forgetLastPage = () => {
+            try {
+              if (lastViewKey && localStorage.getItem(lastViewKey) === lastViewId) localStorage.removeItem(lastViewKey);
+            } catch { /* Optional preference. */ }
+          };
 
           // Validate stored lastViewId before routing.
           // With depth=1 this id may not be present in the shallow outline.
           if (lastViewId) {
-            if (!uuidValidate(lastViewId)) {
-              if (lastViewKey) {
-                localStorage.removeItem(lastViewKey);
-              }
+            if (!normalizeAppRouteId(lastViewId)) {
+              forgetLastPage();
             } else {
               try {
-                await ViewService.get(workspaceId, lastViewId);
-
-                if (
-                  isStaleForcedOutlineNavigation(workspaceId, workspaceRevision, requestSeq) ||
-                  isStalePermissionRequest()
-                ) {
+                const restored = await ViewService.refresh(workspaceId, lastViewId);
+                if (!canRestore()) return;
+                if (restored?.view_id !== lastViewId || isSpaceView(restored) || restored.extra?.is_hidden_space ||
+                    (restored.workspace_id && restored.workspace_id !== workspaceId) || restored.deleted_at) {
+                  forgetLastPage();
+                } else {
+                  restorePage(lastViewId);
                   return;
                 }
 
-                navigate(`/app/${workspaceId}/${lastViewId}${search}`);
-                return;
-              } catch {
-                if (
-                  isStaleForcedOutlineNavigation(workspaceId, workspaceRevision, requestSeq) ||
-                  isStalePermissionRequest()
-                ) {
+              } catch (error) {
+                if (!canRestore()) return;
+                // Transient failures are not proof of deletion or authorization.
+                // Keep the preference and allow a fresh lookup via the root retry UI.
+                if (!isRecordNotFoundError(error) && !isPermissionDeniedError(error) &&
+                    (error as { code?: number } | null)?.code !== ERROR_CODE.RECORD_DELETED) {
+                  setRootNavigationStatus('error');
                   return;
                 }
 
-                if (lastViewKey) {
-                  localStorage.removeItem(lastViewKey);
-                }
+                forgetLastPage();
               }
             }
           }
 
           // No lastViewId: try to find a navigable view.
           // First check if any child is already in the shallow outline.
-          const firstView = findViewByLayout(outlineWithShareWithMe, [
+          const currentOutline = stableOutlineRef.current;
+          const firstView = findViewByLayout(currentOutline, [
             ViewLayout.Document,
             ViewLayout.Board,
             ViewLayout.Grid,
@@ -990,13 +1009,13 @@ export function useWorkspaceData() {
           ]);
 
           if (firstView) {
-            navigate(`/app/${workspaceId}/${firstView.view_id}${search}`);
+            restorePage(firstView.view_id);
             return;
           }
 
           // With shallow outlines, fetch all visible spaces in one batch and
           // search for a navigable child in original space order.
-          const spaces = outlineWithShareWithMe.filter((v) => v.extra?.is_space && !v.extra?.is_hidden_space);
+          const spaces = currentOutline.filter((v) => isSpaceView(v) && !v.extra?.is_hidden_space);
 
           if (spaces.length > 0) {
             try {
@@ -1031,20 +1050,24 @@ export function useWorkspaceData() {
                 ]);
 
                 if (firstChild) {
-                  navigate(`/app/${workspaceId}/${firstChild.view_id}${search}`);
+                  restorePage(firstChild.view_id);
                   return;
                 }
               }
             } catch {
-              // Fall through
+              if (canRestore()) setRootNavigationStatus('error');
+              return;
             }
           }
+          if (canRestore()) setRootNavigationStatus('empty');
         } catch (e) {
-          // Do nothing
+          if (canRestore()) setRootNavigationStatus('error');
+          Log.warn('[Outline] Failed to restore workspace navigation', e);
         }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } catch (e: any) {
+        if (force && canRestore()) setRootNavigationStatus('error');
         if (isStaleRootOutlineFailure(workspaceId, workspaceRevision, requestSeq) || isStalePermissionRequest()) {
           return;
         }
@@ -1566,6 +1589,8 @@ export function useWorkspaceData() {
   const requestTrash = useCallback(
     async (workspaceId: string, refresh: boolean, freshnessKey?: string | null) => {
       const requestSeq = ++trashRequestSeqRef.current;
+      const workspaceRevision = workspaceRevisionRef.current;
+      if (isStaleWorkspaceRequest(workspaceId, workspaceRevision)) return false;
 
       lastTrashRequestAtRef.current = Date.now();
 
@@ -1585,7 +1610,7 @@ export function useWorkspaceData() {
 
         // A response from the previous workspace or an older request must not
         // update app state or wake embedded database blocks.
-        if (requestSeq !== trashRequestSeqRef.current || currentWorkspaceIdRef.current !== workspaceId) {
+        if (requestSeq !== trashRequestSeqRef.current || isStaleWorkspaceRequest(workspaceId, workspaceRevision)) {
           return false;
         }
 
@@ -1610,7 +1635,7 @@ export function useWorkspaceData() {
         return Promise.reject('App trash not found');
       }
     },
-    [eventEmitter, trashLoaderInstanceId]
+    [eventEmitter, isStaleWorkspaceRequest, trashLoaderInstanceId]
   );
 
   // Public loads always bypass the TTL. Read-only mounts share an active
@@ -3156,6 +3181,8 @@ export function useWorkspaceData() {
     stableOutlineWorkspaceRevisionRef.current = workspaceRevisionRef.current;
     stableOutlineRef.current = [];
     setOutline([]);
+    setRequestAccessError(null);
+    setRootNavigationStatus('loading');
     loadedViewIdsRef.current = new Set();
     setLoadedViewIdsRevision((r) => r + 1);
     loadingViewIdsRef.current = new Set();
@@ -3206,6 +3233,18 @@ export function useWorkspaceData() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWorkspaceId]);
 
+  // A root entry reached through browser history or a direct navigation within
+  // the same workspace needs a fresh resolution, too.
+  const previousRootRouteRef = useRef({ workspaceId: currentWorkspaceId, location });
+  useEffect(() => {
+    const previous = previousRootRouteRef.current;
+    previousRootRouteRef.current = { workspaceId: currentWorkspaceId, location };
+    if (!currentWorkspaceId || previous.workspaceId !== currentWorkspaceId || previous.location === location) return;
+    if (location.pathname === `/app/${currentWorkspaceId}` || location.pathname === `/app/${currentWorkspaceId}/`) {
+      void loadOutline(currentWorkspaceId, true);
+    }
+  }, [currentWorkspaceId, location, loadOutline]);
+
   // Reload the outline after the server-side selected workspace catches up
   // to the URL workspace (post auto-switch). This matters for guests opening
   // a shared direct link: the initial outline call may return limited data
@@ -3248,11 +3287,9 @@ export function useWorkspaceData() {
 
   // Workspace reset effects run after commit. Gate the returned outline during
   // render so a workspace change can never expose the previous workspace state.
-  const currentWorkspaceOutline =
-    stableOutlineWorkspaceIdRef.current === currentWorkspaceId &&
-    stableOutlineWorkspaceRevisionRef.current === workspaceRevisionRef.current
-      ? outline
-      : undefined;
+  const ownsWorkspaceState = stableOutlineWorkspaceIdRef.current === currentWorkspaceId &&
+    stableOutlineWorkspaceRevisionRef.current === workspaceRevisionRef.current;
+  const currentWorkspaceOutline = ownsWorkspaceState ? outline : undefined;
 
   useEffect(() => {
     if (!currentWorkspaceId || !currentWorkspaceOutline) return;
@@ -3261,11 +3298,12 @@ export function useWorkspaceData() {
 
   return {
     outline: currentWorkspaceOutline,
-    favoriteViews,
+    favoriteViews: ownsWorkspaceState ? favoriteViews : undefined,
     recentViews,
-    trashList,
+    trashList: ownsWorkspaceState ? trashList : undefined,
     workspaceDatabases,
-    requestAccessError,
+    requestAccessError: ownsWorkspaceState ? requestAccessError : null,
+    rootNavigationStatus: ownsWorkspaceState ? rootNavigationStatus : 'loading' as const,
     loadOutline,
     loadFavoriteViews,
     loadRecentViews,

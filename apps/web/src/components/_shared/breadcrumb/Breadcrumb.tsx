@@ -24,7 +24,7 @@ export function Breadcrumb({ crumbs, toView, variant }: BreadcrumbProps) {
   const narrow = useMediaQuery('(max-width: 640px)');
   const [openMore, setOpenMore] = useState(false);
   // Hidden workspace containers must not appear in the overflow menu either.
-  const visible = crumbs.filter((crumb) => !crumb.extra?.is_hidden_space);
+  const visible = crumbs.filter((crumb) => !crumb.extra?.is_hidden_space && crumb.view_id !== crumb.workspace_id);
   const pathKey = JSON.stringify(visible.map((crumb) => crumb.view_id));
   const tailCount = narrow || getPlatform().isMobile ? 1 : 2;
   const compact = visible.length > tailCount + 1;

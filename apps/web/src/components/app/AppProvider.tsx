@@ -1,4 +1,5 @@
 import { useContext, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { determineErrorType, ErrorType } from '@/application/utils/error-utils';
 import { ReactComponent as ErrorIcon } from '@/assets/icons/error.svg';
@@ -13,6 +14,7 @@ import { AppBusinessLayer } from './layers/AppBusinessLayer';
 import { AppSyncLayer } from './layers/AppSyncLayer';
 
 function WorkspaceBootstrapError({ error, onRetry }: { error: Error; onRetry?: () => void | Promise<unknown> }) {
+  const { t } = useTranslation();
   const [retrying, setRetrying] = useState(false);
   const appError = determineErrorType(error);
   const isNetworkError = appError.type === ErrorType.NetworkError;
@@ -37,22 +39,22 @@ function WorkspaceBootstrapError({ error, onRetry }: { error: Error; onRetry?: (
         <ErrorIcon className='h-14 w-14 text-function-error' />
         <div className='flex flex-col gap-2'>
           <h1 className='text-xl font-semibold text-text-primary'>
-            {isNetworkError ? 'Unable to reach the server' : 'Unable to load workspace'}
+            {isNetworkError ? t('workspaceNavigation.networkError') : t('workspaceNavigation.loadError')}
           </h1>
           <p className='text-sm text-text-secondary'>
             {isNetworkError
-              ? 'The app will retry automatically when the connection comes back.'
-              : appError.message || 'The app could not load your workspace data.'}
+              ? t('workspaceNavigation.networkHint')
+              : t('workspaceNavigation.loadHint')}
           </p>
         </div>
         <Button onClick={handleRetry} disabled={retrying}>
           {retrying ? (
             <span className='flex items-center gap-2'>
               <Progress variant='inherit' />
-              Retrying
+              {t('workspaceNavigation.retrying')}
             </span>
           ) : (
-            'Retry'
+            t('workspaceNavigation.retry')
           )}
         </Button>
       </div>
@@ -62,13 +64,14 @@ function WorkspaceBootstrapError({ error, onRetry }: { error: Error; onRetry?: (
 
 // Internal component to conditionally render sync and business layers only when workspace ID exists
 const ConditionalWorkspaceLayers = ({ children }: { children: ReactNode }) => {
+  const { t } = useTranslation();
   const authContext = useContext(AuthInternalContext);
-  const { isAuthenticated, userWorkspaceInfo, workspaceInfoError, retryLoadWorkspaceInfo } = authContext || {};
+  const { isAuthenticated, currentWorkspaceId, userWorkspaceInfo, workspaceInfoError, retryLoadWorkspaceInfo } = authContext || {};
 
   // Unmount user/workspace-scoped providers in the same render that auth is
   // invalidated. AppAuthLayer will redirect to login after this commit.
   if (!isAuthenticated) {
-    return <FullScreenLoading label='Loading workspace' />;
+    return <FullScreenLoading label={t('workspaceNavigation.loading')} />;
   }
 
   // Show loading animation while workspace ID is being loaded
@@ -77,12 +80,21 @@ const ConditionalWorkspaceLayers = ({ children }: { children: ReactNode }) => {
       return <WorkspaceBootstrapError error={workspaceInfoError} onRetry={retryLoadWorkspaceInfo} />;
     }
 
-    return <FullScreenLoading label='Loading workspace' />;
+    return <FullScreenLoading label={t('workspaceNavigation.loading')} />;
   }
+
+  // Known-workspace URLs must not render with the previous workspace's role
+  // or metadata. Unknown URLs retain the existing guest/direct-link access flow.
+  const awaitingSelection = currentWorkspaceId !== userWorkspaceInfo.selectedWorkspace.id &&
+    userWorkspaceInfo.workspaces?.some((workspace) => workspace.id === currentWorkspaceId);
 
   return (
     <AppSyncLayer>
-      <AppBusinessLayer>{children}</AppBusinessLayer>
+      {awaitingSelection ? (
+        authContext?.workspaceSelectionError ? (
+          <WorkspaceBootstrapError error={authContext.workspaceSelectionError} onRetry={authContext.retryWorkspaceSelection} />
+        ) : <FullScreenLoading label={t('workspaceNavigation.loading')} />
+      ) : <AppBusinessLayer key={currentWorkspaceId}>{children}</AppBusinessLayer>}
     </AppSyncLayer>
   );
 };

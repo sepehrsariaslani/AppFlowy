@@ -5,7 +5,9 @@ import { UIVariant, View, ViewLayout } from '@/application/types';
 
 import Breadcrumb from '../Breadcrumb';
 import BreadcrumbItem from '../BreadcrumbItem';
+import { notify } from '@/components/_shared/notify';
 
+jest.mock('@mui/material', () => ({ ...jest.requireActual('@mui/material'), useMediaQuery: () => false }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -54,15 +56,28 @@ describe('breadcrumb navigation', () => {
     render(
       <MemoryRouter>
         <BreadcrumbItem crumb={page('space', { is_space: true })} toView={toView} variant={UIVariant.App} />
+        <BreadcrumbItem crumb={{ ...page('modern-space'), is_space: true }} toView={toView} variant={UIVariant.App} />
+        <BreadcrumbItem crumb={{ ...page('root'), workspace_id: 'root' }} toView={toView} variant={UIVariant.App} />
         <BreadcrumbItem crumb={page('current')} current disableClick toView={toView} variant={UIVariant.App} />
         <BreadcrumbItem crumb={page('unpublished')} toView={toView} variant={UIVariant.Publish} />
       </MemoryRouter>
     );
 
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByText('root')).toBeNull();
     expect(screen.getByTestId('breadcrumb-item-current').getAttribute('aria-current')).toBe('page');
     fireEvent.click(screen.getByText('unpublished'));
     expect(toView).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed navigation without closing the menu', async () => {
+    const toView = jest.fn().mockRejectedValue(new Error('denied'));
+    const onNavigate = jest.fn();
+
+    render(<BreadcrumbItem crumb={page('parent')} toView={toView} onNavigate={onNavigate} variant={UIVariant.App} />);
+    fireEvent.click(screen.getByRole('button', { name: 'parent' }));
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('breadcrumbs.navigationFailed'));
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it('filters hidden containers before computing the compact path and overflow menu', async () => {

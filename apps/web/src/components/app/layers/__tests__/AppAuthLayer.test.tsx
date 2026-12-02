@@ -311,6 +311,42 @@ describe('AppAuthLayer workspace info loading', () => {
     expect(screen.getByTestId('selected-workspace').textContent).toBe('workspace-new');
   });
 
+  it('serializes rapid switches and navigates only to the latest requested workspace', async () => {
+    mockNavigate.mockReset();
+    let latest: AuthInternalContextType | null = null;
+    const first = createDeferred<void>();
+    mockOpenWorkspace.mockImplementation((id) => id === 'workspace-new' ? first.promise as never : Promise.resolve(undefined) as never);
+    mockGetWorkspaceInfo.mockResolvedValue(createWorkspaceInfo('workspace-old') as never);
+
+    function Capture() {
+      latest = useContext(AuthInternalContext);
+      return <div data-testid='switch-ready'>{latest?.userWorkspaceInfo?.selectedWorkspace.id ?? 'none'}</div>;
+    }
+
+    render(
+      <AFConfigContext.Provider value={{ isAuthenticated: true, updateCurrentUser: jest.fn(), openLoginModal: jest.fn() }}>
+        <AppAuthLayer><Capture /></AppAuthLayer>
+      </AFConfigContext.Provider>
+    );
+    await waitFor(() => expect(screen.getByTestId('switch-ready').textContent).toBe('workspace-old'));
+    let firstSwitch!: Promise<void>;
+    let secondSwitch!: Promise<void>;
+
+    act(() => { firstSwitch = latest!.onChangeWorkspace('workspace-new'); });
+    await waitFor(() => expect(mockOpenWorkspace).toHaveBeenCalledWith('workspace-new'));
+    act(() => { secondSwitch = latest!.onChangeWorkspace('workspace-old'); });
+    expect(mockOpenWorkspace).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      first.resolve();
+      await Promise.all([firstSwitch, secondSwitch]);
+    });
+
+    expect(mockOpenWorkspace.mock.calls.map(([id]) => id)).toEqual(['workspace-new', 'workspace-old']);
+    expect(mockNavigate).not.toHaveBeenCalledWith('/app/workspace-new');
+    expect(mockNavigate).toHaveBeenCalledWith('/app/workspace-old');
+  });
+
   it('keeps sync limits unresolved and retries after a transient server-info failure', async () => {
     jest.useFakeTimers();
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);

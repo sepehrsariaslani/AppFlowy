@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
@@ -163,6 +163,17 @@ export function useViewOperations({
   const { currentWorkspaceId } = useAuthInternal();
   const { registerSyncContext, eventEmitter } = useSyncInternal();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationScopeRef = useRef({ workspaceId: currentWorkspaceId, location });
+  if (navigationScopeRef.current.workspaceId !== currentWorkspaceId || navigationScopeRef.current.location !== location) {
+    navigationScopeRef.current = { workspaceId: currentWorkspaceId, location };
+  }
+  const navigationRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const [awarenessMap, setAwarenessMap] = useState<Record<string, Awareness>>({});
   // Ref for stable access to awarenessMap in callbacks (prevents bindViewSync recreation)
@@ -420,6 +431,11 @@ export function useViewOperations({
   // Navigate to view
   const toView = useCallback(
     async (viewId: string, blockId?: string, keepSearch?: boolean, loadViewMeta?: (viewId: string) => Promise<View>) => {
+      const scope = navigationScopeRef.current;
+      if (scope.workspaceId !== currentWorkspaceId || !mountedRef.current) return;
+      const request = ++navigationRequestRef.current;
+      const stillCurrent = () => mountedRef.current && navigationScopeRef.current === scope && navigationRequestRef.current === request;
+      if (scope.workspaceId !== currentWorkspaceId || !stillCurrent()) return;
       // Prefer outline/meta when available (fast), but fall back to server fetch for cases
       // where the outline does not include container children (e.g. shallow outline fetch).
       let view: View | undefined;
@@ -435,6 +451,7 @@ export function useViewOperations({
         }
       }
 
+      if (!stillCurrent()) return;
       // If meta is unavailable (e.g. outline not loaded yet), fall back to a direct server fetch so we can
       // still resolve database containers and block routing.
       if (!view && currentWorkspaceId) {
@@ -448,6 +465,7 @@ export function useViewOperations({
         }
       }
 
+      if (!stillCurrent()) return;
       // Use the view's workspace_id (for shared/cross-workspace views) or fall back
       // to the current workspace. This prevents permission errors when navigating to
       // views shared from another workspace.
@@ -530,7 +548,7 @@ export function useViewOperations({
         }
       }
 
-      navigate(url);
+      if (stillCurrent()) navigate(url);
     },
     [currentWorkspaceId, navigate]
   );

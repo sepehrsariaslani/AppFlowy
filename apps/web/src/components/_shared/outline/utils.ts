@@ -1,3 +1,4 @@
+import { isSpaceView } from '@/application/view-utils';
 import { AccessLevel, View, ViewLayout } from '@/application/types';
 
 export function filterViews (views: View[], keyword: string): View[] {
@@ -24,7 +25,7 @@ export function filterViews (views: View[], keyword: string): View[] {
 
 export function findViewByLayout (views: View[], layout: ViewLayout[]): View | null {
   for (const view of views) {
-    if (layout.includes(view.layout) && !view.extra?.is_space) {
+    if (layout.includes(view.layout) && !isSpaceView(view) && !view.extra?.is_hidden_space && view.view_id !== view.workspace_id && !view.deleted_at) {
       return view;
     }
 

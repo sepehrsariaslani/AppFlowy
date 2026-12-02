@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { UserService, WorkspaceService } from '@/application/services/domains';
@@ -23,7 +23,7 @@ const RETRY_WORKSPACE_INFO_DELAY_MS = 5000;
 // event triggers a background revalidation.
 const REVALIDATE_WORKSPACE_INFO_MIN_AGE_MS = 30_000;
 
-type LoadWorkspaceInfoOptions = { force?: boolean };
+type LoadWorkspaceInfoOptions = { force?: boolean; accept?: () => boolean };
 
 function isRetryableWorkspaceInfoError(error: Error): boolean {
   const appError = determineErrorType(error);
@@ -86,6 +86,35 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
   const workspaceInfoRequestIdRef = useRef(0);
   const workspaceInfoLoadedAtRef = useRef(0);
   const pendingWorkspaceChangeRef = useRef<string | null>(null);
+  // WorkspaceService.open changes the server-side selection, so serialize it
+  // across both explicit switches and URL-driven history navigation.
+  const openQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const openIntentRef = useRef(0);
+  const mountedRef = useRef(true);
+  const pendingOriginRef = useRef<string | undefined>();
+  const autoOpenTargetRef = useRef<string | null>(null);
+  const attemptedWorkspaceOpenRef = useRef<string | null>(null);
+  const lastUrlWorkspaceRef = useRef<string | undefined>();
+  const [selectionError, setSelectionError] = useState<{ workspaceId: string; error: Error }>();
+  const [selectionRetry, setSelectionRetry] = useState(0);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      openIntentRef.current += 1;
+      pendingWorkspaceChangeRef.current = null;
+      autoOpenTargetRef.current = null;
+      attemptedWorkspaceOpenRef.current = null;
+      lastUrlWorkspaceRef.current = undefined;
+    };
+  }, []);
+  const urlWorkspaceRef = useRef(params.workspaceId);
+  urlWorkspaceRef.current = params.workspaceId;
+  const enqueueOpen = useCallback((operation: () => Promise<void>) => {
+    const result = openQueueRef.current.then(operation);
+    openQueueRef.current = result.catch(() => undefined);
+    return result;
+  }, []);
 
   // Calculate current workspace ID from URL params or user info
   const currentWorkspaceId = useMemo(
@@ -113,7 +142,7 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
     const promise = Promise.resolve()
       .then(() => UserService.getWorkspaceInfo())
       .then((res) => {
-        if (workspaceInfoRequestIdRef.current === requestId) {
+        if (mountedRef.current && workspaceInfoRequestIdRef.current === requestId && (options?.accept?.() ?? true)) {
           workspaceInfoLoadedAtRef.current = Date.now();
           setUserWorkspaceInfo(res);
         }
@@ -123,7 +152,7 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
       .catch((e) => {
         Log.error('[AppAuthLayer] Failed to load workspace info:', e);
 
-        if (workspaceInfoRequestIdRef.current === requestId) {
+        if (mountedRef.current && workspaceInfoRequestIdRef.current === requestId && (options?.accept?.() ?? true)) {
           setWorkspaceInfoError(e instanceof Error ? e : new Error(String(e)));
         }
 
@@ -142,42 +171,46 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
   // Handle workspace change
   const onChangeWorkspace = useCallback(
     async (workspaceId: string) => {
+      if (!mountedRef.current) return;
+      const intent = ++openIntentRef.current;
       if (userWorkspaceInfo && !userWorkspaceInfo.workspaces.some((w) => w.id === workspaceId)) {
+        // Preserve the established direct-entry flow for a newly created workspace.
         window.location.href = `/app/${workspaceId}`;
         return;
       }
 
       pendingWorkspaceChangeRef.current = workspaceId;
+      autoOpenTargetRef.current = null;
+      pendingOriginRef.current = urlWorkspaceRef.current;
+      setSelectionError(undefined);
+      const isCurrent = () => mountedRef.current && openIntentRef.current === intent;
+      return enqueueOpen(async () => {
+        if (!isCurrent()) return;
+        try {
+          await WorkspaceService.open(workspaceId);
+          if (!isCurrent()) return;
 
-      try {
-        await WorkspaceService.open(workspaceId);
+          const workspaceInfo = await loadUserWorkspaceInfo({ force: true, accept: isCurrent });
+          if (!isCurrent()) return;
 
-        const workspaceInfo = await loadUserWorkspaceInfo({ force: true });
+          try { localStorage.removeItem('last_view_id'); } catch { /* Optional legacy preference. */ }
 
-        // Clean up old global key for backward compatibility
-        // New per-workspace-per-user keys don't need to be removed on workspace change
-        localStorage.removeItem('last_view_id');
-
-        // Keep the URL transition behind the workspace-info refresh so
-        // workspace-scoped consumers never see the new URL with old metadata.
-        // pendingWorkspaceChangeRef suppresses the inverse intermediate state:
-        // the new server selection with the previous URL.
-        navigate(`/app/${workspaceId}`);
-
-        // A failed or inconsistent refresh should fall back to the URL-driven
-        // auto-switch path instead of leaving it suppressed indefinitely.
-        if (workspaceInfo?.selectedWorkspace.id !== workspaceId && pendingWorkspaceChangeRef.current === workspaceId) {
+          // Keep the URL transition behind the workspace-info refresh.
+          navigate(`/app/${workspaceId}`);
+          if (workspaceInfo?.selectedWorkspace.id !== workspaceId) {
+            pendingWorkspaceChangeRef.current = null;
+          }
+        } catch (error) {
+          if (!isCurrent()) return;
           pendingWorkspaceChangeRef.current = null;
+          // The prior queued open may have changed server selection before
+          // this request failed. Refresh instead of trusting an old snapshot.
+          await loadUserWorkspaceInfo({ force: true, accept: isCurrent });
+          if (isCurrent()) throw error;
         }
-      } catch (error) {
-        if (pendingWorkspaceChangeRef.current === workspaceId) {
-          pendingWorkspaceChangeRef.current = null;
-        }
-
-        throw error;
-      }
+      });
     },
-    [loadUserWorkspaceInfo, navigate, userWorkspaceInfo]
+    [enqueueOpen, loadUserWorkspaceInfo, navigate, userWorkspaceInfo]
   );
 
   // AppConfig initializes synchronously from storage and owns all session events,
@@ -268,44 +301,70 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
   const retryLoadWorkspaceInfo = useCallback(() => loadUserWorkspaceInfo({ force: true }), [loadUserWorkspaceInfo]);
   const refreshUserWorkspaceInfo = useCallback(() => loadUserWorkspaceInfo({ force: true }), [loadUserWorkspaceInfo]);
 
-  // Auto-switch workspace when the URL points to a different workspace than
-  // the currently selected one (e.g. guest opening a shared direct link).
-  // Directly call WorkspaceService.open — the server is the authority on
-  // access. If the user has permission the switch succeeds; if not it fails
-  // and we stay on the current workspace.
-  const attemptedWorkspaceOpenRef = useRef<string | null>(null);
+  // Auto-switch on direct links and browser history. The queue is shared
+  // with explicit switching because both mutate the same server selection.
+  const retryWorkspaceSelection = useCallback(() => {
+    attemptedWorkspaceOpenRef.current = null;
+    setSelectionError(undefined);
+    setSelectionRetry((revision) => revision + 1);
+  }, []);
 
   useEffect(() => {
     const urlWorkspaceId = params.workspaceId;
-
     if (!isAuthenticated || !urlWorkspaceId || !userWorkspaceInfo) return;
+
+    const routeChanged = lastUrlWorkspaceRef.current !== urlWorkspaceId;
+    if (routeChanged) {
+      lastUrlWorkspaceRef.current = urlWorkspaceId;
+      attemptedWorkspaceOpenRef.current = null;
+    }
 
     const selectedId = userWorkspaceInfo.selectedWorkspace.id;
     const pendingWorkspaceId = pendingWorkspaceChangeRef.current;
+    let reconcile = autoOpenTargetRef.current !== null && autoOpenTargetRef.current !== urlWorkspaceId;
 
     if (pendingWorkspaceId) {
       if (urlWorkspaceId === pendingWorkspaceId && selectedId === pendingWorkspaceId) {
         pendingWorkspaceChangeRef.current = null;
+      } else if (routeChanged && urlWorkspaceId !== pendingOriginRef.current && urlWorkspaceId !== pendingWorkspaceId) {
+        // Browser navigation superseded the explicit selection.
+        openIntentRef.current += 1;
+        pendingWorkspaceChangeRef.current = null;
+        reconcile = true;
       } else {
         return;
       }
     }
 
-    // Already on the correct workspace
-    if (urlWorkspaceId === selectedId) return;
-
-    // Don't retry a workspace we've already attempted to open for this URL —
-    // guards against loops if the server returns success but doesn't update
-    // the selected workspace (e.g. stale permission cache).
+    if (urlWorkspaceId === selectedId && !reconcile) return;
     if (attemptedWorkspaceOpenRef.current === urlWorkspaceId) return;
     attemptedWorkspaceOpenRef.current = urlWorkspaceId;
+    autoOpenTargetRef.current = urlWorkspaceId;
+    setSelectionError(undefined);
 
-    Log.debug('[AppAuthLayer] auto-switching to URL workspace', { urlWorkspaceId, selectedId });
-    void WorkspaceService.open(urlWorkspaceId)
-      .then(() => loadUserWorkspaceInfo({ force: true }))
-      .catch((e) => Log.warn('[AppAuthLayer] failed to open URL workspace', e));
+    const intent = ++openIntentRef.current;
+    const isCurrent = () => mountedRef.current && openIntentRef.current === intent && urlWorkspaceRef.current === urlWorkspaceId;
+    void enqueueOpen(async () => {
+      if (!isCurrent()) return;
+      try {
+        await WorkspaceService.open(urlWorkspaceId);
+        if (!isCurrent()) return;
+        const info = await loadUserWorkspaceInfo({ force: true, accept: isCurrent });
+        if (isCurrent() && info?.selectedWorkspace.id !== urlWorkspaceId) {
+          throw new Error('Workspace selection was not confirmed');
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          Log.warn('[AppAuthLayer] failed to open URL workspace', error);
+          setSelectionError({ workspaceId: urlWorkspaceId, error: error instanceof Error ? error : new Error(String(error)) });
+        }
+      } finally {
+        if (isCurrent()) autoOpenTargetRef.current = null;
+      }
+    });
+    // The full workspace-info object can refresh without changing selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, params.workspaceId, userWorkspaceInfo?.selectedWorkspace.id, loadUserWorkspaceInfo]);
+  }, [isAuthenticated, params.workspaceId, userWorkspaceInfo?.selectedWorkspace.id, loadUserWorkspaceInfo, enqueueOpen, selectionRetry]);
 
   // Context value for authentication layer
   const authContextValue: AuthInternalContextType = useMemo(
@@ -323,6 +382,8 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
       supportsRealtimeUpdateAck,
       onChangeWorkspace,
       workspaceInfoError,
+      workspaceSelectionError: selectionError && selectionError.workspaceId === currentWorkspaceId ? selectionError.error : undefined,
+      retryWorkspaceSelection,
       retryLoadWorkspaceInfo,
       refreshUserWorkspaceInfo,
     }),
@@ -340,6 +401,8 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
       supportsRealtimeUpdateAck,
       onChangeWorkspace,
       workspaceInfoError,
+      selectionError,
+      retryWorkspaceSelection,
       retryLoadWorkspaceInfo,
       refreshUserWorkspaceInfo,
     ]
