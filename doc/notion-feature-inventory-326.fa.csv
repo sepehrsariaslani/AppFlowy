@@ -17,7 +17,7 @@ AI Autofill,A,غایب از این checkout,در مسیرهای متناظر ک�
 AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ log محتوای خام در مسیرهای منتخب کاهش یافت؛ persistence و Cloud و ممیزی کامل log بازند.
 AI connectors,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI editing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+AI editing,A,ناتمام یا فقط بخشی,"Action محلی BYOK از toolbar دسکتاپ/موبایل و slash menu روی متن انتخاب‌شدهٔ یک‌بندی یا مکان‌نمای صریح کار می‌کند؛ متن انتخاب‌شده و زمینه فقط با رضایت فرستاده می‌شود، preview قبل/بعد و apply undoable با بازبینی مجدد ACL و anchor دارد. MCP خاموش است و task/document/key/response در history/log این مسیر ذخیره نمی‌شوند؛ چندبندی، web، trigger/shared Agent، backend atomicity، persistence/sync و runtime/UI QA بازند."
 AI image generation/editing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI meeting summaries,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI memory and personalization,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
