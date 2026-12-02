@@ -88,7 +88,8 @@ class TabBarHeader extends StatelessWidget {
         builder: (context) {
           if (isFeedDatabaseView(tabBar.view)) {
             final access = context.watch<PageAccessLevelBloc>().state;
-            if (access.isLoadingLockStatus || access.isLocked ||
+            if (access.isLoadingLockStatus ||
+                access.isLocked ||
                 (access.accessLevel != ShareAccessLevel.readAndWrite &&
                     access.accessLevel != ShareAccessLevel.fullAccess)) {
               return const SizedBox.shrink();
@@ -135,8 +136,8 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                   },
                   onFeedTap: () {
                     unawaited(context.read<DatabaseTabBarBloc>().createFeedView(
-                      'databaseFeed.name'.tr(),
-                    ));
+                          'databaseFeed.name'.tr(),
+                        ));
                   },
                   onGalleryTap: () {
                     unawaited(
@@ -159,10 +160,16 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                           ),
                     );
                   },
+                  onMapTap: () {
+                    unawaited(context.read<DatabaseTabBarBloc>().createMapView(
+                          'databaseMap.name'.tr(),
+                        ));
+                  },
                   onDashboardTap: () {
-                    unawaited(context.read<DatabaseTabBarBloc>().createDashboardView(
-                      'databaseDashboard.name'.tr(),
-                    ));
+                    unawaited(
+                        context.read<DatabaseTabBarBloc>().createDashboardView(
+                              'databaseDashboard.name'.tr(),
+                            ));
                   },
                   onChartTap: () {
                     unawaited(
@@ -264,7 +271,8 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final color = widget.isSelected ? colors.onSurface : colors.onSurfaceVariant;
+    final color =
+        widget.isSelected ? colors.onSurface : colors.onSurfaceVariant;
     return AppFlowyPopover(
       controller: menuController,
       constraints: const BoxConstraints(
@@ -390,8 +398,8 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         color: Theme.of(context).iconTheme.color,
       );
     } else if (isFeedDatabaseView(widget.view)) {
-      icon = Icon(Icons.view_stream_outlined, size: 14,
-        color: Theme.of(context).iconTheme.color);
+      icon = Icon(Icons.view_stream_outlined,
+          size: 14, color: Theme.of(context).iconTheme.color);
     } else if (isGalleryDatabaseView(widget.view) ||
         isListDatabaseView(widget.view)) {
       icon = Icon(
@@ -402,13 +410,17 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         color: Theme.of(context).iconTheme.color,
       );
     } else if (isDashboardDatabaseView(widget.view)) {
-      icon = Icon(Icons.dashboard_outlined, size: 14, color: Theme.of(context).iconTheme.color);
+      icon = Icon(Icons.dashboard_outlined,
+          size: 14, color: Theme.of(context).iconTheme.color);
     } else if (isChartDatabaseView(widget.view)) {
       icon = Icon(
         Icons.insert_chart_outlined,
         size: 14,
         color: Theme.of(context).iconTheme.color,
       );
+    } else if (isMapDatabaseView(widget.view)) {
+      icon = Icon(Icons.map_outlined,
+          size: 14, color: Theme.of(context).iconTheme.color);
     } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = widget.view.defaultIcon();
     } else {

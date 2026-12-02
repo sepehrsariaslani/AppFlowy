@@ -2,16 +2,22 @@
 
 ## دامنه و نتیجهٔ ممیزی
 
-این یادداشت بر مبنای `origin/main` در `80dfcbe2c247bc85ac2d7eb1e9864d9347cae7c4` تهیه شده است. ممیزی قبلی قرارداد روی `5cefb8f` انجام شده بود؛ این به‌روزرسانی امکان ارتقای dependency را نیز بررسی می‌کند. هدف تعیین شکاف لازم برای ذخیرهٔ Location در field و row است؛ این سند پیاده‌سازی persistence، سرویس نقشه یا geocoding نیست.
+این یادداشت در `origin/main` فعلی، commit `7f4d0d1c02e8ce43eead3ff6e67f41f211b27443` بازبینی شد. قرارداد اولیه روی `80dfcbe` نوشته شده بود؛ در مبنای تازه pin محلی و وضعیت upstream دوباره بررسی شدند و همان نتیجه برقرار است. هدف تعیین شکاف لازم برای ذخیرهٔ Location در field و row است؛ این سند پیاده‌سازی persistence، سرویس نقشه یا geocoding نیست.
 
 در Flutter، `frontend/appflowy_flutter/lib/plugins/database/domain/location.dart` یک value object محلی برای address اختیاری و جفت مختصات دارد؛ اعتبارسنجی بازه و JSON round-trip دارد، اما قرارداد سلول دیتابیس نیست. parser لینک نقشه نیز Location تایپ‌شده را تنها از مختصات صریح استخراج می‌کند.
+
+## وضعیت نمونهٔ app-level در شاخهٔ مستقل — ۲ دسامبر ۲۰۲۶
+
+در ادامهٔ P07، یک نمونهٔ محلی Map روی مدل فعلی اضافه شده است: فیلد Place در Rust/Collab همچنان `FieldType.URL` است؛ `Location` به URL استاندارد OSM برای مقدار cell تبدیل می‌شود و در `URLCellDataPB.content` موجود ذخیره می‌گردد. `ViewPB.extra` فقط شناسهٔ property انتخابی Map را نگه می‌دارد. مسیر Map از API معمول `FieldBackendService` و `CellBackendService` و guard مجوز/قفل استفاده می‌کند؛ `FieldType`, Collab pin, cell bytes و دادهٔ موجود تغییر نکرده‌اند.
+
+این adapter پروتکل Location نیست و persistence بومی/مستقل از URL محسوب نمی‌شود. کلاینت قدیمی Place را لینک URL می‌بیند؛ کلاینت جدید فقط URL قابل‌تشخیص را به‌عنوان Place می‌خواند. نشانی تنها ذخیره می‌شود و مختصات ساختگی/geocode نمی‌شود. این راه‌حل UI را برای نمونهٔ محدود فعال می‌کند، اما نیاز به schema/codec مشترک، capability/version gate و migration در بخش «قرارداد لازم پیش از پیاده‌سازی» را رفع نمی‌کند. جزئیات renderer، tile, privacy و QA در [گزارش P07 Map](p07-map-parity-design.fa.md) است.
 
 قرارداد فعلی دیتابیس مانع افزودن امن نوع فقط در این checkout است:
 
 - `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs`، `FieldPB` را با `id`, `name`, `icon`, `field_type`, `is_primary` و `type_option_data` می‌سازد. `FieldType` محلی wire valueهای ۰ تا ۱۴ را دارد؛ تست قرارداد این مقادیر را تثبیت کرده است.
 - `frontend/rust-lib/flowy-database2/src/entities/macros.rs` هر مقدار ناشناختهٔ `FieldType` را به `RichText` تبدیل می‌کند. پس `15 = Location` فقط در یک کلاینت می‌تواند تعریف تازه را به متن تعبیر کند؛ استفاده از fallback فعلی برای سازگاری Location ایمن نیست.
 - `frontend/rust-lib/flowy-database2/src/entities/cell_entities.rs` سلول را با `field_id`, `row_id`, بایت‌های `data` و نوع اختیاری حمل می‌کند. `CellProtobufBlob` در `services/cell/type_cell_data.rs` فقط ظرف بایت‌های opaque است؛ decode/encode و اعمال changeset باید از handler متناظر نوع عبور کند. Flutter نیز در `application/cell/cell_controller_builder.dart` برای هر نوع، loader و persistence متناظر انتخاب می‌کند.
-- `frontend/rust-lib/Cargo.toml` و `Cargo.lock`، هشت crate از AppFlowy-Collab از جمله `collab-database 0.2.0` را همگی روی revision `4dfccef` (`4dfccefb9e4fd35240107b93fb4b5966295b452e`) pin کرده‌اند. در این checkout برای Location، `FieldType`، type option، cell codec/changeset یا قرارداد migration در Collab/Rust/Flutter وجود ندارد.
+- `frontend/rust-lib/Cargo.toml` و `Cargo.lock`، هشت crate از AppFlowy-Collab از جمله `collab-database 0.2.0` را همگی روی revision `4dfccef` (`4dfccefb9e4fd35240107b93fb4b5966295b452e`) pin کرده‌اند. در مبنای `7f4d0d1` نیز برای Location، `FieldType`، type option، cell codec/changeset یا قرارداد migration در Collab/Rust/Flutter وجود ندارد. این بررسی از pinهای manifest/lock و نوک شاخه‌های upstream در ۲ دسامبر ۲۰۲۶ استفاده کرد؛ hashهای upstream همان `be5aa89` و `7144295` باقی مانده‌اند.
 
 ## ارزیابی ارتقای dependency
 

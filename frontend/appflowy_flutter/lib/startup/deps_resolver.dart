@@ -6,6 +6,7 @@ import 'package:appflowy/mobile/presentation/search/view_ancestor_cache.dart';
 import 'package:appflowy/plugins/document/application/prelude.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
 import 'package:appflowy/plugins/trash/application/prelude.dart';
+import 'package:appflowy/plugins/database/grid/presentation/map_tile_provider.dart';
 import 'package:appflowy/shared/appflowy_cache_manager.dart';
 import 'package:appflowy/shared/custom_image_cache_manager.dart';
 import 'package:appflowy/shared/easy_localiation_service.dart';
@@ -97,6 +98,7 @@ void _resolveCommonService(
     () => FlowyCacheManager()
       ..registerCache(TemporaryDirectoryCache())
       ..registerCache(CustomImageCacheManager())
+      ..registerCache(createOsmTileCache())
       ..registerCache(FeatureFlagCache()),
   );
 

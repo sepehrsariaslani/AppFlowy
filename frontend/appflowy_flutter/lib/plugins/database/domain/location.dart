@@ -28,9 +28,8 @@ class Location {
       return null;
     }
 
-    final normalized = normalizedAddress?.isNotEmpty == true
-        ? normalizedAddress
-        : null;
+    final normalized =
+        normalizedAddress?.isNotEmpty == true ? normalizedAddress : null;
     if (normalized == null && latitude == null) return null;
 
     return Location._(

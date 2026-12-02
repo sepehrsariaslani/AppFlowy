@@ -17,6 +17,7 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onGalleryTap,
     required this.onListTap,
     required this.onTimelineTap,
+    required this.onMapTap,
     required this.onChartTap,
     this.onDashboardTap,
     this.onFeedTap,
@@ -26,6 +27,7 @@ class AddDatabaseViewButton extends StatefulWidget {
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
+  final VoidCallback onMapTap;
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
   final VoidCallback? onFeedTap;
@@ -82,18 +84,26 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
             popoverController.close();
             widget.onTimelineTap();
           },
+          onMapTap: () {
+            popoverController.close();
+            widget.onMapTap();
+          },
           onChartTap: () {
             popoverController.close();
             widget.onChartTap();
           },
-          onFeedTap: widget.onFeedTap == null ? null : () {
-            popoverController.close();
-            widget.onFeedTap!();
-          },
-          onDashboardTap: widget.onDashboardTap == null ? null : () {
-            popoverController.close();
-            widget.onDashboardTap!();
-          },
+          onFeedTap: widget.onFeedTap == null
+              ? null
+              : () {
+                  popoverController.close();
+                  widget.onFeedTap!();
+                },
+          onDashboardTap: widget.onDashboardTap == null
+              ? null
+              : () {
+                  popoverController.close();
+                  widget.onDashboardTap!();
+                },
         );
       },
     );
@@ -107,6 +117,7 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onGalleryTap,
     required this.onListTap,
     required this.onTimelineTap,
+    required this.onMapTap,
     required this.onChartTap,
     this.onDashboardTap,
     this.onFeedTap,
@@ -116,6 +127,7 @@ class TabBarAddButtonAction extends StatelessWidget {
   final VoidCallback onGalleryTap;
   final VoidCallback onListTap;
   final VoidCallback onTimelineTap;
+  final VoidCallback onMapTap;
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
   final VoidCallback? onFeedTap;
@@ -131,12 +143,13 @@ class TabBarAddButtonAction extends StatelessWidget {
 
     return ListView.separated(
       shrinkWrap: true,
-      itemCount: cells.length + (onDashboardTap == null ? 4 : 5) +
+      itemCount: cells.length +
+          (onDashboardTap == null ? 5 : 6) +
           (onFeedTap == null ? 0 : 1),
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
         if (onFeedTap != null &&
-            index == cells.length + (onDashboardTap == null ? 4 : 5)) {
+            index == cells.length + (onDashboardTap == null ? 5 : 6)) {
           return _customViewCell(
             context,
             label: 'databaseFeed.createView'.tr(),
@@ -168,8 +181,17 @@ class TabBarAddButtonAction extends StatelessWidget {
             onTap: onTimelineTap,
           );
         }
-        if (index == cells.length + 4 && onDashboardTap != null) {
-          return _customViewCell(context,
+        if (index == cells.length + 3) {
+          return _customViewCell(
+            context,
+            label: 'databaseMap.createView'.tr(),
+            icon: Icons.map_outlined,
+            onTap: onMapTap,
+          );
+        }
+        if (index == cells.length + 5 && onDashboardTap != null) {
+          return _customViewCell(
+            context,
             label: 'databaseDashboard.createView'.tr(),
             icon: Icons.dashboard_outlined,
             onTap: onDashboardTap!,

@@ -14,6 +14,7 @@ import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/feed_page.dart';
+import 'package:appflowy/plugins/database/grid/presentation/map_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/domain/sort_service.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/calculations/calculations_row.dart';
@@ -101,6 +102,16 @@ class DesktopGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
 
     if (isTimelineDatabaseView(view)) {
       return TimelinePage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        initialRowId: initialRowId,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
+    if (isMapDatabaseView(view)) {
+      return MapPage(
         key: _makeValueKey(controller),
         view: view,
         databaseController: controller,
@@ -276,7 +287,8 @@ class _GridPageState extends State<GridPage> {
         ? DatabasePageOpenMode.center
         : GridViewSettings.fromExtra(currentView.extra).openMode;
 
-    if (!widget.shrinkWrap && openMode == DatabasePageOpenMode.fullPage &&
+    if (!widget.shrinkWrap &&
+        openMode == DatabasePageOpenMode.fullPage &&
         await _openDatabasePage(context, widget.view, rowMeta)) {
       return;
     }
@@ -296,8 +308,7 @@ class _GridPageState extends State<GridPage> {
           databaseController: context.read<GridBloc>().databaseController,
           rowController: rowController,
           userProfile: context.read<GridBloc>().userProfile,
-          sidePeek: !widget.shrinkWrap &&
-              openMode == DatabasePageOpenMode.side,
+          sidePeek: !widget.shrinkWrap && openMode == DatabasePageOpenMode.side,
         ),
       ),
     );
@@ -320,7 +331,8 @@ class _GridPageState extends State<GridPage> {
           failOnLookupError: true,
         );
         return access.fold(
-          (level) => level == ShareAccessLevel.fullAccess ||
+          (level) =>
+              level == ShareAccessLevel.fullAccess ||
               level == ShareAccessLevel.readAndWrite,
           (_) => false,
         );
@@ -330,7 +342,8 @@ class _GridPageState extends State<GridPage> {
       final latestRowResult =
           await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
       final latestRow = latestRowResult.fold((row) => row, (_) => null);
-      if (latestRow == null || latestRow.documentId.isEmpty ||
+      if (latestRow == null ||
+          latestRow.documentId.isEmpty ||
           latestRow.isDocumentEmpty ||
           latestRow.documentId != rowMeta.documentId) {
         return false;
@@ -345,7 +358,8 @@ class _GridPageState extends State<GridPage> {
         latestRow.documentId,
       );
       final document = documentResult.fold((value) => value, (_) => null);
-      if (document == null || document.isLocked ||
+      if (document == null ||
+          document.isLocked ||
           !await canWrite(latestRow.documentId)) {
         return false;
       }
@@ -359,10 +373,15 @@ class _GridPageState extends State<GridPage> {
       final freshRowResult =
           await RowBackendService(viewId: view.id).getRowMeta(rowMeta.id);
       final freshRow = freshRowResult.fold((value) => value, (_) => null);
-      if (!context.mounted || freshView == null || freshView.isLocked ||
-          freshDocument == null || freshDocument.isLocked ||
-          freshRow == null || freshRow.documentId != latestRow.documentId ||
-          !await canWrite(view.id) || !await canWrite(latestRow.documentId)) {
+      if (!context.mounted ||
+          freshView == null ||
+          freshView.isLocked ||
+          freshDocument == null ||
+          freshDocument.isLocked ||
+          freshRow == null ||
+          freshRow.documentId != latestRow.documentId ||
+          !await canWrite(view.id) ||
+          !await canWrite(latestRow.documentId)) {
         return false;
       }
 
@@ -452,32 +471,36 @@ class _GridPageContentState extends State<GridPageContent> {
     return GridRowSelectionScope(
       controller: _rowSelectionController,
       child: GridInlineSubItems(
-        key: ValueKey(widget.view.id), viewId: widget.view.id,
+        key: ValueKey(widget.view.id),
+        viewId: widget.view.id,
         child: BlocListener<GridBloc, GridState>(
-        listenWhen: (previous, current) => previous.rowInfos != current.rowInfos,
-        listener: (_, state) => _rowSelectionController.retainRows(
-          state.rowInfos.map((row) => row.rowId).toSet(),
+          listenWhen: (previous, current) =>
+              previous.rowInfos != current.rowInfos,
+          listener: (_, state) => _rowSelectionController.retainRows(
+            state.rowInfos.map((row) => row.rowId).toSet(),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!widget.shrinkWrap)
+                GridRowSelectionToolbar(
+                    controller: _rowSelectionController,
+                    showStartButton: false),
+              _GridHeader(
+                headerScrollController: headerScrollController,
+                editable: context.read<PageAccessLevelBloc>().state.isEditable,
+                shrinkWrap: widget.shrinkWrap,
+              ),
+              _GridRows(
+                viewId: widget.view.id,
+                scrollController: _scrollController,
+                openRow: widget.openRow,
+                shrinkWrap: widget.shrinkWrap,
+              ),
+            ],
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!widget.shrinkWrap)
-              GridRowSelectionToolbar(controller: _rowSelectionController, showStartButton: false),
-            _GridHeader(
-              headerScrollController: headerScrollController,
-              editable: context.read<PageAccessLevelBloc>().state.isEditable,
-              shrinkWrap: widget.shrinkWrap,
-            ),
-            _GridRows(
-              viewId: widget.view.id,
-              scrollController: _scrollController,
-              openRow: widget.openRow,
-              shrinkWrap: widget.shrinkWrap,
-            ),
-          ],
-        ),
-      ),
       ),
     );
   }
@@ -594,8 +617,9 @@ class _GridRowsState extends State<_GridRows> {
           (databaseSize?.horizontalPadding ?? 0) * 3 + paddingLeft,
           fields,
         );
-        final width = GridLayout.viewportWidth(intrinsicWidth, constraints.maxWidth,
-          fullWidth: databaseSize?.fullWidth ?? false);
+        final width = GridLayout.viewportWidth(
+            intrinsicWidth, constraints.maxWidth,
+            fullWidth: databaseSize?.fullWidth ?? false);
         return Scrollbar(
           controller: widget.scrollController.horizontalController,
           child: SingleChildScrollView(
@@ -692,8 +716,11 @@ class _GridRowsState extends State<_GridRows> {
     // state.visibleRows + 1 items. The visibleRows can be larger
     // than the actual rowInfos length.
     final hierarchy = InlineSubItemsScope.of(context);
-    final projected = hierarchy?.project(state.rowInfos.map((r) => r.rowId))
-        .map((entry) => entry.id).toList() ?? state.rowInfos.map((r) => r.rowId).toList();
+    final projected = hierarchy
+            ?.project(state.rowInfos.map((r) => r.rowId))
+            .map((entry) => entry.id)
+            .toList() ??
+        state.rowInfos.map((r) => r.rowId).toList();
     final itemCount = widget.shrinkWrap
         ? (state.visibleRows + 1).clamp(0, projected.length + 1)
         : projected.length + 1;
@@ -826,24 +853,28 @@ class _WrapScrollView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fullWidth = context.watch<DatabasePluginWidgetBuilderSize?>()?.fullWidth ?? false;
-    return LayoutBuilder(builder: (context, constraints) => ScrollbarListStack(
-      includeInsets: false,
-      axis: Axis.vertical,
-      controller: scrollController.verticalController,
-      barSize: GridSize.scrollBarSize,
-      autoHideScrollbar: false,
-      child: StyledSingleChildScrollView(
-        autoHideScrollbar: false,
-        includeInsets: false,
-        controller: scrollController.horizontalController,
-        axis: Axis.horizontal,
-        child: SizedBox(
-          width: GridLayout.viewportWidth(contentWidth, constraints.maxWidth, fullWidth: fullWidth),
-          child: child,
-        ),
-      ),
-    ));
+    final fullWidth =
+        context.watch<DatabasePluginWidgetBuilderSize?>()?.fullWidth ?? false;
+    return LayoutBuilder(
+        builder: (context, constraints) => ScrollbarListStack(
+              includeInsets: false,
+              axis: Axis.vertical,
+              controller: scrollController.verticalController,
+              barSize: GridSize.scrollBarSize,
+              autoHideScrollbar: false,
+              child: StyledSingleChildScrollView(
+                autoHideScrollbar: false,
+                includeInsets: false,
+                controller: scrollController.horizontalController,
+                axis: Axis.horizontal,
+                child: SizedBox(
+                  width: GridLayout.viewportWidth(
+                      contentWidth, constraints.maxWidth,
+                      fullWidth: fullWidth),
+                  child: child,
+                ),
+              ),
+            ));
   }
 }
 
@@ -874,7 +905,8 @@ class _PositionedCalculationsRowState
   Widget build(BuildContext context) {
     return Container(
       margin: EdgeInsetsDirectional.only(
-        start: context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
+        start:
+            context.read<DatabasePluginWidgetBuilderSize>().horizontalPadding,
       ),
       padding: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(

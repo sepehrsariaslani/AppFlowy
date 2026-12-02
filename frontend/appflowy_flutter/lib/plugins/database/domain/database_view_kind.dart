@@ -12,12 +12,14 @@ const appFlowyFeedViewKind = 'feed';
 const appFlowyFeedViewSettingsKey = 'appflowy_feed_view_settings';
 const appFlowyTimelineViewKind = 'timeline';
 const appFlowyChartViewKind = 'chart';
+const appFlowyMapViewKind = 'map';
 const appFlowyDashboardViewKind = 'dashboard';
 const appFlowyDashboardViewSettingsKey = 'appflowy_dashboard_view_settings';
 const appFlowyGalleryViewSettingsKey = 'appflowy_gallery_view_settings';
 const appFlowyListViewSettingsKey = 'appflowy_list_view_settings';
 const appFlowyTimelineViewSettingsKey = 'appflowy_timeline_view_settings';
 const appFlowyChartViewSettingsKey = 'appflowy_chart_view_settings';
+const appFlowyMapViewSettingsKey = 'appflowy_map_view_settings';
 
 enum DatabaseChartType { bar, line, donut, number }
 
@@ -31,18 +33,18 @@ enum DatabaseChartDonutPalette { primary, secondary, tertiary }
 
 extension DatabaseChartDonutPaletteOffset on DatabaseChartDonutPalette {
   int get colorOffset => switch (this) {
-    DatabaseChartDonutPalette.primary => 0,
-    DatabaseChartDonutPalette.secondary => 2,
-    DatabaseChartDonutPalette.tertiary => 1,
-  };
+        DatabaseChartDonutPalette.primary => 0,
+        DatabaseChartDonutPalette.secondary => 2,
+        DatabaseChartDonutPalette.tertiary => 1,
+      };
 }
 
 extension DatabaseChartDonutHoleSizeRatio on DatabaseChartDonutHoleSize {
   double get holeRatio => switch (this) {
-    DatabaseChartDonutHoleSize.small => .5,
-    DatabaseChartDonutHoleSize.medium => 2 / 3,
-    DatabaseChartDonutHoleSize.large => .8,
-  };
+        DatabaseChartDonutHoleSize.small => .5,
+        DatabaseChartDonutHoleSize.medium => 2 / 3,
+        DatabaseChartDonutHoleSize.large => .8,
+      };
 }
 
 class ChartMetric {
@@ -52,18 +54,20 @@ class ChartMetric {
   final DatabaseChartAggregation aggregation;
 
   Map<String, Object?> toJson() => {
-    'field_id': fieldId,
-    'aggregation': aggregation.name,
-  };
+        'field_id': fieldId,
+        'aggregation': aggregation.name,
+      };
 
   static ChartMetric? fromJson(Object? value) {
     if (value is! Map || value['field_id'] is! String) return null;
     final fieldId = value['field_id'] as String;
     if (fieldId.isEmpty) return null;
-    return ChartMetric(fieldId, DatabaseChartAggregation.values.firstWhere(
-      (candidate) => candidate.name == value['aggregation'],
-      orElse: () => DatabaseChartAggregation.sum,
-    ));
+    return ChartMetric(
+        fieldId,
+        DatabaseChartAggregation.values.firstWhere(
+          (candidate) => candidate.name == value['aggregation'],
+          orElse: () => DatabaseChartAggregation.sum,
+        ));
   }
 }
 
@@ -101,57 +105,71 @@ class ChartViewSettings {
   }
 
   factory ChartViewSettings.fromJson(Object? settings) {
-      if (settings is! Map) return const ChartViewSettings();
-      final groupByFieldId = settings['group_by_field_id'];
-      final valueFieldId = settings['value_field_id'];
-      final chartType = DatabaseChartType.values.firstWhere(
-        (candidate) => candidate.name == settings['chart_type'],
-        orElse: () => DatabaseChartType.bar,
-      );
-      final rawMetrics = settings['additional_metrics'];
-      final metrics = <ChartMetric>[];
-      if (rawMetrics is List) {
-        final seen = <String>{if (valueFieldId is String) valueFieldId};
-        for (final item in rawMetrics) {
-          final metric = ChartMetric.fromJson(item);
-          if (metric != null && seen.add(metric.fieldId)) metrics.add(metric);
-          if (metrics.length == 3) break;
-        }
+    if (settings is! Map) return const ChartViewSettings();
+    final groupByFieldId = settings['group_by_field_id'];
+    final valueFieldId = settings['value_field_id'];
+    final chartType = DatabaseChartType.values.firstWhere(
+      (candidate) => candidate.name == settings['chart_type'],
+      orElse: () => DatabaseChartType.bar,
+    );
+    final rawMetrics = settings['additional_metrics'];
+    final metrics = <ChartMetric>[];
+    if (rawMetrics is List) {
+      final seen = <String>{if (valueFieldId is String) valueFieldId};
+      for (final item in rawMetrics) {
+        final metric = ChartMetric.fromJson(item);
+        if (metric != null && seen.add(metric.fieldId)) metrics.add(metric);
+        if (metrics.length == 3) break;
       }
-      return ChartViewSettings(
-        additionalMetrics: List.unmodifiable(metrics),
-        filters: ChartFilterSettings.fromJson(settings['filters']),
-        horizontal: settings['horizontal'] == true,
-        axisMin: _finite(settings['axis_min']),
-        axisMax: _finite(settings['axis_max']),
-        referenceLines: settings['reference_lines'] is List ? (settings['reference_lines'] as List).map(_finite).whereType<double>().take(8).toList() : const [],
-        showValues: settings['show_values'] == true,
-        showLegend: settings['show_legend'] != false,
-        omitZero: settings['omit_zero'] == true,
-        sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
-        groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
-        valueFieldId: valueFieldId is String ? valueFieldId : null,
-        chartType: chartType,
-        aggregation: DatabaseChartAggregation.values.firstWhere(
-          (candidate) => candidate.name == settings['aggregation'],
-          orElse: () => DatabaseChartAggregation.sum,
-        ),
-        dateBucket: DatabaseChartDateBucket.values.firstWhere(
-          (candidate) => candidate.name == settings['date_bucket'],
-          orElse: () => DatabaseChartDateBucket.month,
-        ),
-        donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
-          (candidate) => candidate.name == settings['donut_hole_size'],
-          orElse: () => DatabaseChartDonutHoleSize.medium,
-        ),
-        donutPalette: DatabaseChartDonutPalette.values.firstWhere(
-          (candidate) => candidate.name == settings['donut_palette'],
-          orElse: () => DatabaseChartDonutPalette.primary,
-        ),
-        donutCategoryOrder: parseDonutCategoryOrder(
-          settings['donut_category_order'],
-        ),
-      );
+    }
+    return ChartViewSettings(
+      additionalMetrics: List.unmodifiable(metrics),
+      filters: ChartFilterSettings.fromJson(settings['filters']),
+      horizontal: settings['horizontal'] == true,
+      axisMin: _finite(settings['axis_min']),
+      axisMax: _finite(settings['axis_max']),
+      referenceLines: settings['reference_lines'] is List
+          ? (settings['reference_lines'] as List)
+              .map(_finite)
+              .whereType<double>()
+              .take(8)
+              .toList()
+          : const [],
+      showValues: settings['show_values'] == true,
+      showLegend: settings['show_legend'] != false,
+      omitZero: settings['omit_zero'] == true,
+      sort: const {
+        'value_desc',
+        'value_asc',
+        'label_asc',
+        'label_desc',
+        'manual'
+      }.contains(settings['sort'])
+          ? settings['sort'] as String
+          : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
+      groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
+      valueFieldId: valueFieldId is String ? valueFieldId : null,
+      chartType: chartType,
+      aggregation: DatabaseChartAggregation.values.firstWhere(
+        (candidate) => candidate.name == settings['aggregation'],
+        orElse: () => DatabaseChartAggregation.sum,
+      ),
+      dateBucket: DatabaseChartDateBucket.values.firstWhere(
+        (candidate) => candidate.name == settings['date_bucket'],
+        orElse: () => DatabaseChartDateBucket.month,
+      ),
+      donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
+        (candidate) => candidate.name == settings['donut_hole_size'],
+        orElse: () => DatabaseChartDonutHoleSize.medium,
+      ),
+      donutPalette: DatabaseChartDonutPalette.values.firstWhere(
+        (candidate) => candidate.name == settings['donut_palette'],
+        orElse: () => DatabaseChartDonutPalette.primary,
+      ),
+      donutCategoryOrder: parseDonutCategoryOrder(
+        settings['donut_category_order'],
+      ),
+    );
   }
 
   final String? groupByFieldId;
@@ -173,7 +191,8 @@ class ChartViewSettings {
   final bool showValues;
   final bool showLegend;
 
-  static double? _finite(Object? value) => value is num && value.isFinite ? value.toDouble() : null;
+  static double? _finite(Object? value) =>
+      value is num && value.isFinite ? value.toDouble() : null;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -232,7 +251,8 @@ class ChartViewSettings {
         'donut_palette': donutPalette.name,
         if (donutCategoryOrder.isNotEmpty)
           'donut_category_order': donutCategoryOrder,
-        'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
+        'additional_metrics':
+            additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
         'horizontal': horizontal,
         'omit_zero': omitZero,
@@ -267,14 +287,19 @@ class DashboardCardSettings {
   final bool wide;
   final double height;
   final bool linkedView;
+
   /// Null is the dashboard's own view (legacy cards keep their source).
   final String? sourceViewId;
 
   static DashboardCardSettings? fromJson(Object? raw) {
-    if (raw is! Map || raw['id'] is! String || raw['title'] is! String || raw['chart'] is! Map) return null;
+    if (raw is! Map ||
+        raw['id'] is! String ||
+        raw['title'] is! String ||
+        raw['chart'] is! Map) return null;
     final id = raw['id'] as String;
     final source = raw['source_view_id'];
-    if (id.isEmpty || (source != null && (source is! String || source.isEmpty))) return null;
+    if (id.isEmpty || (source != null && (source is! String || source.isEmpty)))
+      return null;
     return DashboardCardSettings(
       sourceViewId: source as String?,
       id: id,
@@ -283,22 +308,37 @@ class DashboardCardSettings {
       wide: raw['wide'] == true,
       linkedView: raw['linked_view'] == true,
       height: raw['height'] is num && (raw['height'] as num).isFinite
-          ? (raw['height'] as num).clamp(240, 720).toDouble() : 380,
+          ? (raw['height'] as num).clamp(240, 720).toDouble()
+          : 380,
     );
   }
 
-  DashboardCardSettings copyWith({String? title, ChartViewSettings? chart, bool? wide, double? height, bool? linkedView,
-    String? sourceViewId, bool clearSource = false}) =>
-    DashboardCardSettings(id: id, title: title ?? this.title,
-      chart: chart ?? this.chart, wide: wide ?? this.wide,
-      height: height ?? this.height,
-      linkedView: linkedView ?? this.linkedView,
-      sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
+  DashboardCardSettings copyWith(
+          {String? title,
+          ChartViewSettings? chart,
+          bool? wide,
+          double? height,
+          bool? linkedView,
+          String? sourceViewId,
+          bool clearSource = false}) =>
+      DashboardCardSettings(
+          id: id,
+          title: title ?? this.title,
+          chart: chart ?? this.chart,
+          wide: wide ?? this.wide,
+          height: height ?? this.height,
+          linkedView: linkedView ?? this.linkedView,
+          sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
 
   Map<String, Object?> toJson() => {
-    'id': id, 'title': title, 'chart': chart.toJson(), 'wide': wide, 'height': height, 'linked_view': linkedView,
-    if (sourceViewId != null) 'source_view_id': sourceViewId,
-  };
+        'id': id,
+        'title': title,
+        'chart': chart.toJson(),
+        'wide': wide,
+        'height': height,
+        'linked_view': linkedView,
+        if (sourceViewId != null) 'source_view_id': sourceViewId,
+      };
 }
 
 class DashboardViewSettings {
@@ -310,7 +350,8 @@ class DashboardViewSettings {
     if (raw.isEmpty) return const DashboardViewSettings();
     final extra = jsonDecode(raw);
     if (extra is! Map) throw const FormatException('Invalid view metadata');
-    return DashboardViewSettings.fromJson(extra[appFlowyDashboardViewSettingsKey]);
+    return DashboardViewSettings.fromJson(
+        extra[appFlowyDashboardViewSettingsKey]);
   }
 
   factory DashboardViewSettings.fromJson(Object? raw) {
@@ -332,20 +373,22 @@ class DashboardViewSettings {
   }
 
   Map<String, Object?> toJson() => {
-    'cards': cards.map((card) => card.toJson()).toList(),
-  };
+        'cards': cards.map((card) => card.toJson()).toList(),
+      };
 }
 
 String dashboardDatabaseViewExtra() => jsonEncode({
-  appFlowyDatabaseViewKindKey: appFlowyDashboardViewKind,
-  appFlowyDashboardViewSettingsKey: const DashboardViewSettings().toJson(),
-});
+      appFlowyDatabaseViewKindKey: appFlowyDashboardViewKind,
+      appFlowyDashboardViewSettingsKey: const DashboardViewSettings().toJson(),
+    });
 
 bool isDashboardDatabaseView(ViewPB view) =>
     _hasDatabaseViewKind(view, appFlowyDashboardViewKind);
 
 enum GalleryCardSize { small, medium, large }
+
 enum GalleryPreviewMode { none, cover, content, image }
+
 enum DatabasePageOpenMode { center, side, fullPage }
 
 List<DatabasePageOpenMode> galleryListOpenModes({required bool isMobile}) =>
@@ -413,7 +456,9 @@ class GalleryViewSettings {
 
   GalleryPreviewMode get previewMode {
     if (showDocumentPreview) {
-      return showImagePreview ? GalleryPreviewMode.image : GalleryPreviewMode.content;
+      return showImagePreview
+          ? GalleryPreviewMode.image
+          : GalleryPreviewMode.content;
     }
     return showPageCover ? GalleryPreviewMode.cover : GalleryPreviewMode.none;
   }
@@ -482,12 +527,16 @@ String galleryDatabaseViewExtra() => jsonEncode({
 
 /// Feed uses Grid's native row, visibility, filter and sort settings.
 enum FeedOpenMode { center, side, fullPage }
+
 enum FeedCardWidth { reading, wide }
+
 enum FeedPropertyLayout { compact, stacked }
 
 class FeedViewSettings {
   const FeedViewSettings({
-    this.showCover = true, this.showContent = true, this.showMedia = true,
+    this.showCover = true,
+    this.showContent = true,
+    this.showMedia = true,
     this.openMode = FeedOpenMode.center,
     this.cardWidth = FeedCardWidth.reading,
     this.propertyLayout = FeedPropertyLayout.compact,
@@ -533,6 +582,7 @@ class FeedViewSettings {
   final FeedOpenMode openMode;
   final FeedCardWidth cardWidth;
   final FeedPropertyLayout propertyLayout;
+
   /// Null means follow the database's default property visibility.
   final Set<String>? visiblePropertyIds;
 
@@ -628,11 +678,17 @@ class TimelineViewSettings {
         dateFieldId: dateFieldId is String ? dateFieldId : null,
         endDateFieldId: endDateFieldId is String ? endDateFieldId : null,
         scale: scale,
-        showTable: settings['show_table'] is bool ? settings['show_table'] as bool : true,
+        showTable: settings['show_table'] is bool
+            ? settings['show_table'] as bool
+            : true,
         showSourceTitle: settings['show_source_title'] == true,
         showPageIcon: settings['show_page_icon'] != false,
-        groupFieldId: settings['group_field_id'] is String ? settings['group_field_id'] as String : null,
-        colorFieldId: settings['color_field_id'] is String ? settings['color_field_id'] as String : null,
+        groupFieldId: settings['group_field_id'] is String
+            ? settings['group_field_id'] as String
+            : null,
+        colorFieldId: settings['color_field_id'] is String
+            ? settings['color_field_id'] as String
+            : null,
         visiblePropertyIds: rawVisiblePropertyIds is List
             ? rawVisiblePropertyIds.whereType<String>().toSet()
             : null,
@@ -659,8 +715,10 @@ class TimelineViewSettings {
     bool? showTable,
     bool? showSourceTitle,
     bool? showPageIcon,
-    String? groupFieldId, String? colorFieldId,
-    bool clearGroupFieldId = false, bool clearColorFieldId = false,
+    String? groupFieldId,
+    String? colorFieldId,
+    bool clearGroupFieldId = false,
+    bool clearColorFieldId = false,
     Set<String>? visiblePropertyIds,
     bool resetVisiblePropertyIds = false,
   }) =>
@@ -672,8 +730,10 @@ class TimelineViewSettings {
         showTable: showTable ?? this.showTable,
         showSourceTitle: showSourceTitle ?? this.showSourceTitle,
         showPageIcon: showPageIcon ?? this.showPageIcon,
-        groupFieldId: clearGroupFieldId ? null : groupFieldId ?? this.groupFieldId,
-        colorFieldId: clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
+        groupFieldId:
+            clearGroupFieldId ? null : groupFieldId ?? this.groupFieldId,
+        colorFieldId:
+            clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
         visiblePropertyIds: resetVisiblePropertyIds
             ? null
             : visiblePropertyIds ?? this.visiblePropertyIds,
@@ -692,6 +752,45 @@ class TimelineViewSettings {
           'visible_property_ids': visiblePropertyIds!.toList()..sort(),
       };
 }
+
+/// Settings for the Map view. Place values remain in existing URL cells so
+/// this additive view metadata does not change Collab's field or cell schema.
+class MapViewSettings {
+  const MapViewSettings({this.placeFieldId});
+
+  factory MapViewSettings.fromExtra(String rawExtra) {
+    try {
+      final decoded = rawExtra.isEmpty ? const {} : jsonDecode(rawExtra);
+      if (decoded is! Map) return const MapViewSettings();
+      final settings = decoded[appFlowyMapViewSettingsKey];
+      if (settings is! Map) return const MapViewSettings();
+      // Read the previous local key for existing WIP views. New writes use the
+      // product-facing Place name.
+      final fieldId =
+          settings['place_field_id'] ?? settings['location_url_field_id'];
+      return MapViewSettings(
+        placeFieldId: fieldId is String && fieldId.isNotEmpty ? fieldId : null,
+      );
+    } on FormatException {
+      return const MapViewSettings();
+    }
+  }
+
+  final String? placeFieldId;
+
+  MapViewSettings copyWith({String? placeFieldId}) => MapViewSettings(
+        placeFieldId: placeFieldId ?? this.placeFieldId,
+      );
+
+  Map<String, Object?> toJson() => {
+        if (placeFieldId != null) 'place_field_id': placeFieldId,
+      };
+}
+
+String mapDatabaseViewExtra() => jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyMapViewKind,
+      appFlowyMapViewSettingsKey: const MapViewSettings().toJson(),
+    });
 
 String timelineDatabaseViewExtra() => jsonEncode({
       appFlowyDatabaseViewKindKey: appFlowyTimelineViewKind,
@@ -713,6 +812,10 @@ bool isTimelineDatabaseView(ViewPB view) {
 bool isChartDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyChartViewKind);
 }
+
+bool isMapDatabaseView(ViewPB view) =>
+    view.layout == ViewLayoutPB.Grid &&
+    _hasDatabaseViewKind(view, appFlowyMapViewKind);
 
 bool _hasDatabaseViewKind(ViewPB view, String kind) {
   if (view.extra.isEmpty) return false;

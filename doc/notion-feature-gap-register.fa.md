@@ -162,7 +162,7 @@
 
 ### M
 
-- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و استخراج typed از URLهای مختصات‌دار وجود دارد؛ decode خراب query نیز در اعتبارسنجی URL fail-closed است. `collab-database` روی `4dfccef` pin است؛ upstream `main be5aa89` و `release/0.3.0 7144295` crateها را ادغام کرده‌اند، Location ندارند و IDهای ۱۵/۱۶ آن‌ها Person/Rollup است. ارتقای pin به‌تنهایی ناسازگار و ناکافی است. معیارهای قرارداد/migration و ماتریس داده در [قرارداد P07](p07-location-field-contract.fa.md) آمده است.
+- Map view؛ در شاخهٔ مستقل P07 یک Map renderer واکنش‌گرا برای دسکتاپ/موبایل، tileهای OSM با attribution/User-Agent/cache، pan/zoom، marker تا ۱۰۰ ردیف، بازکردن صفحه از pin، انتخاب Map by و ویرایش/ذخیرهٔ نشانی و مختصات روی URL cell موجود اضافه شده است. این یک مسیر app-level سازگار با Collab فعلی است، نه FieldType یا CellData بومی Location؛ کلاینت قدیمی آن property را URL می‌بیند و migration انجام نشده. ساخت property صریح است؛ فهرست محلی عنوان/نشانی/مختصات را جست‌وجو می‌کند، با انتخاب ردیف مختصات‌دار نقشه روی آن می‌رود و نمای موبایل پنل‌های تمام‌ارتفاع دارد. جست‌وجوی آنلاین/geocoding، مکان جاری، فیلتر/مرتب‌سازی Place، page-open modes Map و QA/build بازند. pin فعلی Collab `4dfccef` است؛ upstream `be5aa89`/`7144295` Location ندارند و IDهای ۱۵/۱۶ را Person/Rollup مصرف می‌کنند. معیارها و محدودیت‌ها در [قرارداد Location](p07-location-field-contract.fa.md) و [گزارش P07 Map](p07-map-parity-design.fa.md) آمده‌اند؛ CSV row 174 عمداً ناتمام مانده است.
 - Meeting audio recording Beta
 - Meeting detection notifications Beta
 - Meeting transcription Beta

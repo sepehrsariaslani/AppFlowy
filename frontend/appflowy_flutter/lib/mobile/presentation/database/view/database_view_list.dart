@@ -61,7 +61,9 @@ class MobileDatabaseViewList extends StatelessWidget {
                     ),
                   ),
                   const VSpace(20),
-                  if (context.watch<PageAccessLevelBloc?>()?.state.isEditable == true && !state.view.isLocked)
+                  if (context.watch<PageAccessLevelBloc?>()?.state.isEditable ==
+                          true &&
+                      !state.view.isLocked)
                     const MobileNewDatabaseViewButton(),
                   VSpace(
                     context.bottomSheetPadding(ignoreViewPadding: false),
@@ -171,14 +173,17 @@ class MobileDatabaseViewListButton extends StatelessWidget {
     final iconData = view.icon.toEmojiIconData();
     Widget icon;
     if (isFeedDatabaseView(view)) {
-      icon = Icon(Icons.view_stream_outlined, size: 18,
-        color: Theme.of(context).iconTheme.color);
+      icon = Icon(Icons.view_stream_outlined,
+          size: 18, color: Theme.of(context).iconTheme.color);
     } else if (isTimelineDatabaseView(view)) {
       icon = Icon(
         Icons.view_timeline_outlined,
         size: 18,
         color: Theme.of(context).iconTheme.color,
       );
+    } else if (isMapDatabaseView(view)) {
+      icon = Icon(Icons.map_outlined,
+          size: 18, color: Theme.of(context).iconTheme.color);
     } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = view.defaultIcon();
     } else {
@@ -253,22 +258,31 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
       onTap: () async {
         final access = context.read<PageAccessLevelBloc?>();
         final bloc = context.read<DatabaseTabBarBloc>();
-        if (access?.state.isEditable != true || context.read<ViewBloc>().state.view.isLocked) return;
-        final result = await showMobileBottomSheet<(MobileDatabaseKind, String)>(
-          context, showDragHandle: true,
+        if (access?.state.isEditable != true ||
+            context.read<ViewBloc>().state.view.isLocked) return;
+        final result =
+            await showMobileBottomSheet<(MobileDatabaseKind, String)>(
+          context,
+          showDragHandle: true,
           builder: (_) => const MobileCreateDatabaseView(),
         );
-        if (!context.mounted || bloc.isClosed || result == null ||
-            access?.state.isEditable != true || context.read<ViewBloc>().state.view.isLocked) return;
+        if (!context.mounted ||
+            bloc.isClosed ||
+            result == null ||
+            access?.state.isEditable != true ||
+            context.read<ViewBloc>().state.view.isLocked) return;
         final kind = result.$1;
         final name = result.$2.isEmpty ? kind.label : result.$2;
         switch (kind) {
           case MobileDatabaseKind.table:
-            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Grid, name));
+            bloc.add(
+                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Grid, name));
           case MobileDatabaseKind.board:
-            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Board, name));
+            bloc.add(
+                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Board, name));
           case MobileDatabaseKind.calendar:
-            bloc.add(DatabaseTabBarEvent.createView(DatabaseLayoutPB.Calendar, name));
+            bloc.add(DatabaseTabBarEvent.createView(
+                DatabaseLayoutPB.Calendar, name));
           case MobileDatabaseKind.list:
             await bloc.createListView(name);
           case MobileDatabaseKind.gallery:
@@ -281,6 +295,8 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
             await bloc.createChartView(name);
           case MobileDatabaseKind.dashboard:
             await bloc.createDashboardView(name);
+          case MobileDatabaseKind.map:
+            await bloc.createMapView(name);
         }
       },
     );
@@ -290,7 +306,8 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
 class MobileCreateDatabaseView extends StatefulWidget {
   const MobileCreateDatabaseView({super.key});
   @override
-  State<MobileCreateDatabaseView> createState() => _MobileCreateDatabaseViewState();
+  State<MobileCreateDatabaseView> createState() =>
+      _MobileCreateDatabaseViewState();
 }
 
 class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
@@ -306,13 +323,15 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .65),
+      constraints:
+          BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .65),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           _Header(
             title: LocaleKeys.grid_settings_createView.tr(),
-            showBackButton: true, useFilledDoneButton: true,
+            showBackButton: true,
+            useFilledDoneButton: true,
             onDone: (context) => context.pop((kind, controller.text.trim())),
           ),
           Flexible(
@@ -324,27 +343,41 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                   controller: controller,
                   decoration: InputDecoration(
                     hintText: LocaleKeys.grid_title_placeholder.tr(),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
                 const SizedBox(height: 12),
                 for (final candidate in MobileDatabaseKind.values)
                   ListTile(
                     minTileHeight: 48,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                    leading: Icon(switch (candidate) {
-                      MobileDatabaseKind.table => Icons.table_chart_outlined,
-                      MobileDatabaseKind.board => Icons.view_kanban_outlined,
-                      MobileDatabaseKind.calendar => Icons.calendar_today_outlined,
-                      MobileDatabaseKind.list => Icons.view_list_outlined,
-                      MobileDatabaseKind.gallery => Icons.photo_library_outlined,
-                      MobileDatabaseKind.timeline => Icons.view_timeline_outlined,
-                      MobileDatabaseKind.feed => Icons.view_stream_outlined,
-                      MobileDatabaseKind.chart => Icons.insert_chart_outlined,
-                      MobileDatabaseKind.dashboard => Icons.dashboard_outlined,
-                    }, size: 20),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6)),
+                    leading: Icon(
+                        switch (candidate) {
+                          MobileDatabaseKind.table =>
+                            Icons.table_chart_outlined,
+                          MobileDatabaseKind.board =>
+                            Icons.view_kanban_outlined,
+                          MobileDatabaseKind.calendar =>
+                            Icons.calendar_today_outlined,
+                          MobileDatabaseKind.list => Icons.view_list_outlined,
+                          MobileDatabaseKind.gallery =>
+                            Icons.photo_library_outlined,
+                          MobileDatabaseKind.timeline =>
+                            Icons.view_timeline_outlined,
+                          MobileDatabaseKind.feed => Icons.view_stream_outlined,
+                          MobileDatabaseKind.chart =>
+                            Icons.insert_chart_outlined,
+                          MobileDatabaseKind.dashboard =>
+                            Icons.dashboard_outlined,
+                          MobileDatabaseKind.map => Icons.map_outlined,
+                        },
+                        size: 20),
                     title: Text(candidate.label),
-                    trailing: candidate == kind ? Icon(Icons.check, color: colors.primary, size: 20) : null,
+                    trailing: candidate == kind
+                        ? Icon(Icons.check, color: colors.primary, size: 20)
+                        : null,
                     selected: candidate == kind,
                     selectedTileColor: colors.surfaceContainerHighest,
                     onTap: () => setState(() => kind = candidate),
