@@ -95,12 +95,14 @@ export function ListLayoutSettings() {
   const settings = useListViewSettings();
   const updateSettings = useUpdateListViewSettings();
   const readOnly = useReadOnly();
-  const { activeViewId, databasePageId, canWrite, dataSource, isDashboardWidget } = useDatabaseContext();
+  const { activeViewId, databasePageId, canWrite, dataSource, isDashboardWidget, loadViewMeta, updatePage } = useDatabaseContext();
   const storedWebOpenMode = useViewOpenPagesIn(activeViewId || databasePageId);
   const resolvedWebOpenMode = resolveOpenPagesIn(storedWebOpenMode, 'view', DatabaseViewLayout.List);
   const displayedOpenMode = settings.openMode ?? (resolvedWebOpenMode === 'center_peek' ? 'center' :
     resolvedWebOpenMode === 'full_page' ? 'fullPage' : 'side');
-  const canEditProperties = !readOnly && canWrite !== false && dataSource?.type !== 'history';
+  const canEditSettings = !readOnly && canWrite !== false && dataSource?.type !== 'history' &&
+    Boolean(loadViewMeta && updatePage) && settings.settingsEditable;
+  const canEditProperties = canEditSettings && settings.propertySelectionAvailable;
   const [savingProperties, setSavingProperties] = useState(false);
   const [propertyQuery, setPropertyQuery] = useState('');
   const savingPropertiesRef = useRef(false);
@@ -122,7 +124,7 @@ export function ListLayoutSettings() {
     .map((field) => field.fieldId);
   const selectedIdSet = new Set(selectedIds);
   const updateProperties = (visiblePropertyIds: string[] | null) => {
-    if (savingPropertiesRef.current || !canEditProperties || !settings.propertySelectionAvailable) return;
+    if (savingPropertiesRef.current || !canEditProperties) return;
     savingPropertiesRef.current = true;
     setSavingProperties(true);
     void updateSettings({ visiblePropertyIds }).catch(() => {
@@ -139,6 +141,7 @@ export function ListLayoutSettings() {
     colorFieldId?: string | null;
     openMode?: ListPageOpenMode;
   }) => {
+    if (!canEditSettings) return;
     void updateSettings(changes).catch(() => {
       toast.error(t('list.settings.saveFailed', 'Could not save List settings'));
     });
@@ -154,7 +157,7 @@ export function ListLayoutSettings() {
         label={t('list.settings.rowDensity', 'Row density')}
         value={settings.rowDensity}
         testId='list-row-density'
-        disabled={readOnly}
+        disabled={!canEditSettings}
         options={[
           { label: t('list.settings.compact', 'Compact'), value: 'compact', testId: 'list-row-density-compact' },
           {
@@ -169,7 +172,7 @@ export function ListLayoutSettings() {
         label={t('list.settings.cardPreview', 'Card preview')}
         value={settings.cardPreview}
         testId='list-card-preview'
-        disabled={readOnly}
+        disabled={!canEditSettings}
         options={[
           { label: t('list.settings.previewNone', 'None'), value: 'none', testId: 'list-preview-none' },
           { label: t('list.settings.previewCover', 'Page cover'), value: 'cover', testId: 'list-preview-cover' },
@@ -182,7 +185,7 @@ export function ListLayoutSettings() {
         label={t('grid.openPagesIn.title', 'Open pages in')}
         value={displayedOpenMode}
         testId='list-open-pages-in'
-        disabled={!canEditProperties || !settings.propertySelectionAvailable}
+        disabled={!canEditProperties}
         options={[
           { label: t('grid.openPagesIn.centerPeek', 'Center peek'), value: 'center', testId: 'list-open-center' },
           { label: t('grid.openPagesIn.sidePeek', 'Side peek'), value: 'side', testId: 'list-open-side' },
@@ -195,7 +198,7 @@ export function ListLayoutSettings() {
           className='h-8 gap-2 px-2 py-1.5'
           data-testid='list-card-properties-trigger'
           onPointerLeave={propertySubmenu.onTriggerPointerLeave}
-          disabled={!canEditProperties || !settings.propertySelectionAvailable}
+          disabled={!canEditProperties}
         >
           <span>{t('list.settings.cardProperties', 'Card properties')}</span>
         </DropdownMenuSubTrigger>
@@ -214,7 +217,7 @@ export function ListLayoutSettings() {
             />
             <DropdownMenuItem
               data-testid='list-card-properties-reset'
-              disabled={settings.visiblePropertyIds === undefined || savingProperties}
+              disabled={!canEditProperties || settings.visiblePropertyIds === undefined || savingProperties}
               onSelect={(event) => { event.preventDefault(); updateProperties(null); }}
             >
               {t('list.settings.followViewProperties', 'Follow view visibility')}
@@ -229,7 +232,7 @@ export function ListLayoutSettings() {
               <DropdownMenuItem
                 aria-checked={selectedIdSet.has(field.fieldId)}
                 data-testid={`list-card-property-${field.fieldId}`}
-                disabled={savingProperties}
+                disabled={!canEditProperties || savingProperties}
                 key={field.fieldId}
                 onSelect={(event) => {
                   event.preventDefault();
@@ -251,7 +254,7 @@ export function ListLayoutSettings() {
         label={t('list.settings.colorByProperty', 'Color rows by')}
         value={colorProperties.some((field) => field.fieldId === settings.colorFieldId) ? settings.colorFieldId! : ''}
         testId='list-color-field'
-        disabled={readOnly}
+        disabled={!canEditSettings}
         options={[
           { label: t('list.settings.colorByNone', 'None'), value: '', testId: 'list-color-field-none' },
           ...colorProperties.map((field) => ({

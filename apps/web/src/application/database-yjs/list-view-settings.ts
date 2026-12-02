@@ -17,9 +17,10 @@ export interface ListViewSettings {
   visiblePropertyIds?: string[];
   openMode?: ListPageOpenMode;
   propertySelectionAvailable: boolean;
+  settingsEditable: boolean;
 }
 
-export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId' | 'visiblePropertyIds' | 'propertySelectionAvailable'>> & {
+export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId' | 'visiblePropertyIds' | 'propertySelectionAvailable' | 'settingsEditable'>> & {
   colorFieldId?: string | null;
   visiblePropertyIds?: string[] | null;
 };
@@ -28,14 +29,15 @@ export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
   rowDensity: 'compact',
   cardPreview: 'content',
   propertySelectionAvailable: true,
+  settingsEditable: true,
 };
 
 // Until metadata is confirmed, do not start private row-document previews.
-const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: false };
+const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: false, settingsEditable: false };
 // The history snapshot contains the view's field visibility, but not folder
 // extra. Never fetch live extra or a live row document while viewing history.
 const HISTORICAL_LIST_VIEW_SETTINGS: ListViewSettings = {
-  rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: true,
+  rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: true, settingsEditable: false,
 };
 const EXTRA_KEY = 'appflowy_list_view_settings';
 const GALLERY_EXTRA_KEY = 'appflowy_gallery_view_settings';
@@ -82,7 +84,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSettings {
+function parseListViewSettings(extra: ViewExtra | null | undefined, locked = false): ListViewSettings {
   if (extra !== null && extra !== undefined && !isRecord(extra)) return { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
   const raw = extra?.[EXTRA_KEY];
   if (raw !== undefined && !isRecord(raw)) return { ...UNAVAILABLE_LIST_VIEW_SETTINGS };
@@ -98,6 +100,7 @@ function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSet
   return {
     rowDensity: rawDensity === 'comfortable' ? 'comfortable' : 'compact',
     propertySelectionAvailable: validProperties,
+    settingsEditable: !locked,
     ...(validProperties && Array.isArray(rawProperties) ? { visiblePropertyIds: rawProperties as string[] } : {}),
     ...(gallery?.open_mode === 'center' || gallery?.open_mode === 'side' || gallery?.open_mode === 'fullPage'
       ? { openMode: gallery.open_mode as ListPageOpenMode }
@@ -183,7 +186,7 @@ export function useListViewSettings(): ListViewSettings {
           store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
           return;
         }
-        store.set(parseListViewSettings(view.extra));
+        store.set(parseListViewSettings(view.extra, view.is_locked));
       })
       .catch(() => {
         if (store.getRevision() === revision && isTokenSessionCurrent(witness)) store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
@@ -206,7 +209,7 @@ export function useListViewSettings(): ListViewSettings {
             store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
             return;
           }
-          store.set(parseListViewSettings(view.extra));
+          store.set(parseListViewSettings(view.extra, view.is_locked));
         })
         .catch(() => {
           if (store.getRevision() === revision && isTokenSessionCurrent(witness)) store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
