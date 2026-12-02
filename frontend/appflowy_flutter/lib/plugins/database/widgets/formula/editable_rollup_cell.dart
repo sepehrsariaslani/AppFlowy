@@ -97,6 +97,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
       if (definition == null) {
         throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
       }
+      watch.watchView(widget.databaseController.viewId);
       watch.watchFieldsAndCells(
         {definition.relationFieldId},
         [widget.cellContext.rowId],
@@ -133,6 +134,8 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
             : 'databaseFormulaGraph.relatedReadFailed'.tr();
         _isLoading = false;
       });
+    } finally {
+      watch.armRevalidation();
     }
   }
 

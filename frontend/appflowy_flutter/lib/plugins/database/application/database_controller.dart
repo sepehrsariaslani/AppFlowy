@@ -290,16 +290,18 @@ class DatabaseController {
     bool observeRelated = false,
   }) async {
     final observedEpoch = _computedQueryRefreshEpoch;
-    RelatedDataWatch? watch;
-    if (observeRelated) {
+    final watch = observeRelated ? RelatedDataWatch(_onRelatedQueryChanged) : null;
+    if (watch != null) {
       _computedRelatedWatch?.dispose();
-      watch = RelatedDataWatch(_onRelatedQueryChanged);
       _computedRelatedWatch = watch;
     }
-    final snapshotResult = await _databaseViewBackendSvc.getRawRows();
-    return snapshotResult.fold(
-      (snapshot) async {
-        try {
+    try {
+      // Subscribe to the source before taking the snapshot, not only after
+      // the first relation target has been resolved.
+      watch?.watchView(viewId);
+      final snapshotResult = await _databaseViewBackendSvc.getRawRows();
+      return await snapshotResult.fold(
+        (snapshot) async {
           final result = await ComputedQueryService.apply(
             databaseController: this,
             snapshot: snapshot,
@@ -313,13 +315,15 @@ class DatabaseController {
               observedEpoch != _computedQueryRefreshEpoch)) {
             throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
           }
-          return FlowyResult.success(result);
-        } catch (error) {
-          return FlowyResult.failure(FlowyError(msg: error.toString()));
-        }
-      },
-      (error) async => FlowyResult.failure(error),
-    );
+          return FlowyResult<ComputedQueryResult, FlowyError>.success(result);
+        },
+        (error) async => FlowyResult<ComputedQueryResult, FlowyError>.failure(error),
+      );
+    } catch (error) {
+      return FlowyResult.failure(FlowyError(msg: error.toString()));
+    } finally {
+      watch?.armRevalidation();
+    }
   }
 
   Future<FlowyResult<void, FlowyError>> saveComputedFilter(
@@ -531,6 +535,8 @@ class DatabaseController {
     if ((!_supportsLocalComputedQuery && hasComputedQuery) ||
         (!supportsLocalComputedGrouping && hasComputedGrouping) ||
         _hasNativeUnsupportedQuery) {
+      _computedRelatedWatch?.dispose();
+      _computedRelatedWatch = null;
       computedQueryLoading = false;
       computedQueryError = 'databaseFilterTree.queryUnsupported'.tr();
       rowCache.replaceRows(const []);

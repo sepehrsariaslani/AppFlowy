@@ -184,6 +184,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     });
     _relationWatches[relationFieldId] = watch;
     try {
+      watch.watchView(widget.databaseController.viewId);
       watch.watchFieldsAndCells({relationFieldId}, [widget.cellContext.rowId]);
       final rowIds = await RollupFieldService.readRelationIds(
         databaseController: widget.databaseController,
@@ -221,6 +222,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
             : 'databaseFormulaGraph.relatedReadFailed'.tr();
         _loadingRelatedPages.remove(relationFieldId);
       });
+    } finally {
+      watch.armRevalidation();
     }
   }
 

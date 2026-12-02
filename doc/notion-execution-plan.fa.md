@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.02/03 — اشتراک اعلان و بازاعتبارسنجی محلی (ایجنت ۵، نوبت سوم)
+
+- `RelatedNotificationHub` روی RustStreamReceiver یک اشتراک برای همهٔ watcherهای فعال همین isolate دارد؛ index رویداد/شناسه تنها خوانندهٔ مرتبط را نامعتبر می‌کند، اعلان‌های sharing/section/workspace/auth به شکل محافظه‌کارانه همه را نامعتبر می‌کنند. نسل stream، dispose و invalidation یک‌باره مانع فراخوانی stale و رشد اشتراک‌ها می‌شوند. داده/نتیجه/مجوز cache نمی‌شود. سقف‌های قبلی هر watcher حفظ و سقف row نیز اضافه شده است.
+- Formula/Rollup به view مبدأ و cell/field و ردیف مرتبط subscribe می‌شوند؛ Grid پیش از raw snapshot مبدأ را زیر نظر می‌گیرد. بعد از هر read موفق یا ناموفق، fallback زمان‌بندی‌شدهٔ ۶۰ تا ۹۰ ثانیه و هنگام resume بازاعتبارسنجی می‌کند تا دیتابیس بسته و اعلان ازدست‌رفته برای همیشه نتیجهٔ قدیمی نسازند. نتیجه هنگام refresh پنهان می‌شود و read موجود دوباره schema/ACL را بررسی می‌کند. این بازه SLA امنیتی نیست؛ مجوز اتمیک سرور و قطع فوری دسترسی بدون اعلان تضمین نشده و خواندن درحال‌اجرا ممکن است طولانی شود. هزینهٔ polling و محرومیت محافظه‌کارانهٔ public/inherited Cloud باید QA شود.
+- ۷ تست جدید برای routing، ۱۰۰۰ watcher مشترک، تغییر share/workspace/auth، حذف view/fetch row، dispose و timer اضافه شد. تست‌ها اجرا نشده‌اند؛ بررسی ایستای کد و anchor انجام شد. بدون Build/Analyze؛ مدل metadata و CSV بدون تغییر. وب/Rust/Cloud و Feed/Chart/Dashboard تغییری نکرده‌اند. گام بعد: آزمون projection محلی Grid و قرارداد graph چند دیتابیس. CI قبلی Flutter/Docker skipped، commitlint/Rust/iOS failure؛ نسبت دادن iOS به Formula بدون لاگ مجاز نیست.
+
+
 ## P05.02/03 — رد پاسخ قدیمی و schema ناقص در بازبینی (ایجنت ۵)
 
 - `checkedCellValue` در snapshot کامل فقط payload دارای نوع را می‌پذیرد؛ پاسخ خالی بدون نوع فقط در مسیر GetCell که عضویت ردیف جداگانه بررسی شده مجاز است. شناسهٔ تکراری ردیف/سلول و شناسهٔ ناسازگار در Query رد می‌شود. schema Relation مبدأ از backend قبل و بعد خواندن با controller مقایسه می‌شود. تغییر/حذف property مقصد و خطای دسترسی به مسیر خطای ترجمه‌شده می‌روند؛ Formula مستقیم وجود key ارجاع‌شده را نیز بررسی می‌کند. null ثبت‌شده با key حذف‌شده متفاوت است.
