@@ -8,6 +8,8 @@ import 'package:universal_platform/universal_platform.dart';
 import '../database/mobile_database_insertion.dart';
 import 'slash_menu_items/mobile_items.dart';
 import 'slash_menu_items/slash_menu_items.dart';
+import 'slash_menu_items/local_agent_item.dart';
+import 'slash_menu_items/local_agent_edit_item.dart';
 
 /// Build slash menu items
 ///
@@ -34,6 +36,8 @@ List<SelectionMenuItem> slashMenuItemsBuilder({
         if (documentBloc != null && node?.path.length == 1)
           ...mobileDatabaseSlashItems(documentBloc.documentId),
         ...mobileItems,
+        if (documentBloc != null) localAgentSlashMenuItem(documentBloc),
+        if (documentBloc != null) localAgentEditSlashMenuItem(documentBloc),
       ];
     }
   } else {
@@ -148,6 +152,8 @@ List<SelectionMenuItem> _defaultSlashMenuItems({
     subPageSlashMenuItem,
 
     // ai
+    if (documentBloc != null) localAgentEditSlashMenuItem(documentBloc),
+    if (documentBloc != null) localAgentSlashMenuItem(documentBloc),
     if (!isLocalMode && !isEmpty) continueWritingSlashMenuItem,
     if (!isLocalMode) aiWriterSlashMenuItem,
   ];

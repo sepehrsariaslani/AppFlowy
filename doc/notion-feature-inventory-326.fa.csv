@@ -3,13 +3,13 @@ Account settings,A,موجود/معادل در کد,قابلیت معادل یا 
 Action item extraction Beta,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Add page,A,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌های تو در توی AND/OR روی درخت واقعی Rust و ذخیرهٔ فیلتر همان view در desktop/mobile اضافه شد؛ کنترل‌های قفل و دسترسی تب فعال اضافه شدند؛ انتقال شرط یا گروه به گروه دیگر یا ریشه و جابه‌جایی ترتیب با عملیات اتمی Rust اضافه شد؛ Drag & Drop و فیلتر propertyهای محاسبه‌ای و تأیید runtime/Cloud هنوز نیست.
-Agent connected-app actions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Agent instructions,A,غایب از این checkout,در مسیرهای AI همین checkout، تنظیم agent با دستورهای دائمی مستقل پیدا نشد.
+Agent connected-app actions,A,ناتمام یا فقط بخشی,یک remote MCP در اجرای دستی Responses API با tool allowlist و تأیید هر فراخوانی قابل استفاده است؛ connection catalog/OAuth lifecycle و history مشترک/Cloud وجود ندارد.
+Agent instructions,A,ناتمام یا فقط بخشی,دستورهای ثابت روی تعریف محلی Agent ذخیره و در اجرای دستی به Responses API فرستاده می‌شوند؛ library page، sharing و server-managed definitions ندارند.
 Agent knowledge,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Agent MCP tools,A,غایب از این checkout,client پایه در flowy-ai/src/mcp وجود دارد اما ماژول در lib.rs غیرفعال است؛ مجوز و اجرای ابزار agent موجود نیست.
+Agent MCP tools,A,ناتمام یا فقط بخشی,Runner محلی Responses API یک remote HTTPS MCP با allowlist و require_approval:always اجرا می‌کند؛ local stdio manager، connection management و runtime QA ندارند.
 Agent Orchestration,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Agent permissions,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Agent run history,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Agent permissions,A,ناتمام یا فقط بخشی,ارسال سند نیازمند opt-in و read ACL صفحهٔ جاری است و MCP هر فراخوانی را تأیید می‌گیرد؛ ACL ابزار سمت سرویس و مجوز server-side Agent وجود ندارد.
+Agent run history,A,ناتمام یا فقط بخشی,تاریخچهٔ دستی محلی تا ۱۰۰ اجرا برای workspace/۲۰ برای agent و خروجی تا ۲۰٬۰۰۰ نویسه نگه می‌دارد؛ task/document prompt و secretها ذخیره نمی‌شوند. لغو HTTP و بازکردن خروجی وجود دارد؛ task در history، shared history، حذف history و retry خودکار ندارند. لغو پس از شروع درخواست نامشخص است؛ runtime/API و UI QA بازند.
 Agent sharing and templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent triggers,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -17,7 +17,7 @@ AI Autofill,A,غایب از این checkout,در مسیرهای متناظر ک�
 AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ log محتوای خام در مسیرهای منتخب کاهش یافت؛ persistence و Cloud و ممیزی کامل log بازند.
 AI connectors,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI editing,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
+AI editing,A,ناتمام یا فقط بخشی,"Action محلی BYOK از toolbar دسکتاپ/موبایل و slash menu انتخاب چند بلوک متنی پیوسته (حداکثر ۶۴ بلوک/۲۵۶ run) یا مکان‌نمای صریح را می‌گیرد؛ متن selection و labelهای قالب‌بندی ارسال می‌شوند و زمینهٔ اختیاری فقط متن کامل همان بلوک‌های selection را اضافه می‌کند، نه بلوک مجاور. preview قبل/بعد قالب‌بندی و پیوند را نشان می‌دهد؛ پاسخ تعداد/ترتیب بلوک و run را حفظ می‌کند و یک transaction undoable run attributes را نگه می‌دارد. ACL و snapshot هدف دوباره بررسی می‌شوند؛ ساختار ناشناخته و selection stale fail-closed رد می‌شوند. MCP خاموش است و task/document/key/response/URL لینک در history/log این مسیر ذخیره نمی‌شوند؛ web، trigger/shared Agent، backend atomicity، persistence/sync و runtime/UI QA بازند."
 AI image generation/editing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI meeting summaries,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI memory and personalization,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -76,7 +76,7 @@ Copy link to block,C,ناتمام یا فقط بخشی,کپی/چسباندن ل�
 Creation controls,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Credit management,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 CSV importer,C,موجود/معادل در کد,پنل محلی CSV را به import backend می‌فرستد؛ backend واردکردن بیش از ۵۰۰ ردیف را رد می‌کند؛ پیام شکست پنل اصلاح شد ولی runtime هنوز تأیید نشده است.
-Custom Agents,C,ناتمام یا فقط بخشی,تعریف عامل به صورت صفحهٔ سند واقعی با metadata نسخه‌دار و تب کتابخانه و ساخت/بازکردن صفحه؛ موتور اجرای AI و ابزار/مجوز و trigger و run history و orchestration هنوز پیاده نشده است.
+Custom Agents,C,ناتمام یا فقط بخشی,تعریف محلی name/instructions/model و یک remote MCP در پنجرهٔ slash قابل ساخت و اجرای دستی با OpenAI API key است؛ تاریخچه فقط محلی و محدود است. trigger، sharing، history مشترک، orchestration، secure key vault پایدار و backend وجود ندارد. Library page قبلی همچنان metadata سند است.
 Custom domains,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom emoji uploads,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom HTML block,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -174,8 +174,8 @@ Map embed,M,ناتمام یا فقط بخشی,بخشی از جریان در کد
 Map view,M,غایب از این checkout,نمای مستقل و property/persistence از نوع Location وجود ندارد؛ value object محلی address/lat/lon و استخراج Location از مختصات صریح URL ساخته شده اما معادل نمای نقشه نیست. query percent-encoded خراب برای Google Maps/OSM در اعتبارسنجی URL رد می‌شود؛ آزمون موجود حفظ شده و اجرا نشده است. ارتقای pin 4dfccef به upstream main be5aa89 یا release 7144295 drop-in نیست: collab-database جدا حذف شده، ۱۵/۱۶ برای Person/Rollup است و Location وجود ندارد. ۹ معیار پذیرش قرارداد و ماتریس سازگاری/migration در p07-location-field-contract.fa.md ثبت شد؛ هیچ row/cell تغییر نکرد.
 Markdown import,M,ناتمام یا فقط بخشی,پنل محلی فایل‌های md/txt را به سند تبدیل می‌کند؛ importerهای HTML و universal یا سرویس‌دهنده‌های دیگر غایب‌اند؛ runtime/QA باز است.
 Markdown shortcuts,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
-MCP,M,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-MCP connections,M,ناتمام یا فقط بخشی,زیرساخت client برای MCP در Rust هست؛ مدیریت/فهرست اتصال‌های گستردهٔ Notion معادلش نیست.
+MCP,M,ناتمام یا فقط بخشی,یک remote HTTPS MCP از Responses API با tool allowlist و تأیید صریح در UI اجرا می‌شود؛ stdio، Secure MCP Tunnel، redirects/SSRF، runtime و QA بررسی نشده‌اند.
+MCP connections,M,ناتمام یا فقط بخشی,یک سرور remote در هر تعریف Agent ذخیره می‌شود؛ توکن OAuth فقط در حافظهٔ dialog است و catalog چنداتصالی، refresh/revoke و Cloud sync وجود ندارد.
 Media blocks,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Meeting audio recording Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Meeting detection notifications Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

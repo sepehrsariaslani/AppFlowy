@@ -1,0 +1,1336 @@
+import 'dart:convert';
+
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/share_tab/data/models/models.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.dart';
+import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
+import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy_result/appflowy_result.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
+import 'package:collection/collection.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:nanoid/nanoid.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+class LocalAgentRunnerDialog extends StatefulWidget {
+  const LocalAgentRunnerDialog({
+    super.key,
+    required this.documentBloc,
+    required this.editorState,
+    required this.workspaceId,
+  });
+
+  final DocumentBloc documentBloc;
+  final EditorState editorState;
+  final String workspaceId;
+
+  static Future<void> show(
+    BuildContext context, {
+    required DocumentBloc documentBloc,
+    required EditorState editorState,
+    required String workspaceId,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Directionality(
+        textDirection: Directionality.of(context),
+        child: LocalAgentRunnerDialog(
+          documentBloc: documentBloc,
+          editorState: editorState,
+          workspaceId: workspaceId,
+        ),
+      ),
+    );
+  }
+
+  @override
+  State<LocalAgentRunnerDialog> createState() =>
+      _LocalAgentRunnerDialogState();
+}
+
+class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
+  final _store = const LocalAgentDefinitionStore();
+  final _historyStore = const LocalAgentRunHistoryStore();
+  final _runtime = const LocalAgentRuntime();
+  final _name = TextEditingController();
+  final _instructions = TextEditingController();
+  final _model = TextEditingController(text: 'gpt-6.2-astra');
+  final _serverLabel = TextEditingController();
+  final _serverUrl = TextEditingController();
+  final _allowedTools = TextEditingController();
+  final _apiKey = TextEditingController();
+  final _mcpAuthorization = TextEditingController();
+  final _task = TextEditingController();
+
+  List<LocalAgentDefinition> _agents = const [];
+  List<LocalAgentRunHistoryEntry> _runHistory = const [];
+  final Map<String, _EphemeralRunInput> _ephemeralRunInputs = {};
+  bool _agentStoreLoaded = false;
+  bool _agentStoreFailed = false;
+  bool _historyLoaded = false;
+  bool _historyLoadFailed = false;
+  bool _historySaveFailed = false;
+  bool _showAllHistory = false;
+  late final Future<void> _historyLoadFuture;
+  String? _selectedAgentId;
+  bool _includeDocument = false;
+  bool _confirmDataDisclosure = false;
+  bool _busy = false;
+  LocalAgentRunCancellation? _activeCancellation;
+  bool _runIsUncertain = false;
+  String? _statusKey;
+  List<String>? _statusArguments;
+  String _output = '';
+  String? _insertStatusKey;
+  bool _insertIsUncertain = false;
+  bool _insertAccepted = false;
+  String _lastMcpUrl = '';
+  String? _historyOutputId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAgents();
+    _historyLoadFuture = _loadRunHistory();
+  }
+
+  void _onServerUrlChanged(String value) {
+    final currentUrl = value.trim();
+    if (_lastMcpUrl.isNotEmpty && currentUrl != _lastMcpUrl) {
+      _mcpAuthorization.clear();
+    }
+    _lastMcpUrl = currentUrl;
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _activeCancellation?.cancel();
+    _ephemeralRunInputs.clear();
+    // Secrets live only in these controllers for the lifetime of this dialog.
+    _apiKey.clear();
+    _mcpAuthorization.clear();
+    _name.dispose();
+    _instructions.dispose();
+    _model.dispose();
+    _serverLabel.dispose();
+    _serverUrl.dispose();
+    _allowedTools.dispose();
+    _apiKey.dispose();
+    _mcpAuthorization.dispose();
+    _task.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadRunHistory() async {
+    try {
+      final history = await _historyStore.load(widget.workspaceId);
+      if (!mounted) return;
+      setState(() {
+        _runHistory = history;
+        _historyLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _historyLoaded = true;
+        _historyLoadFailed = true;
+      });
+    }
+  }
+
+  Future<void> _recordRun(
+    LocalAgentDefinition agent,
+    LocalAgentRunResult result, {
+    required String task,
+    required bool includedDocument,
+    List<String> knownSecrets = const [],
+  }) async {
+    await _historyLoadFuture;
+    // Retry context is memory-only. The persisted history deliberately omits
+    // task text, document text, API keys, MCP authorization, and tool args.
+    if (mounted) {
+      while (_ephemeralRunInputs.length >= 100) {
+        _ephemeralRunInputs.remove(_ephemeralRunInputs.keys.first);
+      }
+      _ephemeralRunInputs[result.operationId] = _EphemeralRunInput(
+        task: task,
+        includedDocument: includedDocument,
+      );
+    }
+    final entry = LocalAgentRunHistoryEntry(
+      operationId: result.operationId,
+      agentId: agent.id,
+      agentName: agent.name,
+      status: result.status,
+      createdAt: DateTime.now(),
+      output: result.status == LocalAgentRunStatus.completed
+          ? _redactKnownSecrets(result.text, knownSecrets)
+          : '',
+      outputTruncated: result.status == LocalAgentRunStatus.completed &&
+          _redactKnownSecrets(result.text, knownSecrets).runes.length > 20000,
+      httpStatus: result.httpStatus,
+    );
+    try {
+      final history = await _historyStore.append(widget.workspaceId, entry);
+      if (!mounted) return;
+      setState(() {
+        _runHistory = history;
+        _historySaveFailed = false;
+        _ephemeralRunInputs.removeWhere(
+          (operationId, _) =>
+              !history.any((entry) => entry.operationId == operationId),
+        );
+      });
+    } catch (_) {
+      _ephemeralRunInputs.remove(result.operationId);
+      if (!mounted) return;
+      setState(() => _historySaveFailed = true);
+    }
+  }
+
+  String _redactKnownSecrets(String value, List<String> knownSecrets) {
+    var safe = value;
+    for (final secret in knownSecrets) {
+      if (secret.isNotEmpty) safe = safe.replaceAll(secret, '[redacted]');
+    }
+    return safe;
+  }
+
+  String _historyStatusKey(LocalAgentRunStatus status) {
+    switch (status) {
+      case LocalAgentRunStatus.completed:
+        return 'agentRunner.historyCompleted';
+      case LocalAgentRunStatus.rejected:
+        return 'agentRunner.historyRejected';
+      case LocalAgentRunStatus.permissionRejected:
+        return 'agentRunner.historyPermissionRejected';
+      case LocalAgentRunStatus.uncertain:
+        return 'agentRunner.historyUncertain';
+      case LocalAgentRunStatus.cancelled:
+        return 'agentRunner.historyCancelled';
+      case LocalAgentRunStatus.approvalCancelled:
+        return 'agentRunner.historyApprovalCancelled';
+      case LocalAgentRunStatus.approvalLimit:
+        return 'agentRunner.historyApprovalLimit';
+    }
+    throw StateError('Unrecognized local agent run status: $status');
+  }
+
+  void _retryHistoryEntry(LocalAgentRunHistoryEntry entry) {
+    if (_busy || _runIsUncertain || _insertIsUncertain) return;
+    final agent = _agents
+        .where((candidate) => candidate.id == entry.agentId)
+        .firstOrNull;
+    if (agent == null) {
+      _setStatus('agentRunner.historyAgentUnavailable');
+      return;
+    }
+    final input = _ephemeralRunInputs[entry.operationId];
+    _selectAgent(agent.id);
+    setState(() {
+      if (input != null) {
+        _task.text = input.task;
+        _includeDocument = input.includedDocument;
+      }
+      _confirmDataDisclosure = false;
+      _output = '';
+      _historyOutputId = null;
+      _insertStatusKey = null;
+      _insertAccepted = false;
+    });
+    _setStatus(input == null
+        ? 'agentRunner.historyRetryNeedsTask'
+        : 'agentRunner.historyRetryPrepared');
+  }
+
+  void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
+    setState(() {
+      _output = entry.output;
+      _historyOutputId = entry.operationId;
+      _insertStatusKey = null;
+      _insertIsUncertain = false;
+      _insertAccepted = false;
+      _statusKey = entry.output.isEmpty ? _historyStatusKey(entry.status) : null;
+      _statusArguments = null;
+    });
+  }
+
+  void _cancelActiveRun() {
+    final cancellation = _activeCancellation;
+    if (cancellation == null || cancellation.isCancelled) return;
+    cancellation.cancel();
+    _setStatus('agentRunner.cancellationRequested');
+  }
+
+  Future<void> _loadAgents() async {
+    List<LocalAgentDefinition> agents;
+    try {
+      agents = await _store.load(widget.workspaceId);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _agentStoreFailed = true;
+          _statusKey = 'agentRunner.loadFailed';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _agents = agents;
+      _agentStoreLoaded = true;
+    });
+    if (agents.isNotEmpty) _selectAgent(agents.first.id);
+  }
+
+  void _selectAgent(String? id) {
+    _mcpAuthorization.clear();
+    final agent = _agents.where((candidate) => candidate.id == id).firstOrNull;
+    _lastMcpUrl = agent?.mcpServerUrl.trim() ?? '';
+    setState(() {
+      _selectedAgentId = agent?.id;
+      _name.text = agent?.name ?? '';
+      _instructions.text = agent?.instructions ?? '';
+      _model.text = agent?.model ?? 'gpt-6.2-astra';
+      _serverLabel.text = agent?.mcpServerLabel ?? '';
+      _serverUrl.text = agent?.mcpServerUrl ?? '';
+      _allowedTools.text = agent?.mcpAllowedTools.join(', ') ?? '';
+      _output = '';
+      _historyOutputId = null;
+      _statusKey = null;
+      _statusArguments = null;
+      _insertStatusKey = null;
+      _insertAccepted = false;
+    });
+  }
+
+  void _newAgent() {
+    _mcpAuthorization.clear();
+    _lastMcpUrl = '';
+    setState(() {
+      _selectedAgentId = null;
+      _name.clear();
+      _instructions.clear();
+      _model.text = 'gpt-6.2-astra';
+      _serverLabel.clear();
+      _serverUrl.clear();
+      _allowedTools.clear();
+      _output = '';
+      _statusKey = null;
+      _statusArguments = null;
+      _insertStatusKey = null;
+      _insertAccepted = false;
+    });
+  }
+
+  Future<void> _saveAgent() async {
+    if (_busy || !_agentStoreLoaded || _agentStoreFailed) return;
+    final name = _name.text.trim();
+    final instructions = _instructions.text.trim();
+    final model = _model.text.trim();
+    final serverUrl = _serverUrl.text.trim();
+    final tools = parseAllowedMcpTools(_allowedTools.text);
+    if (name.isEmpty || instructions.isEmpty || model.isEmpty) {
+      _setStatus('agentRunner.missingDefinition');
+      return;
+    }
+    if (serverUrl.isNotEmpty &&
+        (!isAllowedRemoteMcpUrl(serverUrl) ||
+            !isValidMcpServerLabel(_serverLabel.text) ||
+            tools.isEmpty ||
+            tools.any((tool) => !isValidMcpToolName(tool)))) {
+      _setStatus('agentRunner.invalidMcp');
+      return;
+    }
+    final agent = LocalAgentDefinition(
+      id: _selectedAgentId ?? nanoid(),
+      name: name,
+      instructions: instructions,
+      model: model,
+      mcpServerLabel: _serverLabel.text.trim(),
+      mcpServerUrl: serverUrl,
+      mcpAllowedTools: tools,
+    );
+    final next = [..._agents.where((item) => item.id != agent.id), agent];
+    setState(() => _busy = true);
+    var saved = false;
+    try {
+      saved = await _store.save(widget.workspaceId, next);
+    } catch (_) {
+      saved = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (saved) {
+        _agents = next;
+        _selectedAgentId = agent.id;
+        _statusKey = 'agentRunner.saved';
+      } else {
+        _statusKey = 'agentRunner.saveFailed';
+      }
+    });
+  }
+
+  Future<void> _deleteAgent() async {
+    if (_busy || !_agentStoreLoaded || _agentStoreFailed) return;
+    final id = _selectedAgentId;
+    if (id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('agentRunner.deleteConfirmTitle'.tr()),
+        content: Text('agentRunner.deleteConfirmBody'.tr()),
+        actions: [
+          if (_activeCancellation != null)
+            TextButton(
+              onPressed: () {
+                _cancelActiveRun();
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text('agentRunner.cancelRun'.tr()),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('agentRunner.cancel'.tr()),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('agentRunner.deleteAgent'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final next = _agents.where((agent) => agent.id != id).toList();
+    setState(() => _busy = true);
+    var saved = false;
+    try {
+      saved = await _store.save(widget.workspaceId, next);
+    } catch (_) {
+      saved = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (saved) {
+        _agents = next;
+      } else {
+        _statusKey = 'agentRunner.saveFailed';
+      }
+    });
+    if (!saved) return;
+    if (next.isEmpty) {
+      _newAgent();
+    } else {
+      _selectAgent(next.first.id);
+    }
+    _setStatus('agentRunner.deleted');
+  }
+
+  Future<void> _openApiKeys() async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse('https://platform.openai.com/api-keys'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) _setStatus('agentRunner.openLinkFailed');
+    } catch (_) {
+      _setStatus('agentRunner.openLinkFailed');
+    }
+  }
+
+  Future<bool> _canReadCurrentPage() async {
+    try {
+      final view = (await ViewBackendService.getView(
+        widget.documentBloc.documentId,
+      )).toNullable();
+      if (view == null || !view.layout.isDocumentView) return false;
+      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+        widget.documentBloc.documentId,
+        failOnLookupError: true,
+      );
+      return access.fold(
+        (level) => level == ShareAccessLevel.readOnly ||
+            level == ShareAccessLevel.readAndComment ||
+            level == ShareAccessLevel.readAndWrite ||
+            level == ShareAccessLevel.fullAccess,
+        (_) => false,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  String _currentDocumentText() {
+    final editorState = widget.editorState;
+    if (editorState.isDisposed) return '';
+    final chunks = <String>[];
+    void visit(Node node) {
+      final text = node.delta?.toPlainText();
+      if (text != null && text.isNotEmpty) chunks.add(text);
+      for (final child in node.children) {
+        visit(child);
+      }
+    }
+
+    for (final node in editorState.document.root.children) {
+      visit(node);
+    }
+    return chunks.join('\n');
+  }
+
+  Future<void> _runAgent() async {
+    if (_busy || _runIsUncertain || _insertIsUncertain || !_confirmDataDisclosure) {
+      return;
+    }
+    final activeWorkspace = context
+        .read<UserWorkspaceBloc?>()
+        ?.state
+        .currentWorkspace
+        ?.workspaceId;
+    if (activeWorkspace != widget.workspaceId) {
+      _setStatus('agentRunner.workspaceChanged');
+      return;
+    }
+    if (_selectedAgentId == null) {
+      _setStatus('agentRunner.saveFirst');
+      return;
+    }
+    if (!_agentStoreLoaded || _agentStoreFailed) {
+      _setStatus('agentRunner.loadFailed');
+      return;
+    }
+    final selectedAgent =
+        _agents.where((item) => item.id == _selectedAgentId).firstOrNull;
+    if (selectedAgent == null) {
+      _setStatus('agentRunner.saveFirst');
+      return;
+    }
+    if (_name.text.trim().isEmpty ||
+        _instructions.text.trim().isEmpty ||
+        _model.text.trim().isEmpty) {
+      _setStatus('agentRunner.missingDefinition');
+      return;
+    }
+    final mcpUrl = _serverUrl.text.trim();
+    final allowedTools = parseAllowedMcpTools(_allowedTools.text);
+    if (mcpUrl.isNotEmpty &&
+        (!isAllowedRemoteMcpUrl(mcpUrl) ||
+            !isValidMcpServerLabel(_serverLabel.text) ||
+            allowedTools.isEmpty ||
+            allowedTools.any((tool) => !isValidMcpToolName(tool)))) {
+      _setStatus('agentRunner.invalidMcp');
+      return;
+    }
+    // Run the configuration currently visible in the form. It can contain
+    // unsaved edits, so never silently execute an older saved snapshot.
+    final agent = LocalAgentDefinition(
+      id: selectedAgent.id,
+      name: _name.text.trim(),
+      instructions: _instructions.text.trim(),
+      model: _model.text.trim(),
+      mcpServerLabel: _serverLabel.text.trim(),
+      mcpServerUrl: mcpUrl,
+      mcpAllowedTools: allowedTools,
+    );
+    if (kIsWeb) {
+      _setStatus('agentRunner.webUnsupported');
+      return;
+    }
+    if (_apiKey.text.trim().isEmpty || _task.text.trim().isEmpty) {
+      _setStatus('agentRunner.keyAndTaskRequired');
+      return;
+    }
+
+    final cancellation = LocalAgentRunCancellation();
+    final task = _task.text;
+    final includeDocument = _includeDocument;
+    final apiKey = _apiKey.text;
+    final mcpAuthorization = _mcpAuthorization.text;
+    setState(() {
+      _busy = true;
+      _activeCancellation = cancellation;
+      _statusKey = null;
+      _statusArguments = null;
+      _output = '';
+      _historyOutputId = null;
+      _insertStatusKey = null;
+      _insertAccepted = false;
+    });
+    try {
+      var documentText = '';
+      if (includeDocument) {
+        if (widget.documentBloc.isClosing || widget.editorState.isDisposed) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
+        final canRead = await _canReadCurrentPage();
+        if (cancellation.isCancelled) {
+          await _finishPreflightCancellation(
+            agent,
+            cancellation,
+            task,
+            includeDocument,
+          );
+          return;
+        }
+        if (!canRead) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
+        if (widget.documentBloc.isClosing || widget.editorState.isDisposed) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
+        documentText = _currentDocumentText();
+        if (documentText.length > 30000) {
+          _finishRunBeforeRequest('agentRunner.documentTooLarge');
+          return;
+        }
+      }
+      if (cancellation.isCancelled) {
+        await _finishPreflightCancellation(
+          agent,
+          cancellation,
+          task,
+          includeDocument,
+        );
+        return;
+      }
+      final workspaceBeforeRequest = context
+          .read<UserWorkspaceBloc?>()
+          ?.state
+          .currentWorkspace
+          ?.workspaceId;
+      if (workspaceBeforeRequest != widget.workspaceId) {
+        _finishRunBeforeRequest('agentRunner.workspaceChanged');
+        return;
+      }
+      if (includeDocument &&
+          (widget.documentBloc.isClosing || widget.editorState.isDisposed)) {
+        _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+        return;
+      }
+      final result = await _runtime.run(
+        agent: agent,
+        cancellation: cancellation,
+        apiKey: apiKey,
+        task: task,
+        includeDocument: includeDocument,
+        documentText: documentText,
+        mcpAuthorization: mcpAuthorization,
+        approveMcpCall: _approveMcpCall,
+      );
+      if (mounted) setState(() => _activeCancellation = null);
+      await _recordRun(
+        agent,
+        result,
+        task: task,
+        includedDocument: includeDocument,
+        knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _activeCancellation = null;
+        switch (result.status) {
+          case LocalAgentRunStatus.completed:
+            _output = result.text;
+            _statusKey = 'agentRunner.responseReady';
+            break;
+          case LocalAgentRunStatus.rejected:
+            _statusKey = result.httpStatus == null
+                ? 'agentRunner.requestRejected'
+                : 'agentRunner.requestRejectedStatus';
+            final httpStatus = result.httpStatus;
+            _statusArguments =
+                httpStatus == null ? null : [httpStatus.toString()];
+            break;
+          case LocalAgentRunStatus.permissionRejected:
+            _statusKey = result.inspectBeforeNextRun
+                ? 'agentRunner.toolNotAllowedAfterApproval'
+                : 'agentRunner.toolNotAllowed';
+            _runIsUncertain = result.inspectBeforeNextRun;
+            break;
+          case LocalAgentRunStatus.uncertain:
+            _statusKey = 'agentRunner.requestUncertain';
+            _statusArguments = [result.operationId];
+            _runIsUncertain = true;
+            break;
+          case LocalAgentRunStatus.cancelled:
+            _statusKey = 'agentRunner.runCancelled';
+            break;
+          case LocalAgentRunStatus.approvalCancelled:
+            _statusKey = result.inspectBeforeNextRun
+                ? 'agentRunner.approvalCancelledAfterApproval'
+                : 'agentRunner.approvalCancelled';
+            _runIsUncertain = result.inspectBeforeNextRun;
+            break;
+          case LocalAgentRunStatus.approvalLimit:
+            _statusKey = result.inspectBeforeNextRun
+                ? 'agentRunner.approvalLimitAfterApproval'
+                : 'agentRunner.approvalLimit';
+            _runIsUncertain = result.inspectBeforeNextRun;
+            break;
+        }
+      });
+    } catch (_) {
+      final providerMayHaveReceivedRequest = cancellation.mayHaveReachedProvider;
+      if (mounted) setState(() => _activeCancellation = null);
+      final result = LocalAgentRunResult(
+        operationId: cancellation.operationId,
+        status: providerMayHaveReceivedRequest
+            ? LocalAgentRunStatus.uncertain
+            : LocalAgentRunStatus.rejected,
+      );
+      await _recordRun(
+        agent,
+        result,
+        task: task,
+        includedDocument: includeDocument,
+        knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+      );
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _activeCancellation = null;
+          _statusKey = providerMayHaveReceivedRequest
+              ? 'agentRunner.requestUncertainNoId'
+              : 'agentRunner.requestFailedBeforeSend';
+          _statusArguments = null;
+          _runIsUncertain = providerMayHaveReceivedRequest;
+        });
+      }
+    }
+  }
+
+  void _finishRunBeforeRequest(String statusKey) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _activeCancellation = null;
+      _statusKey = statusKey;
+      _statusArguments = null;
+    });
+  }
+
+  Future<void> _finishPreflightCancellation(
+    LocalAgentDefinition agent,
+    LocalAgentRunCancellation cancellation,
+    String task,
+    bool includedDocument,
+  ) async {
+    if (mounted) setState(() => _activeCancellation = null);
+    final result = LocalAgentRunResult(
+      operationId: cancellation.operationId,
+      status: LocalAgentRunStatus.cancelled,
+    );
+    await _recordRun(
+      agent,
+      result,
+      task: task,
+      includedDocument: includedDocument,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _activeCancellation = null;
+      _statusKey = 'agentRunner.runCancelled';
+      _statusArguments = null;
+    });
+  }
+
+  Future<bool?> _approveMcpCall(LocalAgentMcpApproval approval) {
+    final rawArguments = approval.arguments;
+    Object? parsedArguments = rawArguments;
+    if (rawArguments is String) {
+      try {
+        parsedArguments = jsonDecode(rawArguments);
+      } catch (_) {
+        parsedArguments = rawArguments;
+      }
+    }
+    final arguments = const JsonEncoder.withIndent('  ').convert(parsedArguments);
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('agentRunner.approvalTitle'.tr()),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'agentRunner.approvalServer'.tr(args: [approval.serverLabel]),
+                ),
+                const SizedBox(height: 8),
+                Text('agentRunner.approvalTool'.tr(args: [approval.toolName])),
+                const SizedBox(height: 12),
+                SelectableText(arguments),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('agentRunner.deny'.tr()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('agentRunner.approve'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _insertOutput() async {
+    if (_output.isEmpty || _busy || _insertIsUncertain || _insertAccepted) return;
+    setState(() => _busy = true);
+    ChatInsertResult result;
+    try {
+      result = await ChatEditDocumentService.addMessagesToPage(
+        widget.documentBloc.documentId,
+        [
+          TextMessage(
+            id: nanoid(),
+            text: _output,
+            author: const User(id: 'openai-agent'),
+            createdAt: DateTime.now(),
+          ),
+        ],
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _insertStatusKey = 'agentRunner.insertUncertain';
+          _insertIsUncertain = true;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      switch (result) {
+        case ChatInsertResult.accepted:
+          _insertStatusKey = 'agentRunner.insertAccepted';
+          _insertAccepted = true;
+          break;
+        case ChatInsertResult.rejected:
+          _insertStatusKey = 'agentRunner.insertRejected';
+          break;
+        case ChatInsertResult.uncertain:
+          _insertStatusKey = 'agentRunner.insertUncertain';
+          _insertIsUncertain = true;
+          break;
+      }
+    });
+  }
+
+  void _setStatus(String key) {
+    if (mounted) {
+      setState(() {
+        _statusKey = key;
+        _statusArguments = null;
+      });
+    }
+  }
+
+  void _acknowledgeUncertainOutcome() {
+    setState(() {
+      _runIsUncertain = false;
+      _insertIsUncertain = false;
+      _statusKey = 'agentRunner.uncertainAcknowledged';
+      _statusArguments = null;
+      if (_insertStatusKey == 'agentRunner.insertUncertain') {
+        _insertStatusKey = 'agentRunner.insertAcknowledged';
+      }
+    });
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    int minLines = 1,
+    int maxLines = 1,
+    bool obscure = false,
+    String? hint,
+    ValueChanged<String>? onChanged,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: !_busy && _agentStoreLoaded && !_agentStoreFailed,
+      obscureText: obscure,
+      minLines: minLines,
+      maxLines: maxLines,
+      textAlign: TextAlign.start,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label.tr(),
+        hintText: hint?.tr(),
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
+  }
+
+  Widget _buildRunHistory(AppFlowyTheme theme) {
+    final spacing = theme.spacing;
+    final colorScheme = Theme.of(context).colorScheme;
+    final history = _runHistory
+        .where((entry) =>
+            _selectedAgentId == null || entry.agentId == _selectedAgentId)
+        .toList(growable: false);
+    final visibleHistory = _showAllHistory ? history : history.take(12).toList();
+    final materialLocalizations = MaterialLocalizations.of(context);
+
+    return Card(
+      child: Padding(
+        padding: EdgeInsets.all(spacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'agentRunner.runHistory'.tr(),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                Text(
+                  history.length.toString(),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+            SizedBox(height: spacing.xs),
+            Text(
+              'agentRunner.runHistoryLocalOnly'.tr(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            if (!_historyLoaded) ...[
+              SizedBox(height: spacing.s),
+              const LinearProgressIndicator(minHeight: 2),
+            ] else if (_historyLoadFailed) ...[
+              SizedBox(height: spacing.s),
+              Text(
+                'agentRunner.historyLoadFailed'.tr(),
+                style: TextStyle(color: colorScheme.error),
+              ),
+            ] else if (_historySaveFailed) ...[
+              SizedBox(height: spacing.s),
+              Text(
+                'agentRunner.historySaveFailed'.tr(),
+                style: TextStyle(color: colorScheme.error),
+              ),
+            ] else if (history.isEmpty) ...[
+              SizedBox(height: spacing.s),
+              Text(
+                'agentRunner.historyEmpty'.tr(),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ] else ...[
+              SizedBox(height: spacing.xs),
+              for (final entry in visibleHistory) ...[
+                const Divider(height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: spacing.xs),
+                  selected: _historyOutputId == entry.operationId,
+                  title: Text(entry.agentName),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${materialLocalizations.formatShortDate(entry.createdAt.toLocal())} · '
+                        '${materialLocalizations.formatTimeOfDay(TimeOfDay.fromDateTime(entry.createdAt.toLocal()))}',
+                      ),
+                      Text(_historyStatusKey(entry.status).tr()),
+                    ],
+                  ),
+                  onTap: entry.output.isEmpty
+                      ? null
+                      : () => _openHistoryOutput(entry),
+                  trailing: Wrap(
+                    spacing: spacing.xs,
+                    children: [
+                      IconButton(
+                        tooltip: 'agentRunner.openOutput'.tr(),
+                        onPressed: entry.output.isEmpty
+                            ? null
+                            : () => _openHistoryOutput(entry),
+                        icon: const Icon(Icons.open_in_new),
+                      ),
+                      IconButton(
+                        tooltip: 'agentRunner.retry'.tr(),
+                        onPressed: _busy ||
+                                _runIsUncertain ||
+                                _insertIsUncertain
+                            ? null
+                            : () => _retryHistoryEntry(entry),
+                        icon: const Icon(Icons.replay),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (history.length > 12)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: () => setState(
+                      () => _showAllHistory = !_showAllHistory,
+                    ),
+                    child: Text(
+                      (_showAllHistory
+                              ? 'agentRunner.historyShowLess'
+                              : 'agentRunner.historyShowMore')
+                          .tr(),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final spacing = theme.spacing;
+    final colorScheme = Theme.of(context).colorScheme;
+    final selectedAgent = _selectedAgentId == null
+        ? null
+        : _agents.where((item) => item.id == _selectedAgentId).firstOrNull;
+    final hasMcp = _serverUrl.text.trim().isNotEmpty;
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
+        child: Padding(
+          padding: EdgeInsets.all(spacing.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'agentRunner.title'.tr(),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'agentRunner.close'.tr(),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              SizedBox(height: spacing.s),
+              if (!_agentStoreLoaded && !_agentStoreFailed)
+                const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: ListView(
+                  children: [
+                    if (_agents.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        value: selectedAgent?.id,
+                        decoration: InputDecoration(
+                          labelText: 'agentRunner.chooseAgent'.tr(),
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: _agents
+                            .map((agent) => DropdownMenuItem(
+                                  value: agent.id,
+                                  child: Text(agent.name),
+                                ))
+                            .toList(),
+                        onChanged: _busy || _runIsUncertain || _insertIsUncertain
+                            ? null
+                            : _selectAgent,
+                      ),
+                    if (_agents.isNotEmpty) SizedBox(height: spacing.m),
+                    Row(
+                      children: [
+                        Expanded(child: _field(_name, 'agentRunner.name')),
+                        SizedBox(width: spacing.s),
+                        IconButton(
+                          tooltip: 'agentRunner.newAgent'.tr(),
+                          onPressed: _busy ||
+                                  !_agentStoreLoaded ||
+                                  _agentStoreFailed ||
+                                  _runIsUncertain ||
+                                  _insertIsUncertain
+                              ? null
+                              : _newAgent,
+                          icon: const Icon(Icons.add),
+                        ),
+                        IconButton(
+                          tooltip: 'agentRunner.deleteAgent'.tr(),
+                          onPressed: _busy ||
+                                  !_agentStoreLoaded ||
+                                  _agentStoreFailed ||
+                                  _runIsUncertain ||
+                                  _insertIsUncertain ||
+                                  _selectedAgentId == null
+                              ? null
+                              : _deleteAgent,
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: spacing.m),
+                    _field(
+                      _instructions,
+                      'agentRunner.instructions',
+                      minLines: 2,
+                      maxLines: 4,
+                    ),
+                    SizedBox(height: spacing.xs),
+                    Text(
+                      'agentRunner.instructionsLocalStorage'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    SizedBox(height: spacing.m),
+                    _field(_model, 'agentRunner.model'),
+                    SizedBox(height: spacing.xs),
+                    Text(
+                      'agentRunner.modelAvailabilityHint'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    SizedBox(height: spacing.m),
+                    Text(
+                      'agentRunner.mcpSection'.tr(),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    SizedBox(height: spacing.s),
+                    _field(_serverLabel, 'agentRunner.serverLabel'),
+                    SizedBox(height: spacing.s),
+                    _field(
+                      _serverUrl,
+                      'agentRunner.serverUrl',
+                      onChanged: _onServerUrlChanged,
+                    ),
+                    SizedBox(height: spacing.s),
+                    _field(
+                      _allowedTools,
+                      'agentRunner.allowedTools',
+                      hint: 'agentRunner.allowedToolsHint',
+                    ),
+                    if (hasMcp && !kIsWeb) ...[
+                      SizedBox(height: spacing.s),
+                      _field(
+                        _mcpAuthorization,
+                        'agentRunner.mcpAuthorization',
+                        obscure: true,
+                      ),
+                    ],
+                    SizedBox(height: spacing.m),
+                    _field(
+                      _task,
+                      'agentRunner.task',
+                      minLines: 2,
+                      maxLines: 4,
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _includeDocument,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text('agentRunner.includeDocument'.tr()),
+                      subtitle: Text('agentRunner.currentDocumentOnly'.tr()),
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(
+                                () => _includeDocument = value ?? false,
+                              ),
+                    ),
+                    if (!kIsWeb) ...[
+                      _field(_apiKey, 'agentRunner.apiKey', obscure: true),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: _busy ? null : _openApiKeys,
+                          child: Text('agentRunner.getApiKey'.tr()),
+                        ),
+                      ),
+                    ],
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _confirmDataDisclosure,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text('agentRunner.disclosure'.tr()),
+                      subtitle: Text('agentRunner.billing'.tr()),
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(
+                                () => _confirmDataDisclosure = value ?? false,
+                              ),
+                    ),
+                    if (kIsWeb)
+                      Text(
+                        'agentRunner.webUnsupported'.tr(),
+                        style: TextStyle(color: colorScheme.error),
+                      ),
+                    if (_statusKey != null) ...[
+                      SizedBox(height: spacing.s),
+                      Text(
+                        _statusKey!.tr(args: _statusArguments),
+                        style: TextStyle(
+                          color: _runIsUncertain ? colorScheme.error : null,
+                        ),
+                      ),
+                    ],
+                    if (_runIsUncertain || _insertIsUncertain) ...[
+                      SizedBox(height: spacing.s),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _acknowledgeUncertainOutcome,
+                        child: Text('agentRunner.inspectBeforeContinue'.tr()),
+                      ),
+                    ],
+                    if (_output.isNotEmpty) ...[
+                      SizedBox(height: spacing.m),
+                      Text(
+                        'agentRunner.preview'.tr(),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      SizedBox(height: spacing.s),
+                      Container(
+                        padding: EdgeInsets.all(spacing.m),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: SelectableText(_output),
+                      ),
+                      if (_historyOutputId != null &&
+                          _runHistory.firstWhereOrNull(
+                                (entry) =>
+                                    entry.operationId == _historyOutputId,
+                              )?.outputTruncated ==
+                              true) ...[
+                        SizedBox(height: spacing.xs),
+                        Text(
+                          'agentRunner.historyOutputTruncated'.tr(),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                      SizedBox(height: spacing.s),
+                      FilledButton.tonalIcon(
+                        onPressed: _busy || _insertIsUncertain || _insertAccepted
+                            ? null
+                            : _insertOutput,
+                        icon: const Icon(Icons.post_add_outlined),
+                        label: Text('agentRunner.insert'.tr()),
+                      ),
+                      if (_insertStatusKey != null) ...[
+                        SizedBox(height: spacing.s),
+                        Text(
+                          _insertStatusKey!.tr(),
+                          style: TextStyle(
+                            color: _insertIsUncertain
+                                ? colorScheme.error
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                    SizedBox(height: spacing.m),
+                    _buildRunHistory(theme),
+                  ],
+                ),
+              ),
+              SizedBox(height: spacing.m),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: spacing.s,
+                runSpacing: spacing.s,
+                children: [
+                  if (_activeCancellation != null &&
+                      !_activeCancellation!.isCancelled)
+                    OutlinedButton.icon(
+                      onPressed: _cancelActiveRun,
+                      icon: const Icon(Icons.stop_circle_outlined),
+                      label: Text('agentRunner.cancelRun'.tr()),
+                    ),
+                  OutlinedButton(
+                    onPressed: _busy || !_agentStoreLoaded || _agentStoreFailed
+                        ? null
+                        : _saveAgent,
+                    child: Text('agentRunner.save'.tr()),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _busy ||
+                            kIsWeb ||
+                            !_agentStoreLoaded ||
+                            _agentStoreFailed ||
+                            _selectedAgentId == null ||
+                            !_confirmDataDisclosure ||
+                            _runIsUncertain ||
+                            _insertIsUncertain
+                        ? null
+                        : _runAgent,
+                    icon: _busy
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.play_arrow),
+                    label: Text(
+                      _busy
+                          ? 'agentRunner.running'.tr()
+                          : 'agentRunner.run'.tr(),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EphemeralRunInput {
+  const _EphemeralRunInput({
+    required this.task,
+    required this.includedDocument,
+  });
+
+  final String task;
+  final bool includedDocument;
+}

@@ -70,6 +70,9 @@ List<AppFlowyMobileToolbarItem> buildMobileToolbarItems(
 
   if (!selection.isCollapsed) {
     final items = List.of(_textToolbarItems);
+    if (onlyShowInTextTypeAndExcludeTable(editorState)) {
+      items.add(localAgentEditMobileToolbarItem);
+    }
     if (onlyShowInSingleSelectionAndTextType(editorState)) {
       items.add(linkToolbarItem);
     }
@@ -80,8 +83,19 @@ List<AppFlowyMobileToolbarItem> buildMobileToolbarItems(
       .getSelectedNodes(selection: selection)
       .every((node) => _listBlockTypes.contains(node.type));
   if (allSelectedAreListType) {
-    return _listToolbarItems;
+    return _withLocalAgentEdit(_listToolbarItems, editorState);
   }
 
-  return _defaultToolbarItems;
+  return _withLocalAgentEdit(_defaultToolbarItems, editorState);
+}
+
+List<AppFlowyMobileToolbarItem> _withLocalAgentEdit(
+  List<AppFlowyMobileToolbarItem> items,
+  EditorState editorState,
+) {
+  final result = List<AppFlowyMobileToolbarItem>.of(items);
+  if (onlyShowInTextTypeAndExcludeTable(editorState)) {
+    result.add(localAgentEditMobileToolbarItem);
+  }
+  return result;
 }
