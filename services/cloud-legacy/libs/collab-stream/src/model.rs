@@ -486,6 +486,52 @@ impl UpdateStreamMessage {
     format!("af:u:{}", workspace_id)
   }
 
+  /// Prepare an atomic append guarded by the workspace stream's last-generated
+  /// ID. Redis evaluates the comparison and XADD as one operation; *any* update
+  /// to this workspace makes a stale cursor fail, even an update to another
+  /// object. A nil response means the stream is missing or the cursor changed;
+  /// Redis errors must be propagated, never retried as an unconditional XADD.
+  ///
+  /// This is only a stream primitive, not a folder metadata CAS. The caller must
+  /// obtain a coherent, authorized folder state at the cursor, account for
+  /// snapshot/pruning and stream recreation, validate the view's expected extra,
+  /// and enforce view-level permissions before using it. It is intentionally not
+  /// connected to the existing unconditional update paths.
+  pub fn prepare_append_if_stream_unchanged(
+    stream_key: &str,
+    expected_last_id: Rid,
+    object_id: &Uuid,
+    collab_type: CollabType,
+    sender: &CollabOrigin,
+    update: Vec<u8>,
+    flag: UpdateFlags,
+  ) -> Cmd {
+    const COMPARE_AND_APPEND: &str = r#"
+      if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
+      local info = redis.call('XINFO', 'STREAM', KEYS[1])
+      local last_id = nil
+      for i = 1, #info, 2 do
+        if info[i] == 'last-generated-id' then last_id = info[i + 1]; break end
+      end
+      if not last_id or last_id ~= ARGV[1] then return false end
+      return redis.call('XADD', KEYS[1], '*',
+        'oid', ARGV[2], 'ct', ARGV[3], 'sender', ARGV[4],
+        'data', ARGV[5], 'flags', ARGV[6])
+    "#;
+    let mut cmd = cmd("EVAL");
+    cmd
+      .arg(COMPARE_AND_APPEND)
+      .arg(1)
+      .arg(stream_key)
+      .arg(expected_last_id.to_string())
+      .arg(object_id)
+      .arg(collab_type as i32)
+      .arg(sender.to_string())
+      .arg(update)
+      .arg(flag);
+    cmd
+  }
+
   pub fn prepare_command(
     stream_key: &str,
     object_id: &Uuid,

@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — جزء اتمیک جریان برای ذخیرهٔ مشروط
+
+- در Cloud legacy، `UpdateStreamMessage::prepare_append_if_stream_unchanged` دستور Redis می‌سازد که `last-generated-id` جریان workspace را با cursor مورد انتظار مقایسه و XADD را در همان script اتمیک انجام می‌دهد. نبود جریان یا تغییر cursor نتیجهٔ خالی می‌دهد و خطای Redis باید به فراخواننده برگردد؛ هیچ fallback به نوشتن بدون شرط وجود ندارد. تغییر هر object در workspace نیز conflict محافظه‌کارانه ایجاد می‌کند.
+- این فقط یک جزء زیرساختی است و به هیچ endpoint یا مسیر ذخیره متصل نشده است؛ شرط metadata و مجوز صفحه را بررسی نمی‌کند. گرفتن snapshot سازگار با cursor، حذف و ساخت مجدد stream، pruning و نویسنده‌های قدیمی باید پیش از استفاده حل و بررسی شوند؛ این تغییر CAS کامل یا sync امن را اثبات نمی‌کند.
+- فایل `services/cloud-legacy/libs/collab-stream/src/model.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA چنددستگاهی اجرا نشده‌اند. گام بعد: پیاده‌سازی خواندن snapshot و cursor سازگار، کنترل مجوز و endpoint جداگانه با خطای conflict، سپس اتصال fail-closed کلاینت‌ها؛ سرور فعلی مستقر نشده است.
+
+
 ## P04.01 — بازگرداندن ویژگی‌های کارت در تاریخچهٔ List وب
 
 - نسخهٔ تاریخی پایگاه داده metadata پوشه را در snapshot ندارد؛ در تاریخچه List وب اکنون propertyها را از visibility موجود در خود snapshot می‌خواند، به‌جای پنهان‌کردن همهٔ آن‌ها. پیش‌نمایش سند خاموش و نوشتن ممنوع می‌ماند و هیچ metadata یا سند زنده برای پرکردن تاریخچه درخواست نمی‌شود. انتخاب مستقل property ذخیره‌شده در metadata پوشه قابل بازسازی نیست و همچنان محدودیت تاریخچه است.

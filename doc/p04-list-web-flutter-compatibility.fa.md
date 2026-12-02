@@ -54,3 +54,7 @@ List وب `appflowy_gallery_view_settings.visible_property_ids` را با هما
 ## روش بازکردن صفحه در List وب
 
 انتخاب صریح center/side/fullPage در `appflowy_gallery_view_settings.open_mode` مشترک با Flutter خوانده و نوشته می‌شود؛ مقدار قدیمی `side_peek` نیز پذیرفته می‌شود. در نبود انتخاب صریح رفتار وب و تنظیم Yjs موجود آن حفظ می‌شود، از جمله پیش‌فرضی که ممکن است با Flutter متفاوت باشد. محدودیت‌های readonly، انتشار، موبایل و سند قفل‌شده از resolver موجود تبعیت می‌کنند؛ ویجت داشبورد کنترل مستقل دارد. CAS و سازگاری layout و QA واقعی بازند.
+
+## جزء ثبت مشروط stream در Cloud legacy
+
+دستور Redis جدید مقایسهٔ last-generated-id و XADD را در یک script انجام می‌دهد و conflict یا stream غایب را بدون نوشتن برمی‌گرداند. این دستور هنوز استفاده نمی‌شود و به‌تنهایی CAS برای View.extra نیست: snapshot/cursor سازگار، pruning، حذف/بازساخت stream، مجوز صفحه و کلاینت قدیمی نیازمند راهکار و QA هستند. تست/build/Redis اجرا نشده است.
