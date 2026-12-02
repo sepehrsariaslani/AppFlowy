@@ -2,6 +2,7 @@ pub mod duplicate;
 pub mod invite;
 pub mod list_extra_change;
 pub mod list_settings_candidate;
+pub mod list_settings_request;
 pub mod list_view_path;
 pub mod ops;
 pub mod page_view;

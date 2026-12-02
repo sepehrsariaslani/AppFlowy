@@ -12,9 +12,9 @@ use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use serde_json::Value;
 
-const MAX_EXTRA_BYTES: usize = 256 * 1024;
-const MAX_PROPERTY_IDS: usize = 512;
-const MAX_ID_BYTES: usize = 128;
+pub(crate) const MAX_EXTRA_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_PROPERTY_IDS: usize = 512;
+pub(crate) const MAX_ID_BYTES: usize = 128;
 const LIST_KEY: &str = "appflowy_list_view_settings";
 const GALLERY_KEY: &str = "appflowy_gallery_view_settings";
 
@@ -57,7 +57,7 @@ pub enum ListExtraChangeError {
   TooLarge,
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
   !id.trim().is_empty() && id.len() <= MAX_ID_BYTES
 }
 
