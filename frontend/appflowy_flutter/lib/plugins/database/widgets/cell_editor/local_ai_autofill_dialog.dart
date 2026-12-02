@@ -123,7 +123,9 @@ class _AutofillDialogState extends State<_AutofillDialog> {
       final fields = await _freshFields();
       final target = fields.firstWhere((f) =>
           f.id == widget.cell.fieldId && !f.isPrimary);
-      if ((await _read(target)).isNotEmpty) throw StateError('Not empty');
+      if (fields.length < 2 || (await _read(target)).isNotEmpty) {
+        throw StateError('No eligible source or nonempty target');
+      }
       if (!mounted) return;
       setState(() {
         _target = target;
@@ -172,6 +174,11 @@ class _AutofillDialogState extends State<_AutofillDialog> {
       final source = _sameField(fields, _source!);
       if (await _read(source) != _sourceText) return false;
     }
+    if (await _read(target) != expectedTarget) return false;
+    // Refresh lock/access and field metadata after the asynchronous reads.
+    final current = await _freshFields();
+    _sameField(current, target);
+    if (checkSource) _sameField(current, _source!);
     return await _read(target) == expectedTarget && mounted && widget.valid();
   }
 
@@ -186,9 +193,12 @@ class _AutofillDialogState extends State<_AutofillDialog> {
   }
 
   Future<void> _generate() async {
-    if (_busy || _uncertain || _applied || !_consent || _sourceText == null ||
-        _model.text.trim().isEmpty || _key.text.trim().isEmpty ||
-        _request.text.trim().isEmpty || _request.text.length > 2000) return;
+    if (_busy || _uncertain || _applied || !_consent || _sourceText == null) return;
+    if (_model.text.trim().isEmpty || _key.text.trim().isEmpty ||
+        _request.text.trim().isEmpty || _request.text.length > 2000) {
+      _finish('agentAutofill.inputsRequired');
+      return;
+    }
     final cancellation = LocalAgentRunCancellation();
     final apiKey = _key.text;
     final model = _model.text.trim();

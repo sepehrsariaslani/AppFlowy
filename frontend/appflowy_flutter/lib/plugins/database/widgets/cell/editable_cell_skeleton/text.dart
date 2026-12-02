@@ -125,13 +125,18 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
                       );
                       return;
                     }
+                    final controller = widget.databaseController;
+                    final target = widget.cellContext;
+                    final viewId = controller.viewId;
                     await showLocalAiAutofill(
                       context: context,
-                      viewId: widget.databaseController.viewId,
-                      cell: widget.cellContext,
+                      viewId: viewId,
+                      cell: target,
                       stillValid: () => mounted && !widget.readOnly &&
-                          !widget.databaseController.isDisposed &&
-                          !cellBloc.isClosed,
+                          identical(widget.databaseController, controller) &&
+                          widget.cellContext == target &&
+                          controller.viewId == viewId &&
+                          !controller.isDisposed && !cellBloc.isClosed,
                     );
                   },
                 ),

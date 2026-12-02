@@ -1999,6 +1999,7 @@
     "agentLoadFailed": "Agent definitions could not be loaded; no edit can be prepared."
   },
   "agentAutofill": {
+    "inputsRequired": "Enter a request, available model ID and API key.",
     "title": "AI autofill",
     "localOnly": "Local workspace only (desktop or mobile). Fill one empty, non-computed text property using one explicitly selected source cell. The model runs through OpenAI API, not offline.",
     "emptyOnly": "Autofill supports empty, loaded text properties only.",
