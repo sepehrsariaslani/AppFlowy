@@ -22,6 +22,18 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('retains semantic keyboard focus and motion-safe pressed styling', () => {
+    render(<Button>Save</Button>);
+
+    const classes = screen.getByRole('button', { name: 'Save' }).className.split(' ');
+
+    expect(classes).toEqual(expect.arrayContaining([
+      'focus-visible:ring-2',
+      'focus-visible:ring-border-theme-thick',
+      'motion-safe:active:scale-[0.98]',
+    ]));
+  });
+
   it('does not let the spread props replace its disabled click guard', () => {
     const onClick = jest.fn();
 

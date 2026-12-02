@@ -65,6 +65,56 @@ void main() {
     expect(find.text('Disabled'), findsOneWidget);
   });
 
+  testWidgets('base button shows and clears keyboard pressed feedback',
+      (tester) async {
+    final focus = FocusNode();
+    var count = 0;
+    await tester.pumpWidget(host(
+      AFBaseButton(
+        focusNode: focus,
+        autofocus: true,
+        onTap: () => count++,
+        padding: const EdgeInsets.all(8),
+        borderRadius: 4,
+        backgroundColor: (_, __, ___) => Colors.white,
+        builder: (_, __, ___) => const Text('آ'),
+      ),
+      dark: true,
+      rtl: true,
+      scale: 2,
+    ));
+    await tester.pumpAndSettle();
+    Color? background() => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(AFBaseButton),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => (box.decoration as BoxDecoration).color)
+        .firstWhere((color) => color != null);
+
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(background(), Colors.white);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(count, 1);
+    expect(background(), isNot(Colors.white));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(background(), Colors.white);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    focus.unfocus();
+    await tester.pump();
+    expect(background(), Colors.white);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    expect(count, 2);
+    await tester.pumpWidget(host(const SizedBox()));
+    focus.dispose();
+  });
+
   testWidgets('controlled popover opens on first frame and swaps controllers',
       (tester) async {
     Widget popover({bool? visible, AFPopoverController? controller}) => AFPopover(

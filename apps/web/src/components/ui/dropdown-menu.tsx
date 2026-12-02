@@ -45,7 +45,7 @@ function DropdownMenuContent({ className, sideOffset = 4, container, forceMount,
 
           // Enter animation only — no exit animation to avoid blocking
           // react-remove-scroll unmount (modal menus use RemoveScroll)
-          'data-[state=open]:animate-in',
+          'motion-safe:data-[state=open]:animate-in',
           'data-[state=open]:fade-in-0',
           'data-[state=open]:zoom-in-95',
 
@@ -70,14 +70,14 @@ const DropdownMenuGroup = ({ ...props }: React.ComponentProps<typeof DropdownMen
 const dropdownMenuItemVariants = cva(
   cn(
     'focus:bg-fill-content-hover hover:bg-fill-content-hover focus-visible:outline-none',
-    'relative flex cursor-pointer items-center gap-2 rounded-300 px-2 py-1.5 min-h-[32px]',
+    'relative flex cursor-pointer items-center gap-2 rounded-300 px-2 py-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px]',
     'text-sm text-text-primary outline-hidden select-none',
 
     // Disabled state
     'data-[disabled]:pointer-events-none data-[disabled]:text-text-tertiary',
 
     // Inset variant (with left padding for icons)
-    'data-[inset]:pl-8',
+    'data-[inset]:ps-8',
 
     // SVG/Icon styling
     '[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:h-5 [&_svg]:w-5'
@@ -122,7 +122,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      'relative flex items-center rounded-[8px] px-2 py-1.5',
+      'relative flex min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] items-center rounded-300 px-2 py-1.5',
       'cursor-default select-none text-sm',
       'outline-none transition-colors focus:bg-fill-content-hover',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
@@ -149,7 +149,7 @@ function DropdownMenuLabel({
       data-slot='dropdown-menu-label'
       data-inset={inset}
       className={cn(
-        'flex min-h-[32px] items-center px-2 py-1 text-xs  font-medium text-text-tertiary data-[inset]:pl-8',
+        'flex min-h-[32px] items-center px-2 py-1 text-xs  font-medium text-text-tertiary data-[inset]:ps-8',
         className
       )}
       {...props}
@@ -171,7 +171,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'spa
   return (
     <span
       data-slot='dropdown-menu-shortcut'
-      className={cn('ml-auto text-xs tracking-widest text-text-tertiary', className)}
+      className={cn('ms-auto text-xs tracking-widest text-text-tertiary', className)}
       {...props}
     />
   );
@@ -181,7 +181,7 @@ function DropdownMenuItemTick({ className, ...props }: React.ComponentProps<'spa
   return (
     <span
       data-slot='dropdown-menu-tick'
-      className={cn('ml-auto tracking-widest text-icon-info-thick', className)}
+      className={cn('ms-auto tracking-widest text-icon-info-thick', className)}
       {...props}
     >
       <CheckIcon />
@@ -211,11 +211,11 @@ function DropdownMenuSubTrigger({
         'data-[state=open]:bg-fill-content-hover data-[state=open]:text-text-primary',
 
         // Base layout and appearance
-        'flex min-h-[32px] cursor-pointer items-center gap-[10px] rounded-300 px-2 py-1',
+        'flex min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] cursor-pointer items-center gap-[10px] rounded-300 px-2 py-1',
         'outline-hidden select-none text-sm',
 
         // Inset variant (with left padding for icons)
-        'data-[inset]:pl-8',
+        'data-[inset]:ps-8',
 
         // SVG/Icon styling
         '[&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0',
@@ -228,7 +228,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon className='ml-auto h-5 w-3 text-icon-tertiary' />
+      <ChevronRightIcon aria-hidden='true' className='ms-auto h-5 w-3 text-icon-tertiary rtl:rotate-180' />
     </DropdownMenuPrimitive.SubTrigger>
   );
 }
@@ -241,20 +241,21 @@ const DropdownMenuSubContent = forwardRef<HTMLDivElement, React.ComponentProps<t
         data-slot='dropdown-menu-sub-content'
         className={cn(
           // Base colors and appearance
-          'bg-surface-primary text-text-primary',
+          'border border-border-primary bg-surface-primary text-text-primary',
           'z-50 min-w-[240px] rounded-400 p-2 shadow-menu',
-          'origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden',
+          'max-h-(--radix-dropdown-menu-content-available-height)',
+          'origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overflow-x-hidden',
 
           // Enter animation only — no exit animation to avoid blocking
           // react-remove-scroll unmount (modal menus use RemoveScroll)
-          'data-[state=open]:animate-in',
+          'motion-safe:data-[state=open]:animate-in',
           'data-[state=open]:fade-in-0',
           'data-[state=open]:zoom-in-95',
 
           // Position-based animations
           'data-[side=bottom]:slide-in-from-top-2',
           'data-[side=left]:slide-in-from-right-2',
-          'data-[side=right]:ml-2 data-[side=right]:slide-in-from-left-2',
+          'data-[side=right]:slide-in-from-left-2',
           'data-[side=top]:slide-in-from-bottom-2',
 
           className

@@ -25,7 +25,7 @@ const AlertDialogOverlay = React.forwardRef<
     ref={ref}
     data-slot='alert-dialog-overlay'
     className={cn(
-      'fixed inset-0 z-50 bg-surface-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-surface-overlay motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
       className
     )}
     {...props}
@@ -52,7 +52,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot='alert-dialog-content'
         className={cn(
-          'fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-500 border border-border-primary bg-surface-primary px-5 py-4 shadow-dialog duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-1/2 sm:max-w-lg',
+          'fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] max-h-[85dvh] overflow-y-auto gap-4 rounded-500 border border-border-primary bg-surface-primary px-5 py-4 shadow-dialog duration-200 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-1/2 sm:max-w-lg',
           className
         )}
         {...props}
@@ -63,7 +63,7 @@ function AlertDialogContent({
             aria-label={closeLabel}
             className={cn(
               buttonVariants({ size: 'icon', variant: 'ghost' }),
-              'absolute right-5 top-5 focus-visible:ring-1 focus-visible:ring-border-theme-thick'
+              'absolute end-5 top-5 focus-visible:ring-1 focus-visible:ring-border-theme-thick'
             )}
           >
             <XIcon aria-hidden='true' className='h-5 w-5' />
@@ -78,7 +78,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot='alert-dialog-header'
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+      className={cn('flex flex-col gap-2 text-center sm:text-start', className)}
       {...props}
     />
   );

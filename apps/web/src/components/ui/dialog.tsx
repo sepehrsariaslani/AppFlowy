@@ -38,7 +38,7 @@ const DialogOverlay = forwardRef<HTMLDivElement>(
 
           // Enter animation only — no exit animation to avoid blocking
           // react-remove-scroll unmount (which releases pointer-events on body)
-          'data-[state=open]:animate-in',
+          'motion-safe:data-[state=open]:animate-in',
           'data-[state=open]:fade-in-0',
 
           className
@@ -69,7 +69,7 @@ const dialogVariants = cva(
 
     // Enter animation only — no exit animation to avoid blocking
     // react-remove-scroll unmount (which releases pointer-events on body)
-    'data-[state=open]:animate-in',
+    'motion-safe:data-[state=open]:animate-in',
     'data-[state=open]:fade-in-0',
     'data-[state=open]:zoom-in-95',
     // Keep the -50% centering translate during the enter keyframes,
@@ -118,7 +118,7 @@ function DialogContent({
           className={cn(
             buttonVariants({ size: 'icon-lg', variant: 'ghost' }),
             // Positioning
-            'absolute right-5 top-3.5',
+            'absolute end-5 top-3.5',
             showCloseButton ? 'visible' : 'invisible',
 
             // Base styling
@@ -132,7 +132,7 @@ function DialogContent({
             'data-[state=open]:bg-fill-secondary data-[state=open]:text-icon-primary',
 
             // Transition
-            'transition-opacity',
+            'motion-safe:transition-opacity',
 
             // SVG specific styling
             '[&_svg]:pointer-events-none [&_svg]:h-5 [&_svg]:w-5 [&_svg]:shrink-0',
@@ -147,7 +147,7 @@ function DialogContent({
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div data-slot='dialog-header' className={cn('mb-3 flex flex-col gap-3 text-left', className)} {...props} />;
+  return <div data-slot='dialog-header' className={cn('mb-3 flex flex-col gap-3 text-start', className)} {...props} />;
 }
 
 function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {

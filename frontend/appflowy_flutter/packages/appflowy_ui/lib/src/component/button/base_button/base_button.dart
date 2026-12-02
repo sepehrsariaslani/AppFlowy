@@ -62,6 +62,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
   bool isHovering = false;
   bool _pressed = false;
+  LogicalKeyboardKey? _pressedKey;
 
   void _setPressed(bool value) {
     if (mounted && _pressed != value) setState(() => _pressed = value);
@@ -76,6 +77,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
     super.didUpdateWidget(oldWidget);
     if (disabled) {
       _pressed = false;
+      _pressedKey = null;
       isHovering = false;
     }
     if (disabled && focusNode.hasPrimaryFocus) {
@@ -93,8 +95,11 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   Widget build(BuildContext context) {
     final Color borderColor = _buildBorderColor(context);
     final baseColor = _buildBackgroundColor(context);
-    final Color backgroundColor = _pressed && !disabled
-        ? Color.alphaBlend(Theme.of(context).colorScheme.onSurface.withValues(alpha: .10), baseColor)
+    final Color backgroundColor = (_pressed || _pressedKey != null) && !disabled
+        ? Color.alphaBlend(
+            Theme.of(context).colorScheme.onSurface.withValues(alpha: .10),
+            baseColor,
+          )
         : baseColor;
     final Color ringColor = _buildRingColor(context);
 
@@ -108,7 +113,11 @@ class _AFBaseButtonState extends State<AFBaseButton> {
       child: Focus(
         focusNode: focusNode,
         onFocusChange: (_) {
-          if (mounted) setState(() {});
+          if (mounted) {
+            setState(() {
+              if (!focusNode.hasPrimaryFocus) _pressedKey = null;
+            });
+          }
         },
         autofocus: widget.autofocus && !disabled,
         canRequestFocus: !disabled,
@@ -120,7 +129,12 @@ class _AFBaseButtonState extends State<AFBaseButton> {
           }
           if (event.logicalKey == LogicalKeyboardKey.enter ||
               event.logicalKey == LogicalKeyboardKey.space) {
-            if (event is KeyDownEvent) widget.onTap?.call();
+            if (event is KeyDownEvent) {
+              setState(() => _pressedKey = event.logicalKey);
+              widget.onTap?.call();
+            } else if (event is KeyUpEvent && _pressedKey == event.logicalKey) {
+              setState(() => _pressedKey = null);
+            }
             return KeyEventResult.handled;
           }
           return KeyEventResult.ignored;
@@ -187,8 +201,6 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   }
 
   Color _buildRingColor(BuildContext context) {
-    final theme = AppFlowyTheme.of(context);
-
     if (widget.ringColor != null) {
       return widget.ringColor!
           .call(context, hovering, disabled, focused);
