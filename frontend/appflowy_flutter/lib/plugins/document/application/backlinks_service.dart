@@ -45,7 +45,7 @@ class BacklinksService {
     Future<List<ViewPB>> Function()? readViews,
     Future<DocumentDataPB?> Function(String)? readDocument,
     Future<bool> Function(String)? canReadPage,
-  })  : _readScope = readScope ?? _currentLocalScope,
+  })  : _readScope = readScope ?? currentLocalScope,
         _readViews = readViews ?? _currentViews,
         _readDocument = readDocument ??
             ((id) async => (await (documentService ?? DocumentService())
@@ -59,7 +59,7 @@ class BacklinksService {
   final Future<DocumentDataPB?> Function(String) _readDocument;
   final Future<bool> Function(String) _canReadPage;
 
-  static Future<BacklinkScope?> _currentLocalScope() async {
+  static Future<BacklinkScope?> currentLocalScope() async {
     final before = (await UserBackendService.getCurrentWorkspace()).toNullable();
     final user = (await UserBackendService.getCurrentUserProfile()).toNullable();
     final after = (await UserBackendService.getCurrentWorkspace()).toNullable();

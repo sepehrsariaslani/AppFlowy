@@ -16,6 +16,7 @@ import 'package:appflowy/plugins/document/presentation/editor_style.dart';
 import 'package:appflowy/plugins/document/presentation/page_backlinks_panel.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/plugins/document/presentation/wiki_verification_status.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_index_panel.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
 import 'package:appflowy/shared/icon_emoji_picker/tab.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -292,6 +293,12 @@ class _DocumentPageState extends State<DocumentPage>
       children: [
         buildCoverAndIcon(context, state),
         const WikiVerificationStatus(),
+        if (state.userProfilePB?.workspaceType == WorkspaceTypePB.LocalW &&
+            !state.isDeleted)
+          WikiIndexPanel(
+            key: ValueKey((widget.view.id, state.userProfilePB?.id, 'wiki')),
+            viewId: widget.view.id,
+          ),
         if (state.userProfilePB?.workspaceType == WorkspaceTypePB.LocalW &&
             !state.isDeleted)
           PageBacklinksPanel(

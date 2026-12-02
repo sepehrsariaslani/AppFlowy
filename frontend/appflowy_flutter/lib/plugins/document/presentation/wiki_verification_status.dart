@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -68,6 +70,7 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
       builder: (context, viewState) {
         final metadata =
             WikiVerificationMetadata.readFromExtra(viewState.view.extra);
+        final settings = WikiPageSettings.read(viewState.view.extra);
         final status = metadata['status']?.toString();
         final isVerified = status == wikiVerificationVerifiedStatus;
         final hasExpiry = metadata['verified_until'] != null;
@@ -198,6 +201,23 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
                   currentExpiry: expiryDate,
                 ),
                 itemBuilder: (context) => [
+                  if (settings != null) ...[
+                    PopupMenuItem(
+                      value: settings.enabled ? 'disable_wiki' : 'enable_wiki',
+                      child: Text((settings.enabled
+                          ? 'wikiIndex.disable' : 'wikiIndex.enable').tr()),
+                    ),
+                    PopupMenuItem(
+                      value: 'assign_owner',
+                      child: Text('wikiIndex.assignMe'.tr()),
+                    ),
+                    if (settings.reviewOwnerId != null)
+                      PopupMenuItem(
+                        value: 'clear_owner',
+                        child: Text('wikiIndex.clearOwner'.tr()),
+                      ),
+                    const PopupMenuDivider(),
+                  ],
                   if (!isVerified || isExpired)
                     PopupMenuItem(
                       value: 'verify',
@@ -253,7 +273,19 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
                     ),
                     child: Tooltip(
                       message: reviewControlHint,
-                      child: reviewControl,
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          reviewControl,
+                          if (workspaceType == WorkspaceTypePB.LocalW &&
+                              settings?.reviewOwnerId != null)
+                            Text('wikiIndex.owner'.tr(args: [
+                              settings?.reviewOwnerName ?? '',
+                            ]), style: Theme.of(context).textTheme.labelSmall),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -273,6 +305,12 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
   }) async {
     if (!_canEditInCurrentContext(context, viewId)) return;
     try {
+      final wikiAction = const {'enable_wiki', 'disable_wiki',
+        'assign_owner', 'clear_owner'}.contains(action);
+      final scope = await BacklinksService.currentLocalScope();
+      if (!context.mounted || scope == null ||
+          !_canEditInCurrentContext(context, viewId) ||
+          context.read<DocumentBloc>().state.userProfilePB?.id.toString() != scope.userId) return;
       String? expiration;
       if (action == 'set_expiry') {
         final now = DateTime.now();
@@ -289,10 +327,11 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
 
       String? userName;
       String? userId;
-      if (action == 'verify' || action == 'review') {
+      if (action == 'verify' || action == 'review' || action == 'assign_owner') {
         final profile =
             (await UserBackendService.getCurrentUserProfile()).toNullable();
-        if (profile == null) {
+        if (profile == null || profile.id.toString() != scope.userId ||
+            profile.workspaceType != WorkspaceTypePB.LocalW) {
           throw StateError('Could not load the current user profile');
         }
         userName = profile.name.isEmpty ? 'defaultUsername'.tr() : profile.name;
@@ -301,7 +340,8 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
 
       // Recheck after dialogs/profile reads so a stale popup cannot write
       // review metadata after the local page became read-only or locked.
-      if (!context.mounted || !_canEditInCurrentContext(context, viewId)) return;
+      if (await BacklinksService.currentLocalScope() != scope ||
+          !context.mounted || !_canEditInCurrentContext(context, viewId)) return;
 
       final now = DateTime.now().toUtc().toIso8601String();
       final result = await ViewBackendService.updateViewExtra(
@@ -311,6 +351,18 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
           // the live page/lock again rather than trusting the old popup.
           if (!context.mounted || !_canEditInCurrentContext(context, viewId)) {
             throw StateError('Wiki verification context changed');
+          }
+          if (context.read<DocumentBloc>().state.userProfilePB?.id.toString() != scope.userId) {
+            throw StateError('Wiki account changed');
+          }
+          if (wikiAction) {
+            WikiPageSettings.update(extra,
+              enabled: action == 'enable_wiki' ? true : action == 'disable_wiki' ? false : null,
+              ownerId: action == 'assign_owner' ? userId : null,
+              ownerName: action == 'assign_owner' ? userName : null,
+              clearOwner: action == 'clear_owner',
+            );
+            return;
           }
           if (action == 'clear') {
             extra.remove(wikiVerificationExtraKey);

@@ -1,0 +1,267 @@
+import 'dart:async';
+
+import 'package:appflowy/plugins/document/application/wiki_index_service.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
+import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
+import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy/workspace/application/view/prelude.dart';
+import 'package:appflowy/workspace/application/view/view_ext.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+class WikiIndexPanel extends StatelessWidget {
+  const WikiIndexPanel({super.key, required this.viewId});
+
+  final String viewId;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = context.select((ViewBloc bloc) => bloc.state.view);
+    if (view.id != viewId || WikiPageSettings.read(view.extra)?.enabled != true) {
+      return const SizedBox.shrink();
+    }
+    return _WikiIndexContents(key: ValueKey(viewId), viewId: viewId);
+  }
+}
+
+enum _WikiFilter { all, needsReview, verified, mine }
+
+class _WikiIndexContents extends StatefulWidget {
+  const _WikiIndexContents({super.key, required this.viewId});
+
+  final String viewId;
+
+  @override
+  State<_WikiIndexContents> createState() => _WikiIndexContentsState();
+}
+
+class _WikiIndexContentsState extends State<_WikiIndexContents>
+    with WidgetsBindingObserver {
+  final _service = WikiIndexService();
+  WikiIndexResult? _result;
+  bool _loading = true;
+  bool _failed = false;
+  int _generation = 0;
+  int _limit = 20;
+  String _query = '';
+  _WikiFilter _filter = _WikiFilter.all;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleRefresh();
+    unawaited(_load());
+  }
+
+  void _scheduleRefresh() {
+    _timer?.cancel();
+    _timer = Timer(WikiVerificationMetadata.untilNextCivilDay(DateTime.now()), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleRefresh();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _scheduleRefresh();
+      unawaited(_load());
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    bool current() => mounted && generation == _generation;
+    setState(() {
+      _result = null;
+      _loading = true;
+      _failed = false;
+      _limit = 20;
+    });
+    try {
+      final result = await _service.load(widget.viewId, shouldCancel: () => !current());
+      if (!current()) return;
+      setState(() {
+        _result = result;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!current()) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  Future<void> _open(WikiIndexEntry entry) async {
+    final result = _result;
+    if (result == null) return;
+    final generation = _generation;
+    final allowed = await _service.canOpen(widget.viewId, entry.view.id, result.scope);
+    if (!mounted || generation != _generation) return;
+    if (!allowed) {
+      await _load();
+      return;
+    }
+    context.read<ActionNavigationBloc>().add(
+      ActionNavigationEvent.performAction(
+        action: NavigationAction(objectId: entry.view.id),
+      ),
+    );
+  }
+
+  bool _matches(WikiIndexEntry entry, WikiIndexResult result) {
+    final status = wikiPageReviewState(entry.view.extra);
+    final owner = entry.settings;
+    final query = _query.trim().toLowerCase();
+    if (query.isNotEmpty &&
+        !entry.view.name.toLowerCase().contains(query) &&
+        !(owner?.reviewOwnerName?.toLowerCase().contains(query) ?? false)) {
+      return false;
+    }
+    return switch (_filter) {
+      _WikiFilter.all => true,
+      _WikiFilter.needsReview => status != WikiPageReviewState.verified,
+      _WikiFilter.verified => status == WikiPageReviewState.verified,
+      _WikiFilter.mine => owner?.reviewOwnerId == result.scope.userId,
+    };
+  }
+
+  String _statusLabel(WikiPageReviewState status) => switch (status) {
+    WikiPageReviewState.unreviewed => 'wikiIndex.unreviewed',
+    WikiPageReviewState.verified => 'wikiVerification.verified',
+    WikiPageReviewState.needsReview => 'wikiVerification.needsReview',
+    WikiPageReviewState.expired => 'wikiVerification.expired',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final result = _result;
+    final filtered = result?.entries.where((e) => _matches(e, result)).toList()
+        ?? const <WikiIndexEntry>[];
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(44, 0, 44, 8),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.menu_book_outlined, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('wikiIndex.title'.tr(),
+                        style: theme.textTheme.titleSmall)),
+                      IconButton(
+                        tooltip: 'pageBacklinks.refresh'.tr(),
+                        onPressed: _loading ? null : _load,
+                        icon: const Icon(Icons.refresh, size: 18),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final (filter, label) in [
+                        (_WikiFilter.all, 'wikiIndex.all'),
+                        (_WikiFilter.needsReview, 'wikiVerification.needsReview'),
+                        (_WikiFilter.verified, 'wikiVerification.verified'),
+                        (_WikiFilter.mine, 'wikiIndex.mine'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label.tr()),
+                          selected: _filter == filter,
+                          onSelected: (_) => setState(() {
+                            _filter = filter;
+                            _limit = 20;
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    onChanged: (value) => setState(() {
+                      _query = value;
+                      _limit = 20;
+                    }),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'wikiIndex.search'.tr(),
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                    ),
+                  ),
+                  if (_loading) const LinearProgressIndicator(),
+                  if (_failed)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text('wikiIndex.loadFailed'.tr(),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error)),
+                    ),
+                  if (result != null) ...[
+                    if (filtered.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Text('wikiIndex.empty'.tr()),
+                      ),
+                    for (final entry in filtered.take(_limit))
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsetsDirectional.only(
+                          start: 8 + (entry.depth.clamp(1, 4) - 1) * 8.0,
+                          end: 4,
+                        ),
+                        leading: const Icon(Icons.description_outlined, size: 18),
+                        title: Text(entry.view.nameOrDefault,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text([
+                          _statusLabel(wikiPageReviewState(entry.view.extra)).tr(),
+                          if (entry.settings?.reviewOwnerId != null)
+                            'wikiIndex.owner'.tr(args: [
+                              entry.settings?.reviewOwnerName ?? '',
+                            ]),
+                        ].join(' · ')),
+                        onTap: () => _open(entry),
+                      ),
+                    if (filtered.length > _limit)
+                      TextButton(
+                        onPressed: () => setState(() => _limit += 20),
+                        child: Text('wikiIndex.more'.tr()),
+                      ),
+                    if (result.incomplete)
+                      Text('wikiIndex.incomplete'.tr(),
+                        style: theme.textTheme.bodySmall),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -3277,6 +3277,22 @@
     "applyHint": "Choose a template to create a row with these values.",
     "save": "Save template"
   },
+  "wikiIndex": {
+    "title": "Wiki",
+    "enable": "Turn into wiki",
+    "disable": "Turn off wiki index",
+    "assignMe": "Assign review responsibility to me",
+    "clearOwner": "Remove review owner",
+    "owner": "Review owner: {}",
+    "all": "All pages",
+    "mine": "My pages",
+    "unreviewed": "Not reviewed",
+    "search": "Search wiki pages or review owners",
+    "loadFailed": "Could not load wiki pages. Refresh to try again.",
+    "empty": "No matching wiki pages.",
+    "more": "Show more",
+    "incomplete": "Only accessible pages within the local index limit are shown."
+  },
   "wikiVerification": {
     "pageReview": "Page review",
     "verified": "Verified",

@@ -1,0 +1,173 @@
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
+
+class WikiIndexEntry {
+  const WikiIndexEntry(this.view, this.depth);
+
+  final ViewPB view;
+  final int depth;
+
+  WikiPageSettings? get settings => WikiPageSettings.read(view.extra);
+}
+
+class WikiIndexResult {
+  const WikiIndexResult(this.scope, this.entries, this.incomplete);
+
+  final BacklinkScope scope;
+  final List<WikiIndexEntry> entries;
+  final bool incomplete;
+}
+
+/// A bounded local index over existing document descendants. It does not
+/// create a database, move pages or grant access.
+class WikiIndexService {
+  WikiIndexService({
+    Future<BacklinkScope?> Function()? readScope,
+    Future<List<ViewPB>> Function()? readViews,
+    Future<bool> Function(String)? canReadPage,
+  })  : _readScope = readScope ?? BacklinksService.currentLocalScope,
+        _readViews = readViews ?? _currentViews,
+        _canReadPage = canReadPage ??
+            RustPageAccessLevelRepositoryImpl().canReadPage;
+
+  static const maxPages = 100;
+  static const maxDepth = 20;
+  final Future<BacklinkScope?> Function() _readScope;
+  final Future<List<ViewPB>> Function() _readViews;
+  final Future<bool> Function(String) _canReadPage;
+
+  static Future<List<ViewPB>> _currentViews() async {
+    final views = (await ViewBackendService.getAllViews()).toNullable();
+    if (views == null) throw StateError('Could not read wiki hierarchy');
+    return views.items.toList();
+  }
+
+  Map<String, ViewPB> _uniqueViews(List<ViewPB> views) {
+    final byId = <String, ViewPB>{};
+    final duplicates = <String>{};
+    for (final view in views) {
+      if (view.id.isEmpty) continue;
+      if (byId.containsKey(view.id)) duplicates.add(view.id);
+      byId[view.id] = view;
+    }
+    for (final id in duplicates) {
+      byId.remove(id);
+    }
+    return byId;
+  }
+
+  Future<WikiIndexResult> load(
+    String rootId, {
+    bool Function()? shouldCancel,
+  }) async {
+    final scope = await _readScope();
+    if (scope == null) throw StateError('Wiki requires a local workspace');
+    Future<void> check() async {
+      if (shouldCancel?.call() == true || await _readScope() != scope ||
+          shouldCancel?.call() == true) {
+        throw StateError('Wiki context changed');
+      }
+    }
+
+    await check();
+    if (!await _canReadPage(rootId)) throw StateError('Wiki unavailable');
+    final byId = _uniqueViews(await _readViews());
+    await check();
+    final root = byId[rootId];
+    if (root == null || root.layout != ViewLayoutPB.Document ||
+        WikiPageSettings.read(root.extra)?.enabled != true) {
+      throw StateError('Wiki not enabled');
+    }
+
+    final children = <String, List<ViewPB>>{};
+    for (final view in byId.values) {
+      if (view.layout == ViewLayoutPB.Document && view.id != rootId) {
+        children.putIfAbsent(view.parentViewId, () => []).add(view);
+      }
+    }
+    final visited = <String>{rootId};
+    final entries = <WikiIndexEntry>[];
+    var incomplete = false;
+    var inspected = 0;
+    Future<void> visit(String parentId, int depth) async {
+      final descendants = children[parentId] ?? const <ViewPB>[];
+      if (descendants.isEmpty) return;
+      if (depth > maxDepth) {
+        incomplete = true;
+        return;
+      }
+      for (final view in descendants) {
+        if (inspected >= maxPages) {
+          incomplete = true;
+          return;
+        }
+        inspected++;
+        if (!visited.add(view.id)) {
+          incomplete = true;
+          continue;
+        }
+        await check();
+        if (!await _canReadPage(view.id)) {
+          incomplete = true;
+          continue; // Do not traverse an unreadable ancestor.
+        }
+        await check();
+        entries.add(WikiIndexEntry(view, depth));
+        await visit(view.id, depth + 1);
+      }
+    }
+
+    await visit(rootId, 1);
+    // Re-read the hierarchy before publishing. Drop moved, deleted or denied
+    // pages (including children of a removed ancestor).
+    final fresh = _uniqueViews(await _readViews());
+    await check();
+    if (WikiPageSettings.read(fresh[rootId]?.extra ?? '')?.enabled != true ||
+        !await _canReadPage(rootId)) throw StateError('Wiki unavailable');
+    final accepted = <String>{rootId};
+    final result = <WikiIndexEntry>[];
+    for (final entry in entries) {
+      final view = fresh[entry.view.id];
+      if (view == null || view.layout != ViewLayoutPB.Document ||
+          view.parentViewId != entry.view.parentViewId ||
+          !accepted.contains(view.parentViewId) ||
+          !await _canReadPage(view.id)) {
+        incomplete = true;
+        continue;
+      }
+      await check();
+      accepted.add(view.id);
+      result.add(WikiIndexEntry(view, entry.depth));
+    }
+    await check();
+    return WikiIndexResult(scope, result, incomplete);
+  }
+
+  Future<bool> canOpen(
+    String rootId, String pageId, BacklinkScope scope,
+  ) async {
+    try {
+      if (pageId == rootId || await _readScope() != scope) return false;
+      final views = _uniqueViews(await _readViews());
+      final root = views[rootId];
+      if (root == null || root.layout != ViewLayoutPB.Document ||
+          WikiPageSettings.read(root.extra)?.enabled != true) return false;
+      final seen = <String>{};
+      var id = pageId;
+      for (var depth = 0; depth <= maxDepth; depth++) {
+        final view = views[id];
+        if (view == null || view.layout != ViewLayoutPB.Document ||
+            !seen.add(id) || await _readScope() != scope ||
+            !await _canReadPage(id)) return false;
+        if (id == rootId) return await _readScope() == scope;
+        id = view.parentViewId;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+}
