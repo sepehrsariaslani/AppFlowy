@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — اتصال بررسی مسیر و candidate تنظیمات List
+
+- ماژول `list_settings_candidate` بررسی ساختاری مسیر صفحه را به تولید تغییر محدود metadata متصل می‌کند؛ فقط نمای Grid با نشانگر صریح `appflowy_database_view_kind=list` پذیرفته می‌شود و مقدار قبلی دقیقاً بررسی می‌شود. نتیجه شامل workspace، view، space و مقدار قبلی/پیشنهادی است تا در مرحلهٔ بعد دوباره بررسی شود. List بومی وب با قالب متفاوت هنوز از این مسیر پذیرفته نمی‌شود.
+- این candidate مجوز یا CAS نیست و هیچ endpoint آن را مصرف نمی‌کند؛ ACL واقعی صفحه، snapshot معتبر، نسل stream و revalidation هم‌زمان هنوز بازند. فایل‌های `services/cloud-legacy/src/biz/workspace/list_settings_candidate.rs` و `mod.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: قرارداد ACL صفحه و snapshot قابل اعتماد، سپس endpoint مشروط با سازگاری وب و Flutter.
+
+
 ## P04.01 — بررسی ساختاری مسیر صفحه برای تنظیمات List
 
 - ماژول `list_view_path` در Cloud legacy زنجیرهٔ والد/فرزند را تا workspace با سقف عمق و کنترل چرخه بررسی می‌کند؛ صفحه یا والد حذف‌شده، قفل ثبت‌شده، marker خصوصی ناسازگار، فضای خصوصی متعلق به دیگری و metadata ناسالم رد می‌شوند. فضای خصوصی فقط با تطابق marker شخصی و سازنده پذیرفته می‌شود؛ ساختارهای قدیمی یا مبهم ممکن است محافظه‌کارانه رد شوند.
