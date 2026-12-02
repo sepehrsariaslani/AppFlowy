@@ -1,7 +1,7 @@
 name: Design System CI
 on:
   push:
-    branches: [main]
+    branches: [main, codex/notion-design-system]
     paths:
       - 'frontend/appflowy_flutter/packages/appflowy_ui/**'
       - 'frontend/appflowy_flutter/packages/flowy_infra_ui/**'

@@ -10,10 +10,13 @@ class GuestTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: theme.spacing.s,
+        vertical: theme.spacing.xs / 2,
+      ),
       decoration: BoxDecoration(
         color: theme.fillColorScheme.warningLight,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(theme.borderRadius.xs),
       ),
       child: Text(
         LocaleKeys.shareTab_guest.tr(),

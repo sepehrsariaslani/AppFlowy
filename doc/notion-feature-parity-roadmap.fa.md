@@ -921,3 +921,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادامهٔ P01 — دسترس‌پذیری کنترل‌های وب (۲ دسامبر ۲۰۲۶)
 
 - ۲ دسامبر — P01.06b بستهٔ دوم وب: PasswordInput کنترل native قابل Tab/Enter/Space و برچسب فارسی/انگلیسی و aria-pressed دارد؛ کنترل نمایش رمز submit نمی‌کند. PasswordInput/SearchInput از focus-within، خطا و disabled روی wrapper و callback داخلی استفاده می‌کنند. Switch از جهت RTL، focus semantic و motion-safe، Progress از motion-reduce استفاده می‌کند. تست password و progress به‌روز و دو JSON ترجمه parse شدند؛ تست، build، TypeScript، QA و تعامل واقعی تأیید نشده‌اند. contrast و touch target و visual parity باز هستند. وضعیت inventory ثابت است.
+
+
+### ادامهٔ P01 — دسترس‌پذیری و وضعیت‌های مشترک Flutter (۲ دسامبر ۲۰۲۶)
+
+- ۲ دسامبر — P01.06b بستهٔ دوم Flutter: GuestTag از spacing/radius تم استفاده می‌کند؛ empty/loading/error صفحات اشتراکی با ترجمهٔ fa/en-US در asset و canonical، اسکرول، رنگ خطای معنایی و اعلان screen reader بهبود یافت؛ inset لیست جهت‌دار شد. Context menu متن Flutter با جداکنندهٔ گروه و تلاش برای نمایان نگه‌داشتن گزینهٔ فعال هنگام پیمایش صفحه‌کلید اصلاح شد؛ handlerهای فعلی و guard مجوز تغییر نکردند. Design System CI برای push شاخهٔ ایجنت ۲ فعال شد. JSON چهار فایل ترجمه parse شد؛ تست، build، QA و تعامل واقعی تأیید نشده‌اند. Context menu editor/RTL، کنترل‌های فرم، contrast، هدف لمسی و visual parity نیازمند QA واقعی‌اند. وضعیت inventory ثابت است.

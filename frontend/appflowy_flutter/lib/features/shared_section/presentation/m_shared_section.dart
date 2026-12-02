@@ -56,8 +56,8 @@ class MSharedSection extends StatelessWidget {
               MSharedSectionHeader(),
 
               Padding(
-                padding: const EdgeInsets.only(
-                  left: HomeSpaceViewSizes.mHorizontalPadding,
+                padding: const EdgeInsetsDirectional.only(
+                  start: HomeSpaceViewSizes.mHorizontalPadding,
                 ),
                 child: MSharedPageList(
                   sharedPages: state.sharedPages,

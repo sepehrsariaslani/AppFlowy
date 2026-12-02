@@ -1,5 +1,8 @@
 {
   "notionUi": {
+    "sharedSectionEmptyTitle": "Nothing shared with you",
+    "sharedSectionEmptyDescription": "Pages shared with you will show here",
+    "sharedSectionLoading": "Loading shared pages",
     "shortcutIndentBlocks": "Indent selected blocks",
     "shortcutOutdentBlocks": "Outdent selected blocks",
     "shortcutSelectSiblingBlocks": "Select all sibling blocks",

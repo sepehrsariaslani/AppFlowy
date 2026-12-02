@@ -13,11 +13,14 @@ class SharedSectionError extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Text(
-        errorMessage,
-        style: theme.textStyle.body.enhanced(
-          color: theme.textColorScheme.warning,
+      padding: EdgeInsets.all(theme.spacing.xl),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(
+          errorMessage,
+          style: theme.textStyle.body.enhanced(
+            color: theme.textColorScheme.error,
+          ),
         ),
       ),
     );
