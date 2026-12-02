@@ -67,6 +67,12 @@ Color? _resolveChartColorName(
   };
 }
 
+Color? _chartCustomSeriesColor(String? value) {
+  final normalized = normalizeChartCustomColor(value);
+  if (normalized == null) return null;
+  return Color(0xFF000000 | int.parse(normalized.substring(1), radix: 16));
+}
+
 String _seriesColorLabel(DatabaseChartSeriesColor color) =>
     _selectOptionColorForChartName(color.name)?.colorName() ??
     'databaseChart.seriesColor_${color.name}'.tr();
@@ -2004,11 +2010,15 @@ class _ChartPageState extends State<ChartPage> {
     Widget seriesColorIndicator(int index) {
       final item = series[index];
       final automaticColor = colors[index % colors.length];
-      final selectedColor = _settings.seriesColors[item.colorKey] ??
-          DatabaseChartSeriesColor.automatic;
+      final selectedCustomColor =
+          _settings.customSeriesColors[item.colorKey];
+      final selectedColor = selectedCustomColor == null
+          ? _settings.seriesColors[item.colorKey] ??
+              DatabaseChartSeriesColor.automatic
+          : null;
       final visibleColor =
           resolvedSeriesColors[item.colorKey] ?? automaticColor;
-      if (!editable || !_supportsMultipleSeries) {
+      if (!editable) {
         return Semantics(
           label: 'databaseChart.seriesColorDescription'
               .tr(args: [item.label]),
@@ -2023,10 +2033,16 @@ class _ChartPageState extends State<ChartPage> {
       return _ChartSeriesColorPicker(
         seriesLabel: item.label,
         selectedColor: selectedColor,
+        selectedCustomColor: selectedCustomColor,
         automaticColor: automaticColor,
         visibleColor: visibleColor,
+        colorByValue: _settings.colorByValue &&
+            chartType == DatabaseChartType.bar,
         onSelected: (color) => unawaited(
           _setChartSeriesColor(series, index, color),
+        ),
+        onCustomSelected: (color) => unawaited(
+          _setChartSeriesCustomColor(series, index, color),
         ),
       );
     }
@@ -2612,8 +2628,7 @@ class _ChartPageState extends State<ChartPage> {
     int index,
     DatabaseChartSeriesColor color,
   ) async {
-    if (!_supportsMultipleSeries ||
-        !_canEdit ||
+    if (!_canEdit ||
         _isSavingSettings ||
         index < 0 ||
         index >= series.length) {
@@ -2626,7 +2641,43 @@ class _ChartPageState extends State<ChartPage> {
       seriesKey: series[index].colorKey,
       color: color,
     );
-    await _saveSettings(_settings.copyWith(seriesColors: nextColors));
+    final customColors = Map<String, String>.of(_settings.customSeriesColors)
+      ..remove(series[index].colorKey);
+    await _saveSettings(
+      _settings.copyWith(
+        seriesColors: nextColors,
+        customSeriesColors: Map.unmodifiable(customColors),
+      ),
+    );
+  }
+
+  Future<void> _setChartSeriesCustomColor(
+    List<_ChartSeries> series,
+    int index,
+    String colorHex,
+  ) async {
+    if (!_canEdit ||
+        _isSavingSettings ||
+        index < 0 ||
+        index >= series.length) {
+      return;
+    }
+    final key = series[index].colorKey;
+    final visibleSeriesKeys = series.map((item) => item.colorKey).toSet();
+    final customColors = updateCustomChartSeriesColor(
+      current: _settings.customSeriesColors,
+      visibleSeriesKeys: visibleSeriesKeys,
+      seriesKey: key,
+      colorHex: colorHex,
+    );
+    await _saveSettings(
+      _settings.copyWith(
+        // Keep the legacy semantic value as the fallback for older clients;
+        // this client's custom value takes precedence until reset or replaced.
+        seriesColors: _settings.seriesColors,
+        customSeriesColors: customColors,
+      ),
+    );
   }
 
   Map<String, Color> _resolveChartSeriesColors(
@@ -2643,6 +2694,13 @@ class _ChartPageState extends State<ChartPage> {
         _resolveChartColorName(color.name, colorScheme, context);
     final colors = <String, Color>{};
     for (final item in series) {
+      final custom = _chartCustomSeriesColor(
+        _settings.customSeriesColors[item.colorKey],
+      );
+      if (custom != null) {
+        colors[item.colorKey] = custom;
+        continue;
+      }
       final selected = _settings.seriesColors[item.colorKey];
       if (selected == null) continue;
       final color = colorFor(selected);
@@ -3206,6 +3264,9 @@ class _ChartPageState extends State<ChartPage> {
         }
         if (nextSettings.seriesColors.isEmpty) {
           merged.remove('series_colors');
+        }
+        if (nextSettings.customSeriesColors.isEmpty) {
+          merged.remove('series_custom_colors');
         }
         if (nextSettings.hiddenSeriesKeys.isEmpty) {
           merged.remove('hidden_series_keys');
@@ -4730,16 +4791,22 @@ class _ChartSeriesColorPicker extends StatefulWidget {
   const _ChartSeriesColorPicker({
     required this.seriesLabel,
     required this.selectedColor,
+    required this.selectedCustomColor,
     required this.automaticColor,
     required this.visibleColor,
+    required this.colorByValue,
     required this.onSelected,
+    required this.onCustomSelected,
   });
 
   final String seriesLabel;
-  final DatabaseChartSeriesColor selectedColor;
+  final DatabaseChartSeriesColor? selectedColor;
+  final String? selectedCustomColor;
   final Color automaticColor;
   final Color visibleColor;
+  final bool colorByValue;
   final ValueChanged<DatabaseChartSeriesColor> onSelected;
+  final ValueChanged<String> onCustomSelected;
 
   @override
   State<_ChartSeriesColorPicker> createState() =>
@@ -4762,6 +4829,103 @@ class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
       _resolveChartColorName(color.name, colorScheme, context) ??
       widget.automaticColor;
 
+  Future<void> _showCustomColorDialog() async {
+    var input = widget.selectedCustomColor ?? '';
+    var showError = false;
+    final selected = await showDatabaseFeatureDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final normalized = normalizeChartCustomColor(input);
+          final preview = _chartCustomSeriesColor(normalized);
+          final colors = Theme.of(context).colorScheme;
+          return AlertDialog(
+            title: Text(
+              'databaseChart.seriesColorCustomTitle'
+                  .tr(args: [widget.seriesLabel]),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  initialValue: input,
+                  autofocus: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: 40,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.left,
+                  decoration: InputDecoration(
+                    labelText: 'databaseChart.seriesColorInput'.tr(),
+                    hintText: 'databaseChart.seriesColorFormatHint'.tr(),
+                    helperText: 'databaseChart.seriesColorFormats'.tr(),
+                    errorText: normalized == null &&
+                            (showError || input.trim().isNotEmpty)
+                        ? 'databaseChart.invalidSeriesColor'.tr()
+                        : null,
+                  ),
+                  onChanged: (value) => update(() => input = value),
+                ),
+                if (preview != null) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: preview,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        normalized!,
+                        textDirection: TextDirection.ltr,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (widget.colorByValue) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'databaseChart.seriesColorValueRangeHint'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text('databaseChart.cancel'.tr()),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (normalized == null) {
+                    update(() => showError = true);
+                    return;
+                  }
+                  Navigator.pop(context, normalized);
+                },
+                child: Text('databaseChart.save'.tr()),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || selected == null) return;
+    widget.onCustomSelected(selected);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
@@ -4771,18 +4935,20 @@ class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
       padding: EdgeInsets.zero,
       decoration: const BoxDecoration(),
       popover: (_) => AFMenu(
-        width: 200,
+        width: 250,
         children: [
           for (final color in DatabaseChartSeriesColor.values)
             AFTextMenuItem(
-              selected: color == widget.selectedColor,
+              selected: widget.selectedCustomColor == null &&
+                  color == widget.selectedColor,
               leading: Icon(
                 Icons.square_rounded,
                 size: 14,
                 color: _colorFor(color, colorScheme),
               ),
               title: _seriesColorLabel(color),
-              trailing: color == widget.selectedColor
+              trailing: widget.selectedCustomColor == null &&
+                      color == widget.selectedColor
                   ? Icon(
                       Icons.check,
                       size: 16,
@@ -4793,6 +4959,37 @@ class _ChartSeriesColorPickerState extends State<_ChartSeriesColorPicker> {
                 _popoverController.hide();
                 widget.onSelected(color);
               },
+            ),
+          AFTextMenuItem(
+            selected: widget.selectedCustomColor != null,
+            leading: Icon(
+              Icons.square_rounded,
+              size: 14,
+              color: _chartCustomSeriesColor(widget.selectedCustomColor) ??
+                  widget.visibleColor,
+            ),
+            title: 'databaseChart.seriesColorCustom'.tr(),
+            trailing: widget.selectedCustomColor != null
+                ? Icon(
+                    Icons.check,
+                    size: 16,
+                    color: theme.iconColorScheme.primary,
+                  )
+                : null,
+            onTap: () {
+              _popoverController.hide();
+              unawaited(_showCustomColorDialog());
+            },
+          ),
+          if (widget.colorByValue)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 10),
+              child: Text(
+                'databaseChart.seriesColorValueRangeHint'.tr(),
+                style: theme.textStyle.caption.standard(
+                  color: theme.textColorScheme.secondary,
+                ),
+              ),
             ),
         ],
       ),

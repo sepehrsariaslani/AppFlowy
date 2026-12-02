@@ -124,6 +124,7 @@ class ChartViewSettings {
     this.donutCategoryOrder = const [],
     this.donutCategoryColors = const {},
     this.seriesColors = const {},
+    this.customSeriesColors = const {},
     this.hiddenSeriesKeys = const [],
     this.hiddenGroupKeys = const [],
     this.chartHeight = DatabaseChartHeight.medium,
@@ -241,6 +242,8 @@ class ChartViewSettings {
         settings['donut_category_colors'],
       ),
       seriesColors: parseChartSeriesColors(settings['series_colors']),
+      customSeriesColors:
+          parseCustomChartSeriesColors(settings['series_custom_colors']),
       hiddenSeriesKeys: _parseStringList(
         settings['hidden_series_keys'],
         limit: databaseChartMaxHiddenSeries,
@@ -287,6 +290,7 @@ class ChartViewSettings {
   final List<String> donutCategoryOrder;
   final Map<String, DatabaseChartDonutCategoryColor> donutCategoryColors;
   final Map<String, DatabaseChartSeriesColor> seriesColors;
+  final Map<String, String> customSeriesColors;
   final List<String> hiddenSeriesKeys;
   final List<String> hiddenGroupKeys;
   final DatabaseChartHeight chartHeight;
@@ -337,6 +341,7 @@ class ChartViewSettings {
     List<String>? donutCategoryOrder,
     Map<String, DatabaseChartDonutCategoryColor>? donutCategoryColors,
     Map<String, DatabaseChartSeriesColor>? seriesColors,
+    Map<String, String>? customSeriesColors,
     List<String>? hiddenSeriesKeys,
     List<String>? hiddenGroupKeys,
     DatabaseChartHeight? chartHeight,
@@ -404,6 +409,7 @@ class ChartViewSettings {
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         donutCategoryColors: donutCategoryColors ?? this.donutCategoryColors,
         seriesColors: seriesColors ?? this.seriesColors,
+        customSeriesColors: customSeriesColors ?? this.customSeriesColors,
         hiddenSeriesKeys: hiddenSeriesKeys ?? this.hiddenSeriesKeys,
         hiddenGroupKeys: hiddenGroupKeys ?? this.hiddenGroupKeys,
         chartHeight: chartHeight ?? this.chartHeight,
@@ -457,6 +463,13 @@ class ChartViewSettings {
           'series_colors': {
             for (final entry in seriesColors.entries)
               entry.key: entry.value.name,
+          },
+        if (customSeriesColors.isNotEmpty)
+          'series_custom_colors': {
+            for (final entry in customSeriesColors.entries.take(
+                  maxChartSeriesColorOverrides,
+                ))
+              entry.key: entry.value,
           },
         if (hiddenSeriesKeys.isNotEmpty)
           'hidden_series_keys':
