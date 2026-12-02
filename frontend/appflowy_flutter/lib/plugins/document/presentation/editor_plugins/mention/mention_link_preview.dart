@@ -164,7 +164,9 @@ class _MentionLinkPreviewState extends State<MentionLinkPreview> {
   Widget buildMoreOptionButton() {
     return AppFlowyPopover(
       controller: menuController,
-      direction: PopoverDirection.topWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.topWithRightAligned
+          : PopoverDirection.topWithLeftAligned,
       onOpen: () => keepEditorFocusNotifier.increase(),
       onClose: () => keepEditorFocusNotifier.decrease(),
       margin: EdgeInsets.zero,

@@ -46,7 +46,7 @@ class _BulletedListIconState extends State<BulletedListIcon> {
     return Container(
       width: size,
       height: size,
-      margin: const EdgeInsets.only(right: 8.0),
+      margin: const EdgeInsetsDirectional.only(end: 8.0),
       alignment: Alignment.center,
       child: icon,
     );

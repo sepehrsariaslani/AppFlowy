@@ -25,8 +25,8 @@ class IndentAndOutdentItems extends StatelessWidget {
             icon: FlowySvgs.m_aa_outdent_m,
             enable: isOutdentable(editorState),
             isSelected: false,
-            enableTopRightRadius: false,
-            enableBottomRightRadius: false,
+            enableTopEndRadius: false,
+            enableBottomEndRadius: false,
             iconPadding: const EdgeInsets.symmetric(vertical: 14.0),
             backgroundColor: theme.toolbarMenuItemBackgroundColor,
             onTap: () {
@@ -40,8 +40,8 @@ class IndentAndOutdentItems extends StatelessWidget {
             icon: FlowySvgs.m_aa_indent_m,
             enable: isIndentable(editorState),
             isSelected: false,
-            enableTopLeftRadius: false,
-            enableBottomLeftRadius: false,
+            enableTopStartRadius: false,
+            enableBottomStartRadius: false,
             iconPadding: const EdgeInsets.symmetric(vertical: 14.0),
             backgroundColor: theme.toolbarMenuItemBackgroundColor,
             onTap: () {

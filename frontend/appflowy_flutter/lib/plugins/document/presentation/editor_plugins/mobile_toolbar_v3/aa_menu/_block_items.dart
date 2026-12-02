@@ -63,10 +63,10 @@ class BlockItems extends StatelessWidget {
     final theme = ToolbarColorExtension.of(context);
     return MobileToolbarMenuItemWrapper(
       size: const Size(62, 54),
-      enableTopLeftRadius: index == 0,
-      enableBottomLeftRadius: index == 0,
-      enableTopRightRadius: false,
-      enableBottomRightRadius: false,
+      enableTopStartRadius: index == 0,
+      enableBottomStartRadius: index == 0,
+      enableTopEndRadius: false,
+      enableBottomEndRadius: false,
       onTap: () async {
         await _convert(blockType);
       },
@@ -114,8 +114,8 @@ class BlockItems extends StatelessWidget {
       builder: (context, key) => MobileToolbarMenuItemWrapper(
         key: key,
         size: const Size(62, 54),
-        enableTopLeftRadius: false,
-        enableBottomLeftRadius: false,
+        enableTopStartRadius: false,
+        enableBottomStartRadius: false,
         showDownArrow: true,
         onTap: _onLinkItemTap,
         backgroundColor: theme.toolbarMenuItemBackgroundColor,

@@ -119,7 +119,9 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
     if (!editable) return button;
     return AppFlowyPopover(
       offset: Offset(0, 6),
-      direction: PopoverDirection.bottomWithRightAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithLeftAligned
+          : PopoverDirection.bottomWithRightAligned,
       margin: EdgeInsets.zero,
       controller: turnIntoController,
       onOpen: () {
@@ -191,7 +193,9 @@ class _LinkEmbedMenuState extends State<LinkEmbedMenu> {
     if (!editable) return button;
     return AppFlowyPopover(
       offset: Offset(0, 6),
-      direction: PopoverDirection.bottomWithRightAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithLeftAligned
+          : PopoverDirection.bottomWithRightAligned,
       margin: EdgeInsets.zero,
       controller: moreOptionController,
       onOpen: () {

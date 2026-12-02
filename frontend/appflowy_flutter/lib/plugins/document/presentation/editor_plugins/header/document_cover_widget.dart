@@ -401,7 +401,7 @@ class _DocumentHeaderToolbarState extends State<DocumentHeaderToolbar> {
   @override
   Widget build(BuildContext context) {
     Widget child = Container(
-      alignment: Alignment.bottomLeft,
+      alignment: AlignmentDirectional.bottomStart,
       width: double.infinity,
       padding: EdgeInsets.symmetric(horizontal: widget.offset),
       child: SizedBox(

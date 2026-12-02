@@ -166,7 +166,7 @@ class _OutlineBlockWidgetState extends State<OutlineBlockWidget>
     switch (status) {
       case _OutlineBlockStatus.noHeadings:
         child = Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text(
             LocaleKeys.document_plugins_outline_addHeadingToCreateOutline.tr(),
             style: configuration.placeholderTextStyle(node),
@@ -174,7 +174,7 @@ class _OutlineBlockWidgetState extends State<OutlineBlockWidget>
         );
       case _OutlineBlockStatus.noMatchHeadings:
         child = Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: Text(
             LocaleKeys.document_plugins_outline_noMatchHeadings.tr(),
             style: configuration.placeholderTextStyle(node),
@@ -196,7 +196,7 @@ class _OutlineBlockWidgetState extends State<OutlineBlockWidget>
             )
             .toList();
         child = Padding(
-          padding: const EdgeInsets.only(left: 15.0),
+          padding: const EdgeInsetsDirectional.only(start: 15.0),
           child: Column(
             children: children,
           ),

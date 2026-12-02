@@ -66,7 +66,9 @@ class _HighlightColorPickerWidgetState
         selectionRectList.isEmpty ? 0.0 : selectionRectList.first.height;
     return AppFlowyPopover(
       controller: popoverController,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithRightAligned
+          : PopoverDirection.bottomWithLeftAligned,
       offset: Offset(0, top),
       onOpen: () => keepEditorFocusNotifier.increase(),
       onClose: () {

@@ -272,8 +272,8 @@ class _SimpleTableMoreActionMenuState extends State<SimpleTableMoreActionMenu> {
     return Align(
       alignment: widget.type == SimpleTableMoreActionType.row
           ? UniversalPlatform.isDesktop
-              ? Alignment.centerLeft
-              : Alignment.centerRight
+              ? AlignmentDirectional.centerStart
+              : AlignmentDirectional.centerEnd
           : Alignment.topCenter,
       child: UniversalPlatform.isDesktop
           ? _buildDesktopMenu()

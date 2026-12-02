@@ -76,7 +76,9 @@ class _TurnInfoButtonState extends State<TurnInfoButton> {
         );
       },
       onClose: () => isOpen = false,
-      direction: PopoverDirection.rightWithCenterAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.leftWithCenterAligned
+          : PopoverDirection.rightWithCenterAligned,
       animationDuration: Durations.short3,
       beginScaleFactor: 1.0,
       beginOpacity: 0.8,
@@ -246,7 +248,7 @@ class TurnIntoOptionMenu extends StatelessWidget {
       height: 32,
       margin: EdgeInsets.symmetric(horizontal: 8),
       child: Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: FlowyText.semibold(
           text,
           color: color,

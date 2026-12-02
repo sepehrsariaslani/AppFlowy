@@ -173,7 +173,7 @@ class ResetColorButton extends StatelessWidget {
           style: TextStyle(
             color: Theme.of(context).hintColor,
           ),
-          textAlign: TextAlign.left,
+          textAlign: TextAlign.start,
         ),
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith<Color>(
@@ -184,7 +184,7 @@ class ResetColorButton extends StatelessWidget {
               return Colors.transparent;
             },
           ),
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
         ),
       ),
     );
@@ -211,7 +211,7 @@ class _CustomColorItemState extends State<CustomColorItem> {
   @override
   Widget build(BuildContext context) {
     return ExpansionTile(
-      tilePadding: const EdgeInsets.only(left: 8),
+      tilePadding: const EdgeInsetsDirectional.only(start: 8),
       shape: Border.all(
         color: Colors.transparent,
       ), // remove the default border when it is expanded
@@ -274,20 +274,23 @@ class _CustomColorItemState extends State<CustomColorItem> {
     Function(String)? onSubmitted,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(right: 3),
-      child: TextField(
-        controller: controller,
-        decoration: InputDecoration(
-          labelText: labelText,
-          border: OutlineInputBorder(
-            borderSide: BorderSide(
-              color: Theme.of(context).colorScheme.outline,
+      padding: const EdgeInsetsDirectional.only(end: 3),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: labelText,
+            border: OutlineInputBorder(
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.outline,
+              ),
             ),
           ),
+          style: Theme.of(context).textTheme.bodyMedium,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
         ),
-        style: Theme.of(context).textTheme.bodyMedium,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
       ),
     );
   }

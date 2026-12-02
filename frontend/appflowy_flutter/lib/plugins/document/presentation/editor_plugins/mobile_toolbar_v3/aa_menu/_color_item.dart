@@ -59,11 +59,11 @@ class ColorItem extends StatelessWidget {
       backgroundColor: backgroundColor ?? theme.toolbarMenuItemBackgroundColor,
       selectedBackgroundColor: backgroundColor,
       isSelected: selectedBackgroundColor != null,
-      showRightArrow: true,
-      iconPadding: const EdgeInsets.only(
+      showForwardArrow: true,
+      iconPadding: const EdgeInsetsDirectional.only(
         top: 14.0,
         bottom: 14.0,
-        right: 28.0,
+        end: 28.0,
       ),
     );
   }

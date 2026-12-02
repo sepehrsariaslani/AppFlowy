@@ -115,7 +115,8 @@ class _LinkReplaceMenuState extends State<LinkReplaceMenu> {
             autovalidateMode: AutovalidateMode.onUserInteraction,
             autofocus: true,
             focusNode: focusNode,
-            textAlign: TextAlign.left,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.start,
             controller: textEditingController,
             style: TextStyle(
               fontSize: 14,

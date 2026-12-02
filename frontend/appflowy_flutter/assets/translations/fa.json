@@ -1953,7 +1953,8 @@
       }
     },
     "selectionMenu": {
-      "outline": "طرح کلی"
+      "outline": "طرح کلی",
+      "codeBlock": "بلوک کد"
     },
     "plugins": {
       "referencedBoard": "بورد مرجع",
@@ -2011,11 +2012,13 @@
         "imageSavingFailed": "ذخیره تصویر انجام نشد",
         "addIcon": "افزودن آیکون",
         "coverRemoveAlert": "پس از حذف از روی جلد حذف خواهد شد.",
-        "alertDialogConfirmation": "آیا مطمئن هستید که می‌خواهید ادامه دهید؟"
+        "alertDialogConfirmation": "آیا مطمئن هستید که می‌خواهید ادامه دهید؟",
+        "changeIcon": "تغییر نماد"
       },
       "mathEquation": {
         "addMathEquation": "اضافه کردن معادله ریاضی",
-        "editMathEquation": "ویرایش کردن معادله ریاضی"
+        "editMathEquation": "ویرایش کردن معادله ریاضی",
+        "name": "معادلهٔ ریاضی"
       },
       "optionAction": {
         "click": "کلیک کنید",
@@ -2030,15 +2033,144 @@
         "left": "چپ",
         "center": "وسط",
         "right": "راست",
-        "defaultColor": "پیش فرض"
+        "defaultColor": "پیش فرض",
+        "copyLinkToBlock": "کپی پیوند بلوک",
+        "depth": "عمق",
+        "drag": "کشیدن",
+        "toMove": " برای جابه‌جایی"
       },
       "image": {
-        "copiedToPasteBoard": "لینک تصویر در کلیپ‌بورد کپی شده است"
+        "copiedToPasteBoard": "لینک تصویر در کلیپ‌بورد کپی شده است",
+        "addAnImageDesktop": "افزودن تصویر",
+        "addAnImageMobile": "برای افزودن یک یا چند تصویر ضربه بزنید",
+        "dropImageToInsert": "برای درج، تصاویر را اینجا رها کنید",
+        "imageDownloadFailed": "بارگیری تصویر ناموفق بود. دوباره تلاش کنید.",
+        "imageDownloadFailedToken": "به‌دلیل نبود توکن کاربر، بارگیری تصویر ناموفق بود. دوباره تلاش کنید.",
+        "imageUploadFailed": "بارگذاری تصویر ناموفق بود"
       },
       "outline": {
-        "addHeadingToCreateOutline": "برای ایجاد فهرست مطالب سر‌فصل‌ها را وارد کنید"
+        "addHeadingToCreateOutline": "برای ایجاد فهرست مطالب سر‌فصل‌ها را وارد کنید",
+        "noMatchHeadings": "عنوان منطبقی پیدا نشد."
       },
-      "openAI": "AI"
+      "openAI": "AI",
+      "simpleTable": {
+        "clickToAddNewColumn": "برای افزودن ستون جدید کلیک کنید",
+        "clickToAddNewRow": "برای افزودن ردیف جدید کلیک کنید",
+        "clickToAddNewRowAndColumn": "برای افزودن ردیف و ستون جدید کلیک کنید",
+        "headerName": {
+          "table": "جدول"
+        },
+        "moreActions": {
+          "align": "ترازبندی",
+          "clearContents": "پاک‌کردن محتوا",
+          "color": "رنگ",
+          "delete": "حذف",
+          "duplicate": "تکثیر",
+          "duplicateRow": "تکثیر ردیف",
+          "duplicateTable": "تکثیر جدول",
+          "headerColumn": "ستون عنوان",
+          "headerRow": "ردیف عنوان",
+          "insertAbove": "افزودن ردیف در بالا",
+          "insertBelow": "افزودن ردیف در پایین",
+          "insertLeft": "افزودن ستون در چپ",
+          "insertRight": "افزودن ستون در راست",
+          "setToPageWidth": "تنظیم به عرض صفحه",
+          "textColor": "رنگ متن"
+        }
+      },
+      "file": {
+        "dropFileToUpload": "برای بارگذاری، فایل را اینجا رها کنید",
+        "linkedAt": "پیوند در {} افزوده شد",
+        "name": "فایل",
+        "networkAction": "جاسازی",
+        "networkHint": "پیوند فایل را جای‌گذاری کنید",
+        "networkTab": "جاسازی پیوند",
+        "networkUrlInvalid": "نشانی وب نامعتبر است. نشانی را بررسی کنید و دوباره تلاش کنید.",
+        "placeholderDragging": "برای بارگذاری، فایل را رها کنید",
+        "placeholderText": "بارگذاری یا جاسازی فایل",
+        "renameFile": {
+          "description": "نام جدیدی برای این فایل وارد کنید",
+          "nameEmptyError": "نام فایل نمی‌تواند خالی باشد.",
+          "title": "تغییر نام فایل"
+        },
+        "uploadMobile": "انتخاب فایل",
+        "uploadMobileGallery": "از گالری عکس",
+        "uploadTab": "بارگذاری",
+        "uploadedAt": "در {} بارگذاری شد"
+      },
+      "linkPreview": {
+        "linkPreviewMenu": {
+          "copyLink": "کپی پیوند",
+          "pasteHint": "پیوند https://... را جای‌گذاری کنید",
+          "reload": "بارگذاری دوباره",
+          "replace": "جایگزینی",
+          "toEmbed": "تبدیل به محتوای جاسازی‌شده",
+          "toMetion": "تبدیل به اشاره به صفحه",
+          "toUrl": "تبدیل به نشانی وب",
+          "unableToDisplay": "نمایش ممکن نیست"
+        },
+        "typeSelection": {
+          "URL": "نشانی وب",
+          "bookmark": "نشانک",
+          "embed": "محتوای جاسازی‌شده",
+          "mention": "اشاره به صفحه",
+          "pasteAs": "جای‌گذاری به‌صورت"
+        }
+      },
+      "photoGallery": {
+        "addImageTooltip": "افزودن تصویر",
+        "browserLayout": "مرور تصاویر",
+        "deleteBlockTooltip": "حذف کل گالری",
+        "galleryKeyword": "گالری",
+        "gridLayout": "نمای شبکه‌ای",
+        "imageGalleryKeyword": "گالری تصویر",
+        "imageKeyword": "تصویر",
+        "name": "گالری تصاویر",
+        "photoBrowserKeyword": "مرور عکس",
+        "photoKeyword": "عکس"
+      },
+      "aiWriter": {
+        "continueWriting": "ادامهٔ نوشتن",
+        "explain": "توضیح‌دادن",
+        "fixSpelling": "اصلاح املا و دستور زبان",
+        "improveWriting": "بهبود نوشتار",
+        "makeLonger": "طولانی‌ترکردن",
+        "makeShorter": "کوتاه‌ترکردن",
+        "summarize": "خلاصه‌کردن",
+        "userQuestion": "هر چیزی از هوش مصنوعی بپرسید"
+      },
+      "table": {
+        "addAfter": "افزودن پس از این",
+        "addBefore": "افزودن پیش از این",
+        "bgColor": "رنگ پس‌زمینه",
+        "clear": "پاک‌کردن محتوا",
+        "delete": "حذف",
+        "duplicate": "تکثیر"
+      },
+      "contextMenu": {
+        "copy": "کپی",
+        "cut": "بریدن",
+        "paste": "چسباندن",
+        "pasteAsPlainText": "چسباندن به‌صورت متن ساده"
+      },
+      "subPage": {
+        "errors": {
+          "failedCreatePage": "ساخت صفحه ناموفق بود",
+          "failedDeletePage": "حذف صفحه ناموفق بود",
+          "failedDuplicatePage": "تکثیر صفحه ناموفق بود",
+          "failedMovePage": "انتقال صفحه به این سند ناموفق بود"
+        }
+      },
+      "action": "عملیات",
+      "appflowyAIEditDisabled": "برای فعال‌کردن قابلیت‌های هوش مصنوعی وارد حساب شوید",
+      "callout": "کادر توضیح",
+      "emoji": "شکلک",
+      "emptyToggleHeading": "عنوان تاشوی سطح {} خالی است. برای افزودن محتوا کلیک کنید.",
+      "emptyToggleList": "فهرست تاشو خالی است. برای افزودن محتوا کلیک کنید.",
+      "referencedDocument": "سند ارجاع‌شده",
+      "urlPreview": {
+        "convertToLink": "تبدیل به پیوند جاسازی"
+      }
     },
     "textBlock": {
       "placeholder": "برای دستورات '/' را تایپ کنید"
@@ -2061,14 +2193,32 @@
         "invalidImage": "تصویر نامعتبر",
         "invalidImageSize": "اندازه تصویر باید کمتر از 5 مگابایت باشد",
         "invalidImageFormat": "فرمت تصویر پشتیبانی نمی‌شود. فرمت‌های پشتیبانی شده: JPEG، PNG، GIF، SVG",
-        "invalidImageUrl": "مسیر تصویر نامعتبر است"
+        "invalidImageUrl": "مسیر تصویر نامعتبر است",
+        "multipleImagesFailed": "بارگذاری یک یا چند تصویر ناموفق بود. دوباره تلاش کنید."
+      },
+      "embedLink": {
+        "label": "جاسازی پیوند",
+        "placeholder": "پیوند تصویر را جای‌گذاری یا وارد کنید"
+      },
+      "failedToAddImageToGallery": "ذخیرهٔ تصویر ناموفق بود",
+      "imageIsUploading": "تصویر در حال بارگذاری است",
+      "openFullScreen": "بازکردن در تمام‌صفحه",
+      "saveImageToGallery": "ذخیرهٔ تصویر",
+      "successToAddImageToGallery": "تصویر در Photos ذخیره شد",
+      "unableToLoadImage": "بارگیری تصویر ممکن نیست",
+      "unsplash": {
+        "label": "Unsplash"
       }
     },
     "codeBlock": {
       "language": {
         "label": "زبان",
-        "placeholder": "انتخاب زبان"
-      }
+        "placeholder": "انتخاب زبان",
+        "auto": "خودکار"
+      },
+      "codeCopiedSnackbar": "کد در کلیپ‌بورد کپی شد!",
+      "copyTooltip": "کپی",
+      "searchLanguageHint": "جست‌وجوی زبان برنامه‌نویسی"
     },
     "inlineLink": {
       "placeholder": "پیست کنید یا مسیر را تایپ کنید",
