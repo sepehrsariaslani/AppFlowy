@@ -619,8 +619,156 @@
   },
   "settings": {
     "title": "تنظیمات",
+    "accountPage": {
+      "menuLabel": "حساب و برنامه",
+      "title": "حساب من",
+      "general": {
+        "title": "نام حساب و تصویر نمایه",
+        "changeProfilePicture": "تغییر تصویر نمایه"
+      },
+      "email": {
+        "title": "ایمیل",
+        "actions": {
+          "change": "تغییر ایمیل"
+        }
+      },
+      "login": {
+        "title": "ورود به حساب",
+        "loginLabel": "ورود",
+        "logoutLabel": "خروج"
+      },
+      "isUpToDate": "@:appName به‌روز است!",
+      "officialVersion": "نسخهٔ {version} (نسخهٔ رسمی)"
+    },
+    "mobile": {
+      "personalInfo": "اطلاعات شخصی",
+      "username": "نام کاربری",
+      "usernameEmptyError": "نام کاربری نمی‌تواند خالی باشد",
+      "about": "دربارهٔ برنامه",
+      "pushNotifications": "اعلان‌های پوش",
+      "support": "پشتیبانی",
+      "joinDiscord": "به ما در Discord بپیوندید",
+      "privacyPolicy": "سیاست حفظ حریم خصوصی",
+      "userAgreement": "توافق‌نامهٔ کاربری",
+      "termsAndConditions": "شرایط و ضوابط",
+      "userprofileError": "بارگذاری نمایهٔ کاربر ناموفق بود",
+      "userprofileErrorDescription": "خارج شوید و دوباره وارد شوید تا بررسی کنید که مشکل همچنان وجود دارد یا نه.",
+      "selectLayout": "انتخاب چیدمان",
+      "selectStartingDay": "انتخاب روز آغاز هفته",
+      "version": "نسخه"
+    },
     "common": {
       "reset": "بازنشانی"
+    },
+    "shortcutsPage": {
+      "menuLabel": "میانبرها",
+      "title": "میانبرهای صفحه‌کلید",
+      "editBindingHint": "میانبر جدید را وارد کنید",
+      "searchHint": "جست‌وجو",
+      "actions": {
+        "resetDefault": "بازنشانی به پیش‌فرض"
+      },
+      "errorPage": {
+        "message": "بارگذاری میانبرها ناموفق بود: \u2068{}\u2069",
+        "howToFix": "دوباره تلاش کنید؛ اگر مشکل ادامه داشت، آن را در GitHub گزارش دهید."
+      },
+      "resetDialog": {
+        "title": "بازنشانی میانبرها",
+        "description": "با این کار همهٔ میانبرها به حالت پیش‌فرض بازمی‌گردند و دیگر نمی‌توانید آن را لغو کنید. آیا می‌خواهید ادامه دهید؟",
+        "buttonLabel": "بازنشانی"
+      },
+      "conflictDialog": {
+        "title": "کلید میانبر «\u2068{}\u2069» اکنون استفاده می‌شود",
+        "descriptionPrefix": "این میانبر اکنون برای ",
+        "descriptionSuffix": " استفاده می‌شود. اگر آن را جایگزین کنید، از \u2068{}\u2069 حذف خواهد شد.",
+        "confirmLabel": "ادامه"
+      },
+      "editTooltip": "برای ویرایش میانبر، اینجا را فشار دهید",
+      "keybindings": {
+        "toggleToDoList": "تغییر وضعیت فهرست کارها",
+        "insertNewParagraphInCodeblock": "درج بند تازه در بلوک کد",
+        "pasteInCodeblock": "چسباندن در بلوک کد",
+        "selectAllCodeblock": "انتخاب همهٔ محتوای بلوک کد",
+        "indentLineCodeblock": "افزودن دو فاصله در ابتدای خط",
+        "outdentLineCodeblock": "حذف دو فاصله از ابتدای خط",
+        "twoSpacesCursorCodeblock": "افزودن دو فاصله در محل مکان‌نما",
+        "copy": "کپی انتخاب",
+        "paste": "چسباندن در محتوا",
+        "cut": "بریدن انتخاب",
+        "alignLeft": "چپ‌چین کردن متن",
+        "alignCenter": "وسط‌چین کردن متن",
+        "alignRight": "راست‌چین کردن متن",
+        "insertInlineMathEquation": "درج معادلهٔ ریاضی درون‌خطی",
+        "undo": "بازگردانی",
+        "redo": "انجام دوباره",
+        "convertToParagraph": "تبدیل بلوک به بند",
+        "backspace": "حذف",
+        "deleteLeftWord": "حذف واژهٔ پیشین",
+        "deleteLeftSentence": "حذف جملهٔ پیشین",
+        "delete": "حذف نویسهٔ بعدی",
+        "deleteMacOS": "حذف نویسهٔ پیشین",
+        "deleteRightWord": "حذف واژهٔ بعدی",
+        "moveCursorLeft": "انتقال مکان‌نما به چپ",
+        "moveCursorBeginning": "انتقال مکان‌نما به ابتدای خط",
+        "moveCursorLeftWord": "انتقال مکان‌نما به اندازهٔ یک واژه به چپ",
+        "moveCursorLeftSelect": "گسترش انتخاب به سمت چپ",
+        "moveCursorBeginSelect": "گسترش انتخاب تا ابتدای خط",
+        "moveCursorLeftWordSelect": "گسترش انتخاب به اندازهٔ یک واژه به چپ",
+        "moveCursorRight": "انتقال مکان‌نما به راست",
+        "moveCursorEnd": "انتقال مکان‌نما به انتهای خط",
+        "moveCursorRightWord": "انتقال مکان‌نما به اندازهٔ یک واژه به راست",
+        "moveCursorRightSelect": "گسترش انتخاب به سمت راست",
+        "moveCursorEndSelect": "گسترش انتخاب تا انتهای خط",
+        "moveCursorRightWordSelect": "گسترش انتخاب به اندازهٔ یک واژه به راست",
+        "moveCursorUp": "انتقال مکان‌نما به بالا",
+        "moveCursorTopSelect": "گسترش انتخاب تا ابتدای متن",
+        "moveCursorTop": "انتقال مکان‌نما به ابتدای متن",
+        "moveCursorUpSelect": "گسترش انتخاب به بالا",
+        "moveCursorBottomSelect": "گسترش انتخاب تا انتهای متن",
+        "moveCursorBottom": "انتقال مکان‌نما به انتهای متن",
+        "moveCursorDown": "انتقال مکان‌نما به پایین",
+        "moveCursorDownSelect": "گسترش انتخاب به پایین",
+        "home": "پیمایش به ابتدای صفحه",
+        "end": "پیمایش به انتهای صفحه",
+        "toggleBold": "تغییر حالت پررنگ",
+        "toggleItalic": "تغییر حالت ایتالیک",
+        "toggleUnderline": "تغییر حالت زیرخط",
+        "toggleStrikethrough": "تغییر حالت خط‌خورده",
+        "toggleCode": "تغییر حالت کد درون‌خطی",
+        "toggleHighlight": "تغییر حالت برجسته‌سازی",
+        "showLinkMenu": "نمایش منوی لینک",
+        "openInlineLink": "باز کردن لینک درون‌خطی",
+        "openLinks": "باز کردن همهٔ لینک‌های انتخاب‌شده",
+        "indent": "افزایش تورفتگی",
+        "outdent": "کاهش تورفتگی",
+        "exit": "پایان ویرایش",
+        "pageUp": "پیمایش یک صفحه به بالا",
+        "pageDown": "پیمایش یک صفحه به پایین",
+        "selectAll": "انتخاب همه",
+        "pasteWithoutFormatting": "چسباندن بدون قالب‌بندی",
+        "showEmojiPicker": "نمایش انتخاب‌گر ایموجی",
+        "enterInTableCell": "ایجاد خط تازه در سلول جدول",
+        "leftInTableCell": "انتقال به سلول سمت چپ در جدول",
+        "rightInTableCell": "انتقال به سلول سمت راست در جدول",
+        "upInTableCell": "انتقال به سلول بالایی در جدول",
+        "downInTableCell": "انتقال به سلول پایینی در جدول",
+        "tabInTableCell": "رفتن به سلول بعدیِ در دسترس در جدول",
+        "shiftTabInTableCell": "رفتن به سلول قبلیِ در دسترس در جدول",
+        "backSpaceInTableCell": "ماندن در ابتدای سلول"
+      },
+      "commands": {
+        "codeBlockNewParagraph": "افزودن بند تازه در کنار بلوک کد",
+        "codeBlockIndentLines": "افزودن دو فاصله در ابتدای خط بلوک کد",
+        "codeBlockOutdentLines": "حذف دو فاصله از ابتدای خط بلوک کد",
+        "codeBlockAddTwoSpaces": "افزودن دو فاصله در محل مکان‌نما در بلوک کد",
+        "codeBlockSelectAll": "انتخاب همهٔ محتوا در بلوک کد",
+        "codeBlockPasteText": "چسباندن متن در بلوک کد",
+        "textAlignLeft": "چپ‌چین کردن متن",
+        "textAlignCenter": "وسط‌چین کردن متن",
+        "textAlignRight": "راست‌چین کردن متن"
+      },
+      "couldNotLoadErrorMsg": "بارگذاری میانبرها ممکن نشد؛ دوباره تلاش کنید.",
+      "couldNotSaveErrorMsg": "ذخیرهٔ میانبرها ممکن نشد؛ دوباره تلاش کنید."
     },
     "workspacePage": {
       "menuLabel": "فضای کاری",
@@ -2945,5 +3093,75 @@
     "formula": "فرمول",
     "rollup": "رول‌آپ (Rollup)",
     "saveFailed": "ذخیرهٔ تغییرات انجام نشد."
+  },
+  "newSettings": {
+    "myAccount": {
+      "title": "حساب و برنامه",
+      "subtitle": "نمایهٔ خود را شخصی‌سازی کنید، امنیت حساب را مدیریت کنید، به کلیدهای هوش مصنوعی دسترسی داشته باشید یا وارد حساب شوید.",
+      "profileLabel": "نام حساب و تصویر نمایه",
+      "profileNamePlaceholder": "نام خود را وارد کنید",
+      "accountSecurity": "امنیت حساب",
+      "2FA": "احراز هویت دومرحله‌ای",
+      "aiKeys": "کلیدهای هوش مصنوعی",
+      "accountLogin": "ورود به حساب",
+      "updateNameError": "به‌روزرسانی نام ناموفق بود",
+      "updateIconError": "به‌روزرسانی آیکون ناموفق بود",
+      "aboutAppFlowy": "دربارهٔ @:appName",
+      "deleteAccount": {
+        "title": "حذف حساب",
+        "subtitle": "حساب و همهٔ داده‌های خود را برای همیشه حذف کنید.",
+        "description": "حساب خود را برای همیشه حذف می‌کنید و دسترسی‌تان به همهٔ فضاهای کاری از بین می‌رود.",
+        "deleteMyAccount": "حذف حساب من",
+        "dialogTitle": "حذف حساب",
+        "dialogContent1": "آیا مطمئن هستید که می‌خواهید حساب خود را برای همیشه حذف کنید؟",
+        "dialogContent2": "این کار برگشت‌پذیر نیست. حساب شما، از جمله فضاهای کاری خصوصی، به‌طور کامل حذف می‌شود و دسترسی شما به همهٔ فضاهای کاری از بین می‌رود؛ همچنین از همهٔ فضاهای کاری اشتراکی خارج می‌شوید.",
+        "confirmHint1": "برای تأیید، «@:newSettings.myAccount.deleteAccount.confirmHint3» را تایپ کنید.",
+        "confirmHint2": "می‌دانم که این کار برگشت‌پذیر نیست و حساب و همهٔ داده‌های وابسته به آن را برای همیشه حذف می‌کند.",
+        "confirmHint3": "حساب کاربری‌ام را حذف کنید",
+        "checkToConfirmError": "برای تأیید حذف، باید تیک بزنید",
+        "failedToGetCurrentUser": "دریافت ایمیل کاربر فعلی ناموفق بود",
+        "confirmTextValidationFailed": "عبارت تأیید با «@:newSettings.myAccount.deleteAccount.confirmHint3» مطابقت ندارد",
+        "deleteAccountSuccess": "حساب با موفقیت حذف شد"
+      },
+      "password": {
+        "title": "رمز عبور",
+        "confirmPassword": "تأیید رمز عبور",
+        "changePassword": "تغییر رمز عبور",
+        "currentPassword": "رمز عبور فعلی",
+        "newPassword": "رمز عبور تازه",
+        "confirmNewPassword": "تأیید رمز عبور تازه",
+        "setupPassword": "تنظیم رمز عبور",
+        "error": {
+          "currentPasswordIsRequired": "وارد کردن رمز عبور فعلی الزامی است",
+          "newPasswordIsRequired": "وارد کردن رمز عبور تازه الزامی است",
+          "confirmPasswordIsRequired": "تأیید رمز عبور الزامی است",
+          "passwordsDoNotMatch": "رمزهای عبور با هم مطابقت ندارند",
+          "newPasswordIsSameAsCurrent": "رمز عبور تازه با رمز عبور فعلی یکسان است",
+          "currentPasswordIsIncorrect": "رمز عبور فعلی نادرست است",
+          "passwordShouldBeAtLeast6Characters": "رمز عبور باید دست‌کم {min} نویسه داشته باشد",
+          "passwordCannotBeLongerThan72Characters": "رمز عبور نمی‌تواند بیش از {max} نویسه داشته باشد"
+        },
+        "toast": {
+          "passwordUpdatedSuccessfully": "رمز عبور با موفقیت به‌روز شد",
+          "passwordUpdatedFailed": "به‌روزرسانی رمز عبور ناموفق بود",
+          "passwordSetupSuccessfully": "رمز عبور با موفقیت تنظیم شد",
+          "passwordSetupFailed": "تنظیم رمز عبور ناموفق بود"
+        },
+        "hint": {
+          "enterYourPassword": "رمز عبور خود را وارد کنید",
+          "confirmYourPassword": "رمز عبور خود را تأیید کنید",
+          "enterYourCurrentPassword": "رمز عبور فعلی خود را وارد کنید",
+          "enterYourNewPassword": "رمز عبور تازهٔ خود را وارد کنید",
+          "confirmYourNewPassword": "رمز عبور تازهٔ خود را تأیید کنید"
+        }
+      },
+      "myAccount": "حساب من",
+      "myProfile": "نمایهٔ من"
+    },
+    "syncState": {
+      "syncing": "در حال همگام‌سازی",
+      "synced": "همگام‌سازی شد",
+      "noNetworkConnected": "اتصال شبکه برقرار نیست"
+    }
   }
 }
