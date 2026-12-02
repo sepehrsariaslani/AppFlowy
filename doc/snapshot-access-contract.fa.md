@@ -7,6 +7,8 @@
 - در workspace سروری، هر درخواست ابتدا workspace فعال و نوع auth را با ServerProvider تطبیق می‌دهد، سپس `open_workspace(workspace_id)` را از UserService سرور تازه فراخوانی می‌کند و workspace/type/role پاسخ را بررسی می‌کند. پس از آن `get_document_doc_state(document_id, workspace_id)` یک `get_collab` احراز‌شده با `CollabType::Document` می‌فرستد؛ خطا، workspace اشتباه یا role ناموجود به معنی رد درخواست است. شناسهٔ workspace پس از RPC نیز دوباره کنترل می‌شود.
 - DocumentManager این guard را پیش از خواندن metadata/داده و پیش از اندازه‌گیری preview اجرا می‌کند؛ پس از خواندن metadata و بایت raw، پس از query اندازهٔ preview، و پس از decode preview دوباره آن را اجرا می‌کند. workspace مجازشده باید در همهٔ gateها یکسان بماند. `editable_document` همچنان شرط بازبودن سند است، اما منبع ACL نیست.
 - درخواست سروری عمداً فقط شناسهٔ همان سند را می‌فرستد؛ FolderManager cache، فهرست shareشدهٔ cacheشده و ancestry والدها در تصمیم Guest/server دخالت ندارند. این اجازه می‌دهد backend دسترسی مستقیم صفحهٔ تو‌در‌تو را خودش تصمیم بگیرد، بدون آنکه client لازم باشد والد غیرقابل‌خواندن را واکشی کند.
+- UI محلی اکنون فهرست و preview محدود، مقایسهٔ متن خطی دو preview کامل (حداکثر ۲۵۶ خط در هر نسخه) و restore تأییدشده را دارد. restore فقط در workspace محلی، برای سند باز، قابل‌مشاهده و بدون قفل مجاز است؛ editor writeهای در صف را پشت عملیات می‌گذارد، collab جاری را پیش از reset به‌عنوان safety snapshot ذخیره می‌کند و سپس editor را sync می‌کند. snapshot بیش از ۶۴ MiB رد می‌شود. درج safety snapshot همان سقف پنج‌تایی SQLite را اعمال می‌کند و ممکن است قدیمی‌ترین ردیف را حذف کند؛ فایل‌های رسانه‌ای جدا از collab در نسخه نیستند.
+- Restore در Server عمداً fail-closed است: `get_document_doc_state` تنها read ACL را ثابت می‌کند، نه اجازهٔ نوشتن، و backend اکنون revision/CAS یا endpoint اتمیک restore ندارد. فهرست و مقایسهٔ Server در صورت عبور از guard تازه، فقط snapshot محلی موجود روی همان دستگاه را می‌خوانند.
 
 ## آنچه هنوز از قرارداد سرویس اثبات نشده
 
@@ -15,7 +17,7 @@
 - بررسی تازهٔ پیش و پس از خواندن پنجرهٔ دسترسی را کوتاه می‌کند، اما تراکنش اتمیک ACL+خواندن نیست: revoke بلافاصله پس از آخرین gate و پیش از تحویل پاسخ هنوز یک پنجرهٔ TOCTOU دارد. offline و خطای شبکه fail-closed هستند.
 - Snapshotهای خودکار در SQLite محلی کاربر می‌مانند؛ history میان دستگاه‌ها sync نمی‌شود و server endpoint فهرست/preview snapshot وجود ندارد. چون schema provenance `workspace_id` ندارد، رفتار تاریخچه پس از انتقال همان document ID میان workspaceها باید با سیاست محصول و مهاجرت بدون افت داده روشن شود.
 
-## قرارداد لازم پیش از تاریخچهٔ ابری، diff یا restore
+## قرارداد لازم پیش از تاریخچهٔ ابری، diff یا restore سروری
 
 هر API باید principal را از token سرور بگیرد و ورودی canonical آن دقیقاً `(workspace_id, document_id, snapshot_id)` باشد. backend باید برای همان document هدف، در همان درخواست، عضویت workspace یا share فعال را بررسی کند؛ هیچ تصمیمی از `is_open`، local cache، فهرست share قدیمی یا خواندن ancestor نباید جای ACL جاری را بگیرد.
 
@@ -25,4 +27,4 @@
 - **restore:** تا وجود endpoint و مجوز ویرایش، UI عرضه نشود. عملیات باید ACL و lock را همان لحظه بررسی کند، `expected_document_revision` را برای compare-and-swap بگیرد، restore را اتمیک انجام دهد، snapshot/revision جدید بسازد و actor، زمان، revision قبل/بعد و idempotency key را ثبت کند. تاریخچهٔ قبلی immutable بماند و خطای revision متعارض بدون نوشتن داده برگردد.
 - **سازگاری داده:** ردیف server snapshot باید workspace، document و snapshot را با foreign key/constraint یکتا مقید کند؛ مهاجرت محلی فعلی باید IDها، بایت‌ها و ترتیب retention را حفظ کند و تا وقتی provenance قدیمی قابل تعیین نیست، snapshot را به workspace دلخواه نسبت ندهد.
 
-UI فعلیِ فهرست و متن preview فقط local snapshots را نمایش می‌دهد. قرارداد بالا backend جدید را پیشنهاد می‌کند، نه قابلیتی که اکنون اجرا شده باشد؛ تا پیاده‌سازی و QA چندکاربرهٔ سرور، diff و restore به UI افزوده نمی‌شوند.
+فهرست/preview/diff محلی و restore محلی در این شاخه پیاده شده‌اند. قرارداد بالا برای تاریخچهٔ ابری و diff/restore سروری پیشنهاد است، نه قابلیت اجراشده؛ restore سرور تا نوشتن ACL جاری و revision/CAS fail-closed می‌ماند. semantics مهمان/اشتراک مستقیم یا تودرتو، revoke در Cloud، پنجرهٔ TOCTOU و codegen/runtime هنوز QA نشده‌اند.

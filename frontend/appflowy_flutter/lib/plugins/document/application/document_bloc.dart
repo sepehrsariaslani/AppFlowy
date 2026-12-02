@@ -88,6 +88,8 @@ class DocumentBloc extends Bloc<DocumentEvent, DocumentState> {
   late final DocumentRules _documentRules;
 
   StreamSubscription? _transactionSubscription;
+  Future<void> _pendingEditorWrites = Future<void>.value();
+  Object? _lastEditorWriteError;
 
   bool isClosing = false;
 
@@ -103,6 +105,31 @@ class DocumentBloc extends Bloc<DocumentEvent, DocumentState> {
     final userProfilePB = state.userProfilePB;
     final type = userProfilePB?.workspaceType ?? WorkspaceTypePB.LocalW;
     return type == WorkspaceTypePB.LocalW;
+  }
+
+  bool get canRestoreSnapshotLocally =>
+      state.userProfilePB?.workspaceType == WorkspaceTypePB.LocalW;
+
+  /// Serialize a document operation with editor transactions.
+  /// Snapshot restore uses this barrier so writes emitted during the restore
+  /// cannot race the backend reset or its editor refresh.
+  Future<T> runAfterPendingEditorWrites<T>(Future<T> Function() operation) {
+    final result = _pendingEditorWrites
+        .then((_) {
+          if (_lastEditorWriteError != null) {
+            throw StateError(
+              'A previous editor write failed; refresh the document before retrying.',
+            );
+          }
+          return operation();
+        });
+    _pendingEditorWrites = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        Log.error('Queued document operation failed: $error');
+      },
+    );
+    return result;
   }
 
   @override
@@ -284,22 +311,33 @@ class DocumentBloc extends Bloc<DocumentEvent, DocumentState> {
           );
         }
 
-        // apply transaction to backend
-        await _transactionAdapter.apply(transaction, editorState);
+        final pendingWrite = _pendingEditorWrites.then((_) async {
+          try {
+            // apply transaction to backend
+            await _transactionAdapter.apply(transaction, editorState);
 
-        // check if the document is empty.
-        await _documentRules.applyRules(value: value);
+            // check if the document is empty.
+            await _documentRules.applyRules(value: value);
 
-        if (enableDocumentInternalLog) {
-          Log.trace(
-            '[TransactionAdapter] 4. transaction after apply: ${transaction.hashCode}',
-          );
-        }
+            if (enableDocumentInternalLog) {
+              Log.trace(
+                '[TransactionAdapter] 4. transaction after apply: ${transaction.hashCode}',
+              );
+            }
 
-        if (!isClosed) {
-          // ignore: invalid_use_of_visible_for_testing_member
-          emit(state.copyWith(isDocumentEmpty: editorState.document.isEmpty));
-        }
+            if (!isClosed) {
+              // ignore: invalid_use_of_visible_for_testing_member
+              emit(
+                state.copyWith(isDocumentEmpty: editorState.document.isEmpty),
+              );
+            }
+          } catch (error) {
+            _lastEditorWriteError = error;
+            Log.error('Document editor write failed: $error');
+          }
+        });
+        _pendingEditorWrites = pendingWrite;
+        await pendingWrite;
       },
     );
 
@@ -410,8 +448,9 @@ class DocumentBloc extends Bloc<DocumentEvent, DocumentState> {
     );
   }
 
-  Future<void> forceReloadDocumentState() {
-    return _documentCollabAdapter.syncV3();
+  Future<void> forceReloadDocumentState() async {
+    await _documentCollabAdapter.syncV3();
+    _lastEditorWriteError = null;
   }
 
   // this is only used for debug mode

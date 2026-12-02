@@ -73,6 +73,10 @@ impl DocumentSnapshotAccessService for DocumentTestSnapshotAccess {
   async fn authorize_snapshot_read(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
     Ok(self.workspace_id)
   }
+
+  async fn authorize_snapshot_restore(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    Ok(self.workspace_id)
+  }
 }
 
 impl Deref for DocumentTest {
@@ -288,6 +292,14 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _snapshot_id: &str,
   ) -> FlowyResult<usize> {
     todo!()
+  }
+
+  fn create_document_snapshot(
+    &self,
+    _document_id: &str,
+    _encoded_v1: Vec<u8>,
+  ) -> FlowyResult<()> {
+    Ok(())
   }
 }
 

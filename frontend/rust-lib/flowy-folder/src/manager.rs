@@ -731,6 +731,39 @@ impl FolderManager {
     Ok(())
   }
 
+  /// Confirms that a local document is visible and unlocked before restoring
+  /// one of its locally stored snapshots.
+  pub async fn ensure_local_document_snapshot_restore_access(
+    &self,
+    workspace_id: &Uuid,
+    document_id: &str,
+  ) -> FlowyResult<()> {
+    self
+      .ensure_local_document_snapshot_access(workspace_id, document_id)
+      .await?;
+
+    let lock = self
+      .mutex_folder
+      .load_full()
+      .ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    if folder.get_workspace_id() != Some(*workspace_id) {
+      return Err(FlowyError::record_not_found());
+    }
+    let view = folder
+      .get_view(document_id)
+      .ok_or_else(FlowyError::record_not_found)?;
+    if view.is_locked.unwrap_or(false) {
+      return Err(FlowyError::view_is_locked());
+    }
+    drop(folder);
+
+    if self.user.workspace_id()? != *workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
+  }
+
   /// Retrieves the view corresponding to the specified view ID.
   ///
   /// It is important to note that if the target view contains child views,

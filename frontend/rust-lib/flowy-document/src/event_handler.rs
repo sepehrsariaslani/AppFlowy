@@ -277,6 +277,17 @@ pub(crate) async fn get_snapshot_preview_handler(
   data_result_ok(preview)
 }
 
+pub(crate) async fn restore_snapshot_handler(
+  data: AFPluginData<DocumentSnapshotPreviewPayloadPB>,
+  manager: AFPluginState<Weak<DocumentManager>>,
+) -> FlowyResult<()> {
+  let manager = upgrade_document(manager)?;
+  let params: DocumentSnapshotPreviewParams = data.into_inner().try_into()?;
+  manager
+    .restore_document_snapshot(&params.document_id, &params.snapshot_id)
+    .await
+}
+
 impl From<BlockActionPB> for BlockAction {
   fn from(pb: BlockActionPB) -> Self {
     Self {

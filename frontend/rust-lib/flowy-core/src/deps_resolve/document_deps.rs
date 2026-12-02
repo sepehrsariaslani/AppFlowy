@@ -1,7 +1,8 @@
-use crate::deps_resolve::CollabSnapshotSql;
+use crate::deps_resolve::{CollabSnapshotRow, CollabSnapshotSql};
 use crate::server_layer::ServerProvider;
 use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use collab_integrate::CollabKVDB;
+use collab_entity::CollabType;
 use flowy_document::entities::{DocumentSnapshotData, DocumentSnapshotMeta};
 use flowy_document::manager::{
   DocumentManager, DocumentSnapshotAccessService, DocumentSnapshotService, DocumentUserService,
@@ -123,6 +124,50 @@ impl DocumentSnapshotAccessService for DocumentSnapshotAccessImpl {
     }
     Ok(workspace_id)
   }
+
+  async fn authorize_snapshot_restore(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let authenticate_user = self
+      .authenticate_user
+      .upgrade()
+      .ok_or_else(|| FlowyError::internal().with_context("UserSession is unavailable"))?;
+    let workspace = authenticate_user.get_active_user_workspace()?;
+    let workspace_id = Uuid::parse_str(&workspace.id)?;
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+
+    let expected_auth_type = AuthType::from(workspace.workspace_type);
+    if self.server_provider.get_auth_type() != expected_auth_type {
+      return Err(Self::deny_document_access());
+    }
+
+    match workspace.workspace_type {
+      WorkspaceType::Local => {
+        let folder_manager = self
+          .folder_manager
+          .upgrade()
+          .ok_or_else(FlowyError::ref_drop)?;
+        folder_manager
+          .ensure_local_document_snapshot_restore_access(
+            &workspace_id,
+            &document_id.to_string(),
+          )
+          .await?;
+      },
+      WorkspaceType::Server => {
+        // A successful document read is not proof of write permission. Keep
+        // restore disabled until the server offers a fresh write-ACL and
+        // revision/CAS contract for this document.
+        return Err(FlowyError::not_support()
+          .with_context("Snapshot restore requires a server write authorization contract"));
+      },
+    }
+
+    if authenticate_user.workspace_id()? != workspace_id {
+      return Err(Self::deny_document_access());
+    }
+    Ok(workspace_id)
+  }
 }
 
 struct DocumentSnapshotImpl(Weak<AuthenticateUser>);
@@ -188,6 +233,22 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
         FlowyError::record_not_found()
           .with_context(format!("Snapshot {} not found", snapshot_id))
       })
+  }
+
+  fn create_document_snapshot(
+    &self,
+    document_id: &str,
+    encoded_v1: Vec<u8>,
+  ) -> FlowyResult<()> {
+    let authenticate_user = self.get_authenticate_user()?;
+    let uid = authenticate_user.user_id()?;
+    let mut db = authenticate_user.get_sqlite_connection(uid)?;
+    let row = CollabSnapshotRow::new(
+      document_id.to_string(),
+      CollabType::Document.to_string(),
+      encoded_v1,
+    );
+    CollabSnapshotSql::create(row, &mut db)
   }
 }
 

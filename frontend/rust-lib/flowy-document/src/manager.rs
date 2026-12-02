@@ -7,9 +7,9 @@ use collab::core::collab_plugin::CollabPersistence;
 use collab::core::origin::CollabOrigin;
 use collab::entity::EncodedCollab;
 use collab::lock::RwLock;
-use collab::preclude::Collab;
+use collab::preclude::{Collab, Map, MapExt, MapRef};
 use collab_document::blocks::DocumentData;
-use collab_document::document::Document;
+use collab_document::document::{Document, DocumentBody};
 use collab_document::document_awareness::DocumentAwarenessState;
 use collab_document::document_awareness::DocumentAwarenessUser;
 use collab_document::document_data::default_document_data;
@@ -45,6 +45,7 @@ const SNAPSHOT_PREVIEW_MAX_BLOCKS: usize = 120;
 const SNAPSHOT_PREVIEW_MAX_DELTA_BYTES: usize = 256 * 1024;
 const SNAPSHOT_PREVIEW_MAX_DELTA_OPS: usize = 512;
 const SNAPSHOT_PREVIEW_MAX_TEXT_CHARS: usize = 6_000;
+const SNAPSHOT_RESTORE_MAX_ENCODED_BYTES: usize = 64 * 1024 * 1024;
 
 pub trait DocumentUserService: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
@@ -69,6 +70,11 @@ pub trait DocumentSnapshotService: Send + Sync {
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<usize>;
+  fn create_document_snapshot(
+    &self,
+    document_id: &str,
+    encoded_v1: Vec<u8>,
+  ) -> FlowyResult<()>;
 }
 
 /// Validates current workspace and document access before local snapshot data
@@ -76,6 +82,7 @@ pub trait DocumentSnapshotService: Send + Sync {
 #[async_trait]
 pub trait DocumentSnapshotAccessService: Send + Sync {
   async fn authorize_snapshot_read(&self, document_id: &Uuid) -> FlowyResult<Uuid>;
+  async fn authorize_snapshot_restore(&self, document_id: &Uuid) -> FlowyResult<Uuid>;
 }
 
 pub struct DocumentManager {
@@ -131,6 +138,27 @@ impl DocumentManager {
     expected_workspace_id: &Uuid,
   ) -> FlowyResult<()> {
     let workspace_id = self.authorize_snapshot_read(document_id).await?;
+    if &workspace_id != expected_workspace_id {
+      return Err(FlowyError::record_not_found());
+    }
+    Ok(())
+  }
+
+  async fn authorize_snapshot_restore(&self, document_id: &Uuid) -> FlowyResult<Uuid> {
+    let workspace_id = self
+      .snapshot_access_service
+      .authorize_snapshot_restore(document_id)
+      .await?;
+    self.editable_document(document_id).await?;
+    Ok(workspace_id)
+  }
+
+  async fn reauthorize_snapshot_restore(
+    &self,
+    document_id: &Uuid,
+    expected_workspace_id: &Uuid,
+  ) -> FlowyResult<()> {
+    let workspace_id = self.authorize_snapshot_restore(document_id).await?;
     if &workspace_id != expected_workspace_id {
       return Err(FlowyError::record_not_found());
     }
@@ -566,6 +594,80 @@ impl DocumentManager {
     })
   }
 
+  /// Restore a local snapshot as a new document transaction.
+  /// The current document state is saved as a safety snapshot before it changes.
+  pub async fn restore_document_snapshot(
+    &self,
+    document_id: &Uuid,
+    snapshot_id: &str,
+  ) -> FlowyResult<()> {
+    let authorized_workspace_id = self.authorize_snapshot_restore(document_id).await?;
+    let document_id_string = document_id.to_string();
+    let encoded_size = self
+      .snapshot_service
+      .get_document_snapshot_size(&document_id_string, snapshot_id)?;
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+    if encoded_size > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Snapshot is too large to restore safely"));
+    }
+
+    let snapshot = self
+      .snapshot_service
+      .get_document_snapshot(&document_id_string, snapshot_id)?;
+    if snapshot.object_id != document_id_string {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot does not belong to the requested document"));
+    }
+    if snapshot.encoded_v1.len() > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Snapshot is too large to restore safely"));
+    }
+
+    let decode_document_id = document_id_string.clone();
+    let snapshot_data = tokio::task::spawn_blocking(move || {
+      decode_snapshot_document(&decode_document_id, snapshot.encoded_v1)
+    })
+    .await??;
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+
+    let document = self.editable_document(document_id).await?;
+    let mut document = document.write().await;
+    if document.get_page_id().as_deref() != Some(document_id_string.as_str())
+      || snapshot_data.page_id != document_id_string
+    {
+      return Err(FlowyError::record_not_found()
+        .with_context("Snapshot page does not match the requested document"));
+    }
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+
+    // Keep an immediately recoverable copy before any document mutation. The
+    // SQLite transaction also enforces the existing five-snapshot retention.
+    let current_state = document
+      .encode_collab()
+      .map_err(internal_error)?
+      .doc_state
+      .to_vec();
+    self
+      .snapshot_service
+      .create_document_snapshot(&document_id_string, current_state)?;
+
+    // Recheck after the backup write and immediately before applying the
+    // restore. Server workspaces are rejected by the access service until a
+    // fresh server-side write ACL and revision/CAS contract exists.
+    self
+      .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
+      .await?;
+    restore_document_data(&mut document, snapshot_data)?;
+    Ok(())
+  }
+
   #[instrument(level = "debug", skip_all, err)]
   pub async fn upload_file(
     &self,
@@ -650,6 +752,55 @@ fn decode_snapshot_preview(
   let document = Document::open(collab).map_err(internal_error)?;
   let data = document.get_document_data().map_err(internal_error)?;
   Ok(bounded_snapshot_text(&data))
+}
+
+fn decode_snapshot_document(
+  document_id: &str,
+  encoded_v1: Vec<u8>,
+) -> FlowyResult<DocumentData> {
+  let collab = Collab::new_with_source(
+    CollabOrigin::Empty,
+    document_id,
+    DataSource::DocStateV1(encoded_v1),
+    vec![],
+    true,
+  )
+  .map_err(internal_error)?;
+  let document = Document::open(collab).map_err(internal_error)?;
+  let data = document.get_document_data().map_err(internal_error)?;
+  if data.page_id != document_id {
+    return Err(FlowyError::record_not_found()
+      .with_context("Snapshot page does not match the requested document"));
+  }
+  Ok(data)
+}
+
+fn restore_document_data(
+  document: &mut Document,
+  data: DocumentData,
+) -> FlowyResult<()> {
+  let mut body = DocumentBody::from_collab(document)
+    .ok_or_else(|| FlowyError::record_not_found())?;
+  let mut txn = document.transact_mut();
+  let meta = body
+    .root
+    .get_with_txn::<_, MapRef>(&txn, "meta")
+    .ok_or_else(|| FlowyError::internal().with_context("Document metadata is missing"))?;
+  let text_map = meta
+    .get_with_txn::<_, MapRef>(&txn, "text_map")
+    .ok_or_else(|| FlowyError::internal().with_context("Document text map is missing"))?;
+  let old_text_ids = text_map
+    .iter(&txn)
+    .map(|(key, _)| key.to_string())
+    .collect::<Vec<_>>();
+  for text_id in old_text_ids {
+    text_map.remove(&mut txn, &text_id);
+  }
+
+  body
+    .reset_with_data(&mut txn, Some(data))
+    .map_err(internal_error)?;
+  Ok(())
 }
 
 fn bounded_snapshot_text(data: &DocumentData) -> (String, bool) {
