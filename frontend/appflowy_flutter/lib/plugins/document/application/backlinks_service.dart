@@ -100,8 +100,11 @@ class BacklinksService {
     final scope = await _readScope();
     if (scope == null) throw StateError('Backlinks require a local workspace');
 
+    var invalidated = false;
     Future<void> checkScope() async {
-      if (shouldCancel?.call() == true || await _readScope() != scope) {
+      if (invalidated || shouldCancel?.call() == true ||
+          await _readScope() != scope || shouldCancel?.call() == true) {
+        invalidated = true;
         throw StateError('Backlink scan context changed');
       }
     }
@@ -140,8 +143,9 @@ class BacklinksService {
             await checkScope();
             final document = await _readDocument(view.id);
             await checkScope();
-            if (document == null || document.pageId != view.id ||
-                !await _canReadPage(view.id)) {
+            // pageId is the root block ID of the returned document, not
+            // necessarily the folder view ID used to request the document.
+            if (document == null || !await _canReadPage(view.id)) {
               unavailableCount++;
             } else {
               await checkScope();

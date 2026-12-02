@@ -30,6 +30,19 @@ void main() {
     ), 1);
   });
 
+  test('returns a readable source with an independent document root ID', () async {
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => [page('target'), page('source')],
+      canReadPage: (_) async => true,
+      readDocument: (_) async => document('root-block-id'),
+    );
+    final result = await service.findForPage(targetViewId: 'target');
+    expect(result.references.single.view.id, 'source');
+    expect(result.references.single.blockCount, 1);
+    expect(result.scope, scope);
+  });
+
   test('does not read denied pages or publish revoked pages', () async {
     final reads = <String>[];
     final access = <String>{'target', 'allowed'};
