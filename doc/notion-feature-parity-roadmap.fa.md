@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — پیش‌بررسی نقش workspace برای candidate
+
+- `preflight_unverified_list_settings` فقط وقتی کنترل دسترسی workspace در تنظیمات فعال است، نقش Member را با مسیر strong پیش و پس از آماده‌سازی candidate بررسی می‌کند. شناسهٔ نامعتبر، policy ناموفق و پیکربندی غیرفعال رد می‌شوند. هویت uid باید از احراز هویت caller بیاید و خود این تابع هویت را تأیید نمی‌کند.
+- این پیش‌بررسی مجوز صفحه یا اجازهٔ commit نیست: provider قدیمی collab فقط نقش workspace را می‌سنجد؛ ACL صفحه، snapshot معتبر، نسل stream و تغییر هم‌زمان policy/قفل هنوز بازند. route متصل نشده و هیچ داده‌ای ذخیره نمی‌شود. فایل‌های `services/cloud-legacy/src/biz/workspace/list_settings_preflight.rs` و `mod.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: قرارداد ACL صفحه و تضمین snapshot/نسل و revalidation اتمیک پیش از endpoint.
+
+
 ## P04.01 — قرارداد درخواست تغییر تنظیمات List
 
 - parser مستقل درخواست سرور برای یک تغییر نوع‌دار List اضافه شد: `expected_extra` حتی در حالت null باید صریح باشد، نوع و مقدار تغییر الزامی‌اند و فیلد ناشناخته، کلید تکراری، شناسهٔ نامعتبر/تکراری و اندازهٔ بیش از حد رد می‌شوند. محدودیت‌های شناسه و metadata با patch مشترک‌اند؛ درخواست چند تغییر هم‌زمان یا مقدار بدون نوع پذیرفته نمی‌شود.
