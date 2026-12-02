@@ -118,6 +118,9 @@
     },
     "feedback": "بازخورد"
   },
+  "breadcrumbs": {
+    "label": "مسیر صفحات"
+  },
   "menuAppHeader": {
     "moreButtonToolTip": "حذف، تغییر نام، و موارد دیگر...",
     "addPageTooltip": "یک صفحه در داخل اضافه کنید",

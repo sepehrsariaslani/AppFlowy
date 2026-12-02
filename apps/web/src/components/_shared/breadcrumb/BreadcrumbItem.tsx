@@ -1,7 +1,5 @@
 import { Tooltip } from '@mui/material';
-import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
 
 import { UIVariant, View } from '@/application/types';
 import { notify } from '@/components/_shared/notify';
@@ -14,11 +12,15 @@ import { useBreadcrumbTitle } from './useBreadcrumbTitle';
 function BreadcrumbItem({
   crumb,
   disableClick = false,
+  current = false,
+  onNavigate,
   toView,
   variant,
 }: {
   crumb: View;
   disableClick?: boolean;
+  current?: boolean;
+  onNavigate?: () => void;
   toView?: (viewId: string) => Promise<void>;
   variant?: UIVariant;
 }) {
@@ -27,38 +29,25 @@ function BreadcrumbItem({
 
   const { t } = useTranslation();
 
-  const className = useMemo(() => {
-    const classList = ['flex', 'items-center', 'gap-1.5', 'text-sm', 'overflow-hidden', 'max-sm:text-base'];
-
-    if (!disableClick && !extra?.is_space) {
-      if ((is_published && variant === 'publish') || variant === 'app') {
-        classList.push('cursor-pointer hover:text-text-primary hover:underline');
-      } else {
-        classList.push('flex-1');
-      }
+  const canNavigate = !!toView && !disableClick && !extra?.is_space &&
+    (variant !== UIVariant.Publish || is_published);
+  const className = 'flex min-w-0 items-center gap-1.5 overflow-hidden text-sm max-sm:text-base';
+  const testId = `breadcrumb-item-${name?.toLowerCase().replace(/\s+/g, '-')}`;
+  const navigate = async () => {
+    if (!canNavigate || !toView) return;
+    onNavigate?.();
+    try {
+      // The URL's selected database tab belongs to the current page, not
+      // to the ancestor that the user explicitly selected.
+      await toView(view_id);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } catch (e: any) {
+      notify.error(e.message);
     }
+  };
 
-    return classList.join(' ');
-  }, [disableClick, extra?.is_space, is_published, variant]);
-
-  const [search] = useSearchParams();
-
-  return (
-    <div
-      data-testid={`breadcrumb-item-${name?.toLowerCase().replace(/\s+/g, '-')}`}
-      className={className}
-      onClick={async () => {
-        if (disableClick || extra?.is_space || (!is_published && variant === 'publish')) return;
-        const subviewId = search.get('v');
-
-        try {
-          await toView?.(subviewId || view_id);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } catch (e: any) {
-          notify.error(e.message);
-        }
-      }}
-    >
+  const content = (
+    <>
       {extra && extra.is_space ? (
         <SpaceIcon
           className={'!h-5 !w-5'}
@@ -75,6 +64,21 @@ function BreadcrumbItem({
         </span>
       </Tooltip>
       {!(extra?.database_id && !extra?.is_database_container) && <PublishIcon variant={variant} view={crumb} />}
+    </>
+  );
+
+  return canNavigate ? (
+    <button
+      type='button'
+      data-testid={testId}
+      className={`${className} cursor-pointer text-start hover:text-text-primary hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-1px]`}
+      onClick={navigate}
+    >
+      {content}
+    </button>
+  ) : (
+    <div data-testid={testId} className={className} aria-current={current ? 'page' : undefined}>
+      {content}
     </div>
   );
 }
