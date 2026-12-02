@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## سایت معرفی و فروش — ۲ دسامبر ۲۰۲۶
+
+- به درخواست کاربر و با اعلام او مبنی بر داشتن اجازه، snapshot مخزن رسمی `AppFlowy-Website@4bc92b9d` در `apps/website/` اضافه شد؛ در upstream فایل مجوز مشخصی پیدا نشد. راهنما و جدول مبدأها به‌روز شدند.
+- سایت با برند و سرویس‌های رسمی وارد شده است؛ پیکربندی دامنه، ترجمه، قیمت، حساب و درگاه فروش محصول شخصی و QA عملیاتی باقی‌اند. build، نصب dependency و تست اجرا نشده‌اند.
+
+
 ## ساختار monorepo — ۲ دسامبر ۲۰۲۶
 
 - به درخواست کاربر، ۱۶ snapshot رسمی با subtree به پوشه‌های `apps/`, `services/`, `packages/`, `integrations/`, `clients/`, `templates/` و `docs/` اضافه شد. مبدأ و commit هرکدام در `scripts/monorepo/upstreams.csv` و نحوهٔ به‌روزرسانی و محدودیت‌ها در `doc/monorepo-guide.fa.md` است.

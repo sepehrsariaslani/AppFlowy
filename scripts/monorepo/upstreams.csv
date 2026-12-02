@@ -15,3 +15,4 @@ apps/web-clipper,AppFlowy-Web-Clipper,main,404c91b18f1d7ef7b3f7175435ae0fa37422b
 apps/chat,AppFlowy-Chat,main,2687766b62911f3ceb300a617bc7510f4b59d83b,AGPL-3.0
 integrations/ai-plugins,appflowy-ai-plugins,main,318a8c81cab86418fa3e71cc8e03b7cb874378a6,AGPL-3.0
 docs/upstream-appflowy,AppFlowy-Docs,main,6917d6d65aa43755244b29f2f13c61ed1725b2c6,CC BY-SA 4.0
+apps/website,AppFlowy-Website,main,4bc92b9d2b3211cce95ef30020483ae6afb68728,Permission reported by user; no license file found
