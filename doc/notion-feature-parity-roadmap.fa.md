@@ -582,3 +582,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - Formula هنوز `name()`/`email()` و ورودی‌های Person، Created By/Edited By و Unique ID را ندارد. Rollup قالب عدد و اعشار، aggregate کل ستون و query sort/filter/group ندارد.
 - مرجع: [Formula syntax & functions](https://www.notion.com/help/formula-syntax)، [Relations & rollups](https://www.notion.com/help/relations-and-rollups). مدل native، نسخه‌بندی metadata و سازگاری کلاینت قدیمی پیش‌نیاز تغییر داده‌ماندگار است.
+
+### P05 — آموزش عملگرهای Formula (۲ دسامبر ۲۰۲۶)
+
+- راهنمای editor پنج عملگر `%`، `^`، `&&`، `||` و `!` را با برچسب فارسی/انگلیسی و نمونهٔ قابل‌درج نشان می‌دهد؛ رفتار parser دست‌نخورده است.
