@@ -45,6 +45,8 @@ enum DatabaseChartHeight {
       };
 }
 
+const int databaseChartMaxVisibleGroups = 200;
+
 enum DatabaseChartDonutDataLabelMode {
   none,
   category,
@@ -105,7 +107,7 @@ class ChartViewSettings {
     this.donutCategoryColors = const {},
     this.seriesColors = const {},
     this.hiddenSeriesKeys = const [],
-    this.hiddenDonutCategoryKeys = const [],
+    this.hiddenGroupKeys = const [],
     this.chartHeight = DatabaseChartHeight.medium,
     this.xAxisName,
     this.yAxisName,
@@ -198,9 +200,10 @@ class ChartViewSettings {
           settings['hidden_series_keys'],
           limit: 8,
         ),
-        hiddenDonutCategoryKeys: _parseStringList(
-          settings['hidden_donut_category_keys'],
-          limit: 100,
+        hiddenGroupKeys: _parseStringList(
+          settings['hidden_group_keys'] ??
+              settings['hidden_donut_category_keys'],
+          limit: databaseChartMaxVisibleGroups,
         ),
         chartHeight: DatabaseChartHeight.values.firstWhere(
           (candidate) => candidate.name == settings['chart_height'],
@@ -233,7 +236,7 @@ class ChartViewSettings {
   final Map<String, DatabaseChartDonutCategoryColor> donutCategoryColors;
   final Map<String, DatabaseChartSeriesColor> seriesColors;
   final List<String> hiddenSeriesKeys;
-  final List<String> hiddenDonutCategoryKeys;
+  final List<String> hiddenGroupKeys;
   final DatabaseChartHeight chartHeight;
   final String? xAxisName;
   final String? yAxisName;
@@ -274,7 +277,7 @@ class ChartViewSettings {
     Map<String, DatabaseChartDonutCategoryColor>? donutCategoryColors,
     Map<String, DatabaseChartSeriesColor>? seriesColors,
     List<String>? hiddenSeriesKeys,
-    List<String>? hiddenDonutCategoryKeys,
+    List<String>? hiddenGroupKeys,
     DatabaseChartHeight? chartHeight,
     String? xAxisName,
     bool clearXAxisName = false,
@@ -314,8 +317,7 @@ class ChartViewSettings {
         donutCategoryColors: donutCategoryColors ?? this.donutCategoryColors,
         seriesColors: seriesColors ?? this.seriesColors,
         hiddenSeriesKeys: hiddenSeriesKeys ?? this.hiddenSeriesKeys,
-        hiddenDonutCategoryKeys:
-            hiddenDonutCategoryKeys ?? this.hiddenDonutCategoryKeys,
+        hiddenGroupKeys: hiddenGroupKeys ?? this.hiddenGroupKeys,
         chartHeight: chartHeight ?? this.chartHeight,
         xAxisName: clearXAxisName ? null : xAxisName ?? this.xAxisName,
         yAxisName: clearYAxisName ? null : yAxisName ?? this.yAxisName,
@@ -362,9 +364,9 @@ class ChartViewSettings {
           },
         if (hiddenSeriesKeys.isNotEmpty)
           'hidden_series_keys': hiddenSeriesKeys.take(8).toList(),
-        if (hiddenDonutCategoryKeys.isNotEmpty)
-          'hidden_donut_category_keys':
-              hiddenDonutCategoryKeys.take(100).toList(),
+        if (hiddenGroupKeys.isNotEmpty)
+          'hidden_group_keys':
+              hiddenGroupKeys.take(databaseChartMaxVisibleGroups).toList(),
         'chart_height': chartHeight.name,
         if (xAxisName != null) 'x_axis_name': xAxisName,
         if (yAxisName != null) 'y_axis_name': yAxisName,

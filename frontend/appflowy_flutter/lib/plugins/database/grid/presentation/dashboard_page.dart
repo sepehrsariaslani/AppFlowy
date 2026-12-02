@@ -238,8 +238,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (card.chart.hiddenSeriesKeys.isEmpty) {
       chart.remove('hidden_series_keys');
     }
-    if (card.chart.hiddenDonutCategoryKeys.isEmpty) {
-      chart.remove('hidden_donut_category_keys');
+    chart.remove('hidden_donut_category_keys');
+    if (card.chart.hiddenGroupKeys.isEmpty) {
+      chart.remove('hidden_group_keys');
     }
     merged['chart'] = chart;
     return merged;

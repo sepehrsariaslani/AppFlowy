@@ -148,7 +148,7 @@ class _ChartPageState extends State<ChartPage> {
   final Map<String, Map<String, Object?>> _cellValuesByRowId = {};
   int? _hoveredPoint;
   final Map<String, bool> _seriesVisibilityOverrides = {};
-  final Map<String, bool> _donutVisibilityOverrides = {};
+  final Map<String, bool> _groupVisibilityOverrides = {};
   bool _advancedControls = false;
   final Map<String, CellListener> _cellListeners = {};
   String? _loadSignature;
@@ -171,9 +171,9 @@ class _ChartPageState extends State<ChartPage> {
         _seriesVisibilityOverrides,
       );
 
-  Set<String> get _hiddenDonutCategoryKeys => _effectiveHiddenKeys(
-        _settings.hiddenDonutCategoryKeys,
-        _donutVisibilityOverrides,
+  Set<String> get _hiddenGroupKeys => _effectiveHiddenKeys(
+        _settings.hiddenGroupKeys,
+        _groupVisibilityOverrides,
       );
 
   Set<String> _effectiveHiddenKeys(
@@ -196,7 +196,7 @@ class _ChartPageState extends State<ChartPage> {
     final hide = !_hiddenSeriesKeys.contains(key);
     _hoveredPoint = null;
     if (_canEdit) {
-      final next = _settings.hiddenSeriesKeys.toSet();
+      final next = _hiddenSeriesKeys.toSet();
       if (hide) {
         next.add(key);
         if (next.length > 8) next.remove(next.first);
@@ -212,25 +212,27 @@ class _ChartPageState extends State<ChartPage> {
     setState(() => _seriesVisibilityOverrides[key] = hide);
   }
 
-  void _toggleDonutCategoryVisibility(_ChartPoint point) {
+  void _toggleGroupVisibility(_ChartPoint point) {
     final key = point.categoryKey;
-    final hide = !_hiddenDonutCategoryKeys.contains(key);
+    final hide = !_hiddenGroupKeys.contains(key);
     _hoveredPoint = null;
     if (_canEdit) {
-      final next = _settings.hiddenDonutCategoryKeys.toSet();
+      final next = _hiddenGroupKeys.toSet();
       if (hide) {
         next.add(key);
-        if (next.length > 100) next.remove(next.first);
+        if (next.length > databaseChartMaxVisibleGroups) {
+          next.remove(next.first);
+        }
       } else {
         next.remove(key);
       }
-      _donutVisibilityOverrides.remove(key);
+      _groupVisibilityOverrides.remove(key);
       unawaited(_saveSettings(
-        _settings.copyWith(hiddenDonutCategoryKeys: next.toList()),
+        _settings.copyWith(hiddenGroupKeys: next.toList()),
       ));
       return;
     }
-    setState(() => _donutVisibilityOverrides[key] = hide);
+    setState(() => _groupVisibilityOverrides[key] = hide);
   }
   Timer? _chartRefreshTimer;
 
@@ -256,7 +258,7 @@ class _ChartPageState extends State<ChartPage> {
         !const SetEquality<String>().equals(widget.sourceComputedFieldIds, oldWidget.sourceComputedFieldIds)) &&
         !_isSavingSettings) {
       _seriesVisibilityOverrides.clear();
-      _donutVisibilityOverrides.clear();
+      _groupVisibilityOverrides.clear();
       if (oldWidget.cardSettings?.sourceViewId != next.sourceViewId) {
         _hoveredPoint = null;
       }
@@ -364,6 +366,14 @@ class _ChartPageState extends State<ChartPage> {
               onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
               icon: Badge(isLabelVisible: _settings.filters.hasConditions,
                 label: Text('${_settings.filters.ruleCount}'), child: const Icon(Icons.filter_list, size: 18))),
+            if (!isNumber)
+              IconButton(
+                tooltip: 'databaseChart.visibleGroups'.tr(),
+                onPressed: points.isEmpty
+                    ? null
+                    : () => unawaited(_editVisibleGroups(points)),
+                icon: const Icon(Icons.visibility_outlined, size: 18),
+              ),
             IconButton(tooltip: 'databaseChart.settingsTitle'.tr(), icon: const Icon(Icons.tune, size: 18),
               onPressed: editable ? () => unawaited(_showChartSettings(groupFields, numberFields, groupField)) : null),
             if (editable) IconButton(tooltip: 'databaseChart.advancedControls'.tr(),
@@ -1055,6 +1065,80 @@ class _ChartPageState extends State<ChartPage> {
     await _saveSettings(_settings.copyWith(filters: result));
   }
 
+  Future<void> _editVisibleGroups(List<_ChartPoint> points) async {
+    final initialSettings = _settings;
+    final initialGeneration = _loadGeneration;
+    final hidden = _hiddenGroupKeys.toSet();
+    final result = await showDatabaseFeatureDialog<Set<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text('databaseChart.visibleGroups'.tr()),
+          content: SizedBox(
+            width: math.min(420, MediaQuery.sizeOf(context).width - 48)
+                .toDouble(),
+            height: math.min(480, MediaQuery.sizeOf(context).height * .55)
+                .toDouble(),
+            child: ListView.builder(
+              itemCount: points.length,
+              itemBuilder: (context, index) {
+                final point = points[index];
+                final visible = !hidden.contains(point.categoryKey);
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    point.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  value: visible,
+                  onChanged: (value) => update(() {
+                    if (value == true) {
+                      hidden.remove(point.categoryKey);
+                    } else {
+                      hidden.add(point.categoryKey);
+                    }
+                  }),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('databaseChart.cancel'.tr()),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(
+                context,
+                Set<String>.unmodifiable(hidden),
+              ),
+              child: Text('databaseChart.save'.tr()),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null || _isSavingSettings ||
+        initialGeneration != _loadGeneration ||
+        jsonEncode(initialSettings.toJson()) != jsonEncode(_settings.toJson())) {
+      return;
+    }
+    _hoveredPoint = null;
+    if (_canEdit) {
+      await _saveSettings(
+        _settings.copyWith(hiddenGroupKeys: result.toList()),
+      );
+      return;
+    }
+    setState(() {
+      for (final point in points) {
+        _groupVisibilityOverrides[point.categoryKey] =
+            result.contains(point.categoryKey);
+      }
+    });
+  }
+
   Iterable<RowInfo> _includedRows(GridState state) => !_settings.filters.hasConditions
       ? state.rowInfos : state.rowInfos.where((row) => _matchingRowIds.contains(row.rowId));
 
@@ -1167,9 +1251,19 @@ class _ChartPageState extends State<ChartPage> {
     final visibleDonutPointIndexes = [
       for (var index = 0; index < points.length; index++)
         if (chartType != DatabaseChartType.donut ||
-            !_hiddenDonutCategoryKeys.contains(points[index].categoryKey))
+            !_hiddenGroupKeys.contains(points[index].categoryKey))
           index,
     ];
+    final visiblePlotPoints = chartType == DatabaseChartType.donut
+        ? points
+        : [
+            for (var index = 0; index < points.length; index++)
+              if (!_hiddenGroupKeys.contains(points[index].categoryKey))
+                points[index],
+          ];
+    final hasVisibleData = chartType == DatabaseChartType.donut
+        ? visibleDonutPointIndexes.isNotEmpty
+        : visiblePlotPoints.isNotEmpty && visibleSeriesIndexes.isNotEmpty;
     final colorScheme = Theme.of(context).colorScheme;
     final colors = _chartColors(
       colorScheme,
@@ -1212,11 +1306,21 @@ class _ChartPageState extends State<ChartPage> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           Expanded(
-            child: LayoutBuilder(
+            child: !hasVisibleData
+                ? Center(
+                    child: Text(
+                      (chartType == DatabaseChartType.donut ||
+                              visiblePlotPoints.isEmpty
+                          ? 'databaseChart.noVisibleGroups'
+                          : 'databaseChart.noVisibleSeries')
+                          .tr(),
+                    ),
+                  )
+                : LayoutBuilder(
               builder: (context, constraints) {
                 final size = Size(constraints.maxWidth, constraints.maxHeight);
                 final painter = _DatabaseChartPainter(
-                  points: points,
+                  points: visiblePlotPoints,
                   seriesCount: series.length,
                   visibleSeriesIndexes: visibleSeriesIndexes,
                   visibleDonutPointIndexes: visibleDonutPointIndexes,
@@ -1250,8 +1354,11 @@ class _ChartPageState extends State<ChartPage> {
                   showDonutTotalInCenter: _settings.showDonutTotalInCenter,
                 );
                 final index = _hoveredPoint;
-                final selected = index != null && index >= 0 && index < points.length
-                    ? points[index] : null;
+                final selected = index != null &&
+                        index >= 0 &&
+                        index < visiblePlotPoints.length
+                    ? visiblePlotPoints[index]
+                    : null;
                 return MouseRegion(
                   cursor: selected == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
                   onHover: (event) {
@@ -1264,7 +1371,7 @@ class _ChartPageState extends State<ChartPage> {
                     onTapUp: (event) {
                       final hit = painter.categoryAt(event.localPosition, size);
                       if (hit != null) {
-                        unawaited(_showPointRows(points[hit]));
+                        unawaited(_showPointRows(visiblePlotPoints[hit]));
                       }
                     },
                     child: Stack(children: [
@@ -1304,7 +1411,6 @@ class _ChartPageState extends State<ChartPage> {
               canReorderDonutCategories: canReorderDonutCategories,
               resolvedDonutCategoryColors: resolvedDonutCategoryColors,
               resolvedSeriesColors: resolvedSeriesColors,
-              visibleSeriesIndexes: visibleSeriesIndexes,
               visibleDonutPointIndexes: visibleDonutPointIndexes,
             )),
           ),
@@ -1406,7 +1512,6 @@ class _ChartPageState extends State<ChartPage> {
     required bool canReorderDonutCategories,
     required Map<String, Color> resolvedDonutCategoryColors,
     required Map<String, Color> resolvedSeriesColors,
-    required List<int> visibleSeriesIndexes,
     required List<int> visibleDonutPointIndexes,
   }) {
     final tokens = AppFlowyTheme.of(context);
@@ -1429,7 +1534,7 @@ class _ChartPageState extends State<ChartPage> {
       final formattedValue = value == null ? '—' : numberFormat.format(value);
       final share = donutTotal == null ||
               (chartType == DatabaseChartType.donut &&
-                  _hiddenDonutCategoryKeys.contains(point.categoryKey))
+                  _hiddenGroupKeys.contains(point.categoryKey))
           ? null
           : chartDonutShare(value, donutTotal);
       final formattedShare = share == null || percentFormat == null
@@ -1577,6 +1682,69 @@ class _ChartPageState extends State<ChartPage> {
         ],
       );
     }
+    Widget groupLegendItem(_ChartPoint point) {
+      final visible = !_hiddenGroupKeys.contains(point.categoryKey);
+      final label = series.length == 1
+          ? pointValueLabel(point)
+          : point.label;
+      final semanticLabel =
+          'databaseChart.toggleCategory'.tr(args: [point.label]);
+      return Opacity(
+        opacity: visible ? 1 : .4,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 240),
+          child: Semantics(
+            button: true,
+            selected: visible,
+            label: semanticLabel,
+            onTap: () => _toggleGroupVisibility(point),
+            child: ExcludeSemantics(
+              child: Tooltip(
+                message: semanticLabel,
+                child: InkWell(
+                  onTap: () => _toggleGroupVisibility(point),
+                  borderRadius:
+                      BorderRadius.circular(tokens.borderRadius.xs),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          visible
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 16,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
+                        ),
+                        SizedBox(width: tokens.spacing.xs),
+                        Flexible(
+                          child: Text(
+                            label,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  decoration: visible
+                                      ? null
+                                      : TextDecoration.lineThrough,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final categoryLabels = points.map((point) => point.label).toSet();
     if (chartType == DatabaseChartType.donut) {
       final canReorder = canReorderDonutCategories &&
@@ -1588,7 +1756,7 @@ class _ChartPageState extends State<ChartPage> {
               builder: (context) {
                 final point = points[index];
                 final visible =
-                    !_hiddenDonutCategoryKeys.contains(point.categoryKey);
+                    !_hiddenGroupKeys.contains(point.categoryKey);
                 return Row(
                   children: [
                     Opacity(
@@ -1602,7 +1770,7 @@ class _ChartPageState extends State<ChartPage> {
                         selected: visible,
                         semanticLabel: 'databaseChart.toggleCategory'
                             .tr(args: [point.label]),
-                        onTap: () => _toggleDonutCategoryVisibility(point),
+                        onTap: () => _toggleGroupVisibility(point),
                       ),
                     ),
                     if (editable && canReorder) ...[
@@ -1650,43 +1818,23 @@ class _ChartPageState extends State<ChartPage> {
           for (var index = 0; index < series.length; index++)
             seriesLegendItem(index),
         ]),
-        if (visibleSeriesIndexes.isNotEmpty) ...[
+        if (points.isNotEmpty) ...[
           const SizedBox(height: 6),
-          if (series.length > 1)
-            for (final point in points)
-              Text(
-                '${point.label}: ${visibleSeriesIndexes.map((index) {
-                  final value = point.values[index];
-                  return value == null ? '—' : numberFormat.format(value);
-                }).join('  |  ')}',
-                style: Theme.of(context).textTheme.labelSmall,
-              )
-          else
-            Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (var index = 0; index < points.length; index++)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 220),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        categoryColorIndicator(index),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            pointValueLabel(points[index]),
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              'databaseChart.visibleGroups'.tr(),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-              ],
             ),
+          ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            alignment: WrapAlignment.center,
+            children: [for (final point in points) groupLegendItem(point)],
+          ),
         ],
       ]);
     }
@@ -1855,7 +2003,9 @@ class _ChartPageState extends State<ChartPage> {
           rowIds: members[entry.key] ?? const {},
         );
     final List<_ChartPoint> points;
-    final categoryLimit = _settings.chartType == DatabaseChartType.donut ? 12 : 40;
+    final categoryLimit = _settings.chartType == DatabaseChartType.donut
+        ? 12
+        : databaseChartMaxVisibleGroups;
     if (sorted.length <= categoryLimit) {
       points = sorted.map(point).toList();
     } else if (isDate || useCumulative) {
@@ -2462,8 +2612,9 @@ class _ChartPageState extends State<ChartPage> {
         if (nextSettings.hiddenSeriesKeys.isEmpty) {
           merged.remove('hidden_series_keys');
         }
-        if (nextSettings.hiddenDonutCategoryKeys.isEmpty) {
-          merged.remove('hidden_donut_category_keys');
+        merged.remove('hidden_donut_category_keys');
+        if (nextSettings.hiddenGroupKeys.isEmpty) {
+          merged.remove('hidden_group_keys');
         }
         if (nextSettings.xAxisName == null) {
           merged.remove('x_axis_name');
@@ -3011,7 +3162,8 @@ class _DatabaseChartPainter extends CustomPainter {
             width * .44;
         final rect = Rect.fromLTWH(math.min(x(0), x(value)), top, (x(value) - x(0)).abs(), width * .88);
         final baseColor = seriesCount == 1
-            ? seriesColors.first ?? colors[index % colors.length]
+            ? seriesColors.first ??
+                colors[(points[index].colorIndex ?? index) % colors.length]
             : seriesColors[i] ?? colors[i % colors.length];
         final color = colorByValue
             ? _shadeChartValue(
@@ -3072,7 +3224,8 @@ class _DatabaseChartPainter extends CustomPainter {
         final rect = Rect.fromLTWH(centerX + offset - barWidth * .44,
           math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
         final baseColor = seriesCount == 1
-            ? seriesColors.first ?? colors[index % colors.length]
+            ? seriesColors.first ??
+                colors[(points[index].colorIndex ?? index) % colors.length]
             : seriesColors[series] ?? colors[series % colors.length];
         final color = colorByValue
             ? _shadeChartValue(
