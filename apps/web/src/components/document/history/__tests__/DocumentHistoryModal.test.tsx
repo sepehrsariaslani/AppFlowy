@@ -62,6 +62,39 @@ describe('DocumentHistoryModal version preview', () => {
     expect(screen.getByLabelText('versionHistory.snapshotAdded')).toBeTruthy();
   });
 
+  it('retries a failed history list and requests a fresh preview', async () => {
+    getCollabHistory.mockRejectedValueOnce(new Error('temporary error'));
+    previewCollabVersion.mockImplementation(() => Promise.resolve(makeSnapshot('fresh text')));
+    render(<DocumentHistoryModal open onOpenChange={jest.fn()} viewId='view-1' />);
+    fireEvent.click(await screen.findByRole('button', { name: 'versionHistory.retryHistory' }));
+    expect(await screen.findByText('fresh text')).toBeTruthy();
+    expect(getCollabHistory).toHaveBeenCalledTimes(2);
+  });
+
+  it('rechecks the history list after a preview error', async () => {
+    previewCollabVersion.mockRejectedValueOnce(new Error('temporary error'));
+    getCollabHistory.mockResolvedValueOnce([version('old', 21)]).mockResolvedValueOnce([]);
+    render(<DocumentHistoryModal open onOpenChange={jest.fn()} viewId='view-1' />);
+    fireEvent.click(await screen.findByRole('button', { name: 'versionHistory.retryHistory' }));
+    expect(await screen.findByText('versionHistory.noVersions')).toBeTruthy();
+    expect(getCollabHistory).toHaveBeenCalledTimes(2);
+    expect(previewCollabVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('sorts unsorted history and never revives a comparison after a filter change', async () => {
+    getCollabHistory.mockResolvedValue([version('old', 21), version('new', 22)]);
+    previewCollabVersion.mockImplementation((_view: string, id: string) => Promise.resolve(makeSnapshot(id)));
+    render(<DocumentHistoryModal open onOpenChange={jest.fn()} viewId='view-1' />);
+    await screen.findByText('new');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'old' } });
+    await screen.findByLabelText('versionHistory.snapshotRemoved');
+    const filter = () => lastVersionListProps?.onOnlyShowMineChange as (value: boolean) => void;
+    await act(async () => { filter()(true); });
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('');
+    await act(async () => { filter()(false); });
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('');
+  });
+
   it('discards a late preview after a workspace switch even with identical version IDs', async () => {
     let finishOld!: (doc: Y.Doc) => void;
     const old = makeSnapshot('old workspace');

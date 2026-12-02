@@ -43,8 +43,9 @@ function useSnapshot(viewId: string, versionId: string, previewCollabVersion: Re
   return versionId && preview?.versionId === versionId ? preview : null;
 }
 
-function SnapshotSelection({ viewId, selectedId, olderId, loading, error, previewCollabVersion }: {
+function SnapshotSelection({ viewId, selectedId, olderId, loading, error, emptyHistory, onRetry, previewCollabVersion }: {
   viewId: string; selectedId: string; olderId: string; loading: boolean; error: string | null;
+  emptyHistory: boolean; onRetry: () => void;
   previewCollabVersion: ReturnType<typeof useCollabHistory>['previewCollabVersion'];
 }) {
   const { t } = useTranslation();
@@ -52,9 +53,18 @@ function SnapshotSelection({ viewId, selectedId, olderId, loading, error, previe
   const older = useSnapshot(viewId, olderId, previewCollabVersion);
   const pending = loading || (!!selectedId && !active) || (!!olderId && !older);
   const failed = !!error || (!!active && !active.snapshot) || (!!older && !older.snapshot);
+  if (failed) return (
+    <VersionHistoryEmptyState role='alert'>
+      <div className='flex flex-col items-center gap-3'>
+        <span>{t('versionHistory.documentPreviewFailed')}</span>
+        <button type='button' className='rounded border border-line-divider px-4 py-2 text-text-primary' onClick={onRetry}>
+          {t('versionHistory.retryHistory')}
+        </button>
+      </div>
+    </VersionHistoryEmptyState>
+  );
   if (pending) return <ComponentLoading />;
-  if (failed) return <VersionHistoryEmptyState role='alert'>{t('versionHistory.documentPreviewFailed')}</VersionHistoryEmptyState>;
-  if (!active?.snapshot) return <VersionHistoryEmptyState>{t('versionHistory.snapshotEmpty')}</VersionHistoryEmptyState>;
+  if (!active?.snapshot) return <VersionHistoryEmptyState>{t(emptyHistory ? 'versionHistory.noVersions' : 'versionHistory.noMatchingVersions')}</VersionHistoryEmptyState>;
   return <DocumentSnapshotPreview snapshot={active.snapshot} older={older?.snapshot || undefined} />;
 }
 
@@ -85,18 +95,29 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
   const { isPro } = useSubscriptionPlan(getSubscriptions);
   const { t } = useTranslation();
   const [versions, setVersions] = useState<CollabVersionRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedVersionId, setSelectedVersionId] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<'all' | 'last7Days' | 'last30Days' | 'last60Days'>('all');
   const [onlyShowMine, setOnlyShowMine] = useState(false);
   const [compareVersionId, setCompareVersionId] = useState('');
+  const [requestAttempt, setRequestAttempt] = useState(0);
+
+  const retryHistory = useCallback(() => {
+    // Re-fetch the authorized list as well as the preview. Never reuse a failed session.
+    setLoading(true);
+    setError(null);
+    setVersions([]);
+    setSelectedVersionId('');
+    setCompareVersionId('');
+    setRequestAttempt((attempt) => attempt + 1);
+  }, []);
 
   const visibleVersions = useMemo(() => {
     let filtered = [...versions];
 
     if (onlyShowMine && currentUser) {
-      filtered = filtered.filter((version) => version.editors.some((editor) => editor.toString() === currentUser.uid));
+      filtered = filtered.filter((version) => version.editors.some((editor) => editor.toString() === String(currentUser.uid)));
     }
 
     const now = new Date();
@@ -106,7 +127,8 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
         return true;
       }
 
-      const diffTime = Math.abs(now.getTime() - version.createdAt.getTime());
+      const diffTime = now.getTime() - version.createdAt.getTime();
+      if (diffTime < 0 || !Number.isFinite(diffTime)) return false;
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
       if (dateFilter === 'last7Days') {
@@ -120,7 +142,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
       return true;
     });
 
-    return filtered;
+    return filtered.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }, [versions, onlyShowMine, currentUser, dateFilter]);
 
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -131,11 +153,12 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
     setError(null);
     setVersions([]);
     setSelectedVersionId('');
+    setCompareVersionId('');
     void (async () => {
       try {
         if (!getCollabHistory) throw new Error('History unavailable');
         const data = await getCollabHistory(viewId);
-        if (!cancelled) setVersions(data.filter((version) => !version.deletedAt));
+        if (!cancelled) setVersions(data.filter((version) => !version.deletedAt && Number.isFinite(version.createdAt.getTime())));
       } catch (error) {
         if (!cancelled) {
           Log.warn('Failed to load document history', error);
@@ -146,7 +169,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
       }
     })();
     return () => { cancelled = true; };
-  }, [viewId, getCollabHistory]);
+  }, [viewId, getCollabHistory, requestAttempt]);
 
   useEffect(() => {
     setSelectedVersionId((id) => visibleVersions.some((version) => version.versionId === id)
@@ -170,8 +193,8 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
           onSelect={(id) => { setCompareVersionId(''); setSelectedVersionId(id); }}
           dateFilter={dateFilter}
           onlyShowMine={onlyShowMine}
-          onDateFilterChange={setDateFilter}
-          onOnlyShowMineChange={setOnlyShowMine}
+          onDateFilterChange={(filter) => { setCompareVersionId(''); setDateFilter(filter); }}
+          onOnlyShowMineChange={(onlyMine) => { setCompareVersionId(''); setOnlyShowMine(onlyMine); }}
           onClose={handleClose}
           isPro={isPro}
         />
@@ -186,9 +209,10 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
           </select>
         </label>}
         <div className='min-h-0 flex-1'>
-          <SnapshotSelection key={JSON.stringify([selectedVersion?.versionId || '', olderId])}
+          <SnapshotSelection key={JSON.stringify([requestAttempt, selectedVersion?.versionId || '', olderId])}
             viewId={viewId} selectedId={selectedVersion?.versionId || ''} olderId={olderId}
-            loading={loading} error={error} previewCollabVersion={previewCollabVersion} />
+            loading={loading} error={error} emptyHistory={versions.length === 0} onRetry={retryHistory}
+            previewCollabVersion={previewCollabVersion} />
         </div>
       </div>
     </VersionHistoryDialog>

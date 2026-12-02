@@ -1183,7 +1183,10 @@
     "upgrade": "ارتقا",
     "forLongerVersionHistory": "برای تاریخچه طولانی‌تر",
     "documentRestoreUnavailable": "بازیابی سند تا پشتیبانی سرور از کنترل امن نسخه در دسترس نیست.",
-    "documentPreviewFailed": "بارگیری این نسخه ممکن نشد. تاریخچه را ببندید و دوباره تلاش کنید."
+    "documentPreviewFailed": "بارگیری تاریخچه یا نسخه ممکن نشد.",
+    "retryHistory": "تلاش دوباره",
+    "noVersions": "هنوز نسخه‌ای در تاریخچه موجود نیست.",
+    "noMatchingVersions": "هیچ نسخه‌ای با فیلترهای فعلی مطابقت ندارد."
   },
   "databaseSearch": {
     "clearSearch": "پاک کردن جستجو",
