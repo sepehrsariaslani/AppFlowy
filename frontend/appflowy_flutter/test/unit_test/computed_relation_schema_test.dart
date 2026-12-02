@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
@@ -122,6 +124,68 @@ void main() {
     expect(changes, 1);
     current.invalidate();
     expect(changes, 2);
+    current.dispose();
+  });
+
+  test('untyped empty payload requires an explicitly verified row path', () {
+    final field = FieldPB(id: 'rel', fieldType: FieldType.Relation);
+    final empty = CellPB(fieldId: 'rel', rowId: 'row');
+    expect(() => RollupFieldService.checkedCellValue(empty, field, 'row'),
+        throwsFormatException);
+    expect(RollupFieldService.checkedCellValue(
+      empty, field, 'row', allowUntypedEmpty: true,
+    ), isEmpty);
+  });
+
+  test('deleted or mismatched related row metadata is rejected', () {
+    expect(() => RollupFieldService.validateRelatedRow('r', null),
+        throwsFormatException);
+    expect(() => RollupFieldService.validateRelatedRow('r', RowMetaPB(id: 'other')),
+        throwsFormatException);
+    RollupFieldService.validateRelatedRow('r', RowMetaPB(id: 'r'));
+  });
+
+  test('deleted target property is not converted into an empty formula value', () {
+    final plan = FormulaDependencyPlan.build(
+      rootId: 'root',
+      expression: 'prop("rel").first().prop("price")',
+      formulaForField: (_) => null,
+      rollupForField: (_) => null,
+      fieldType: (id) => id == 'rel' ? FieldType.Relation : null,
+    );
+    expect(() => plan.evaluate(
+      rowId: 'r',
+      values: {'rel': ['a']},
+      relatedPages: {'rel': [const FormulaPageReference(id: 'a', properties: {})]},
+    ), throwsFormatException);
+    expect(plan.evaluate(
+      rowId: 'r',
+      values: {'rel': ['a']},
+      relatedPages: {
+        'rel': [const FormulaPageReference(id: 'a', properties: {'price': null})],
+      },
+    ), isNull);
+  });
+
+  test('a late read cannot publish after rapid relation invalidation', () async {
+    final first = Completer<String>();
+    final second = Completer<String>();
+    final published = <String>[];
+    final old = RelatedDataWatch(() {});
+    Future<void> publish(Completer<String> read, RelatedDataWatch watch) async {
+      final value = await read.future;
+      if (watch.canPublish) published.add(value);
+    }
+    final pendingFirst = publish(first, old);
+    old.invalidate();
+    final current = RelatedDataWatch(() {});
+    final pendingSecond = publish(second, current);
+    second.complete('new');
+    await pendingSecond;
+    first.complete('old');
+    await pendingFirst;
+    expect(published, ['new']);
+    old.dispose();
     current.dispose();
   });
 }

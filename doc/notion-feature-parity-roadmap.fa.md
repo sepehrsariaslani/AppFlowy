@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P05.02/03 — رد پاسخ قدیمی و schema ناقص در بازبینی (ایجنت ۵)
+
+- `checkedCellValue` در snapshot کامل فقط payload دارای نوع را می‌پذیرد؛ پاسخ خالی بدون نوع فقط در مسیر GetCell که عضویت ردیف جداگانه بررسی شده مجاز است. شناسهٔ تکراری ردیف/سلول و شناسهٔ ناسازگار در Query رد می‌شود. schema Relation مبدأ از backend قبل و بعد خواندن با controller مقایسه می‌شود. تغییر/حذف property مقصد و خطای دسترسی به مسیر خطای ترجمه‌شده می‌روند؛ Formula مستقیم وجود key ارجاع‌شده را نیز بررسی می‌کند. null ثبت‌شده با key حذف‌شده متفاوت است.
+- انتشار نتیجهٔ سلول و Query علاوه بر epoch از وضعیت `RelatedDataWatch.canPublish` استفاده می‌کند. خطاهای async Query در Grid به حالت خطا/تلاش دوباره می‌رسند، تعریف stale در widget بدون تعریف controller به عنوان معتبر استفاده نمی‌شود. تست‌های جدید پاسخ دیررس، ردیف حذف‌شده، property حذف‌شده و payload بدون نوع را اضافه می‌کنند؛ تست واقعی integration/ACL و اعلان دیتابیس بسته هنوز اجرا نشده‌اند.
+- لاگ CI کامیت `082b853f`: job commitlint خطای body-max-line-length (۲۰۰ نویسه)، job Rust-CI مرحله Ensure AppFlowy-Cloud is Running with Correct Version خطای pull access denied برای minio/minio دارد. تاریخچه بازنویسی نشده است؛ پیام کامیت‌های جدید کوتاه‌اند. Dart/Flutter در محیط PATH نیستند؛ بررسی ایستا/JSON انجام شد، test/analyze/build اجرا نشد. CSV، metadata و دادهٔ سلول بدون تغییر؛ parity وب، مدل بومی Rust/Collab، nested Rollup و QA همچنان بازند.
+
+
 ## P05.02/03 — اعلان تغییر مقصد و بازخوانی محلی (ایجنت ۵)
 
 - پس از `e00ea7a2`، `RelatedDataWatch` رویدادهای موجود cell، field، view row و folder را قبل از خواندن ثبت می‌کند. Formula و Rollup از خواندن مستقیم Relation با بررسی ردیف استفاده می‌کنند و نتیجهٔ قبلی هنگام refresh پنهان می‌شود؛ epoch درخواست دیررس را رد می‌کند. هر بار خواندن watcher مستقل دارد و watcher قدیمی dispose می‌شود. در Rollup بررسی aggregation مقصد هنگام خواندن اعمال و مجوز نوشتن editor پیش/پس از dialog کنترل می‌شود.

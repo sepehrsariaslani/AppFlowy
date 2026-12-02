@@ -96,10 +96,21 @@ class ComputedQueryService {
       }
     }
 
-    final rawRows = <String, Map<String, CellPB>>{
-      for (final row in snapshot.rows)
-        row.id: {for (final cell in row.cells) cell.fieldId: cell},
-    };
+    final rawRows = <String, Map<String, CellPB>>{};
+    for (final row in snapshot.rows) {
+      if (row.id.isEmpty || rawRows.containsKey(row.id)) {
+        throw StateError('Invalid raw row identity in snapshot ${snapshot.revision}');
+      }
+      final cells = <String, CellPB>{};
+      for (final cell in row.cells) {
+        if (cell.rowId != row.id || cell.fieldId.isEmpty ||
+            cells.containsKey(cell.fieldId)) {
+          throw StateError('Invalid raw cell identity in snapshot ${snapshot.revision}');
+        }
+        cells[cell.fieldId] = cell;
+      }
+      rawRows[row.id] = cells;
+    }
 
     // Load each relation target set once for the whole candidate result. Doing
     // this per row turns a filter over a few hundred rows into thousands of

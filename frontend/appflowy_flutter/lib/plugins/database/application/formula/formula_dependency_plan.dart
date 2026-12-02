@@ -196,10 +196,15 @@ class FormulaDependencyPlan {
               throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
             }
             final ids = RollupFieldService.relationIds(values[dependency]);
-            return RollupFieldService.resolveRelatedPages(
+            final resolved = RollupFieldService.resolveRelatedPages(
               ids,
               {for (final page in pages) page.id: page},
             );
+            final targets = relatedReferences[dependency] ?? const <String>{};
+            if (resolved.any((page) => !targets.every(page.properties.containsKey))) {
+              throw FormatException('databaseFormulaGraph.missingField'.tr());
+            }
+            return resolved;
           }
           return values[dependency];
         },

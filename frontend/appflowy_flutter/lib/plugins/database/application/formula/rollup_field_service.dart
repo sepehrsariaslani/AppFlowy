@@ -18,6 +18,7 @@ import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:intl/intl.dart' as intl;
 
 class RollupFieldService {
   static Future<FlowyResult<void, FlowyError>> save({
@@ -62,7 +63,7 @@ class RollupFieldService {
         .getField(definition.relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      return 'ویژگی ارتباطی انتخاب‌شده دیگر در دسترس نیست.';
+      return 'databaseFormulaGraph.invalidRollup'.tr();
     }
 
     try {
@@ -74,24 +75,24 @@ class RollupFieldService {
           .where((field) => field.id == definition.targetFieldId)
           .toList(growable: false);
       if (matchingFields.isEmpty) {
-        return 'ویژگی مقصد انتخاب‌شده دیگر در دیتابیس مرتبط وجود ندارد.';
+        return 'databaseFormulaGraph.missingField'.tr();
       }
 
       final targetType = matchingFields.single.fieldType;
       if (definition.aggregation.requiresNumbers &&
           targetType != FieldType.Number) {
-        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی عددی معتبر است.';
+        return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
       }
       if (definition.aggregation.requiresDates &&
           targetType != FieldType.DateTime &&
           targetType != FieldType.CreatedTime &&
           targetType != FieldType.LastEditedTime) {
-        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی تاریخ معتبر است.';
+        return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
       }
     } on FormatException catch (error) {
       return error.message.toString();
     } catch (_) {
-      return 'ویژگی مقصد Rollup قابل بررسی نیست.';
+      return 'databaseFormulaGraph.relatedReadFailed'.tr();
     }
 
     return null;
@@ -105,20 +106,18 @@ class RollupFieldService {
         databaseController.fieldController.getField(relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
 
     final relationOption =
         RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
     if (relationOption.databaseId.isEmpty) {
-      throw const FormatException(
-        'ابتدا دیتابیس مقصد را برای ارتباط انتخاب کن.',
-      );
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
 
     final targetViewId = await _targetViewId(relationOption.databaseId);
     if (targetViewId == null) {
-      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
     await _requireReadAccess(targetViewId);
     final fields = await _targetFields(targetViewId);
@@ -181,27 +180,21 @@ class RollupFieldService {
     required String rowId,
   }) async {
     final viewId = databaseController.viewId;
-    final field = databaseController.fieldController.getField(relationFieldId);
-    if (field == null || field.fieldType != FieldType.Relation) {
-      throw FormatException('databaseFormulaGraph.invalidRelationData'.tr());
-    }
     await _requireReadAccess(viewId);
+    final field = await _checkedRelationField(databaseController, relationFieldId);
     await _requireRows(viewId, [rowId]);
     final result = await CellBackendService.getCell(
       viewId: viewId,
       cellContext: CellContext(fieldId: relationFieldId, rowId: rowId),
     );
     final value = result.fold(
-      (cell) => checkedCellValue(cell, field.field, rowId),
+      (cell) => checkedCellValue(cell, field, rowId, allowUntypedEmpty: true),
       (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
     );
     await _requireRows(viewId, [rowId]);
     await _requireReadAccess(viewId);
-    final current = databaseController.fieldController.getField(relationFieldId);
-    if (current == null || current.fieldType != FieldType.Relation ||
-        !const ListEquality<int>().equals(
-          current.field.typeOptionData, field.field.typeOptionData,
-        )) {
+    final current = await _checkedRelationField(databaseController, relationFieldId);
+    if (!const ListEquality<int>().equals(current.typeOptionData, field.typeOptionData)) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
     return relationIds(value);
@@ -209,11 +202,16 @@ class RollupFieldService {
 
   /// Rust GetCell can return an empty, untyped CellPB for an absent cell.
   /// Accept it only with separate row/schema validation by the caller.
-  static Object? checkedCellValue(CellPB cell, FieldPB field, String rowId) {
+  static Object? checkedCellValue(
+    CellPB cell,
+    FieldPB field,
+    String rowId, {
+    bool allowUntypedEmpty = false,
+  }) {
     if (cell.fieldId != field.id ||
         cell.rowId != rowId ||
         (cell.hasFieldType() && cell.fieldType != field.fieldType) ||
-        (!cell.hasFieldType() && cell.data.isNotEmpty)) {
+        (!cell.hasFieldType() && (!allowUntypedEmpty || cell.data.isNotEmpty))) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
     return parseCellValue(field.fieldType, cell.data);
@@ -232,6 +230,27 @@ class RollupFieldService {
     }
   }
 
+  /// Compare the fresh backend schema with the controller that supplied the
+  /// formula/query. A removed or retargeted relation must not be interpreted
+  /// as an empty cell simply because GetCell returns CellPB.empty.
+  static Future<FieldPB> _checkedRelationField(
+    DatabaseController controller,
+    String fieldId,
+  ) async {
+    final cached = controller.fieldController.getField(fieldId);
+    final fields = await _targetFields(controller.viewId);
+    final fresh = fields.where((field) => field.id == fieldId).firstOrNull;
+    if (cached == null || fresh == null ||
+        cached.fieldType != FieldType.Relation ||
+        fresh.fieldType != FieldType.Relation ||
+        !const ListEquality<int>().equals(
+          cached.field.typeOptionData, fresh.typeOptionData,
+        )) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+    return fresh;
+  }
+
   static Future<void> _requireReadAccess(String viewId) async {
     if (!await RustPageAccessLevelRepositoryImpl().canReadPage(viewId)) {
       throw FormatException('databaseFormulaGraph.relatedAccessDenied'.tr());
@@ -243,10 +262,14 @@ class RollupFieldService {
     for (var offset = 0; offset < rowIds.length; offset += batchSize) {
       await Future.wait(rowIds.skip(offset).take(batchSize).map((id) async {
         final result = await RowBackendService.getRow(viewId: viewId, rowId: id);
-        if (result.isFailure || result.getOrThrow().id != id) {
-          throw FormatException('databaseFormulaGraph.relatedRowMissing'.tr());
-        }
+        validateRelatedRow(id, result.fold((row) => row, (_) => null));
       }));
+    }
+  }
+
+  static void validateRelatedRow(String expectedId, RowMetaPB? row) {
+    if (expectedId.isEmpty || row?.id != expectedId) {
+      throw FormatException('databaseFormulaGraph.relatedRowMissing'.tr());
     }
   }
 
@@ -265,7 +288,7 @@ class RollupFieldService {
           cellContext: CellContext(fieldId: field.id, rowId: rowId),
         );
         return result.fold(
-          (cell) => checkedCellValue(cell, field, rowId),
+          (cell) => checkedCellValue(cell, field, rowId, allowUntypedEmpty: true),
           (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
         );
       })));
@@ -282,20 +305,22 @@ class RollupFieldService {
     RelatedDataWatch? watch,
   }) async {
     final ids = relationIds(relatedRowIds);
-    final relationField =
-        databaseController.fieldController.getField(relationFieldId);
-    if (relationField == null ||
-        relationField.fieldType != FieldType.Relation) {
-      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
-    }
+    await _requireReadAccess(databaseController.viewId);
+    final relationField = await _checkedRelationField(
+      databaseController, relationFieldId,
+    );
     final relationOption =
-        RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
+        RelationTypeOptionPB.fromBuffer(relationField.typeOptionData);
+    if (relationOption.databaseId.isEmpty) {
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
+    }
     final targetViewId = await _targetViewId(relationOption.databaseId);
     if (targetViewId == null) {
-      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
 
     watch?.watchView(targetViewId);
+    watch?.watchFieldsAndCells(targetFieldIds, const []);
     await _requireReadAccess(targetViewId);
     final fields = await _targetFields(targetViewId);
     final computedFieldIds = await _computedPropertyIds(targetViewId);
@@ -345,11 +370,13 @@ class RollupFieldService {
     // These are client checks, not an atomic server snapshot.
     await _requireRows(targetViewId, ids);
     await _requireReadAccess(targetViewId);
-    final currentSource = databaseController.fieldController.getField(relationFieldId);
-    if (currentSource == null ||
-        currentSource.fieldType != FieldType.Relation ||
-        RelationTypeOptionPB.fromBuffer(currentSource.field.typeOptionData).databaseId !=
-            relationOption.databaseId ||
+    await _requireReadAccess(databaseController.viewId);
+    final currentSource = await _checkedRelationField(
+      databaseController, relationFieldId,
+    );
+    if (!const ListEquality<int>().equals(
+          currentSource.typeOptionData, relationField.typeOptionData,
+        ) ||
         await _targetViewId(relationOption.databaseId) != targetViewId) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
@@ -589,7 +616,7 @@ class RollupFieldService {
     return FormulaExpressionEvaluator.displayValue(value);
   }
 
-  static String _formatDate(DateTime value) => DateFormat.yMd().format(value);
+  static String _formatDate(DateTime value) => intl.DateFormat.yMd().format(value);
 
   static Future<String?> _targetViewId(String databaseId) async {
     final result = await DatabaseEventGetDefaultDatabaseViewId(
@@ -602,7 +629,7 @@ class RollupFieldService {
     final result = await FieldBackendService.getFields(viewId: viewId);
     return result.fold(
       (fields) => fields,
-      (error) => throw StateError('Unable to read related fields: $error'),
+      (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
     );
   }
 
@@ -610,7 +637,7 @@ class RollupFieldService {
     final result = await ViewBackendService.getView(viewId);
     final view = result.fold(
       (value) => value,
-      (error) => throw StateError('Unable to read related view: $error'),
+      (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
     );
     final metadata = ComputedFieldMetadata.readViewExtra(view.extra);
     if (!metadata.isReadable) {

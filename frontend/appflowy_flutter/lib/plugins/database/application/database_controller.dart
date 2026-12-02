@@ -289,6 +289,7 @@ class DatabaseController {
     String? groupByFieldId,
     bool observeRelated = false,
   }) async {
+    final observedEpoch = _computedQueryRefreshEpoch;
     RelatedDataWatch? watch;
     if (observeRelated) {
       _computedRelatedWatch?.dispose();
@@ -308,7 +309,8 @@ class DatabaseController {
             groupByFieldId: groupByFieldId,
             relatedWatch: watch,
           );
-          if (watch != null && (watch.isDisposed || watch.wasInvalidated)) {
+          if (watch != null && (!watch.canPublish ||
+              observedEpoch != _computedQueryRefreshEpoch)) {
             throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
           }
           return FlowyResult.success(result);
@@ -512,6 +514,8 @@ class DatabaseController {
       _computedQueryRefreshEpoch++;
       return;
     }
+    _relatedQueryTimer?.cancel();
+    _relatedQueryTimer = null;
     if (!hasComputedQuery && !hasComputedGrouping &&
         !_hasNativeUnsupportedQuery) {
       _relatedQueryTimer?.cancel();
@@ -583,6 +587,14 @@ class DatabaseController {
           _computedRowsSuppressed = true;
         },
       );
+    } catch (error) {
+      if (!_disposed && requestEpoch == _computedQueryRefreshEpoch) {
+        Log.error(error);
+        computedQueryError = 'databaseFormulaGraph.queryFailed'.tr();
+        rowCache.replaceRows(const []);
+        _setComputedGroups(const []);
+        _computedRowsSuppressed = true;
+      }
     } finally {
       _isRefreshingComputedQuery = false;
       if (!_disposed) {
@@ -756,6 +768,7 @@ class DatabaseController {
                               supportsLocalComputedGrouping) &&
                           !_hasNativeUnsupportedQuery;
                   if (!querySupported) {
+                    computedQueryError = 'databaseFilterTree.queryUnsupported'.tr();
                     Log.error('databaseFilterTree.queryUnsupported'.tr());
                     database.rows.clear();
                     _setComputedGroups(const []);
@@ -775,6 +788,7 @@ class DatabaseController {
                       },
                     );
                     if (candidates == null) {
+                      computedQueryError = 'databaseFormulaGraph.relatedReadFailed'.tr();
                       database.rows.clear();
                       _setComputedGroups(const []);
                       _computedRowsSuppressed = true;
@@ -807,6 +821,7 @@ class DatabaseController {
                   }
                 }
               } catch (error) {
+                _openingComputedQuery = false;
                 return FlowyResult.failure(FlowyError(msg: error.toString()));
               }
 

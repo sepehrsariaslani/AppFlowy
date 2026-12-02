@@ -112,11 +112,16 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       widget.databaseController.fieldController.fieldInfos,
     );
     try {
+      final expression = widget.previewOnly
+          ? widget.expression
+          : widget.databaseController.formulaForField(widget.cellContext.fieldId);
+      if (expression == null) {
+        throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+      }
       _plan = FormulaDependencyPlan.forController(
         controller: widget.databaseController,
         rootId: widget.cellContext.fieldId,
-        expression: widget.previewOnly ? widget.expression :
-            widget.databaseController.formulaForField(widget.cellContext.fieldId) ?? widget.expression,
+        expression: expression,
       );
     } catch (error) {
       _dependencyError = error is FormatException
@@ -185,7 +190,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         relationFieldId: relationFieldId,
         rowId: widget.cellContext.rowId,
       );
-      if (!mounted || _relatedRequests[relationFieldId] != request) return;
+      if (!mounted || _relatedRequests[relationFieldId] != request ||
+          !watch.canPublish) return;
       final pagesById = await RollupFieldService.loadRelatedPages(
         databaseController: widget.databaseController,
         relationFieldId: relationFieldId,
@@ -196,7 +202,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         ),
         watch: watch,
       );
-      if (!mounted || _relatedRequests[relationFieldId] != request) return;
+      if (!mounted || _relatedRequests[relationFieldId] != request ||
+          !watch.canPublish) return;
       final pages = RollupFieldService.resolveRelatedPages(
         rowIds,
         pagesById,

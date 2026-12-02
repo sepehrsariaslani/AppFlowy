@@ -92,8 +92,11 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     _watch?.dispose();
     final watch = RelatedDataWatch(_scheduleRefresh);
     _watch = watch;
-    final definition = widget.definition;
     try {
+      final definition = widget.databaseController.rollupForField(widget.cellContext.fieldId);
+      if (definition == null) {
+        throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+      }
       watch.watchFieldsAndCells(
         {definition.relationFieldId},
         [widget.cellContext.rowId],
@@ -103,7 +106,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         relationFieldId: definition.relationFieldId,
         rowId: widget.cellContext.rowId,
       );
-      if (!mounted || requestNumber != _requestNumber) return;
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) return;
       final values = await RollupFieldService.loadRelatedValues(
         databaseController: widget.databaseController,
         relationFieldId: definition.relationFieldId,
@@ -117,7 +120,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         values: values,
         totalRelatedRows: rowIds.length,
       );
-      if (!mounted || requestNumber != _requestNumber) return;
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) return;
       setState(() {
         _value = value;
         _isLoading = false;
@@ -145,7 +148,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
       databaseController: widget.databaseController,
       initialName: field.name,
       initialFieldId: field.id,
-      initialDefinition: widget.definition,
+      initialDefinition: widget.databaseController.rollupForField(widget.cellContext.fieldId) ?? widget.definition,
     );
     if (draft == null || !mounted) return;
     if (!await canWriteView(viewId) || !mounted ||

@@ -23,6 +23,7 @@ class RelatedDataWatch {
 
   bool get isDisposed => _disposed;
   bool get wasInvalidated => _invalidated;
+  bool get canPublish => !_disposed && !_invalidated;
 
   void invalidate() {
     if (_disposed) return;
