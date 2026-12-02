@@ -36,12 +36,14 @@ class GridSettingBar extends StatelessWidget {
           create: (context) => FilterEditorBloc(
             viewId: controller.viewId,
             fieldController: controller.fieldController,
+            databaseController: controller,
           ),
         ),
         BlocProvider(
           create: (context) => SortEditorBloc(
             viewId: controller.viewId,
             fieldController: controller.fieldController,
+            databaseController: controller,
           ),
         ),
       ],

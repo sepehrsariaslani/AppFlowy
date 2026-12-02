@@ -144,6 +144,28 @@ pub struct RepeatedRowMetaPB {
   pub items: Vec<RowMetaPB>,
 }
 
+/// A complete raw-row snapshot for client-side query engines that need values
+/// unavailable to the native view query (for example Formula/Rollup fields).
+/// `revision` fingerprints the included cell data so a consumer can discard a
+/// result if it was computed from an older snapshot.
+#[derive(Debug, Default, ProtoBuf)]
+pub struct RawDatabaseRowsPB {
+  #[pb(index = 1)]
+  pub revision: String,
+
+  #[pb(index = 2)]
+  pub rows: Vec<RawRowPB>,
+}
+
+#[derive(Debug, Default, ProtoBuf)]
+pub struct RawRowPB {
+  #[pb(index = 1)]
+  pub id: String,
+
+  #[pb(index = 2)]
+  pub cells: Vec<CellPB>,
+}
+
 impl From<RowOrder> for RowMetaPB {
   fn from(data: RowOrder) -> Self {
     Self {

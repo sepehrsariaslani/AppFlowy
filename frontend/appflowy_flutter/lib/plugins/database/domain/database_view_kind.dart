@@ -946,6 +946,15 @@ bool isListDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyListViewKind);
 }
 
+bool isNativeGridDatabaseView(ViewPB view) =>
+    view.layout == ViewLayoutPB.Grid &&
+    !isGalleryDatabaseView(view) &&
+    !isListDatabaseView(view) &&
+    !isTimelineDatabaseView(view) &&
+    !isChartDatabaseView(view) &&
+    !isDashboardDatabaseView(view) &&
+    !isFeedDatabaseView(view);
+
 bool isTimelineDatabaseView(ViewPB view) {
   return _hasDatabaseViewKind(view, appFlowyTimelineViewKind);
 }

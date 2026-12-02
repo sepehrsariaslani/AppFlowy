@@ -28,6 +28,7 @@ class CalendarSettingBar extends StatelessWidget {
       create: (context) => FilterEditorBloc(
         viewId: databaseController.viewId,
         fieldController: databaseController.fieldController,
+        databaseController: databaseController,
       ),
       child: ValueListenableBuilder<bool>(
         valueListenable: databaseController.isLoading,

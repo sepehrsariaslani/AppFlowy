@@ -71,6 +71,21 @@ pub(crate) async fn get_all_rows_handler(
     .collect::<Vec<RowMetaPB>>();
   data_result_ok(RepeatedRowMetaPB { items: rows })
 }
+
+#[tracing::instrument(level = "trace", skip_all, err)]
+pub(crate) async fn get_all_raw_rows_handler(
+  data: AFPluginData<DatabaseViewIdPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<RawDatabaseRowsPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let view_id: DatabaseViewIdPB = data.into_inner();
+  let database_id = manager
+    .get_database_id_with_view_id(view_id.as_ref())
+    .await?;
+  let database_editor = manager.get_or_init_database_editor(&database_id).await?;
+  data_result_ok(database_editor.get_all_raw_rows(view_id.as_ref()).await?)
+}
+
 #[tracing::instrument(level = "trace", skip_all, err)]
 pub(crate) async fn open_database_handler(
   data: AFPluginData<DatabaseViewIdPB>,

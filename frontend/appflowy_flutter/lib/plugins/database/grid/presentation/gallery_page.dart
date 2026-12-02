@@ -582,6 +582,13 @@ class _GalleryPageState extends State<GalleryPage> {
   }
 
   Future<void> _refreshGroupSummaries() {
+    if (widget.databaseController.hasUnsupportedGroupConfiguration ||
+        widget.databaseController.hasUnsupportedComputedQuery) {
+      _onGroupSummariesFailed(
+        StateError('This view query cannot be applied to paged groups'),
+      );
+      return Future.value();
+    }
     return _summaryRequests.run(
       load: () => DatabaseViewBackendService(
         viewId: widget.view.id,

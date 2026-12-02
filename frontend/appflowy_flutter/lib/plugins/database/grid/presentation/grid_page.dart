@@ -7,6 +7,7 @@ import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
@@ -711,81 +712,119 @@ class _GridRowsState extends State<_GridRows> {
         const GridRowLoadMoreButton(),
       if (!showFloatingCalculations) GridCalculationsRow(viewId: widget.viewId),
     ];
-
-    // If we are using shrinkWrap, we need to show at most
-    // state.visibleRows + 1 items. The visibleRows can be larger
-    // than the actual rowInfos length.
-    final hierarchy = InlineSubItemsScope.of(context);
-    final projected = hierarchy
-            ?.project(state.rowInfos.map((r) => r.rowId))
-            .map((entry) => entry.id)
-            .toList() ??
-        state.rowInfos.map((r) => r.rowId).toList();
-    final itemCount = widget.shrinkWrap
-        ? (state.visibleRows + 1).clamp(0, projected.length + 1)
-        : projected.length + 1;
-
-    return ReorderableListView.builder(
-      cacheExtent: 500,
-      scrollController: widget.scrollController.verticalController,
-      physics: const ClampingScrollPhysics(),
-      buildDefaultDragHandles: false,
-      shrinkWrap: widget.shrinkWrap,
-      proxyDecorator: (child, _, __) => Provider.value(
-        value: context.read<DatabasePluginWidgetBuilderSize>(),
-        child: Material(
-          color: Colors.white.withValues(alpha: .1),
-          child: Opacity(opacity: .5, child: child),
-        ),
-      ),
-      onReorder: (fromIndex, newIndex) {
-        if (hierarchy?.hasHierarchy == true) return;
-        final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
-
-        if (state.sorts.isNotEmpty) {
-          showCancelAndDeleteDialog(
-            context: context,
-            title: LocaleKeys.grid_sort_sortsActive.tr(
-              namedArgs: {
-                'intention': LocaleKeys.grid_row_reorderRowDescription.tr(),
-              },
-            ),
-            description: LocaleKeys.grid_sort_removeSorting.tr(),
-            confirmLabel: LocaleKeys.button_remove.tr(),
-            closeOnAction: true,
-            onDelete: () {
-              SortBackendService(viewId: widget.viewId).deleteAllSorts();
-              moveRow(fromIndex, toIndex);
-            },
-          );
-        } else {
-          moveRow(fromIndex, toIndex);
-        }
-      },
-      itemCount: itemCount,
-      itemBuilder: (context, index) {
-        if (index == itemCount - 1) {
-          final child = Column(
-            key: const Key('grid_footer'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: footer,
-          );
-
-          if (!context.read<PageAccessLevelBloc>().state.isEditable) {
-            return IgnorePointer(
-              key: const Key('grid_footer'),
-              child: child,
-            );
+    final controller = context.read<GridBloc>().databaseController;
+    return ValueListenableBuilder<int>(
+      valueListenable: controller.computedGroupsRevision,
+      builder: (context, _, __) {
+        // Embeds cap visible rows; section headers do not consume that limit.
+        final hierarchy = InlineSubItemsScope.of(context);
+        final projected = hierarchy
+                ?.project(state.rowInfos.map((row) => row.rowId))
+                .map((entry) => entry.id)
+                .toList() ??
+            state.rowInfos.map((row) => row.rowId).toList();
+        final visibleRowIds = widget.shrinkWrap
+            ? projected.take(state.visibleRows).toList(growable: false)
+            : projected;
+        final items = <_GridListItem>[];
+        final grouped = controller.hasComputedGrouping;
+        if (grouped) {
+          for (final group in controller.computedGroups) {
+            final memberIds = group.rows.map((row) => row.id).toSet();
+            final rows = visibleRowIds
+                .where(memberIds.contains)
+                .toList(growable: false);
+            if (rows.isEmpty) continue;
+            items.add(_GridListItem.group(group));
+            if (!controller.isComputedGroupCollapsed(group.id)) {
+              for (final rowId in rows) {
+                items.add(_GridListItem.row(
+                  rowId,
+                  visibleRowIds.indexOf(rowId),
+                ));
+              }
+            }
           }
-
-          return child;
+        } else {
+          for (var index = 0; index < visibleRowIds.length; index++) {
+            items.add(_GridListItem.row(visibleRowIds[index], index));
+          }
         }
 
-        return _renderRow(
-          context,
-          projected[index],
-          index: index,
+        final itemCount = items.length + 1;
+        return ReorderableListView.builder(
+          cacheExtent: 500,
+          scrollController: widget.scrollController.verticalController,
+          physics: const ClampingScrollPhysics(),
+          buildDefaultDragHandles: false,
+          shrinkWrap: widget.shrinkWrap,
+          proxyDecorator: (child, _, __) => Provider.value(
+            value: context.read<DatabasePluginWidgetBuilderSize>(),
+            child: Material(
+              color: Colors.white.withValues(alpha: .1),
+              child: Opacity(opacity: .5, child: child),
+            ),
+          ),
+          onReorder: (fromIndex, newIndex) {
+            if (grouped || hierarchy?.hasHierarchy == true) return;
+            final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
+
+            if (state.sorts.isNotEmpty) {
+              showCancelAndDeleteDialog(
+                context: context,
+                title: LocaleKeys.grid_sort_sortsActive.tr(
+                  namedArgs: {
+                    'intention': LocaleKeys.grid_row_reorderRowDescription.tr(),
+                  },
+                ),
+                description: LocaleKeys.grid_sort_removeSorting.tr(),
+                confirmLabel: LocaleKeys.button_remove.tr(),
+                closeOnAction: true,
+                onDelete: () {
+                  SortBackendService(viewId: widget.viewId).deleteAllSorts();
+                  moveRow(fromIndex, toIndex);
+                },
+              );
+            } else {
+              moveRow(fromIndex, toIndex);
+            }
+          },
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            if (index == itemCount - 1) {
+              final child = Column(
+                key: const Key('grid_footer'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: footer,
+              );
+
+              if (!context.read<PageAccessLevelBloc>().state.isEditable) {
+                return IgnorePointer(
+                  key: const Key('grid_footer'),
+                  child: child,
+                );
+              }
+
+              return child;
+            }
+
+            final item = items[index];
+            final group = item.group;
+            if (group != null) {
+              return _ComputedGroupHeader(
+                key: ValueKey('computed_group_${group.id}'),
+                controller: controller,
+                group: group,
+              );
+            }
+            return _renderRow(
+              context,
+              item.rowId!,
+              index: item.index,
+              reorderable: !grouped,
+            );
+          },
         );
       },
     );
@@ -796,6 +835,7 @@ class _GridRowsState extends State<_GridRows> {
     RowId rowId, {
     required int index,
     Animation<double>? animation,
+    bool reorderable = true,
   }) {
     final databaseController = context.read<GridBloc>().databaseController;
     final DatabaseController(:viewId, :rowCache) = databaseController;
@@ -814,7 +854,8 @@ class _GridRowsState extends State<_GridRows> {
       rowId: rowId,
       viewId: viewId,
       index: index,
-      reorderable: InlineSubItemsScope.of(context)?.hasHierarchy != true,
+      reorderable: reorderable &&
+          InlineSubItemsScope.of(context)?.hasHierarchy != true,
       editable: context.watch<PageAccessLevelBloc>().state.isEditable,
       rowController: RowController(
         viewId: viewId,
@@ -837,6 +878,94 @@ class _GridRowsState extends State<_GridRows> {
     if (from != to) {
       context.read<GridBloc>().add(GridEvent.moveRow(from, to));
     }
+  }
+}
+
+class _GridListItem {
+  const _GridListItem.group(this.group)
+      : rowId = null,
+        index = -1;
+
+  const _GridListItem.row(this.rowId, this.index) : group = null;
+
+  final ComputedQueryGroup? group;
+  final RowId? rowId;
+  final int index;
+}
+
+class _ComputedGroupHeader extends StatelessWidget {
+  const _ComputedGroupHeader({
+    super.key,
+    required this.controller,
+    required this.group,
+  });
+
+  final DatabaseController controller;
+  final ComputedQueryGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final collapsed = controller.isComputedGroupCollapsed(group.id);
+    final colors = Theme.of(context).colorScheme;
+    final label = group.isEmpty
+        ? 'databaseComputedGrouping.empty'.tr()
+        : group.name;
+    final chevron = collapsed
+        ? Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_left
+            : Icons.chevron_right
+        : Icons.expand_more;
+
+    return Semantics(
+      button: true,
+      label: 'databaseComputedGrouping.groupHeader'.tr(
+        namedArgs: {'name': label, 'count': '${group.rows.length}'},
+      ),
+      child: Material(
+        color: colors.surfaceContainerLow,
+        child: InkWell(
+          onTap: () => unawaited(controller.setComputedGroupCollapsed(
+            group.id,
+            collapsed: !collapsed,
+          )),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: AFThemeExtension.of(context).borderColor,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(chevron, size: 18, color: colors.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${group.rows.length}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

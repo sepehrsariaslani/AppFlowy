@@ -1,6 +1,7 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/grid/application/filter/filter_editor_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -17,9 +18,11 @@ class FilterMenu extends StatelessWidget {
   const FilterMenu({
     super.key,
     required this.fieldController,
+    required this.databaseController,
   });
 
   final FieldController fieldController;
+  final DatabaseController databaseController;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +30,7 @@ class FilterMenu extends StatelessWidget {
       create: (context) => FilterEditorBloc(
         viewId: fieldController.viewId,
         fieldController: fieldController,
+        databaseController: databaseController,
       ),
       child: BlocBuilder<FilterEditorBloc, FilterEditorState>(
         builder: (context, state) {

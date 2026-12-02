@@ -177,7 +177,7 @@ class RollupFieldService {
           cellContext: CellContext(fieldId: field.id, rowId: rowId),
         );
         return result.fold(
-          (cell) => _parseCellValue(field.fieldType, cell.data),
+          (cell) => parseCellValue(field.fieldType, cell.data),
           (error) => throw StateError(
             'Unable to read related field "${field.name}": $error',
           ),
@@ -332,7 +332,8 @@ class RollupFieldService {
     }
   }
 
-  static Object? _parseCellValue(FieldType fieldType, List<int> data) {
+  /// Decodes the typed cell payload used by the row and query snapshot APIs.
+  static Object? parseCellValue(FieldType fieldType, List<int> data) {
     if (data.isEmpty) return null;
     try {
       return switch (fieldType) {

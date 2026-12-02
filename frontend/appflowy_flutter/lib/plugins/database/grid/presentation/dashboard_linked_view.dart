@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -61,12 +62,20 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
 
   Future<void> _readGroups(int revision) async {
     try {
+      if (ComputedGroupMetadata.read(widget.view.extra).fieldId != null) {
+        throw StateError('A computed property cannot group this view');
+      }
       if (!await widget.source.authorize() || !mounted || revision != _revision) return;
       final result = await DatabaseViewBackendService(viewId: widget.view.id).loadGroups();
       if (result.isFailure) throw StateError('Groups unavailable');
+      final groups = result.getOrThrow().items;
+      if (groups.any((group) =>
+          widget.source.computedFieldIds.contains(group.fieldId))) {
+        throw StateError('A computed property cannot group this view');
+      }
       final writable = await canWriteView(widget.view.id);
       if (!await widget.source.authorize() || !mounted || revision != _revision) return;
-      setState(() { _groups = result.getOrThrow().items; _canMove = writable; });
+      setState(() { _groups = groups; _canMove = writable; });
     } catch (_) {
       if (mounted && revision == _revision) setState(() => _groupError = true);
     }

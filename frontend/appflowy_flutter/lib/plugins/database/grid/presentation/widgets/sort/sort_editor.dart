@@ -105,6 +105,8 @@ class DatabaseSortItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final queryUnsupported =
+        context.read<SortEditorBloc>().isQueryUnsupportedFieldId(sort.fieldId);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 6),
       color: Theme.of(context).cardColor,
@@ -152,6 +154,7 @@ class DatabaseSortItem extends StatelessWidget {
               child: SortConditionButton(
                 sort: sort,
                 popoverMutex: popoverMutex,
+                editable: !queryUnsupported,
               ),
             ),
           ),
@@ -268,10 +271,12 @@ class SortConditionButton extends StatefulWidget {
     super.key,
     required this.popoverMutex,
     required this.sort,
+    this.editable = true,
   });
 
   final PopoverMutex popoverMutex;
   final DatabaseSort sort;
+  final bool editable;
 
   @override
   State<SortConditionButton> createState() => _SortConditionButtonState();
@@ -282,6 +287,15 @@ class _SortConditionButtonState extends State<SortConditionButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.editable) {
+      return Tooltip(
+        message: 'databaseFilterTree.queryUnsupported'.tr(),
+        child: SortChoiceButton(
+          text: widget.sort.condition.title,
+          editable: false,
+        ),
+      );
+    }
     return AppFlowyPopover(
       controller: popoverController,
       mutex: widget.popoverMutex,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/grid/application/sort/sort_editor_bloc.dart';
@@ -17,9 +18,11 @@ class SortMenu extends StatelessWidget {
   const SortMenu({
     super.key,
     required this.fieldController,
+    required this.databaseController,
   });
 
   final FieldController fieldController;
+  final DatabaseController databaseController;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +30,7 @@ class SortMenu extends StatelessWidget {
       create: (context) => SortEditorBloc(
         viewId: fieldController.viewId,
         fieldController: fieldController,
+        databaseController: databaseController,
       ),
       child: BlocBuilder<SortEditorBloc, SortEditorState>(
         builder: (context, state) {

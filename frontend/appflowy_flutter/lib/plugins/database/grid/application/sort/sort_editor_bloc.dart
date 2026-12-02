@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
@@ -10,6 +11,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:nanoid/non_secure.dart';
 
 part 'sort_editor_bloc.freezed.dart';
 
@@ -17,11 +19,13 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
   SortEditorBloc({
     required this.viewId,
     required this.fieldController,
+    this.databaseController,
   })  : _sortBackendSvc = SortBackendService(viewId: viewId),
         super(
           SortEditorState.initial(
             fieldController.sorts,
             fieldController.fieldInfos,
+            databaseController,
           ),
         ) {
     _dispatch();
@@ -31,6 +35,7 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
   final String viewId;
   final SortBackendService _sortBackendSvc;
   final FieldController fieldController;
+  final DatabaseController? databaseController;
 
   void Function(List<FieldInfo>)? _onFieldFn;
   void Function(List<DatabaseSort>)? _onSortsFn;
@@ -43,7 +48,10 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
             emit(
               state.copyWith(
                 allFields: fields,
-                creatableFields: _getCreatableSorts(fields),
+                creatableFields: _getCreatableSorts(
+                  fields,
+                  databaseController,
+                ),
               ),
             );
           },
@@ -51,6 +59,18 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
             String fieldId,
             SortConditionPB? condition,
           ) async {
+            if (databaseController?.isComputedField(fieldId) == true) {
+              final result = await databaseController!.saveComputedSort(
+                DatabaseSort(
+                  sortId: nanoid(8),
+                  fieldId: fieldId,
+                  condition: condition ?? SortConditionPB.Ascending,
+                ),
+              );
+              result.fold((_) {}, Log.error);
+              return;
+            }
+            if (isQueryUnsupportedFieldId(fieldId)) return;
             final result = await _sortBackendSvc.insertSort(
               fieldId: fieldId,
               condition: condition ?? SortConditionPB.Ascending,
@@ -67,22 +87,72 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
             if (sort == null) {
               return;
             }
+            final isComputedSort = fieldController.computedSorts
+                .any((item) => item.sortId == sortId);
+            final newFieldId = fieldId ?? sort.fieldId;
+            if (databaseController?.isComputedField(newFieldId) == true) {
+              final computedSortId = isComputedSort ? sortId : nanoid(8);
+              final updated = await databaseController!.saveComputedSort(
+                DatabaseSort(
+                  sortId: computedSortId,
+                  fieldId: newFieldId,
+                  condition: condition ?? sort.condition,
+                ),
+              );
+              if (updated.isFailure || isComputedSort) {
+                updated.fold((_) {}, Log.error);
+                return;
+              }
+              final deleted = await _sortBackendSvc.deleteSort(sortId: sortId);
+              deleted.fold((_) {}, Log.error);
+              return;
+            }
+            if (isQueryUnsupportedFieldId(sort.fieldId) ||
+                isQueryUnsupportedFieldId(newFieldId)) {
+              return;
+            }
+
+            if (isComputedSort) {
+              final removed = await databaseController!.deleteComputedSort(sortId);
+              if (removed.isFailure) {
+                Log.error(removed.getFailure());
+                return;
+              }
+              final inserted = await _sortBackendSvc.insertSort(
+                fieldId: newFieldId,
+                condition: condition ?? sort.condition,
+              );
+              inserted.fold((_) {}, Log.error);
+              return;
+            }
 
             final result = await _sortBackendSvc.updateSort(
               sortId: sortId,
-              fieldId: fieldId ?? sort.fieldId,
+              fieldId: newFieldId,
               condition: condition ?? sort.condition,
             );
             result.fold((l) => {}, (err) => Log.error(err));
           },
           deleteAllSorts: () async {
-            final result = await _sortBackendSvc.deleteAllSorts();
-            result.fold((l) => {}, (err) => Log.error(err));
+            final results = await Future.wait([
+              _sortBackendSvc.deleteAllSorts(),
+              if (fieldController.computedSorts.isNotEmpty)
+                databaseController!.deleteAllComputedSorts(),
+            ]);
+            for (final result in results) {
+              result.fold((_) {}, Log.error);
+            }
           },
           didReceiveSorts: (sorts) {
             emit(state.copyWith(sorts: sorts));
           },
           deleteSort: (sortId) async {
+            if (fieldController.computedSorts
+                .any((sort) => sort.sortId == sortId)) {
+              final result = await databaseController!.deleteComputedSort(sortId);
+              result.fold((_) {}, Log.error);
+              return;
+            }
             final result = await _sortBackendSvc.deleteSort(
               sortId: sortId,
             );
@@ -95,10 +165,28 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
 
             final fromId = state.sorts[fromIndex].sortId;
             final toId = state.sorts[toIndex].sortId;
+            final movingComputed = fieldController.computedSorts
+                .any((sort) => sort.sortId == fromId);
+            final targetComputed = fieldController.computedSorts
+                .any((sort) => sort.sortId == toId);
+            // The native backend and local computed-query metadata have
+            // independent orderings. Do not display a cross-boundary move as
+            // successful when it cannot be persisted in one ordering.
+            if (movingComputed != targetComputed) return;
 
             final newSorts = [...state.sorts];
             newSorts.insert(toIndex, newSorts.removeAt(fromIndex));
             emit(state.copyWith(sorts: newSorts));
+            if (movingComputed) {
+              final computedOrder = newSorts
+                  .where((sort) => databaseController?.isComputedField(sort.fieldId) == true)
+                  .toList(growable: false);
+              final result = await databaseController!.reorderComputedSorts(
+                computedOrder,
+              );
+              result.fold((_) {}, Log.error);
+              return;
+            }
             final result = await _sortBackendSvc.reorderSort(
               fromSortId: fromId,
               toSortId: toId,
@@ -123,7 +211,16 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
       onReceiveFields: _onFieldFn,
       onSorts: _onSortsFn,
     );
+    databaseController?.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
   }
+
+  void _onComputedFieldsChanged() {
+    add(SortEditorEvent.didReceiveFields(List.of(fieldController.fieldInfos)));
+  }
+
+  bool isQueryUnsupportedFieldId(String fieldId) =>
+      databaseController?.isQueryUnsupportedField(fieldId) == true;
 
   @override
   Future<void> close() async {
@@ -131,6 +228,8 @@ class SortEditorBloc extends Bloc<SortEditorEvent, SortEditorState> {
       onFieldsListener: _onFieldFn,
       onSortsListener: _onSortsFn,
     );
+    databaseController?.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     _onFieldFn = null;
     _onSortsFn = null;
     return super.close();
@@ -169,19 +268,26 @@ class SortEditorState with _$SortEditorState {
   factory SortEditorState.initial(
     List<DatabaseSort> sorts,
     List<FieldInfo> fields,
+    DatabaseController? databaseController,
   ) {
     return SortEditorState(
       sorts: sorts,
       allFields: fields,
-      creatableFields: _getCreatableSorts(fields),
+      creatableFields: _getCreatableSorts(fields, databaseController),
     );
   }
 }
 
-List<FieldInfo> _getCreatableSorts(List<FieldInfo> fieldInfos) {
+List<FieldInfo> _getCreatableSorts(
+  List<FieldInfo> fieldInfos,
+  DatabaseController? databaseController,
+) {
   final List<FieldInfo> creatableFields = List.from(fieldInfos);
   creatableFields.retainWhere(
-    (field) => field.fieldType.canCreateSort && !field.hasSort,
+    (field) =>
+        field.fieldType.canCreateSort &&
+        !field.hasSort &&
+        databaseController?.isQueryUnsupportedField(field.id) != true,
   );
   return creatableFields;
 }

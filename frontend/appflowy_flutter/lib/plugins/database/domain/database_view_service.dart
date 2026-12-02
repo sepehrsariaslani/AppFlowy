@@ -37,6 +37,13 @@ class DatabaseViewBackendService {
     return DatabaseEventGetAllRows(DatabaseViewIdPB(value: viewId)).send();
   }
 
+  /// Returns every raw cell in this view without applying its native filters
+  /// or sorts. Computed query consumers use this so filtered-out backing rows
+  /// remain available to Formula/Rollup evaluation.
+  Future<FlowyResult<RawDatabaseRowsPB, FlowyError>> getRawRows() {
+    return DatabaseEventGetAllRawRows(DatabaseViewIdPB(value: viewId)).send();
+  }
+
   Future<FlowyResult<DatabasePB, FlowyError>> openDatabase() async {
     final payload = DatabaseViewIdPB(value: viewId);
     return DatabaseEventGetDatabase(payload).send();

@@ -44,7 +44,9 @@ use futures::{StreamExt, pin_mut};
 use lib_infra::box_any::BoxAny;
 use lib_infra::priority_task::TaskDispatcher;
 use lib_infra::util::timestamp;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::str::FromStr;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -875,6 +877,64 @@ impl DatabaseEditor {
     rows = view_editor.v_filter_rows(rows).await;
     view_editor.v_sort_rows(&mut rows).await;
     Ok(rows)
+  }
+
+  /// Loads every raw row and typed cell for client-side query engines. Unlike
+  /// `get_all_rows`, this intentionally bypasses the view's filter and sort
+  /// controllers so a computed query can still see rows hidden by a stale
+  /// native filter on the same backing field.
+  pub async fn get_all_raw_rows(&self, view_id: &str) -> FlowyResult<RawDatabaseRowsPB> {
+    let database = self.database.read().await;
+    let row_orders = database.get_row_orders_for_view(view_id);
+    let expected_rows = row_orders.len();
+    let fields = database.get_fields_in_view(view_id, None);
+    let fields_by_id = fields
+      .iter()
+      .map(|field| (field.id.as_str(), field))
+      .collect::<HashMap<_, _>>();
+    let stream = database.get_rows_from_row_orders(row_orders, 10, None).await;
+    pin_mut!(stream);
+
+    let mut rows = Vec::with_capacity(expected_rows);
+    let mut revision = DefaultHasher::new();
+    while let Some(result) = stream.next().await {
+      let row = result.map_err(|err| {
+        FlowyError::internal().with_context(format!("Unable to load raw database row: {err}"))
+      })?;
+      let mut cells = Vec::with_capacity(row.cells.len());
+      row.id.as_str().hash(&mut revision);
+      let mut raw_cells = row.cells.iter().collect::<Vec<_>>();
+      raw_cells.sort_by(|(left, _), (right, _)| left.cmp(right));
+      for (field_id, cell) in raw_cells {
+        let Some(field) = fields_by_id.get(field_id.as_str()) else {
+          continue;
+        };
+        let field_type = FieldType::from(field.field_type);
+        let field_type_value: u8 = field_type.into();
+        let data = get_cell_protobuf(cell, field, Some(self.cell_cache.clone())).to_vec();
+        field_id.hash(&mut revision);
+        field_type_value.hash(&mut revision);
+        data.hash(&mut revision);
+        cells.push(CellPB {
+          field_id: field_id.clone(),
+          row_id: row.id.to_string(),
+          data,
+          field_type: Some(field_type),
+        });
+      }
+      rows.push(RawRowPB {
+        id: row.id.to_string(),
+        cells,
+      });
+    }
+    if rows.len() != expected_rows {
+      return Err(FlowyError::internal().with_context("Incomplete raw database snapshot"));
+    }
+
+    Ok(RawDatabaseRowsPB {
+      revision: revision.finish().to_string(),
+      rows,
+    })
   }
 
   pub async fn get_row(&self, view_id: &str, row_id: &RowId) -> Option<Row> {

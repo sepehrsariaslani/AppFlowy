@@ -20,6 +20,12 @@ class CellMemCache {
     _cellByFieldId[context.fieldId]?.remove(context.rowId);
   }
 
+  void removeRow(RowId rowId) {
+    for (final cellsByRow in _cellByFieldId.values) {
+      cellsByRow.remove(rowId);
+    }
+  }
+
   void insert<T>(CellContext context, T data) {
     _cellByFieldId.putIfAbsent(context.fieldId, () => {});
     _cellByFieldId[context.fieldId]![context.rowId] = data;

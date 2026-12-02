@@ -132,10 +132,19 @@ class FieldController {
 
   // Getters
   List<FieldInfo> get fieldInfos => [..._fieldNotifier.fieldInfos];
-  List<DatabaseFilter> get filters => [..._filterNotifier?.filters ?? []];
   List<FilterPB> _filterTree = [];
   List<FilterPB> get filterTree => List.unmodifiable(_filterTree);
-  List<DatabaseSort> get sorts => [..._sortNotifier?.sorts ?? []];
+  List<DatabaseFilter> _computedFilters = [];
+  List<DatabaseSort> _computedSorts = [];
+  List<DatabaseFilter> get nativeFilters => [..._filterNotifier?.filters ?? []];
+  List<DatabaseSort> get nativeSorts => [..._sortNotifier?.sorts ?? []];
+  List<DatabaseFilter> get computedFilters => List.unmodifiable(_computedFilters);
+  List<DatabaseSort> get computedSorts => List.unmodifiable(_computedSorts);
+  List<DatabaseFilter> get filters => [...nativeFilters, ..._computedFilters];
+  // The local evaluator applies computed keys first and keeps native order as
+  // the stable tie-break, so present the same precedence in the shared editor.
+  List<DatabaseSort> get allSorts => [..._computedSorts, ...nativeSorts];
+  List<DatabaseSort> get sorts => allSorts;
   List<GroupSettingPB> get groupSettings =>
       _groupConfigurationByFieldId.entries.map((e) => e.value).toList();
 
@@ -145,23 +154,36 @@ class FieldController {
   }
 
   DatabaseFilter? getFilterByFilterId(String filterId) {
-    return _filterNotifier?.filters
+    return filters
         .firstWhereOrNull((element) => element.filterId == filterId);
   }
 
   DatabaseFilter? getFilterByFieldId(String fieldId) {
-    return _filterNotifier?.filters
+    return filters
         .firstWhereOrNull((element) => element.fieldId == fieldId);
   }
 
   DatabaseSort? getSortBySortId(String sortId) {
-    return _sortNotifier?.sorts
+    return allSorts
         .firstWhereOrNull((element) => element.sortId == sortId);
   }
 
   DatabaseSort? getSortByFieldId(String fieldId) {
-    return _sortNotifier?.sorts
+    return allSorts
         .firstWhereOrNull((element) => element.fieldId == fieldId);
+  }
+
+  /// Adds persisted client-evaluated queries to the regular editor streams.
+  /// Native listeners continue to own their own filter and sort entries.
+  void setComputedQueries({
+    required List<DatabaseFilter> filters,
+    required List<DatabaseSort> sorts,
+  }) {
+    _computedFilters = List.of(filters);
+    _computedSorts = List.of(sorts);
+    _fieldNotifier.fieldInfos = _updateFieldInfos(_fieldNotifier.fieldInfos);
+    _filterNotifier?.notify();
+    _sortNotifier?.notify();
   }
 
   /// Listen for filter changes in the backend.
@@ -255,7 +277,8 @@ class FieldController {
           continue;
         }
         newFieldInfos[index] = newFieldInfos[index].copyWith(
-          hasSort: newDatabaseSorts.any((sort) => sort.fieldId == fieldId),
+          hasSort: newDatabaseSorts.any((sort) => sort.fieldId == fieldId) ||
+              computedSorts.any((sort) => sort.fieldId == fieldId),
         );
       }
 
@@ -269,7 +292,10 @@ class FieldController {
         }
         result.fold(
           (SortChangesetNotificationPB changeset) {
-            final List<DatabaseSort> newDatabaseSorts = sorts;
+            // The native listener owns only backend sorts. `sorts` includes
+            // locally persisted computed sorts, which must not be copied into
+            // the native notifier on the next backend changeset.
+            final List<DatabaseSort> newDatabaseSorts = nativeSorts;
             deleteSortFromChangeset(newDatabaseSorts, changeset);
             insertSortFromChangeset(newDatabaseSorts, changeset);
             updateSortFromChangeset(newDatabaseSorts, changeset);

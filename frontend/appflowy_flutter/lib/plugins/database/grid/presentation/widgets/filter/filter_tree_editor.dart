@@ -112,7 +112,11 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
 
   Future<void> _addCondition(FilterPB parent) async {
     if (_busy || !widget.editable) return;
-    final fields = _bloc.state.fields;
+    final fields = _bloc.state.fields
+        .where(
+          (field) => _bloc.databaseController?.isComputedField(field.id) != true,
+        )
+        .toList(growable: false);
     final field = await showDialog<FieldInfo>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -224,15 +228,18 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
   @override
   Widget build(BuildContext context) {
     final roots = _controller.filterTree;
+    final computedFilters = _controller.computedFilters;
+    final totalConditions = roots.length + computedFilters.length;
     final children = <Widget>[
-      if (roots.length > 1)
+      if (totalConditions > 1)
         Text(
           'databaseFilterTree.rootAnd'.tr(),
           style: Theme.of(context).textTheme.bodySmall,
         ),
+      for (final filter in computedFilters) _buildComputedFilter(filter),
       for (var index = 0; index < roots.length; index++)
         _buildNode(roots[index], 0, null, index, roots.length),
-      if (roots.isEmpty && widget.empty != null) widget.empty!,
+      if (totalConditions == 0 && widget.empty != null) widget.empty!,
       if (widget.editable && widget.trailing != null) widget.trailing!,
     ];
     if (widget.compact) {
@@ -243,6 +250,34 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
       children: [
         for (final child in children)
           Padding(padding: const EdgeInsets.only(bottom: 8), child: child),
+      ],
+    );
+  }
+
+  Widget _buildComputedFilter(DatabaseFilter filter) {
+    final field = _controller.getField(filter.fieldId);
+    return Row(
+      key: ValueKey('computed-${filter.filterId}'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (field == null)
+          Flexible(child: Text('databaseFilterTree.unsupported'.tr()))
+        else if (_bloc.state.fields.any((candidate) => candidate.id == field.id))
+          Flexible(child: widget.leafBuilder(filter, field))
+        else
+          Flexible(
+            child: Text('${field.name}: ${filter.getContentDescription(field)}'),
+          ),
+        if (widget.editable)
+          IconButton(
+            tooltip: 'databaseFilterTree.deleteCondition'.tr(),
+            onPressed: _busy
+                ? null
+                : () => _bloc.add(
+                      FilterEditorEvent.deleteFilter(filter.filterId),
+                    ),
+            icon: const Icon(Icons.delete_outline, size: 18),
+          ),
       ],
     );
   }
@@ -350,6 +385,20 @@ class _FilterTreeEditorState extends State<FilterTreeEditor> {
 
   Widget _leaf(FilterPB node, DatabaseFilter? filter, FieldInfo? field) {
     if (filter != null && field != null) {
+      if (_bloc.isQueryUnsupportedField(field)) {
+        return Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('databaseFilterTree.queryUnsupported'.tr()),
+            if (widget.editable)
+              IconButton(
+                tooltip: 'databaseFilterTree.deleteCondition'.tr(),
+                onPressed: _busy ? null : () => _delete(node),
+                icon: const Icon(Icons.delete_outline, size: 18),
+              ),
+          ],
+        );
+      }
       final canEdit = _bloc.state.fields.any((candidate) => candidate.id == field.id);
       if (widget.editable && canEdit) {
         return widget.leafBuilder(filter, field);

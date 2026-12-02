@@ -6,6 +6,8 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
 import 'package:appflowy/core/notification/grid_notification.dart';
@@ -275,6 +277,15 @@ class DashboardSourceSession extends Cubit<GridState> {
         return FieldInfo.initial(field).copyWith(fieldSettings: settings);
       }).toList();
       final computed = _computed(fresh);
+      final computedQueries = ComputedQueryMetadata.read(fresh.extra);
+      final computedGrouping = ComputedGroupMetadata.read(fresh.extra);
+      if (computedQueries.filters.isNotEmpty ||
+          computedQueries.sorts.isNotEmpty ||
+          computedGrouping.fieldId != null) {
+        throw StateError(
+          'Computed query or grouping is unsupported as a dashboard source',
+        );
+      }
       // A filter or row change during the read invalidates this snapshot.
       // Keep results hidden and let the scheduled follow-up refresh read it.
       if (_pending) return;
