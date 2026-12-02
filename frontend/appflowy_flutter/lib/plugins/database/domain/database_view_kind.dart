@@ -31,6 +31,29 @@ enum DatabaseChartDonutHoleSize { small, medium, large }
 
 enum DatabaseChartDonutPalette { primary, secondary, tertiary }
 
+enum DatabaseChartHeight {
+  small,
+  medium,
+  large,
+  extraLarge;
+
+  double get pixels => switch (this) {
+        DatabaseChartHeight.small => 280,
+        DatabaseChartHeight.medium => 380,
+        DatabaseChartHeight.large => 480,
+        DatabaseChartHeight.extraLarge => 560,
+      };
+}
+
+enum DatabaseChartDonutDataLabelMode {
+  none,
+  category,
+  value,
+  percentage,
+  categoryAndValue,
+  categoryAndPercentage,
+}
+
 extension DatabaseChartDonutPaletteOffset on DatabaseChartDonutPalette {
   int get colorOffset => switch (this) {
     DatabaseChartDonutPalette.primary => 0,
@@ -81,6 +104,14 @@ class ChartViewSettings {
     this.donutCategoryOrder = const [],
     this.donutCategoryColors = const {},
     this.seriesColors = const {},
+    this.chartHeight = DatabaseChartHeight.medium,
+    this.xAxisName,
+    this.yAxisName,
+    this.showGridLines = true,
+    this.donutDataLabelMode = DatabaseChartDonutDataLabelMode.percentage,
+    this.showDonutTotalInCenter = false,
+    this.smoothLine = false,
+    this.gradientArea = false,
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
     this.horizontal = false,
@@ -159,6 +190,21 @@ class ChartViewSettings {
           settings['donut_category_colors'],
         ),
         seriesColors: parseChartSeriesColors(settings['series_colors']),
+        chartHeight: DatabaseChartHeight.values.firstWhere(
+          (candidate) => candidate.name == settings['chart_height'],
+          orElse: () => DatabaseChartHeight.medium,
+        ),
+        xAxisName: _nonEmptyString(settings['x_axis_name']),
+        yAxisName: _nonEmptyString(settings['y_axis_name']),
+        showGridLines: settings['show_grid_lines'] != false,
+        donutDataLabelMode: DatabaseChartDonutDataLabelMode.values.firstWhere(
+          (candidate) => candidate.name == settings['donut_data_label_mode'],
+          orElse: () => DatabaseChartDonutDataLabelMode.percentage,
+        ),
+        showDonutTotalInCenter:
+            settings['show_donut_total_in_center'] == true,
+        smoothLine: settings['smooth_line'] == true,
+        gradientArea: settings['gradient_area'] == true,
       );
   }
 
@@ -172,6 +218,14 @@ class ChartViewSettings {
   final List<String> donutCategoryOrder;
   final Map<String, DatabaseChartDonutCategoryColor> donutCategoryColors;
   final Map<String, DatabaseChartSeriesColor> seriesColors;
+  final DatabaseChartHeight chartHeight;
+  final String? xAxisName;
+  final String? yAxisName;
+  final bool showGridLines;
+  final DatabaseChartDonutDataLabelMode donutDataLabelMode;
+  final bool showDonutTotalInCenter;
+  final bool smoothLine;
+  final bool gradientArea;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
   final bool horizontal;
@@ -184,6 +238,9 @@ class ChartViewSettings {
   final bool showLegend;
 
   static double? _finite(Object? value) => value is num && value.isFinite ? value.toDouble() : null;
+
+  static String? _nonEmptyString(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
 
   ChartViewSettings copyWith({
     String? groupByFieldId,
@@ -198,6 +255,16 @@ class ChartViewSettings {
     List<String>? donutCategoryOrder,
     Map<String, DatabaseChartDonutCategoryColor>? donutCategoryColors,
     Map<String, DatabaseChartSeriesColor>? seriesColors,
+    DatabaseChartHeight? chartHeight,
+    String? xAxisName,
+    bool clearXAxisName = false,
+    String? yAxisName,
+    bool clearYAxisName = false,
+    bool? showGridLines,
+    DatabaseChartDonutDataLabelMode? donutDataLabelMode,
+    bool? showDonutTotalInCenter,
+    bool? smoothLine,
+    bool? gradientArea,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
     bool? horizontal,
@@ -224,6 +291,16 @@ class ChartViewSettings {
         donutCategoryOrder: donutCategoryOrder ?? this.donutCategoryOrder,
         donutCategoryColors: donutCategoryColors ?? this.donutCategoryColors,
         seriesColors: seriesColors ?? this.seriesColors,
+        chartHeight: chartHeight ?? this.chartHeight,
+        xAxisName: clearXAxisName ? null : xAxisName ?? this.xAxisName,
+        yAxisName: clearYAxisName ? null : yAxisName ?? this.yAxisName,
+        showGridLines: showGridLines ?? this.showGridLines,
+        donutDataLabelMode:
+            donutDataLabelMode ?? this.donutDataLabelMode,
+        showDonutTotalInCenter:
+            showDonutTotalInCenter ?? this.showDonutTotalInCenter,
+        smoothLine: smoothLine ?? this.smoothLine,
+        gradientArea: gradientArea ?? this.gradientArea,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
         horizontal: horizontal ?? this.horizontal,
@@ -256,6 +333,14 @@ class ChartViewSettings {
             for (final entry in seriesColors.entries)
               entry.key: entry.value.name,
           },
+        'chart_height': chartHeight.name,
+        if (xAxisName != null) 'x_axis_name': xAxisName,
+        if (yAxisName != null) 'y_axis_name': yAxisName,
+        'show_grid_lines': showGridLines,
+        'donut_data_label_mode': donutDataLabelMode.name,
+        'show_donut_total_in_center': showDonutTotalInCenter,
+        'smooth_line': smoothLine,
+        'gradient_area': gradientArea,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
         'horizontal': horizontal,

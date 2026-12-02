@@ -235,6 +235,9 @@ class _ChartPageState extends State<ChartPage> {
         _isSavingSettings || _chartDataFailed || !validFilters || !validFields
         ? const <_ChartPoint>[]
         : _buildPoints(context, state, groupField, series);
+    final configuredPlotHeight = widget.sharedGridBloc == null
+        ? _settings.chartHeight.pixels
+        : widget.plotHeight;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -277,7 +280,7 @@ class _ChartPageState extends State<ChartPage> {
         else if (groupField == null)
           _buildEmptyConfiguration(context, groupFields.isEmpty)
         else if (widget.shrinkWrap)
-          SizedBox(height: widget.plotHeight, child: _buildPlot(
+          SizedBox(height: configuredPlotHeight, child: _buildPlot(
             context,
             points,
             series,
@@ -285,13 +288,27 @@ class _ChartPageState extends State<ChartPage> {
             canReorderDonutCategories: groupField.fieldType != FieldType.DateTime,
           ))
         else
-          Expanded(child: _buildPlot(
-            context,
-            points,
-            series,
-            editable: editable,
-            canReorderDonutCategories: groupField.fieldType != FieldType.DateTime,
-          )),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height: math.min(
+                    configuredPlotHeight,
+                    constraints.maxHeight,
+                  ).toDouble(),
+                  child: _buildPlot(
+                    context,
+                    points,
+                    series,
+                    editable: editable,
+                    canReorderDonutCategories:
+                        groupField.fieldType != FieldType.DateTime,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -301,6 +318,8 @@ class _ChartPageState extends State<ChartPage> {
     String? minText = draft.axisMin?.toString();
     String? maxText = draft.axisMax?.toString();
     var referenceText = draft.referenceLines.join(', ');
+    var xAxisNameText = draft.xAxisName ?? '';
+    var yAxisNameText = draft.yAxisName ?? '';
     String? rangeError;
     final next = await showDatabaseFeatureDialog<ChartViewSettings>(context: context,
       builder: (context) => StatefulBuilder(builder: (context, update) {
@@ -363,11 +382,111 @@ class _ChartPageState extends State<ChartPage> {
               if (rangeError != null) Text(rangeError!, style: TextStyle(color: colors.error)),
             ],
             section('databaseChart.style'.tr()),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showValues'.tr()), value: draft.showValues,
-              onChanged: (v) => update(() => draft = draft.copyWith(showValues: v))),
+            if (draft.chartType != DatabaseChartType.number &&
+                widget.sharedGridBloc == null)
+              select<DatabaseChartHeight>(
+                'databaseChart.chartHeight'.tr(),
+                draft.chartHeight,
+                [
+                  for (final height in DatabaseChartHeight.values)
+                    DropdownMenuItem(
+                      value: height,
+                      child: Text(
+                        'databaseChart.chartHeight_${height.name}'.tr(),
+                      ),
+                    ),
+                ],
+                (value) {
+                  if (value != null) {
+                    update(() => draft = draft.copyWith(chartHeight: value));
+                  }
+                },
+              ),
+            if (draft.chartType == DatabaseChartType.bar ||
+                draft.chartType == DatabaseChartType.line) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.gridLines'.tr()),
+                value: draft.showGridLines,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  showGridLines: value,
+                )),
+              ),
+              TextFormField(
+                initialValue: xAxisNameText,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.xAxisName'.tr(),
+                  helperText: 'databaseChart.axisNameHint'.tr(),
+                ),
+                onChanged: (value) => xAxisNameText = value,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: yAxisNameText,
+                decoration: InputDecoration(
+                  labelText: 'databaseChart.yAxisName'.tr(),
+                  helperText: 'databaseChart.axisNameHint'.tr(),
+                ),
+                onChanged: (value) => yAxisNameText = value,
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.dataLabels'.tr()),
+                value: draft.showValues,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  showValues: value,
+                )),
+              ),
+              if (draft.chartType == DatabaseChartType.line) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('databaseChart.smoothLine'.tr()),
+                  value: draft.smoothLine,
+                  onChanged: (value) => update(() => draft = draft.copyWith(
+                    smoothLine: value,
+                  )),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('databaseChart.gradientArea'.tr()),
+                  value: draft.gradientArea,
+                  onChanged: (value) => update(() => draft = draft.copyWith(
+                    gradientArea: value,
+                  )),
+                ),
+              ],
+            ],
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showLegend'.tr()), value: draft.showLegend,
               onChanged: (v) => update(() => draft = draft.copyWith(showLegend: v))),
             if (draft.chartType == DatabaseChartType.donut) ...[
+              select<DatabaseChartDonutDataLabelMode>(
+                'databaseChart.dataLabels'.tr(),
+                draft.donutDataLabelMode,
+                [
+                  for (final mode in DatabaseChartDonutDataLabelMode.values)
+                    DropdownMenuItem(
+                      value: mode,
+                      child: Text(
+                        'databaseChart.donutDataLabel_${mode.name}'.tr(),
+                      ),
+                    ),
+                ],
+                (value) {
+                  if (value != null) {
+                    update(() => draft = draft.copyWith(
+                      donutDataLabelMode: value,
+                    ));
+                  }
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.showDonutTotalInCenter'.tr()),
+                value: draft.showDonutTotalInCenter,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  showDonutTotalInCenter: value,
+                )),
+              ),
               select<DatabaseChartDonutHoleSize>('databaseChart.donutHoleSize'.tr(), draft.donutHoleSize,
                 [for (final size in DatabaseChartDonutHoleSize.values) DropdownMenuItem(value: size, child: Text('databaseChart.donutHoleSize_${size.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(donutHoleSize: v)); }),
@@ -387,7 +506,13 @@ class _ChartPageState extends State<ChartPage> {
                 update(() => rangeError = 'databaseChart.invalidAxisRange'.tr()); return;
               }
               Navigator.pop(context, draft.copyWith(axisMin: min, axisMax: max, clearAxisMin: min == null,
-                clearAxisMax: max == null, referenceLines: refs.whereType<double>().toList()));
+                clearAxisMax: max == null,
+                referenceLines: refs.whereType<double>().toList(),
+                xAxisName: xAxisNameText.trim(),
+                clearXAxisName: xAxisNameText.trim().isEmpty,
+                yAxisName: yAxisNameText.trim(),
+                clearYAxisName: yAxisNameText.trim().isEmpty,
+              ));
             }, child: Text('databaseChart.save'.tr()))]);
       }));
     if (next != null && mounted) await _saveSettings(next);
@@ -898,18 +1023,26 @@ class _ChartPageState extends State<ChartPage> {
                   donutHoleSize: _settings.donutHoleSize,
                   donutCategoryColors: resolvedDonutCategoryColors,
                   seriesColors: seriesPalette,
+                  donutDataLabelMode: _settings.donutDataLabelMode,
                   colors: colors,
                   gridColor: Theme.of(context).dividerColor,
                   labelColor: Theme.of(context).hintColor,
                   donutLabelColor: Theme.of(context).colorScheme.onSurface,
                   surfaceColor: Theme.of(context).colorScheme.surface,
                   textDirection: Directionality.of(context),
+                  labelFontFamily: Theme.of(context).textTheme.bodySmall?.fontFamily,
                   formatValue: numberFormat.format,
                   formatPercent: percentFormat.format,
                   highlighted: _hoveredPoint,
                   horizontal: _settings.horizontal && chartType == DatabaseChartType.bar,
                   axisMin: _settings.axisMin, axisMax: _settings.axisMax,
+                  xAxisName: _settings.xAxisName,
+                  yAxisName: _settings.yAxisName,
+                  showGridLines: _settings.showGridLines,
+                  smoothLine: _settings.smoothLine,
+                  gradientArea: _settings.gradientArea,
                   referenceLines: _settings.referenceLines, showValues: _settings.showValues,
+                  showDonutTotalInCenter: _settings.showDonutTotalInCenter,
                 );
                 final index = _hoveredPoint;
                 final selected = index != null && index >= 0 && index < points.length
@@ -1910,6 +2043,12 @@ class _ChartPageState extends State<ChartPage> {
         if (nextSettings.seriesColors.isEmpty) {
           merged.remove('series_colors');
         }
+        if (nextSettings.xAxisName == null) {
+          merged.remove('x_axis_name');
+        }
+        if (nextSettings.yAxisName == null) {
+          merged.remove('y_axis_name');
+        }
         extra[appFlowyChartViewSettingsKey] = merged;
       },
     );
@@ -2059,16 +2198,24 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.donutHoleSize,
     required this.donutCategoryColors,
     required this.seriesColors,
+    required this.donutDataLabelMode,
     required this.colors,
     required this.gridColor,
     required this.labelColor,
     required this.donutLabelColor,
     required this.surfaceColor,
     required this.textDirection,
+    this.labelFontFamily,
     required this.formatValue,
     required this.formatPercent,
     this.highlighted,
     this.horizontal = false,
+    this.xAxisName,
+    this.yAxisName,
+    this.showGridLines = true,
+    this.smoothLine = false,
+    this.gradientArea = false,
+    this.showDonutTotalInCenter = false,
     this.axisMin, this.axisMax, this.referenceLines = const [], this.showValues = false,
   });
 
@@ -2078,16 +2225,24 @@ class _DatabaseChartPainter extends CustomPainter {
   final DatabaseChartDonutHoleSize donutHoleSize;
   final Map<String, Color> donutCategoryColors;
   final List<Color?> seriesColors;
+  final DatabaseChartDonutDataLabelMode donutDataLabelMode;
   final List<Color> colors;
   final Color gridColor;
   final Color labelColor;
   final Color donutLabelColor;
   final Color surfaceColor;
   final TextDirection textDirection;
+  final String? labelFontFamily;
   final String Function(num) formatValue;
   final String Function(num) formatPercent;
   final int? highlighted;
   final bool horizontal;
+  final String? xAxisName;
+  final String? yAxisName;
+  final bool showGridLines;
+  final bool smoothLine;
+  final bool gradientArea;
+  final bool showDonutTotalInCenter;
   final double? axisMin, axisMax;
   final List<double> referenceLines;
   final bool showValues;
@@ -2115,10 +2270,13 @@ class _DatabaseChartPainter extends CustomPainter {
       if (!rect.contains(position)) return null;
       return ((position.dy - rect.top) / rect.height * points.length).floor().clamp(0, points.length - 1).toInt();
     }
-    final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
-    final right = size.width - (textDirection == TextDirection.rtl ? 44.0 : 12.0);
-    if (right <= left || position.dx < left || position.dx >= right || position.dy < 16 || position.dy > size.height - 28) return null;
-    final fraction = (position.dx - left) / (right - left);
+    final plot = _verticalPlot(
+      size,
+      top: chartType == DatabaseChartType.line ? 20 : 16,
+      defaultBottom: 28,
+    );
+    if (!plot.contains(position)) return null;
+    final fraction = (position.dx - plot.left) / plot.width;
     final index = (fraction * points.length).floor();
     return textDirection == TextDirection.rtl ? points.length - 1 - index : index;
   }
@@ -2159,11 +2317,13 @@ class _DatabaseChartPainter extends CustomPainter {
     Rect plotRect,
     double minimum,
     double maximum,
+    Size size,
   ) {
     final paint = Paint()
       ..color = gridColor.withValues(alpha: .72)
       ..strokeWidth = 1;
     final labelStyle = TextStyle(
+      fontFamily: labelFontFamily,
       color: labelColor,
       fontSize: 11,
       fontWeight: FontWeight.w400,
@@ -2171,18 +2331,29 @@ class _DatabaseChartPainter extends CustomPainter {
     for (var index = 0; index <= 4; index++) {
       final fraction = index / 4;
       final y = plotRect.bottom - plotRect.height * fraction;
-      canvas.drawLine(
-        Offset(plotRect.left, y),
-        Offset(plotRect.right, y),
-        paint,
-      );
+      if (showGridLines) {
+        canvas.drawLine(
+          Offset(plotRect.left, y),
+          Offset(plotRect.right, y),
+          paint,
+        );
+      }
       final label = TextPainter(
         text: TextSpan(
           text: formatValue(minimum + (maximum - minimum) * fraction),
           style: labelStyle,
         ),
         textDirection: textDirection,
-      )..layout();
+      )..layout(
+          maxWidth: math.max(
+            1.0,
+            textDirection == TextDirection.rtl
+                ? size.width - plotRect.right -
+                    (yAxisName?.trim().isNotEmpty == true ? 32 : 8)
+                : plotRect.left -
+                    (yAxisName?.trim().isNotEmpty == true ? 32 : 8),
+          ),
+        );
       final labelX = textDirection == TextDirection.rtl
           ? plotRect.right + 8
           : plotRect.left - label.width - 8;
@@ -2191,24 +2362,153 @@ class _DatabaseChartPainter extends CustomPainter {
     for (final reference in referenceLines.where((value) => value >= minimum && value <= maximum)) {
       final y = _valueY(plotRect, reference, minimum, maximum);
       canvas.drawLine(Offset(plotRect.left, y), Offset(plotRect.right, y), Paint()..color = labelColor..strokeWidth = 1.3);
-      final text = TextPainter(text: TextSpan(text: formatValue(reference), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
-      text.paint(canvas, Offset(plotRect.left + 4, y - 13));
+      final text = TextPainter(text: TextSpan(text: formatValue(reference), style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
+      final labelX = textDirection == TextDirection.rtl
+          ? plotRect.right - text.width - 4
+          : plotRect.left + 4;
+      text.paint(canvas, Offset(labelX, y - 13));
     }
   }
 
-  Rect _horizontalPlot(Size size) => Rect.fromLTRB(94, 12, math.max(95.0, size.width - 18), math.max(13.0, size.height - 26));
+  Rect _verticalPlot(
+    Size size, {
+    required double top,
+    required double defaultBottom,
+  }) {
+    final hasYAxisName = yAxisName?.trim().isNotEmpty == true;
+    final hasXAxisName = xAxisName?.trim().isNotEmpty == true;
+    final yAxisMargin = hasYAxisName ? 80.0 : 44.0;
+    final left = textDirection == TextDirection.rtl ? 12.0 : yAxisMargin;
+    final right = textDirection == TextDirection.rtl ? yAxisMargin : 12.0;
+    final bottom = hasXAxisName ? 50.0 : defaultBottom;
+    return Rect.fromLTRB(
+      left,
+      top,
+      math.max(left + 1, size.width - right),
+      math.max(top + 1, size.height - bottom),
+    );
+  }
+
+  Rect _horizontalPlot(Size size) {
+    final hasYAxisName = yAxisName?.trim().isNotEmpty == true;
+    final hasXAxisName = xAxisName?.trim().isNotEmpty == true;
+    final categoryMargin = hasYAxisName ? 118.0 : 94.0;
+    final left = textDirection == TextDirection.rtl ? 18.0 : categoryMargin;
+    final right = textDirection == TextDirection.rtl ? categoryMargin : 18.0;
+    return Rect.fromLTRB(
+      left,
+      12,
+      math.max(left + 1, size.width - right),
+      math.max(13.0, size.height - (hasXAxisName ? 50 : 26)),
+    );
+  }
+
+  void _paintAxisNames(Canvas canvas, Rect plot, Size size) {
+    final xName = xAxisName?.trim();
+    if (xName != null && xName.isNotEmpty) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: xName,
+          style: TextStyle(
+            fontFamily: labelFontFamily,
+            color: labelColor,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        textDirection: textDirection,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(1.0, size.width - 32));
+      painter.paint(
+        canvas,
+        Offset((size.width - painter.width) / 2, plot.bottom + 28),
+      );
+    }
+
+    final yName = yAxisName?.trim();
+    if (yName == null || yName.isEmpty) return;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: yName,
+        style: TextStyle(
+          fontFamily: labelFontFamily,
+          color: labelColor,
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      textDirection: textDirection,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: math.max(1.0, plot.height - 16));
+    final isHorizontal = horizontal && chartType == DatabaseChartType.bar;
+    final centerX = isHorizontal
+        ? textDirection == TextDirection.rtl
+            ? size.width - 12
+            : 12.0
+        : textDirection == TextDirection.rtl
+            ? size.width - 8
+            : 8.0;
+    canvas.save();
+    canvas.translate(centerX, plot.center.dy);
+    canvas.rotate(-math.pi / 2);
+    painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
+    canvas.restore();
+  }
+
+  void _paintValueLabel(
+    Canvas canvas,
+    String value,
+    Offset anchor, {
+    required Size size,
+    required double maxWidth,
+    bool above = true,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: value,
+        style: TextStyle(
+          fontFamily: labelFontFamily,
+          color: labelColor,
+          fontSize: 10,
+          fontWeight: FontWeight.w500,
+          backgroundColor: surfaceColor,
+        ),
+      ),
+      textDirection: textDirection,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: math.max(1.0, maxWidth));
+    final left = (anchor.dx - painter.width / 2)
+        .clamp(0.0, math.max(0.0, size.width - painter.width))
+        .toDouble();
+    final proposedTop = above ? anchor.dy - painter.height - 3 : anchor.dy + 3;
+    final top = proposedTop
+        .clamp(0.0, math.max(0.0, size.height - painter.height))
+        .toDouble();
+    painter.paint(canvas, Offset(left, top));
+  }
 
   void _paintHorizontalBars(Canvas canvas, Size size) {
     final plot = _horizontalPlot(size);
     final (minimum, maximum) = _valueRange();
-    double x(double v) => plot.left + ((v - minimum) / (maximum - minimum)).clamp(0.0, 1.0) * plot.width;
+    double x(double v) {
+      final fraction =
+          ((v - minimum) / (maximum - minimum)).clamp(0.0, 1.0).toDouble();
+      return textDirection == TextDirection.rtl
+          ? plot.right - fraction * plot.width
+          : plot.left + fraction * plot.width;
+    }
     final slot = plot.height / points.length;
     final width = math.min(28.0, slot * .72 / seriesCount);
     for (var tick = 0; tick <= 4; tick++) {
       final value = minimum + (maximum - minimum) * tick / 4;
       final dx = x(value);
-      canvas.drawLine(Offset(dx, plot.top), Offset(dx, plot.bottom), Paint()..color = gridColor.withValues(alpha: .6));
-      final text = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
+      if (showGridLines) {
+        canvas.drawLine(Offset(dx, plot.top), Offset(dx, plot.bottom), Paint()..color = gridColor.withValues(alpha: .6));
+      }
+      final text = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10)), textDirection: textDirection)..layout();
       text.paint(canvas, Offset(dx - text.width / 2, plot.bottom + 5));
     }
     for (final reference in referenceLines.where((v) => v >= minimum && v <= maximum)) {
@@ -2218,9 +2518,13 @@ class _DatabaseChartPainter extends CustomPainter {
     for (var index = 0; index < points.length; index++) {
       final y = plot.top + (index + .5) * slot;
       if (highlighted == index) canvas.drawRect(Rect.fromLTWH(plot.left, y - slot / 2, plot.width, slot), Paint()..color = labelColor.withValues(alpha: .06));
-      final label = TextPainter(text: TextSpan(text: points[index].label, style: TextStyle(color: labelColor, fontSize: 10)),
+      final label = TextPainter(text: TextSpan(text: points[index].label, style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10)),
         textDirection: textDirection, maxLines: 1, ellipsis: '…')..layout(maxWidth: 86);
-      label.paint(canvas, Offset(4, y - label.height / 2));
+      final hasYAxisName = yAxisName?.trim().isNotEmpty == true;
+      final labelLeft = textDirection == TextDirection.rtl
+          ? size.width - (hasYAxisName ? 110 : 90)
+          : hasYAxisName ? 24.0 : 4.0;
+      label.paint(canvas, Offset(labelLeft, y - label.height / 2));
       for (var i = 0; i < seriesCount; i++) {
         final value = points[index].values[i];
         if (value == null) continue;
@@ -2230,23 +2534,34 @@ class _DatabaseChartPainter extends CustomPainter {
             ? seriesColors.first ?? colors[index % colors.length]
             : seriesColors[i] ?? colors[i % colors.length];
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = color);
+        if (showValues) {
+          final label = TextPainter(
+            text: TextSpan(
+              text: formatValue(value),
+              style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10, fontWeight: FontWeight.w500),
+            ),
+            textDirection: textDirection,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: math.max(1.0, size.width * .28));
+          final preferRight = textDirection == TextDirection.rtl
+              ? value < 0
+              : value >= 0;
+          final desiredLeft = preferRight ? rect.right + 4 : rect.left - label.width - 4;
+          final left = desiredLeft
+              .clamp(0.0, math.max(0.0, size.width - label.width))
+              .toDouble();
+          label.paint(canvas, Offset(left, rect.center.dy - label.height / 2));
+        }
       }
     }
+    _paintAxisNames(canvas, plot, size);
   }
 
   void _paintBars(Canvas canvas, Size size) {
-    final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
-    final right = textDirection == TextDirection.rtl ? 44.0 : 12.0;
-    const top = 16.0;
-    const bottom = 28.0;
-    final plotRect = Rect.fromLTRB(
-      left,
-      top,
-      math.max(left + 1, size.width - right),
-      math.max(top + 1, size.height - bottom),
-    );
+    final plotRect = _verticalPlot(size, top: 16, defaultBottom: 28);
     final (minimum, maximum) = _valueRange();
-    _paintGrid(canvas, plotRect, minimum, maximum);
+    _paintGrid(canvas, plotRect, minimum, maximum, size);
     final slotWidth = plotRect.width / points.length;
     final barWidth = math.min(42.0, slotWidth * .76 / seriesCount);
     final zeroY = _valueY(plotRect, 0, minimum, maximum);
@@ -2269,13 +2584,20 @@ class _DatabaseChartPainter extends CustomPainter {
             : seriesColors[series] ?? colors[series % colors.length];
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)),
           Paint()..color = color);
-        if (showValues && seriesCount == 1) {
-          final label = TextPainter(text: TextSpan(text: formatValue(value), style: TextStyle(color: labelColor, fontSize: 10)), textDirection: textDirection)..layout(maxWidth: math.max(1.0, slotWidth));
-          label.paint(canvas, Offset(centerX - label.width / 2, math.max(0.0, rect.top - 13)));
+        if (showValues) {
+          _paintValueLabel(
+            canvas,
+            formatValue(value),
+            Offset(rect.center.dx, value >= 0 ? rect.top : rect.bottom),
+            size: size,
+            maxWidth: math.max(1.0, slotWidth / seriesCount),
+            above: value >= 0,
+          );
         }
       }
     }
     _paintCategoryLabels(canvas, plotRect);
+    _paintAxisNames(canvas, plotRect, size);
   }
 
   double _categoryX(Rect plot, int index) {
@@ -2288,7 +2610,7 @@ class _DatabaseChartPainter extends CustomPainter {
     final width = plot.width / points.length;
     for (var index = 0; index < points.length; index++) {
       final label = TextPainter(
-        text: TextSpan(text: points[index].label, style: TextStyle(color: labelColor, fontSize: 10)),
+        text: TextSpan(text: points[index].label, style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10)),
         textDirection: textDirection, maxLines: 1, ellipsis: '…',
       )..layout(maxWidth: math.max(1.0, width - 4));
       label.paint(canvas, Offset(_categoryX(plot, index) - label.width / 2, plot.bottom + 5));
@@ -2296,30 +2618,114 @@ class _DatabaseChartPainter extends CustomPainter {
   }
 
   void _paintLine(Canvas canvas, Size size) {
-    final left = textDirection == TextDirection.rtl ? 12.0 : 44.0;
-    final right = textDirection == TextDirection.rtl ? 44.0 : 12.0;
-    final plotRect = Rect.fromLTRB(left, 20,
-      math.max(left + 1, size.width - right), math.max(21.0, size.height - 28));
+    final plotRect = _verticalPlot(size, top: 20, defaultBottom: 28);
     final (minimum, maximum) = _valueRange();
-    _paintGrid(canvas, plotRect, minimum, maximum);
+    _paintGrid(canvas, plotRect, minimum, maximum, size);
     for (var series = 0; series < seriesCount; series++) {
-      final path = Path();
-      final dots = <Offset>[];
-      var connected = false;
+      final color = seriesColors[series] ?? colors[series % colors.length];
+      final runs = <List<Offset>>[];
+      var run = <Offset>[];
       for (var index = 0; index < points.length; index++) {
         final value = points[index].values[series];
-        if (value == null) { connected = false; continue; }
+        if (value == null) {
+          if (run.isNotEmpty) runs.add(run);
+          run = <Offset>[];
+          continue;
+        }
         final point = Offset(_categoryX(plotRect, index), _valueY(plotRect, value, minimum, maximum));
-        if (connected) { path.lineTo(point.dx, point.dy); }
-        else { path.moveTo(point.dx, point.dy); connected = true; }
-        dots.add(point);
+        run.add(point);
       }
-      final color = seriesColors[series] ?? colors[series % colors.length];
-      canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-      for (final dot in dots) { canvas.drawCircle(dot, 3.5, Paint()..color = color); }
+      if (run.isNotEmpty) runs.add(run);
+      for (final pointsInRun in runs) {
+        if (gradientArea && pointsInRun.length > 1) {
+          final area = Path()..moveTo(pointsInRun.first.dx, _valueY(plotRect, 0, minimum, maximum));
+          area.lineTo(pointsInRun.first.dx, pointsInRun.first.dy);
+          _appendLinePath(area, pointsInRun);
+          area.lineTo(pointsInRun.last.dx, _valueY(plotRect, 0, minimum, maximum));
+          area.close();
+          canvas.save();
+          canvas.clipRect(plotRect);
+          canvas.drawPath(
+            area,
+            Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [color.withValues(alpha: .3), color.withValues(alpha: .015)],
+              ).createShader(plotRect)
+              ..style = PaintingStyle.fill,
+          );
+          canvas.restore();
+        }
+        if (pointsInRun.length == 1) {
+          canvas.drawCircle(pointsInRun.single, 3.5, Paint()..color = color);
+        } else {
+          final path = Path()..moveTo(pointsInRun.first.dx, pointsInRun.first.dy);
+          _appendLinePath(path, pointsInRun);
+          canvas.save();
+          canvas.clipRect(plotRect);
+          canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+          for (final dot in pointsInRun) {
+            canvas.drawCircle(dot, 3.5, Paint()..color = color);
+          }
+          canvas.restore();
+        }
+      }
+    }
+    if (showValues) {
+      for (var series = 0; series < seriesCount; series++) {
+        for (var index = 0; index < points.length; index++) {
+          final value = points[index].values[series];
+          if (value == null) continue;
+          _paintValueLabel(
+            canvas,
+            formatValue(value),
+            Offset(
+              _categoryX(plotRect, index),
+              _valueY(plotRect, value, minimum, maximum),
+            ),
+            size: size,
+            maxWidth: math.max(1.0, plotRect.width / points.length * .9),
+            above: series.isEven,
+          );
+        }
+      }
     }
     _paintCategoryLabels(canvas, plotRect);
+    _paintAxisNames(canvas, plotRect, size);
+  }
+
+  void _appendLinePath(Path path, List<Offset> pointsInRun) {
+    if (pointsInRun.length < 2) return;
+    for (var index = 0; index < pointsInRun.length - 1; index++) {
+      final first = pointsInRun[index];
+      final second = pointsInRun[index + 1];
+      if (!smoothLine || pointsInRun.length < 3) {
+        path.lineTo(second.dx, second.dy);
+        continue;
+      }
+      final previous = pointsInRun[math.max(0, index - 1).toInt()];
+      final next = pointsInRun[
+        math.min(pointsInRun.length - 1, index + 2).toInt()
+      ];
+      final control1 = Offset(
+        first.dx + (second.dx - previous.dx) / 6,
+        first.dy + (second.dy - previous.dy) / 6,
+      );
+      final control2 = Offset(
+        second.dx - (next.dx - first.dx) / 6,
+        second.dy - (next.dy - first.dy) / 6,
+      );
+      path.cubicTo(
+        control1.dx,
+        control1.dy,
+        control2.dx,
+        control2.dy,
+        second.dx,
+        second.dy,
+      );
+    }
   }
 
   void _paintDonut(Canvas canvas, Size size) {
@@ -2350,7 +2756,18 @@ class _DatabaseChartPainter extends CustomPainter {
           ..strokeCap = StrokeCap.butt,
       );
       final share = chartDonutShare(value, total);
-      if (share != null) {
+      final label = switch (donutDataLabelMode) {
+        DatabaseChartDonutDataLabelMode.none => null,
+        DatabaseChartDonutDataLabelMode.category => points[index].label,
+        DatabaseChartDonutDataLabelMode.value => formatValue(value),
+        DatabaseChartDonutDataLabelMode.percentage =>
+          share == null ? null : formatPercent(share),
+        DatabaseChartDonutDataLabelMode.categoryAndValue =>
+          '${points[index].label} · ${formatValue(value)}',
+        DatabaseChartDonutDataLabelMode.categoryAndPercentage =>
+          share == null ? null : '${points[index].label} · ${formatPercent(share)}',
+      };
+      if (label != null && label.isNotEmpty) {
         _paintDonutPercentageLabel(
           canvas,
           center: rect.center,
@@ -2358,10 +2775,30 @@ class _DatabaseChartPainter extends CustomPainter {
           startAngle: startAngle,
           sweep: sweep,
           ringThickness: strokeWidth,
-          label: formatPercent(share),
+          label: label,
         );
       }
       startAngle += sweep;
+    }
+    if (showDonutTotalInCenter) {
+      final label = TextPainter(
+        text: TextSpan(
+          text: formatValue(total),
+          style: TextStyle(
+            fontFamily: labelFontFamily,
+            color: donutLabelColor,
+            fontSize: math.min(18.0, side * .12),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        textDirection: textDirection,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(1.0, side * donutHoleSize.holeRatio - 12));
+      label.paint(
+        canvas,
+        Offset(rect.center.dx - label.width / 2, rect.center.dy - label.height / 2),
+      );
     }
   }
 
@@ -2380,6 +2817,7 @@ class _DatabaseChartPainter extends CustomPainter {
           text: TextSpan(
             text: label,
             style: TextStyle(
+              fontFamily: labelFontFamily,
               color: donutLabelColor,
               fontSize: fontSize,
               fontWeight: fontWeight,
@@ -2422,6 +2860,7 @@ class _DatabaseChartPainter extends CustomPainter {
       text: TextSpan(
         text: label,
         style: TextStyle(
+          fontFamily: labelFontFamily,
           foreground: Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = fontSize * .25
@@ -2448,15 +2887,24 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.showValues != showValues || oldDelegate.horizontal != horizontal || oldDelegate.highlighted != highlighted || oldDelegate.points != points ||
       oldDelegate.seriesCount != seriesCount ||
       oldDelegate.textDirection != textDirection ||
+      oldDelegate.labelFontFamily != labelFontFamily ||
       oldDelegate.chartType != chartType ||
       oldDelegate.donutHoleSize != donutHoleSize ||
+      oldDelegate.donutDataLabelMode != donutDataLabelMode ||
       oldDelegate.donutCategoryColors != donutCategoryColors ||
       oldDelegate.seriesColors != seriesColors ||
+      oldDelegate.xAxisName != xAxisName ||
+      oldDelegate.yAxisName != yAxisName ||
+      oldDelegate.showGridLines != showGridLines ||
+      oldDelegate.smoothLine != smoothLine ||
+      oldDelegate.gradientArea != gradientArea ||
+      oldDelegate.showDonutTotalInCenter != showDonutTotalInCenter ||
       oldDelegate.colors != colors ||
       oldDelegate.gridColor != gridColor ||
       oldDelegate.labelColor != labelColor ||
       oldDelegate.donutLabelColor != donutLabelColor ||
       oldDelegate.surfaceColor != surfaceColor ||
+      oldDelegate.formatValue != formatValue ||
       oldDelegate.formatPercent != formatPercent;
 }
 
