@@ -794,9 +794,12 @@ class _GalleryPageState extends State<GalleryPage> {
       ),
       userProfile: _gridBloc.userProfile,
       isCompact: widget.isListView,
-      showCover: !widget.isListView && gallerySettings.showPageCover,
-      showDocumentPreview:
-          widget.isListView || gallerySettings.showDocumentPreview,
+      showCover: widget.isListView
+          ? _listSettings.cardPreview == ListCardPreviewMode.cover
+          : gallerySettings.showPageCover,
+      showDocumentPreview: widget.isListView
+          ? _listSettings.cardPreview == ListCardPreviewMode.content
+          : gallerySettings.showDocumentPreview,
       compactDocumentPreview: widget.isListView,
       galleryImagePreview: !widget.isListView &&
           gallerySettings.previewMode == GalleryPreviewMode.image,
