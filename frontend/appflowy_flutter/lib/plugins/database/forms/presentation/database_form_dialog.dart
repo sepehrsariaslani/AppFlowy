@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:appflowy/plugins/base/emoji/emoji_picker.dart';
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/base/emoji/emoji_picker.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -34,6 +35,8 @@ import 'package:provider/provider.dart';
 import 'package:string_validator/string_validator.dart' show isEmail;
 
 const _databaseFormExtraKey = 'database_form';
+
+class _FormRelationAccessChangedException implements Exception {}
 
 class DatabaseFormActionButton extends StatelessWidget {
   const DatabaseFormActionButton({
@@ -98,6 +101,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldType.DateTime,
     FieldType.SingleSelect,
     FieldType.MultiSelect,
+    FieldType.Relation,
     FieldType.Checkbox,
     FieldType.URL,
     FieldType.Media,
@@ -118,10 +122,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _successTitleController = TextEditingController();
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
+  final _relationSearchControllers = <String, TextEditingController>{};
   final _dateAnswers = <String, DateTime?>{};
   final _includeTimeByFieldId = <String, bool>{};
   final _singleSelectAnswers = <String, String?>{};
   final _multiSelectAnswers = <String, Set<String>>{};
+  final _relationAnswers = <String, Set<String>>{};
+  final _relationRowsFutures = <String, Future<List<RelatedRowDataPB>>>{};
+  final _relationRowsByFieldId = <String, List<RelatedRowDataPB>>{};
+  final _relationDatabaseIdsByFieldId = <String, String>{};
   final _checkboxAnswers = <String, bool>{};
   final _fileAnswers = <String, List<XFile>>{};
   final _submissionFileBytes = <XFile, Uint8List>{};
@@ -194,6 +203,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _successTitleController.dispose();
     _successMessageController.dispose();
     for (final controller in _answerControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _relationSearchControllers.values) {
       controller.dispose();
     }
     super.dispose();
@@ -794,7 +806,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               },
             ),
           ],
-          if (field.fieldType == FieldType.MultiSelect) ...[
+          if (field.fieldType == FieldType.MultiSelect ||
+              field.fieldType == FieldType.Relation) ...[
             const SizedBox(height: 8),
             TextFormField(
               key: ValueKey('max-selections-${field.id}'),
@@ -836,7 +849,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   bool _hasInvalidMaxSelections() => _visibleFields.any((field) {
-        if (field.fieldType != FieldType.MultiSelect) return false;
+        if (field.fieldType != FieldType.MultiSelect &&
+            field.fieldType != FieldType.Relation) {
+          return false;
+        }
         final text = _maxSelectionsTextByFieldId[field.id]?.trim() ?? '';
         if (text.isEmpty) return false;
         return _parseMaxSelections(text) == null;
@@ -1203,7 +1219,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       key: ValueKey(field.id),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildResponseField(context, field),
+        AbsorbPointer(
+          absorbing: _isSubmitting,
+          child: _buildResponseField(context, field),
+        ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(description, style: Theme.of(context).textTheme.bodySmall),
@@ -1340,6 +1359,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             : _buildSingleSelectField(context, field, label, required);
       case FieldType.MultiSelect:
         return _buildMultiSelectField(context, field, label, required);
+      case FieldType.Relation:
+        return _buildRelationField(context, field, label, required);
       case FieldType.Media:
         return _buildMediaField(context, field, label, required);
       default:
@@ -1395,6 +1416,219 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       );
     }
     return '$formattedDate  $formattedTime';
+  }
+
+  Widget _buildRelationField(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    return FutureBuilder<List<RelatedRowDataPB>>(
+      future: _relationRowsFuture(field),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator.adaptive(),
+          );
+        }
+        if (snapshot.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              const SizedBox(height: 4),
+              Text(
+                'databaseForm.relatedRowsLoadFailed'.tr(),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _relationRowsFutures.remove(field.id);
+                  _relationRowsByFieldId.remove(field.id);
+                  _relationDatabaseIdsByFieldId.remove(field.id);
+                }),
+                child: Text('databaseForm.retryRelatedRows'.tr()),
+              ),
+            ],
+          );
+        }
+
+        final rows = snapshot.data ?? const <RelatedRowDataPB>[];
+        final searchQuery =
+            _relationSearchController(field.id).text.trim().toLowerCase();
+        final filteredRows = searchQuery.isEmpty
+            ? rows
+            : rows
+                .where((row) => row.name.toLowerCase().contains(searchQuery))
+                .toList();
+        final maxSelections = _maxSelectionsForField(field.id);
+        return FormField<Set<String>>(
+          initialValue: Set<String>.from(
+            _relationAnswers[field.id] ?? const <String>{},
+          ),
+          validator: (selected) {
+            final ids = selected ?? const <String>{};
+            if (required && ids.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (maxSelections != null && ids.length > maxSelections) {
+              return 'databaseForm.selectionLimitError'
+                  .tr(namedArgs: {'count': '$maxSelections'});
+            }
+            return null;
+          },
+          builder: (fieldState) {
+            final selectedIds = fieldState.value ?? const <String>{};
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                if (rows.length > 8) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _relationSearchController(field.id),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'databaseForm.searchRelatedRows'.tr(),
+                      prefixIcon: const Icon(Icons.search),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (rows.isEmpty || filteredRows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 6),
+                    child: Text(
+                      rows.isEmpty
+                          ? 'databaseForm.noRelatedRows'.tr()
+                          : 'databaseForm.noMatchingRelatedRows'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: ListView.builder(
+                      primary: false,
+                      shrinkWrap: true,
+                      itemCount: filteredRows.length,
+                      itemBuilder: (context, index) {
+                        final row = filteredRows[index];
+                        final isSelected = selectedIds.contains(row.rowId);
+                        final isAtLimit = maxSelections != null &&
+                            selectedIds.length >= maxSelections;
+                        return CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            row.name.trim().isEmpty
+                                ? 'databaseForm.unnamedRelatedRow'.tr()
+                                : row.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          value: isSelected,
+                          onChanged: isSelected || !isAtLimit
+                              ? (selected) {
+                                  final updated = Set<String>.from(selectedIds);
+                                  if (selected == true) {
+                                    updated.add(row.rowId);
+                                  } else {
+                                    updated.remove(row.rowId);
+                                  }
+                                  _relationAnswers[field.id] = updated;
+                                  fieldState.didChange(updated);
+                                }
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
+                if (fieldState.errorText != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4),
+                    child: Text(
+                      fieldState.errorText!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<List<RelatedRowDataPB>> _relationRowsFuture(FieldInfo field) {
+    return _relationRowsFutures.putIfAbsent(
+      field.id,
+      () => _loadRelationRows(field).then((rows) {
+        _relationRowsByFieldId[field.id] = rows;
+        return rows;
+      }),
+    );
+  }
+
+  Future<List<RelatedRowDataPB>> _loadRelationRows(FieldInfo field) async {
+    final databaseId = _relationDatabaseId(field);
+    _relationDatabaseIdsByFieldId[field.id] = databaseId;
+    final databaseMeta = await _relationDatabaseMeta(field);
+    if (databaseMeta == null) {
+      if (databaseId.isEmpty) return const [];
+      throw StateError('The related database is unavailable.');
+    }
+    if (!await RustPageAccessLevelRepositoryImpl()
+        .canReadPage(databaseMeta.viewId)) {
+      throw StateError('The related database is not readable.');
+    }
+
+    final result = await DatabaseEventGetRelatedDatabaseRows(
+      DatabaseIdPB(value: databaseId),
+    ).send();
+    return result.fold(
+      (data) => data.rows,
+      (error) => throw StateError(error.msg),
+    );
+  }
+
+  Future<DatabaseMetaPB?> _relationDatabaseMeta(FieldInfo field) async {
+    final databaseId = _relationDatabaseId(field);
+    if (databaseId.isEmpty) return null;
+    final databases = await DatabaseEventGetDatabases().send();
+    final databaseMeta = databases.fold<DatabaseMetaPB?>(
+      (data) => data.items.firstWhereOrNull(
+        (meta) => meta.databaseId == databaseId,
+      ),
+      (_) => null,
+    );
+    return databaseMeta?.viewId.isNotEmpty == true ? databaseMeta : null;
+  }
+
+  String _relationDatabaseId(FieldInfo field) =>
+      RelationTypeOptionPB.fromBuffer(field.field.typeOptionData).databaseId;
+
+  Future<bool> _canReadSelectedRelationDatabases() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation ||
+          (_relationAnswers[field.id]?.isEmpty ?? true)) {
+        continue;
+      }
+      try {
+        final databaseMeta = await _relationDatabaseMeta(field);
+        if (databaseMeta == null ||
+            !await RustPageAccessLevelRepositoryImpl()
+                .canReadPage(databaseMeta.viewId)) {
+          return false;
+        }
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Widget _buildMediaField(
@@ -1737,6 +1971,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return _answerControllers.putIfAbsent(fieldId, TextEditingController.new);
   }
 
+  TextEditingController _relationSearchController(String fieldId) {
+    return _relationSearchControllers.putIfAbsent(
+      fieldId,
+      TextEditingController.new,
+    );
+  }
+
   Map<String, dynamic> _formConfiguration() {
     return {
       'version': 1,
@@ -1770,6 +2011,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 field.fieldType == FieldType.MultiSelect)
               'choice_display': _choiceDisplayForField(field),
             if (field.fieldType == FieldType.MultiSelect &&
+                _maxSelectionsForField(field.id) != null)
+              'max_selections': _maxSelectionsForField(field.id),
+            if (field.fieldType == FieldType.Relation &&
                 _maxSelectionsForField(field.id) != null)
               'max_selections': _maxSelectionsForField(field.id),
             // Keep the first rule for older clients that only understand the
@@ -1941,24 +2185,67 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<void> _submitResponse() async {
     final formState = _responseFormKey.currentState;
-    if (formState == null || !formState.validate()) return;
+    if (formState == null || _isSubmitting) return;
     if (_isPreview) {
-      setState(() => _isSubmitted = true);
+      setState(() {
+        _isSubmitting = true;
+        _error = null;
+      });
+      final relationError = await _validateRelationAnswers();
+      if (!mounted) return;
+      if (relationError != null) {
+        setState(() {
+          _isSubmitting = false;
+          _error = relationError;
+        });
+        return;
+      }
+      if (!formState.validate()) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+      setState(() {
+        _isSubmitting = false;
+        _isSubmitted = true;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+    final relationError = await _validateRelationAnswers();
+    if (!mounted) return;
+    if (relationError != null) {
+      setState(() {
+        _isSubmitting = false;
+        _error = relationError;
+      });
+      return;
+    }
+    if (!formState.validate()) {
+      setState(() => _isSubmitting = false);
       return;
     }
 
     _submissionFileBytes.clear();
     _responseSubmissionGeneration++;
-    setState(() {
-      _isSubmitting = true;
-      _error = null;
-    });
 
     if (!await _canWriteFormView()) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    if (!await _canReadSelectedRelationDatabases()) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'databaseForm.relatedDatabaseAccessChanged'.tr();
       });
       return;
     }
@@ -2005,7 +2292,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         _isSubmitting = false;
         _isSubmitted = true;
       });
-    } catch (_) {
+    } catch (error) {
       var rollbackFailed = false;
       try {
         final rollback = await RowBackendService.deleteRows(
@@ -2022,9 +2309,63 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         _isSubmitting = false;
         _error = rollbackFailed
             ? 'databaseForm.rollbackFailed'.tr()
-            : 'databaseForm.submitFailed'.tr();
+            : error is _FormRelationAccessChangedException
+                ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
+                : 'databaseForm.submitFailed'.tr();
       });
     }
+  }
+
+  Future<String?> _validateRelationAnswers() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation) continue;
+
+      final required = _requiredByFieldId[field.id] ?? false;
+      final hasSelection = _relationAnswers[field.id]?.isNotEmpty ?? false;
+      try {
+        await _relationRowsFuture(field);
+      } catch (_) {
+        if (required || hasSelection) {
+          return 'databaseForm.relatedRowsLoadFailed'.tr();
+        }
+        continue;
+      }
+      if (_relationDatabaseIdsByFieldId[field.id] !=
+          _relationDatabaseId(field)) {
+        if (required || hasSelection) {
+          return 'databaseForm.selectedRelatedRowUnavailable'.tr();
+        }
+      }
+    }
+    return _validateLoadedRelationAnswers();
+  }
+
+  String? _validateLoadedRelationAnswers() {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation) continue;
+      final rows = _relationRowsByFieldId[field.id];
+      final selectedIds = _relationAnswers[field.id] ?? const <String>{};
+      final required = _requiredByFieldId[field.id] ?? false;
+      if (rows == null) {
+        if (required || selectedIds.isNotEmpty) {
+          return 'databaseForm.relatedRowsLoadFailed'.tr();
+        }
+        continue;
+      }
+      if (required && selectedIds.isEmpty) {
+        return 'databaseForm.requiredError'.tr();
+      }
+      final maxSelections = _maxSelectionsForField(field.id);
+      if (maxSelections != null && selectedIds.length > maxSelections) {
+        return 'databaseForm.selectionLimitError'
+            .tr(namedArgs: {'count': '$maxSelections'});
+      }
+      final availableIds = rows.map((row) => row.rowId).toSet();
+      if (selectedIds.any((id) => !availableIds.contains(id))) {
+        return 'databaseForm.selectedRelatedRowUnavailable'.tr();
+      }
+    }
+    return null;
   }
 
   Future<String?> _formAttachmentUploadError() async {
@@ -2127,6 +2468,30 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           fieldId: field.id,
           rowId: rowId,
         ).select(optionIds: optionIds);
+        return result.isFailure ? result.getFailure() : null;
+      case FieldType.Relation:
+        final relatedRowIds = _relationAnswers[field.id] ?? const <String>{};
+        if (relatedRowIds.isEmpty) return null;
+        if (_relationDatabaseIdsByFieldId[field.id] !=
+            _relationDatabaseId(field)) {
+          return _FormRelationAccessChangedException();
+        }
+        final databaseMeta = await _relationDatabaseMeta(field);
+        if (databaseMeta == null ||
+            !await RustPageAccessLevelRepositoryImpl()
+                .canReadPage(databaseMeta.viewId)) {
+          return _FormRelationAccessChangedException();
+        }
+        final changeset = RelationCellChangesetPB(
+          viewId: widget.controller.viewId,
+          cellId: CellIdPB(
+            viewId: widget.controller.viewId,
+            fieldId: field.id,
+            rowId: rowId,
+          ),
+        )..insertedRowIds.addAll(relatedRowIds);
+        final result =
+            await DatabaseEventUpdateRelationCell(changeset).send();
         return result.isFailure ? result.getFailure() : null;
       case FieldType.Media:
         final files = _fileAnswers[field.id] ?? const <XFile>[];
@@ -2259,6 +2624,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         FieldType.DateTime => 'databaseForm.dateType'.tr(),
         FieldType.SingleSelect => 'databaseForm.singleSelectType'.tr(),
         FieldType.MultiSelect => 'databaseForm.multiSelectType'.tr(),
+        FieldType.Relation => 'databaseForm.relationType'.tr(),
         FieldType.Checkbox => 'databaseForm.checkboxType'.tr(),
         FieldType.URL => 'databaseForm.urlType'.tr(),
         FieldType.Media => 'databaseForm.mediaType'.tr(),
