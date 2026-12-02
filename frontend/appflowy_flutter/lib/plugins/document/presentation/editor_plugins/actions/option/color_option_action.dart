@@ -68,7 +68,9 @@ class _ColorOptionButtonState extends State<ColorOptionButton> {
         );
       },
       onClose: () => isOpen = false,
-      direction: PopoverDirection.rightWithCenterAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.leftWithCenterAligned
+          : PopoverDirection.rightWithCenterAligned,
       animationDuration: Durations.short3,
       beginScaleFactor: 1.0,
       beginOpacity: 0.8,

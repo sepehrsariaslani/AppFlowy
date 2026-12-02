@@ -126,7 +126,9 @@ class _LinkHoverTriggerState extends State<LinkHoverTrigger> {
   Widget buildHoverPopover(Widget child) {
     return AppFlowyPopover(
       controller: hoverMenuController,
-      direction: PopoverDirection.topWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.topWithRightAligned
+          : PopoverDirection.topWithLeftAligned,
       offset: Offset(0, size.height),
       onOpen: () {
         keepEditorFocusNotifier.increase();
@@ -171,7 +173,9 @@ class _LinkHoverTriggerState extends State<LinkHoverTrigger> {
     final currentViewId = context.read<DocumentBloc?>()?.documentId ?? '';
     return AppFlowyPopover(
       controller: editMenuController,
-      direction: PopoverDirection.bottomWithLeftAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithRightAligned
+          : PopoverDirection.bottomWithLeftAligned,
       offset: Offset(0, 0),
       onOpen: () => keepEditorFocusNotifier.increase(),
       onClose: () => keepEditorFocusNotifier.decrease(),
@@ -492,8 +496,13 @@ class _LinkHoverMenuState extends State<LinkHoverMenu> {
     );
     if (!editable) return button;
     return AppFlowyPopover(
-      offset: Offset(44, 10.0),
-      direction: PopoverDirection.bottomWithRightAligned,
+      offset: Offset(
+        Directionality.of(context) == TextDirection.rtl ? -44 : 44,
+        10.0,
+      ),
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithLeftAligned
+          : PopoverDirection.bottomWithRightAligned,
       margin: EdgeInsets.zero,
       controller: popoverController,
       onOpen: () => keepEditorFocusNotifier.increase(),

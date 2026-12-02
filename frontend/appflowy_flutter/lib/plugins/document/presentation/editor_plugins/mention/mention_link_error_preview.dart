@@ -62,12 +62,12 @@ class _MentionLinkErrorPreviewState extends State<MentionLinkErrorPreview> {
             width: max(320, widget.triggerSize.width),
             height: 48,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Container(
                 width: 320,
                 height: 48,
                 decoration: buildToolbarLinkDecoration(context),
-                padding: EdgeInsets.fromLTRB(12, 8, 8, 8),
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
                 child: Row(
                   children: [
                     Expanded(child: buildLinkWidget()),
@@ -127,7 +127,9 @@ class _MentionLinkErrorPreviewState extends State<MentionLinkErrorPreview> {
   Widget buildConvertButton() {
     return AppFlowyPopover(
       offset: Offset(8, 10),
-      direction: PopoverDirection.bottomWithRightAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithLeftAligned
+          : PopoverDirection.bottomWithRightAligned,
       margin: EdgeInsets.zero,
       controller: menuController,
       onOpen: () => keepEditorFocusNotifier.increase(),

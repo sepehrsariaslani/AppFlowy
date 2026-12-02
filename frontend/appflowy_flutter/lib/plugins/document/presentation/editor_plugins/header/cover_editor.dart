@@ -112,7 +112,7 @@ class ColorItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 10.0),
+      padding: const EdgeInsetsDirectional.only(end: 10.0),
       child: InkWell(
         customBorder: const CircleBorder(),
         hoverColor: hoverColor,

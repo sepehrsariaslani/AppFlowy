@@ -102,8 +102,12 @@ class _MentionLinkBlockState extends State<MentionLinkBlock> {
       key: ValueKey(showAtBottom),
       controller: previewController,
       direction: showAtBottom
-          ? PopoverDirection.bottomWithLeftAligned
-          : PopoverDirection.topWithLeftAligned,
+          ? Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.bottomWithRightAligned
+              : PopoverDirection.bottomWithLeftAligned
+          : Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.topWithRightAligned
+              : PopoverDirection.topWithLeftAligned,
       offset: Offset(0, showAtBottom ? -20 : 20),
       onOpen: () {
         keepEditorFocusNotifier.increase();

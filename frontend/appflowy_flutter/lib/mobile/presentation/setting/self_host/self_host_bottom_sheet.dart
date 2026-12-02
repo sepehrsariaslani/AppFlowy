@@ -51,6 +51,7 @@ class _SelfHostUrlBottomSheetState extends State<SelfHostUrlBottomSheet> {
           key: _formKey,
           child: TextFormField(
             controller: _textFieldController,
+            textDirection: TextDirection.ltr,
             keyboardType: TextInputType.text,
             validator: (value) {
               if (value == null ||

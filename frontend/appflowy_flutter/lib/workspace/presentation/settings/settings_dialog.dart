@@ -580,16 +580,19 @@ class _SelfHostUrlField extends StatelessWidget {
         const VSpace(6.0),
         SizedBox(
           height: 36,
-          child: FlowyTextField(
-            key: textFieldKey,
-            controller: textController,
-            autoFocus: false,
-            textStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: FlowyTextField(
+              key: textFieldKey,
+              controller: textController,
+              autoFocus: false,
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+              ),
+              hintText: hintText,
+              onEditingComplete: () => onSave(textController.text),
             ),
-            hintText: hintText,
-            onEditingComplete: () => onSave(textController.text),
           ),
         ),
       ],

@@ -217,6 +217,7 @@ class _ColorSettingTextField extends StatelessWidget {
     final style = Theme.of(context);
     return TextFormField(
       controller: controller,
+      textDirection: TextDirection.ltr,
       decoration: InputDecoration(
         labelText: labelText,
         hintText: hintText,

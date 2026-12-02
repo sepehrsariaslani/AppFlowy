@@ -15,7 +15,9 @@ export interface ListViewSettings {
   colorFieldId?: string;
 }
 
-export type ListViewSettingsChanges = Partial<ListViewSettings>;
+export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId'>> & {
+  colorFieldId?: string | null;
+};
 
 export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
   rowDensity: 'compact',
@@ -27,6 +29,7 @@ const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact'
 const EXTRA_KEY = 'appflowy_list_view_settings';
 const stores = new Map<string, ListViewSettingsStore>();
 const updateQueues = new Map<string, Promise<void>>();
+const refreshQueues = new Map<string, Promise<void>>();
 
 class ListViewSettingsStore {
   private value = UNAVAILABLE_LIST_VIEW_SETTINGS;
@@ -166,6 +169,42 @@ export function useListViewSettings(): ListViewSettings {
     store.setLoad(loading);
   }, [dataSource?.type, loadViewMeta, settings, store, viewId, workspaceId]);
 
+  useEffect(() => {
+    if (!loadViewMeta || !viewId || dataSource?.type === 'history' || typeof window === 'undefined') return;
+
+    const refresh = () => {
+      if (document.visibilityState === 'hidden' || store.getLoad() || refreshQueues.has(key)) return;
+
+      const revision = store.getRevision();
+      const witness = captureTokenSession();
+      const request = loadViewMeta(viewId, undefined, { authoritative: true })
+        .then((view) => {
+          if (store.getRevision() !== revision || !isTokenSessionCurrent(witness)) return;
+          if (!view || view.view_id !== viewId || (view.workspace_id && view.workspace_id !== workspaceId)) {
+            store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
+            return;
+          }
+          store.set(parseListViewSettings(view.extra));
+        })
+        .catch(() => {
+          if (store.getRevision() === revision && isTokenSessionCurrent(witness)) store.set({ ...UNAVAILABLE_LIST_VIEW_SETTINGS });
+        })
+        .finally(() => {
+          if (refreshQueues.get(key) === request) refreshQueues.delete(key);
+        });
+
+      refreshQueues.set(key, request);
+    };
+
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [dataSource?.type, key, loadViewMeta, store, viewId, workspaceId]);
+
   return settings;
 }
 
@@ -227,7 +266,7 @@ export function useUpdateListViewSettings() {
         nextSettings.card_preview = changes.cardPreview;
       }
       if (Object.prototype.hasOwnProperty.call(changes, 'colorFieldId')) {
-        if (changes.colorFieldId === undefined || changes.colorFieldId === '') delete nextSettings.color_field_id;
+        if (changes.colorFieldId == null || changes.colorFieldId === '') delete nextSettings.color_field_id;
         else if (typeof changes.colorFieldId === 'string') nextSettings.color_field_id = changes.colorFieldId;
         else throw new Error('Invalid color field');
       }

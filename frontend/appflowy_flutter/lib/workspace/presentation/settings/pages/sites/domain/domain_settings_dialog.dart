@@ -128,10 +128,13 @@ class _DomainSettingsDialogState extends State<DomainSettingsDialog> {
   Widget _buildNamespaceTextField() {
     return SizedBox(
       height: 36,
-      child: FlowyTextField(
-        autoFocus: false,
-        controller: controller,
-        enableBorderColor: ShareMenuColors.borderColor(context),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: FlowyTextField(
+          autoFocus: false,
+          controller: controller,
+          enableBorderColor: ShareMenuColors.borderColor(context),
+        ),
       ),
     );
   }
@@ -164,7 +167,7 @@ class _DomainSettingsDialogState extends State<DomainSettingsDialog> {
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 4.0, left: 2.0),
+      padding: const EdgeInsetsDirectional.only(top: 4.0, start: 2.0),
       child: FlowyText(
         errorHintText,
         fontSize: 12.0,
@@ -182,7 +185,7 @@ class _DomainSettingsDialogState extends State<DomainSettingsDialog> {
           nameSpace: value,
         );
         return Padding(
-          padding: const EdgeInsets.only(top: 4.0, left: 2.0),
+          padding: const EdgeInsetsDirectional.only(top: 4.0, start: 2.0),
           child: Opacity(
             opacity: 0.8,
             child: FlowyText(

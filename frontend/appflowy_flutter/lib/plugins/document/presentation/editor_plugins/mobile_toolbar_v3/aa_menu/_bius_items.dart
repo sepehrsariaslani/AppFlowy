@@ -54,10 +54,10 @@ class BIUSItems extends StatelessWidget {
     return StatefulBuilder(
       builder: (_, setState) => MobileToolbarMenuItemWrapper(
         size: const Size(62, 52),
-        enableTopLeftRadius: index == 0,
-        enableBottomLeftRadius: index == 0,
-        enableTopRightRadius: index == _bius.length - 1,
-        enableBottomRightRadius: index == _bius.length - 1,
+        enableTopStartRadius: index == 0,
+        enableBottomStartRadius: index == 0,
+        enableTopEndRadius: index == _bius.length - 1,
+        enableBottomEndRadius: index == _bius.length - 1,
         backgroundColor: theme.toolbarMenuItemBackgroundColor,
         onTap: () async {
           await editorState.toggleAttribute(

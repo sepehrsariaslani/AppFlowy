@@ -131,7 +131,7 @@ class _ErrorBlockComponentWidgetState extends State<ErrorBlockComponentWidget>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(left: 4.0, right: 24.0),
+              padding: const EdgeInsetsDirectional.only(start: 4.0, end: 24.0),
               child: FlowyText.regular(
                 LocaleKeys.document_errorBlock_parseError.tr(args: [node.type]),
                 maxLines: 3,

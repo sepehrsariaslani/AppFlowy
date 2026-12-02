@@ -119,13 +119,16 @@ class _PublishedViewSettingsDialogState
         Expanded(
           child: SizedBox(
             height: 36,
-            child: FlowyTextField(
-              autoFocus: false,
-              controller: controller,
-              enableBorderColor: ShareMenuColors.borderColor(context),
-              textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.4,
-                  ),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: FlowyTextField(
+                autoFocus: false,
+                controller: controller,
+                enableBorderColor: ShareMenuColors.borderColor(context),
+                textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      height: 1.4,
+                    ),
+              ),
             ),
           ),
         ),

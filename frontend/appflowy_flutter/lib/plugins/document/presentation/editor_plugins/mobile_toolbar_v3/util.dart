@@ -16,12 +16,12 @@ class MobileToolbarMenuItemWrapper extends StatelessWidget {
     this.fontFamily,
     required this.isSelected,
     required this.iconPadding,
-    this.enableBottomLeftRadius = true,
-    this.enableBottomRightRadius = true,
-    this.enableTopLeftRadius = true,
-    this.enableTopRightRadius = true,
+    this.enableBottomStartRadius = true,
+    this.enableBottomEndRadius = true,
+    this.enableTopStartRadius = true,
+    this.enableTopEndRadius = true,
     this.showDownArrow = false,
-    this.showRightArrow = false,
+    this.showForwardArrow = false,
     this.textPadding = EdgeInsets.zero,
     required this.onTap,
     this.iconColor,
@@ -34,16 +34,16 @@ class MobileToolbarMenuItemWrapper extends StatelessWidget {
   final bool? enable;
   final String? fontFamily;
   final bool isSelected;
-  final EdgeInsets iconPadding;
-  final bool enableTopLeftRadius;
-  final bool enableTopRightRadius;
-  final bool enableBottomRightRadius;
-  final bool enableBottomLeftRadius;
+  final EdgeInsetsGeometry iconPadding;
+  final bool enableTopStartRadius;
+  final bool enableTopEndRadius;
+  final bool enableBottomEndRadius;
+  final bool enableBottomStartRadius;
   final bool showDownArrow;
-  final bool showRightArrow;
+  final bool showForwardArrow;
   final Color? backgroundColor;
   final Color? selectedBackgroundColor;
-  final EdgeInsets textPadding;
+  final EdgeInsetsGeometry textPadding;
   final Color? iconColor;
 
   @override
@@ -90,36 +90,43 @@ class MobileToolbarMenuItemWrapper extends StatelessWidget {
           Container(
             height: size.height * scale,
             width: size.width * scale,
-            alignment: text != null ? Alignment.centerLeft : Alignment.center,
+            alignment: text != null
+                ? AlignmentDirectional.centerStart
+                : Alignment.center,
             decoration: BoxDecoration(
               color: isSelected
                   ? (selectedBackgroundColor ??
                       theme.toolbarMenuItemSelectedBackgroundColor)
                   : backgroundColor,
-              borderRadius: BorderRadius.only(
-                topLeft: enableTopLeftRadius ? radius : Radius.zero,
-                topRight: enableTopRightRadius ? radius : Radius.zero,
-                bottomRight: enableBottomRightRadius ? radius : Radius.zero,
-                bottomLeft: enableBottomLeftRadius ? radius : Radius.zero,
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: enableTopStartRadius ? radius : Radius.zero,
+                topEnd: enableTopEndRadius ? radius : Radius.zero,
+                bottomEnd: enableBottomEndRadius ? radius : Radius.zero,
+                bottomStart: enableBottomStartRadius ? radius : Radius.zero,
               ),
             ),
             padding: iconPadding * scale,
             child: child,
           ),
           if (showDownArrow)
-            Positioned(
-              right: 9.0 * scale,
+            PositionedDirectional(
+              end: 9.0 * scale,
               bottom: 9.0 * scale,
               child: const FlowySvg(FlowySvgs.m_aa_down_arrow_s),
             ),
-          if (showRightArrow)
-            Positioned.fill(
-              right: 12.0 * scale,
+          if (showForwardArrow)
+            PositionedDirectional.fill(
+              end: 12.0 * scale,
               child: Align(
-                alignment: Alignment.centerRight,
-                child: FlowySvg(
-                  FlowySvgs.m_aa_arrow_right_s,
-                  color: iconColor,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Transform.scale(
+                  scaleX: Directionality.of(context) == TextDirection.rtl
+                      ? -1
+                      : 1,
+                  child: FlowySvg(
+                    FlowySvgs.m_aa_arrow_right_s,
+                    color: iconColor,
+                  ),
                 ),
               ),
             ),

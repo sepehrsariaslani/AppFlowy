@@ -7,6 +7,11 @@
 - فایل‌های `apps/web/src/application/database-yjs/list-view-settings.ts` و `apps/web/src/components/database/list/ListRowPreview.tsx` و اسناد P04 تغییر کردند. `git diff --check` و شمارش CSV بررسی شد؛ تست، تحلیل TypeScript، build، اجرای برنامه و QA روی سرور انجام نشدند. گام بعد: قرارداد و اجرای CAS اتمیک server-side، سپس سازگاری واقعی Grid-backed Flutter و List وب؛ QA revoke، account switch، history، sync و RTL/light/dark همچنان باز است.
 
 
+## P01.08 — تکمیل بستهٔ ترجمه و RTL دسکتاپ/موبایل
+
+- چند بستهٔ ثبت‌شدهٔ فارسی‌سازی به `main` منتقل شدند: تنظیمات حساب/Workspace، دعوت و اعضا، اعلان، مدیریت داده، انتشار سایت، پلن‌ها، تصویر و ابزارهای سند، sort و نماهای دیتابیس و ورودی URL. ۴۲۱ رشتهٔ فارسیِ غایب افزوده شد؛ هر ۱۳۱ برگ `editor` اکنون ترجمه دارد و مقادیر موجود `main` حفظ شدند. کنترل‌های درگیر از جهت‌گذاری و tokenهای فعلی design system استفاده می‌کنند؛ ورودی‌های URL در LTR می‌مانند.
+- JSON و ساختار کلید/placeholderها با en-US ایستا بررسی شد؛ آزمون/analyze/build و QA واقعی RTL/LTR، تم روشن/تیره و اندازهٔ متن اجرا نشد. شمارش فعلی و شکاف‌های باقی‌مانده در `persian-rtl-audit.fa.md` ثبت شده‌اند.
+
 ## P04.01 — شناسایی مسیر ذخیرهٔ مشروط
 
 - برای جلوگیری از پذیرش بی‌صدای شرط توسط Rust قدیمی، مسیر ذخیرهٔ مشروط metadata از event مجزای UpdateViewExtraIfUnchanged=61 استفاده می‌کند؛ payload بدون expected_extra/extra یا دارای تغییرهای دیگر رد می‌شود و event قدیمی شرط را نمی‌پذیرد. dispatcher قدیمی handler این نام را ندارد؛ خطای decode آن نیز به failure تبدیل می‌شود. codegen هر دو binding/event، تست نسخهٔ مختلط و CAS سروری هنوز بازند.
@@ -36,6 +41,8 @@
 
 - وب از کلید Flutter یعنی `appflowy_list_view_settings` در `View.extra` استفاده می‌کند؛ تراکم compact/comfortable و پیش‌نمایش none/cover/content/image per-view هستند. ذخیره metadata تازه را می‌خواند، کلیدهای ناشناخته را حفظ می‌کند و چیزی را مهاجرت نمی‌دهد.
 - content/image تنها نزدیک viewport سند را با درخواست سرور می‌خوانند؛ excerpt تا ۱۲۰ بلوک/۲۴۰ نویسه محدود است، اولین تصویر سند در حالت image می‌آید و در نبود تصویر متن fallback نمایش داده می‌شود. cover از جلد ردیف استفاده می‌کند. fa/en و RTL در این رابط موجودند.
+- انتخاب `color_field_id` اکنون در تنظیمات وب نیز هست؛ propertyهای غیرعنوان Select/Multi-select پذیرفته می‌شوند و اولین option موجود مثل Flutter tint می‌دهد. سبک از block/surface tokenهای semantic theme استفاده می‌کند و مقدار سلول را تغییر نمی‌دهد. CAS واقعی بین PATCH وب و Flutter هنوز وجود ندارد.
+- هنگام برگشتن به پنجره یا آشکارشدن آن، metadata تازهٔ List دوباره خوانده می‌شود تا تنظیمات تغییرکرده در Flutter بازتاب پیدا کنند؛ این کار refresh رویدادی است و همگام‌سازی زنده/CAS نیست. درخواست‌ها برای هر نما ادغام می‌شوند و پاسخ قدیمی روی تغییر محلی جدید اعمال نمی‌شود.
 - کلیدهای ترجمه و JSON معتبرند و `git diff --check` موفق شد؛ تست/build و QA اجرایی/بصری اجرا نشده‌اند. QA revoke در حین بازبودن نما، همگام‌سازی چنددستگاهی، تم روشن/تاریک و بومی‌سازی کامل همچنان باز است.
 
 
@@ -117,7 +124,7 @@
 - [x] P01.06a modal و menu container/section و dropdown و tooltip: سایه/حاشیه/radius/فاصله، کنترل dropdown با صفحه‌کلید، انتخاب قابل تشخیص، تعویض controller و جلوگیری از انتخاب در حالت disabled؛ tooltip از رنگ معنایی Material، محافظت callbackهای portal پس از dispose و فوکوس محدود به خود دکمه. حداقل هدف لمسی ۴۴ در AFBaseButton روی Android/iOS در حد constraints والد.
 - [ ] P01.06b ممیزی باقیماندهٔ componentها: badge/tag (بخشی از Chip theme)، dialog، context menu، pressed state، touch targets در والدهای دارای constraint ثابت. Material checkbox/radio/switch/chip/snackbar/progress/divider در هر دو پلتفرم با helper مشترک هماهنگ شده؛ Toast، Toggle اختصاصی (RTL/focus/keyboard/reduced motion)، scrollbar، loading/error و empty state موبایل نیز هماهنگ شدند؛ بررسی بصری و کامپوننت‌های باقی‌مانده باز است. هر مورد را با شاهد کد یا تغییر ثبت کن؛ از تکرار تم پرهیز کن.
 - [ ] P01.07 اجرای flutter analyze و تست‌های theme (قدیمی و جدید)، بررسی خطای CI و build حداقل macOS؛ هر خطا را رفع کن و لاگ واقعی را ثبت کن. تست‌های جدید در test/unit_test/theme/notion_shared_components_test.dart.
-- [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. موجودی مرحله‌ای ترجمه/RTL در [ممیزی فارسی](persian-rtl-audit.fa.md) نگهداری می‌شود؛ Calendar شروع شده، اما QA تصویری، هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت باز است.
+- [ ] P01.08 بازبینی واقعی صفحات workspace، editor، database، settings، share، dialogs در Light/Dark و فارسی RTL/انگلیسی LTR؛ ثبت اختلاف و اصلاح. موجودی مرحله‌ای ترجمه/RTL در [ممیزی فارسی](persian-rtl-audit.fa.md) نگهداری می‌شود؛ میانبر، حساب، مدیریت داده، منوی تنظیمات و اعلان‌ها ترجمه شده‌اند؛ کلیدهای مستقیم‌ارجاع‌دار `document` و کل `editor` نیز پوشش داده شده‌اند. نوار نمایش تصویر با `PositionedDirectional` و فلش قبلی/بعدی متناسب با RTL اصلاح شده است. فیلد URL و ورودی‌های LTR مشخص شده‌اند و منو/فاصله/ترازبندی صفحات جهت‌دار شده است. QA تصویری، هدف لمسی ۴۴، text scaling، keyboard navigation و کاهش حرکت باز است.
 - معیار خروج: تمام آیتم‌ها بسته، تست/بیلد قابل استناد و بدون رگرسیون جدی. P01 هنوز تأییدشده نیست.
 
 ## P02 — Sidebar و Navigation

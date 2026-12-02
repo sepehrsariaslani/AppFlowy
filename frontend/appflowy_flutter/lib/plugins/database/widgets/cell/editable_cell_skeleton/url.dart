@@ -11,7 +11,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/row/accessory/cell_accessory.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,28 +161,32 @@ class MobileURLEditor extends StatelessWidget {
         const VSpace(4.0),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: FlowyTextField(
-            controller: textEditingController,
-            hintStyle: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: Theme.of(context).hintColor),
-            hintText: LocaleKeys.grid_url_textFieldHint.tr(),
-            textStyle: Theme.of(context).textTheme.bodyMedium,
-            keyboardType: TextInputType.url,
-            hintTextConstraints: const BoxConstraints(maxHeight: 52),
-            errorText: context.watch<URLCellBloc>().state.isValid
-                ? null
-                : 'databaseForm.invalidUrl'.tr(),
-            onChanged: (_) {
-              if (textEditingController.value.composing.isCollapsed) {
-                context
-                    .read<URLCellBloc>()
-                    .add(URLCellEvent.updateURL(textEditingController.text));
-              }
-            },
-            onSubmitted: (text) =>
-                context.read<URLCellBloc>().add(URLCellEvent.updateURL(text)),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: FlowyTextField(
+              controller: textEditingController,
+              hintStyle: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: Theme.of(context).hintColor),
+              hintText: LocaleKeys.grid_url_textFieldHint.tr(),
+              textStyle: Theme.of(context).textTheme.bodyMedium,
+              keyboardType: TextInputType.url,
+              hintTextConstraints: const BoxConstraints(maxHeight: 52),
+              errorText: context.watch<URLCellBloc>().state.isValid
+                  ? null
+                  : 'databaseForm.invalidUrl'.tr(),
+              onChanged: (_) {
+                if (textEditingController.value.composing.isCollapsed) {
+                  context
+                      .read<URLCellBloc>()
+                      .add(URLCellEvent.updateURL(textEditingController.text));
+                }
+              },
+              onSubmitted: (text) => context
+                  .read<URLCellBloc>()
+                  .add(URLCellEvent.updateURL(text)),
+            ),
           ),
         ),
         const VSpace(8.0),

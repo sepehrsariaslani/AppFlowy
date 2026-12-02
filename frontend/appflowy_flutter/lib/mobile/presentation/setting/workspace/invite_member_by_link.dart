@@ -130,6 +130,7 @@ class _InviteMemberPageState extends State<_InviteMemberPage> {
         TextFormField(
           autofocus: true,
           controller: emailController,
+          textDirection: TextDirection.ltr,
           keyboardType: TextInputType.text,
           decoration: InputDecoration(
             hintText: LocaleKeys.settings_appearance_members_inviteHint.tr(),

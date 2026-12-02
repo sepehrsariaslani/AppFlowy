@@ -273,7 +273,10 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
         .getDeltaAttributeValueInSelection(AppFlowyRichTextKeys.fontFamily);
     return FontFamilyDropDown(
       currentFontFamily: currentFontFamily ?? '',
-      offset: const Offset(-240, 0),
+      offset: Offset(
+        Directionality.of(context) == TextDirection.rtl ? 240 : -240,
+        0,
+      ),
       popoverController: fontPopoverController,
       onOpen: () => keepEditorFocusNotifier.increase(),
       onClose: () => keepEditorFocusNotifier.decrease(),
@@ -296,7 +299,7 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
       },
       child: buildCommandItem(
         MoreOptionCommand.font,
-        rightIcon: FlowySvg(FlowySvgs.toolbar_arrow_right_m),
+        rightIcon: _buildForwardArrow(),
       ),
     );
   }
@@ -308,12 +311,17 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
     return SuggestionsActionList(
       editorState: editorState,
       popoverController: suggestionsPopoverController,
-      popoverDirection: PopoverDirection.leftWithTopAligned,
-      showOffset: Offset(-8, height),
+      popoverDirection: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.rightWithTopAligned
+          : PopoverDirection.leftWithTopAligned,
+      showOffset: Offset(
+        Directionality.of(context) == TextDirection.rtl ? 8 : -8,
+        height,
+      ),
       onSelect: () => getIt<FloatingToolbarController>().hideToolbar(),
       child: buildCommandItem(
         MoreOptionCommand.suggestions,
-        rightIcon: FlowySvg(FlowySvgs.toolbar_arrow_right_m),
+        rightIcon: _buildForwardArrow(),
         onTap: () {
           if (tappedCommand == MoreOptionCommand.suggestions) return;
           hideOtherPopovers(MoreOptionCommand.suggestions);
@@ -328,13 +336,18 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
     return TextAlignActionList(
       editorState: editorState,
       popoverController: textAlignPopoverController,
-      popoverDirection: PopoverDirection.leftWithTopAligned,
-      showOffset: Offset(-8, 0),
+      popoverDirection: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.rightWithTopAligned
+          : PopoverDirection.leftWithTopAligned,
+      showOffset: Offset(
+        Directionality.of(context) == TextDirection.rtl ? 8 : -8,
+        0,
+      ),
       onSelect: () => getIt<FloatingToolbarController>().hideToolbar(),
       highlightColor: highlightColor,
       child: buildCommandItem(
         MoreOptionCommand.textAlign,
-        rightIcon: FlowySvg(FlowySvgs.toolbar_arrow_right_m),
+        rightIcon: _buildForwardArrow(),
         onTap: () {
           if (tappedCommand == MoreOptionCommand.textAlign) return;
           hideOtherPopovers(MoreOptionCommand.textAlign);
@@ -342,6 +355,13 @@ class _MoreOptionActionListState extends State<MoreOptionActionList> {
           textAlignPopoverController.show();
         },
       ),
+    );
+  }
+
+  Widget _buildForwardArrow() {
+    return Transform.scale(
+      scaleX: Directionality.of(context) == TextDirection.rtl ? -1 : 1,
+      child: const FlowySvg(FlowySvgs.toolbar_arrow_right_m),
     );
   }
 

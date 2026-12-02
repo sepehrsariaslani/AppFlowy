@@ -46,7 +46,9 @@ class _CustomLinkPreviewMenuState extends State<CustomLinkPreviewMenu> {
   Widget build(BuildContext context) {
     return AppFlowyPopover(
       offset: Offset(0, 0.0),
-      direction: PopoverDirection.bottomWithRightAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.bottomWithLeftAligned
+          : PopoverDirection.bottomWithRightAligned,
       margin: EdgeInsets.zero,
       controller: popoverController,
       onOpen: () => keepEditorFocusNotifier.increase(),

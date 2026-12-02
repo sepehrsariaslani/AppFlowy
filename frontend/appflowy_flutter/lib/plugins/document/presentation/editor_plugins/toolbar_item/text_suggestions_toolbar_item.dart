@@ -50,7 +50,7 @@ class SuggestionsActionList extends StatefulWidget {
     this.child,
     this.onSelect,
     this.popoverController,
-    this.popoverDirection = PopoverDirection.bottomWithLeftAligned,
+    this.popoverDirection,
     this.showOffset = const Offset(0, 2),
   });
 
@@ -59,7 +59,7 @@ class SuggestionsActionList extends StatefulWidget {
   final Widget? child;
   final VoidCallback? onSelect;
   final PopoverController? popoverController;
-  final PopoverDirection popoverDirection;
+  final PopoverDirection? popoverDirection;
   final Offset showOffset;
 
   @override
@@ -98,7 +98,10 @@ class _SuggestionsActionListState extends State<SuggestionsActionList> {
   Widget build(BuildContext context) {
     return AppFlowyPopover(
       controller: popoverController,
-      direction: widget.popoverDirection,
+      direction: widget.popoverDirection ??
+          (Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.bottomWithRightAligned
+              : PopoverDirection.bottomWithLeftAligned),
       offset: widget.showOffset,
       onOpen: () => keepEditorFocusNotifier.increase(),
       onClose: () {

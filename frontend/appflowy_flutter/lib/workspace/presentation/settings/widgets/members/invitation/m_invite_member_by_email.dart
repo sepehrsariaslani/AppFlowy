@@ -40,11 +40,14 @@ class _MInviteMemberByEmailState extends State<MInviteMemberByEmail> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AFTextField(
-          autoFocus: true,
-          controller: _emailController,
-          hintText: LocaleKeys.settings_appearance_members_inviteHint.tr(),
-          onSubmitted: (value) => _inviteMember(),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: AFTextField(
+            autoFocus: true,
+            controller: _emailController,
+            hintText: LocaleKeys.settings_appearance_members_inviteHint.tr(),
+            onSubmitted: (value) => _inviteMember(),
+          ),
         ),
         VSpace(theme.spacing.m),
         _isInviteButtonEnabled

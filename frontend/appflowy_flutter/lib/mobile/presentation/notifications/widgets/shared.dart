@@ -45,7 +45,7 @@ class NotificationIcon extends StatelessWidget {
             blendMode: null,
           ),
           Align(
-            alignment: Alignment.bottomRight,
+            alignment: AlignmentDirectional.bottomEnd,
             child: Container(
               width: 20,
               height: 20,
@@ -239,7 +239,7 @@ class _NotificationContentState extends State<NotificationContent> {
             const NotificationEllipse(),
             if (isLocked)
               Padding(
-                padding: EdgeInsets.only(right: 5),
+                padding: const EdgeInsetsDirectional.only(end: 5),
                 child: FlowySvg(
                   FlowySvgs.notification_lock_s,
                   color: theme.iconColorScheme.secondary,

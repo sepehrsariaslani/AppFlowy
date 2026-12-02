@@ -67,6 +67,8 @@ class _SimpleTableMoreActionPopupState
       return const SizedBox.shrink();
     }
 
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
     return AppFlowyPopover(
       onOpen: () => _onOpen(tableCellNode: tableCellNode),
       onClose: () => _onClose(),
@@ -75,10 +77,12 @@ class _SimpleTableMoreActionPopupState
       },
       direction: widget.type == SimpleTableMoreActionType.row
           ? PopoverDirection.bottomWithCenterAligned
-          : PopoverDirection.bottomWithLeftAligned,
+          : isRtl
+              ? PopoverDirection.bottomWithRightAligned
+              : PopoverDirection.bottomWithLeftAligned,
       offset: widget.type == SimpleTableMoreActionType.row
-          ? const Offset(24, 14)
-          : const Offset(-14, 8),
+          ? Offset(isRtl ? -24 : 24, 14)
+          : Offset(isRtl ? 14 : -14, 8),
       clickHandler: PopoverClickHandler.gestureDetector,
       popupBuilder: (_) => _buildPopup(tableCellNode: tableCellNode),
       child: SimpleTableDraggableReorderButton(

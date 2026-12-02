@@ -9,7 +9,7 @@ import 'package:appflowy/plugins/database/widgets/database_layout_ext.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -181,7 +181,7 @@ class DatabaseViewSettingTile extends StatelessWidget {
               color: Theme.of(context).hintColor,
             ),
             const HSpace(8),
-            const FlowySvg(FlowySvgs.arrow_right_s),
+            _navigationArrow(context),
           ],
         );
       case DatabaseViewSettings.fields:
@@ -196,12 +196,19 @@ class DatabaseViewSettingTile extends StatelessWidget {
               color: Theme.of(context).hintColor,
             ),
             const HSpace(8),
-            const FlowySvg(FlowySvgs.arrow_right_s),
+            _navigationArrow(context),
           ],
         );
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _navigationArrow(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return FlowySvg(
+      isRtl ? FlowySvgs.arrow_left_s : FlowySvgs.arrow_right_s,
+    );
   }
 
   void _onTap(BuildContext context) async {

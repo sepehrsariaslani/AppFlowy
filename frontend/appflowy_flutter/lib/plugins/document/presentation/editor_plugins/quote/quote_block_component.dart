@@ -305,7 +305,7 @@ class QuoteIcon extends StatelessWidget {
       constraints:
           const BoxConstraints(minWidth: 22, minHeight: 22, maxHeight: 22) *
               textScaleFactor,
-      padding: const EdgeInsets.only(right: 6.0),
+      padding: const EdgeInsetsDirectional.only(end: 6.0),
       child: SizedBox(
         width: 3 * textScaleFactor,
         // use overflow box to ensure the container can overflow the height so that the children of the quote block can have the quote

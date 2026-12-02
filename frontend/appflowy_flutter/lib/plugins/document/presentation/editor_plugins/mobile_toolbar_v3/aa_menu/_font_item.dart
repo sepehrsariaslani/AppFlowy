@@ -80,15 +80,15 @@ class FontFamilyItem extends StatelessWidget {
       backgroundColor: theme.toolbarMenuItemBackgroundColor,
       isSelected: false,
       enable: true,
-      showRightArrow: true,
-      iconPadding: const EdgeInsets.only(
+      showForwardArrow: true,
+      iconPadding: const EdgeInsetsDirectional.only(
         top: 14.0,
         bottom: 14.0,
-        left: 14.0,
-        right: 12.0,
+        start: 14.0,
+        end: 12.0,
       ),
-      textPadding: const EdgeInsets.only(
-        right: 16.0,
+      textPadding: const EdgeInsetsDirectional.only(
+        end: 16.0,
       ),
     );
   }

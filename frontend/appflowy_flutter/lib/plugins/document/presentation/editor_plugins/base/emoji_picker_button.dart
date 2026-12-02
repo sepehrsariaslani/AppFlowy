@@ -124,7 +124,10 @@ class _DesktopEmojiPickerButton extends StatelessWidget {
       ),
       offset: offset,
       margin: EdgeInsets.zero,
-      direction: direction ?? PopoverDirection.rightWithTopAligned,
+      direction: direction ??
+          (Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.leftWithTopAligned
+              : PopoverDirection.rightWithTopAligned),
       popupBuilder: (_) => Container(
         width: emojiPickerSize.width,
         height: emojiPickerSize.height,
@@ -152,7 +155,7 @@ class _DesktopEmojiPickerButton extends StatelessWidget {
         child: FlowyButton(
           margin: emoji.isEmpty && defaultIcon != null
               ? EdgeInsets.zero
-              : const EdgeInsets.only(left: 2.0),
+              : const EdgeInsetsDirectional.only(start: 2.0),
           expandText: false,
           text: showDefault
               ? defaultIcon!

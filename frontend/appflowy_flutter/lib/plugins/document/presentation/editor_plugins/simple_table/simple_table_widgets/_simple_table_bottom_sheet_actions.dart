@@ -12,6 +12,17 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+Widget _forwardArrow(BuildContext context, {Size? size, Color? color}) {
+  return Transform.scale(
+    scaleX: Directionality.of(context) == TextDirection.rtl ? -1 : 1,
+    child: FlowySvg(
+      FlowySvgs.m_aa_arrow_right_s,
+      size: size,
+      color: color,
+    ),
+  );
+}
+
 /// Base class for all simple table bottom sheet actions
 abstract class ISimpleTableBottomSheetActions extends StatelessWidget {
   const ISimpleTableBottomSheetActions({
@@ -617,7 +628,7 @@ class _SimpleTableHeaderActionButtonState
         return Container(
           width: 36,
           height: 24,
-          margin: const EdgeInsets.only(right: 16),
+          margin: const EdgeInsetsDirectional.only(end: 16),
           child: FittedBox(
             fit: BoxFit.fill,
             child: CupertinoSwitch(
@@ -670,9 +681,9 @@ class _SimpleTableAlignActionButtonState
       enableBottomBorder: true,
       onTap: widget.onTap,
       rightIconBuilder: (context) {
-        return const Padding(
-          padding: EdgeInsets.only(right: 16),
-          child: FlowySvg(FlowySvgs.m_aa_arrow_right_s),
+        return Padding(
+          padding: const EdgeInsetsDirectional.only(end: 16),
+          child: _forwardArrow(context),
         );
       },
     );
@@ -890,10 +901,7 @@ class SimpleTableContentTextColorAction extends StatelessWidget {
                 color: selectedTextColor,
               ),
               const HSpace(10),
-              const FlowySvg(
-                FlowySvgs.m_aa_arrow_right_s,
-                size: Size.square(12),
-              ),
+              _forwardArrow(context, size: const Size.square(12)),
             ],
           ),
         ),
@@ -924,8 +932,8 @@ class SimpleTableContentCellBackgroundColorAction extends StatelessWidget {
             children: [
               _buildTextBackgroundColorPreview(),
               const HSpace(10),
-              FlowySvg(
-                FlowySvgs.m_aa_arrow_right_s,
+              _forwardArrow(
+                context,
                 size: const Size.square(12),
                 color: selectedCellBackgroundColor,
               ),
@@ -979,10 +987,7 @@ class SimpleTableContentAlignmentAction extends StatelessWidget {
                 size: const Size.square(24),
               ),
               const HSpace(10),
-              const FlowySvg(
-                FlowySvgs.m_aa_arrow_right_s,
-                size: Size.square(12),
-              ),
+              _forwardArrow(context, size: const Size.square(12)),
             ],
           ),
         ),

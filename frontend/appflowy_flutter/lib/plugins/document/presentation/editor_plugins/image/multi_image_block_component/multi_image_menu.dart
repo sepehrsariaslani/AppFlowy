@@ -116,7 +116,9 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
           const HSpace(4),
           AppFlowyPopover(
             controller: controller,
-            direction: PopoverDirection.bottomWithRightAligned,
+            direction: Directionality.of(context) == TextDirection.rtl
+                ? PopoverDirection.bottomWithLeftAligned
+                : PopoverDirection.bottomWithRightAligned,
             onClose: allowMenuClose,
             constraints: const BoxConstraints(
               maxWidth: 540,
@@ -149,7 +151,9 @@ class _MultiImageMenuState extends State<MultiImageMenu> {
           AppFlowyPopover(
             controller: layoutController,
             onClose: allowMenuClose,
-            direction: PopoverDirection.bottomWithRightAligned,
+            direction: Directionality.of(context) == TextDirection.rtl
+                ? PopoverDirection.bottomWithLeftAligned
+                : PopoverDirection.bottomWithRightAligned,
             offset: const Offset(0, 10),
             constraints: const BoxConstraints(
               maxHeight: 300,

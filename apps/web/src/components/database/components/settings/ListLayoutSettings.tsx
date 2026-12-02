@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { useReadOnly } from '@/application/database-yjs';
+import { FieldType, FieldVisibility, useFieldsSelector, useReadOnly } from '@/application/database-yjs';
 import {
   type ListCardPreviewMode,
   type ListRowDensity,
@@ -78,8 +78,22 @@ export function ListLayoutSettings() {
   const settings = useListViewSettings();
   const updateSettings = useUpdateListViewSettings();
   const readOnly = useReadOnly();
+  const fields = useFieldsSelector([
+    FieldVisibility.AlwaysShown,
+    FieldVisibility.HideWhenEmpty,
+    FieldVisibility.AlwaysHidden,
+  ]);
+  const colorProperties = fields.filter(
+    (field) =>
+      !field.isPrimary &&
+      (field.fieldType === FieldType.SingleSelect || field.fieldType === FieldType.MultiSelect)
+  );
 
-  const update = (changes: { rowDensity?: ListRowDensity; cardPreview?: ListCardPreviewMode }) => {
+  const update = (changes: {
+    rowDensity?: ListRowDensity;
+    cardPreview?: ListCardPreviewMode;
+    colorFieldId?: string | null;
+  }) => {
     void updateSettings(changes).catch(() => {
       toast.error(t('list.settings.saveFailed', 'Could not save List settings'));
     });
@@ -118,6 +132,21 @@ export function ListLayoutSettings() {
           { label: t('list.settings.previewImage', 'Image'), value: 'image', testId: 'list-preview-image' },
         ]}
         onChange={(cardPreview) => update({ cardPreview })}
+      />
+      <ListChoice
+        label={t('list.settings.colorByProperty', 'Color rows by')}
+        value={colorProperties.some((field) => field.fieldId === settings.colorFieldId) ? settings.colorFieldId! : ''}
+        testId='list-color-field'
+        disabled={readOnly}
+        options={[
+          { label: t('list.settings.colorByNone', 'None'), value: '', testId: 'list-color-field-none' },
+          ...colorProperties.map((field) => ({
+            label: field.fieldName || t('grid.field.untitled'),
+            value: field.fieldId,
+            testId: `list-color-field-${field.fieldId}`,
+          })),
+        ]}
+        onChange={(colorFieldId) => update({ colorFieldId: colorFieldId || null })}
       />
     </div>
   );

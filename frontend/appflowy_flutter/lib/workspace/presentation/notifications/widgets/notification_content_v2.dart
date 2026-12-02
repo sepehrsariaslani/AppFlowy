@@ -88,7 +88,7 @@ class NotificationItemContentV2 extends StatelessWidget {
           const NotificationEllipse(),
           if (isLocked)
             Padding(
-              padding: EdgeInsets.only(right: 5),
+              padding: const EdgeInsetsDirectional.only(end: 5),
               child: FlowySvg(
                 FlowySvgs.notification_lock_s,
                 color: theme.iconColorScheme.secondary,

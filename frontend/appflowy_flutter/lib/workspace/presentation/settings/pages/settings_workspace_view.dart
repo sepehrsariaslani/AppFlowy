@@ -818,9 +818,9 @@ class _SelectedModeIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Positioned(
+        PositionedDirectional(
           top: 4,
-          left: 4,
+          start: 4,
           child: Material(
             shape: const CircleBorder(),
             elevation: 2,
@@ -898,7 +898,9 @@ class _FontSelectorDropdownState extends State<_FontSelectorDropdown> {
           _focusNode.unfocus();
           setState(() {});
         },
-        direction: PopoverDirection.bottomWithLeftAligned,
+        direction: Directionality.of(context) == TextDirection.rtl
+            ? PopoverDirection.bottomWithRightAligned
+            : PopoverDirection.bottomWithLeftAligned,
         constraints: BoxConstraints(
           maxHeight: 150,
           maxWidth: constraints.maxWidth - 90,

@@ -44,7 +44,9 @@ class _SimpleTableBackgroundColorMenuState
           onClose: () => PopoverContainer.of(popoverContext).closeAll(),
         );
       },
-      direction: PopoverDirection.rightWithCenterAligned,
+      direction: Directionality.of(context) == TextDirection.rtl
+          ? PopoverDirection.leftWithCenterAligned
+          : PopoverDirection.rightWithCenterAligned,
       child: SimpleTableBasicButton(
         leftIconBuilder: (onHover) => ColorOptionIcon(
           color: backgroundColor ?? Colors.transparent,

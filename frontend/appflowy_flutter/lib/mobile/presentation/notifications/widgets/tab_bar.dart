@@ -31,7 +31,7 @@ class MobileNotificationTabBar extends StatelessWidget {
 
     return Container(
       height: height,
-      padding: const EdgeInsets.only(left: 8.0),
+      padding: const EdgeInsetsDirectional.only(start: 8.0),
       child: ReorderableTabBar(
         controller: tabController,
         tabs: tabs.map((e) => Tab(text: e.tr)).toList(),

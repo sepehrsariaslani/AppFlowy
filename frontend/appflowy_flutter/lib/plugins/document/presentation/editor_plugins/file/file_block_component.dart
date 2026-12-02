@@ -387,7 +387,9 @@ class FileBlockComponentState extends State<FileBlockComponent>
                 child: AppFlowyPopover(
                   controller: menuController,
                   triggerActions: PopoverTriggerFlags.none,
-                  direction: PopoverDirection.bottomWithRightAligned,
+                  direction: Directionality.of(context) == TextDirection.rtl
+                      ? PopoverDirection.bottomWithLeftAligned
+                      : PopoverDirection.bottomWithRightAligned,
                   onClose: () {
                     setState(
                       () {

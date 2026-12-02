@@ -56,7 +56,7 @@ class _NotificationPanelState extends State<NotificationPanel>
       child: Container(
         color: Colors.transparent,
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: GestureDetector(
             onTap: () {},
             child: Container(

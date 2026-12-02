@@ -53,7 +53,9 @@ class TableMenu extends StatelessWidget {
     return PopoverActionList<PopoverAction>(
       direction: dir == TableDirection.col
           ? PopoverDirection.bottomWithCenterAligned
-          : PopoverDirection.rightWithTopAligned,
+          : Directionality.of(context) == TextDirection.rtl
+              ? PopoverDirection.leftWithTopAligned
+              : PopoverDirection.rightWithTopAligned,
       actions: actions,
       onPopupBuilder: onBuild,
       onClosed: onClose,

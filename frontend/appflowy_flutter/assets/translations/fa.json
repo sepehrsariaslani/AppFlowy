@@ -636,7 +636,8 @@
           "system": "خودکار",
           "light": "روشن",
           "dark": "تیره"
-        }
+        },
+        "description": "ظاهر فضای کاری، پوسته، قلم، چیدمان متن، تاریخ، زمان و زبان را سفارشی کنید."
       },
       "resetCursorColor": {
         "title": "بازنشانی رنگ مکان‌نمای سند",
@@ -698,6 +699,9 @@
         "title": "مدیریت فضای کاری",
         "leaveWorkspace": "خروج از فضای کاری",
         "deleteWorkspace": "حذف فضای کاری"
+      },
+      "resetWidth": {
+        "resetSuccess": "عرض سند با موفقیت بازنشانی شد"
       }
     },
     "shortcutsPage": {
@@ -709,7 +713,7 @@
         "resetDefault": "بازنشانی به پیش‌فرض"
       },
       "errorPage": {
-        "message": "بارگذاری میانبرها ناموفق بود: \u2068{}\u2069",
+        "message": "بارگذاری میانبرها ناموفق بود: ⁨{}⁩",
         "howToFix": "دوباره تلاش کنید؛ اگر مشکل ادامه داشت، آن را در GitHub گزارش دهید."
       },
       "resetDialog": {
@@ -718,9 +722,9 @@
         "buttonLabel": "بازنشانی"
       },
       "conflictDialog": {
-        "title": "کلید میانبر «\u2068{}\u2069» اکنون استفاده می‌شود",
+        "title": "کلید میانبر «⁨{}⁩» اکنون استفاده می‌شود",
         "descriptionPrefix": "این میانبر اکنون برای ",
-        "descriptionSuffix": " استفاده می‌شود. اگر آن را جایگزین کنید، از \u2068{}\u2069 حذف خواهد شد.",
+        "descriptionSuffix": " استفاده می‌شود. اگر آن را جایگزین کنید، از ⁨{}⁩ حذف خواهد شد.",
         "confirmLabel": "ادامه"
       },
       "editTooltip": "برای ویرایش میانبر، اینجا را فشار دهید",
@@ -861,7 +865,7 @@
         "label": "حالت تم",
         "light": "حالت روشن",
         "dark": "حالت تاریک",
-        "system": "اعمال حالت"
+        "system": "پیروی از سیستم"
       },
       "documentSettings": {
         "cursorColor": "رنگ مکان‌نمای سند",
@@ -877,7 +881,8 @@
         "opacityRangeError": "مقدار کدری باید بین ۱ تا ۱۰۰ باشد.",
         "app": "برنامه",
         "flowy": "Flowy",
-        "apply": "اعمال"
+        "apply": "اعمال",
+        "changeWidth": "تغییر"
       },
       "themeUpload": {
         "button": "بارگذاری",
@@ -928,13 +933,28 @@
         "sendInvite": "دعوت",
         "title": "اعضا",
         "user": "کاربر",
-        "workspaceMembersError": "مشکلی پیش آمد."
+        "workspaceMembersError": "مشکلی پیش آمد.",
+        "removeFromWorkspaceSuccess": "عضو با موفقیت از فضای کاری حذف شد",
+        "removeFromWorkspaceFailed": "حذف عضو از فضای کاری ناموفق بود",
+        "membersCount": {
+          "zero": "{} عضو",
+          "one": "{} عضو",
+          "other": "{} عضو"
+        },
+        "memberLimitExceededUpgrade": "ارتقا دهید",
+        "areYouSureToRemoveMember": "آیا مطمئن هستید که می‌خواهید این عضو را حذف کنید؟",
+        "workspaceMembersErrorDescription": "در حال حاضر نتوانستیم فهرست اعضا را بارگیری کنیم. لطفاً بعداً دوباره تلاش کنید.",
+        "resetInviteLinkDescription": "با بازنشانی، پیوند فعلی برای همهٔ اعضای فضا غیرفعال می‌شود و پیوند تازه‌ای ساخته می‌شود؛ پیوند قبلی دیگر اعتبار نخواهد داشت.",
+        "generatedLinkSuccessfully": "پیوند دعوت با موفقیت ساخته شد",
+        "resetLinkSuccessfully": "پیوند دعوت با موفقیت بازنشانی شد"
       },
       "textDirection": {
         "auto": "خودکار",
         "label": "جهت پیش‌فرض نوشتار",
         "ltr": "چپ‌به‌راست (LTR)",
-        "rtl": "راست‌به‌چپ (RTL)"
+        "rtl": "راست‌به‌چپ (RTL)",
+        "hint": "مشخص کنید که متن به‌طور پیش‌فرض از راست شروع شود یا از چپ.",
+        "fallback": "همسو با جهت چیدمان"
       }
     },
     "files": {
@@ -996,10 +1016,14 @@
     },
     "accountPage": {
       "email": {
-        "title": "ایمیل"
+        "title": "ایمیل",
+        "actions": {
+          "change": "تغییر ایمیل"
+        }
       },
       "general": {
-        "changeProfilePicture": "تغییر تصویر نمایه"
+        "changeProfilePicture": "تغییر تصویر نمایه",
+        "title": "نام حساب و تصویر نمایه"
       },
       "isUpToDate": "@:appName به‌روز است!",
       "login": {
@@ -1045,13 +1069,17 @@
       "addons": {
         "addLabel": "افزودن",
         "aiMax": {
-          "label": "هوش مصنوعی نامحدود"
+          "label": "هوش مصنوعی نامحدود",
+          "description": "پاسخ‌های نامحدود و مدل‌های پیشرفتهٔ هوش مصنوعی را فعال کنید",
+          "activeDescription": "موعد صدور صورتحساب بعدی: {}",
+          "canceledDescription": "AI Max تا {} در دسترس خواهد بود"
         },
         "aiOnDevice": {
           "label": "هوش مصنوعی روی دستگاه برای Mac"
         },
         "removeDialog": {
-          "title": "حذف {}"
+          "title": "حذف {}",
+          "description": "آیا مطمئن هستید که می‌خواهید {plan} را حذف کنید؟ دسترسی به امکانات و مزایای {plan} فوراً قطع می‌شود."
         },
         "removeLabel": "حذف",
         "renewLabel": "تمدید",
@@ -1065,10 +1093,18 @@
       "monthlyPriceInfo": "هزینهٔ هر صندلی با پرداخت ماهانه",
       "plan": {
         "periodButtonLabel": "ویرایش دوره",
-        "title": "طرح"
+        "title": "طرح",
+        "planButtonLabel": "تغییر طرح",
+        "billingPeriod": "دورهٔ پرداخت"
       },
       "planPeriod": "دورهٔ {}",
-      "title": "صورتحساب"
+      "title": "صورتحساب",
+      "paymentDetails": {
+        "title": "جزئیات پرداخت",
+        "methodLabel": "روش پرداخت",
+        "methodButtonLabel": "ویرایش روش پرداخت"
+      },
+      "currentPeriodBadge": "فعلی"
     },
     "cancelSurveyDialog": {
       "commonOther": "سایر",
@@ -1114,7 +1150,8 @@
     },
     "comparePlanDialog": {
       "actions": {
-        "upgrade": "ارتقا"
+        "upgrade": "ارتقا",
+        "downgrade": "کاهش طرح"
       },
       "current": "فعلی",
       "freeLabels": {
@@ -1129,7 +1166,8 @@
         "itemTwo": "حداکثر ۲"
       },
       "paymentSuccess": {
-        "title": "اکنون از طرح {} استفاده می‌کنید!"
+        "title": "اکنون از طرح {} استفاده می‌کنید!",
+        "description": "پرداخت شما با موفقیت انجام شد و طرحتان به طرح {} در @:appName ارتقا یافت. جزئیات طرح را در صفحهٔ طرح ببینید."
       },
       "planLabels": {
         "customNamespace": "نام دامنهٔ سفارشی",
@@ -1143,7 +1181,9 @@
         "itemThree": "فضای ذخیره‌سازی",
         "itemTwo": "اعضا",
         "tooltipFive": "همکاری با افراد غیرعضو در صفحه‌های مشخص",
-        "tooltipSix": "تعداد پاسخ‌های مادام‌العمر هیچ‌وقت بازنشانی نمی‌شود"
+        "tooltipSix": "تعداد پاسخ‌های مادام‌العمر هیچ‌وقت بازنشانی نمی‌شود",
+        "tooltipSeven": "می‌توانید بخشی از نشانی فضای کاری را سفارشی کنید",
+        "customNamespaceTooltip": "نشانی سفارشی سایت منتشرشده"
       },
       "proLabels": {
         "intelligentSearch": "جست‌وجوی هوشمند",
@@ -1156,12 +1196,35 @@
         "itemThree": "نامحدود",
         "itemTwo": "حداکثر ۱۰"
       },
-      "title": "مقایسه و انتخاب طرح"
+      "title": "مقایسه و انتخاب طرح",
+      "planFeatures": "طرح\nویژگی‌ها",
+      "freePlan": {
+        "title": "رایگان",
+        "description": "برای افراد و فضاهای کاری تا ۲ عضو که می‌خواهند همه‌چیز را سامان بدهند",
+        "price": "{}",
+        "priceInfo": "همیشه رایگان"
+      },
+      "proPlan": {
+        "title": "Pro",
+        "description": "برای تیم‌های کوچک که می‌خواهند پروژه‌ها و دانش تیمی را مدیریت کنند",
+        "price": "{}",
+        "priceInfo": "برای هر کاربر در ماه\nبا پرداخت سالانه\n\n{} با پرداخت ماهانه"
+      },
+      "downgradeDialog": {
+        "title": "آیا مطمئن هستید که می‌خواهید طرحتان را کاهش دهید؟",
+        "description": "با کاهش طرح، به طرح رایگان برمی‌گردید. ممکن است اعضا دسترسی به این فضای کاری را از دست بدهند و لازم باشد فضا آزاد کنید تا با محدودیت ذخیره‌سازی طرح رایگان سازگار شوید.",
+        "downgradeLabel": "کاهش طرح"
+      }
     },
     "manageDataPage": {
       "cache": {
         "description": "برای رفع مشکلاتی مانند بارگیری‌نشدن تصویرها، ناپدیدشدن صفحه‌ها از فضا یا بارگیری‌نشدن قلم‌ها کمک می‌کند. این کار روی داده‌های شما اثری ندارد.",
-        "title": "پاک‌کردن حافظهٔ موقت"
+        "title": "پاک‌کردن حافظهٔ موقت",
+        "dialog": {
+          "title": "پاک‌کردن حافظهٔ نهان",
+          "description": "برای حل مشکلاتی مانند بارگیری نشدن تصویر، در دسترس نبودن صفحه در فضا یا بارگیری نشدن قلم کمک می‌کند؛ داده‌های شما تغییر نمی‌کنند.",
+          "successHint": "حافظهٔ نهان پاک شد!"
+        }
       },
       "data": {
         "fixButton": "تعمیر",
@@ -1170,14 +1233,26 @@
       },
       "dataStorage": {
         "actions": {
-          "change": "تغییر مسیر"
+          "change": "تغییر مسیر",
+          "openTooltip": "بازکردن محل پوشهٔ فعلی داده‌ها",
+          "copy": "کپی مسیر",
+          "copiedHint": "مسیر کپی شد!",
+          "resetTooltip": "بازنشانی به محل پیش‌فرض"
         },
         "title": "محل ذخیرهٔ فایل‌ها",
-        "tooltip": "محل ذخیره‌شدن فایل‌ها"
+        "tooltip": "محل ذخیره‌شدن فایل‌ها",
+        "resetDialog": {
+          "title": "مطمئن هستید؟",
+          "description": "با بازنشانی مسیر به محل پیش‌فرض داده‌ها، داده‌های شما حذف نمی‌شوند. اگر می‌خواهید داده‌های فعلی خود را دوباره وارد کنید، ابتدا مسیر محل فعلی را کپی کنید."
+        }
       },
       "description": "مدیریت فضای ذخیره‌سازی محلی یا درون‌ریزی داده‌های موجود در @:appName.",
       "encryption": {
-        "action": "رمزگذاری داده‌ها"
+        "action": "رمزگذاری داده‌ها",
+        "dialog": {
+          "title": "همهٔ داده‌ها رمزگذاری شوند؟",
+          "description": "رمزگذاری همهٔ داده‌ها به ایمن‌ماندن آن‌ها کمک می‌کند. این کار برگشت‌پذیر نیست. آیا مطمئن هستید که می‌خواهید ادامه دهید؟"
+        }
       },
       "importData": {
         "action": "مرور فایل‌ها",
@@ -1199,7 +1274,11 @@
       "usernameEmptyError": "نام کاربری نمی‌تواند خالی باشد.",
       "userprofileError": "بارگیری نمایهٔ کاربر ناموفق بود.",
       "userprofileErrorDescription": "خارج شوید و دوباره وارد شوید تا ببینید مشکل همچنان وجود دارد یا نه.",
-      "version": "نسخه"
+      "version": "نسخه",
+      "personalInfo": "اطلاعات شخصی",
+      "userAgreement": "توافق‌نامهٔ کاربری",
+      "selectLayout": "انتخاب چیدمان",
+      "selectStartingDay": "انتخاب روز آغاز هفته"
     },
     "notifications": {
       "action": {
@@ -1228,7 +1307,8 @@
         "label": "فعال‌کردن اعلان‌ها"
       },
       "markAsReadNotifications": {
-        "success": "اعلان با موفقیت خوانده‌شده علامت خورد."
+        "success": "اعلان با موفقیت خوانده‌شده علامت خورد.",
+        "allSuccess": "همهٔ اعلان‌ها به‌عنوان خوانده‌شده علامت‌گذاری شدند"
       },
       "refreshSuccess": "اعلان‌ها با موفقیت تازه شدند.",
       "settings": {
@@ -1237,7 +1317,8 @@
         "settings": "تنظیمات"
       },
       "showNotificationsIcon": {
-        "hint": "برای پنهان‌کردن نماد اعلان در نوار کناری، این گزینه را خاموش کنید."
+        "hint": "برای پنهان‌کردن نماد اعلان در نوار کناری، این گزینه را خاموش کنید.",
+        "label": "نمایش آیکون اعلان‌ها"
       },
       "tabs": {
         "archived": "بایگانی‌شده",
@@ -1253,7 +1334,15 @@
       "menuLabel": "طرح",
       "planUsage": {
         "addons": {
-          "title": "افزونه‌ها"
+          "title": "افزونه‌ها",
+          "addLabel": "افزودن",
+          "activeLabel": "افزوده‌شده",
+          "aiMax": {
+            "title": "AI Max",
+            "description": "پاسخ‌های نامحدود هوش مصنوعی با مدل‌های پیشرفته و ۵۰ تصویر هوش مصنوعی در ماه",
+            "price": "{}",
+            "priceInfo": "برای هر کاربر در ماه، با پرداخت سالانه"
+          }
         },
         "aiCredit": {
           "info": "با افزودن ۱٬۰۰۰ اعتبار هوش مصنوعی به هر فضای کاری، هوش مصنوعی سفارشی را یکپارچه کنید و از گردش‌کار سریع‌تر و هوشمندتر با حداکثر این میزان بهره ببرید:",
@@ -1270,7 +1359,9 @@
           "proInfo": "برای تیم‌های کوچک و متوسط با حداکثر ۱۰ عضو.",
           "proTitle": "حرفه‌ای",
           "teamInfo": "برای تیم‌هایی که بهره‌وری و نظم را در اولویت دارند.",
-          "teamTitle": "تیمی"
+          "teamTitle": "تیمی",
+          "upgrade": "تغییر طرح",
+          "canceledInfo": "طرح شما لغو شده است و در تاریخ {} به طرح رایگان تنزل می‌یابید."
         },
         "deal": {
           "bannerLabel": "پیشنهاد سال نو!",
@@ -1281,7 +1372,9 @@
         "proBadge": "حرفه‌ای",
         "storageLabel": "فضای ذخیره‌سازی",
         "storageUsage": "{} از {} گیگابایت",
-        "title": "خلاصهٔ مصرف طرح"
+        "title": "خلاصهٔ مصرف طرح",
+        "unlimitedStorageLabel": "فضای ذخیره‌سازی نامحدود",
+        "unlimitedAILabel": "پاسخ‌های نامحدود"
       },
       "title": "طرح‌های قیمت‌گذاری"
     },
@@ -1311,7 +1404,9 @@
         "publishPermissionDenied": "فقط مالک فضای کاری یا منتشرکنندهٔ صفحه می‌تواند تنظیمات انتشار را مدیریت کند.",
         "removeHomePageFailed": "حذف صفحهٔ اصلی ناموفق بود.",
         "setHomepageFailed": "تنظیم صفحهٔ اصلی ناموفق بود.",
-        "updatePathNameFailed": "به‌روزرسانی نام مسیر ناموفق بود."
+        "updatePathNameFailed": "به‌روزرسانی نام مسیر ناموفق بود.",
+        "onlyWorkspaceOwnerCanUpdateNamespace": "فقط مالک فضای کاری می‌تواند نام اختصاصی را به‌روزرسانی کند.",
+        "publishNameContainsInvalidCharacters": "مسیر صفحه نویسه‌های نامعتبر دارد؛ مسیر دیگری را امتحان کنید."
       },
       "homePage": {
         "upgradeToPro": "برای تنظیم صفحهٔ اصلی به طرح حرفه‌ای ارتقا دهید."
@@ -1322,7 +1417,9 @@
         "redirectToPayment": "در حال انتقال به صفحهٔ پرداخت…",
         "tooltip": "حق حذف نام‌فضاهای نامناسب برای خود محفوظ می‌داریم.",
         "updateExistingNamespace": "به‌روزرسانی نام‌فضای فعلی",
-        "upgradeToPro": "برای ثبت نام‌فضای سفارشی به طرح حرفه‌ای ارتقا دهید."
+        "upgradeToPro": "برای ثبت نام‌فضای سفارشی به طرح حرفه‌ای ارتقا دهید.",
+        "onlyWorkspaceOwnerCanSetHomePage": "فقط مالک فضای کاری می‌تواند صفحهٔ اصلی را انتخاب کند.",
+        "pleaseAskOwnerToSetHomePage": "از مالک فضای کاری بخواهید طرح Pro را فعال کند."
       },
       "namespaceDescription": "مدیریت نام‌فضا و صفحهٔ اصلی",
       "namespaceHeader": "نام‌فضا",
@@ -1362,7 +1459,13 @@
         "confirmHint3": "حسابم را حذف کن",
         "checkToConfirmError": "برای تأیید حذف باید کادر را علامت بزنید.",
         "confirmTextValidationFailed": "عبارت تأیید با «@:newSettings.myAccount.deleteAccount.confirmHint3» مطابقت ندارد.",
-        "deleteAccountSuccess": "حساب کاربری با موفقیت حذف شد."
+        "deleteAccountSuccess": "حساب کاربری با موفقیت حذف شد.",
+        "subtitle": "حساب و همهٔ داده‌های خود را برای همیشه حذف کنید.",
+        "deleteMyAccount": "حذف حساب من",
+        "dialogTitle": "حذف حساب",
+        "dialogContent1": "آیا مطمئن هستید که می‌خواهید حساب خود را برای همیشه حذف کنید؟",
+        "dialogContent2": "این کار برگشت‌پذیر نیست. حساب شما، از جمله فضاهای کاری خصوصی، به‌طور کامل حذف می‌شود و دسترسی شما به همهٔ فضاهای کاری از بین می‌رود؛ همچنین از همهٔ فضاهای کاری اشتراکی خارج می‌شوید.",
+        "failedToGetCurrentUser": "دریافت ایمیل کاربر فعلی ناموفق بود"
       },
       "password": {
         "title": "رمز عبور",
@@ -1379,23 +1482,34 @@
           "passwordsDoNotMatch": "رمزهای عبور یکسان نیستند.",
           "newPasswordIsSameAsCurrent": "رمز عبور جدید نباید با رمز عبور فعلی یکسان باشد.",
           "currentPasswordIsIncorrect": "رمز عبور فعلی نادرست است.",
-          "passwordShouldBeAtLeast6Characters": "رمز عبور باید دست‌کم \u2068{min}\u2069 نویسه داشته باشد.",
-          "passwordCannotBeLongerThan72Characters": "رمز عبور نباید بیش از \u2068{max}\u2069 نویسه داشته باشد."
+          "passwordShouldBeAtLeast6Characters": "رمز عبور باید دست‌کم ⁨{min}⁩ نویسه داشته باشد.",
+          "passwordCannotBeLongerThan72Characters": "رمز عبور نباید بیش از ⁨{max}⁩ نویسه داشته باشد."
         },
         "toast": {
           "passwordUpdatedSuccessfully": "رمز عبور با موفقیت تغییر کرد.",
           "passwordUpdatedFailed": "تغییر رمز عبور ناموفق بود.",
-          "passwordSetupSuccessfully": "رمز عبور با موفقیت تنظیم شد."
+          "passwordSetupSuccessfully": "رمز عبور با موفقیت تنظیم شد.",
+          "passwordSetupFailed": "تنظیم رمز عبور ناموفق بود"
         },
         "hint": {
           "confirmYourPassword": "رمز عبور را دوباره وارد کنید.",
           "enterYourCurrentPassword": "رمز عبور فعلی را وارد کنید.",
           "enterYourNewPassword": "رمز عبور جدید را وارد کنید.",
-          "confirmYourNewPassword": "رمز عبور جدید را دوباره وارد کنید."
+          "confirmYourNewPassword": "رمز عبور جدید را دوباره وارد کنید.",
+          "enterYourPassword": "رمز عبور خود را وارد کنید"
         }
       },
       "myAccount": "حساب کاربری",
-      "myProfile": "نمایهٔ من"
+      "myProfile": "نمایهٔ من",
+      "subtitle": "نمایهٔ خود را شخصی‌سازی کنید، امنیت حساب را مدیریت کنید، به کلیدهای هوش مصنوعی دسترسی داشته باشید یا وارد حساب شوید.",
+      "profileLabel": "نام حساب و تصویر نمایه",
+      "profileNamePlaceholder": "نام خود را وارد کنید",
+      "accountSecurity": "امنیت حساب",
+      "2FA": "احراز هویت دومرحله‌ای",
+      "aiKeys": "کلیدهای هوش مصنوعی",
+      "accountLogin": "ورود به حساب",
+      "updateNameError": "به‌روزرسانی نام ناموفق بود",
+      "updateIconError": "به‌روزرسانی آیکون ناموفق بود"
     },
     "syncState": {
       "syncing": "در حال همگام‌سازی",
@@ -1418,7 +1532,15 @@
       "filterBy": "فیلتر بر اساس...",
       "typeAValue": "یک مقدار را تایپ کنید...",
       "layout": "طرح‌بندی",
-      "databaseLayout": "طرح‌بندی"
+      "databaseLayout": "طرح‌بندی",
+      "compactMode": "حالت فشرده",
+      "editView": "ویرایش نما",
+      "boardSettings": "تنظیمات برد",
+      "calendarSettings": "تنظیمات تقویم",
+      "createView": "نمای جدید",
+      "duplicateView": "تکثیر نما",
+      "deleteView": "حذف نما",
+      "numberOfVisibleFields": "⁨{}⁩ ویژگی نمایش داده شده"
     },
     "textFilter": {
       "contains": "شامل",
@@ -1497,7 +1619,13 @@
       "ascending": "صعودی",
       "descending": "نزولی",
       "deleteAllSorts": "حذف همه مرتب‌سازی‌ها",
-      "addSort": "اضافه کردن مرتب‌سازی"
+      "addSort": "اضافه کردن مرتب‌سازی",
+      "by": "بر اساس",
+      "empty": "مرتب‌سازی فعالی وجود ندارد",
+      "cannotFindCreatableField": "فیلد مناسبی برای مرتب‌سازی پیدا نشد",
+      "sortsActive": "تا وقتی مرتب‌سازی فعال است، نمی‌توان ⁨{intention}⁩.",
+      "removeSorting": "می‌خواهید همهٔ مرتب‌سازی‌های این نما حذف شوند و ادامه دهید؟",
+      "fieldInUse": "این فیلد از قبل برای مرتب‌سازی استفاده می‌شود"
     },
     "row": {
       "duplicate": "تکرار کردن",
@@ -1514,7 +1642,16 @@
       "clearSelection": "پاک‌کردن انتخاب",
       "doneSelecting": "پایان انتخاب",
       "deleteSelectedRowsPrompt": "آیا مطمئن هستید ردیف‌های انتخاب‌شده حذف شوند؟ این کار برگشت‌پذیر نیست.",
-      "selectRow": "انتخاب ردیف"
+      "selectRow": "انتخاب ردیف",
+      "label": "ردیف",
+      "titlePlaceholder": "بدون عنوان",
+      "loadMore": "بارگذاری بیشتر",
+      "deleteRowPrompt": "از حذف این ردیف مطمئن هستید؟ این کار برگشت‌پذیر نیست.",
+      "insertRecordAbove": "درج ردیف در بالا",
+      "insertRecordBelow": "درج ردیف در پایین",
+      "reorderRowDescription": "جابه‌جایی ردیف",
+      "createRowAboveDescription": "ایجاد ردیف در بالا",
+      "createRowBelowDescription": "درج ردیف در پایین"
     },
     "selectOption": {
       "create": "ایجاد",
@@ -1550,6 +1687,11 @@
       "loadRowsFailed": "بارگیری ردیف‌های مرتبط ناموفق بود.",
       "retryLoadRows": "تلاش دوباره",
       "showMoreRows": "نمایش ردیف‌های بیشتر"
+    },
+    "url": {
+      "launch": "بازکردن پیوند در مرورگر",
+      "copy": "کپی پیوند در کلیپ‌بورد",
+      "textFieldHint": "نشانی اینترنتی را وارد کنید"
     }
   },
   "agentEdit": {
@@ -1739,11 +1881,56 @@
         "code": "کد",
         "numberedList": "فهرست شماره‌دار",
         "quote": "نقل‌قول",
-        "toggleList": "فهرست تاشو"
+        "toggleList": "فهرست تاشو",
+        "textStyle": "سبک متن",
+        "list": "فهرست",
+        "toggle": "بخش بازشونده",
+        "fileAndMedia": "فایل و رسانه",
+        "simpleTable": "جدول ساده",
+        "visuals": "رسانه و تصویر",
+        "advanced": "پیشرفته",
+        "text": "متن",
+        "heading1": "عنوان ۱",
+        "heading2": "عنوان ۲",
+        "heading3": "عنوان ۳",
+        "image": "تصویر",
+        "linkedDoc": "پیوند به صفحه",
+        "grid": "شبکه",
+        "linkedGrid": "شبکهٔ پیوندشده",
+        "kanban": "کانبان",
+        "linkedKanban": "کانبان پیوندشده",
+        "calendar": "تقویم",
+        "linkedCalendar": "تقویم پیوندشده",
+        "divider": "جداکننده",
+        "table": "جدول",
+        "mathEquation": "معادلهٔ ریاضی",
+        "toggleHeading1": "عنوان ۱ بازشونده",
+        "toggleHeading2": "عنوان ۲ بازشونده",
+        "toggleHeading3": "عنوان ۳ بازشونده",
+        "emoji": "شکلک",
+        "aiWriter": "از هوش مصنوعی بپرسید",
+        "dateOrReminder": "تاریخ یا یادآور",
+        "photoGallery": "گالری عکس",
+        "file": "فایل",
+        "twoColumns": "۲ ستون",
+        "threeColumns": "۳ ستون",
+        "fourColumns": "۴ ستون"
+      },
+      "subPage": {
+        "name": "زیرصفحه",
+        "keyword1": "زیرصفحه",
+        "keyword2": "صفحه",
+        "keyword3": "صفحهٔ فرزند",
+        "keyword4": "درج صفحه",
+        "keyword5": "تعبیهٔ صفحه",
+        "keyword6": "صفحهٔ جدید",
+        "keyword7": "ایجاد صفحه",
+        "keyword8": "سند"
       }
     },
     "selectionMenu": {
-      "outline": "طرح کلی"
+      "outline": "طرح کلی",
+      "codeBlock": "بلوک کد"
     },
     "plugins": {
       "referencedBoard": "بورد مرجع",
@@ -1751,13 +1938,46 @@
       "referencedCalendar": "تقویم مرجع",
       "callout": "کادر برجسته",
       "file": {
-        "networkUrlInvalid": "نشانی اینترنتی نامعتبر است. آن را بررسی کنید و دوباره تلاش کنید."
+        "networkUrlInvalid": "نشانی اینترنتی نامعتبر است. آن را بررسی کنید و دوباره تلاش کنید.",
+        "dropFileToUpload": "برای بارگذاری، فایل را اینجا رها کنید",
+        "linkedAt": "پیوند در {} افزوده شد",
+        "name": "فایل",
+        "networkAction": "جاسازی",
+        "networkHint": "پیوند فایل را جای‌گذاری کنید",
+        "networkTab": "جاسازی پیوند",
+        "placeholderDragging": "برای بارگذاری، فایل را رها کنید",
+        "placeholderText": "بارگذاری یا جاسازی فایل",
+        "renameFile": {
+          "description": "نام جدیدی برای این فایل وارد کنید",
+          "nameEmptyError": "نام فایل نمی‌تواند خالی باشد.",
+          "title": "تغییر نام فایل"
+        },
+        "uploadMobile": "انتخاب فایل",
+        "uploadMobileGallery": "از گالری عکس",
+        "uploadTab": "بارگذاری",
+        "uploadedAt": "در {} بارگذاری شد",
+        "fileUploadHint": "فایل را بکشید و رها کنید یا ",
+        "fileUploadHintSuffix": "برای انتخاب فایل کلیک کنید"
       },
       "linkPreview": {
         "linkPreviewMenu": {
           "pasteHint": "پیوندی مانند https://... را جای‌گذاری کنید",
           "toEmbed": "تبدیل به بلوک توکار",
-          "toMetion": "تبدیل به ارجاع"
+          "toMetion": "تبدیل به ارجاع",
+          "copyLink": "کپی پیوند",
+          "reload": "بارگذاری دوباره",
+          "replace": "جایگزینی",
+          "toUrl": "تبدیل به نشانی وب",
+          "unableToDisplay": "نمایش ممکن نیست",
+          "toBookmark": "تبدیل به نشانک",
+          "removeLink": "حذف پیوند"
+        },
+        "typeSelection": {
+          "URL": "نشانی وب",
+          "bookmark": "نشانک",
+          "embed": "محتوای جاسازی‌شده",
+          "mention": "اشاره به صفحه",
+          "pasteAs": "جای‌گذاری به‌صورت"
         }
       },
       "autoGeneratorMenuItemName": "AI نویسنده",
@@ -1801,11 +2021,13 @@
         "imageSavingFailed": "ذخیره تصویر انجام نشد",
         "addIcon": "افزودن آیکون",
         "coverRemoveAlert": "پس از حذف از روی جلد حذف خواهد شد.",
-        "alertDialogConfirmation": "آیا مطمئن هستید که می‌خواهید ادامه دهید؟"
+        "alertDialogConfirmation": "آیا مطمئن هستید که می‌خواهید ادامه دهید؟",
+        "changeIcon": "تغییر نماد"
       },
       "mathEquation": {
         "addMathEquation": "اضافه کردن معادله ریاضی",
-        "editMathEquation": "ویرایش کردن معادله ریاضی"
+        "editMathEquation": "ویرایش کردن معادله ریاضی",
+        "name": "معادلهٔ ریاضی"
       },
       "optionAction": {
         "click": "کلیک کنید",
@@ -1820,15 +2042,110 @@
         "left": "چپ",
         "center": "وسط",
         "right": "راست",
-        "defaultColor": "پیش فرض"
+        "defaultColor": "پیش فرض",
+        "copyLinkToBlock": "کپی پیوند بلوک",
+        "depth": "عمق",
+        "drag": "کشیدن",
+        "toMove": " برای جابه‌جایی"
       },
       "image": {
-        "copiedToPasteBoard": "لینک تصویر در کلیپ‌بورد کپی شده است"
+        "copiedToPasteBoard": "لینک تصویر در کلیپ‌بورد کپی شده است",
+        "addAnImageDesktop": "افزودن تصویر",
+        "addAnImageMobile": "برای افزودن یک یا چند تصویر ضربه بزنید",
+        "dropImageToInsert": "برای درج، تصاویر را اینجا رها کنید",
+        "imageDownloadFailed": "بارگیری تصویر ناموفق بود. دوباره تلاش کنید.",
+        "imageDownloadFailedToken": "به‌دلیل نبود توکن کاربر، بارگیری تصویر ناموفق بود. دوباره تلاش کنید.",
+        "imageUploadFailed": "بارگذاری تصویر ناموفق بود"
       },
       "outline": {
-        "addHeadingToCreateOutline": "برای ایجاد فهرست مطالب سر‌فصل‌ها را وارد کنید"
+        "addHeadingToCreateOutline": "برای ایجاد فهرست مطالب سر‌فصل‌ها را وارد کنید",
+        "noMatchHeadings": "عنوان منطبقی پیدا نشد."
       },
-      "openAI": "AI"
+      "openAI": "AI",
+      "simpleTable": {
+        "clickToAddNewColumn": "برای افزودن ستون جدید کلیک کنید",
+        "clickToAddNewRow": "برای افزودن ردیف جدید کلیک کنید",
+        "clickToAddNewRowAndColumn": "برای افزودن ردیف و ستون جدید کلیک کنید",
+        "headerName": {
+          "table": "جدول"
+        },
+        "moreActions": {
+          "align": "ترازبندی",
+          "clearContents": "پاک‌کردن محتوا",
+          "color": "رنگ",
+          "delete": "حذف",
+          "duplicate": "تکثیر",
+          "duplicateRow": "تکثیر ردیف",
+          "duplicateTable": "تکثیر جدول",
+          "headerColumn": "ستون عنوان",
+          "headerRow": "ردیف عنوان",
+          "insertAbove": "افزودن ردیف در بالا",
+          "insertBelow": "افزودن ردیف در پایین",
+          "insertLeft": "افزودن ستون در چپ",
+          "insertRight": "افزودن ستون در راست",
+          "setToPageWidth": "تنظیم به عرض صفحه",
+          "textColor": "رنگ متن",
+          "distributeColumnsWidth": "توزیع یکنواخت عرض ستون‌ها",
+          "duplicateColumn": "تکثیر ستون",
+          "cellBackgroundColor": "رنگ پس‌زمینهٔ سلول"
+        }
+      },
+      "photoGallery": {
+        "addImageTooltip": "افزودن تصویر",
+        "browserLayout": "مرور تصاویر",
+        "deleteBlockTooltip": "حذف کل گالری",
+        "galleryKeyword": "گالری",
+        "gridLayout": "نمای شبکه‌ای",
+        "imageGalleryKeyword": "گالری تصویر",
+        "imageKeyword": "تصویر",
+        "name": "گالری تصاویر",
+        "photoBrowserKeyword": "مرور عکس",
+        "photoKeyword": "عکس",
+        "changeLayoutTooltip": "تغییر چیدمان"
+      },
+      "aiWriter": {
+        "continueWriting": "ادامهٔ نوشتن",
+        "explain": "توضیح‌دادن",
+        "fixSpelling": "اصلاح املا و دستور زبان",
+        "improveWriting": "بهبود نوشتار",
+        "makeLonger": "طولانی‌ترکردن",
+        "makeShorter": "کوتاه‌ترکردن",
+        "summarize": "خلاصه‌کردن",
+        "userQuestion": "هر چیزی از هوش مصنوعی بپرسید"
+      },
+      "table": {
+        "addAfter": "افزودن پس از این",
+        "addBefore": "افزودن پیش از این",
+        "bgColor": "رنگ پس‌زمینه",
+        "clear": "پاک‌کردن محتوا",
+        "delete": "حذف",
+        "duplicate": "تکثیر"
+      },
+      "contextMenu": {
+        "copy": "کپی",
+        "cut": "بریدن",
+        "paste": "چسباندن",
+        "pasteAsPlainText": "چسباندن به‌صورت متن ساده"
+      },
+      "subPage": {
+        "errors": {
+          "failedCreatePage": "ساخت صفحه ناموفق بود",
+          "failedDeletePage": "حذف صفحه ناموفق بود",
+          "failedDuplicatePage": "تکثیر صفحه ناموفق بود",
+          "failedMovePage": "انتقال صفحه به این سند ناموفق بود",
+          "failedDuplicateFindView": "تکثیر صفحه انجام نشد؛ نمای اصلی پیدا نشد."
+        },
+        "handlingPasteHint": " — (در حال چسباندن)"
+      },
+      "action": "عملیات",
+      "appflowyAIEditDisabled": "برای فعال‌کردن قابلیت‌های هوش مصنوعی وارد حساب شوید",
+      "emoji": "شکلک",
+      "emptyToggleHeading": "عنوان تاشوی سطح {} خالی است. برای افزودن محتوا کلیک کنید.",
+      "emptyToggleList": "فهرست تاشو خالی است. برای افزودن محتوا کلیک کنید.",
+      "referencedDocument": "سند ارجاع‌شده",
+      "urlPreview": {
+        "convertToLink": "تبدیل به پیوند جاسازی"
+      }
     },
     "textBlock": {
       "placeholder": "برای دستورات '/' را تایپ کنید"
@@ -1851,14 +2168,46 @@
         "invalidImage": "تصویر نامعتبر",
         "invalidImageSize": "اندازه تصویر باید کمتر از 5 مگابایت باشد",
         "invalidImageFormat": "فرمت تصویر پشتیبانی نمی‌شود. فرمت‌های پشتیبانی شده: JPEG، PNG، GIF، SVG",
-        "invalidImageUrl": "مسیر تصویر نامعتبر است"
+        "invalidImageUrl": "مسیر تصویر نامعتبر است",
+        "multipleImagesFailed": "بارگذاری یک یا چند تصویر ناموفق بود. دوباره تلاش کنید."
+      },
+      "embedLink": {
+        "label": "جاسازی پیوند",
+        "placeholder": "پیوند تصویر را جای‌گذاری یا وارد کنید"
+      },
+      "failedToAddImageToGallery": "ذخیرهٔ تصویر ناموفق بود",
+      "imageIsUploading": "تصویر در حال بارگذاری است",
+      "openFullScreen": "بازکردن در تمام‌صفحه",
+      "saveImageToGallery": "ذخیرهٔ تصویر",
+      "successToAddImageToGallery": "تصویر در Photos ذخیره شد",
+      "unableToLoadImage": "بارگیری تصویر ممکن نیست",
+      "unsplash": {
+        "label": "Unsplash"
+      },
+      "interactiveViewer": {
+        "toolbar": {
+          "previousImageTooltip": "تصویر قبلی",
+          "nextImageTooltip": "تصویر بعدی",
+          "zoomOutTooltip": "کوچک‌نمایی",
+          "zoomInTooltip": "بزرگ‌نمایی",
+          "changeZoomLevelTooltip": "تغییر میزان بزرگ‌نمایی",
+          "openLocalImage": "باز کردن تصویر",
+          "downloadImage": "بارگیری تصویر",
+          "closeViewer": "بستن نمایشگر تصویر",
+          "scalePercentage": "⁨{}⁩٪",
+          "deleteImageTooltip": "حذف تصویر"
+        }
       }
     },
     "codeBlock": {
       "language": {
         "label": "زبان",
-        "placeholder": "انتخاب زبان"
-      }
+        "placeholder": "انتخاب زبان",
+        "auto": "خودکار"
+      },
+      "codeCopiedSnackbar": "کد در کلیپ‌بورد کپی شد!",
+      "copyTooltip": "کپی",
+      "searchLanguageHint": "جست‌وجوی زبان برنامه‌نویسی"
     },
     "inlineLink": {
       "placeholder": "پیست کنید یا مسیر را تایپ کنید",
@@ -1879,7 +2228,10 @@
       "page": {
         "label": "لینک به صفحه",
         "tooltip": "برای باز کردن صفحه کلیک کنید"
-      }
+      },
+      "deletedPage": "صفحهٔ حذف‌شده",
+      "noAccess": "بدون دسترسی",
+      "trashHint": " - در زباله‌دان"
     },
     "toolbar": {
       "textSize": "اندازهٔ متن",
@@ -1903,6 +2255,25 @@
       "pageOrURL": "صفحه یا نشانی اینترنتی",
       "linkName": "نام پیوند",
       "linkNameHint": "نام پیوند را وارد کنید"
+    },
+    "attachmentMenu": {
+      "chooseFile": "انتخاب فایل",
+      "choosePhoto": "انتخاب عکس",
+      "takePicture": "گرفتن عکس"
+    },
+    "errorBlock": {
+      "blockContentHasBeenCopied": "محتوای بلوک کپی شد.",
+      "clickToCopyTheBlockContent": "برای کپی محتوای بلوک کلیک کنید",
+      "copyBlockContent": "کپی محتوای بلوک",
+      "parseError": "هنگام پردازش بلوک {} خطایی رخ داد."
+    },
+    "mobilePageSelector": {
+      "failedToLoad": "بارگیری فهرست صفحه‌ها ناموفق بود",
+      "noPagesFound": "صفحه‌ای پیدا نشد",
+      "title": "انتخاب صفحه"
+    },
+    "outlineBlock": {
+      "placeholder": "فهرست مطالب"
     }
   },
   "editor": {
@@ -1920,7 +2291,123 @@
     "toggleHeading1ShortForm": "تغییر به عنوان ۱",
     "toggleHeading2ShortForm": "تغییر به عنوان ۲",
     "toggleHeading3ShortForm": "تغییر به عنوان ۳",
-    "toggleListShortForm": "فهرست تاشو"
+    "toggleListShortForm": "فهرست تاشو",
+    "bold": "پررنگ",
+    "bulletedList": "فهرست نشانه‌دار",
+    "embedCode": "کد جاسازی‌شده",
+    "heading1": "عنوان ۱",
+    "heading2": "عنوان ۲",
+    "heading3": "عنوان ۳",
+    "highlight": "برجسته‌سازی",
+    "color": "رنگ",
+    "image": "تصویر",
+    "date": "تاریخ",
+    "italic": "ایتالیک",
+    "link": "لینک",
+    "numberedList": "فهرست شماره‌دار",
+    "underline": "زیرخط",
+    "fontColorDefault": "پیش‌فرض",
+    "fontColorGray": "خاکستری",
+    "fontColorBrown": "قهوه‌ای",
+    "fontColorOrange": "نارنجی",
+    "fontColorYellow": "زرد",
+    "fontColorGreen": "سبز",
+    "fontColorBlue": "آبی",
+    "fontColorPurple": "بنفش",
+    "fontColorPink": "صورتی",
+    "fontColorRed": "قرمز",
+    "backgroundColorDefault": "پس‌زمینهٔ پیش‌فرض",
+    "backgroundColorGray": "پس‌زمینهٔ خاکستری",
+    "backgroundColorBrown": "پس‌زمینهٔ قهوه‌ای",
+    "backgroundColorOrange": "پس‌زمینهٔ نارنجی",
+    "backgroundColorYellow": "پس‌زمینهٔ زرد",
+    "backgroundColorGreen": "پس‌زمینهٔ سبز",
+    "backgroundColorBlue": "پس‌زمینهٔ آبی",
+    "backgroundColorPurple": "پس‌زمینهٔ بنفش",
+    "backgroundColorPink": "پس‌زمینهٔ صورتی",
+    "backgroundColorRed": "پس‌زمینهٔ قرمز",
+    "backgroundColorLime": "پس‌زمینهٔ لیمویی",
+    "backgroundColorAqua": "پس‌زمینهٔ آکوا",
+    "done": "انجام شد",
+    "cancel": "لغو",
+    "tint1": "ته‌رنگ ۱",
+    "tint2": "ته‌رنگ ۲",
+    "tint3": "ته‌رنگ ۳",
+    "tint4": "ته‌رنگ ۴",
+    "tint5": "ته‌رنگ ۵",
+    "tint6": "ته‌رنگ ۶",
+    "tint7": "ته‌رنگ ۷",
+    "tint8": "ته‌رنگ ۸",
+    "tint9": "ته‌رنگ ۹",
+    "lightLightTint1": "بنفش",
+    "lightLightTint2": "صورتی",
+    "lightLightTint3": "صورتی روشن",
+    "lightLightTint4": "نارنجی",
+    "lightLightTint5": "زرد",
+    "lightLightTint6": "لیمویی",
+    "lightLightTint7": "سبز",
+    "lightLightTint8": "آکوا",
+    "lightLightTint9": "آبی",
+    "urlHint": "URL",
+    "mobileHeading1": "عنوان ۱",
+    "mobileHeading2": "عنوان ۲",
+    "mobileHeading3": "عنوان ۳",
+    "mobileHeading4": "عنوان ۴",
+    "mobileHeading5": "عنوان ۵",
+    "mobileHeading6": "عنوان ۶",
+    "textColor": "رنگ متن",
+    "backgroundColor": "رنگ پس‌زمینه",
+    "addYourLink": "لینک خود را اضافه کنید",
+    "openLink": "باز کردن لینک",
+    "linkText": "متن لینک",
+    "linkTextHint": "متن لینک را وارد کنید",
+    "linkAddressHint": "نشانی وب را وارد کنید",
+    "highlightColor": "رنگ برجسته‌سازی",
+    "clearHighlightColor": "پاک‌کردن رنگ برجسته‌سازی",
+    "customColor": "رنگ سفارشی",
+    "hexValue": "کد هگزادسیمال",
+    "opacity": "میزان کدری",
+    "resetToDefaultColor": "بازنشانی به رنگ پیش‌فرض",
+    "ltr": "چپ‌به‌راست",
+    "rtl": "راست‌به‌چپ",
+    "auto": "خودکار",
+    "cut": "بریدن",
+    "copy": "کپی",
+    "paste": "چسباندن",
+    "find": "یافتن",
+    "select": "انتخاب",
+    "selectAll": "انتخاب همه",
+    "previousMatch": "نتیجهٔ قبلی",
+    "nextMatch": "نتیجهٔ بعدی",
+    "closeFind": "بستن",
+    "replace": "جایگزینی",
+    "replaceAll": "جایگزینی همه",
+    "regex": "عبارت منظم (Regex)",
+    "caseSensitive": "حساس به بزرگی و کوچکی حروف",
+    "uploadImage": "بارگذاری تصویر",
+    "urlImage": "تصویر از نشانی وب",
+    "incorrectLink": "لینک نامعتبر است",
+    "upload": "بارگذاری",
+    "chooseImage": "انتخاب تصویر",
+    "loading": "در حال بارگذاری",
+    "imageLoadFailed": "بارگذاری تصویر ناموفق بود",
+    "divider": "جداکننده",
+    "table": "جدول",
+    "colAddBefore": "افزودن ستون پیش از این",
+    "rowAddBefore": "افزودن ردیف پیش از این",
+    "colAddAfter": "افزودن ستون پس از این",
+    "rowAddAfter": "افزودن ردیف پس از این",
+    "colRemove": "حذف ستون",
+    "rowRemove": "حذف ردیف",
+    "colDuplicate": "تکثیر ستون",
+    "rowDuplicate": "تکثیر ردیف",
+    "colClear": "پاک‌کردن محتوای ستون",
+    "rowClear": "پاک‌کردن محتوای ردیف",
+    "slashPlaceHolder": "برای افزودن بلوک «/» را بنویسید یا شروع به تایپ کنید",
+    "typeSomething": "چیزی بنویسید...",
+    "quoteListShortForm": "نقل‌قول",
+    "mathEquationShortForm": "فرمول",
+    "codeBlockShortForm": "کد"
   },
   "inlineActions": {
     "recentPages": "صفحه‌های اخیر"
