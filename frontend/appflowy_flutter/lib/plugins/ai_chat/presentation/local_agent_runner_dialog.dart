@@ -381,6 +381,59 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
   }
 
+  Future<void> _chooseTemplate() async {
+    if (_busy || _historyMutationBusy || _runIsUncertain ||
+        _insertIsUncertain || !_agentStoreLoaded || _agentStoreFailed ||
+        !_isCurrentWorkspace()) return;
+    final template = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('agentRunner.templateLibrary'.tr()),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('agentRunner.templateLibraryHint'.tr()),
+                for (final id in ['summarize', 'rewrite', 'translate', 'actions'])
+                  ListTile(
+                    title: Text('agentRunner.templates.$id.name'.tr()),
+                    subtitle: Text('agentRunner.templates.$id.instructions'.tr()),
+                    onTap: () => Navigator.pop(dialogContext, id),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('agentRunner.cancel'.tr()),
+          ),
+        ],
+      ),
+    );
+    if (template == null || !_isCurrentWorkspace() || _busy ||
+        _historyMutationBusy || _runIsUncertain || _insertIsUncertain) return;
+    // A template is a fresh, unsaved definition. Never copy a credential,
+    // tool allowlist, document scope, task or prior execution consent.
+    final model = _model.text.trim();
+    _newAgent();
+    setState(() {
+      _name.text = 'agentRunner.templates.$template.name'.tr();
+      _instructions.text = 'agentRunner.templates.$template.instructions'.tr();
+      _model.text = model;
+      _task.clear();
+      _apiKey.clear();
+      _includeDocument = false;
+      _confirmDataDisclosure = false;
+      _saveResponseInHistory = false;
+      _statusKey = 'agentRunner.templateDraftReady';
+    });
+  }
+
   Future<void> _saveAgent() async {
     if (_busy || _historyMutationBusy || !_agentStoreLoaded || _agentStoreFailed) {
       return;
@@ -1369,6 +1422,18 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                             : _selectAgent,
                       ),
                     if (_agents.isNotEmpty) SizedBox(height: spacing.m),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy || _historyMutationBusy ||
+                                _runIsUncertain || _insertIsUncertain ||
+                                !_agentStoreLoaded || _agentStoreFailed
+                            ? null : _chooseTemplate,
+                        icon: const Icon(Icons.library_books_outlined),
+                        label: Text('agentRunner.templateLibrary'.tr()),
+                      ),
+                    ),
+                    SizedBox(height: spacing.s),
                     Row(
                       children: [
                         Expanded(child: _field(_name, 'agentRunner.name')),
