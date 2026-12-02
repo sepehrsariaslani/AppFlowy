@@ -7,7 +7,9 @@ class PageAccessLevelState {
         view: view,
         isLocked: false,
         lockCounter: 0,
-        sectionType: SharedSectionType.public,
+        // A public section must be confirmed by the backend. Until then, keep
+        // the section unknown so a loading/error state cannot imply access.
+        sectionType: SharedSectionType.unknown,
         accessLevel: ShareAccessLevel.readOnly,
       );
 

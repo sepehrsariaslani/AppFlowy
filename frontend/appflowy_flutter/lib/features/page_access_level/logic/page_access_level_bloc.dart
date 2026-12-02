@@ -64,7 +64,7 @@ class PageAccessLevelBloc
     final sectionTypeResult = await repository.getSectionType(view.id);
     final sectionType = sectionTypeResult.fold(
       (sectionType) => sectionType,
-      (_) => SharedSectionType.public,
+      (_) => SharedSectionType.unknown,
     );
 
     if (!FeatureFlag.sharedSection.isOn || ignorePageAccessLevel) {
