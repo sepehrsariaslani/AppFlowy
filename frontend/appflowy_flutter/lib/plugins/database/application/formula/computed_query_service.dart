@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/field/filter_entities.dart
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -22,6 +23,7 @@ class ComputedQueryService {
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
     String? groupByFieldId,
+    RelatedDataWatch? relatedWatch,
   }) async {
     final controller = databaseController;
     final fields = <String, FieldInfo>{
@@ -126,6 +128,7 @@ class ComputedQueryService {
         targetFieldIds: entry.value,
         relatedRowIds: relatedIds.toList(growable: false),
         rollups: rollupsByRelation[entry.key] ?? const [],
+        watch: relatedWatch,
       );
     }
 

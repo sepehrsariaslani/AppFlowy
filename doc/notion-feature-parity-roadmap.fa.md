@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P05.02/03 — اعلان تغییر مقصد و بازخوانی محلی (ایجنت ۵)
+
+- پس از `e00ea7a2`، `RelatedDataWatch` رویدادهای موجود cell، field، view row و folder را قبل از خواندن ثبت می‌کند. Formula و Rollup از خواندن مستقیم Relation با بررسی ردیف استفاده می‌کنند و نتیجهٔ قبلی هنگام refresh پنهان می‌شود؛ epoch درخواست دیررس را رد می‌کند. هر بار خواندن watcher مستقل دارد و watcher قدیمی dispose می‌شود. در Rollup بررسی aggregation مقصد هنگام خواندن اعمال و مجوز نوشتن editor پیش/پس از dialog کنترل می‌شود.
+- Grid computed query هم روی تغییر مقصد requery می‌شود؛ epoch و invalidation مانع انتشار پاسخ مشاهده‌شدهٔ قدیمی می‌شوند. loading و خطا/تلاش دوباره در Grid دسکتاپ نشان داده می‌شود. سقف هر watcher ۶۴ view، ۲۵۶ field و ۴۰۹۶ cell است. نبود اعلان برای دیتابیس بسته/تغییر ACL، رقابت همگام‌سازی، هزینهٔ watcher برای دیتابیس بزرگ و رویدادهای runtime نیازمند QA است. موبایل Query UI و سایر نماها هنوز بررسی/اتصال نشده‌اند.
+- فایل‌های `related_data_watch.dart`، `rollup_field_service.dart`، `computed_query_service.dart`، سلول‌های Formula/Rollup، `database_controller.dart`، `grid_page.dart` و تست `computed_relation_schema_test.dart`. متن‌های ترجمه‌شده در بستهٔ قبلی استفاده شدند. وب/Rust/Cloud و Feed/Chart/Dashboard تغییری نکرده‌اند. CSV حفظ شده است. بررسی ایستا انجام شد؛ تست، analyze و build اجرا نشده‌اند. گام بعد: QA اعلان دیتابیس بسته و ACL، آزمون end-to-end Grid، سپس قرارداد بومی گراف بین دیتابیس‌ها.
+
+
 ## P05.02/03 — اعتبارسنجی Relation و schema مقصد (ایجنت ۵، نوبت دوم)
 
 - پس از `082b853f`: منبع Rust `RelationCellDataPB.row_ids: Vec<String>` است؛ `get_all_raw_rows` برای snapshot کامل ردیف‌های view در صورت خطا/کمبود ردیف fail می‌شود و نبود سلول در ردیف کامل را از payload نامعتبر جدا می‌کنیم. `CellPB::empty` در GetCell به‌تنهایی اثبات وجود ردیف نیست. resolver سخت‌گیر Dart فقط List شناسه‌های غیرخالی را می‌پذیرد، ترتیب و حذف تکراری حفظ می‌شود. `checkedCellValue` شناسه و نوع payload را بررسی می‌کند.

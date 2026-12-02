@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -107,5 +108,20 @@ void main() {
         relatedPages: {'rel': [page]},
       ), 1);
     });
+  });
+
+  test('disposed notification generation ignores late invalidations', () {
+    var changes = 0;
+    final old = RelatedDataWatch(() => changes++);
+    old.invalidate();
+    expect(old.wasInvalidated, isTrue);
+    old.dispose();
+    final current = RelatedDataWatch(() => changes++);
+    old.invalidate();
+    expect(current.wasInvalidated, isFalse);
+    expect(changes, 1);
+    current.invalidate();
+    expect(changes, 2);
+    current.dispose();
   });
 }

@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/database/application/formula/computed_query_ser
 import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
+import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -158,6 +159,12 @@ class DatabaseController {
   final ValueNotifier<bool> _compactMode = ValueNotifier(true);
   final ValueNotifier<int> computedFieldsRevision = ValueNotifier(0);
   final ValueNotifier<int> computedGroupsRevision = ValueNotifier(0);
+  String? computedQueryError;
+  bool computedQueryLoading = false;
+  RelatedDataWatch? _computedRelatedWatch;
+  Timer? _relatedQueryTimer;
+  bool _openingComputedQuery = false;
+  bool _relatedQueryDirty = false;
   final Map<String, String> _formulaFields = {};
   final Map<String, RollupDefinition> _rollupFields = {};
   bool _protectAllRichTextFields = false;
@@ -280,19 +287,31 @@ class DatabaseController {
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
     String? groupByFieldId,
+    bool observeRelated = false,
   }) async {
+    RelatedDataWatch? watch;
+    if (observeRelated) {
+      _computedRelatedWatch?.dispose();
+      watch = RelatedDataWatch(_onRelatedQueryChanged);
+      _computedRelatedWatch = watch;
+    }
     final snapshotResult = await _databaseViewBackendSvc.getRawRows();
     return snapshotResult.fold(
       (snapshot) async {
         try {
-          return FlowyResult.success(await ComputedQueryService.apply(
+          final result = await ComputedQueryService.apply(
             databaseController: this,
             snapshot: snapshot,
             candidateRows: candidateRows,
             filters: filters,
             sorts: sorts,
             groupByFieldId: groupByFieldId,
-          ));
+            relatedWatch: watch,
+          );
+          if (watch != null && (watch.isDisposed || watch.wasInvalidated)) {
+            throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+          }
+          return FlowyResult.success(result);
         } catch (error) {
           return FlowyResult.failure(FlowyError(msg: error.toString()));
         }
@@ -470,10 +489,37 @@ class DatabaseController {
     );
   }
 
+  void _onRelatedQueryChanged() {
+    if (_disposed) return;
+    _computedQueryRefreshEpoch++;
+    _relatedQueryDirty = true;
+    if (_openingComputedQuery) return;
+    computedQueryLoading = true;
+    computedQueryError = null;
+    rowCache.replaceRows(const []);
+    _setComputedGroups(const []);
+    _computedRowsSuppressed = true;
+    _relatedQueryTimer?.cancel();
+    _relatedQueryTimer = Timer(const Duration(milliseconds: 80), () {
+      if (!_disposed) unawaited(refreshComputedQueryRows());
+    });
+  }
+
   Future<void> refreshComputedQueryRows() async {
     if (_disposed) return;
+    if (_openingComputedQuery) {
+      _relatedQueryDirty = true;
+      _computedQueryRefreshEpoch++;
+      return;
+    }
     if (!hasComputedQuery && !hasComputedGrouping &&
         !_hasNativeUnsupportedQuery) {
+      _relatedQueryTimer?.cancel();
+      _computedRelatedWatch?.dispose();
+      _computedRelatedWatch = null;
+      computedQueryError = null;
+      computedQueryLoading = false;
+      computedGroupsRevision.value++;
       if (_computedRowsSuppressed) unawaited(_restoreNativeRows());
       return;
     }
@@ -481,6 +527,8 @@ class DatabaseController {
     if ((!_supportsLocalComputedQuery && hasComputedQuery) ||
         (!supportsLocalComputedGrouping && hasComputedGrouping) ||
         _hasNativeUnsupportedQuery) {
+      computedQueryLoading = false;
+      computedQueryError = 'databaseFilterTree.queryUnsupported'.tr();
       rowCache.replaceRows(const []);
       _setComputedGroups(const []);
       _computedRowsSuppressed = true;
@@ -489,6 +537,12 @@ class DatabaseController {
     }
     if (_isRefreshingComputedQuery) return;
     _isRefreshingComputedQuery = true;
+    _relatedQueryDirty = false;
+    computedQueryLoading = true;
+    computedQueryError = null;
+    rowCache.replaceRows(const []);
+    _setComputedGroups(const []);
+    _computedRowsSuppressed = true;
     try {
       final candidateResult = await _databaseViewBackendSvc.getReportRows();
       if (_disposed || requestEpoch != _computedQueryRefreshEpoch) return;
@@ -500,6 +554,7 @@ class DatabaseController {
         },
       );
       if (candidates == null) {
+        computedQueryError = 'databaseFormulaGraph.relatedReadFailed'.tr();
         rowCache.replaceRows(const []);
         _setComputedGroups(const []);
         _computedRowsSuppressed = true;
@@ -510,16 +565,19 @@ class DatabaseController {
         filters: fieldController.computedFilters,
         sorts: fieldController.computedSorts,
         groupByFieldId: _computedGroupFieldId,
+        observeRelated: true,
       );
       if (_disposed || requestEpoch != _computedQueryRefreshEpoch) return;
       queryResult.fold(
         (result) {
+          computedQueryError = null;
           rowCache.replaceRows(result.rows);
           _setComputedGroups(result.groups);
           _computedRowsSuppressed = false;
         },
         (error) {
           Log.error(error);
+          computedQueryError = 'databaseFormulaGraph.queryFailed'.tr();
           rowCache.replaceRows(const []);
           _setComputedGroups(const []);
           _computedRowsSuppressed = true;
@@ -527,8 +585,13 @@ class DatabaseController {
       );
     } finally {
       _isRefreshingComputedQuery = false;
-      if (!_disposed && requestEpoch != _computedQueryRefreshEpoch) {
-        unawaited(refreshComputedQueryRows());
+      if (!_disposed) {
+        if (requestEpoch != _computedQueryRefreshEpoch) {
+          unawaited(refreshComputedQueryRows());
+        } else {
+          computedQueryLoading = false;
+          computedGroupsRevision.value++;
+        }
       }
     }
   }
@@ -716,12 +779,15 @@ class DatabaseController {
                       _setComputedGroups(const []);
                       _computedRowsSuppressed = true;
                     } else {
+                      _openingComputedQuery = true;
                       final queryResult = await queryComputedRows(
                         candidateRows: candidates,
                         filters: _computedFilters,
                         sorts: _computedSorts,
                         groupByFieldId: _computedGroupFieldId,
+                        observeRelated: true,
                       );
+                      _openingComputedQuery = false;
                       queryResult.fold(
                         (result) {
                           database.rows
@@ -731,6 +797,7 @@ class DatabaseController {
                         },
                         (error) {
                           Log.error(error);
+                          computedQueryError = 'databaseFormulaGraph.queryFailed'.tr();
                           database.rows.clear();
                           _setComputedGroups(const []);
                           _computedRowsSuppressed = true;
@@ -749,6 +816,7 @@ class DatabaseController {
                 callback.onDatabaseChanged?.call(database);
               }
               _viewCache.rowCache.setInitialRows(database.rows);
+              if (_relatedQueryDirty) unawaited(refreshComputedQueryRows());
               await _loadGroups();
               await _loadLayoutSetting();
               return FlowyResult.success(fields);
@@ -827,6 +895,8 @@ class DatabaseController {
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
     computedFieldsRevision.dispose();
+    _relatedQueryTimer?.cancel();
+    _computedRelatedWatch?.dispose();
     computedGroupsRevision.dispose();
     await _groupListener.stop();
     await _viewCache.dispose();

@@ -716,6 +716,27 @@ class _GridRowsState extends State<_GridRows> {
     return ValueListenableBuilder<int>(
       valueListenable: controller.computedGroupsRevision,
       builder: (context, _, __) {
+        if (controller.computedQueryLoading) {
+          return const Center(child: CircularProgressIndicator.adaptive());
+        }
+        final error = controller.computedQueryError;
+        if (error != null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(error, style: Theme.of(context).textTheme.bodyMedium),
+                  TextButton(
+                    onPressed: () => unawaited(controller.refreshComputedQueryRows()),
+                    child: Text('databaseFormulaGraph.retry'.tr()),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         // Embeds cap visible rows; section headers do not consume that limit.
         final hierarchy = InlineSubItemsScope.of(context);
         final projected = hierarchy

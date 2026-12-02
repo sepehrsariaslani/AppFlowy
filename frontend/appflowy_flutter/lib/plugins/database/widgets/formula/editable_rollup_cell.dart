@@ -1,16 +1,17 @@
 import 'dart:async';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
-import 'package:appflowy/plugins/database/application/cell/cell_controller_builder.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
-import 'package:appflowy/plugins/database/domain/cell_listener.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/formula/rollup_editor_dialog.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
 
 class EditableRollupCell extends EditableCellWidget {
@@ -30,9 +31,7 @@ class EditableRollupCell extends EditableCellWidget {
 }
 
 class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
-  CellController<RelationCellDataPB, String>? _relationController;
-  VoidCallback? _relationListener;
-  final Map<String, CellListener> _relatedCellListeners = {};
+  RelatedDataWatch? _watch;
   Timer? _refreshTimer;
   int _requestNumber = 0;
   bool _isLoading = true;
@@ -42,47 +41,46 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   @override
   void initState() {
     super.initState();
-    _initializeRelationCell();
+    _subscribe();
   }
+
+  void _subscribe() {
+    widget.databaseController.fieldController.addListener(onReceiveFields: _onFields);
+    widget.databaseController.computedFieldsRevision.addListener(_scheduleRefresh);
+    _scheduleRefresh();
+  }
+
+  void _unsubscribe(DatabaseController controller) {
+    controller.fieldController.removeListener(onFieldsListener: _onFields);
+    controller.computedFieldsRevision.removeListener(_scheduleRefresh);
+    _watch?.dispose();
+    _watch = null;
+  }
+
+  void _onFields(List<FieldInfo> _) => _scheduleRefresh();
 
   @override
   void didUpdateWidget(covariant EditableRollupCell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.definition.relationFieldId !=
-            widget.definition.relationFieldId ||
+    if (oldWidget.databaseController != widget.databaseController ||
+        oldWidget.definition.relationFieldId != widget.definition.relationFieldId ||
         oldWidget.definition.targetFieldId != widget.definition.targetFieldId ||
         oldWidget.definition.aggregation != widget.definition.aggregation ||
         oldWidget.cellContext != widget.cellContext) {
-      _requestNumber++;
-      _isLoading = true;
-      _error = null;
-      _disposeRelationCell();
-      _stopRelatedCellListeners();
-      _initializeRelationCell();
+      _unsubscribe(oldWidget.databaseController);
+      _subscribe();
     }
   }
 
-  void _initializeRelationCell() {
-    final controller = makeCellController(
-      widget.databaseController,
-      CellContext(
-        fieldId: widget.definition.relationFieldId,
-        rowId: widget.cellContext.rowId,
-      ),
-    ) as CellController<RelationCellDataPB, String>;
-    _relationController = controller;
-    _relationListener = controller.addListener(
-      onCellChanged: (_) => _scheduleRefresh(),
-    );
-    controller.getCellData();
-    _scheduleRefresh();
-  }
-
   void _scheduleRefresh() {
+    if (!mounted) return;
     _refreshTimer?.cancel();
     final requestNumber = ++_requestNumber;
-    _isLoading = true;
-    _error = null;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _value = null;
+    });
     _refreshTimer = Timer(
       const Duration(milliseconds: 80),
       () => _refresh(requestNumber),
@@ -90,27 +88,32 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   }
 
   Future<void> _refresh(int requestNumber) async {
-    final controller = _relationController;
-    if (!mounted || controller == null || requestNumber != _requestNumber) return;
-    final relationData = controller.getCellData(loadIfNotExist: false);
-    if (relationData == null) return;
-
-    final rowIds = relationData.rowIds.toSet().toList(growable: false);
-    _syncRelatedCellListeners(rowIds);
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+    if (!mounted || requestNumber != _requestNumber) return;
+    _watch?.dispose();
+    final watch = RelatedDataWatch(_scheduleRefresh);
+    _watch = watch;
+    final definition = widget.definition;
     try {
+      watch.watchFieldsAndCells(
+        {definition.relationFieldId},
+        [widget.cellContext.rowId],
+      );
+      final rowIds = await RollupFieldService.readRelationIds(
+        databaseController: widget.databaseController,
+        relationFieldId: definition.relationFieldId,
+        rowId: widget.cellContext.rowId,
+      );
+      if (!mounted || requestNumber != _requestNumber) return;
       final values = await RollupFieldService.loadRelatedValues(
         databaseController: widget.databaseController,
-        relationFieldId: widget.definition.relationFieldId,
-        targetFieldId: widget.definition.targetFieldId,
+        relationFieldId: definition.relationFieldId,
+        targetFieldId: definition.targetFieldId,
         relatedRowIds: rowIds,
+        aggregation: definition.aggregation,
+        watch: watch,
       );
       final value = RollupFieldService.aggregate(
-        aggregation: widget.definition.aggregation,
+        aggregation: definition.aggregation,
         values: values,
         totalRelatedRows: rowIds.length,
       );
@@ -122,33 +125,18 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     } catch (error) {
       if (!mounted || requestNumber != _requestNumber) return;
       setState(() {
-        _error = error.toString();
+        _error = error is FormatException
+            ? error.message.toString()
+            : 'databaseFormulaGraph.relatedReadFailed'.tr();
         _isLoading = false;
       });
     }
   }
 
-  void _syncRelatedCellListeners(List<String> rowIds) {
-    final targetFieldId = widget.definition.targetFieldId;
-    final expectedKeys = rowIds.map((rowId) => '$rowId:$targetFieldId').toSet();
-    final removedKeys = _relatedCellListeners.keys
-        .where((key) => !expectedKeys.contains(key))
-        .toList(growable: false);
-    for (final key in removedKeys) {
-      final listener = _relatedCellListeners.remove(key);
-      if (listener != null) unawaited(listener.stop());
-    }
-
-    for (final rowId in rowIds) {
-      final key = '$rowId:$targetFieldId';
-      if (_relatedCellListeners.containsKey(key)) continue;
-      final listener = CellListener(rowId: rowId, fieldId: targetFieldId)
-        ..start(onCellChanged: (_) => _scheduleRefresh());
-      _relatedCellListeners[key] = listener;
-    }
-  }
-
   Future<void> _editRollup() async {
+    final viewId = widget.databaseController.viewId;
+    if (!await canWriteView(viewId) || !mounted ||
+        widget.databaseController.viewId != viewId) return;
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;
@@ -160,6 +148,8 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
       initialDefinition: widget.definition,
     );
     if (draft == null || !mounted) return;
+    if (!await canWriteView(viewId) || !mounted ||
+        widget.databaseController.viewId != viewId) return;
 
     final updateName = await FieldBackendService(
       viewId: widget.databaseController.viewId,
@@ -183,33 +173,16 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _stopRelatedCellListeners() {
-    for (final listener in _relatedCellListeners.values) {
-      unawaited(listener.stop());
-    }
-    _relatedCellListeners.clear();
-  }
-
-  void _disposeRelationCell() {
-    final controller = _relationController;
-    if (controller == null) return;
-    final listener = _relationListener;
-    if (listener != null) controller.removeListener(onCellChanged: listener);
-    unawaited(controller.dispose());
-    _relationController = null;
-    _relationListener = null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final hasError = _error != null;
     final text = _isLoading
         ? '…'
         : hasError
-            ? 'خطا'
+            ? 'databaseFormulaGraph.errorLabel'.tr()
             : FormulaExpressionEvaluator.displayValue(_value);
     return Tooltip(
-      message: _error ?? 'ویرایش Rollup',
+      message: _error ?? 'databaseFormulaGraph.editRollup'.tr(),
       child: InkWell(
         onTap: _editRollup,
         child: SizedBox(
@@ -244,8 +217,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   void dispose() {
     _refreshTimer?.cancel();
     _requestNumber++;
-    _disposeRelationCell();
-    _stopRelatedCellListeners();
+    _unsubscribe(widget.databaseController);
     super.dispose();
   }
 }
