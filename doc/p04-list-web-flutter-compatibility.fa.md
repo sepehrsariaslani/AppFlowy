@@ -58,3 +58,7 @@ List وب `appflowy_gallery_view_settings.visible_property_ids` را با هما
 ## جزء ثبت مشروط stream در Cloud legacy
 
 دستور Redis جدید مقایسهٔ last-generated-id و XADD را در یک script انجام می‌دهد و conflict یا stream غایب را بدون نوشتن برمی‌گرداند. این دستور هنوز استفاده نمی‌شود و به‌تنهایی CAS برای View.extra نیست: snapshot/cursor سازگار، pruning، حذف/بازساخت stream، مجوز صفحه و کلاینت قدیمی نیازمند راهکار و QA هستند. تست/build/Redis اجرا نشده است.
+
+## witness جریان و محدودیت snapshot
+
+جزء ثبت مشروط اکنون چهار فیلد وضعیت stream را با هم مقایسه می‌کند تا تغییرات و بعضی حذف‌ها و trimming در فاصلهٔ خواندن تا ثبت موجب conflict شوند. Redis بدون فیلد لازم و پاسخ malformed fail-closed هستند. این witness اثبات هم‌خوانی snapshot، نسل stream یا مجوز نیست و هنوز به endpoint/کلاینت متصل نشده است؛ تست Redis و build انجام نشده‌اند.

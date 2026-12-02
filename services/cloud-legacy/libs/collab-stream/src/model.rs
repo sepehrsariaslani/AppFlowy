@@ -481,25 +481,77 @@ pub struct UpdateStreamMessage {
   pub update: Bytes,
 }
 
+/// A conservative witness of Redis stream state. This is not a folder
+/// snapshot: the caller must still prove that its snapshot includes every
+/// update through this witness and must handle stream recreation separately.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamWitness {
+  pub last_generated_id: String,
+  pub entries_added: String,
+  pub max_deleted_entry_id: String,
+  pub first_entry_id: String,
+}
+
+impl StreamWitness {
+  /// Reject incomplete or malformed XINFO responses rather than guessing.
+  pub fn from_fields(fields: Vec<String>) -> Option<Self> {
+    let [last_generated_id, entries_added, max_deleted_entry_id, first_entry_id]: [String; 4] =
+      fields.try_into().ok()?;
+    Rid::from_str(&last_generated_id).ok()?;
+    entries_added.parse::<u64>().ok()?;
+    Rid::from_str(&max_deleted_entry_id).ok()?;
+    if !first_entry_id.is_empty() {
+      Rid::from_str(&first_entry_id).ok()?;
+    }
+    Some(Self {
+      last_generated_id,
+      entries_added,
+      max_deleted_entry_id,
+      first_entry_id,
+    })
+  }
+}
+
 impl UpdateStreamMessage {
   pub fn stream_key(workspace_id: &Uuid) -> String {
     format!("af:u:{}", workspace_id)
   }
 
-  /// Prepare an atomic append guarded by the workspace stream's last-generated
-  /// ID. Redis evaluates the comparison and XADD as one operation; *any* update
-  /// to this workspace makes a stale cursor fail, even an update to another
-  /// object. A nil response means the stream is missing or the cursor changed;
-  /// Redis errors must be propagated, never retried as an unconditional XADD.
+  /// Read all stream fields needed by the guarded append in one Redis script.
+  /// A missing stream or unsupported XINFO field returns nil. Callers must
+  /// parse exactly four strings into a StreamWitness and fail closed otherwise.
+  pub fn prepare_stream_witness(stream_key: &str) -> Cmd {
+    const READ_WITNESS: &str = r#"
+      if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
+      local info = redis.call('XINFO', 'STREAM', KEYS[1])
+      local values = {}
+      local found_first = false
+      for i = 1, #info, 2 do
+        values[info[i]] = info[i + 1]
+        if info[i] == 'first-entry' then found_first = true end
+      end
+      if not found_first or not values['last-generated-id'] or not values['entries-added'] or
+         not values['max-deleted-entry-id'] then return false end
+      local first = values['first-entry']
+      return { values['last-generated-id'], tostring(values['entries-added']),
+               values['max-deleted-entry-id'], first and first[1] or '' }
+    "#;
+    let mut cmd = cmd("EVAL");
+    cmd.arg(READ_WITNESS).arg(1).arg(stream_key);
+    cmd
+  }
+
+  /// Compare the stream witness and append atomically. Nil means the stream is
+  /// missing, unsupported or changed; Redis errors must never fall back to an
+  /// unconditional XADD. Any workspace update can cause a conservative conflict.
   ///
-  /// This is only a stream primitive, not a folder metadata CAS. The caller must
-  /// obtain a coherent, authorized folder state at the cursor, account for
-  /// snapshot/pruning and stream recreation, validate the view's expected extra,
-  /// and enforce view-level permissions before using it. It is intentionally not
-  /// connected to the existing unconditional update paths.
+  /// This is not a metadata CAS: callers must obtain an authorized coherent
+  /// folder snapshot at this witness, handle pruning and stream recreation,
+  /// validate expected view metadata and enforce page-level access. This
+  /// primitive is intentionally not connected to unconditional update paths.
   pub fn prepare_append_if_stream_unchanged(
     stream_key: &str,
-    expected_last_id: Rid,
+    expected: &StreamWitness,
     object_id: &Uuid,
     collab_type: CollabType,
     sender: &CollabOrigin,
@@ -509,21 +561,32 @@ impl UpdateStreamMessage {
     const COMPARE_AND_APPEND: &str = r#"
       if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
       local info = redis.call('XINFO', 'STREAM', KEYS[1])
-      local last_id = nil
+      local values = {}
+      local found_first = false
       for i = 1, #info, 2 do
-        if info[i] == 'last-generated-id' then last_id = info[i + 1]; break end
+        values[info[i]] = info[i + 1]
+        if info[i] == 'first-entry' then found_first = true end
       end
-      if not last_id or last_id ~= ARGV[1] then return false end
+      if not found_first or not values['last-generated-id'] or not values['entries-added'] or
+         not values['max-deleted-entry-id'] then return false end
+      local first = values['first-entry']
+      if values['last-generated-id'] ~= ARGV[1] or
+         tostring(values['entries-added']) ~= ARGV[2] or
+         values['max-deleted-entry-id'] ~= ARGV[3] or
+         (first and first[1] or '') ~= ARGV[4] then return false end
       return redis.call('XADD', KEYS[1], '*',
-        'oid', ARGV[2], 'ct', ARGV[3], 'sender', ARGV[4],
-        'data', ARGV[5], 'flags', ARGV[6])
+        'oid', ARGV[5], 'ct', ARGV[6], 'sender', ARGV[7],
+        'data', ARGV[8], 'flags', ARGV[9])
     "#;
     let mut cmd = cmd("EVAL");
     cmd
       .arg(COMPARE_AND_APPEND)
       .arg(1)
       .arg(stream_key)
-      .arg(expected_last_id.to_string())
+      .arg(&expected.last_generated_id)
+      .arg(&expected.entries_added)
+      .arg(&expected.max_deleted_entry_id)
+      .arg(&expected.first_entry_id)
       .arg(object_id)
       .arg(collab_type as i32)
       .arg(sender.to_string())
