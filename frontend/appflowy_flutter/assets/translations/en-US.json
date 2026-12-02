@@ -3018,6 +3018,7 @@
     "questionTitle": "Question title (optional)",
     "questionDescription": "Question description (optional)",
     "longAnswer": "Long answer",
+    "includeTime": "Include time",
     "textAnswerType": "Text answer type",
     "plainText": "Plain text",
     "emailAddress": "Email address",

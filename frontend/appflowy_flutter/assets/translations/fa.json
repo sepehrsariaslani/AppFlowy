@@ -1320,6 +1320,7 @@
     "questionTitle": "عنوان سؤال (اختیاری)",
     "questionDescription": "توضیح سؤال (اختیاری)",
     "longAnswer": "پاسخ بلند",
+    "includeTime": "همراه با ساعت",
     "textAnswerType": "نوع پاسخ متنی",
     "plainText": "متن ساده",
     "emailAddress": "نشانی ایمیل",

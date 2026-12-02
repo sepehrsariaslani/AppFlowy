@@ -29,6 +29,7 @@ import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flowy_infra/uuid.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:string_validator/string_validator.dart' show isEmail;
 
@@ -118,6 +119,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
   final _dateAnswers = <String, DateTime?>{};
+  final _includeTimeByFieldId = <String, bool>{};
   final _singleSelectAnswers = <String, String?>{};
   final _multiSelectAnswers = <String, Set<String>>{};
   final _checkboxAnswers = <String, bool>{};
@@ -265,6 +267,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 '';
         if (saved['long_answer'] is bool) {
           _longAnswerByFieldId[id] = saved['long_answer'] as bool;
+        }
+        if (saved['include_time'] is bool) {
+          _includeTimeByFieldId[id] = saved['include_time'] as bool;
         }
         final textValidation = saved['text_validation']?.toString();
         if (textValidation == 'email') {
@@ -749,6 +754,18 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 } else {
                   _textValidationByFieldId.remove(field.id);
                 }
+              }),
+            ),
+          ],
+          if (field.fieldType == FieldType.DateTime) ...[
+            const SizedBox(height: 4),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('databaseForm.includeTime'.tr()),
+              value: _includeTimeByFieldId[field.id] ?? false,
+              onChanged: (value) => setState(() {
+                _includeTimeByFieldId[field.id] = value;
               }),
             ),
           ],
@@ -1297,23 +1314,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 Text(label, style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
-                  onPressed: () async {
-                    final date = await showAppFlowyDatePicker(
-                      context: context,
-                      initialDate: selected ?? DateTime.now(),
-                      firstDate: DateTime(1900),
-                      lastDate: DateTime(2100),
-                    );
-                    if (date != null) {
-                      _dateAnswers[field.id] = date;
-                      fieldState.didChange(date);
-                    }
-                  },
+                  onPressed: () => _pickFormDate(field, selected, fieldState),
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text(
                     selected == null
                         ? 'databaseForm.selectDate'.tr()
-                        : formatAppFlowyDate(context, selected),
+                        : _formatFormDate(context, field, selected),
                   ),
                 ),
                 if (fieldState.errorText != null) ...[
@@ -1339,6 +1345,56 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Future<void> _pickFormDate(
+    FieldInfo field,
+    DateTime? selected,
+    FormFieldState<DateTime> fieldState,
+  ) async {
+    final date = await showAppFlowyDatePicker(
+      context: context,
+      initialDate: selected ?? DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted || !fieldState.mounted) return;
+
+    var selectedDate = date;
+    if (_includeTimeByFieldId[field.id] ?? false) {
+      final time = await showTimePicker(
+        context: context,
+        initialTime: selected == null
+            ? TimeOfDay.now()
+            : TimeOfDay.fromDateTime(selected),
+      );
+      if (time == null || !mounted || !fieldState.mounted) return;
+      selectedDate = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    }
+
+    _dateAnswers[field.id] = selectedDate;
+    fieldState.didChange(selectedDate);
+  }
+
+  String _formatFormDate(BuildContext context, FieldInfo field, DateTime date) {
+    final formattedDate = formatAppFlowyDate(context, date);
+    if (!(_includeTimeByFieldId[field.id] ?? false)) return formattedDate;
+
+    var formattedTime = DateFormat.jm(context.locale.toLanguageTag()).format(date);
+    if (context.locale.languageCode == 'fa') {
+      const digits = '۰۱۲۳۴۵۶۷۸۹';
+      formattedTime = formattedTime.replaceAllMapped(
+        RegExp(r'[0-9]'),
+        (match) => digits[int.parse(match.group(0)!)],
+      );
+    }
+    return '$formattedDate  $formattedTime';
   }
 
   Widget _buildMediaField(
@@ -1707,6 +1763,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             if (field.fieldType == FieldType.RichText &&
                 _textValidationByFieldId[field.id] == 'email')
               'text_validation': 'email',
+            if (field.fieldType == FieldType.DateTime &&
+                (_includeTimeByFieldId[field.id] ?? false))
+              'include_time': true,
             if (field.fieldType == FieldType.SingleSelect ||
                 field.fieldType == FieldType.MultiSelect)
               'choice_display': _choiceDisplayForField(field),
@@ -2046,7 +2105,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           viewId: widget.controller.viewId,
           fieldId: field.id,
           rowId: rowId,
-        ).update(date: date, includeTime: false);
+        ).update(
+          date: date,
+          includeTime: _includeTimeByFieldId[field.id] ?? false,
+        );
         return result.isFailure ? result.getFailure() : null;
       case FieldType.SingleSelect:
         final optionId = _singleSelectAnswers[field.id];
