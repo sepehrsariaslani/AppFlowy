@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
@@ -10,15 +12,58 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// Review metadata for reference pages, persisted in the view's shared extra
-/// JSON so collaborators see the same verification state.
-class WikiVerificationStatus extends StatelessWidget {
+/// Review metadata for reference pages, persisted in View.extra.
+/// The expiry indicator is local UI state, not server-side enforcement.
+class WikiVerificationStatus extends StatefulWidget {
   const WikiVerificationStatus({super.key});
+
+  @override
+  State<WikiVerificationStatus> createState() => _WikiVerificationStatusState();
+}
+
+class _WikiVerificationStatusState extends State<WikiVerificationStatus>
+    with WidgetsBindingObserver {
+  Timer? _civilDayTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleCivilDayRefresh();
+  }
+
+  void _scheduleCivilDayRefresh() {
+    _civilDayTimer?.cancel();
+    _civilDayTimer = Timer(
+      WikiVerificationMetadata.untilNextCivilDay(DateTime.now()),
+      () {
+        if (!mounted) return;
+        setState(() {});
+        _scheduleCivilDayRefresh();
+      },
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+      _scheduleCivilDayRefresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _civilDayTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ViewBloc, ViewState>(
       buildWhen: (previous, current) =>
+          previous.view.id != current.view.id ||
           previous.view.extra != current.view.extra,
       builder: (context, viewState) {
         final metadata =
@@ -292,8 +337,12 @@ class WikiVerificationStatus extends StatelessWidget {
               throw StateError('The page is no longer marked as verified');
             }
             final selectedExpiry = expiration;
-            if (selectedExpiry == null) {
-              throw StateError('No verification expiration date was selected');
+            final selectedDate = WikiVerificationMetadata.expirationDate(
+              {'verified_until': selectedExpiry},
+            );
+            if (selectedDate == null ||
+                WikiVerificationMetadata.isExpired(selectedDate)) {
+              throw StateError('No valid verification expiration date was selected');
             }
             metadata['verified_until'] = selectedExpiry;
             extra[wikiVerificationExtraKey] = metadata;

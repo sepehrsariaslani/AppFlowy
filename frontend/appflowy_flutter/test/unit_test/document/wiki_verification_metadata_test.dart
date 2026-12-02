@@ -4,6 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('wiki verification civil date', () {
+    test('schedules refresh at the next civil midnight across year end', () {
+      final now = DateTime(2026, 12, 31, 23, 59, 58);
+      expect(WikiVerificationMetadata.untilNextCivilDay(now),
+          const Duration(seconds: 2));
+      expect(WikiVerificationMetadata.untilNextCivilDay(DateTime(2027, 1, 1)),
+          DateTime(2027, 1, 2).difference(DateTime(2027, 1, 1)));
+    });
+
     test('rejects normalized invalid dates and timestamp values', () {
       for (final raw in [
         '2026-02-29', '2026-02-30', '2026-13-01', '2026-00-01',

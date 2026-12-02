@@ -102,8 +102,12 @@ class BacklinksService {
 
     var invalidated = false;
     Future<void> checkScope() async {
-      if (invalidated || shouldCancel?.call() == true ||
-          await _readScope() != scope || shouldCancel?.call() == true) {
+      if (invalidated || shouldCancel?.call() == true) {
+        invalidated = true;
+        throw StateError('Backlink scan context changed');
+      }
+      final current = await _readScope();
+      if (invalidated || shouldCancel?.call() == true || current != scope) {
         invalidated = true;
         throw StateError('Backlink scan context changed');
       }
