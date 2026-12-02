@@ -32,6 +32,11 @@ export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
 
 // Until metadata is confirmed, do not start private row-document previews.
 const UNAVAILABLE_LIST_VIEW_SETTINGS: ListViewSettings = { rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: false };
+// The history snapshot contains the view's field visibility, but not folder
+// extra. Never fetch live extra or a live row document while viewing history.
+const HISTORICAL_LIST_VIEW_SETTINGS: ListViewSettings = {
+  rowDensity: 'compact', cardPreview: 'none', propertySelectionAvailable: true,
+};
 const EXTRA_KEY = 'appflowy_list_view_settings';
 const GALLERY_EXTRA_KEY = 'appflowy_gallery_view_settings';
 const stores = new Map<string, ListViewSettingsStore>();
@@ -222,7 +227,7 @@ export function useListViewSettings(): ListViewSettings {
     };
   }, [dataSource?.type, key, loadViewMeta, store, viewId, workspaceId]);
 
-  return settings;
+  return dataSource?.type === 'history' ? HISTORICAL_LIST_VIEW_SETTINGS : settings;
 }
 
 /**
