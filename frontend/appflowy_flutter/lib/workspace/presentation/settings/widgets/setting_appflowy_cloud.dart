@@ -318,6 +318,7 @@ class CloudURLInputState extends State<CloudURLInput> {
           height: 28,
           child: TextField(
             controller: _controller,
+            textDirection: TextDirection.ltr,
             style: Theme.of(context).textTheme.titleMedium!.copyWith(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,

@@ -619,6 +619,13 @@
   },
   "settings": {
     "title": "تنظیمات",
+    "popupMenuItem": {
+      "settings": "تنظیمات",
+      "members": "اعضا",
+      "trash": "سطل زباله",
+      "helpAndDocumentation": "راهنما و مستندات",
+      "getSupport": "دریافت پشتیبانی"
+    },
     "accountPage": {
       "menuLabel": "حساب و برنامه",
       "title": "حساب من",
@@ -658,7 +665,9 @@
       "version": "نسخه"
     },
     "common": {
-      "reset": "بازنشانی"
+      "reset": "بازنشانی",
+      "uploadingFile": "بارگذاری فایل در حال انجام است؛ از برنامه خارج نشوید.",
+      "uploadNotionSuccess": "فایل فشردهٔ Notion با موفقیت بارگذاری شد. پس از پایان واردسازی، ایمیل تأیید برای شما ارسال می‌شود."
     },
     "shortcutsPage": {
       "menuLabel": "میانبرها",
