@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -19,11 +20,37 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flowy_infra/file_picker/file_picker_impl.dart';
+import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flutter/material.dart';
 import 'package:nanoid/nanoid.dart';
 import 'package:provider/provider.dart';
+import 'package:universal_platform/universal_platform.dart';
+
+import 'template_file_io_stub.dart'
+    if (dart.library.io) 'template_file_io_io.dart'
+    if (dart.library.html) 'template_file_io_web.dart' as template_file_io;
 
 const _databaseTemplatesExtraKey = 'database_row_templates';
+const _databaseTemplatePackageFormat = 'appflowy.database_row_templates';
+const _databaseTemplatePackageVersion = 1;
+const _maxTemplatePackageBytes = 1024 * 1024;
+const _maxImportedTemplates = 100;
+const _maxTemplateFields = 200;
+const _databaseTemplatePackageKeys = {
+  'format',
+  'version',
+  'source_view_id',
+  'fields',
+  'templates',
+};
+const _databaseTemplateEntryKeys = {
+  'id',
+  'name',
+  'description',
+  'body_markdown',
+  'values',
+};
 
 class DatabaseTemplatesActionButton extends StatelessWidget {
   const DatabaseTemplatesActionButton({
@@ -364,6 +391,607 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     await _persistTemplates([..._templates, duplicate]);
   }
 
+  Future<void> _exportTemplates() async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null ||
+        _templates.isEmpty) {
+      return;
+    }
+
+    setState(() {
+      _isEditingTemplate = true;
+      _error = null;
+    });
+    try {
+      final package = jsonEncode(_buildTemplatePackage());
+      final bytes = Uint8List.fromList(utf8.encode(package));
+      if (bytes.length > _maxTemplatePackageBytes) {
+        throw const FormatException('Template package is too large.');
+      }
+      final filePicker = FilePicker();
+      if (UniversalPlatform.isWeb) {
+        await template_file_io.writeFile(
+          'appflowy-database-templates.json',
+          bytes,
+        );
+      } else if (UniversalPlatform.isMobile) {
+        final savedPath = await filePicker.saveFile(
+          dialogTitle: 'databaseTemplates.export'.tr(),
+          fileName: 'appflowy-database-templates.json',
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+          bytes: bytes,
+        );
+        if (savedPath == null || savedPath.trim().isEmpty) return;
+      } else {
+        final savedPath = await filePicker.saveFile(
+          dialogTitle: 'databaseTemplates.export'.tr(),
+          fileName: 'appflowy-database-templates.json',
+          type: FileType.custom,
+          allowedExtensions: const ['json'],
+        );
+        if (savedPath == null || savedPath.trim().isEmpty) return;
+        await template_file_io.writeFile(savedPath, bytes);
+      }
+      _showTemplateMessage('databaseTemplates.exportSuccess');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.exportFailed'.tr());
+      }
+    } finally {
+      if (mounted) setState(() => _isEditingTemplate = false);
+    }
+  }
+
+  Future<void> _importTemplates() async {
+    if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
+      return;
+    }
+
+    setState(() {
+      _isEditingTemplate = true;
+      _error = null;
+    });
+
+    String? contents;
+    try {
+      final result = await FilePicker().pickFiles(
+        dialogTitle: 'databaseTemplates.import'.tr(),
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        allowMultiple: false,
+        withData: UniversalPlatform.isWeb,
+        withReadStream: true,
+        lockParentWindow: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      if (result.files.length != 1) {
+        throw const FormatException('Expected one template file.');
+      }
+      final selectedFile = result.files.first;
+      if (selectedFile.size > _maxTemplatePackageBytes) {
+        throw const FormatException('Template package is too large.');
+      }
+      final bytes = await _readTemplateFile(selectedFile);
+      contents = utf8.decode(bytes);
+    } on FormatException {
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.importInvalid'.tr());
+      }
+      return;
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'databaseTemplates.importFailed'.tr());
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _isEditingTemplate = false);
+    }
+    if (!mounted) return;
+    if (contents == null || contents.trim().isEmpty) {
+      setState(() => _error = 'databaseTemplates.importEmpty'.tr());
+      return;
+    }
+
+    late final _ImportedTemplateBatch batch;
+    try {
+      batch = _decodeTemplatePackage(contents);
+    } catch (_) {
+      setState(() => _error = 'databaseTemplates.importInvalid'.tr());
+      return;
+    }
+
+    await _persistTemplates([..._templates, ...batch.templates]);
+    if (!mounted || _pendingTemplates != null || _error != null) return;
+    _showTemplateMessage(
+      batch.skippedFieldValues > 0
+          ? 'databaseTemplates.importSuccessWithSkippedValues'
+          : 'databaseTemplates.importSuccess',
+    );
+  }
+
+  Future<Uint8List> _readTemplateFile(PlatformFile file) async {
+    if (file.size > _maxTemplatePackageBytes) {
+      throw const FormatException('Template package is too large.');
+    }
+
+    final stream = file.readStream;
+    if (stream == null) {
+      final bytes = file.bytes;
+      if (bytes != null) {
+        if (bytes.length > _maxTemplatePackageBytes) {
+          throw const FormatException('Template package is too large.');
+        }
+        return bytes;
+      }
+      if (file.path != null && !UniversalPlatform.isWeb) {
+        final pathBytes = await template_file_io.readFile(
+          file.path!,
+          _maxTemplatePackageBytes,
+        );
+        if (pathBytes.length > _maxTemplatePackageBytes) {
+          throw const FormatException('Template package is too large.');
+        }
+        return pathBytes;
+      }
+      throw StateError('Could not read the template file.');
+    }
+
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      if (builder.length + chunk.length > _maxTemplatePackageBytes) {
+        throw const FormatException('Template package is too large.');
+      }
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  void _showTemplateMessage(String key) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(key.tr())),
+    );
+  }
+
+  Map<String, dynamic> _buildTemplatePackage() {
+    if (_templates.length > _maxImportedTemplates ||
+        _fields.length > _maxTemplateFields) {
+      throw const FormatException('Template package limits exceeded.');
+    }
+    final fields = <String, dynamic>{};
+    for (final field in _fields) {
+      final schema = <String, dynamic>{
+        'name': field.name,
+        'type': field.fieldType.value,
+      };
+      if (field.fieldType == FieldType.Relation) {
+        schema['relation_database_id'] = _relationDatabaseId(field);
+      }
+      if (field.fieldType == FieldType.SingleSelect ||
+          field.fieldType == FieldType.MultiSelect) {
+        schema['options'] = _selectOptionsForField(field)
+            .map((option) => {'id': option.id, 'name': option.name})
+            .toList();
+      }
+      if (!_isValidPortableFieldSchema(schema)) {
+        throw const FormatException('Invalid field schema.');
+      }
+      fields[field.id] = schema;
+    }
+
+    final templateIds = <String>{};
+    for (final template in _templates) {
+      if (template.id.isEmpty ||
+          template.id.length > 256 ||
+          !templateIds.add(template.id) ||
+          template.name.trim().isEmpty ||
+          template.name.trim().length > 120 ||
+          template.description.length > 2000 ||
+          template.bodyMarkdown.length > 100000 ||
+          template.values.length > _maxTemplateFields) {
+        throw const FormatException('Invalid template.');
+      }
+      for (final entry in template.values.entries) {
+        final schema = fields[entry.key];
+        if (schema is! Map ||
+            !_isValidPortableFieldValue(
+              schema['type'] as int,
+              entry.value,
+              Map<String, dynamic>.from(schema),
+            )) {
+          throw const FormatException('Invalid template value.');
+        }
+      }
+    }
+
+    return {
+      'format': _databaseTemplatePackageFormat,
+      'version': _databaseTemplatePackageVersion,
+      'source_view_id': widget.controller.viewId,
+      'fields': fields,
+      'templates': _templates.map((template) => template.toJson()).toList(),
+    };
+  }
+
+  _ImportedTemplateBatch _decodeTemplatePackage(String contents) {
+    if (utf8.encode(contents).length > _maxTemplatePackageBytes) {
+      throw const FormatException('Template package is too large.');
+    }
+    final decoded = jsonDecode(contents);
+    if (decoded is! Map) throw const FormatException('Invalid package root.');
+    final package = Map<String, dynamic>.from(decoded);
+    if (package.keys
+            .any((key) => !_databaseTemplatePackageKeys.contains(key)) ||
+        package['format'] != _databaseTemplatePackageFormat ||
+        package['version'] is! int ||
+        package['version'] != _databaseTemplatePackageVersion ||
+        package['source_view_id'] is! String ||
+        (package['source_view_id'] as String).isEmpty ||
+        (package['source_view_id'] as String).length > 256) {
+      throw const FormatException('Unsupported template package.');
+    }
+
+    final rawFields = package['fields'];
+    final rawTemplates = package['templates'];
+    if (rawFields is! Map ||
+        rawFields.length > _maxTemplateFields ||
+        rawTemplates is! List ||
+        rawTemplates.isEmpty ||
+        rawTemplates.length > _maxImportedTemplates ||
+        _templates.length + rawTemplates.length > _maxImportedTemplates) {
+      throw const FormatException('Invalid template package contents.');
+    }
+    final sourceFields = Map<String, dynamic>.from(rawFields);
+    for (final entry in sourceFields.entries) {
+      if (entry.key.isEmpty ||
+          entry.key.length > 256 ||
+          entry.value is! Map ||
+          !_isValidPortableFieldSchema(
+            Map<String, dynamic>.from(entry.value as Map),
+          )) {
+        throw const FormatException('Invalid source field schema.');
+      }
+    }
+
+    final names = _templates.map((template) => template.name).toSet();
+    final ids = _templates.map((template) => template.id).toSet();
+    final sourceTemplateIds = <String>{};
+    final sameSourceView =
+        package['source_view_id'] == widget.controller.viewId;
+    var skippedFieldValues = 0;
+    final imported = <_DatabaseRowTemplate>[];
+
+    for (final rawTemplate in rawTemplates) {
+      if (rawTemplate is! Map) {
+        throw const FormatException('Invalid template entry.');
+      }
+      final template = Map<String, dynamic>.from(rawTemplate);
+      final name = template['name'];
+      final id = template['id'];
+      final description = template['description'];
+      final bodyMarkdown = template['body_markdown'];
+      final rawValues = template['values'];
+      if (template.keys
+              .any((key) => !_databaseTemplateEntryKeys.contains(key)) ||
+          id is! String ||
+          id.isEmpty ||
+          id.length > 256 ||
+          !sourceTemplateIds.add(id) ||
+          name is! String ||
+          name.trim().isEmpty ||
+          name.trim().length > 120 ||
+          description is! String ||
+          description.length > 2000 ||
+          bodyMarkdown is! String ||
+          bodyMarkdown.length > 100000 ||
+          rawValues is! Map ||
+          rawValues.length > _maxTemplateFields) {
+        throw const FormatException('Invalid template values.');
+      }
+
+      final mappedValues = <String, dynamic>{};
+      final mappedFieldIds = <String>{};
+      for (final entry in rawValues.entries) {
+        if (entry.key is! String) {
+          throw const FormatException('Invalid field key.');
+        }
+        final sourceFieldId = entry.key as String;
+        final sourceSchemaValue = sourceFields[sourceFieldId];
+        if (sourceSchemaValue is! Map) {
+          throw const FormatException('Missing source field schema.');
+        }
+        final sourceSchema = Map<String, dynamic>.from(sourceSchemaValue);
+        if (!_isValidPortableFieldValue(
+          sourceSchema['type'] as int,
+          entry.value,
+          sourceSchema,
+        )) {
+          throw const FormatException('Invalid portable field value.');
+        }
+
+        final targetField = _resolvePortableField(
+          sourceFieldId: sourceFieldId,
+          sourceSchema: sourceSchema,
+          sourceFields: sourceFields,
+          sameSourceView: sameSourceView,
+        );
+        if (targetField == null || !mappedFieldIds.add(targetField.id)) {
+          skippedFieldValues++;
+          continue;
+        }
+        final value = _remapPortableFieldValue(
+          sourceFieldId: sourceFieldId,
+          sourceSchema: sourceSchema,
+          targetField: targetField,
+          value: entry.value,
+          sameSourceView: sameSourceView,
+        );
+        if (value == null) {
+          skippedFieldValues++;
+        } else {
+          mappedValues[targetField.id] = value;
+        }
+      }
+
+      imported.add(
+        _DatabaseRowTemplate(
+          id: _newTemplateId(ids),
+          name: _uniqueImportedTemplateName(name.trim(), names),
+          description: description,
+          bodyMarkdown: bodyMarkdown,
+          values: mappedValues,
+        ),
+      );
+    }
+
+    return _ImportedTemplateBatch(
+      templates: imported,
+      skippedFieldValues: skippedFieldValues,
+    );
+  }
+
+  bool _isValidPortableFieldSchema(Map<String, dynamic> schema) {
+    if (schema['name'] is! String ||
+        schema['type'] is! int ||
+        (schema['name'] as String).trim().isEmpty ||
+        (schema['name'] as String).length > 500) {
+      return false;
+    }
+    final type = schema['type'] as int;
+    if (type < FieldType.RichText.value || type > FieldType.Media.value) {
+      return false;
+    }
+    final isRelation = type == FieldType.Relation.value;
+    final isSelect = type == FieldType.SingleSelect.value ||
+        type == FieldType.MultiSelect.value;
+    final allowedKeys = <String>{'name', 'type'};
+    if (isRelation) {
+      allowedKeys.add('relation_database_id');
+      final databaseId = schema['relation_database_id'];
+      if (databaseId is! String ||
+          databaseId.isEmpty ||
+          databaseId.length > 256) {
+        return false;
+      }
+    }
+    if (isSelect) allowedKeys.add('options');
+    if (schema.keys.any((key) => !allowedKeys.contains(key))) return false;
+    if (!isSelect) return true;
+
+    final rawOptions = schema['options'];
+    if (rawOptions is! List || rawOptions.length > 500) return false;
+    final optionIds = <String>{};
+    for (final option in rawOptions) {
+      if (option is! Map) return false;
+      final data = Map<String, dynamic>.from(option);
+      if (data['id'] is! String ||
+          data['name'] is! String ||
+          (data['id'] as String).isEmpty ||
+          (data['id'] as String).length > 256 ||
+          (data['name'] as String).trim().isEmpty ||
+          (data['name'] as String).length > 500 ||
+          data.keys.any((key) => key != 'id' && key != 'name') ||
+          !optionIds.add(data['id'] as String)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _isValidPortableFieldValue(
+    int type,
+    dynamic value,
+    Map<String, dynamic> schema,
+  ) {
+    if (type == FieldType.RichText.value) return value is String;
+    if (type == FieldType.Number.value) {
+      final number = value is String
+          ? num.tryParse(_normalizeNumber(value))
+          : null;
+      return number != null && number.isFinite;
+    }
+    if (type == FieldType.URL.value) {
+      return value is String && _isValidUrl(value);
+    }
+    if (type == FieldType.DateTime.value) {
+      return value is String && DateTime.tryParse(value) != null;
+    }
+    if (type == FieldType.Checkbox.value) return value is bool;
+    if (type == FieldType.Relation.value) {
+      return value is List &&
+          value.length <= 500 &&
+          value.toSet().length == value.length &&
+          value.every(
+            (item) => item is String && item.isNotEmpty && item.length <= 256,
+          );
+    }
+    if (type == FieldType.SingleSelect.value) {
+      return value is String && _sourceOptionIds(schema).contains(value);
+    }
+    if (type == FieldType.MultiSelect.value) {
+      final optionIds = _sourceOptionIds(schema);
+      return value is List &&
+          value.length <= 500 &&
+          value.toSet().length == value.length &&
+          value.every((item) => item is String && optionIds.contains(item));
+    }
+    return _isBoundedPortableJsonValue(value);
+  }
+
+  bool _isBoundedPortableJsonValue(dynamic value) {
+    if (value == null || value is bool || value is num) return true;
+    if (value is String) return value.length <= _maxTemplatePackageBytes;
+    if (value is List) {
+      return value.length <= 500 &&
+          value.every(
+            (item) =>
+                item == null || item is bool || item is num || item is String,
+          );
+    }
+    return false;
+  }
+
+  Set<String> _sourceOptionIds(Map<String, dynamic> schema) =>
+      (schema['options'] as List)
+          .whereType<Map>()
+          .map((option) => option['id']?.toString() ?? '')
+          .toSet();
+
+  FieldInfo? _resolvePortableField({
+    required String sourceFieldId,
+    required Map<String, dynamic> sourceSchema,
+    required Map<String, dynamic> sourceFields,
+    required bool sameSourceView,
+  }) {
+    final sourceType = sourceSchema['type'] as int;
+    if (sameSourceView) {
+      for (final field in _fields) {
+        if (field.id == sourceFieldId && field.fieldType.value == sourceType) {
+          return field;
+        }
+      }
+    }
+
+    final sourceName = (sourceSchema['name'] as String).trim();
+    final duplicateSourceFields = sourceFields.entries.where((entry) {
+      if (entry.key == sourceFieldId || entry.value is! Map) return false;
+      final schema = Map<String, dynamic>.from(entry.value as Map);
+      return (schema['name'] as String).trim() == sourceName &&
+          schema['type'] == sourceType;
+    });
+    if (duplicateSourceFields.isNotEmpty) return null;
+
+    final candidates = _fields
+        .where(
+          (field) =>
+              field.name.trim() == sourceName &&
+              field.fieldType.value == sourceType,
+        )
+        .toList();
+    return candidates.length == 1 ? candidates.single : null;
+  }
+
+  dynamic? _remapPortableFieldValue({
+    required String sourceFieldId,
+    required Map<String, dynamic> sourceSchema,
+    required FieldInfo targetField,
+    required dynamic value,
+    required bool sameSourceView,
+  }) {
+    switch (targetField.fieldType) {
+      case FieldType.RichText:
+      case FieldType.Number:
+      case FieldType.DateTime:
+      case FieldType.URL:
+      case FieldType.Checkbox:
+        return value;
+      case FieldType.SingleSelect:
+        return _mapPortableOptionId(
+          sourceFieldId: sourceFieldId,
+          sourceSchema: sourceSchema,
+          targetField: targetField,
+          sourceOptionId: value as String,
+          sameSourceView: sameSourceView,
+        );
+      case FieldType.MultiSelect:
+        final mapped = <String>[];
+        for (final optionId in value as List) {
+          final targetOptionId = _mapPortableOptionId(
+            sourceFieldId: sourceFieldId,
+            sourceSchema: sourceSchema,
+            targetField: targetField,
+            sourceOptionId: optionId as String,
+            sameSourceView: sameSourceView,
+          );
+          if (targetOptionId == null) return null;
+          mapped.add(targetOptionId);
+        }
+        return mapped;
+      case FieldType.Relation:
+        if (sourceSchema['relation_database_id'] !=
+            _relationDatabaseId(targetField)) {
+          return null;
+        }
+        return List<String>.from(value as List);
+      default:
+        return null;
+    }
+  }
+
+  String? _mapPortableOptionId({
+    required String sourceFieldId,
+    required Map<String, dynamic> sourceSchema,
+    required FieldInfo targetField,
+    required String sourceOptionId,
+    required bool sameSourceView,
+  }) {
+    final sourceOptions = (sourceSchema['options'] as List)
+        .whereType<Map>()
+        .map((option) => Map<String, dynamic>.from(option))
+        .where((option) => option['id'] == sourceOptionId)
+        .toList();
+    if (sourceOptions.length != 1) return null;
+
+    final targetOptions = _selectOptionsForField(targetField);
+    if (sameSourceView && targetField.id == sourceFieldId) {
+      final exact = targetOptions
+          .where((option) => option.id == sourceOptionId)
+          .toList();
+      if (exact.length == 1) return exact.single.id;
+    }
+
+    final sourceOptionName = sourceOptions.single['name'];
+    final matchingOptions = targetOptions
+        .where((option) => option.name == sourceOptionName)
+        .toList();
+    return matchingOptions.length == 1 ? matchingOptions.single.id : null;
+  }
+
+  String _uniqueImportedTemplateName(String name, Set<String> usedNames) {
+    var candidate = name;
+    if (usedNames.contains(candidate)) {
+      final copySuffix = 'databaseTemplates.copySuffix'.tr();
+      candidate = '$name ($copySuffix)';
+      final baseName = candidate;
+      var index = 2;
+      while (usedNames.contains(candidate)) {
+        candidate = '$baseName $index';
+        index++;
+      }
+    }
+    usedNames.add(candidate);
+    return candidate;
+  }
+
+  String _newTemplateId(Set<String> usedIds) {
+    var id = nanoid(8);
+    while (usedIds.contains(id)) {
+      id = nanoid(8);
+    }
+    usedIds.add(id);
+    return id;
+  }
+
   Future<void> _createRowFromTemplate(_DatabaseRowTemplate template) async {
     if (_isBusy || _isLoading || _loadFailed || _pendingTemplates != null) {
       return;
@@ -557,6 +1185,27 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                         'databaseTemplates.title'.tr(),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'databaseTemplates.import'.tr(),
+                      onPressed: !_isBusy &&
+                              !_isLoading &&
+                              !_loadFailed &&
+                              _pendingTemplates == null
+                          ? _importTemplates
+                          : null,
+                      icon: const Icon(Icons.folder_open),
+                    ),
+                    IconButton(
+                      tooltip: 'databaseTemplates.export'.tr(),
+                      onPressed: !_isBusy &&
+                              !_isLoading &&
+                              !_loadFailed &&
+                              _pendingTemplates == null &&
+                              _templates.isNotEmpty
+                          ? _exportTemplates
+                          : null,
+                      icon: const Icon(Icons.save),
                     ),
                     IconButton(
                       tooltip: 'databaseTemplates.new'.tr(),
@@ -1330,6 +1979,16 @@ class _DatabaseRowTemplate {
         'body_markdown': bodyMarkdown,
         'values': values,
       };
+}
+
+class _ImportedTemplateBatch {
+  const _ImportedTemplateBatch({
+    required this.templates,
+    required this.skippedFieldValues,
+  });
+
+  final List<_DatabaseRowTemplate> templates;
+  final int skippedFieldValues;
 }
 
 List<SelectOptionPB> _selectOptionsForField(FieldInfo field) {

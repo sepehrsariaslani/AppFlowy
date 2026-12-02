@@ -156,7 +156,11 @@ class _RowDetailPageState extends State<RowDetailPage> {
                       ];
                     },
                     body: IndexedStack(index: _showDocument ? 0 : 1, children: [
-                      RowDocument(viewId: widget.rowController.viewId, rowId: widget.rowController.rowId),
+                      RowDocument(
+                        viewId: widget.rowController.viewId,
+                        rowId: widget.rowController.rowId,
+                        databaseController: widget.databaseController,
+                      ),
                       const SizedBox.expand(),
                     ]),
                   ),
