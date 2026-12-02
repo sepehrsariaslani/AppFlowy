@@ -272,6 +272,30 @@ where
   Ok((record.updated_at, record.blob))
 }
 
+/// Read the committed storage selector for exactly this workspace and collab type.
+/// An empty blob is the legacy S3 placeholder, not a missing database row.
+/// Return deleted rows so callers can distinguish deletion from missing data.
+pub async fn select_collab_storage_record(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+  collab_type: &CollabType,
+  object_id: &Uuid,
+) -> Result<(DateTime<Utc>, Vec<u8>, Option<DateTime<Utc>>), sqlx::Error> {
+  let partition_key = partition_key_from_collab_type(collab_type);
+  sqlx::query_as(
+    r#"
+      SELECT updated_at, blob, deleted_at
+      FROM af_collab
+      WHERE workspace_id = $1 AND oid = $2 AND partition_key = $3
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(partition_key)
+  .fetch_one(pool)
+  .await
+}
+
 #[inline]
 pub async fn select_collab_meta_from_af_collab<'a, E>(
   conn: E,

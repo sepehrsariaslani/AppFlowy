@@ -1,5 +1,14 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — انتخاب منبع ذخیرهٔ ثبت‌شده و جلوگیری از حذف دیرهنگام فایل
+
+- در خواندن تک‌موردی Cloud legacy، ردیف PostgreSQL با workspace، object و partition معتبر خوانده می‌شود؛ ردیف inline غیرتهی منبع اصلی است و فقط placeholder خالی و حذف‌نشده اجازهٔ خواندن کلید قدیمی S3 می‌دهد. بعد از دریافت S3 حتی در صورت خطای دریافت، ردیف دوباره بررسی می‌شود؛ inline تازه اولویت دارد، حذف/نبود ردیف رد می‌شود و تغییر timestamp در placeholder خطا می‌دهد. timestamp یکسان اثبات نسل یا نسخهٔ S3 نیست. cursor قدیمی S3 عمداً ساخته نمی‌شود.
+- مسیر batch disk همین خواندن را با حداکثر ۱۶ درخواست هم‌زمان استفاده می‌کند و خطای هر object را برمی‌گرداند. مسیر created-since نیز فقط برای placeholderهای واقعی از همان خواندن استفاده می‌کند؛ مقدار زمان ردیف برای S3 بدون cursor حفظ می‌شود. batch به جای query گروهی از queryهای تک‌موردی استفاده می‌کند و هزینهٔ آن باید اندازه‌گیری شود.
+- حذف async کلید mutable S3 پس از انتقال bulk به inline حذف شد؛ ممکن بود writer تازه از همان کلید استفاده کند. فایل قدیمی عمداً باقی می‌ماند؛ GC نسخه‌دار، هزینهٔ نگهداری و مسیرهای حذف/retention نیازمند بررسی‌اند. استقرار مختلط reader قدیمی S3-first و reader تازه ایمن نیست. ترتیب bulk upload/commit، overwrite کلید mutable، cache، fencing و ACL صفحه هنوز بازند. این تغییر اتصال endpoint List یا برابری وب/Flutter نیست.
+- فایل‌های اصلی `services/cloud-legacy/libs/database/src/collab/collab_db_ops.rs` و `services/cloud-legacy/services/appflowy-collaborate/src/collab/cache/disk_cache.rs` هستند. سه آزمون Rust برای تصمیم پس از خواندن S3 افزوده شد؛ اجرا نشده‌اند. بررسی ایستای anchorها، مسیرهای خواندن، محدودیت concurrency و شمار CSV با GitHub انجام شد؛ checkout محلی، cargo/rustfmt، PostgreSQL/S3/Redis، build و QA در دسترس نبودند و اجرا نشدند.
+- قدم بعد: طراحی storage reference نسخه‌دار با کلید immutable S3 و ثبت pointer در همان transaction PostgreSQL، بررسی تمام writerها و readerها (از جمله bulk، delete، cache و migration دادهٔ legacy)، fencing و cursor/نسل؛ سپس ACL و endpoint مشروط. تا تأیید چنددستگاهی List ناقص است.
+
+
 ## P04.01 — انتظار برای ذخیرهٔ فایل بزرگ snapshot
 
 - مسیر تک‌موردی `CollabDiskCache::upsert_collab_with_transaction` برای snapshotهای بزرگ اکنون منتظر پایان بارگذاری S3 می‌ماند و خطای نهایی را برمی‌گرداند؛ پیش‌تر بارگذاری جداگانه شروع می‌شد و helper پس از برخی خطاها نیز موفقیت گزارش می‌کرد. در مسیر snapshot، خطای بارگذاری مانع ادامهٔ پاک‌سازی پیام‌های Redis می‌شود. بارگذاری موفق هنوز با commit PostgreSQL اتمیک نیست و اگر commit بعدی شکست بخورد ممکن است فایل S3 تغییر کرده باشد.

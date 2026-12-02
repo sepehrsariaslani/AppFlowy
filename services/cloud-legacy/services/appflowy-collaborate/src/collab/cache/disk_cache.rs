@@ -8,8 +8,8 @@ use chrono::{DateTime, Utc};
 use collab::entity::{EncodedCollab, EncoderVersion};
 use collab_entity::CollabType;
 use database::collab::{
-  batch_select_collab_blob, insert_into_af_collab, insert_into_af_collab_bulk_for_user,
-  is_collab_exists, select_blob_from_af_collab, select_collabs_created_since, AppResult,
+  insert_into_af_collab, insert_into_af_collab_bulk_for_user, is_collab_exists,
+  select_collab_storage_record, select_collabs_created_since, AppResult,
 };
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database::file::{BucketClient, ResponseBlob};
@@ -17,6 +17,7 @@ use database_entity::dto::{
   CollabParams, CollabUpdateData, PendingCollabWrite, QueryCollab, QueryCollabResult,
   ZSTD_COMPRESSION_LEVEL,
 };
+use futures::{stream, StreamExt};
 use infra::thread_pool::ThreadPoolNoAbort;
 use sqlx::{Error, PgPool, Transaction};
 use std::collections::HashMap;
@@ -25,7 +26,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 use tokio::time::sleep;
-use tracing::{debug, error, instrument, trace};
+use tracing::{error, instrument, trace};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -116,7 +117,6 @@ impl CollabDiskCache {
     s3_collab_threshold: usize,
     metrics: &CollabMetrics,
   ) -> AppResult<()> {
-    let mut delete_from_s3 = Vec::new();
     let key = collab_key(workspace_id, &params.object_id);
     if params.encoded_collab_v1.len() > s3_collab_threshold {
       // put collab into S3
@@ -126,9 +126,9 @@ impl CollabDiskCache {
       Self::insert_blob_with_retries(s3.clone(), key, encoded_collab, 3).await?;
       metrics.s3_write_collab_count.inc();
     } else {
-      // put collab into Postgres (and remove outdated version from S3)
+      // PostgreSQL is authoritative for inline rows. Do not delete the
+      // mutable S3 key here: a later writer may need it.
       metrics.pg_write_collab_count.inc();
-      delete_from_s3.push(key);
     }
 
     insert_into_af_collab(transaction, uid, workspace_id, &params).await?;
@@ -142,12 +142,17 @@ impl CollabDiskCache {
     since: DateTime<Utc>,
     limit: usize,
   ) -> Result<Vec<CollabUpdateData>, AppError> {
+    let mut placeholders = Vec::new();
     let mut collabs: HashMap<_, _> =
       select_collabs_created_since(&self.pg_pool, &workspace_id, since, limit)
         .await?
         .into_iter()
         .flat_map(|record| {
           let encoded_collab = if record.blob.is_empty() {
+            placeholders.push(QueryCollab::new(
+              record.oid,
+              CollabType::from(record.partition_key),
+            ));
             EncodedCollab {
               state_vector: Default::default(),
               doc_state: Default::default(),
@@ -173,50 +178,26 @@ impl CollabDiskCache {
       workspace_id,
       since
     );
-    let mut join_set = JoinSet::new();
-    for (&oid, collab) in collabs.iter() {
-      if collab.encoded_collab.doc_state.is_empty() {
-        let s3 = self.s3.clone();
-        self.metrics.s3_read_collab_count.inc();
-        join_set.spawn(async move {
-          let key = collab_key(&workspace_id, &oid);
-          (oid, Self::get_collab_from_s3(&s3, key).await)
-        });
-      }
-    }
-    while let Some(Ok((oid, res))) = join_set.join_next().await {
+    let mut reads = stream::iter(placeholders)
+      .map(|query| async move {
+        let oid = query.object_id;
+        (oid, self.get_encoded_collab_from_disk(&workspace_id, query).await)
+      })
+      .buffer_unordered(16);
+    while let Some((oid, res)) = reads.next().await {
       match res {
         Ok((rid, encoded_collab)) => {
           if let Some(collab) = collabs.get_mut(&oid) {
-            // Double-check that the record hasn't been deleted since the initial query
-            match self.is_collab_deleted(&oid).await {
-              Ok(true) => {
-                // Record was deleted, remove it from results
-                tracing::warn!(
-                  "Collab {} was deleted after initial query, removing from results",
-                  oid
-                );
-                collabs.remove(&oid);
-              },
-              Ok(false) => {
-                // Record is still valid, update with S3 data
-                collab.updated_at = DateTime::from_timestamp_millis(rid.timestamp as i64);
-                collab.encoded_collab = encoded_collab;
-              },
-              Err(err) => {
-                // Error checking deletion status, remove from results to be safe
-                tracing::warn!(
-                  "Error checking deletion status for collab {}: {}, removing from results",
-                  oid,
-                  err
-                );
-                collabs.remove(&oid);
-              },
+            // A legacy S3 blob has no authoritative stream cursor. Preserve
+            // the selected row's timestamp instead of reporting epoch zero.
+            if rid.timestamp != 0 {
+              collab.updated_at = DateTime::from_timestamp_millis(rid.timestamp as i64);
             }
+            collab.encoded_collab = encoded_collab;
           }
         },
         Err(err) => {
-          tracing::warn!("failed to get collab {} state from S3: {}", oid, err);
+          tracing::warn!("failed to get collab {} state from disk: {}", oid, err);
           collabs.remove(&oid);
         },
       }
@@ -257,68 +238,73 @@ impl CollabDiskCache {
     workspace_id: &Uuid,
     query: QueryCollab,
   ) -> Result<(Rid, EncodedCollab), AppError> {
-    debug!("try get {}:{} from s3", query.collab_type, query.object_id);
+    let (updated_at, data) = self.read_storage_record(workspace_id, &query).await?;
+    if !data.is_empty() {
+      return self.decode_postgres_snapshot(updated_at, data).await;
+    }
+
+    // Only a committed, non-deleted placeholder may select legacy S3.
+    // The key is mutable; a second read detects observable transitions,
+    // but does not prove that S3 belongs to this PostgreSQL revision.
     let key = collab_key(workspace_id, &query.object_id);
+    let s3_result = Self::get_collab_from_s3(&self.s3, key).await;
+    let (current_updated_at, current_data) =
+      self.read_storage_record(workspace_id, &query).await?;
 
-    let is_deleted = self.is_collab_deleted(&query.object_id).await?;
-    if is_deleted {
-      return Err(AppError::RecordDeleted(format!(
-        "{}/{} is deleted from db",
-        query.collab_type, query.object_id
-      )));
+    if let Some(data) = resolve_s3_read(&updated_at, &current_updated_at, current_data)? {
+      return self.decode_postgres_snapshot(current_updated_at, data).await;
     }
 
-    match Self::get_collab_from_s3(&self.s3, key).await {
-      Ok((rid, encoded_collab)) => {
-        self.metrics.s3_read_collab_count.inc();
-        return Ok((rid, encoded_collab));
-      },
-      Err(AppError::RecordNotFound(_)) => {
-        debug!(
-          "Can not find the {}/{} from s3, trying to get from Postgres",
-          query.collab_type, query.object_id
-        );
-      },
-      Err(e) => return Err(e),
-    }
+    let result = s3_result?;
+    self.metrics.s3_read_collab_count.inc();
+    Ok(result)
+  }
 
+  async fn decode_postgres_snapshot(
+    &self,
+    updated_at: DateTime<Utc>,
+    data: Vec<u8>,
+  ) -> AppResult<(Rid, EncodedCollab)> {
+    let encoded = encode_collab_from_bytes_with_thread_pool(&self.thread_pool, data).await?;
+    self.metrics.pg_read_collab_count.inc();
+    Ok((Rid::new(updated_at.timestamp_millis() as u64, 0), encoded))
+  }
+
+  async fn read_storage_record(
+    &self,
+    workspace_id: &Uuid,
+    query: &QueryCollab,
+  ) -> AppResult<(DateTime<Utc>, Vec<u8>)> {
     const MAX_ATTEMPTS: usize = 3;
     let mut attempts = 0;
-
     loop {
-      let result =
-        select_blob_from_af_collab(&self.pg_pool, &query.collab_type, &query.object_id).await;
-
-      match result {
-        Ok((updated_at, data)) => {
-          self.metrics.pg_read_collab_count.inc();
-          let rid = Rid::new(updated_at.timestamp_millis() as u64, 0);
-          let encoded_collab =
-            encode_collab_from_bytes_with_thread_pool(&self.thread_pool, data).await?;
-          return Ok((rid, encoded_collab));
-        },
-        Err(e) => {
-          match e {
-            Error::RowNotFound => {
-              debug!(
-                "Can not find the {}/{} from Postgres",
-                query.object_id, query.collab_type
-              );
-              let msg = format!("Can't find the row for query: {:?}", query);
-              return Err(AppError::RecordNotFound(msg));
-            },
-            _ => {
-              // Increment attempts and retry if below MAX_ATTEMPTS and the error is retryable
-              if attempts < MAX_ATTEMPTS - 1 && matches!(e, sqlx::Error::PoolTimedOut) {
-                attempts += 1;
-                sleep(Duration::from_millis(500 * attempts as u64)).await;
-                continue;
-              } else {
-                return Err(e.into());
-              }
-            },
+      match select_collab_storage_record(
+        &self.pg_pool,
+        workspace_id,
+        &query.collab_type,
+        &query.object_id,
+      )
+      .await
+      {
+        Ok((updated_at, data, deleted_at)) => {
+          if deleted_at.is_some() {
+            return Err(AppError::RecordDeleted(format!(
+              "{}/{} is deleted from db",
+              query.collab_type, query.object_id
+            )));
           }
+          return Ok((updated_at, data));
         },
+        Err(Error::RowNotFound) => {
+          return Err(AppError::RecordNotFound(format!(
+            "Can't find the row for query: {:?}", query
+          )));
+        },
+        Err(Error::PoolTimedOut) if attempts < MAX_ATTEMPTS - 1 => {
+          attempts += 1;
+          sleep(Duration::from_millis(500 * attempts as u64)).await;
+        },
+        Err(err) => return Err(err.into()),
       }
     }
   }
@@ -334,7 +320,7 @@ impl CollabDiskCache {
       return Ok(());
     }
 
-    let mut delete_from_s3 = Vec::new();
+    let mut pg_count = 0;
     let mut blobs = HashMap::new();
     for param in params_list.iter_mut() {
       let key = collab_key(&workspace_id, &param.object_id);
@@ -342,12 +328,12 @@ impl CollabDiskCache {
         let blob = std::mem::take(&mut param.encoded_collab_v1);
         blobs.insert(key, blob);
       } else {
-        // put collab into Postgres (and remove outdated version from S3)
-        delete_from_s3.push(key);
+        // Do not schedule deletion of the mutable key. It may be
+        // reused by another writer after this transaction commits.
+        pg_count += 1;
       }
     }
     let s3_count = blobs.len() as u64;
-    let pg_count = delete_from_s3.len() as u64;
 
     let mut transaction = self.pg_pool.begin().await?;
     let start = Instant::now();
@@ -356,14 +342,6 @@ impl CollabDiskCache {
     self.metrics.observe_pg_tx(start.elapsed());
 
     batch_put_collab_to_s3(&self.s3, blobs).await?;
-    if !delete_from_s3.is_empty() {
-      let s3 = self.s3.clone();
-      tokio::spawn(async move {
-        if let Err(err) = s3.delete_blobs(delete_from_s3).await {
-          tracing::warn!("failed to delete outdated collabs from S3: {}", err);
-        }
-      });
-    }
     self.metrics.s3_write_collab_count.inc_by(s3_count);
     self.metrics.pg_write_collab_count.inc_by(pg_count);
     Ok(())
@@ -436,64 +414,35 @@ impl CollabDiskCache {
 
   /// Batch retrieves collaboration data for multiple queries.
   ///
-  /// This method first checks if any of the requested collaborations have been deleted
-  /// and filters them out before attempting to retrieve data from S3 or PostgreSQL.
-  /// This is important because when a collaboration is deleted, it's only marked as
-  /// deleted in PostgreSQL (deleted_at field), but the S3 blob might still exist.
+  /// Each result uses the same workspace/type-scoped committed storage
+  /// selector as a single read. An orphaned S3 blob cannot satisfy a query.
   pub async fn batch_get_collab(
     &self,
     workspace_id: &Uuid,
     queries: Vec<QueryCollab>,
   ) -> HashMap<Uuid, QueryCollabResult> {
-    // Filter out deleted collabs before processing
-    let mut valid_queries = Vec::new();
-    let mut results = HashMap::new();
-
-    // Batch check deletion status for all queries
-    let object_ids: Vec<Uuid> = queries.iter().map(|q| q.object_id).collect();
-    let deletion_status = match self.batch_is_collab_deleted(&object_ids).await {
-      Ok(status) => status,
-      Err(err) => {
-        // If batch check fails, mark all queries as failed
-        for query in queries {
-          results.insert(
-            query.object_id,
-            QueryCollabResult::Failed {
-              error: format!("Error checking deletion status: {}", err),
+    // Use the same scoped source-selection policy as a single read.
+    // Bound the number of concurrent database/S3 requests; errors stay
+    // associated with their object rather than silently dropping a result.
+    stream::iter(queries)
+      .map(|query| async move {
+        let oid = query.object_id;
+        let result = match self.get_encoded_collab_from_disk(workspace_id, query).await {
+          Ok((_, encoded)) => match encoded.encode_to_bytes() {
+            Ok(encode_collab_v1) => QueryCollabResult::Success { encode_collab_v1 },
+            Err(err) => QueryCollabResult::Failed {
+              error: err.to_string(),
             },
-          );
-        }
-        return results;
-      },
-    };
-
-    for query in queries {
-      let is_deleted = deletion_status.get(&query.object_id).unwrap_or(&false);
-      if *is_deleted {
-        // Record is deleted, add error result
-        results.insert(
-          query.object_id,
-          QueryCollabResult::Failed {
-            error: format!(
-              "Collaboration record for {}:{} is deleted",
-              query.collab_type, query.object_id
-            ),
           },
-        );
-      } else {
-        // Record is not deleted, add to valid queries
-        valid_queries.push(query);
-      }
-    }
-
-    let not_found =
-      batch_get_collab_from_s3(&self.s3, workspace_id, valid_queries, &mut results).await;
-    let s3_fetch = results.len() as u64;
-    batch_select_collab_blob(&self.pg_pool, not_found, &mut results).await;
-    let pg_fetch = results.len() as u64 - s3_fetch;
-    self.metrics.s3_read_collab_count.inc_by(s3_fetch);
-    self.metrics.pg_read_collab_count.inc_by(pg_fetch);
-    results
+          Err(err) => QueryCollabResult::Failed {
+            error: err.to_string(),
+          },
+        };
+        (oid, result)
+      })
+      .buffer_unordered(16)
+      .collect()
+      .await
   }
 
   pub async fn delete_collab(&self, workspace_id: &Uuid, object_id: &Uuid) -> AppResult<()> {
@@ -637,85 +586,51 @@ async fn batch_put_collab_to_s3(
   Ok(())
 }
 
-async fn batch_get_collab_from_s3(
-  s3: &AwsS3BucketClientImpl,
-  workspace_id: &Uuid,
-  params: Vec<QueryCollab>,
-  results: &mut HashMap<Uuid, QueryCollabResult>,
-) -> Vec<QueryCollab> {
-  enum GetResult {
-    Found(Uuid, Vec<u8>),
-    NotFound(QueryCollab),
-    Error(Uuid, String),
+/// After fetching S3, prefer a newly committed inline row even if the
+/// timestamp is unchanged. For placeholders, a changed timestamp invalidates
+/// the read; equal timestamps are only a best-effort check, not fencing.
+fn resolve_s3_read(
+  initial_updated_at: &DateTime<Utc>,
+  current_updated_at: &DateTime<Utc>,
+  current_blob: Vec<u8>,
+) -> AppResult<Option<Vec<u8>>> {
+  if !current_blob.is_empty() {
+    return Ok(Some(current_blob));
+  }
+  if initial_updated_at != current_updated_at {
+    return Err(AppError::Internal(anyhow!(
+      "Collab storage changed during S3 read; retry the read"
+    )));
+  }
+  Ok(None)
+}
+
+#[cfg(test)]
+mod storage_selection_tests {
+  use super::*;
+
+  #[test]
+  fn inline_commit_wins_over_s3_even_with_equal_timestamp() {
+    let time = DateTime::from_timestamp_millis(1000).unwrap();
+    let inline = vec![1, 2, 3];
+    assert_eq!(
+      resolve_s3_read(&time, &time, inline.clone()).unwrap(),
+      Some(inline)
+    );
   }
 
-  async fn gather(
-    join_set: &mut JoinSet<GetResult>,
-    results: &mut HashMap<Uuid, QueryCollabResult>,
-    not_found: &mut Vec<QueryCollab>,
-  ) {
-    while let Some(result) = join_set.join_next().await {
-      let now = Instant::now();
-      match result {
-        Ok(GetResult::Found(object_id, compressed)) => match zstd::decode_all(&*compressed) {
-          Ok(decompressed) => {
-            tracing::trace!(
-              "decompressed collab {}B -> {}B in {:?}",
-              compressed.len(),
-              decompressed.len(),
-              now.elapsed()
-            );
-            let encoded_collab = EncodedCollab {
-              state_vector: Default::default(),
-              doc_state: decompressed.into(),
-              version: EncoderVersion::V1,
-            };
-            results.insert(
-              object_id,
-              QueryCollabResult::Success {
-                encode_collab_v1: encoded_collab.encode_to_bytes().unwrap(),
-              },
-            );
-          },
-          Err(err) => {
-            results.insert(
-              object_id,
-              QueryCollabResult::Failed {
-                error: err.to_string(),
-              },
-            );
-          },
-        },
-        Ok(GetResult::NotFound(query)) => not_found.push(query),
-        Ok(GetResult::Error(object_id, error)) => {
-          results.insert(object_id, QueryCollabResult::Failed { error });
-        },
-        Err(err) => error!("Failed to get collab from S3: {}", err),
-      }
-    }
+  #[test]
+  fn changed_placeholder_rejects_s3_result() {
+    let initial = DateTime::from_timestamp_millis(1000).unwrap();
+    let current = DateTime::from_timestamp_millis(2000).unwrap();
+    assert!(resolve_s3_read(&initial, &current, Vec::new()).is_err());
   }
 
-  let mut not_found = Vec::new();
-  let mut i = 0;
-  let mut join_set = JoinSet::new();
-  for query in params {
-    let key = collab_key(workspace_id, &query.object_id);
-    let s3 = s3.clone();
-    join_set.spawn(async move {
-      match s3.get_blob(&key).await {
-        Ok(resp) => GetResult::Found(query.object_id, resp.to_blob()),
-        Err(AppError::RecordNotFound(_)) => GetResult::NotFound(query),
-        Err(err) => GetResult::Error(query.object_id, err.to_string()),
-      }
-    });
-    i += 1;
-    if i % 500 == 0 {
-      gather(&mut join_set, results, &mut not_found).await;
-    }
+  #[test]
+  fn unchanged_placeholder_preserves_legacy_read() {
+    let time = DateTime::from_timestamp_millis(1000).unwrap();
+    assert_eq!(resolve_s3_read(&time, &time, Vec::new()).unwrap(), None);
   }
-  // gather remaining results from the last chunk
-  gather(&mut join_set, results, &mut not_found).await;
-  not_found
 }
 
 fn collab_key_prefix(workspace_id: &Uuid, object_id: &Uuid) -> String {

@@ -150,3 +150,7 @@ parser، بازپخش محدود، candidate و نقش workspace در یک مس�
 ## ذخیرهٔ snapshot بزرگ
 
 نوشتن تک‌موردی snapshot بزرگ اکنون پایان بارگذاری S3 را انتظار می‌کشد و خطا را برمی‌گرداند تا پس از خطای آپلود پیام‌های جریان پاک نشوند. اتمی‌بودن با commit پایگاه داده و انتخاب منبع در گذار S3/PostgreSQL، مسیر batch، fencing، ACL و QA هنوز بازند. تست/build/S3/Redis اجرا نشده‌اند.
+
+## انتخاب منبع ذخیرهٔ ثبت‌شده
+
+خواندن تک‌موردی و گروهی disk اکنون ردیف PostgreSQL را با workspace/object/partition مقدم می‌داند؛ S3 فقط برای placeholder و پس از بازخوانی ردیف پذیرفته می‌شود. حذف دیرهنگام کلید mutable در bulk inline متوقف شده است؛ فایل قدیمی عمداً باقی می‌ماند. timestamp یکسان تضمین نسل نیست؛ migration خواننده‌ها، کلید immutable و pointer اتمیک، bulk upload/commit، cache، fencing، GC، ACL و QA بازند. سه تست واحد اضافه شدند ولی اجرا نشدند؛ build انجام نشده است.
