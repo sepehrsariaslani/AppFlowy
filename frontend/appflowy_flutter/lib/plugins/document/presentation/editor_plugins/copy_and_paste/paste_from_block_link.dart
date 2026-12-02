@@ -29,6 +29,26 @@ class BlockLinkPasteServices {
   final bool isLocalWorkspace;
 }
 
+/// Recognizes only local links and links to the configured cloud installation.
+LocalBlockLink? parseAppFlowyBlockLink(
+  String? value, {
+  @visibleForTesting BlockLinkPasteServices? services,
+}) {
+  if (value == null || value.isEmpty) return null;
+  final localLink = LocalBlockLink.tryParse(value);
+  if (localLink != null) return localLink;
+  final baseWebDomain = services != null
+      ? services.baseWebDomain
+      : getIt.isRegistered<AppFlowyCloudSharedEnv>()
+          ? getIt<AppFlowyCloudSharedEnv>()
+              .appflowyCloudConfig
+              .base_web_domain
+          : null;
+  return baseWebDomain == null
+      ? null
+      : parseCloudBlockLink(value, baseWebDomain);
+}
+
 extension PasteFromBlockLink on EditorState {
   Future<bool> pasteAppFlowySharePageLink(
     String? sharePageLink, {
@@ -41,18 +61,7 @@ extension PasteFromBlockLink on EditorState {
     final snapshot = ClipboardSelectionSnapshot.capture(this);
     if (snapshot == null || !editable) return false;
 
-    final localLink = LocalBlockLink.tryParse(sharePageLink);
-    final baseWebDomain = services != null
-        ? services.baseWebDomain
-        : getIt.isRegistered<AppFlowyCloudSharedEnv>()
-            ? getIt<AppFlowyCloudSharedEnv>()
-                .appflowyCloudConfig
-                .base_web_domain
-            : null;
-    final link = localLink ??
-        (baseWebDomain == null
-            ? null
-            : parseCloudBlockLink(sharePageLink, baseWebDomain));
+    final link = parseAppFlowyBlockLink(sharePageLink, services: services);
     if (link != null) {
       Future<String?> readWorkspace() async {
         try {

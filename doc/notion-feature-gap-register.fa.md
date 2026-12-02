@@ -21,6 +21,7 @@
 - **صفحه‌بندی دیتابیس:** قرارداد API ثبت شده اما Grid هنوز DatabasePB.rows و RowCache کامل را هنگام بازشدن دریافت می‌کند؛ cursor، snapshot revisionدار و eventهای sparse-safe برای storage paging لازم‌اند.
 - **Formula/Rollup:** query و grouping در Grid محلی‌اند؛ FieldType/Collab بومی، revision اتمیک بین snapshot و candidate rows، invalidation زندهٔ دیتابیس مقصد Rollup و پشتیبانی سایر نماها باقی‌اند. Codegen و Flutter QA نیز انجام نشده‌اند.
 - **Sync و دسترسی ابری:** synced block فقط Local و همان workspace کار می‌کند. sync چندکاربر/دستگاه، write-through، snapshot پایدار پس از reopen و conflict حل نشده‌اند. برای Cloud باید ACL مؤثر/ارثی، تازگی و revoke در server واقعی تأیید شوند؛ قابلیت در این نسخه fail-closed است.
+- **پیوند بلوک:** لینک داخلی ردشده در clipboard به متن ساده تبدیل می‌شود تا URL به preview network نرود؛ فهرست share محلی به‌تنهایی مجوز Cloud تازه/ارثی را اثبات نمی‌کند، پس Cloud/member/guest و revoke همچنان نیازمند ACL backend و QA هستند.
 - **قالب ردیف دیتابیس:** مقادیر و بدنهٔ قالب پیش از هر مرحله مجوز/قفل را دوباره می‌سنجند و تغییر/حذف فیلد را بررسی می‌کنند؛ چندمرحله‌ای است و تراکنش اتمیک نیست، rollback قطعی/سند یتیم و مجوز backend نیازمند QA است. قالب معیوب با شناسهٔ تهی/تکراری رد می‌شود، اما ابزار تعمیر دادهٔ قدیمی وجود ندارد؛ مقدارهای پیش‌فرض ناشناخته هنگام ویرایش حفظ می‌شوند ولی هم‌زیستی کلاینت قدیمی و جدید باید QA شود.
 - **Map:** پیاده‌سازی در main محلی به flutter_map و latlong2 وابسته است. flutter pub get به دلیل رد دسترسی registry در این محیط نتوانست pubspec.lock را به‌روز کند؛ Flutter CI در مخزن خودش pub get اجرا می‌کند، اما resolve، build و QA هنوز تأیید نشده‌اند.
 - **فارسی و RTL:** شمارش ایستای فعلی ۱٬۷۵۶ برگ ترجمهٔ فارسیِ غایب نشان می‌دهد. ادامهٔ کار باید با call site و سپس QA واقعی RTL/LTR، موبایل/دسکتاپ و Light/Dark پیش برود.
@@ -616,3 +617,5 @@
 - ۲ دسامبر — P10.01 concurrency fix: رزرو بازهٔ پنج‌دقیقه‌ای auto-snapshot اکنون با entry اتمیک per `(workspace, document)` انجام می‌شود تا دو handler هم‌زمان snapshot تکراری نسازند؛ خطای snapshot همچنان جلوی ویرایش را نمی‌گیرد. `git diff --check` بررسی شد؛ تست/build اجرا نشدند.
 
 - ۲ دسامبر — P06.06: اجرای قالب ردیف پیش از هر مقدار و بدنه قفل/مجوز view را دوباره می‌خواند و تغییر فیلد را می‌سنجد؛ rollback فقط با مجوز تازه انجام می‌شود و عملیات چندمرحله‌ای اتمیک نیست. قالب با ID تهی/تکراری یا metadata/data نامعتبر fail-closed بارگیری نمی‌شود؛ ویرایش مقدارهای فیلدهای خارج از ادیتور و metadata ناشناخته را حفظ می‌کند. `git diff --check` بررسی شد؛ تست/build/QA نسخه‌های قدیمی، تعارض و rollback اجرا نشده‌اند.
+
+- ۲ دسامبر — P03.04/P09: پیوند داخلی AppFlowy که به دلیل دسترسی/بررسی نشدن در صفحه درج نمی‌شود، به متن ساده paste می‌شود و از preview خارجی عبور نمی‌کند. این مرز، مجوز Cloud یا freshness/effective ACL صفحهٔ shareشده را حل نمی‌کند؛ QA Cloud و نقش‌ها باز است.
