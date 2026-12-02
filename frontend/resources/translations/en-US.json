@@ -2952,6 +2952,7 @@
     "chooseOneField": "Include at least one field in the form.",
     "saveFailed": "Could not save the form. Try again.",
     "submitFailed": "Could not save your response. Try again.",
+    "submissionOutcomeUnknown": "The response may have been created. This form is disabled to prevent duplicates; check the database and close the form.",
     "rollbackFailed": "A partial response row may remain. This form is disabled to prevent duplicates; check the database and close the form.",
     "responseFileCleanupFailed": "The response row was removed, but some uploaded files may remain in storage. You can try submitting again.",
     "textType": "Text",

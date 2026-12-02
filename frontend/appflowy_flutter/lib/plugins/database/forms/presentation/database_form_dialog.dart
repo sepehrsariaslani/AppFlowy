@@ -2647,7 +2647,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _error = 'databaseForm.submitFailed'.tr();
+          _submissionOutcomeUnresolved = true;
+          _error = 'databaseForm.submissionOutcomeUnknown'.tr();
         });
       }
       return;
