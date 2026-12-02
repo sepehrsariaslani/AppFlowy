@@ -1,17 +1,19 @@
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { attachClosestEdge, Edge, extractClosestEdge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 import { useEffect, useState } from 'react';
+import type { BlockDragSnapshot } from './handleBlockDrop';
 
 interface UseBlockDropProps {
   blockId?: string;
   element: HTMLElement | null;
-  onDrop: (args: { sourceBlockId: string; targetBlockId: string; edge: Edge }) => void;
+  onDrop: (args: { sourceBlockId: string; targetBlockId: string; edge: Edge; snapshot: BlockDragSnapshot }) => void;
 }
 
 interface DragData {
   type?: string;
   blockId?: string;
   parentId?: string;
+  snapshot?: BlockDragSnapshot | null;
 }
 
 /**
@@ -36,9 +38,9 @@ export function useBlockDrop({
         const data = source.data as DragData;
 
         // Only accept editor blocks
-        if (data.type !== 'editor-block') return false;
+        if (data.type !== 'editor-block' || !data.snapshot) return false;
         // Can't drop a block onto itself
-        if (data.blockId === blockId) return false;
+        if (data.blockId === blockId || data.snapshot.ids.includes(blockId)) return false;
         return true;
       },
       getData: ({ input }) => {
@@ -74,18 +76,22 @@ export function useBlockDrop({
         setIsDraggingOver(false);
         setDropEdge(null);
       },
-      onDrop: ({ self, source }) => {
+      onDrop: ({ self, source, location }) => {
         const data = source.data as DragData;
         const edge = extractClosestEdge(self.data);
 
         setIsDraggingOver(false);
         setDropEdge(null);
 
-        if (data.blockId && edge) {
+        // Nested drop targets receive the same event. Only the innermost
+        // accepted target owns the operation.
+        if (location.current.dropTargets[0]?.element !== element) return;
+        if (data.blockId && edge && data.snapshot) {
           onDrop({
             sourceBlockId: data.blockId,
             targetBlockId: blockId,
             edge,
+            snapshot: data.snapshot,
           });
         }
       },

@@ -6,6 +6,7 @@ import { YjsEditor } from '@/application/slate-yjs';
 import { hasDirectBlockText } from '@/application/slate-yjs/command/const';
 import { BlockJson } from '@/application/slate-yjs/types';
 import { applyTextYEvent } from '@/application/slate-yjs/utils/applyTextToSlate';
+import { reconcileChildOrder } from '@/application/slate-yjs/utils/reconcile-child-order';
 import { blockToSlateNode, deltaInsertToSlateNode } from '@/application/slate-yjs/utils/convert';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { dataStringTOJson, getBlock, getChildrenArray, getPageId, getText } from '@/application/slate-yjs/utils/yjs';
@@ -65,7 +66,15 @@ export function translateYEvents(editor: YjsEditor, events: Array<YEvent>) {
     }
   });
 
+  // A move preserves the block map; only children_map and possibly parent
+  // pointers change. Block creation/deletion retains the existing bridge.
+  const childOrderChanged = events.some(({ path }) => path.length >= 4 &&
+    path[0] === 'document' && path[1] === 'meta' && path[2] === 'children_map');
+  const blockMapChanged = events.some(({ path }) => path.length === 2 &&
+    path[0] === 'document' && path[1] === 'blocks');
+  const moved = childOrderChanged && !blockMapChanged && reconcileChildOrder(editor);
   Log.debug('=== Yjs events translation completed ===');
+  return moved;
 }
 
 /**

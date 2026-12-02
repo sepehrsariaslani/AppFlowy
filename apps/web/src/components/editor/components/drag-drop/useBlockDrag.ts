@@ -3,7 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
-import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
+import { findSlateEntryByBlockId, getSelectedPaths } from '@/application/slate-yjs/utils/editor';
+import { Node, Element } from 'slate';
+import { captureBlockDrag } from '@/components/editor/components/drag-drop/handleBlockDrop';
+import { useEditorLocalState } from '@/components/editor/EditorContext';
 import { canDragBlock } from '@/components/editor/components/drag-drop/validation';
 
 interface UseBlockDragProps {
@@ -128,6 +131,7 @@ export function useBlockDrag({
 }: UseBlockDragProps) {
   const [isDragging, setIsDragging] = useState(false);
   const editor = useSlateStatic() as YjsEditor;
+  const { selectedBlockIds } = useEditorLocalState();
 
   // Determine if this block can be dragged
   const isDraggable = useMemo(() => {
@@ -143,11 +147,19 @@ export function useBlockDrag({
 
     return draggable({
       element,
-      getInitialData: () => ({
-        type: 'editor-block',
-        blockId,
-        parentId,
-      }),
+      getInitialData: () => {
+        let ids = [blockId];
+        if (selectedBlockIds?.includes(blockId)) ids = [...selectedBlockIds];
+        else {
+          const selected = (getSelectedPaths(editor as ReactEditor) ?? []).flatMap((path) => {
+            const node = Node.get(editor, path);
+            return Element.isElement(node) && node.blockId ? [node.blockId] : [];
+          });
+          if (selected.includes(blockId)) ids = selected;
+        }
+        const snapshot = captureBlockDrag(editor, ids);
+        return { type: 'editor-block', blockId, parentId, snapshot };
+      },
       onGenerateDragPreview: ({ nativeSetDragImage }) => {
         try {
           const entry = findSlateEntryByBlockId(editor, blockId);
@@ -179,7 +191,7 @@ export function useBlockDrag({
         onDragChange?.(false);
       },
     });
-  }, [blockId, parentId, dragHandleRef, isDraggable, disabled, onDragChange, editor]);
+  }, [blockId, parentId, dragHandleRef, isDraggable, disabled, onDragChange, editor, selectedBlockIds]);
 
   // Safety effect: Reset dragging state if blockId becomes invalid or component unmounts while dragging
   useEffect(() => {

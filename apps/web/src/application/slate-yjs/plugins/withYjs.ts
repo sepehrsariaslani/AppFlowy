@@ -161,11 +161,11 @@ export function withYjs<T extends Editor>(
 
     let newSelection: BaseRange | null = null;
 
-    if (transaction.origin === null) {
-      translateYEvents(e, events);
+    const moved = translateYEvents(e, events);
+    // Slate move_node transforms the selection with the moved block. A
+    // cached numeric path could now refer to a different block.
+    if (transaction.origin === null && !moved) {
       newSelection = myCurrentSelection;
-    } else {
-      translateYEvents(e, events);
     }
 
     // Restore the cached cursor. The cached selection's paths may still be
