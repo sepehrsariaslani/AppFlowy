@@ -302,7 +302,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _workspace_id: &str,
     _document_id: &str,
     _encoded_v1: Vec<u8>,
-    _preserve_snapshot_id: &str,
+    _preserve_snapshot_id: Option<&str>,
   ) -> FlowyResult<()> {
     Ok(())
   }

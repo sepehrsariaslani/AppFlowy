@@ -243,7 +243,7 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
     workspace_id: &str,
     document_id: &str,
     encoded_v1: Vec<u8>,
-    preserve_snapshot_id: &str,
+    preserve_snapshot_id: Option<&str>,
   ) -> FlowyResult<()> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
@@ -254,7 +254,10 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
       CollabType::Document.to_string(),
       encoded_v1,
     );
-    CollabSnapshotSql::create_preserving(row, preserve_snapshot_id, &mut db)
+    match preserve_snapshot_id {
+      Some(snapshot_id) => CollabSnapshotSql::create_preserving(row, snapshot_id, &mut db),
+      None => CollabSnapshotSql::create(row, &mut db),
+    }
   }
 }
 

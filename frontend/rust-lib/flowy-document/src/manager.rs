@@ -46,6 +46,7 @@ const SNAPSHOT_PREVIEW_MAX_DELTA_BYTES: usize = 256 * 1024;
 const SNAPSHOT_PREVIEW_MAX_DELTA_OPS: usize = 512;
 const SNAPSHOT_PREVIEW_MAX_TEXT_CHARS: usize = 6_000;
 const SNAPSHOT_RESTORE_MAX_ENCODED_BYTES: usize = 64 * 1024 * 1024;
+const AUTO_SNAPSHOT_INTERVAL_SECONDS: i64 = 5 * 60;
 
 pub trait DocumentUserService: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
@@ -78,7 +79,7 @@ pub trait DocumentSnapshotService: Send + Sync {
     workspace_id: &str,
     document_id: &str,
     encoded_v1: Vec<u8>,
-    preserve_snapshot_id: &str,
+    preserve_snapshot_id: Option<&str>,
   ) -> FlowyResult<()>;
 }
 
@@ -95,6 +96,7 @@ pub struct DocumentManager {
   collab_builder: Weak<AppFlowyCollabBuilder>,
   documents: Arc<DashMap<Uuid, Arc<RwLock<Document>>>>,
   removing_documents: Arc<DashMap<Uuid, Arc<RwLock<Document>>>>,
+  auto_snapshot_attempts: DashMap<(Uuid, Uuid), i64>,
   cloud_service: Arc<dyn DocumentCloudService>,
   storage_service: Weak<dyn StorageService>,
   snapshot_service: Arc<dyn DocumentSnapshotService>,
@@ -121,6 +123,7 @@ impl DocumentManager {
       collab_builder,
       documents: Arc::new(Default::default()),
       removing_documents: Arc::new(Default::default()),
+      auto_snapshot_attempts: DashMap::new(),
       cloud_service,
       storage_service,
       snapshot_service,
@@ -423,6 +426,9 @@ impl DocumentManager {
   }
 
   pub async fn close_document(&self, doc_id: &Uuid) -> FlowyResult<()> {
+    self
+      .auto_snapshot_attempts
+      .retain(|key, _| key.1 != *doc_id);
     if let Some((doc_id, document)) = self.documents.remove(doc_id) {
       {
         // clear the awareness state when close the document
@@ -449,6 +455,9 @@ impl DocumentManager {
   }
 
   pub async fn delete_document(&self, doc_id: &Uuid) -> FlowyResult<()> {
+    self
+      .auto_snapshot_attempts
+      .retain(|key, _| key.1 != *doc_id);
     let uid = self.user_service.user_id()?;
     let workspace_id = self.user_service.workspace_id()?;
     if let Some(db) = self.user_service.collab_db(uid)?.upgrade() {
@@ -512,6 +521,69 @@ impl DocumentManager {
       .await?;
 
     Ok(metas)
+  }
+
+  /// Preserve the last authorized state before a document mutation, at most
+  /// once per workspace/document every five minutes. Callers must log errors
+  /// and continue with the user's edit if snapshot storage is unavailable.
+  pub async fn maybe_create_snapshot_before_edit(&self, document_id: &Uuid) -> FlowyResult<()> {
+    let active_workspace_id = self.user_service.workspace_id()?;
+    let now = timestamp();
+    let active_key = (active_workspace_id, *document_id);
+    if self
+      .auto_snapshot_attempts
+      .get(&active_key)
+      .is_some_and(|last_attempt| {
+        now.saturating_sub(*last_attempt) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+      })
+    {
+      return Ok(());
+    }
+
+    let workspace_id = self.authorize_snapshot_read(document_id).await?;
+    let key = (workspace_id, *document_id);
+    if self
+      .auto_snapshot_attempts
+      .get(&key)
+      .is_some_and(|last_attempt| {
+        now.saturating_sub(*last_attempt) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+      })
+    {
+      return Ok(());
+    }
+    self.auto_snapshot_attempts.insert(key, now);
+
+    let document_id_string = document_id.to_string();
+    let workspace_id_string = workspace_id.to_string();
+    let latest = self.snapshot_service.get_document_snapshot_metas(
+      &workspace_id_string,
+      &document_id_string,
+      1,
+    )?;
+    if latest.first().is_some_and(|snapshot| {
+      now.saturating_sub(snapshot.created_at) < AUTO_SNAPSHOT_INTERVAL_SECONDS
+    }) {
+      return Ok(());
+    }
+
+    let document = self.editable_document(document_id).await?;
+    let encoded_v1 = document
+      .read()
+      .await
+      .encode_collab()
+      .map_err(internal_error)?
+      .doc_state
+      .to_vec();
+    self
+      .reauthorize_snapshot_read(document_id, &workspace_id)
+      .await?;
+    self.snapshot_service.create_document_snapshot(
+      &workspace_id_string,
+      &document_id_string,
+      encoded_v1,
+      None,
+    )?;
+    Ok(())
   }
 
   pub async fn get_document_snapshot(
@@ -689,7 +761,7 @@ impl DocumentManager {
         &authorized_workspace_id.to_string(),
         &document_id_string,
         current_state,
-        snapshot_id,
+        Some(snapshot_id),
       )?;
 
     // Recheck after the backup write and immediately before applying the

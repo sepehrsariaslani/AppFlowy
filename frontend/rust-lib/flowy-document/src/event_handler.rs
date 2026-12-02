@@ -123,6 +123,9 @@ pub(crate) async fn apply_action_handler(
   let manager = upgrade_document(manager)?;
   let params: ApplyActionParams = data.into_inner().try_into()?;
   let doc_id = params.document_id;
+  if let Err(error) = manager.maybe_create_snapshot_before_edit(&doc_id).await {
+    tracing::warn!(document_id = %doc_id, ?error, "automatic snapshot before edit failed");
+  }
   let document = manager.editable_document(&doc_id).await?;
   let actions = params.actions;
   sync_trace!("{} applying action: {:?}", doc_id, actions);
@@ -138,6 +141,9 @@ pub(crate) async fn create_text_handler(
   let manager = upgrade_document(manager)?;
   let params: TextDeltaParams = data.into_inner().try_into()?;
   let doc_id = params.document_id;
+  if let Err(error) = manager.maybe_create_snapshot_before_edit(&doc_id).await {
+    tracing::warn!(document_id = %doc_id, ?error, "automatic snapshot before edit failed");
+  }
   let document = manager.editable_document(&doc_id).await?;
   let mut document = document.write().await;
   sync_trace!("{} creating text: {:?}", doc_id, params.delta);
@@ -153,6 +159,9 @@ pub(crate) async fn apply_text_delta_handler(
   let manager = upgrade_document(manager)?;
   let params: TextDeltaParams = data.into_inner().try_into()?;
   let doc_id = params.document_id;
+  if let Err(error) = manager.maybe_create_snapshot_before_edit(&doc_id).await {
+    tracing::warn!(document_id = %doc_id, ?error, "automatic snapshot before edit failed");
+  }
   let document = manager.editable_document(&doc_id).await?;
   let text_id = params.text_id;
   let delta = params.delta;
@@ -192,6 +201,9 @@ pub(crate) async fn redo_handler(
   let manager = upgrade_document(manager)?;
   let params: DocumentRedoUndoParams = data.into_inner().try_into()?;
   let doc_id = params.document_id;
+  if let Err(error) = manager.maybe_create_snapshot_before_edit(&doc_id).await {
+    tracing::warn!(document_id = %doc_id, ?error, "automatic snapshot before edit failed");
+  }
   let document = manager.editable_document(&doc_id).await?;
   let mut document = document.write().await;
   let redo = document.redo();
@@ -211,6 +223,9 @@ pub(crate) async fn undo_handler(
   let manager = upgrade_document(manager)?;
   let params: DocumentRedoUndoParams = data.into_inner().try_into()?;
   let doc_id = params.document_id;
+  if let Err(error) = manager.maybe_create_snapshot_before_edit(&doc_id).await {
+    tracing::warn!(document_id = %doc_id, ?error, "automatic snapshot before edit failed");
+  }
   let document = manager.editable_document(&doc_id).await?;
   let mut document = document.write().await;
   let undo = document.undo();
