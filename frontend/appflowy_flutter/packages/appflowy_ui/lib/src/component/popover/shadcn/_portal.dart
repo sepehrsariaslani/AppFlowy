@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Notes: The implementation of this page is copied from [flutter_shadcn_ui](https://github.com/nank1ro/flutter-shadcn-ui).
@@ -209,6 +211,7 @@ class _ShadPortalState extends State<ShadPortal> {
           target: target,
           verticalOffset: box.size.height / 2 + targetGap,
           preferBelow: true,
+          constrainToAvailableSide: true,
         ),
         child: widget.portalBuilder(context),
       );
@@ -347,6 +350,7 @@ class ShadPositionDelegate extends SingleChildLayoutDelegate {
     required this.target,
     required this.verticalOffset,
     required this.preferBelow,
+    this.constrainToAvailableSide = false,
   });
 
   /// The offset of the target the overlay is positioned near in the global
@@ -363,9 +367,23 @@ class ShadPositionDelegate extends SingleChildLayoutDelegate {
   /// direction, the tooltip will be displayed in the opposite direction.
   final bool preferBelow;
 
+  /// A gap-anchored menu must fit on one side of its trigger. Otherwise
+  /// positionDependentBox may choose the preferred side even if neither
+  /// side fits, leaving the bottom of a scrollable menu outside the overlay.
+  final bool constrainToAvailableSide;
+
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final loose = constraints.loosen();
+    if (!constrainToAvailableSide || !loose.hasBoundedHeight) return loose;
+
+    final above = target.dy - verticalOffset;
+    final below = loose.maxHeight - target.dy - verticalOffset;
+    final available = math.max(above, below)
+        .clamp(0.0, loose.maxHeight)
+        .toDouble();
+    return loose.copyWith(maxHeight: available);
+  }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
@@ -383,6 +401,7 @@ class ShadPositionDelegate extends SingleChildLayoutDelegate {
   bool shouldRelayout(ShadPositionDelegate oldDelegate) {
     return target != oldDelegate.target ||
         verticalOffset != oldDelegate.verticalOffset ||
-        preferBelow != oldDelegate.preferBelow;
+        preferBelow != oldDelegate.preferBelow ||
+        constrainToAvailableSide != oldDelegate.constrainToAvailableSide;
   }
 }

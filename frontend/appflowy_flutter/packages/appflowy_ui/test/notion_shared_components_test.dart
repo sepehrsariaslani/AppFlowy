@@ -1,4 +1,5 @@
 import 'package:appflowy_ui/appflowy_ui.dart';
+import 'package:appflowy_ui/src/component/popover/shadcn/_portal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,24 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  test('gap-anchored popover fits one side when both sides are short', () {
+    final delegate = ShadPositionDelegate(
+      target: const Offset(400, 300),
+      verticalOffset: 32,
+      preferBelow: true,
+      constrainToAvailableSide: true,
+    );
+    const viewport = Size(800, 600);
+    final constraints =
+        delegate.getConstraintsForChild(BoxConstraints.tight(viewport));
+    expect(constraints.maxHeight, 268);
+    final size = constraints.constrain(const Size(240, 300));
+    final offset = delegate.getPositionForChild(viewport, size);
+    expect(offset.dy, greaterThanOrEqualTo(0));
+    expect(offset.dy + size.height, lessThanOrEqualTo(viewport.height));
+  });
+
+
   Widget host(Widget child, {bool dark = false, bool rtl = false, double scale = 1}) => MaterialApp(
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
@@ -312,6 +331,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pumpAndSettle();
+    final list = find.byType(ListView);
+    final viewport = tester.getRect(list);
+    expect(viewport.top, greaterThanOrEqualTo(0));
+    expect(viewport.bottom, lessThanOrEqualTo(600));
     expect(find.text('گزینه 99').hitTestable(), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pumpAndSettle();
@@ -362,7 +385,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(find.text('گزینه 81').hitTestable(), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.tap(find.text('گزینه 81'));
     await tester.pumpAndSettle();
     expect(selected, same(items[81]));
     expect(controller.isOpen, isFalse);

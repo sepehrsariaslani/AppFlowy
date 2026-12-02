@@ -313,7 +313,7 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
 class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     extends State<_DropdownPopoverContents<T>> {
   final _focus = FocusNode(debugLabel: 'AFDropdown options');
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   int _activeIndex = -1;
   double _rowExtent = 0;
   double _listPadding = 0;
@@ -365,7 +365,11 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     final top = _listPadding + _activeIndex * _rowExtent;
     final bottom = top + _rowExtent;
     var target = position.pixels;
-    if (top < target) {
+    if (_activeIndex == 0) {
+      target = position.minScrollExtent;
+    } else if (_activeIndex == widget.items.length - 1) {
+      target = position.maxScrollExtent;
+    } else if (top < target) {
       target = top;
     } else if (bottom > target + position.viewportDimension) {
       target = bottom - position.viewportDimension;

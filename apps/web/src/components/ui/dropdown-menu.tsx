@@ -36,7 +36,7 @@ function DropdownMenuContent({ className, sideOffset = 4, container, forceMount,
         className={cn(
           // Base colors and appearance
           'border border-border-primary bg-surface-primary text-text-primary',
-          'z-50 min-w-[240px] rounded-400 p-2 shadow-menu',
+          'z-50 min-w-[min(240px,var(--radix-dropdown-menu-content-available-width,100vw))] max-w-(--radix-dropdown-menu-content-available-width) rounded-400 p-2 shadow-menu',
 
           // Size constraints and overflow behavior
           'max-h-(--radix-dropdown-menu-content-available-height)',
@@ -124,7 +124,7 @@ const DropdownMenuRadioItem = React.forwardRef<
     className={cn(
       'relative flex min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] items-center rounded-300 px-2 py-1.5',
       'cursor-default select-none text-sm',
-      'outline-none transition-colors focus:bg-fill-content-hover',
+      'outline-none motion-safe:transition-colors focus:bg-fill-content-hover',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       'data-[state=checked]:bg-fill-theme-select',
       className
@@ -242,7 +242,7 @@ const DropdownMenuSubContent = forwardRef<HTMLDivElement, React.ComponentProps<t
         className={cn(
           // Base colors and appearance
           'border border-border-primary bg-surface-primary text-text-primary',
-          'z-50 min-w-[240px] rounded-400 p-2 shadow-menu',
+          'z-50 min-w-[min(240px,var(--radix-dropdown-menu-content-available-width,100vw))] max-w-(--radix-dropdown-menu-content-available-width) rounded-400 p-2 shadow-menu',
           'max-h-(--radix-dropdown-menu-content-available-height)',
           'origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overflow-x-hidden',
 

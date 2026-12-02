@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 // Base textarea styles that match the input base styles
 const baseTextareaStyles = cn(
   // Text and placeholder styling
-  'placeholder:text-text-tertiary',
+  'text-text-primary placeholder:text-text-tertiary',
 
   // Selection styling
   'selection:bg-fill-theme-thick selection:text-text-on-fill focus:caret-fill-theme-thick',
@@ -34,11 +34,11 @@ const textareaVariants = cva(baseTextareaStyles, {
   variants: {
     variant: {
       default:
-        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-1 disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
       destructive:
-        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-[0.5px] focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary',
+        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-1 focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary',
       ghost:
-        'border-none focus-visible:border-transparent focus-visible:ring-transparent disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
+        'border-none focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-border-theme-thick disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
     },
     size: {
       sm: 'px-2 rounded-300',

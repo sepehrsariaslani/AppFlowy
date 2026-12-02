@@ -931,3 +931,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادامهٔ P01 — رفع شکست‌های CI (۲ دسامبر ۲۰۲۶)
 
 - ۲ دسامبر — P01.07 رفع خطاهای CI: run 46965289569 پکیج appflowy_ui را اجرا کرد (۱۳ موفق، ۲ ناموفق: pressed پس از unfocus و Home/End در Dropdown طولانی RTL/scale=2)؛ job flowy_infra_ui موفق گزارش شد. AFBaseButton به تغییر primary focus و تعویض FocusNode واکنش می‌دهد و رنگ pressed صفحه‌کلید را فقط برای primary focus اعمال می‌کند؛ تست با انتقال صریح فوکوس به کنترل دیگر دقیق شد. Dropdown با viewport دارای ارتفاع محدود و ListView ثابت (بدون shrinkWrap) و مالک فوکوس واحد، پیمایش و reveal پس از layout را اصلاح می‌کند؛ تست گزینهٔ انتخاب‌شدهٔ خارج viewport اضافه شد. Design System CI همچنین job وب با pnpm 10 از packageManager و lockfile و تست‌های مشترک Jest دارد. نتیجهٔ اجرای جدید و QA بصری/بیلد macOS همچنان باز است؛ وضعیت ۳۲۶ عنوان تغییر نکرد.
+
+
+### ادامهٔ P01 — محدودیت viewport منو (۲ دسامبر ۲۰۲۶)
+
+- ۲ دسامبر — P01.07: run 46965914534 وب ۳۰/۳۰ و legacy ۵/۵ موفق، appflowy_ui ۱۴/۱۶ موفق؛ pressed رفع شد، دو تست reveal فهرست طولانی ناموفق ماند. علت محتمل clipping در ShadPositionDelegate: اگر هیچ طرف trigger برای منوی ۳۰۰px کافی نباشد، positionDependentBox ممکن است منو را بیرون viewport ببرد. برای anchor دارای targetGap ارتفاع child به بیشترین فضای آزاد یکی از دو طرف محدود شد؛ سایر anchorها دست‌نخورده، scroll offset مستقل و Home/End روی extents واقعی. تست هندسه و assert محدودهٔ دید و انتخاب pointer اضافه شدند. وب: عرض منو محدود به فضای Radix، focus textarea و reduced motion/عرض tooltip اصلاح شد. نتیجهٔ CI جدید، تست browser CSS و QA بصری/بیلد هنوز تأیید نشده؛ inventory تغییر نکرد.
