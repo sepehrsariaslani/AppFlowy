@@ -110,9 +110,14 @@ impl CollabRedisStream {
     let mut conn = self.connection_manager.clone();
     let mut result = Vec::new();
     let mut reply: StreamReadReply = conn.xread(&[&stream_key], &[&since]).await?;
+    let mut observed_generation = None;
     if let Some(key) = reply.keys.pop() {
       if key.key == stream_key {
         for stream_id in key.ids {
+          if UpdateStreamMessage::generation_tags_enabled() {
+            UpdateStreamMessage::check_generation(&stream_id.map, &mut observed_generation)
+              .map_err(StreamError::Internal)?;
+          }
           let msg_oid = stream_id
             .map
             .get("oid")
@@ -188,33 +193,6 @@ impl CollabRedisStream {
     let mut conn = self.connection_manager.clone();
     let _: redis::Value = conn.xdel(stream_key, message_ids).await?;
     Ok(())
-  }
-
-  pub async fn prune_update_stream(
-    &self,
-    stream_key: &str,
-    mut message_id: MessageId,
-  ) -> Result<usize, StreamError> {
-    let mut conn = self.connection_manager.clone();
-    // we want to delete everything <= message_id
-    message_id.sequence_number += 1;
-    let value = conn
-      .send_packed_command(
-        redis::cmd("XTRIM")
-          .arg(stream_key)
-          .arg("MINID")
-          .arg(format!("{}", message_id)),
-      )
-      .await?;
-    let count = usize::from_redis_value(&value)?;
-    drop(conn);
-    tracing::debug!(
-      "pruned redis update stream `{}` <= `{}` ({} objects)",
-      stream_key,
-      message_id,
-      count
-    );
-    Ok(count)
   }
 
   pub async fn prune_awareness_stream(&self, stream_key: &str) -> Result<(), StreamError> {

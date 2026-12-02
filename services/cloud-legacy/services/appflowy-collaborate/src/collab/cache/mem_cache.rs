@@ -264,7 +264,11 @@ impl CollabMemCache {
       .await
       .map_err(|err| AppError::Internal(err.into()))?;
     let mut result = Vec::with_capacity(updates.ids.len());
+    let mut observed_generation = None;
     for stream_id in updates.ids {
+      if UpdateStreamMessage::generation_tags_enabled() {
+        UpdateStreamMessage::check_generation(&stream_id.map, &mut observed_generation)?;
+      }
       if let Some(object_id) = object_id {
         let msg_oid = stream_id
           .map

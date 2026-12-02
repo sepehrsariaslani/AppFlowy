@@ -58,7 +58,30 @@ impl FromStr for Rid {
       .ok_or("missing sequence number")?
       .parse()
       .map_err(|e| format!("{}", e))?;
+    if parts.next().is_some() {
+      return Err("unexpected stream ID component".to_string());
+    }
     Ok(Rid { timestamp, seq_no })
+  }
+}
+
+#[cfg(test)]
+mod rid_tests {
+  use super::*;
+
+  #[test]
+  fn same_millisecond_sequence_is_preserved() {
+    let first = Rid::from_str("1000-1").unwrap();
+    let second = Rid::from_str("1000-2").unwrap();
+    assert!(first < second);
+    assert_eq!(Rid::from_bytes(&second.into_bytes()).unwrap(), second);
+  }
+
+  #[test]
+  fn malformed_and_overflowing_ids_are_rejected() {
+    for invalid in ["1000", "1000-1-2", "1000-65536", "1000-"] {
+      assert!(Rid::from_str(invalid).is_err());
+    }
   }
 }
 

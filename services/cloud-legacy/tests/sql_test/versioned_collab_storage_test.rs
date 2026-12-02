@@ -152,3 +152,30 @@ async fn versioned_collab_bulk_scope_conflict_rolls_back(pool: PgPool) {
     .await.unwrap();
   assert_eq!(preserved.blob, b"other");
 }
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_snapshot_claim_supersession_and_expiry(pool: PgPool) {
+  use database::collab::{claim_collab_snapshot, lock_collab_snapshot_claim, SnapshotWriteCondition};
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "claim@appflowy.io", "claim")
+    .await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let first = claim_collab_snapshot(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  let second = claim_collab_snapshot(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  let SnapshotWriteCondition::Claimed { revision: None, token: old } = first else { panic!("missing claim") };
+  let SnapshotWriteCondition::Claimed { revision: None, token: new } = second else { panic!("missing claim") };
+  assert_ne!(old, new);
+  let mut stale = pool.begin().await.unwrap();
+  assert!(lock_collab_snapshot_claim(&mut stale, &workspace, &oid, &old).await.is_err());
+  stale.rollback().await.unwrap();
+  let mut current = pool.begin().await.unwrap();
+  lock_collab_snapshot_claim(&mut current, &workspace, &oid, &new).await.unwrap();
+  current.rollback().await.unwrap();
+  sqlx::query("UPDATE af_collab_snapshot_claim SET expires_at = clock_timestamp() - interval '1 second' WHERE workspace_id = $1 AND object_id = $2")
+    .bind(workspace).bind(oid).execute(&pool).await.unwrap();
+  let mut expired = pool.begin().await.unwrap();
+  assert!(lock_collab_snapshot_claim(&mut expired, &workspace, &oid, &new).await.is_err());
+  expired.rollback().await.unwrap();
+  assert!(select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid).await.is_err());
+}

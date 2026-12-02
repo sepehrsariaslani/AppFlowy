@@ -260,6 +260,16 @@ impl CollabCache {
     Ok((rid, encode_collab))
   }
 
+  /// Snapshot writers must start from a committed disk record, not from an
+  /// object-only cache that might lag or contain an uncommitted payload.
+  pub async fn get_persisted_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    query: QueryCollab,
+  ) -> Result<(Rid, EncodedCollab), AppError> {
+    self.disk_cache.get_encoded_collab_from_disk(workspace_id, query).await
+  }
+
   /// Construct a *candidate* folder state by replaying a complete, bounded
   /// workspace stream over a supplied snapshot. This is deliberately not used
   /// by any read or write endpoint: stream incarnation, snapshot provenance
@@ -396,7 +406,8 @@ impl CollabCache {
     };
 
     let from = from.unwrap_or_default();
-    if !self.is_dirty_since(&object_id, MillisSeconds::from(&rid)) {
+    let versioned = CollabDiskCache::versioned_writes_enabled();
+    if !versioned && !self.is_dirty_since(&object_id, MillisSeconds::from(&rid)) {
       // there are no pending updates for this collab, so we can return the cached value directly
       trace!("no pending updates for collab: {}", object_id);
       return match encoded_collab {
@@ -422,7 +433,7 @@ impl CollabCache {
     }
 
     let updates = self
-      .get_workspace_updates(workspace_id, Some(&object_id), Some(rid), None)
+      .get_workspace_updates(workspace_id, Some(&object_id), if versioned { None } else { Some(rid) }, None)
       .await?;
 
     let size = encoded_collab
@@ -440,25 +451,27 @@ impl CollabCache {
     if !updates.is_empty() {
       encoded_collab = if size <= self.small_collab_size {
         // For small collab, replaying updates on the current thread
-        replaying_updates(
+        replaying_updates_with_pending_policy(
           encoding,
           object_id,
           collab_type,
           encoded_collab,
           updates,
           &from,
+          versioned,
         )?
       } else {
         self
           .thread_pool
           .install(|| {
-            replaying_updates(
+            replaying_updates_with_pending_policy(
               encoding,
               object_id,
               collab_type,
               encoded_collab,
               updates,
               &from,
+              versioned,
             )
           })
           .map_err(|err| AppError::Internal(err.into()))??
@@ -645,7 +658,8 @@ impl CollabCache {
     let mut dirty_queries = Vec::new();
 
     for query in queries {
-      if self.is_dirty_since(&query.object_id, MillisSeconds::now()) {
+      if CollabDiskCache::versioned_writes_enabled()
+        || self.is_dirty_since(&query.object_id, MillisSeconds::now()) {
         dirty_queries.push(query);
       } else {
         clean_queries.push(query);
