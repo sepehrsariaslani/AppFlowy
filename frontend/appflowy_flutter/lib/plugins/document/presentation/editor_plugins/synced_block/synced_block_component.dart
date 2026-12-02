@@ -439,6 +439,10 @@ class _SyncedBlockComponentState
           document == null) {
         return (snapshot: null, missing: false);
       }
+      if (document.pageId.isEmpty ||
+          document.blocks[document.pageId]?.id != document.pageId) {
+        return (snapshot: null, missing: false);
+      }
       if (!document.blocks.containsKey(blockId)) {
         return (snapshot: null, missing: true);
       }
@@ -466,18 +470,27 @@ class _SyncedBlockComponentState
       if (reference == null || profile == null ||
           profile.userAuthType != AuthTypePB.Local ||
           profile.workspaceType != WorkspaceTypePB.LocalW) return null;
-      final actual = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final actual =
+          (await UserBackendService.getCurrentUserProfile()).toNullable();
       final setting = (await const UserSettingsBackendService()
-          .getUserSetting()).toNullable();
+              .getUserSetting())
+          .toNullable();
       if (actual == null || setting == null || setting.userFolder.isEmpty ||
           actual.id != profile.id || actual.userAuthType != AuthTypePB.Local ||
           actual.workspaceType != WorkspaceTypePB.LocalW ||
           !await _verifySourceAccess() ||
           !_isCurrentSource(generation, epoch)) return null;
-      final current = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final current =
+          (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final currentSetting = (await const UserSettingsBackendService()
+              .getUserSetting())
+          .toNullable();
       if (!_isCurrentSource(generation, epoch) || current == null ||
           current.id != actual.id || current.userAuthType != AuthTypePB.Local ||
-          current.workspaceType != WorkspaceTypePB.LocalW) return null;
+          current.workspaceType != WorkspaceTypePB.LocalW ||
+          currentSetting?.userFolder != setting.userFolder ||
+          !await _verifySourceAccess() ||
+          !_isCurrentSource(generation, epoch)) return null;
       return (
         userFolder: setting.userFolder,
         userId: actual.id.toString(),

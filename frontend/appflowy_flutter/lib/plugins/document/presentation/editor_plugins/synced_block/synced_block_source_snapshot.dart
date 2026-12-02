@@ -25,7 +25,7 @@ Node? buildSyncedSourceSnapshot(DocumentDataPB document, String sourceId) {
     if (source == null || source.id != sourceId ||
         sourceId == document.pageId) return null;
     final ancestors = <String>{sourceId};
-    var child = source;
+    BlockPB child = source;
     while (child.id != document.pageId) {
       final parent = document.blocks[child.parentId];
       if (parent == null || parent.id != child.parentId ||
