@@ -30,108 +30,110 @@ class MobileTabBarHeader extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 4),
       child: LayoutBuilder(builder: (context, constraints) {
         final controls = BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
-            builder: (context, state) {
-              final currentView = state.tabBars.firstWhereIndexedOrNull(
-                (index, tabBar) => index == state.selectedIndex,
-              );
+          builder: (context, state) {
+            final currentView = state.tabBars.firstWhereIndexedOrNull(
+              (index, tabBar) => index == state.selectedIndex,
+            );
 
-              if (currentView == null) {
-                return const SizedBox.shrink();
-              }
-
-              final controller = state.tabBarControllerByViewId[currentView.viewId]?.controller;
-              if (controller == null) return const SizedBox.shrink();
-              final actions = Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isGalleryDatabaseView(currentView.view) ||
-                      isListDatabaseView(currentView.view)) ...[
-                    FlowyIconButton(
-                      tooltipText: isListDatabaseView(currentView.view)
-                          ? 'databaseList.layout'.tr()
-                          : 'databaseGallery.layout'.tr(),
-                      width: 36,
-                      height: 36,
-                      icon: const Icon(Icons.tune, size: 20),
-                      onPressed: () => showTransitionMobileBottomSheet<void>(
-                        context,
-                        showHeader: true,
-                        showCloseButton: true,
-                        title: isListDatabaseView(currentView.view)
-                            ? 'databaseList.layout'.tr()
-                            : 'databaseGallery.layout'.tr(),
-                        builder: (_) => GalleryViewSettingsPopover(
-                          databaseController: controller,
-                          useFullWidth: true,
-                        ),
-                      ),
-                    ),
-                    const HSpace(4),
-                  ],
-                  if (MobileOpenModeSettings.supports(currentView.view)) ...[
-                    FlowyIconButton(
-                      tooltipText: 'databaseFeed.openPagesIn'.tr(),
-                      width: 36,
-                      height: 36,
-                      icon: const Icon(Icons.open_in_new, size: 20),
-                      onPressed: () => showTransitionMobileBottomSheet<void>(
-                        context,
-                        showHeader: true,
-                        showCloseButton: true,
-                        title: 'databaseFeed.openPagesIn'.tr(),
-                        builder: (_) =>
-                            currentView.layout == ViewLayoutPB.Board
-                                ? BoardViewSettingsPanel(
-                                    databaseController: controller,
-                                  )
-                                : MobileOpenModeSettings(
-                                    viewId: currentView.viewId,
-                                    databaseController: controller,
-                                  ),
-                      ),
-                    ),
-                    const HSpace(4),
-                  ],
-                  DatabaseTemplatesActionButton(controller: controller),
-                  const HSpace(4),
-                  MobileDatabaseControls(
-                    controller: controller,
-                    features: switch (currentView.layout) {
-                      ViewLayoutPB.Board || ViewLayoutPB.Calendar => [
-                          MobileDatabaseControlFeatures.filter,
-                        ],
-                      ViewLayoutPB.Grid => [
-                          MobileDatabaseControlFeatures.sort,
-                          MobileDatabaseControlFeatures.filter,
-                        ],
-                      _ => [],
-                    },
-                  ),
-                ],
-              );
-              // Check the selected view's access for all layouts.
-              return BlocProvider<PageAccessLevelBloc>(
-                key: ValueKey('feed-access-${currentView.viewId}'),
-                create: (_) => PageAccessLevelBloc(view: currentView.view)
-                  ..add(const PageAccessLevelEvent.initial()),
-                child: Builder(builder: (context) {
-                  final access = context.watch<PageAccessLevelBloc>().state;
-            if (access.isLoadingLockStatus || access.isLocked ||
-                (access.accessLevel != ShareAccessLevel.readAndWrite &&
-                    access.accessLevel != ShareAccessLevel.fullAccess)) {
+            if (currentView == null) {
               return const SizedBox.shrink();
             }
-                  return actions;
-                }),
-              );
-            },
-          );
+
+            final controller =
+                state.tabBarControllerByViewId[currentView.viewId]?.controller;
+            if (controller == null) return const SizedBox.shrink();
+            final actions = Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isGalleryDatabaseView(currentView.view) ||
+                    isListDatabaseView(currentView.view)) ...[
+                  FlowyIconButton(
+                    tooltipText: isListDatabaseView(currentView.view)
+                        ? 'databaseList.layout'.tr()
+                        : 'databaseGallery.layout'.tr(),
+                    width: 36,
+                    height: 36,
+                    icon: const Icon(Icons.tune, size: 20),
+                    onPressed: () => showTransitionMobileBottomSheet<void>(
+                      context,
+                      showHeader: true,
+                      showCloseButton: true,
+                      title: isListDatabaseView(currentView.view)
+                          ? 'databaseList.layout'.tr()
+                          : 'databaseGallery.layout'.tr(),
+                      builder: (_) => GalleryViewSettingsPopover(
+                        databaseController: controller,
+                        useFullWidth: true,
+                      ),
+                    ),
+                  ),
+                  const HSpace(4),
+                ],
+                if (MobileOpenModeSettings.supports(currentView.view)) ...[
+                  FlowyIconButton(
+                    tooltipText: 'databaseFeed.openPagesIn'.tr(),
+                    width: 36,
+                    height: 36,
+                    icon: const Icon(Icons.open_in_new, size: 20),
+                    onPressed: () => showTransitionMobileBottomSheet<void>(
+                      context,
+                      showHeader: true,
+                      showCloseButton: true,
+                      title: 'databaseFeed.openPagesIn'.tr(),
+                      builder: (_) => currentView.layout == ViewLayoutPB.Board
+                          ? BoardViewSettingsPanel(
+                              databaseController: controller,
+                            )
+                          : MobileOpenModeSettings(
+                              viewId: currentView.viewId,
+                              databaseController: controller,
+                            ),
+                    ),
+                  ),
+                  const HSpace(4),
+                ],
+                DatabaseTemplatesActionButton(controller: controller),
+                const HSpace(4),
+                MobileDatabaseControls(
+                  controller: controller,
+                  features: switch (currentView.layout) {
+                    ViewLayoutPB.Board || ViewLayoutPB.Calendar => [
+                        MobileDatabaseControlFeatures.filter,
+                      ],
+                    ViewLayoutPB.Grid => [
+                        MobileDatabaseControlFeatures.sort,
+                        MobileDatabaseControlFeatures.filter,
+                      ],
+                    _ => [],
+                  },
+                ),
+              ],
+            );
+            // Check the selected view's access for all layouts.
+            return BlocProvider<PageAccessLevelBloc>(
+              key: ValueKey('feed-access-${currentView.viewId}'),
+              create: (_) => PageAccessLevelBloc(view: currentView.view)
+                ..add(const PageAccessLevelEvent.initial()),
+              child: Builder(builder: (context) {
+                final access = context.watch<PageAccessLevelBloc>().state;
+                if (access.isLoadingLockStatus ||
+                    access.isLocked ||
+                    (access.accessLevel != ShareAccessLevel.readAndWrite &&
+                        access.accessLevel != ShareAccessLevel.fullAccess)) {
+                  return const SizedBox.shrink();
+                }
+                return actions;
+              }),
+            );
+          },
+        );
         if (constraints.maxWidth < 480) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const _DatabaseViewSelectorButton(),
-              SingleChildScrollView(scrollDirection: Axis.horizontal, child: controls),
+              SingleChildScrollView(
+                  scrollDirection: Axis.horizontal, child: controls),
             ],
           );
         }
@@ -234,8 +236,8 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
       );
     }
     if (isFeedDatabaseView(view)) {
-      return Icon(Icons.view_stream_outlined, size: 16,
-        color: Theme.of(context).iconTheme.color);
+      return Icon(Icons.view_stream_outlined,
+          size: 16, color: Theme.of(context).iconTheme.color);
     }
     if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return Icon(
@@ -252,6 +254,10 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
         size: 16,
         color: Theme.of(context).iconTheme.color,
       );
+    }
+    if (isMapDatabaseView(view)) {
+      return Icon(Icons.map_outlined,
+          size: 16, color: Theme.of(context).iconTheme.color);
     }
     if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       return SizedBox.square(

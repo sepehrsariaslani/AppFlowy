@@ -16,45 +16,57 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 enum MobileDatabaseKind {
-  table, board, calendar, list, gallery, timeline, feed, chart, dashboard;
+  table,
+  board,
+  calendar,
+  list,
+  gallery,
+  timeline,
+  feed,
+  chart,
+  dashboard,
+  map;
 
   ViewLayoutPB get layout => switch (this) {
-    board => ViewLayoutPB.Board,
-    calendar => ViewLayoutPB.Calendar,
-    _ => ViewLayoutPB.Grid,
-  };
+        board => ViewLayoutPB.Board,
+        calendar => ViewLayoutPB.Calendar,
+        _ => ViewLayoutPB.Grid,
+      };
 
   String get label => switch (this) {
-    table => 'notionUi.databaseTable'.tr(),
-    board => LocaleKeys.board_menuName.tr(),
-    calendar => LocaleKeys.calendar_menuName.tr(),
-    list => 'databaseList.name'.tr(),
-    gallery => 'databaseGallery.name'.tr(),
-    timeline => 'databaseTimeline.name'.tr(),
-    feed => 'databaseFeed.name'.tr(),
-    chart => 'databaseChart.name'.tr(),
-    dashboard => 'databaseDashboard.name'.tr(),
-  };
+        table => 'notionUi.databaseTable'.tr(),
+        board => LocaleKeys.board_menuName.tr(),
+        calendar => LocaleKeys.calendar_menuName.tr(),
+        list => 'databaseList.name'.tr(),
+        gallery => 'databaseGallery.name'.tr(),
+        timeline => 'databaseTimeline.name'.tr(),
+        feed => 'databaseFeed.name'.tr(),
+        chart => 'databaseChart.name'.tr(),
+        dashboard => 'databaseDashboard.name'.tr(),
+        map => 'databaseMap.name'.tr(),
+      };
 
   String? get extra => switch (this) {
-    list => listDatabaseViewExtra(),
-    gallery => galleryDatabaseViewExtra(),
-    timeline => timelineDatabaseViewExtra(),
-    feed => feedDatabaseViewExtra(),
-    chart => chartDatabaseViewExtra(),
-    dashboard => dashboardDatabaseViewExtra(),
-    _ => null,
-  };
+        list => listDatabaseViewExtra(),
+        gallery => galleryDatabaseViewExtra(),
+        timeline => timelineDatabaseViewExtra(),
+        feed => feedDatabaseViewExtra(),
+        chart => chartDatabaseViewExtra(),
+        dashboard => dashboardDatabaseViewExtra(),
+        map => mapDatabaseViewExtra(),
+        _ => null,
+      };
 
   FlowySvgData get icon => switch (this) {
-    board => FlowySvgs.slash_menu_icon_kanban_s,
-    calendar => FlowySvgs.slash_menu_icon_calendar_s,
-    _ => FlowySvgs.slash_menu_icon_grid_s,
-  };
+        board => FlowySvgs.slash_menu_icon_kanban_s,
+        calendar => FlowySvgs.slash_menu_icon_calendar_s,
+        _ => FlowySvgs.slash_menu_icon_grid_s,
+      };
 }
 
 bool isDatabaseLayout(ViewLayoutPB layout) =>
-    layout == ViewLayoutPB.Grid || layout == ViewLayoutPB.Board ||
+    layout == ViewLayoutPB.Grid ||
+    layout == ViewLayoutPB.Board ||
     layout == ViewLayoutPB.Calendar;
 
 /// An insert request is anchored to the original top-level node. Never
@@ -67,18 +79,27 @@ class MobileDatabaseInsertion {
   final String nodeId;
 
   static MobileDatabaseInsertion? capture(
-    EditorState state, Selection selection, String parentId,
+    EditorState state,
+    Selection selection,
+    String parentId,
   ) {
-    if (state.isDisposed || !state.editable || parentId.isEmpty ||
-        !selection.isCollapsed || selection.end.path.length != 1) return null;
+    if (state.isDisposed ||
+        !state.editable ||
+        parentId.isEmpty ||
+        !selection.isCollapsed ||
+        selection.end.path.length != 1) return null;
     final node = state.getNodeAtPath(selection.end.path);
     if (node == null || node.delta == null) return null;
     return MobileDatabaseInsertion._(
-      state, parentId, List<int>.of(node.path), node.id,
+      state,
+      parentId,
+      List<int>.of(node.path),
+      node.id,
     );
   }
 
-  static MobileDatabaseInsertion? fromEditor(EditorState state, Selection selection) {
+  static MobileDatabaseInsertion? fromEditor(
+      EditorState state, Selection selection) {
     if (state.isDisposed) return null;
     final context = state.document.root.context;
     if (context == null || !context.mounted) return null;
@@ -87,14 +108,18 @@ class MobileDatabaseInsertion {
     return capture(state, selection, document.documentId);
   }
 
-  bool get isCurrent => !state.isDisposed && state.editable &&
+  bool get isCurrent =>
+      !state.isDisposed &&
+      state.editable &&
       state.getNodeAtPath(path)?.id == nodeId;
 
   Transaction? buildTransaction(ViewPB view, {String? referenceParentId}) {
-    if (!isCurrent || view.id.isEmpty || !isDatabaseLayout(view.layout)) return null;
+    if (!isCurrent || view.id.isEmpty || !isDatabaseLayout(view.layout))
+      return null;
     final node = state.getNodeAtPath(path)!;
     final empty = node.type == ParagraphBlockKeys.type &&
-        node.delta?.isEmpty == true && node.children.isEmpty;
+        node.delta?.isEmpty == true &&
+        node.children.isEmpty;
     final slot = empty ? path : path.next;
     final type = switch (view.layout) {
       ViewLayoutPB.Grid => DatabaseBlockKeys.gridType,
@@ -110,20 +135,24 @@ class MobileDatabaseInsertion {
     // Keep an editable paragraph after the database, including at the end.
     transaction.insertNode(slot, block);
     if (empty) {
-      transaction.afterSelection = Selection.collapsed(Position(path: slot.next));
+      transaction.afterSelection =
+          Selection.collapsed(Position(path: slot.next));
     } else if (node.next == null) {
       transaction.insertNode(slot, paragraphNode());
-      transaction.afterSelection = Selection.collapsed(Position(path: slot.next));
+      transaction.afterSelection =
+          Selection.collapsed(Position(path: slot.next));
     } else {
       transaction.afterSelection = Selection.collapsed(Position(
-        path: path, offset: node.delta?.length ?? 0,
+        path: path,
+        offset: node.delta?.length ?? 0,
       ));
     }
     return transaction;
   }
 
   Future<bool> insert(ViewPB view, {String? referenceParentId}) async {
-    final transaction = buildTransaction(view, referenceParentId: referenceParentId);
+    final transaction =
+        buildTransaction(view, referenceParentId: referenceParentId);
     if (transaction == null) return false;
     sealEditorHistory(state);
     await state.apply(transaction, skipHistoryDebounce: true);
@@ -134,8 +163,10 @@ class MobileDatabaseInsertion {
     if (!isCurrent) return;
     try {
       final result = await ViewBackendService.createView(
-        layoutType: kind.layout, parentViewId: parentId,
-        name: kind.label, extra: kind.extra,
+        layoutType: kind.layout,
+        parentViewId: parentId,
+        name: kind.label,
+        extra: kind.extra,
       );
       final view = result.toNullable();
       if (view == null) {
@@ -153,22 +184,27 @@ class MobileDatabaseInsertion {
   Future<void> link(BuildContext context) async {
     if (!isCurrent || !context.mounted) return;
     final source = await showPageSelectorSheet(
-      context, currentViewId: parentId,
+      context,
+      currentViewId: parentId,
       filter: (view) => !view.isSpace && isDatabaseLayout(view.layout),
     );
     if (source == null || !isCurrent) return;
     try {
-      final databaseId = (await DatabaseViewBackendService(viewId: source.id)
-          .getDatabaseId()).toNullable();
+      final databaseId =
+          (await DatabaseViewBackendService(viewId: source.id).getDatabaseId())
+              .toNullable();
       if (databaseId == null || !isCurrent) {
         _message('notionUi.databaseCreateFailed'.tr());
         return;
       }
       final linked = (await ViewBackendService.createDatabaseLinkedView(
-        parentViewId: source.id, databaseId: databaseId,
-        layoutType: source.layout, name: source.nameOrDefault,
+        parentViewId: source.id,
+        databaseId: databaseId,
+        layoutType: source.layout,
+        name: source.nameOrDefault,
         extra: source.extra.isEmpty ? null : source.extra,
-      )).toNullable();
+      ))
+          .toNullable();
       if (linked == null) {
         _message('notionUi.databaseCreateFailed'.tr());
       } else if (!await insert(linked, referenceParentId: source.id)) {
@@ -183,40 +219,47 @@ class MobileDatabaseInsertion {
     if (state.isDisposed) return;
     final context = state.document.root.context;
     if (context != null && context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 }
 
 List<SelectionMenuItem> mobileDatabaseSlashItems(String parentId) => [
-  for (final kind in MobileDatabaseKind.values)
-    SelectionMenuItem(
-      getName: () => kind.label,
-      keywords: ['database', 'دیتابیس', 'پایگاه داده', kind.name],
-      icon: (_, selected, style) => SelectableSvgWidget(
-        data: kind.icon, isSelected: selected, style: style,
+      for (final kind in MobileDatabaseKind.values)
+        SelectionMenuItem(
+          getName: () => kind.label,
+          keywords: ['database', 'دیتابیس', 'پایگاه داده', kind.name],
+          icon: (_, selected, style) => SelectableSvgWidget(
+            data: kind.icon,
+            isSelected: selected,
+            style: style,
+          ),
+          handler: (state, menu, _) async {
+            final selection = state.selection;
+            if (selection == null) return;
+            final request =
+                MobileDatabaseInsertion.capture(state, selection, parentId);
+            menu.dismiss();
+            await request?.create(kind);
+          },
+        ),
+      SelectionMenuItem(
+        getName: () => 'notionUi.linkDatabase'.tr(),
+        keywords: ['linked database', 'دیتابیس', 'دیتابیس مرتبط'],
+        icon: (_, selected, style) => SelectableSvgWidget(
+          data: FlowySvgs.slash_menu_icon_grid_s,
+          isSelected: selected,
+          style: style,
+        ),
+        handler: (state, menu, _) async {
+          final selection = state.selection;
+          final context = state.document.root.context;
+          if (selection == null || context == null || !context.mounted) return;
+          final request =
+              MobileDatabaseInsertion.capture(state, selection, parentId);
+          menu.dismiss();
+          await request?.link(context);
+        },
       ),
-      handler: (state, menu, _) async {
-        final selection = state.selection;
-        if (selection == null) return;
-        final request = MobileDatabaseInsertion.capture(state, selection, parentId);
-        menu.dismiss();
-        await request?.create(kind);
-      },
-    ),
-  SelectionMenuItem(
-    getName: () => 'notionUi.linkDatabase'.tr(),
-    keywords: ['linked database', 'دیتابیس', 'دیتابیس مرتبط'],
-    icon: (_, selected, style) => SelectableSvgWidget(
-      data: FlowySvgs.slash_menu_icon_grid_s, isSelected: selected, style: style,
-    ),
-    handler: (state, menu, _) async {
-      final selection = state.selection;
-      final context = state.document.root.context;
-      if (selection == null || context == null || !context.mounted) return;
-      final request = MobileDatabaseInsertion.capture(state, selection, parentId);
-      menu.dismiss();
-      await request?.link(context);
-    },
-  ),
-];
+    ];

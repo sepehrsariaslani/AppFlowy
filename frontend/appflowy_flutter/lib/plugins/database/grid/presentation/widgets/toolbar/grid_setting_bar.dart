@@ -60,7 +60,8 @@ class GridSettingBar extends StatelessWidget {
               !isListDatabaseView(view) &&
               !isTimelineDatabaseView(view) &&
               !isChartDatabaseView(view) &&
-              !isDashboardDatabaseView(view);
+              !isDashboardDatabaseView(view) &&
+              !isMapDatabaseView(view);
           return SizedBox(
             height: 20,
             child: Row(

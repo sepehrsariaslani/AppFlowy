@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/feed_page.dart';
+import 'package:appflowy/plugins/database/grid/presentation/map_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_page.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/shared/flowy_error_page.dart';
@@ -68,6 +69,16 @@ class MobileGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
 
     if (isTimelineDatabaseView(view)) {
       return TimelinePage(
+        key: _makeValueKey(controller),
+        view: view,
+        databaseController: controller,
+        initialRowId: initialRowId,
+        shrinkWrap: shrinkWrap,
+      );
+    }
+
+    if (isMapDatabaseView(view)) {
+      return MapPage(
         key: _makeValueKey(controller),
         view: view,
         databaseController: controller,
@@ -251,72 +262,73 @@ class _GridPageContentState extends State<GridPageContent> {
     return GridRowSelectionScope(
       controller: _rowSelectionController,
       child: GridInlineSubItems(
-        key: ValueKey(widget.view.id), viewId: widget.view.id,
-        child: BlocListener<GridBloc, GridState>(
-        listenWhen: (previous, current) => previous.rowInfos != current.rowInfos,
-        listener: (_, state) => _rowSelectionController.retainRows(
-          state.rowInfos.map((row) => row.rowId).toSet(),
-        ),
+        key: ValueKey(widget.view.id),
+        viewId: widget.view.id,
         child: BlocListener<GridBloc, GridState>(
           listenWhen: (previous, current) =>
-              previous.createdRow != current.createdRow,
-          listener: (context, state) {
-            if (state.createdRow == null || !state.openRowDetail) {
-              return;
-            }
-            final bloc = context.read<GridBloc>();
-            context.push(
-              MobileRowDetailPage.routeName,
-              extra: {
-                MobileRowDetailPage.argRowId: state.createdRow!.id,
-                MobileRowDetailPage.argDatabaseController:
-                    bloc.databaseController,
-              },
-            );
-            bloc.add(const GridEvent.resetCreatedRow());
-          },
-          child: Stack(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!widget.shrinkWrap)
-                    GridRowSelectionToolbar(
-                      controller: _rowSelectionController,
+              previous.rowInfos != current.rowInfos,
+          listener: (_, state) => _rowSelectionController.retainRows(
+            state.rowInfos.map((row) => row.rowId).toSet(),
+          ),
+          child: BlocListener<GridBloc, GridState>(
+            listenWhen: (previous, current) =>
+                previous.createdRow != current.createdRow,
+            listener: (context, state) {
+              if (state.createdRow == null || !state.openRowDetail) {
+                return;
+              }
+              final bloc = context.read<GridBloc>();
+              context.push(
+                MobileRowDetailPage.routeName,
+                extra: {
+                  MobileRowDetailPage.argRowId: state.createdRow!.id,
+                  MobileRowDetailPage.argDatabaseController:
+                      bloc.databaseController,
+                },
+              );
+              bloc.add(const GridEvent.resetCreatedRow());
+            },
+            child: Stack(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!widget.shrinkWrap)
+                      GridRowSelectionToolbar(
+                        controller: _rowSelectionController,
+                      ),
+                    if (!widget.shrinkWrap)
+                      GridSubItemsButton(onOpenRow: (id) {
+                        final bloc = context.read<GridBloc>();
+                        context.push(MobileRowDetailPage.routeName, extra: {
+                          MobileRowDetailPage.argRowId: id,
+                          MobileRowDetailPage.argDatabaseController:
+                              bloc.databaseController,
+                        });
+                      }),
+                    if (!widget.shrinkWrap) const GridTaskDependenciesButton(),
+                    if (!widget.shrinkWrap) const GridSprintsButton(),
+                    _GridHeader(
+                      contentScrollController: contentScrollController,
+                      reorderableController: reorderableController,
                     ),
-                  if (!widget.shrinkWrap)
-                    GridSubItemsButton(onOpenRow: (id) {
-                      final bloc = context.read<GridBloc>();
-                      context.push(MobileRowDetailPage.routeName, extra: {
-                        MobileRowDetailPage.argRowId: id,
-                        MobileRowDetailPage.argDatabaseController: bloc.databaseController,
-                      });
-                    }),
-                  if (!widget.shrinkWrap)
-                    const GridTaskDependenciesButton(),
-                  if (!widget.shrinkWrap)
-                    const GridSprintsButton(),
-                  _GridHeader(
-                    contentScrollController: contentScrollController,
-                    reorderableController: reorderableController,
-                  ),
-                  _GridRows(
-                    viewId: widget.view.id,
-                    scrollController: _scrollController,
-                  ),
-                ],
-              ),
-              if (!widget.shrinkWrap && isEditable)
-                PositionedDirectional(
-                  bottom: 16,
-                  end: 16,
-                  child: getGridFabs(context),
+                    _GridRows(
+                      viewId: widget.view.id,
+                      scrollController: _scrollController,
+                    ),
+                  ],
                 ),
-            ],
+                if (!widget.shrinkWrap && isEditable)
+                  PositionedDirectional(
+                    bottom: 16,
+                    end: 16,
+                    child: getGridFabs(context),
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -400,13 +412,21 @@ class _GridRows extends StatelessWidget {
     BuildContext context,
     GridState state,
   ) {
-    final editable = context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
+    final editable =
+        context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final isSelecting =
         GridRowSelectionScope.maybeOf(context)?.isSelecting ?? false;
     final hierarchy = InlineSubItemsScope.of(context);
-    final canReorder = editable && state.reorderable && !isSelecting && hierarchy?.hasHierarchy != true;
+    final canReorder = editable &&
+        state.reorderable &&
+        !isSelecting &&
+        hierarchy?.hasHierarchy != true;
     final rowsById = {for (final row in state.rowInfos) row.rowId: row};
-    final projected = hierarchy?.project(rowsById.keys).map((e) => rowsById[e.id]!).toList() ?? state.rowInfos.toList();
+    final projected = hierarchy
+            ?.project(rowsById.keys)
+            .map((e) => rowsById[e.id]!)
+            .toList() ??
+        state.rowInfos.toList();
     final children = projected.mapIndexed((index, rowInfo) {
       final child = _renderRow(
         context,
@@ -416,7 +436,9 @@ class _GridRows extends StatelessWidget {
       );
       return canReorder
           ? ReorderableDelayedDragStartListener(
-              key: ValueKey(rowInfo.rowMeta.id), index: index, child: child,
+              key: ValueKey(rowInfo.rowMeta.id),
+              index: index,
+              child: child,
             )
           : KeyedSubtree(key: ValueKey(rowInfo.rowMeta.id), child: child);
     }).toList();
@@ -432,7 +454,8 @@ class _GridRows extends StatelessWidget {
       onReorder: (fromIndex, newIndex) {
         if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
             !context.read<GridBloc>().state.reorderable ||
-            isSelecting || hierarchy?.hasHierarchy == true) {
+            isSelecting ||
+            hierarchy?.hasHierarchy == true) {
           return;
         }
         final toIndex = newIndex > fromIndex ? newIndex - 1 : newIndex;
@@ -443,10 +466,12 @@ class _GridRows extends StatelessWidget {
       },
       itemCount: children.length,
       itemBuilder: (context, index) => children[index],
-      footer: editable ? Padding(
-        padding: GridSize.footerContentInsets,
-        child: _AddRowButton(),
-      ) : null,
+      footer: editable
+          ? Padding(
+              padding: GridSize.footerContentInsets,
+              child: _AddRowButton(),
+            )
+          : null,
     );
   }
 
@@ -561,7 +586,8 @@ class _AddRowButton extends StatelessWidget {
         radius: radius,
         hoverColor: AFThemeExtension.of(context).lightGreyHover,
         onTap: () {
-          if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true) return;
+          if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true)
+            return;
           context.read<GridBloc>().add(const GridEvent.createRow());
         },
         leftIcon: FlowySvg(
@@ -583,6 +609,5 @@ double getMobileGridContentWidth(
     (field) => field.visibility != FieldVisibility.AlwaysHidden,
   );
   final horizontalPadding = leadingPadding ?? GridSize.horizontalHeaderPadding;
-  return (visibleFields.length + 1) * 200 +
-      horizontalPadding * 2;
+  return (visibleFields.length + 1) * 200 + horizontalPadding * 2;
 }
