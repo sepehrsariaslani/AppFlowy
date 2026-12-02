@@ -89,6 +89,7 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
       DatabaseSettingAction.showProjectSettings => ProjectDatabaseSettings(controller: databaseController),
       DatabaseSettingAction.showSubGroup => SubgroupView(controller: databaseController),
       DatabaseSettingAction.showGalleryLayout => GalleryViewSettingsPopover(
+          key: ObjectKey(databaseController),
           databaseController: databaseController,
         ),
     };

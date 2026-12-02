@@ -62,6 +62,7 @@ class MobileTabBarHeader extends StatelessWidget {
                           ? 'databaseList.layout'.tr()
                           : 'databaseGallery.layout'.tr(),
                       builder: (_) => GalleryViewSettingsPopover(
+                        key: ObjectKey(controller),
                         databaseController: controller,
                         useFullWidth: true,
                       ),

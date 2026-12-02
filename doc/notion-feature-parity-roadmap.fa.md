@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — بازخوانی تنظیمات List/Gallery در برنامه
+
+- پنجرهٔ تنظیمات Flutter حالا تغییر metadata نما را از `ViewListener` دنبال می‌کند؛ خواندن قدیمی با شمارنده کنار گذاشته می‌شود و هنگام ذخیره، بازخوانی تا پایان همان عملیات به تعویق می‌افتد. برای جابه‌جایی نما در کنترل‌های دسکتاپ و موبایل، پنجره با هویت controller کلیدگذاری می‌شود تا تعویض context نیز state قبلی را حمل نکند. در بازخوانی مجدد، وضعیت ویرایش از مجوز و قفل خوانده می‌شود و خطای ذخیره هنگام refresh حفظ می‌شود.
+- فایل‌های `frontend/appflowy_flutter/lib/plugins/database/grid/presentation/gallery_view_settings.dart`، `frontend/appflowy_flutter/lib/plugins/database/widgets/setting/database_setting_action.dart` و `frontend/appflowy_flutter/lib/plugins/database/tab_bar/mobile/mobile_tab_bar_header.dart` تغییر کردند. فقط parser دستور `dart format --output=none` و `git diff --check` بررسی شدند؛ تست، analyze، build و اجرای واقعی انجام نشدند.
+- بررسی سرور legacy: `update_page` ابتدا `get_folder`/`build_folder` را می‌خواند و سپس `update_workspace_folder_data` تغییر CRDT را جداگانه منتشر می‌کند. مقایسه در این فاصله تضمین اتمی در برابر نویسنده‌های دیگر یا clientهای offline ندارد. گام بعد: قرارداد server-side که در مسیر اصلی همگام‌سازی و برای همهٔ نویسنده‌ها اعمال شود و در client قدیمی fail-closed بماند؛ QA هم‌زمانی، مجوز، تعویض نما و دو دستگاه هنوز باز است.
+
+
 ## P04.01 — پایداری و دسترسی تنظیمات و پیش‌نمایش List وب
 
 - محدودهٔ cache تنظیمات به نشست، کاربر، فضای کاری و نما وابسته است؛ رویدادهای metadata، دسترسی و نشست آن را بی‌اعتبار می‌کنند و تا تأیید metadata پیش‌نمایش خاموش می‌ماند. نوشتن فقط کلیدهای تغییرکرده را حفظ و patch می‌کند، با بازخوانی و کنترل دوبارهٔ مجوز، قفل، نشست و تغییر مشاهده‌شدهٔ metadata؛ بین خواندن نهایی و نوشتن هنوز پنجرهٔ رقابت وجود دارد و این راهکار CAS سروری نیست.

@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/group_service.dart';
 import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -46,6 +47,11 @@ class _GalleryViewSettingsPopoverState
   String? _error;
   List<GroupSummaryPB> _groupSummaries = const [];
   final Set<String> _savingGroupIds = {};
+  late final ViewListener _viewListener = ViewListener(
+    viewId: widget.databaseController.viewId,
+  );
+  int _loadRevision = 0;
+  bool _refreshPending = false;
 
   bool get _disabled => _isSaving || !_loaded || !_editable;
   bool get _isList => isListDatabaseView(widget.databaseController.view);
@@ -85,15 +91,39 @@ class _GalleryViewSettingsPopoverState
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    _viewListener.start(onViewUpdated: (view) {
+      if (!mounted || view.id != widget.databaseController.viewId) return;
+      // Never let an older read overwrite a newer view notification.
+      _loadRevision++;
+      if (_isSaving) {
+        _refreshPending = true;
+      } else {
+        unawaited(_loadSettings());
+      }
+    });
+    unawaited(_loadSettings());
   }
 
-  Future<void> _loadSettings() async {
+  @override
+  void dispose() {
+    _loadRevision++;
+    unawaited(_viewListener.stop());
+    super.dispose();
+  }
+
+  void _refreshAfterSave() {
+    if (!mounted || !_refreshPending) return;
+    _refreshPending = false;
+    unawaited(_loadSettings(preserveError: true));
+  }
+
+  Future<void> _loadSettings({bool preserveError = false}) async {
+    final revision = ++_loadRevision;
     setState(() {
       _isLoading = true;
       _loaded = false;
       _editable = false;
-      _error = null;
+      if (!preserveError) _error = null;
     });
     try {
       final result = await ViewBackendService.getView(
@@ -112,7 +142,7 @@ class _GalleryViewSettingsPopoverState
         throw const FormatException('Invalid gallery metadata');
       }
       final editable = await _canEdit();
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _settings = GalleryViewSettings.fromExtra(view.extra);
         _listSettings = ListViewSettings.fromExtra(view.extra);
@@ -122,7 +152,7 @@ class _GalleryViewSettingsPopoverState
       });
       if (_hasGrouping) unawaited(_loadGroupSummaries());
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _error = _loadFailedMessage;
         _isLoading = false;
@@ -204,6 +234,7 @@ class _GalleryViewSettingsPopoverState
           _savingGroupIds.remove(summary.groupId);
           _isSaving = false;
         });
+        _refreshAfterSave();
       }
     }
   }
@@ -247,6 +278,8 @@ class _GalleryViewSettingsPopoverState
         _isSaving = false;
         _error = _saveFailedMessage;
       });
+    } finally {
+      _refreshAfterSave();
     }
   }
 
@@ -289,6 +322,8 @@ class _GalleryViewSettingsPopoverState
         _isSaving = false;
         _error = _saveFailedMessage;
       });
+    } finally {
+      _refreshAfterSave();
     }
   }
 
@@ -343,6 +378,8 @@ class _GalleryViewSettingsPopoverState
         _isSaving = false;
         _error = _saveFailedMessage;
       });
+    } finally {
+      _refreshAfterSave();
     }
   }
 
@@ -394,6 +431,8 @@ class _GalleryViewSettingsPopoverState
         _isSaving = false;
         _error = _saveFailedMessage;
       });
+    } finally {
+      _refreshAfterSave();
     }
   }
 
@@ -415,7 +454,7 @@ class _GalleryViewSettingsPopoverState
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(_error ?? _loadFailedMessage),
             TextButton(
-              onPressed: _loadSettings,
+              onPressed: () => _loadSettings(),
               child: Text('databaseGallery.previewRetry'.tr())),
           ]),
         ),
