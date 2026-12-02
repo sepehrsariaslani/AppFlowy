@@ -1230,7 +1230,7 @@ impl DatabaseEditor {
     if self.init_database_row(&row_id).await.is_err() { return RunStatus::Rejected; }
     let AutomationCondition::CheckboxEquals { field_id: condition_id, checked: expected } = &definition.condition;
     let AutomationAction::SetCheckbox { field_id: action_id, checked: desired } = &definition.action;
-    let old_row = {
+    let (old_row, status) = {
       let mut database = self.database.write().await;
       if !database.contains_row(&scope.view_id, &row_id) { return RunStatus::Rejected; }
       let Some(condition_field) = database.get_field(condition_id) else { return RunStatus::Rejected; };
@@ -1265,13 +1265,17 @@ impl DatabaseEditor {
         });
       }).await;
       let readback = database.get_cell(action_id, &row_id).await.cell;
-      if !readback.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked == *desired) {
-        return RunStatus::Uncertain;
-      }
-      old_row
+      let status = if readback.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked == *desired) {
+        RunStatus::Accepted
+      } else {
+        RunStatus::Uncertain
+      };
+      (old_row, status)
     };
+    // A write may have happened even if readback is uncertain. Preserve the
+    // normal row notification path so other open views can refresh.
     self.did_update_row(&scope.view_id, &row_id, action_id, Some(old_row)).await;
-    RunStatus::Accepted
+    status
   }
 
   /// Applies one changeset to a field across distinct rows.

@@ -922,3 +922,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — Quick capture: command palette صفحهٔ سند جدید را از عنوان/متن Markdown در فضای جاری می‌سازد و باز می‌کند؛ ترجمهٔ فارسی/انگلیسی و فرم responsive از AppFlowy theme استفاده می‌کنند. سیستم‌عامل/Share Extension، inbox مستقل و QA اجرایی باقی‌اند.
 
 - ۳ دسامبر — P11.01/02/03 (partial): قرارداد و اجرای native محدود Checkbox دستی در workspace محلی، کنترل native scope/lock و journal claim/result بدون retry خودکار؛ جزئیات و مرزهای QA در [سند P11](notion-p11-local-automation.fa.md). UI، codegen و integration/QA، scheduler، Cloud، webhook/email و secret store هنوز بازند؛ هیچ آیتم تکمیل اعلام نشده است.
+
+- ۳ دسامبر — P11: builder و تاریخچهٔ یک‌بارهٔ دستی در جزئیات ردیف Flutter desktop/mobile، ترجمهٔ fa/en-US، تاریخ جلالی و تأیید صریح، لغو قبل از dispatch؛ مسیر native متصل است. ثبت duplicate/uncertain بدون ارسال دوباره، کنترل عضویت ردیف و notification عادی حفظ شدند. تست و codegen و QA و build اجرا نشده‌اند؛ وب، trigger پایدار، scheduler، server ACL و integrations هنوز بسته نشده‌اند. [جزئیات](notion-p11-local-automation.fa.md).

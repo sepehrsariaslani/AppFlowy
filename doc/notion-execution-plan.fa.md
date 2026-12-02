@@ -811,3 +811,5 @@ flutter build macos --debug
 - ۲ دسامبر — Quick capture: فرمان searchable در command palette پنجرهٔ فارسی/انگلیسی با عنوان اختیاری و متن Markdown باز می‌کند؛ متن کامل به‌عنوان بدنهٔ یک سند جدید در فضای جاری ذخیره و همان صفحه باز می‌شود. جریان سیستم‌عامل/Share Extension و inbox مستقل باقی است؛ تست/analyze/build اجرا نشده‌اند.
 
 - ۳ دسامبر — P11.01/02/03 (partial): قرارداد و اجرای native محدود Checkbox دستی در workspace محلی، کنترل native scope/lock و journal claim/result بدون retry خودکار؛ جزئیات و مرزهای QA در [سند P11](notion-p11-local-automation.fa.md). UI، codegen و integration/QA، scheduler، Cloud، webhook/email و secret store هنوز بازند؛ هیچ آیتم تکمیل اعلام نشده است.
+
+- ۳ دسامبر — P11: builder و تاریخچهٔ یک‌بارهٔ دستی در جزئیات ردیف Flutter desktop/mobile، ترجمهٔ fa/en-US، تاریخ جلالی و تأیید صریح، لغو قبل از dispatch؛ مسیر native متصل است. ثبت duplicate/uncertain بدون ارسال دوباره، کنترل عضویت ردیف و notification عادی حفظ شدند. تست و codegen و QA و build اجرا نشده‌اند؛ وب، trigger پایدار، scheduler، server ACL و integrations هنوز بسته نشده‌اند. [جزئیات](notion-p11-local-automation.fa.md).

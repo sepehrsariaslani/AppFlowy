@@ -4643,5 +4643,38 @@
     "formula": "Formula",
     "rollup": "Rollup",
     "saveFailed": "Changes could not be saved."
+  },
+  "databaseAutomation": {
+    "title": "Manual row automation",
+    "scopeNote": "Local workspace and this row only. This one-shot rule runs with your confirmation; scheduling, cloud execution and external integrations are unavailable.",
+    "trigger": "Trigger",
+    "manual": "Manual button",
+    "condition": "When this condition is met",
+    "conditionField": "Condition checkbox property",
+    "checked": "Checked",
+    "action": "Perform this action",
+    "actionField": "Target checkbox property",
+    "confirm": "I confirm changing the target property on this row.",
+    "noCheckbox": "No editable checkbox properties were found.",
+    "preflight": "Checking access and properties; not submitted yet and can be cancelled.",
+    "dispatched": "Request submitted. The atomic row operation cannot be cancelled or reverted from this dialog after submission.",
+    "duplicate": "This run ID already exists. The operation was not dispatched again.",
+    "history": "Row history (local, last 20 runs)",
+    "historyError": "History could not be refreshed; reopen the dialog to check.",
+    "emptyHistory": "No runs have been recorded.",
+    "unavailable": "Local automation is unavailable for this row. Check access, lock, workspace or native support.",
+    "unknownTime": "Unknown time",
+    "close": "Close",
+    "cancel": "Cancel",
+    "runOnce": "Run once",
+    "status": {
+      "accepted": "Change confirmed in the native editor; durable storage and sync are not confirmed.",
+      "condition_not_met": "Condition was not met; nothing changed.",
+      "no_change": "The target already matched; nothing changed.",
+      "denied": "Execution access was not confirmed; stopped.",
+      "rejected": "Rule, row or properties were not confirmed; operation not run.",
+      "uncertain": "Result unknown. Check the row and history before creating a new run. No automatic retry.",
+      "storage_error": "Run ID could not be recorded; operation not dispatched."
+    }
   }
 }

@@ -2,6 +2,7 @@ import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/automations/local_automation_dialog.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_detail_bloc.dart';
@@ -251,6 +252,10 @@ class _RowDetailPageState extends State<RowDetailPage> {
         ),
         const HSpace(4),
       ],
+      LocalAutomationButton(
+        viewId: widget.rowController.viewId,
+        rowId: widget.rowController.rowId,
+      ),
       RowActionButton(rowController: widget.rowController),
     ];
   }

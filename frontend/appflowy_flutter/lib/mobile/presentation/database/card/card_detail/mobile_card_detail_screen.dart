@@ -8,6 +8,7 @@ import 'package:appflowy/mobile/presentation/widgets/flowy_mobile_quick_action_b
 import 'package:appflowy/plugins/database/application/cell/bloc/text_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/automations/local_automation_dialog.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_banner_bloc.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
@@ -509,6 +510,12 @@ class MobileRowDetailPageContentState
                         ],
                         const VSpace(8.0),
                         RowCommentButton(viewId: viewId, rowId: rowController.rowId),
+                        LocalAutomationButton(
+                          key: ValueKey(rowController.rowId),
+                          viewId: viewId,
+                          rowId: rowController.rowId,
+                          compact: false,
+                        ),
                         ValueListenableBuilder(
                           valueListenable: primaryFieldId,
                           builder: (context, primaryFieldId, child) {

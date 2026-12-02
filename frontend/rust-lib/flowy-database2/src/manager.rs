@@ -90,6 +90,11 @@ impl DatabaseManager {
       return Err(FlowyError::record_not_found());
     }
     let editor = self.get_or_init_database_editor(&database_id).await?;
+    if !editor.database.read().await.contains_row(
+      &definition.scope.view_id, &RowId::from(definition.scope.row_id.clone()),
+    ) {
+      return Err(FlowyError::record_not_found());
+    }
     let journal = Journal::new(&root, definition.scope.clone())
       .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
     let claim_journal = journal.clone();
@@ -100,6 +105,11 @@ impl DatabaseManager {
       Ok(Ok(ClaimResult::Existing(record))) => {
         // Do not expose a history record if the active account changed.
         self.user.authorize_local_automation(&definition.scope).await?;
+        if !editor.database.read().await.contains_row(
+          &definition.scope.view_id, &RowId::from(definition.scope.row_id.clone()),
+        ) {
+          return Err(FlowyError::record_not_found());
+        }
         return Ok(record);
       },
       _ => return Ok(RunRecord::new(definition.run_id, RunStatus::StorageError, 0)),
