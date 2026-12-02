@@ -33,6 +33,7 @@ class DatabaseViewSettingExtension extends StatelessWidget {
                   DatabaseViewSettingExtensionBloc(viewId: viewId),
               child: _DatabaseViewSettingContent(
                 fieldController: databaseController.fieldController,
+                databaseController: databaseController,
               ),
             );
           } else {
@@ -45,9 +46,13 @@ class DatabaseViewSettingExtension extends StatelessWidget {
 }
 
 class _DatabaseViewSettingContent extends StatelessWidget {
-  const _DatabaseViewSettingContent({required this.fieldController});
+  const _DatabaseViewSettingContent({
+    required this.fieldController,
+    required this.databaseController,
+  });
 
   final FieldController fieldController;
+  final DatabaseController databaseController;
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +71,16 @@ class _DatabaseViewSettingContent extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
             child: Row(
               children: [
-                SortMenu(fieldController: fieldController),
+                SortMenu(
+                  fieldController: fieldController,
+                  databaseController: databaseController,
+                ),
                 const HSpace(6),
                 Expanded(
-                  child: FilterMenu(fieldController: fieldController),
+                  child: FilterMenu(
+                    fieldController: fieldController,
+                    databaseController: databaseController,
+                  ),
                 ),
               ],
             ),

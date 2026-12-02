@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
+import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
+import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/view/view_cache.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -9,12 +13,14 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/group_listener.dart';
 import 'package:appflowy/plugins/database/domain/layout_service.dart';
 import 'package:appflowy/plugins/database/domain/layout_setting_listener.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 import 'defines.dart';
@@ -134,6 +140,11 @@ class DatabaseController {
   final Map<String, String> _formulaFields = {};
   final Map<String, RollupDefinition> _rollupFields = {};
   bool _protectAllRichTextFields = false;
+  List<DatabaseFilter> _computedFilters = [];
+  List<DatabaseSort> _computedSorts = [];
+  int _computedQueryRefreshEpoch = 0;
+  bool _isRefreshingComputedQuery = false;
+  bool _computedRowsSuppressed = false;
 
   String? formulaForField(String fieldId) => _formulaFields[fieldId];
 
@@ -143,12 +154,246 @@ class DatabaseController {
 
   bool isRollupField(String fieldId) => _rollupFields.containsKey(fieldId);
 
+  bool isComputedField(String fieldId) =>
+      isFormulaField(fieldId) || isRollupField(fieldId);
+
   /// Protects known computed backing cells and fails closed for this view when
   /// its computed metadata cannot be read safely.
   bool shouldProtectRichTextField(String fieldId) =>
       _protectAllRichTextFields ||
-      isFormulaField(fieldId) ||
-      isRollupField(fieldId);
+      isComputedField(fieldId);
+
+  /// Whether this field can be offered by the current filter/sort editor.
+  /// Computed fields use the raw-snapshot evaluator only in ungrouped Grid;
+  /// the native engine still reads only stored cells in other layouts.
+  bool isQueryUnsupportedField(String fieldId) {
+    if (isComputedField(fieldId)) return !_supportsLocalComputedQuery;
+    if (!_protectAllRichTextFields) return false;
+    return fieldController.getField(fieldId)?.fieldType == FieldType.RichText;
+  }
+
+  bool get _supportsLocalComputedQuery =>
+      databaseLayout == DatabaseLayoutPB.Grid &&
+      fieldController.groupSettings.isEmpty;
+
+  bool get hasUnsupportedGroupConfiguration =>
+      fieldController.groupSettings.any(
+        (setting) =>
+            isComputedField(setting.fieldId) ||
+            shouldProtectRichTextField(setting.fieldId),
+      );
+
+  bool get hasComputedQuery =>
+      _computedFilters.isNotEmpty || _computedSorts.isNotEmpty;
+
+  bool get hasUnsupportedComputedQuery =>
+      _hasNativeUnsupportedQuery ||
+      hasComputedQuery && !_supportsLocalComputedQuery;
+
+  bool get _hasNativeUnsupportedQuery =>
+      fieldController.nativeFilters
+          .any((filter) =>
+              isComputedField(filter.fieldId) ||
+              shouldProtectRichTextField(filter.fieldId)) ||
+      fieldController.nativeSorts
+          .any((sort) =>
+              isComputedField(sort.fieldId) ||
+              shouldProtectRichTextField(sort.fieldId));
+
+  /// Runs the computed part of a view query against one complete raw snapshot.
+  /// `candidateRows` should come from the normal database query, preserving
+  /// native filtering; computed filters/sorts are applied to these candidates.
+  Future<FlowyResult<ComputedQueryResult, FlowyError>> queryComputedRows({
+    required List<RowMetaPB> candidateRows,
+    required List<DatabaseFilter> filters,
+    required List<DatabaseSort> sorts,
+  }) async {
+    final snapshotResult = await _databaseViewBackendSvc.getRawRows();
+    return snapshotResult.fold(
+      (snapshot) async {
+        try {
+          return FlowyResult.success(await ComputedQueryService.apply(
+            databaseController: this,
+            snapshot: snapshot,
+            candidateRows: candidateRows,
+            filters: filters,
+            sorts: sorts,
+          ));
+        } catch (error) {
+          return FlowyResult.failure(FlowyError(msg: error.toString()));
+        }
+      },
+      (error) async => FlowyResult.failure(error),
+    );
+  }
+
+  Future<FlowyResult<void, FlowyError>> saveComputedFilter(
+    DatabaseFilter filter,
+  ) async {
+    if (filter is! TextFilter ||
+        !isComputedField(filter.fieldId) ||
+        !_supportsLocalComputedQuery) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+      );
+    }
+    final filters = [
+      ..._computedFilters.where((item) => item.filterId != filter.filterId),
+      filter,
+    ];
+    return _saveComputedQueries(filters: filters, sorts: _computedSorts);
+  }
+
+  Future<FlowyResult<void, FlowyError>> deleteComputedFilter(
+    String filterId,
+  ) {
+    final filters = _computedFilters
+        .where((filter) => filter.filterId != filterId)
+        .toList(growable: false);
+    return _saveComputedQueries(filters: filters, sorts: _computedSorts);
+  }
+
+  Future<FlowyResult<void, FlowyError>> saveComputedSort(
+    DatabaseSort sort,
+  ) async {
+    if (!isComputedField(sort.fieldId) || !_supportsLocalComputedQuery) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+      );
+    }
+    final sorts = [
+      ..._computedSorts.where((item) => item.sortId != sort.sortId),
+      sort,
+    ];
+    return _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+  }
+
+  Future<FlowyResult<void, FlowyError>> deleteComputedSort(String sortId) {
+    final sorts = _computedSorts
+        .where((sort) => sort.sortId != sortId)
+        .toList(growable: false);
+    return _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+  }
+
+  Future<FlowyResult<void, FlowyError>> deleteAllComputedSorts() =>
+      _saveComputedQueries(filters: _computedFilters, sorts: const []);
+
+  Future<FlowyResult<void, FlowyError>> reorderComputedSorts(
+    List<DatabaseSort> sorts,
+  ) =>
+      _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+
+  Future<FlowyResult<void, FlowyError>> _saveComputedQueries({
+    required List<DatabaseFilter> filters,
+    required List<DatabaseSort> sorts,
+  }) async {
+    final hadComputedQuery = hasComputedQuery;
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: viewId,
+      update: (extra) => ComputedQueryMetadata.write(
+        extra,
+        filters: filters,
+        sorts: sorts,
+      ),
+    );
+    return result.fold(
+      (_) async {
+        _computedFilters = List.unmodifiable(filters);
+        _computedSorts = List.unmodifiable(sorts);
+        fieldController.setComputedQueries(
+          filters: _computedFilters,
+          sorts: _computedSorts,
+        );
+        if (hasComputedQuery) {
+          unawaited(refreshComputedQueryRows());
+        } else if (hadComputedQuery) {
+          unawaited(_restoreNativeRows());
+        }
+        return FlowyResult.success(null);
+      },
+      (error) async => FlowyResult.failure(error),
+    );
+  }
+
+  Future<void> refreshComputedQueryRows() async {
+    if (_disposed) return;
+    if (!hasComputedQuery && !_hasNativeUnsupportedQuery) {
+      if (_computedRowsSuppressed) unawaited(_restoreNativeRows());
+      return;
+    }
+    final requestEpoch = ++_computedQueryRefreshEpoch;
+    if (!_supportsLocalComputedQuery || _hasNativeUnsupportedQuery) {
+      rowCache.replaceRows(const []);
+      _computedRowsSuppressed = true;
+      Log.error('databaseFilterTree.queryUnsupported'.tr());
+      return;
+    }
+    if (_isRefreshingComputedQuery) return;
+    _isRefreshingComputedQuery = true;
+    try {
+      final candidateResult = await _databaseViewBackendSvc.getReportRows();
+      if (_disposed || requestEpoch != _computedQueryRefreshEpoch) return;
+      final candidates = candidateResult.fold(
+        (result) => result.items,
+        (error) {
+          Log.error(error);
+          return null;
+        },
+      );
+      if (candidates == null) {
+        rowCache.replaceRows(const []);
+        _computedRowsSuppressed = true;
+        return;
+      }
+      final queryResult = await queryComputedRows(
+        candidateRows: candidates,
+        filters: fieldController.computedFilters,
+        sorts: fieldController.computedSorts,
+      );
+      if (_disposed || requestEpoch != _computedQueryRefreshEpoch) return;
+      queryResult.fold(
+        (result) {
+          rowCache.replaceRows(result.rows);
+          _computedRowsSuppressed = false;
+        },
+        (error) {
+          Log.error(error);
+          rowCache.replaceRows(const []);
+          _computedRowsSuppressed = true;
+        },
+      );
+    } finally {
+      _isRefreshingComputedQuery = false;
+      if (!_disposed && requestEpoch != _computedQueryRefreshEpoch) {
+        unawaited(refreshComputedQueryRows());
+      }
+    }
+  }
+
+  Future<void> _restoreNativeRows() async {
+    if (_disposed) return;
+    if (_hasNativeUnsupportedQuery) {
+      rowCache.replaceRows(const []);
+      _computedRowsSuppressed = true;
+      return;
+    }
+    final requestEpoch = ++_computedQueryRefreshEpoch;
+    final result = await _databaseViewBackendSvc.getReportRows();
+    if (_disposed ||
+        requestEpoch != _computedQueryRefreshEpoch ||
+        hasComputedQuery) {
+      return;
+    }
+    result.fold(
+      (rows) {
+        rowCache.replaceRows(rows.items);
+        _computedRowsSuppressed = false;
+      },
+      (error) {
+        Log.error(error);
+      },
+    );
+  }
 
   void _loadComputedFieldDefinitions(String rawExtra) {
     final result = ComputedFieldMetadata.readViewExtra(rawExtra);
@@ -173,11 +418,13 @@ class DatabaseController {
   void setFormulaField(String fieldId, String expression) {
     _formulaFields[fieldId] = expression;
     computedFieldsRevision.value++;
+    unawaited(refreshComputedQueryRows());
   }
 
   void setRollupField(String fieldId, RollupDefinition definition) {
     _rollupFields[fieldId] = definition;
     computedFieldsRevision.value++;
+    unawaited(refreshComputedQueryRows());
   }
 
   void setIsLoading(bool isLoading) => _isLoading.value = isLoading;
@@ -250,18 +497,74 @@ class DatabaseController {
             fieldIds: database.fields,
           );
           return fieldsOrFail.fold(
-            (fields) {
+            (fields) async {
+              try {
+                final queryMetadata = ComputedQueryMetadata.read(view.extra);
+                _computedFilters = queryMetadata.filters;
+                _computedSorts = queryMetadata.sorts;
+                fieldController.setComputedQueries(
+                  filters: _computedFilters,
+                  sorts: _computedSorts,
+                );
+                if (hasComputedQuery || _hasNativeUnsupportedQuery) {
+                  if (!_supportsLocalComputedQuery) {
+                    Log.error('databaseFilterTree.queryUnsupported'.tr());
+                    database.rows.clear();
+                    _computedRowsSuppressed = true;
+                  } else if (_hasNativeUnsupportedQuery) {
+                    Log.error('databaseFilterTree.queryUnsupported'.tr());
+                    database.rows.clear();
+                    _computedRowsSuppressed = true;
+                  } else {
+                    // Large databases initially return only row-order metadata
+                    // while the native loader hydrates rows in the background.
+                    // Fetch the complete native-filtered candidate set before
+                    // applying client-side computed filters and sorts.
+                    final candidatesResult =
+                        await _databaseViewBackendSvc.getReportRows();
+                    final candidates = candidatesResult.fold(
+                      (result) => result.items,
+                      (error) {
+                        Log.error(error);
+                        return null;
+                      },
+                    );
+                    if (candidates == null) {
+                      database.rows.clear();
+                    } else {
+                      final queryResult = await queryComputedRows(
+                        candidateRows: candidates,
+                        filters: _computedFilters,
+                        sorts: _computedSorts,
+                      );
+                      queryResult.fold(
+                        (result) {
+                          database.rows
+                            ..clear()
+                            ..addAll(result.rows);
+                        },
+                        (error) {
+                          Log.error(error);
+                          database.rows.clear();
+                          _computedRowsSuppressed = true;
+                        },
+                      );
+                    }
+                  }
+                }
+              } catch (error) {
+                return FlowyResult.failure(FlowyError(msg: error.toString()));
+              }
+
               // Notify the database is changed after the fields are loaded.
               // The database won't can't be used until the fields are loaded.
               for (final callback in _databaseCallbacks) {
                 callback.onDatabaseChanged?.call(database);
               }
               _viewCache.rowCache.setInitialRows(database.rows);
-              return Future(() async {
-                await _loadGroups();
-                await _loadLayoutSetting();
-                return FlowyResult.success(fields);
-              });
+              await _loadGroups();
+              await _loadLayoutSetting();
+              return FlowyResult.success(fields);
             },
             (err) {
               Log.error(err);
@@ -339,21 +642,47 @@ class DatabaseController {
   }
 
   Future<void> _loadGroups() async {
+    if (hasUnsupportedComputedQuery) {
+      Log.error('databaseFilterTree.queryUnsupported'.tr());
+      _clearUnsupportedGroups();
+      return;
+    }
     if (_usesPagedGroups) {
       // Gallery/List own summary loading so initial and invalidation reads share
       // one request generation and stale open responses cannot replace a refresh.
       return;
     }
 
+    if (hasUnsupportedGroupConfiguration) {
+      Log.error('databaseFilterTree.queryUnsupported'.tr());
+      _clearUnsupportedGroups();
+      return;
+    }
+
     final groupsResult = await _databaseViewBackendSvc.loadGroups();
     groupsResult.fold(
       (groups) {
+        if (hasUnsupportedGroupConfiguration) {
+          Log.error('databaseFilterTree.queryUnsupported'.tr());
+          _clearUnsupportedGroups();
+          return;
+        }
         for (final callback in _groupCallbacks) {
           callback.onGroupByField?.call(groups.items);
         }
       },
       (err) => Log.error(err),
     );
+  }
+
+  void _clearUnsupportedGroups() {
+    for (final callback in _groupCallbacks) {
+      if (_usesPagedGroups) {
+        callback.onGroupsInvalidated?.call();
+      } else {
+        callback.onGroupByField?.call(const []);
+      }
+    }
   }
 
   Future<void> _loadLayoutSetting() {
@@ -384,16 +713,19 @@ class DatabaseController {
         for (final callback in _databaseCallbacks) {
           callback.onRowsDeleted?.call(ids);
         }
+        unawaited(refreshComputedQueryRows());
       },
       onRowsUpdated: (ids, reason) {
         for (final callback in _databaseCallbacks) {
           callback.onRowsUpdated?.call(ids, reason);
         }
+        unawaited(refreshComputedQueryRows());
       },
       onRowsCreated: (ids) {
         for (final callback in _databaseCallbacks) {
           callback.onRowsCreated?.call(ids);
         }
+        unawaited(refreshComputedQueryRows());
       },
     );
     _viewCache.addListener(callbacks);
@@ -405,16 +737,19 @@ class DatabaseController {
         for (final callback in _databaseCallbacks) {
           callback.onFieldsChanged?.call(UnmodifiableListView(fields));
         }
+        unawaited(refreshComputedQueryRows());
       },
       onSorts: (sorts) {
         for (final callback in _databaseCallbacks) {
           callback.onSortsChanged?.call(sorts);
         }
+        unawaited(refreshComputedQueryRows());
       },
       onFilters: (filters) {
         for (final callback in _databaseCallbacks) {
           callback.onFiltersChanged?.call(filters);
         }
+        unawaited(refreshComputedQueryRows());
       },
     );
   }
@@ -424,6 +759,12 @@ class DatabaseController {
       onNumOfGroupsChanged: (result) {
         result.fold(
           (changeset) {
+            if (hasUnsupportedGroupConfiguration ||
+                hasUnsupportedComputedQuery) {
+              _clearUnsupportedGroups();
+              return;
+            }
+            unawaited(refreshComputedQueryRows());
             if (_usesPagedGroups) {
               for (final callback in _groupCallbacks) {
                 callback.onGroupsInvalidated?.call();
@@ -455,6 +796,12 @@ class DatabaseController {
       onGroupByNewField: (result) {
         result.fold(
           (groups) {
+            if (hasUnsupportedGroupConfiguration ||
+                hasUnsupportedComputedQuery) {
+              _clearUnsupportedGroups();
+              return;
+            }
+            unawaited(refreshComputedQueryRows());
             if (_usesPagedGroups) {
               for (final callback in _groupCallbacks) {
                 callback.onGroupsInvalidated?.call();

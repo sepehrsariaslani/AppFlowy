@@ -153,6 +153,29 @@ class RowList {
     }
   }
 
+  void replaceRows(
+    List<RowMetaPB> rowMetas,
+    RowInfo Function(RowMetaPB) builder,
+  ) {
+    final nextRows = <RowInfo>[];
+    final nextById = HashMap<RowId, RowInfo>();
+    for (final rowMeta in rowMetas) {
+      final rowInfo = rowInfoByRowId[rowMeta.id];
+      final nextInfo = rowInfo ?? builder(rowMeta);
+      if (rowInfo != null) rowInfo.updateRowMeta(rowMeta);
+      if (nextById.containsKey(rowMeta.id)) continue;
+      nextRows.add(nextInfo);
+      nextById[rowMeta.id] = nextInfo;
+    }
+    for (final oldRow in rowInfoByRowId.values.toSet()) {
+      if (!nextById.containsKey(oldRow.rowId)) oldRow.dispose();
+    }
+    _rowInfos = nextRows;
+    rowInfoByRowId
+      ..clear()
+      ..addAll(nextById);
+  }
+
   void moveRow(RowId rowId, int oldIndex, int newIndex) {
     final index = _rowInfos.indexWhere(
       (rowInfo) => rowInfo.rowId == rowId,

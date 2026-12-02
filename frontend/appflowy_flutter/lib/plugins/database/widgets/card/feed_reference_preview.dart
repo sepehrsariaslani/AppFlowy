@@ -14,6 +14,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
@@ -300,6 +301,11 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
             : ComputedFieldMetadata.computedFieldIds(
                 jsonDecode(view.extra),
               );
+        final computedQueries = ComputedQueryMetadata.read(view.extra);
+        if (computedQueries.filters.isNotEmpty ||
+            computedQueries.sorts.isNotEmpty) {
+          throw StateError('Computed query is unsupported in a reference preview');
+        }
         final visibility = {
           for (final setting in settingsResult.getOrThrow())
             setting.fieldId: setting.visibility,
@@ -336,6 +342,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
           final settings = layoutResult.getOrThrow();
           hideUngrouped = settings.hasBoard() && settings.board.hideUngroupedColumn;
           final groups = groupResult.getOrThrow().items;
+          if (groups.any((group) => computed.contains(group.fieldId))) {
+            throw StateError('A computed property cannot group this view');
+          }
           final fieldById = {for (final field in fieldsResult.getOrThrow()) field.id: field};
           visibleGroups = groups.where((group) {
             final field = fieldById[group.fieldId];

@@ -66,6 +66,11 @@ class DatabaseGroupBloc extends Bloc<DatabaseGroupEvent, DatabaseGroupState> {
             FieldType fieldType, [
             List<int>? settingContent,
           ]) async {
+            if (_databaseController.isComputedField(fieldId) ||
+                _databaseController.shouldProtectRichTextField(fieldId)) {
+              Log.error('Refusing to group by a computed or protected field');
+              return;
+            }
             final result = await _groupBackendSvc.groupByField(
               fieldId: fieldId,
               settingContent: settingContent ?? [],

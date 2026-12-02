@@ -4057,6 +4057,7 @@
     "deleteGroup": "Delete group",
     "deleteGroupConfirm": "Delete this group and all its conditions?",
     "unsupported": "This condition cannot be edited in this version.",
+    "queryUnsupported": "This property cannot be filtered or sorted yet. Remove the saved filter or sort.",
     "deleteCondition": "Delete condition",
     "failed": "Filter update failed.",
     "cancel": "Cancel",

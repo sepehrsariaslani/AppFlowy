@@ -92,6 +92,20 @@ class RowCache {
     _pendingVisibilityChanges.clear();
   }
 
+  /// Replaces the visible result of a client-evaluated query while retaining
+  /// row controllers for rows that remain in the result.
+  void replaceRows(List<RowMetaPB> rows) {
+    final nextIds = rows.map((row) => row.id).toSet();
+    for (final rowInfo in _rowList.rowInfoByRowId.values.toSet()) {
+      if (!nextIds.contains(rowInfo.rowId)) {
+        _cellMemCache.removeRow(rowInfo.rowId);
+      }
+    }
+    _rowList.replaceRows(rows, buildGridRow);
+    _isInitialRows = true;
+    _changedNotifier?.receive(const ChangedReason.setInitialRows());
+  }
+
   void setRowMeta(RowMetaPB rowMeta) {
     final rowInfo = _rowList.get(rowMeta.id);
     if (rowInfo != null) {

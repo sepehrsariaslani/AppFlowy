@@ -64,9 +64,14 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
       if (!await widget.source.authorize() || !mounted || revision != _revision) return;
       final result = await DatabaseViewBackendService(viewId: widget.view.id).loadGroups();
       if (result.isFailure) throw StateError('Groups unavailable');
+      final groups = result.getOrThrow().items;
+      if (groups.any((group) =>
+          widget.source.computedFieldIds.contains(group.fieldId))) {
+        throw StateError('A computed property cannot group this view');
+      }
       final writable = await canWriteView(widget.view.id);
       if (!await widget.source.authorize() || !mounted || revision != _revision) return;
-      setState(() { _groups = result.getOrThrow().items; _canMove = writable; });
+      setState(() { _groups = groups; _canMove = writable; });
     } catch (_) {
       if (mounted && revision == _revision) setState(() => _groupError = true);
     }

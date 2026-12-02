@@ -17,6 +17,8 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          .event(DatabaseEvent::GetDatabaseData, get_database_data_handler)
          .event(DatabaseEvent::GetDatabaseId, get_database_id_handler)
          .event(DatabaseEvent::GetDatabaseSetting, get_database_setting_handler)
+         .event(DatabaseEvent::GetAllRows, get_all_rows_handler)
+         .event(DatabaseEvent::GetAllRawRows, get_all_raw_rows_handler)
          .event(DatabaseEvent::UpdateDatabaseSetting, update_database_setting_handler)
          .event(DatabaseEvent::GetAllFilters, get_all_filters_handler)
          .event(DatabaseEvent::GetAllSorts, get_all_sorts_handler)
@@ -412,6 +414,10 @@ pub enum DatabaseEvent {
 
   #[event(input = "DatabaseViewIdPB", output = "RepeatedRowMetaPB")]
   GetAllRows = 177,
+
+  /// Returns a revisioned, unfiltered snapshot containing every row's typed raw cells.
+  #[event(input = "DatabaseViewIdPB", output = "RawDatabaseRowsPB")]
+  GetAllRawRows = 179,
 
   #[event(input = "DatabaseViewIdPB", output = "DatabaseExportDataPB")]
   ExportRawDatabaseData = 178,

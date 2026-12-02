@@ -35,12 +35,14 @@ class MobileDatabaseControls extends StatelessWidget {
           create: (context) => FilterEditorBloc(
             viewId: controller.viewId,
             fieldController: controller.fieldController,
+            databaseController: controller,
           ),
         ),
         BlocProvider<SortEditorBloc>(
           create: (context) => SortEditorBloc(
             viewId: controller.viewId,
             fieldController: controller.fieldController,
+            databaseController: controller,
           ),
         ),
       ],

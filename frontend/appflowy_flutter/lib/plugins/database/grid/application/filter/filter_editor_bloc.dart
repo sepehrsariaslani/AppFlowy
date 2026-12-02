@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
@@ -8,19 +9,28 @@ import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:nanoid/non_secure.dart';
 
 part 'filter_editor_bloc.freezed.dart';
 
 class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
-  FilterEditorBloc({required this.viewId, required this.fieldController})
+  FilterEditorBloc({
+    required this.viewId,
+    required this.fieldController,
+    this.databaseController,
+  })
       : _filterBackendSvc = FilterBackendService(viewId: viewId),
         super(
           FilterEditorState.initial(
             viewId,
             fieldController.filters,
-            _getCreatableFilter(fieldController.fieldInfos),
+            _getCreatableFilter(
+              fieldController.fieldInfos,
+              databaseController,
+            ),
           ),
         ) {
     _dispatch();
@@ -29,6 +39,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
 
   final String viewId;
   final FieldController fieldController;
+  final DatabaseController? databaseController;
   final FilterBackendService _filterBackendSvc;
 
   void Function(List<DatabaseFilter>)? _onFilterFn;
@@ -44,17 +55,38 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
           didReceiveFields: (List<FieldInfo> fields) {
             emit(
               state.copyWith(
-                fields: _getCreatableFilter(fields),
+                fields: _getCreatableFilter(fields, databaseController),
               ),
             );
           },
           createFilter: (field) {
+            if (isQueryUnsupportedField(field)) return;
+            if (databaseController?.isComputedField(field.id) == true) {
+              return _createComputedFilter(field);
+            }
             return _createDefaultFilter(null, field);
           },
           changeFilteringField: (filterId, field) {
+            if (isQueryUnsupportedField(field)) return;
+            if (databaseController?.isComputedField(field.id) == true) {
+              return _changeToComputedFilter(filterId, field);
+            }
+            if (fieldController.computedFilters
+                .any((filter) => filter.filterId == filterId)) {
+              return _changeToNativeFilter(filterId, field);
+            }
             return _createDefaultFilter(filterId, field);
           },
           updateFilter: (filter) {
+            if (fieldController.computedFilters
+                .any((item) => item.filterId == filter.filterId)) {
+              return databaseController!.saveComputedFilter(filter);
+            }
+            if (databaseController?.isComputedField(filter.fieldId) == true) {
+              if (filter is! TextFilter) return;
+              return _migrateLegacyComputedFilter(filter);
+            }
+            if (isQueryUnsupportedFieldId(filter.fieldId)) return;
             return _filterBackendSvc.updateFilter(
               filterId: filter.filterId,
               fieldId: filter.fieldId,
@@ -63,6 +95,10 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
             );
           },
           deleteFilter: (filterId) async {
+            if (fieldController.computedFilters
+                .any((filter) => filter.filterId == filterId)) {
+              return databaseController!.deleteComputedFilter(filterId);
+            }
             return _filterBackendSvc.deleteFilter(filterId: filterId);
           },
         );
@@ -83,7 +119,19 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       onFilters: _onFilterFn,
       onReceiveFields: _onFieldFn,
     );
+    databaseController?.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
   }
+
+  void _onComputedFieldsChanged() {
+    add(FilterEditorEvent.didReceiveFields(fieldController.fieldInfos));
+  }
+
+  bool isQueryUnsupportedField(FieldInfo field) =>
+      databaseController?.isQueryUnsupportedField(field.id) == true;
+
+  bool isQueryUnsupportedFieldId(String fieldId) =>
+      databaseController?.isQueryUnsupportedField(fieldId) == true;
 
   @override
   Future<void> close() async {
@@ -95,20 +143,134 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
       fieldController.removeListener(onFieldsListener: _onFieldFn!);
       _onFieldFn = null;
     }
+    databaseController?.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     return super.close();
   }
 
   Future<FlowyResult<void, FlowyError>> createChildFilter(
     String parentFilterId,
     FieldInfo field,
-  ) =>
-      _createDefaultFilter(null, field, parentFilterId: parentFilterId);
+  ) {
+    if (isQueryUnsupportedField(field)) {
+      return Future.value(
+        FlowyResult.failure(
+          FlowyError(msg: 'Computed field query is unsupported'),
+        ),
+      );
+    }
+    if (databaseController?.isComputedField(field.id) == true) {
+      return Future.value(FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.unsupported'.tr()),
+      ));
+    }
+    return _createDefaultFilter(null, field, parentFilterId: parentFilterId);
+  }
+
+  Future<FlowyResult<void, FlowyError>> _createComputedFilter(
+    FieldInfo field, {
+    String? filterId,
+  }) {
+    final controller = databaseController;
+    if (controller == null) {
+      return Future.value(
+        FlowyResult.failure(
+          FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+        ),
+      );
+    }
+    return controller.saveComputedFilter(
+      TextFilter(
+        filterId: filterId ?? nanoid(8),
+        fieldId: field.id,
+        fieldType: FieldType.RichText,
+        condition: TextFilterConditionPB.TextContains,
+        content: '',
+      ),
+    );
+  }
+
+  Future<FlowyResult<void, FlowyError>> _changeToComputedFilter(
+    String filterId,
+    FieldInfo field,
+  ) async {
+    if (_isNestedFilter(filterId)) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.unsupported'.tr()),
+      );
+    }
+    final previous = fieldController.nativeFilters
+        .where((filter) => filter.filterId == filterId)
+        .firstOrNull;
+    final previousComputed = fieldController.computedFilters
+        .where((filter) => filter.filterId == filterId)
+        .firstOrNull;
+    final computedFilterId = previousComputed?.filterId ?? nanoid(8);
+    final saved = await _createComputedFilter(
+      field,
+      filterId: computedFilterId,
+    );
+    if (saved.isFailure || previous == null) return saved;
+    final deleted = await _filterBackendSvc.deleteFilter(filterId: filterId);
+    if (deleted.isFailure) {
+      await databaseController!.deleteComputedFilter(computedFilterId);
+    }
+    return deleted;
+  }
+
+  bool _isNestedFilter(String filterId) {
+    bool visit(FilterPB node, bool nested) {
+      if (node.id == filterId) return nested;
+      return node.children.any((child) => visit(child, true));
+    }
+
+    return fieldController.filterTree.any((root) => visit(root, false));
+  }
+
+  Future<FlowyResult<void, FlowyError>> _changeToNativeFilter(
+    String filterId,
+    FieldInfo field,
+  ) async {
+    final removed = await databaseController!.deleteComputedFilter(filterId);
+    if (removed.isFailure) return removed;
+    return _createDefaultFilter(filterId, field);
+  }
+
+  Future<FlowyResult<void, FlowyError>> _migrateLegacyComputedFilter(
+    TextFilter filter,
+  ) async {
+    if (_isNestedFilter(filter.filterId)) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.unsupported'.tr()),
+      );
+    }
+    final controller = databaseController;
+    if (controller == null) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+      );
+    }
+    final saved = await controller.saveComputedFilter(filter);
+    if (saved.isFailure) return saved;
+    final removed = await _filterBackendSvc.deleteFilter(
+      filterId: filter.filterId,
+    );
+    if (removed.isFailure) {
+      await controller.deleteComputedFilter(filter.filterId);
+    }
+    return removed;
+  }
 
   Future<FlowyResult<void, FlowyError>> _createDefaultFilter(
     String? filterId,
     FieldInfo field, {
     String? parentFilterId,
   }) async {
+    if (isQueryUnsupportedField(field)) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'Computed field query is unsupported'),
+      );
+    }
     final fieldId = field.id;
     switch (field.fieldType) {
       case FieldType.Checkbox:
@@ -235,10 +397,16 @@ class FilterEditorState with _$FilterEditorState {
       );
 }
 
-List<FieldInfo> _getCreatableFilter(List<FieldInfo> fieldInfos) {
+List<FieldInfo> _getCreatableFilter(
+  List<FieldInfo> fieldInfos,
+  DatabaseController? databaseController,
+) {
   final List<FieldInfo> creatableFields = List.from(fieldInfos);
   creatableFields.retainWhere(
-    (field) => field.fieldType.canCreateFilter && !field.isGroupField,
+    (field) =>
+        field.fieldType.canCreateFilter &&
+        !field.isGroupField &&
+        databaseController?.isQueryUnsupportedField(field.id) != true,
   );
   return creatableFields;
 }

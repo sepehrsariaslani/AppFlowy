@@ -190,8 +190,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   List<FieldInfo> _filterFields(List<FieldInfo> fields) => fields.where((field) =>
-      !(widget.databaseController?.isFormulaField(field.id) ?? false) &&
-      !(widget.databaseController?.isRollupField(field.id) ?? false) &&
+      !(widget.databaseController?.shouldProtectRichTextField(field.id) ?? false) &&
       !widget.sourceComputedFieldIds.contains(field.id)).toList();
 
   void _onComputedFieldsChanged() {
