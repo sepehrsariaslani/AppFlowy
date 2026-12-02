@@ -94,7 +94,7 @@ class _NotificationButtonState extends State<NotificationButton> {
             ),
           ),
           Align(
-            alignment: Alignment.topRight,
+            alignment: AlignmentDirectional.topEnd,
             child: NumberedRedDot.desktop(),
           ),
         ],

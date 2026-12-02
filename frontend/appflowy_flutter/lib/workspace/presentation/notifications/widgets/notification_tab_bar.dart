@@ -48,7 +48,7 @@ class NotificationTabBar extends StatelessWidget {
 
     return Container(
       height: height,
-      padding: const EdgeInsets.only(left: 16),
+      padding: const EdgeInsetsDirectional.only(start: 16),
       child: TabBar(
         controller: tabController,
         tabs: tabs.map((e) => Tab(text: e.tr)).toList(),
@@ -56,7 +56,7 @@ class NotificationTabBar extends StatelessWidget {
         isScrollable: true,
         labelStyle: labelStyle,
         labelColor: baseStyle?.color,
-        labelPadding: const EdgeInsets.only(right: 20),
+        labelPadding: const EdgeInsetsDirectional.only(end: 20),
         unselectedLabelStyle: unselectedLabelStyle,
         overlayColor: WidgetStateProperty.all(Colors.transparent),
         indicator: const RoundUnderlineTabIndicator(
