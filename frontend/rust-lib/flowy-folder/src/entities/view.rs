@@ -510,6 +510,11 @@ pub struct UpdateViewPayloadPB {
   //  - line_height_layout: "small" or "normal" or "large"
   //  - font_layout: "small", or "normal", or "large"
   pub extra: Option<String>,
+
+  /// Optional optimistic precondition for updating `extra` in the local folder.
+  /// An empty string represents the absence of existing metadata.
+  #[pb(index = 8, one_of)]
+  pub expected_extra: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -521,6 +526,7 @@ pub struct UpdateViewParams {
   pub layout: Option<ViewLayout>,
   pub is_favorite: Option<bool>,
   pub extra: Option<String>,
+  pub expected_extra: Option<String>,
 }
 
 impl TryInto<UpdateViewParams> for UpdateViewPayloadPB {
@@ -549,6 +555,7 @@ impl TryInto<UpdateViewParams> for UpdateViewPayloadPB {
       is_favorite,
       layout: self.layout.map(|ty| ty.into()),
       extra: self.extra,
+      expected_extra: self.expected_extra,
     })
   }
 }

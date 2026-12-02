@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — شرط مقدار قبلی metadata در دستگاه
+
+- زیرساخت metadata: درخواست UpdateView یک precondition اختیاری expected_extra دریافت می‌کند؛ Flutter مقدار قبلی ViewPB.extra را می‌فرستد و Rust مقایسه و update را زیر همان folder write lock انجام می‌دهد؛ ناسازگاری، Conflict بازمی‌گرداند. این فقط مسیرهای manager با همان lock را پوشش می‌دهد؛ همگام‌سازی و CAS واقعی چنددستگاهی/Cloud و backend قدیمی هنوز ایمن فرض نمی‌شوند. کد generated protobuf باید در build بعدی دوباره تولید شود؛ تست/build/runtime اجرا نشده‌اند.
+- فایل‌های `frontend/rust-lib/flowy-folder/src/entities/view.rs`، `manager.rs`، `flowy-core/src/deps_resolve/folder_deps/mod.rs` و `frontend/appflowy_flutter/lib/workspace/application/view/view_service.dart` تغییر کردند. بررسی نحو Dart/Rust و `git diff --check` انجام شد؛ generate protobuf، تست، analyze و build اجرا نشدند. گام بعد: قرارداد مشترک server-side برای compare-and-swap و روشن‌کردن توانایی backend پیش از اتکا به شرط در کلاینت‌های مختلط.
+
+
 ## P04.01 — جلد صفحه در List وب
 
 - وب: List بومی اکنون جلد موجود صفحه را با GalleryPreview و مسیر تصویر احراز‌شده به‌صورت thumbnail کنار عنوان نشان می‌دهد؛ show_cover در layout_settings[4] per-view فعال/غیرفعال می‌شود، غیبت کلید پیش‌فرض true است و metadata خراب، حالت فقط‌خواندنی و history جلوی نوشتن را می‌گیرند. تغییرها در undo و sync فعلی Yjs ثبت می‌شوند؛ اتصال تنظیمات به List سفارشی Flutter و QA اجرایی/مجوز هنوز باز است.

@@ -23,3 +23,7 @@
 ## جلد صفحه در List بومی وب
 
 در وب `layout_settings[4].show_cover` در کنار `show_icon` خوانده و با دکمهٔ مستقل ذخیره می‌شود. در صورت وجود cover، thumbnail با renderer موجود Gallery و منبع تصویر احراز‌شده نمایش می‌یابد. نبود کلید مقدار true دارد؛ دادهٔ نادرست بازنویسی نمی‌شود و کلید ناسالم مانع تغییر کلید سالم دیگر نیست. این تنظیمات با Flutter Grid-backed همگام نیستند؛ اجرای واقعی و سازگاری سرور هنوز بررسی نشده است.
+
+## شرط هم‌زمانی محلی در Flutter/Rust
+
+زیرساخت metadata: درخواست UpdateView یک precondition اختیاری expected_extra دریافت می‌کند؛ Flutter مقدار قبلی ViewPB.extra را می‌فرستد و Rust مقایسه و update را زیر همان folder write lock انجام می‌دهد؛ ناسازگاری، Conflict بازمی‌گرداند. این فقط مسیرهای manager با همان lock را پوشش می‌دهد؛ همگام‌سازی و CAS واقعی چنددستگاهی/Cloud و backend قدیمی هنوز ایمن فرض نمی‌شوند. کد generated protobuf باید در build بعدی دوباره تولید شود؛ تست/build/runtime اجرا نشده‌اند. این precondition به API وب یا سرور تجاری اضافه نشده و خود به‌خود دو قالب List را یکسان نمی‌کند.

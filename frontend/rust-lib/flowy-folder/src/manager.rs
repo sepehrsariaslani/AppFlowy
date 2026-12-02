@@ -1198,14 +1198,24 @@ impl FolderManager {
   /// Update the view with the given params.
   #[tracing::instrument(level = "trace", skip(self), err)]
   pub async fn update_view_with_params(&self, params: UpdateViewParams) -> FlowyResult<()> {
+    let UpdateViewParams {
+      view_id,
+      name,
+      desc,
+      layout,
+      is_favorite,
+      extra,
+      expected_extra,
+      ..
+    } = params;
     self
-      .update_view(&params.view_id, true, |update| {
+      .update_view(&view_id, true, expected_extra.as_deref(), |update| {
         update
-          .set_name_if_not_none(params.name)
-          .set_desc_if_not_none(params.desc)
-          .set_layout_if_not_none(params.layout)
-          .set_favorite_if_not_none(params.is_favorite)
-          .set_extra_if_not_none(params.extra)
+          .set_name_if_not_none(name)
+          .set_desc_if_not_none(desc)
+          .set_layout_if_not_none(layout)
+          .set_favorite_if_not_none(is_favorite)
+          .set_extra_if_not_none(extra)
           .done()
       })
       .await
@@ -1218,7 +1228,7 @@ impl FolderManager {
     params: UpdateViewIconParams,
   ) -> FlowyResult<()> {
     self
-      .update_view(&params.view_id, true, |update| {
+      .update_view(&params.view_id, true, None, |update| {
         update.set_icon(params.icon).done()
       })
       .await
@@ -1230,7 +1240,7 @@ impl FolderManager {
   #[tracing::instrument(level = "debug", skip(self), err)]
   pub async fn lock_view(&self, view_id: &str) -> FlowyResult<()> {
     self
-      .update_view(view_id, false, |update| {
+      .update_view(view_id, false, None, |update| {
         update.set_page_lock_status(true).done()
       })
       .await
@@ -1240,7 +1250,7 @@ impl FolderManager {
   #[tracing::instrument(level = "debug", skip(self), err)]
   pub async fn unlock_view(&self, view_id: &str) -> FlowyResult<()> {
     self
-      .update_view(view_id, false, |update| {
+      .update_view(view_id, false, None, |update| {
         update.set_page_lock_status(false).done()
       })
       .await
@@ -2274,12 +2284,21 @@ impl FolderManager {
   ///
   /// If the check_locked is true, it will check the lock status of the view. If the view is locked,
   /// it will return an error.
-  async fn update_view<F>(&self, view_id: &str, check_locked: bool, f: F) -> FlowyResult<()>
+  async fn update_view<F>(
+    &self,
+    view_id: &str,
+    check_locked: bool,
+    expected_extra: Option<&str>,
+    f: F,
+  ) -> FlowyResult<()>
   where
     F: FnOnce(ViewUpdate) -> Option<View>,
   {
     let workspace_id = self.user.workspace_id()?;
     let value = match self.mutex_folder.load_full() {
+      None if expected_extra.is_some() => {
+        return Err(FlowyError::internal().with_context("Folder is not initialized"));
+      },
       None => None,
       Some(lock) => {
         let mut folder = lock.write().await;
@@ -2290,7 +2309,19 @@ impl FolderManager {
           return Err(FlowyError::view_is_locked());
         }
 
+        // Serialize the comparison and mutation with manager writes that use
+        // this folder lock. Remote replicas still need a server-side CAS.
+        if let Some(expected) = expected_extra {
+          let current = old_view.as_ref().ok_or_else(FlowyError::record_not_found)?;
+          if current.extra.as_deref().unwrap_or_default() != expected {
+            return Err(FlowyError::new(ErrorCode::Conflict, "View metadata changed"));
+          }
+        }
+
         let new_view = folder.update_view(view_id, f);
+        if expected_extra.is_some() && new_view.is_none() {
+          return Err(FlowyError::record_not_found());
+        }
 
         Some((old_view, new_view))
       },

@@ -159,6 +159,7 @@ impl FolderViewEdit for FolderServiceImpl {
               layout: None,
               is_favorite: None,
               extra: None,
+              expected_extra: None,
             })
             .await?;
         }

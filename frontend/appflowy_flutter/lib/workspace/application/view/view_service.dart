@@ -189,6 +189,7 @@ class ViewBackendService {
     String? name,
     bool? isFavorite,
     String? extra,
+    String? expectedExtra,
   }) {
     final payload = UpdateViewPayloadPB.create()..viewId = viewId;
 
@@ -202,6 +203,9 @@ class ViewBackendService {
 
     if (extra != null) {
       payload.extra = extra;
+    }
+    if (expectedExtra != null) {
+      payload.expectedExtra = expectedExtra;
     }
 
     return FolderEventUpdateView(payload).send();
@@ -232,7 +236,11 @@ class ViewBackendService {
 
           final extra = Map<String, dynamic>.from(decoded);
           update(extra);
-          return await updateView(viewId: viewId, extra: jsonEncode(extra));
+          return await updateView(
+            viewId: viewId,
+            extra: jsonEncode(extra),
+            expectedExtra: currentView.extra,
+          );
         } catch (error) {
           Log.error('Failed to update page metadata: $error');
           return FlowyResult.failure(
@@ -244,8 +252,9 @@ class ViewBackendService {
   }
 
   /// Serializes read-modify-write updates to [ViewPB.extra] within this Dart
-  /// isolate. Writes from other clients still require backend transaction or
-  /// compare-and-swap semantics.
+  /// isolate. A matching Rust backend also compares the previously read extra
+  /// against manager writes under the folder lock. Other clients and older
+  /// backends require server-side CAS/version negotiation for conflict safety.
   static Future<T> _withViewExtraUpdateLock<T>(
     String viewId,
     Future<T> Function() update,
