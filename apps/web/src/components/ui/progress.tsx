@@ -16,7 +16,7 @@ const progressVariants = cva(
         primary: '',
       },
       isIndeterminate: {
-        true: 'animate-progress-container',
+        true: 'animate-progress-container motion-reduce:animate-none',
         false: '',
       },
     },
@@ -44,7 +44,7 @@ const circleVariants = cva(
 );
 
 const progressCircleVariants = cva(
-  'fill-fill-content transition-all h-5 w-5',
+  'fill-fill-content motion-safe:transition-all h-5 w-5',
   {
     variants: {
       variant: {

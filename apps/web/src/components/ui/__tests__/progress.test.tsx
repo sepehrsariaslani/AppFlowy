@@ -15,6 +15,7 @@ describe('Progress', () => {
     const root = rootOf(container);
 
     expect(root.className).toContain('animate-progress-container');
+    expect(root.className).toContain('motion-reduce:animate-none');
     expect(root.className).toContain('inline-block');
     expect(root.className.split(/\s+/)).not.toContain('block');
   });

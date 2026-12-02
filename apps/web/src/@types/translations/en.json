@@ -1,4 +1,6 @@
 {
+  "showPassword": "show password",
+  "hidePassword": "hide password",
   "databaseViewCreation": {
     "duplicateLimitExceeded": "This database has more than the limit of {{limit}} views and cannot be duplicated. Remove views before duplicating it.",
     "onlineRequired": "Connect to the internet to create Form or Chart views.",
