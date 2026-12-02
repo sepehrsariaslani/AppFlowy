@@ -256,7 +256,8 @@ impl CollabCache {
   /// workspace stream over a supplied snapshot. This is deliberately not used
   /// by any read or write endpoint: stream incarnation, snapshot provenance
   /// and page permissions are not established here. Pending Yjs updates and
-  /// deletes are rejected; stream inserts and deletes must cover the snapshot.
+  /// deletes are rejected; stream inserts and deletes must cover the snapshot,
+  /// and merging the snapshot must not alter the independently replayed state.
   /// Run this potentially expensive operation on a blocking worker.
   pub fn replay_unverified_folder_candidate(
     workspace_id: Uuid,
@@ -314,7 +315,7 @@ impl CollabCache {
     // State vectors do not cover deletions. Require the independently
     // replayed stream to contain the snapshot's observed delete ranges too.
     let snapshot_deletes = candidate_delete_set(workspace_id, decoded_snapshot.clone())?;
-    let mut stream_deletes = candidate_delete_set(workspace_id, stream_state)?;
+    let mut stream_deletes = candidate_delete_set(workspace_id, stream_state.clone())?;
     stream_deletes.squash();
     let mut combined_deletes = stream_deletes.clone();
     combined_deletes.merge(snapshot_deletes);
@@ -334,14 +335,24 @@ impl CollabCache {
       true,
     )?
     .ok_or_else(|| AppError::Internal(anyhow!("folder replay produced no state")))?;
+    // Equal insert clocks and delete ranges alone do not prove that content
+    // for the same client IDs is identical. Require the encoded result of the
+    // merge to match the independently replayed stream byte-for-byte, and
+    // return the latter. Encoding differences may conservatively reject an
+    // equivalent state; this is not proof of snapshot or stream provenance.
+    if candidate.state_vector != stream_state.state_vector
+      || candidate.doc_state != stream_state.doc_state
+    {
+      return Ok(None);
+    }
     Folder::from_collab_doc_state(
       CollabOrigin::Server,
-      candidate.clone().into(),
+      stream_state.clone().into(),
       &workspace_id.to_string(),
       default_client_id(),
     )
     .map_err(|error| AppError::Internal(anyhow!("invalid folder candidate: {}", error)))?;
-    Ok(Some((candidate, witness)))
+    Ok(Some((stream_state, witness)))
   }
 
   #[instrument(level = "debug", skip_all)]
