@@ -4038,6 +4038,7 @@
     "dataChangedMessage": "Select the chart again to view the latest data.",
     "accessDenied": "You no longer have permission to read this data.",
     "rowsDialogTitle": "{} · {} rows",
+    "noDrilldownFields": "No visible chart-compatible properties are available.",
     "rowReadFailed": "Access denied or the row could not be read.",
     "showMore": "Show more",
     "close": "Close",

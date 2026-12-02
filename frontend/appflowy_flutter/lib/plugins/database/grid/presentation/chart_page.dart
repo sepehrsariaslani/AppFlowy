@@ -1098,11 +1098,7 @@ class _ChartPageState extends State<ChartPage> {
                     onTapUp: (event) {
                       final hit = painter.categoryAt(event.localPosition, size);
                       if (hit != null) {
-                        unawaited(_showPointRows(
-                          points[hit],
-                          [for (final seriesIndex in visibleSeriesIndexes)
-                            series[seriesIndex]],
-                        ));
+                        unawaited(_showPointRows(points[hit]));
                       }
                     },
                     child: Stack(children: [
@@ -1151,17 +1147,18 @@ class _ChartPageState extends State<ChartPage> {
     );
   }
 
-  Future<void> _showPointRows(_ChartPoint point, List<_ChartSeries> series) async {
+  Future<void> _showPointRows(_ChartPoint point) async {
     final generation = _loadGeneration;
     final authorize = widget.authorizeRead ?? () => RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id);
     if (!await authorize()) return;
     if (!mounted || generation != _loadGeneration || _isLoadingChartData) return;
     final state = _gridBloc.state;
     final rows = state.rowInfos.where((row) => point.rowIds.contains(row.rowId)).toList();
-    final primary = state.fields.firstWhereOrNull((field) => field.isPrimary);
-    final fields = <FieldInfo>[if (primary != null) primary,
-      for (final item in series) if (item.fieldId != null)
-        ...state.fields.where((field) => field.id == item.fieldId && field.id != primary?.id)];
+    final chartFieldIds = _filterFields(state.fields).map((field) => field.id).toSet();
+    final readPool = widget.readPool ?? ChartReadPool(maxConcurrent: 8);
+    final fields = state.fields.where((field) =>
+      field.visibility != FieldVisibility.AlwaysHidden &&
+      chartFieldIds.contains(field.id)).toList();
     await showDatabaseFeatureDialog<void>(context: context, builder: (context) =>
       StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,
         builder: (context, snapshot) {
@@ -1173,12 +1170,63 @@ class _ChartPageState extends State<ChartPage> {
           return _ChartRowsDialog(title: point.label, count: rows.length, fields: fields,
         rows: rows, read: (row, field) async {
           if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
-          if (!await authorize()) throw StateError('databaseChart.accessDenied'.tr());
-          final value = _cellValuesByRowId[row.rowId]?[field.id] ?? await _loadCell(row, field);
+          final value = await readPool.run(() async {
+            if (!mounted || generation != _loadGeneration) {
+              throw StateError('databaseChart.dataChangedTitle'.tr());
+            }
+            if (!await authorize()) {
+              throw StateError('databaseChart.accessDenied'.tr());
+            }
+            final cached = _cellValuesByRowId[row.rowId];
+            final loaded = cached != null && cached.containsKey(field.id)
+                ? cached[field.id]
+                : await _loadCell(row, field);
+            if (!mounted || generation != _loadGeneration) {
+              throw StateError('databaseChart.dataChangedTitle'.tr());
+            }
+            return loaded;
+          });
           if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
-          return value?.toString() ?? '—';
+          return _formatDrilldownValue(context, field, value);
         });
         }));
+  }
+
+  String _formatDrilldownValue(
+    BuildContext context,
+    FieldInfo field,
+    Object? value,
+  ) {
+    if (value == null) return '—';
+    final parsedNumber = field.fieldType == FieldType.Number
+        ? parseChartNumber(value)
+        : null;
+    return switch (field.fieldType) {
+      FieldType.RichText || FieldType.URL => value.toString(),
+      FieldType.Number => parsedNumber == null
+          ? value.toString()
+          : NumberFormat.decimalPattern(
+              Localizations.localeOf(context).toString(),
+            ).format(parsedNumber),
+      FieldType.SingleSelect || FieldType.MultiSelect =>
+        value is SelectOptionCellDataPB
+            ? value.selectOptions.map((option) => option.name).join(', ')
+            : '—',
+      FieldType.Checkbox => value is CheckboxCellDataPB
+          ? (value.isChecked
+              ? 'databaseChart.checked'.tr()
+              : 'databaseChart.unchecked'.tr())
+          : '—',
+      FieldType.DateTime => value is DateCellDataPB && value.hasTimestamp()
+          ? formatAppFlowyDate(
+              context,
+              DateTime.fromMillisecondsSinceEpoch(
+                value.timestamp.toInt() * 1000,
+              ),
+            )
+          : '—',
+      _ => value.toString(),
+    };
   }
 
   Widget _buildLegend(
@@ -3098,38 +3146,119 @@ class _ChartRowsDialogState extends State<_ChartRowsDialog> {
   int _limit = 20;
   final _reads = <String, Future<String>>{};
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('databaseChart.rowsDialogTitle'.tr(args: [
-      widget.title,
-      NumberFormat.decimalPattern(Localizations.localeOf(context).toString())
-          .format(widget.count),
-    ])),
-    content: SizedBox(
-      width: math.min(560, MediaQuery.sizeOf(context).width - 48),
-      height: math.max(
-        180,
-        math.min(420, MediaQuery.sizeOf(context).height - 180),
-      ).toDouble(),
-      child: Column(children: [
-      Row(children: [for (final field in widget.fields)
-        Expanded(child: Text(field.name, style: Theme.of(context).textTheme.bodySmall))]),
-      const Divider(),
-      Expanded(child: ListView.builder(itemCount: math.min(_limit, widget.rows.length),
-        itemBuilder: (context, index) {
-          final row = widget.rows[index];
-          return Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [
-            for (final field in widget.fields) Expanded(child: FutureBuilder<String>(
-              future: _reads.putIfAbsent('${row.rowId}:${field.id}', () => widget.read(row, field)),
-              builder: (context, state) => Text(state.hasError ? 'databaseChart.rowReadFailed'.tr() : state.data ?? '…',
-                maxLines: 2, overflow: TextOverflow.ellipsis),
-            )),
-          ]));
-        })),
-      if (_limit < widget.rows.length) TextButton(onPressed: () => setState(() => _limit += 20),
-        child: Text('databaseChart.showMore'.tr())),
-    ])),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseChart.close'.tr()))],
-  );
+  Widget build(BuildContext context) {
+    final spacing = AppFlowyTheme.of(context).spacing;
+    const columnWidth = 160.0;
+    final viewportWidth = math.min(
+      560.0,
+      MediaQuery.sizeOf(context).width - 48,
+    );
+    final tableWidth = math.max(
+      viewportWidth,
+      widget.fields.length * columnWidth,
+    );
+    return AlertDialog(
+      title: Text('databaseChart.rowsDialogTitle'.tr(args: [
+        widget.title,
+        NumberFormat.decimalPattern(
+          Localizations.localeOf(context).toString(),
+        ).format(widget.count),
+      ])),
+      content: SizedBox(
+        width: viewportWidth,
+        height: math.max(
+          180,
+          math.min(420, MediaQuery.sizeOf(context).height - 180),
+        ).toDouble(),
+        child: widget.fields.isEmpty
+            ? Center(child: Text('databaseChart.noDrilldownFields'.tr()))
+            : SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: tableWidth,
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          for (final field in widget.fields)
+                            SizedBox(
+                              width: columnWidth,
+                              child: Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  end: spacing.s,
+                                ),
+                                child: Text(
+                                  field.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const Divider(),
+                      Expanded(
+                        child: ListView.separated(
+                          itemCount: math.min(_limit, widget.rows.length),
+                          separatorBuilder: (context, index) =>
+                              const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final row = widget.rows[index];
+                            return Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical: spacing.xs,
+                              ),
+                              child: Row(
+                                children: [
+                                  for (final field in widget.fields)
+                                    SizedBox(
+                                      width: columnWidth,
+                                      child: Padding(
+                                        padding:
+                                            EdgeInsetsDirectional.only(
+                                          end: spacing.s,
+                                        ),
+                                        child: FutureBuilder<String>(
+                                          future: _reads.putIfAbsent(
+                                            '${row.rowId}:${field.id}',
+                                            () => widget.read(row, field),
+                                          ),
+                                          builder: (context, state) => Text(
+                                            state.hasError
+                                                ? 'databaseChart.rowReadFailed'
+                                                    .tr()
+                                                : state.data ?? '…',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      if (_limit < widget.rows.length)
+                        TextButton(
+                          onPressed: () => setState(() => _limit += 20),
+                          child: Text('databaseChart.showMore'.tr()),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('databaseChart.close'.tr()),
+        ),
+      ],
+    );
+  }
 }
 
 class _DonutCategoryColorPicker extends StatefulWidget {
