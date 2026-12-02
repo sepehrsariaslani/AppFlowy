@@ -512,6 +512,97 @@ impl StreamWitness {
   }
 }
 
+/// A syntactically checked Redis reply. It does not prove that the provided
+/// snapshot covers updates removed before the first retained entry.
+pub struct BoundedStreamRead {
+  pub witness: StreamWitness,
+  pub updates: Vec<UpdateStreamMessage>,
+}
+
+impl BoundedStreamRead {
+  /// Parse the bounded script response without accepting malformed entries,
+  /// duplicate field names, unknown flags or out-of-order stream IDs.
+  /// A nil response is a conservative conflict/unavailable result.
+  pub fn from_redis_reply(value: &Value, snapshot_cursor: Rid) -> anyhow::Result<Option<Self>> {
+    fn array_only(value: &Value) -> anyhow::Result<&[Value]> {
+      match value {
+        Value::Array(items) => Ok(items),
+        _ => Err(anyhow!("expected Redis array")),
+      }
+    }
+    if matches!(value, Value::Nil) {
+      return Ok(None);
+    }
+    let outer = array_only(value)?;
+    if outer.len() != 2 {
+      return Err(anyhow!("invalid bounded stream response"));
+    }
+    let witness_fields = Vec::<String>::from_redis_value(&outer[0])?;
+    let witness = StreamWitness::from_fields(witness_fields)
+      .ok_or_else(|| anyhow!("invalid stream witness"))?;
+    let high_water = Rid::from_str(&witness.last_generated_id)
+      .map_err(|err| anyhow!("invalid stream cursor: {}", err))?;
+    if snapshot_cursor > high_water {
+      return Err(anyhow!("snapshot cursor is newer than stream"));
+    }
+    let max_deleted = Rid::from_str(&witness.max_deleted_entry_id)
+      .map_err(|err| anyhow!("invalid deleted cursor: {}", err))?;
+    if max_deleted > high_water {
+      return Err(anyhow!("deleted cursor is newer than stream"));
+    }
+    if !witness.first_entry_id.is_empty()
+      && Rid::from_str(&witness.first_entry_id)
+        .map_err(|err| anyhow!("invalid first entry: {}", err))?
+        > high_water
+    {
+      return Err(anyhow!("first entry is newer than stream"));
+    }
+    let entries = array_only(&outer[1])?;
+    if entries.len() > 512 {
+      return Err(anyhow!("bounded stream response exceeds entry limit"));
+    }
+    let mut previous = None;
+    let mut updates = Vec::with_capacity(entries.len());
+    for entry in entries {
+      let pair = array_only(entry)?;
+      if pair.len() != 2 {
+        return Err(anyhow!("invalid stream entry"));
+      }
+      let id = String::from_redis_value(&pair[0])?;
+      let rid = Rid::from_str(&id).map_err(|err| anyhow!("invalid stream entry ID: {}", err))?;
+      if rid < snapshot_cursor || rid > high_water || previous.is_some_and(|last| rid <= last) {
+        return Err(anyhow!("stream entry outside the requested ordered range"));
+      }
+      let fields = array_only(&pair[1])?;
+      if fields.len() % 2 != 0 {
+        return Err(anyhow!("invalid stream entry fields"));
+      }
+      let mut field_map = RedisMap::new();
+      for field in fields.chunks_exact(2) {
+        let key = String::from_redis_value(&field[0])?;
+        if field_map.insert(key, field[1].clone()).is_some() {
+          return Err(anyhow!("duplicate stream field"));
+        }
+      }
+      let collab_type = field_map
+        .get("ct")
+        .ok_or_else(|| anyhow!("missing collab type"))?;
+      if !(0..=5).contains(&i32::from_redis_value(collab_type)?) {
+        return Err(anyhow!("unknown collab type"));
+      }
+      let flags = field_map
+        .get("flags")
+        .ok_or_else(|| anyhow!("missing update flags"))?;
+      let flags = u8::from_redis_value(flags)?;
+      appflowy_proto::UpdateFlags::try_from(flags)
+        .map_err(|err| anyhow!("invalid update flags: {}", err))?;
+      updates.push(UpdateStreamMessage::from_redis_stream(&id, &field_map)?);
+      previous = Some(rid);
+    }
+    Ok(Some(Self { witness, updates }))
+  }
+}
+
 impl UpdateStreamMessage {
   pub fn stream_key(workspace_id: &Uuid) -> String {
     format!("af:u:{}", workspace_id)

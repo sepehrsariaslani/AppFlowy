@@ -66,3 +66,7 @@ List وب `appflowy_gallery_view_settings.visible_property_ids` را با هما
 ## خواندن اتمیک بازه و witness
 
 جزء جداگانهٔ Redis بازهٔ محدود updateهای workspace و witness را در یک script برمی‌گرداند؛ مرز snapshot inclusive است. این کار کامل‌بودن بازه نسبت به snapshot، نسل stream، یا مجوز را ثابت نمی‌کند و هنوز به endpoint/کلاینت وصل نیست. سقف بایت پس از دریافت بازه بررسی می‌شود. تست Redis و build انجام نشده‌اند.
+
+## اعتبارسنجی پاسخ بازه
+
+پاسخ Redis پیش از استفاده از نظر ساختار، witness، مرز و ترتیب شناسه، فیلد تکراری، نوع collab و پرچم update کنترل می‌شود؛ پاسخ خالی محافظه‌کارانه است. این بررسی اثبات پوشش snapshot، نسل stream، یا مجوز نیست و هنوز به endpoint وصل نشده است. تست Redis و build انجام نشده‌اند.
