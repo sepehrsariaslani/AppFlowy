@@ -1,5 +1,12 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.02/03 — اعتبارسنجی Relation و schema مقصد (ایجنت ۵، نوبت دوم)
+
+- پس از `082b853f`: منبع Rust `RelationCellDataPB.row_ids: Vec<String>` است؛ `get_all_raw_rows` برای snapshot کامل ردیف‌های view در صورت خطا/کمبود ردیف fail می‌شود و نبود سلول در ردیف کامل را از payload نامعتبر جدا می‌کنیم. `CellPB::empty` در GetCell به‌تنهایی اثبات وجود ردیف نیست. resolver سخت‌گیر Dart فقط List شناسه‌های غیرخالی را می‌پذیرد، ترتیب و حذف تکراری حفظ می‌شود. `checkedCellValue` شناسه و نوع payload را بررسی می‌کند.
+- مسیر مشترک `RollupFieldService` قبل/بعد خواندن ردیف مقصد از GetRowMeta، خواندن schema و metadata نسخه‌دار و `canReadPage` موجود استفاده می‌کند؛ aggregation عدد/تاریخ در Query با نوع فعلی مقصد تطبیق داده می‌شود. برای Formula مستقیم نوع مقصد در metadata قدیمی ثبت نشده و type inference کامل نیست. محافظ دسترسی محافظه‌کارانه است و ممکن است صفحات public/inherited Cloud را رد کند؛ ACL و snapshot اتمیک سرور نیست. Rollup تودرتو همچنان مسدود است: قرارداد per-view metadata و دسترسی/گراف بین دیتابیس‌ها نیازمند تعریف بومی است.
+- ترجمهٔ fa/en-US در کلیدهای databaseFormulaGraph، بدون تغییر marker metadata یا دادهٔ سلول. CSV حفظ شده است. فایل‌ها: `rollup_field_service.dart`، `computed_query_service.dart`، `formula_dependency_plan.dart` و `test/unit_test/computed_relation_schema_test.dart`. وب/Rust/Cloud و Feed/Chart/Dashboard تغییری نکرده‌اند. آزمون Flutter/analyze/build اجرا نشده؛ بررسی ایستای anchor و JSON انجام شده. CI قبلی commitlint و مرحلهٔ آماده‌سازی Cloud در Rust-CI شکست خورده‌اند؛ تاریخچه بازنویسی نشده است. گام بعد: اتصال خواندن مستقیم Relation و invalidation مقصد به widget و Grid Query، QA اعلان و ACL.
+
+
 ## P05.02 — یکپارچگی وابستگی Formula و مقدار یکتای Rollup (ایجنت ۵)
 
 - مبنا: `18ffb3d901e117c66fb5314b323e628467846e20`، شاخهٔ مستقل `codex/notion-formula-rollup`. نمودار وابستگی Formula در Flutter ارتفاع زیرگراف مشترک را نگه می‌دارد؛ مسیر طولانی‌تر نمی‌تواند با استفاده از گرهٔ قبلاً دیده‌شده محدودیت عمق ۳۲ را دور بزند. چرخه همچنان رد می‌شود. دادهٔ Relation که هنوز خوانده نشده با Relation خالی یکسان نیست.

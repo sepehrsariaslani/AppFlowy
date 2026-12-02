@@ -4554,6 +4554,18 @@
     "groupHeader": "Group {name}, {count} rows"
   },
   "databaseFormulaGraph": {
+    "invalidRelationData": "The relation data is invalid or incomplete.",
+    "relatedReadFailed": "Could not read the related data. Try again.",
+    "relatedRowMissing": "A related page was deleted or could not be read.",
+    "relatedAccessDenied": "Access to the related database could not be verified.",
+    "relatedSchemaChanged": "The related property changed or is incompatible. Review the formula or rollup.",
+    "relatedMetadataInvalid": "The related database has unsupported or invalid computed property metadata.",
+    "nestedTargetUnsupported": "A computed target in another database is not yet supported.",
+    "errorLabel": "Error",
+    "editFormula": "Edit formula",
+    "editRollup": "Edit rollup",
+    "queryFailed": "Could not calculate the filtered, sorted or grouped rows. Review the computed properties and try again.",
+    "retry": "Try again",
     "cycle": "Circular formula dependency.",
     "missingField": "A referenced property no longer exists or cannot be resolved.",
     "limit": "The formula dependency graph is too large.",

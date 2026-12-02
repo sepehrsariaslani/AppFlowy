@@ -56,6 +56,10 @@ class ComputedQueryService {
     final formulaPlans = <String, FormulaDependencyPlan>{};
     final requiredFields = <String>{};
     final relatedTargetsByField = <String, Set<String>>{};
+    final rollupsByRelation = <String, List<RollupDefinition>>{};
+    void addRollup(RollupDefinition rollup) {
+      rollupsByRelation.putIfAbsent(rollup.relationFieldId, () => []).add(rollup);
+    }
     for (final fieldId in requested) {
       if (fields[fieldId] == null || !controller.isComputedField(fieldId)) {
         throw StateError('Cannot query computed field $fieldId in this view');
@@ -68,6 +72,9 @@ class ComputedQueryService {
           expression: expression,
         );
         formulaPlans[fieldId] = plan;
+        for (final rollup in plan.rollups.values) {
+          addRollup(rollup);
+        }
         requiredFields.addAll(plan.leafIds);
         for (final entry in plan.relatedReferences.entries) {
           relatedTargetsByField
@@ -79,6 +86,7 @@ class ComputedQueryService {
         if (rollup == null) {
           throw StateError('Computed field $fieldId has no definition');
         }
+        addRollup(rollup);
         requiredFields.add(rollup.relationFieldId);
         relatedTargetsByField
             .putIfAbsent(rollup.relationFieldId, () => <String>{})
@@ -102,18 +110,22 @@ class ComputedQueryService {
       }
       final relatedIds = <String>{};
       for (final row in candidateRows) {
-        final cell = rawRows[row.id]?[entry.key];
-        if (cell == null) continue;
-        relatedIds.addAll(_relationIds(RollupFieldService.parseCellValue(
-          relationField!.fieldType,
-          cell.data,
-        )));
+        final rawCells = rawRows[row.id];
+        if (rawCells == null) {
+          throw StateError('Raw snapshot ${snapshot.revision} is missing ${row.id}');
+        }
+        final cell = rawCells[entry.key];
+        if (cell == null) continue; // complete snapshot: absent cell is empty
+        relatedIds.addAll(RollupFieldService.relationIds(
+          RollupFieldService.checkedCellValue(cell, relationField!.field, row.id),
+        ));
       }
       relatedPagesByField[entry.key] = await RollupFieldService.loadRelatedPages(
         databaseController: controller,
         relationFieldId: entry.key,
         targetFieldIds: entry.value,
         relatedRowIds: relatedIds.toList(growable: false),
+        rollups: rollupsByRelation[entry.key] ?? const [],
       );
     }
 
@@ -123,14 +135,19 @@ class ComputedQueryService {
       if (rawCells == null) {
         throw StateError('Raw snapshot ${snapshot.revision} is missing ${row.id}');
       }
-      final values = <String, Object?>{};
+      final values = <String, Object?>{
+        // Only a missing cell in this complete raw row is an empty relation.
+        for (final id in relatedTargetsByField.keys)
+          id: const <String>[],
+      };
       for (final entry in rawCells.entries) {
         if (!requiredFields.contains(entry.key)) continue;
         final field = fields[entry.key];
         if (field == null) continue;
-        values[entry.key] = RollupFieldService.parseCellValue(
-          field.fieldType,
-          entry.value.data,
+        values[entry.key] = RollupFieldService.checkedCellValue(
+          entry.value,
+          field.field,
+          row.id,
         );
       }
       for (final fieldId in requested) {
@@ -317,7 +334,7 @@ class ComputedQueryService {
     if (formulaPlan != null) {
       final relatedPages = <String, List<FormulaPageReference>>{};
       for (final entry in formulaPlan.relatedReferences.entries) {
-        final relatedIds = _relationIds(values[entry.key]);
+        final relatedIds = RollupFieldService.relationIds(values[entry.key]);
         final loaded = relatedPagesByField[entry.key] ?? const {};
         relatedPages[entry.key] = RollupFieldService.resolveRelatedPages(
           relatedIds,
@@ -335,7 +352,7 @@ class ComputedQueryService {
     if (rollup == null) {
       throw StateError('Computed field $fieldId no longer has a definition');
     }
-    final relatedIds = _relationIds(values[rollup.relationFieldId]);
+    final relatedIds = RollupFieldService.relationIds(values[rollup.relationFieldId]);
     final relatedPages = RollupFieldService.resolveRelatedPages(
       relatedIds,
       relatedPagesByField[rollup.relationFieldId] ?? const {},
@@ -349,11 +366,6 @@ class ComputedQueryService {
       totalRelatedRows: relatedIds.length,
       typed: true,
     );
-  }
-
-  static List<String> _relationIds(Object? value) {
-    if (value is! Iterable) return const [];
-    return value.whereType<String>().toSet().toList(growable: false);
   }
 
   static bool _matchesTextFilter(Object? value, TextFilter filter) {

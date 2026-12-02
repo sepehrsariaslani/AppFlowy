@@ -158,10 +158,18 @@ class FormulaDependencyPlan {
         if (pages == null) {
           throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
         }
+        final expected = RollupFieldService.relationIds(values[rollup.relationFieldId]);
+        final resolved = RollupFieldService.resolveRelatedPages(
+          expected,
+          {for (final page in pages) page.id: page},
+        );
+        if (resolved.any((page) => !page.properties.containsKey(rollup.targetFieldId))) {
+          throw FormatException('databaseFormulaGraph.missingField'.tr());
+        }
         final result = RollupFieldService.aggregate(
           aggregation: rollup.aggregation,
-          values: pages.map((page) => page.property(rollup.targetFieldId)).toList(),
-          totalRelatedRows: pages.length,
+          values: resolved.map((page) => page.property(rollup.targetFieldId)).toList(),
+          totalRelatedRows: resolved.length,
           typed: true,
         );
         active.remove(id);
@@ -187,7 +195,11 @@ class FormulaDependencyPlan {
             if (pages == null) {
               throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
             }
-            return pages;
+            final ids = RollupFieldService.relationIds(values[dependency]);
+            return RollupFieldService.resolveRelatedPages(
+              ids,
+              {for (final page in pages) page.id: page},
+            );
           }
           return values[dependency];
         },
