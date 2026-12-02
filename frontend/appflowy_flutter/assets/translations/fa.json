@@ -2813,6 +2813,12 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "attachSelectedBlock": "اتصال به بلوک انتخاب‌شده",
+    "anchorAttached": "گفت‌وگوی متصل به بلوک",
+    "anchorOrphaned": "بلوک اصلی دیگر وجود ندارد؛ گفت‌وگو حفظ شده است.",
+    "anchorUnavailable": "بررسی مرجع بلوک ممکن نشد.",
+    "copyAnchorLink": "کپی پیوند بلوک",
+    "anchorLinkCopied": "پیوند بلوک کپی شد",
     "title": "گفت‌وگوی صفحه",
     "empty": "هنوز نظری برای این صفحه ثبت نشده است.",
     "allDiscussions": "همه",

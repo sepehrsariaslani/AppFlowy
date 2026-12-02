@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 enum _DiscussionFilter { all, open, resolved }
@@ -19,18 +22,32 @@ class DocumentCommentsButton extends StatelessWidget {
     return IconButton(
       tooltip: title,
       icon: const Icon(Icons.mode_comment_outlined),
-      onPressed: () => unawaited(showDialog<void>(
-        context: context,
-        builder: (_) => DocumentCommentsPanel(documentId: documentId),
-      )),
+      onPressed: () {
+        final state = DocumentBloc.findOpen(documentId)?.state.editorState;
+        final selection = state?.selection;
+        final node = state != null && !state.isDisposed &&
+                selection != null && selection.isSingle &&
+                selection.start.path.isNotEmpty
+            ? state.getNodeAtPath(selection.start.path)
+            : null;
+        final blockId = node?.id;
+        unawaited(showDialog<void>(
+          context: context,
+          builder: (_) => DocumentCommentsPanel(
+            documentId: documentId,
+            selectedBlockId: blockId != null && isValidDiscussionBlockId(blockId) ? blockId : null,
+          ),
+        ));
+      },
     );
   }
 }
 
 class DocumentCommentsPanel extends StatefulWidget {
-  const DocumentCommentsPanel({super.key, required this.documentId});
+  const DocumentCommentsPanel({super.key, required this.documentId, this.selectedBlockId});
 
   final String documentId;
+  final String? selectedBlockId;
 
   @override
   State<DocumentCommentsPanel> createState() => _DocumentCommentsPanelState();
@@ -54,6 +71,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   bool _loading = true;
   bool _reading = false;
   bool _saving = false;
+  bool _attachSelectedBlock = false;
   bool _unavailable = false;
   bool _invalidated = false;
   int _generation = 0;
@@ -167,6 +185,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     if (_saving || _page?.canComment != true || comment.resolved) return;
     setState(() {
       _replyTo = comment;
+      _attachSelectedBlock = false;
       _editingCommentId = null;
       _editingBaseRevision = null;
       _editingDraft.clear();
@@ -205,6 +224,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     setState(() {
       _replyTo = null;
       _pendingId = null;
+      _attachSelectedBlock = false;
       _draft.clear();
       _errorKey = null;
     });
@@ -216,16 +236,18 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     if (_saving || page?.canComment != true || body.isEmpty) return;
     final replyTo = _replyTo;
     final id = _pendingId ??= DocumentCommentRepository.newCommentId();
+    final anchor = replyTo == null && _attachSelectedBlock ? widget.selectedBlockId : null;
     setState(() {
       _saving = true;
       _errorKey = null;
     });
     try {
-      await _repository.create(id: id, body: body, replyTo: replyTo?.id);
+      await _repository.create(id: id, body: body, replyTo: replyTo?.id, anchorBlockId: anchor);
       if (!mounted || _invalidated) return;
       setState(() {
         _draft.clear();
         _replyTo = null;
+        _attachSelectedBlock = false;
         _pendingId = null;
       });
     } catch (error) {
@@ -382,6 +404,51 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     await _refresh();
   }
 
+  Future<void> _copyAnchorLink(String blockId) async {
+    if (_saving || _invalidated) return;
+    try {
+      final page = await _repository.list();
+      if (!mounted || _invalidated) return;
+      if (page.anchorStatuses[blockId] != DocumentDiscussionAnchorStatus.attached) {
+        setState(() => _errorKey = 'documentComments.anchorUnavailable');
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: LocalBlockLink.build(
+        workspaceId: page.workspaceId, pageId: widget.documentId, blockId: blockId,
+      )));
+      if (mounted && !_invalidated) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text('documentComments.anchorLinkCopied'.tr()),
+        ));
+      }
+    } catch (error) {
+      if (mounted && !_invalidated) setState(() => _errorKey = _failure(error));
+    }
+  }
+
+  Widget _anchor(DocumentDiscussionComment comment) {
+    final id = comment.anchorBlockId!;
+    final status = _page?.anchorStatuses[id];
+    final key = switch (status) {
+      DocumentDiscussionAnchorStatus.attached => 'documentComments.anchorAttached',
+      DocumentDiscussionAnchorStatus.orphaned => 'documentComments.anchorOrphaned',
+      _ => 'documentComments.anchorUnavailable',
+    };
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      children: [
+        Text(key.tr(), style: Theme.of(context).textTheme.bodySmall),
+        if (status == DocumentDiscussionAnchorStatus.attached)
+          TextButton.icon(
+            onPressed: _saving ? null : () => unawaited(_copyAnchorLink(id)),
+            icon: const Icon(Icons.link, size: 16),
+            label: Text('documentComments.copyAnchorLink'.tr()),
+          ),
+      ],
+    );
+  }
+
   String _date(DateTime date) {
     final local = date.toLocal();
     if (context.locale.languageCode == 'fa') {
@@ -488,6 +555,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                     ),
                 ],
               ),
+              if (comment.anchorBlockId != null) _anchor(comment),
               const SizedBox(height: 8),
               if (_editingCommentId == comment.id) ...[
                 TextField(
@@ -702,6 +770,15 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   ),
                 ),
               if (page?.canComment == true) ...[
+                if (_replyTo == null && widget.selectedBlockId != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FilterChip(
+                      label: Text('documentComments.attachSelectedBlock'.tr()),
+                      selected: _attachSelectedBlock,
+                      onSelected: _saving || _pendingId != null ? null : (value) => setState(() => _attachSelectedBlock = value),
+                    ),
+                  ),
                 if (_replyTo != null)
                   Row(
                     children: [

@@ -3820,6 +3820,12 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "attachSelectedBlock": "Attach to selected block",
+    "anchorAttached": "Block discussion",
+    "anchorOrphaned": "Original block is missing; discussion preserved.",
+    "anchorUnavailable": "Block reference could not be verified.",
+    "copyAnchorLink": "Copy block link",
+    "anchorLinkCopied": "Block link copied",
     "title": "Page discussion",
     "empty": "There are no comments on this page yet.",
     "allDiscussions": "All",
