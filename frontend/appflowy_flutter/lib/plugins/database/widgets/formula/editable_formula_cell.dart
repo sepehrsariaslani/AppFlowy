@@ -14,6 +14,7 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -388,7 +389,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       fieldId: field.id,
     ).updateField(name: draft.name);
     if (updateName.isFailure) {
-      _showMessage('نام ویژگی ذخیره نشد.');
+      _showMessage('databaseFormulaEditor.nameSaveFailed'.tr());
       return;
     }
 
@@ -397,7 +398,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       fieldId: field.id,
       expression: draft.expression,
     );
-    if (result.isFailure && mounted) _showMessage('فرمول ذخیره نشد.');
+    if (result.isFailure && mounted) {
+      _showMessage('databaseFormulaEditor.formulaSaveFailed'.tr());
+    }
   }
 
   void _showMessage(String message) {
@@ -413,7 +416,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     final text = isLoading
         ? '…'
         : hasError
-            ? 'خطا'
+            ? 'databaseFormulaEditor.error'.tr()
             : FormulaExpressionEvaluator.displayValue(result);
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -433,8 +436,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     );
     if (widget.previewOnly) {
       final type = switch (result) {
-        _FormulaLoading() => 'در حال خواندن',
-        _FormulaError() => 'خطا',
+        _FormulaLoading() => 'databaseFormulaEditor.loading'.tr(),
+        _FormulaError() => 'databaseFormulaEditor.error'.tr(),
         bool() => 'Boolean',
         num() => 'Number',
         DateTime() || FormulaDateRangeValue() => 'Date',
@@ -453,7 +456,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       ]);
     }
     return Tooltip(
-      message: hasError ? result.message : 'ویرایش فرمول',
+      message: hasError ? result.message : 'databaseFormulaEditor.editTooltip'.tr(),
       child: InkWell(
         onTap: _editFormula,
         child: SizedBox(
@@ -536,7 +539,9 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
         }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('باز کردن لینک ممکن نبود.')),
+          SnackBar(
+            content: Text('databaseFormulaEditor.linkOpenFailed'.tr()),
+          ),
         );
       };
     }

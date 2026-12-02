@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/formula/formula_expression
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'computed_property_dialog_theme.dart';
 
@@ -58,7 +59,7 @@ class _FormulaEditorDialog extends StatefulWidget {
 class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _nameController = TextEditingController(
-    text: widget.initialName ?? 'فرمول جدید',
+    text: widget.initialName ?? 'databaseFormulaEditor.defaultName'.tr(),
   );
   static const _evaluator = FormulaExpressionEvaluator();
 
@@ -77,9 +78,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     final current = _currentPropertyNames;
     for (final id in _evaluator.referencedFieldIds(bound)) {
       if (!current.containsKey(id) || current[id] != _propertyNames[id]) {
-        throw const FormatException(
-          'ویژگی‌ها تغییر کرده‌اند؛ ویرایشگر فرمول را دوباره باز کن.',
-        );
+        throw FormatException('databaseFormulaEditor.propertyChanged'.tr());
       }
     }
     return bound;
@@ -185,95 +184,95 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   }
 
   static const _functions = <(String, String, String)>[
-    ('if', 'شرط', 'if(true, "بله", "خیر")'),
-    ('ifs', 'چند شرط', 'ifs(true, 1, 0)'),
-    ('empty', 'بررسی مقدار خالی', 'empty("")'),
-    ('length', 'طول متن یا فهرست', 'length("متن")'),
-    ('sum', 'مجموع اعداد', 'sum([1, 2, 3])'),
-    ('add', 'جمع دو عدد', 'add(5, 10)'),
-    ('subtract', 'تفریق دو عدد', 'subtract(10, 5)'),
-    ('multiply', 'ضرب دو عدد', 'multiply(5, 10)'),
-    ('divide', 'تقسیم دو عدد', 'divide(5, 10)'),
-    ('mod', 'باقی‌مانده تقسیم', 'mod(5, 10)'),
-    ('mean', 'میانگین اعداد', 'mean([1, 2, 3])'),
-    ('round', 'گرد کردن عدد', 'round(12.345, 2)'),
-    ('toNumber', 'تبدیل به عدد', 'toNumber("12")'),
-    ('format', 'تبدیل به متن', 'format(1234)'),
-    ('formatNumber', 'قالب‌بندی عدد', 'formatNumber(1234, "number", 0)'),
-    ('replaceAll', 'جایگزینی متن', 'replaceAll("متن", "م", "س")'),
-    ('map', 'تبدیل اعضای فهرست', '[1, 2].map(current * 2)'),
-    ('filter', 'فیلتر اعضای فهرست', '[1, 2].filter(current > 1)'),
-    ('unique', 'مقادیر یکتا', 'unique([1, 1, 2])'),
-    ('join', 'اتصال اعضای فهرست', 'join(["الف", "ب"], ", ")'),
-    ('now', 'تاریخ و زمان فعلی', 'now()'),
-    ('today', 'تاریخ امروز', 'today()'),
-    ('dateAdd', 'افزودن مدت به تاریخ', 'dateAdd(today(), 7, "days")'),
-    ('dateBetween', 'اختلاف تاریخ', 'dateBetween(today(), parseDate("2024-01-01"), "days")'),
-    ('formatDate', 'قالب نمایش تاریخ', 'formatDate(today(), "YYYY/MM/DD")'),
-    ('let', 'تعریف متغیر', 'let(x, 2, x * 3)'),
-    ('style', 'قالب‌بندی و رنگ متن', 'style("متن", "b", "green")'),
-    ('unstyle', 'حذف قالب‌بندی متن', 'unstyle(style("متن", "b"))'),
-    ('link', 'ساخت لینک', 'link("جزئیات", "https://example.com")'),
-    ('and', 'همه شرط‌ها', 'and(true, false)'),
-    ('or', 'حداقل یک شرط', 'or(true, false)'),
-    ('not', 'معکوس شرط', 'not(true)'),
-    ('equal', 'مقایسه برابری', 'equal(1, 1)'),
-    ('unequal', 'مقایسه نابرابری', 'unequal(1, 2)'),
-    ('substring', 'بخشی از متن', 'substring("Notion", 0, 3)'),
-    ('contains', 'جست‌وجو در متن', 'contains("Notion", "ot")'),
-    ('test', 'آزمون عبارت منظم', 'test("Notion", "Not")'),
-    ('match', 'تمام تطبیق‌ها', 'match("Notion Notion", "Not")'),
-    ('replace', 'جایگزینی اولین تطبیق', 'replace("Notion", "N", "M")'),
-    ('split', 'جدا کردن متن', 'split("a,b", ",")'),
-    ('repeat', 'تکرار متن', 'repeat("a", 3)'),
-    ('trim', 'حذف فاصله ابتدا و انتها', 'trim(" متن ")'),
-    ('lower', 'حروف کوچک', 'lower("ABC")'),
-    ('upper', 'حروف بزرگ', 'upper("abc")'),
-    ('abs', 'قدر مطلق', 'abs(-2)'),
-    ('ceil', 'گرد کردن به بالا', 'ceil(2.1)'),
-    ('floor', 'گرد کردن به پایین', 'floor(2.9)'),
-    ('sqrt', 'ریشه دوم', 'sqrt(9)'),
-    ('cbrt', 'ریشه سوم', 'cbrt(8)'),
-    ('pow', 'توان', 'pow(2, 3)'),
-    ('ln', 'لگاریتم طبیعی', 'ln(2)'),
-    ('log10', 'لگاریتم پایه ده', 'log10(100)'),
-    ('log2', 'لگاریتم پایه دو', 'log2(8)'),
-    ('exp', 'توان عدد اویلر', 'exp(1)'),
-    ('sign', 'علامت عدد', 'sign(-2)'),
-    ('pi', 'عدد پی', 'pi()'),
-    ('e', 'عدد اویلر', 'e()'),
-    ('min', 'کمینه', 'min([1, 2])'),
-    ('max', 'بیشینه', 'max([1, 2])'),
-    ('median', 'میانه', 'median([1, 2, 3])'),
-    ('dateSubtract', 'کاهش مدت از تاریخ', 'dateSubtract(today(), 1, "days")'),
-    ('dateRange', 'بازه تاریخ', 'dateRange(today(), today())'),
-    ('dateStart', 'آغاز بازه', 'dateStart(dateRange(today(), today()))'),
-    ('dateEnd', 'پایان بازه', 'dateEnd(dateRange(today(), today()))'),
-    ('parseDate', 'خواندن تاریخ ISO', 'parseDate("2024-01-01")'),
-    ('timestamp', 'زمان یونیکس', 'timestamp(now())'),
-    ('fromTimestamp', 'تاریخ از زمان یونیکس', 'fromTimestamp(1689024900000)'),
-    ('year', 'سال میلادی', 'year(today())'),
-    ('month', 'ماه میلادی', 'month(today())'),
-    ('day', 'روز هفته', 'day(today())'),
-    ('date', 'روز ماه', 'date(today())'),
-    ('week', 'هفته ISO', 'week(today())'),
-    ('hour', 'ساعت', 'hour(now())'),
-    ('minute', 'دقیقه', 'minute(now())'),
-    ('at', 'عضو در موقعیت', 'at([1, 2, 3], 1)'),
-    ('first', 'اولین عضو', 'first([1, 2])'),
-    ('last', 'آخرین عضو', 'last([1, 2])'),
-    ('slice', 'برش فهرست', 'slice([1, 2, 3], 1)'),
-    ('concat', 'ادغام فهرست‌ها', 'concat([1], [2])'),
-    ('sort', 'مرتب‌سازی', 'sort([3, 1, 2])'),
-    ('reverse', 'معکوس فهرست', 'reverse([1, 2])'),
-    ('includes', 'وجود عضو در فهرست', 'includes([1, 2], 2)'),
-    ('find', 'اولین عضو مطابق شرط', 'find([1, 2], current > 1)'),
-    ('findIndex', 'موقعیت اولین عضو', 'findIndex([1, 2], current > 1)'),
-    ('some', 'حداقل یک عضو مطابق شرط', 'some([1, 2], current > 1)'),
-    ('every', 'تمام اعضای مطابق شرط', 'every([1, 2], current > 0)'),
-    ('flat', 'تخت کردن فهرست', 'flat([[1], [2]])'),
-    ('id', 'شناسه صفحه', 'id()'),
-    ('lets', 'تعریف چند متغیر', 'lets(x, 1, y, 2, x + y)'),
+    ('if', 'databaseFormulaEditor.functions.if', 'if(true, "Yes", "No")'),
+    ('ifs', 'databaseFormulaEditor.functions.ifs', 'ifs(true, 1, 0)'),
+    ('empty', 'databaseFormulaEditor.functions.empty', 'empty("")'),
+    ('length', 'databaseFormulaEditor.functions.length', 'length("text")'),
+    ('sum', 'databaseFormulaEditor.functions.sum', 'sum([1, 2, 3])'),
+    ('add', 'databaseFormulaEditor.functions.add', 'add(5, 10)'),
+    ('subtract', 'databaseFormulaEditor.functions.subtract', 'subtract(10, 5)'),
+    ('multiply', 'databaseFormulaEditor.functions.multiply', 'multiply(5, 10)'),
+    ('divide', 'databaseFormulaEditor.functions.divide', 'divide(5, 10)'),
+    ('mod', 'databaseFormulaEditor.functions.mod', 'mod(5, 10)'),
+    ('mean', 'databaseFormulaEditor.functions.mean', 'mean([1, 2, 3])'),
+    ('round', 'databaseFormulaEditor.functions.round', 'round(12.345, 2)'),
+    ('toNumber', 'databaseFormulaEditor.functions.toNumber', 'toNumber("12")'),
+    ('format', 'databaseFormulaEditor.functions.format', 'format(1234)'),
+    ('formatNumber', 'databaseFormulaEditor.functions.formatNumber', 'formatNumber(1234, "number", 0)'),
+    ('replaceAll', 'databaseFormulaEditor.functions.replaceAll', 'replaceAll("text", "x", "y")'),
+    ('map', 'databaseFormulaEditor.functions.map', '[1, 2].map(current * 2)'),
+    ('filter', 'databaseFormulaEditor.functions.filter', '[1, 2].filter(current > 1)'),
+    ('unique', 'databaseFormulaEditor.functions.unique', 'unique([1, 1, 2])'),
+    ('join', 'databaseFormulaEditor.functions.join', 'join(["one", "two"], ", ")'),
+    ('now', 'databaseFormulaEditor.functions.now', 'now()'),
+    ('today', 'databaseFormulaEditor.functions.today', 'today()'),
+    ('dateAdd', 'databaseFormulaEditor.functions.dateAdd', 'dateAdd(today(), 7, "days")'),
+    ('dateBetween', 'databaseFormulaEditor.functions.dateBetween', 'dateBetween(today(), parseDate("2024-01-01"), "days")'),
+    ('formatDate', 'databaseFormulaEditor.functions.formatDate', 'formatDate(today(), "YYYY/MM/DD")'),
+    ('let', 'databaseFormulaEditor.functions.let', 'let(x, 2, x * 3)'),
+    ('style', 'databaseFormulaEditor.functions.style', 'style("text", "b", "green")'),
+    ('unstyle', 'databaseFormulaEditor.functions.unstyle', 'unstyle(style("text", "b"))'),
+    ('link', 'databaseFormulaEditor.functions.link', 'link("Details", "https://example.com")'),
+    ('and', 'databaseFormulaEditor.functions.and', 'and(true, false)'),
+    ('or', 'databaseFormulaEditor.functions.or', 'or(true, false)'),
+    ('not', 'databaseFormulaEditor.functions.not', 'not(true)'),
+    ('equal', 'databaseFormulaEditor.functions.equal', 'equal(1, 1)'),
+    ('unequal', 'databaseFormulaEditor.functions.unequal', 'unequal(1, 2)'),
+    ('substring', 'databaseFormulaEditor.functions.substring', 'substring("Notion", 0, 3)'),
+    ('contains', 'databaseFormulaEditor.functions.contains', 'contains("Notion", "ot")'),
+    ('test', 'databaseFormulaEditor.functions.test', 'test("Notion", "Not")'),
+    ('match', 'databaseFormulaEditor.functions.match', 'match("Notion Notion", "Not")'),
+    ('replace', 'databaseFormulaEditor.functions.replace', 'replace("Notion", "N", "M")'),
+    ('split', 'databaseFormulaEditor.functions.split', 'split("a,b", ",")'),
+    ('repeat', 'databaseFormulaEditor.functions.repeat', 'repeat("a", 3)'),
+    ('trim', 'databaseFormulaEditor.functions.trim', 'trim(" text ")'),
+    ('lower', 'databaseFormulaEditor.functions.lower', 'lower("ABC")'),
+    ('upper', 'databaseFormulaEditor.functions.upper', 'upper("abc")'),
+    ('abs', 'databaseFormulaEditor.functions.abs', 'abs(-2)'),
+    ('ceil', 'databaseFormulaEditor.functions.ceil', 'ceil(2.1)'),
+    ('floor', 'databaseFormulaEditor.functions.floor', 'floor(2.9)'),
+    ('sqrt', 'databaseFormulaEditor.functions.sqrt', 'sqrt(9)'),
+    ('cbrt', 'databaseFormulaEditor.functions.cbrt', 'cbrt(8)'),
+    ('pow', 'databaseFormulaEditor.functions.pow', 'pow(2, 3)'),
+    ('ln', 'databaseFormulaEditor.functions.ln', 'ln(2)'),
+    ('log10', 'databaseFormulaEditor.functions.log10', 'log10(100)'),
+    ('log2', 'databaseFormulaEditor.functions.log2', 'log2(8)'),
+    ('exp', 'databaseFormulaEditor.functions.exp', 'exp(1)'),
+    ('sign', 'databaseFormulaEditor.functions.sign', 'sign(-2)'),
+    ('pi', 'databaseFormulaEditor.functions.pi', 'pi()'),
+    ('e', 'databaseFormulaEditor.functions.e', 'e()'),
+    ('min', 'databaseFormulaEditor.functions.min', 'min([1, 2])'),
+    ('max', 'databaseFormulaEditor.functions.max', 'max([1, 2])'),
+    ('median', 'databaseFormulaEditor.functions.median', 'median([1, 2, 3])'),
+    ('dateSubtract', 'databaseFormulaEditor.functions.dateSubtract', 'dateSubtract(today(), 1, "days")'),
+    ('dateRange', 'databaseFormulaEditor.functions.dateRange', 'dateRange(today(), today())'),
+    ('dateStart', 'databaseFormulaEditor.functions.dateStart', 'dateStart(dateRange(today(), today()))'),
+    ('dateEnd', 'databaseFormulaEditor.functions.dateEnd', 'dateEnd(dateRange(today(), today()))'),
+    ('parseDate', 'databaseFormulaEditor.functions.parseDate', 'parseDate("2024-01-01")'),
+    ('timestamp', 'databaseFormulaEditor.functions.timestamp', 'timestamp(now())'),
+    ('fromTimestamp', 'databaseFormulaEditor.functions.fromTimestamp', 'fromTimestamp(1689024900000)'),
+    ('year', 'databaseFormulaEditor.functions.year', 'year(today())'),
+    ('month', 'databaseFormulaEditor.functions.month', 'month(today())'),
+    ('day', 'databaseFormulaEditor.functions.day', 'day(today())'),
+    ('date', 'databaseFormulaEditor.functions.date', 'date(today())'),
+    ('week', 'databaseFormulaEditor.functions.week', 'week(today())'),
+    ('hour', 'databaseFormulaEditor.functions.hour', 'hour(now())'),
+    ('minute', 'databaseFormulaEditor.functions.minute', 'minute(now())'),
+    ('at', 'databaseFormulaEditor.functions.at', 'at([1, 2, 3], 1)'),
+    ('first', 'databaseFormulaEditor.functions.first', 'first([1, 2])'),
+    ('last', 'databaseFormulaEditor.functions.last', 'last([1, 2])'),
+    ('slice', 'databaseFormulaEditor.functions.slice', 'slice([1, 2, 3], 1)'),
+    ('concat', 'databaseFormulaEditor.functions.concat', 'concat([1], [2])'),
+    ('sort', 'databaseFormulaEditor.functions.sort', 'sort([3, 1, 2])'),
+    ('reverse', 'databaseFormulaEditor.functions.reverse', 'reverse([1, 2])'),
+    ('includes', 'databaseFormulaEditor.functions.includes', 'includes([1, 2], 2)'),
+    ('find', 'databaseFormulaEditor.functions.find', 'find([1, 2], current > 1)'),
+    ('findIndex', 'databaseFormulaEditor.functions.findIndex', 'findIndex([1, 2], current > 1)'),
+    ('some', 'databaseFormulaEditor.functions.some', 'some([1, 2], current > 1)'),
+    ('every', 'databaseFormulaEditor.functions.every', 'every([1, 2], current > 0)'),
+    ('flat', 'databaseFormulaEditor.functions.flat', 'flat([[1], [2]])'),
+    ('id', 'databaseFormulaEditor.functions.id', 'id()'),
+    ('lets', 'databaseFormulaEditor.functions.lets', 'lets(x, 1, y, 2, x + y)'),
   ];
 
   Widget _completionPanel() => ValueListenableBuilder<TextEditingValue>(
@@ -345,18 +344,26 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     final colors = theme.colorScheme;
     bool matches(String value) => value.toLowerCase().contains(_query.toLowerCase());
     final fields = _availableFields.where((field) => matches(field.name));
-    final functions = _functions.where((item) => matches(item.$1) || matches(item.$2));
+    final functions = _functions.where(
+      (item) => matches(item.$1) || matches(item.$2.tr()),
+    );
     final builtins = <(String, String, String)>[
-      ('true', 'درست', 'true'), ('false', 'نادرست', 'false'),
-      ('current', 'عضو فعلی فهرست', 'current'),
-      ('index', 'شماره عضو فعلی فهرست', 'index'),
-      ('+', 'جمع یا الحاق', '+'), ('-', 'تفریق', '-'),
-      ('*', 'ضرب', '*'), ('/', 'تقسیم', '/'),
-      ('==', 'برابری', '=='), ('!=', 'نابرابری', '!='),
-      ('>', 'بزرگ‌تر', '>'), ('<', 'کوچک‌تر', '<'),
-      ('>=', 'بزرگ‌تر یا مساوی', '>='), ('<=', 'کوچک‌تر یا مساوی', '<='),
-      ('?', 'شرط کوتاه', 'true ? 1 : 0'),
-    ].where((item) => matches(item.$1) || matches(item.$2));
+      ('true', 'databaseFormulaEditor.operators.true', 'true'),
+      ('false', 'databaseFormulaEditor.operators.false', 'false'),
+      ('current', 'databaseFormulaEditor.operators.current', 'current'),
+      ('index', 'databaseFormulaEditor.operators.index', 'index'),
+      ('+', 'databaseFormulaEditor.operators.add', '+'),
+      ('-', 'databaseFormulaEditor.operators.subtract', '-'),
+      ('*', 'databaseFormulaEditor.operators.multiply', '*'),
+      ('/', 'databaseFormulaEditor.operators.divide', '/'),
+      ('==', 'databaseFormulaEditor.operators.equal', '=='),
+      ('!=', 'databaseFormulaEditor.operators.notEqual', '!='),
+      ('>', 'databaseFormulaEditor.operators.greater', '>'),
+      ('<', 'databaseFormulaEditor.operators.less', '<'),
+      ('>=', 'databaseFormulaEditor.operators.greaterOrEqual', '>='),
+      ('<=', 'databaseFormulaEditor.operators.lessOrEqual', '<='),
+      ('?', 'databaseFormulaEditor.operators.ternary', 'true ? 1 : 0'),
+    ].where((item) => matches(item.$1) || matches(item.$2.tr()));
 
     Widget section(String title) => Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 4),
@@ -378,40 +385,44 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     final list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
         onChanged: (value) => setState(() => _query = value.trim()),
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           prefixIcon: Icon(Icons.search, size: 16),
-          hintText: 'جست‌وجوی ویژگی یا تابع',
+          hintText: 'databaseFormulaEditor.searchHint'.tr(),
         ),
       ),
       const SizedBox(height: 4),
       Expanded(child: ListView(children: [
-        if (fields.isNotEmpty) section('ویژگی‌ها'),
+        if (fields.isNotEmpty) section('databaseFormulaEditor.properties'.tr()),
         for (final field in fields) ...[
-          item((field.name, 'ویژگی از دیتابیس جاری',
+          item((field.name, 'databaseFormulaEditor.currentProperty',
               'prop(' + FormulaExpressionEvaluator.quotePropertyReference(field.name) + ')'),
               () => _insertProperty(field), icon: Icons.view_column_outlined),
           if (field.fieldType == FieldType.Relation)
-            item(('${field.name} · ویژگی مرتبط', 'انتخاب ویژگی دیتابیس مقصد', 'current.prop("...")'),
+            item(('${field.name} · ${'databaseFormulaEditor.relatedProperty'.tr()}',
+                'databaseFormulaEditor.relatedTargetField', 'current.prop("...")'),
               () => _insertRelatedProperty(field), icon: Icons.link),
         ],
-        if (builtins.isNotEmpty) section('عملگرها و مقادیر'),
+        if (builtins.isNotEmpty)
+          section('databaseFormulaEditor.operatorsSection'.tr()),
         for (final entry in builtins) item(entry, () => _insertExpression(entry.$3),
           icon: Icons.code),
-        if (functions.isNotEmpty) section('توابع'),
+        if (functions.isNotEmpty)
+          section('databaseFormulaEditor.functionsSection'.tr()),
         for (final entry in functions) item(entry, () => _insertExpression(entry.$3)),
       ])),
     ]);
     Widget details() => Padding(
       padding: const EdgeInsets.all(12),
       child: help == null
-        ? Text('روی یک ویژگی یا تابع قرار بگیر تا راهنما و نمونه نمایش داده شود.',
+        ? Text('databaseFormulaEditor.helpHint'.tr(),
             style: theme.textTheme.bodySmall)
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Text(help.$1, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          Text(help.$2),
+          Text(help.$2.tr()),
           const SizedBox(height: 12),
-          Text('نمونه', style: theme.textTheme.bodySmall),
+          Text('databaseFormulaEditor.example'.tr(),
+              style: theme.textTheme.bodySmall),
           const SizedBox(height: 4),
           DecoratedBox(
             decoration: BoxDecoration(color: colors.surfaceContainerHighest,
@@ -445,8 +456,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       if (!mounted) return;
       if (targetFields.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('ویژگی معمولی در دیتابیس مقصد پیدا نشد.'),
+          SnackBar(
+            content: Text('databaseFormulaEditor.targetNoProperties'.tr()),
           ),
         );
         return;
@@ -454,7 +465,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       final targetField = await showDatabaseFeatureDialog<FieldInfo>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('ویژگی‌های «${relationField.name}»'),
+          title: Text(
+            'databaseFormulaEditor.relatedPropertiesTitle'
+                .tr(namedArgs: {'name': relationField.name}),
+          ),
           content: SizedBox(
             width: 380,
             height: 320,
@@ -475,7 +489,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('انصراف'),
+              child: Text('databaseFormulaEditor.cancel'.tr()),
             ),
           ],
         ),
@@ -517,7 +531,12 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
       titleTextStyle: Theme.of(context).textTheme.titleLarge,
       contentTextStyle: Theme.of(context).textTheme.bodyMedium,
-      title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
+      title: Text(
+        (isEditing
+                ? 'databaseFormulaEditor.editTitle'
+                : 'databaseFormulaEditor.createTitle')
+            .tr(),
+      ),
       content: SizedBox(
         width: 740,
         child: Form(
@@ -532,15 +551,16 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   autofocus: false,
                   textAlign: TextAlign.start,
                   style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: const InputDecoration(
-                    labelText: 'نام ویژگی',
+                  decoration: InputDecoration(
+                    labelText: 'databaseFormulaEditor.fieldName'.tr(),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
-                      ? 'نام را وارد کن.'
+                      ? 'databaseFormulaEditor.fieldNameRequired'.tr()
                       : null,
                 ),
                 const SizedBox(height: 16),
-                Text('فرمول', style: theme.textTheme.labelLarge),
+                Text('databaseFormulaEditor.expressionLabel'.tr(),
+                    style: theme.textTheme.labelLarge),
                 const SizedBox(height: 6),
                 TextFormField(
                   controller: _expressionController,
@@ -552,13 +572,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
                   style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'RobotoMono', fontWeight: FontWeight.w400),
-                  decoration: const InputDecoration(
-                    hintText: 'prop("قیمت") * 2',
+                  decoration: InputDecoration(
+                    hintText: 'databaseFormulaEditor.expressionHint'.tr(),
                     alignLabelWithHint: true,
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'فرمول را وارد کن.';
+                      return 'databaseFormulaEditor.expressionRequired'.tr();
                     }
                     try {
                       final bound = _bindExpression(value);
@@ -582,11 +602,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                             FieldType.SingleSelect ||
                             FieldType.URL ||
                             FieldType.Summary ||
-                            FieldType.Translate => 'نمونه',
+                            FieldType.Translate => 'sample',
                             FieldType.Number || FieldType.Time ||
                             FieldType.Checklist || FieldType.Media => 1,
                             FieldType.Checkbox => true,
-                            FieldType.MultiSelect => ['نمونه'],
+                            FieldType.MultiSelect => ['sample'],
                             FieldType.DateTime ||
                             FieldType.CreatedTime ||
                             FieldType.LastEditedTime => DateTime(2024, 1, 1),
@@ -604,14 +624,15 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     } on FormatException catch (error) {
                       return error.message.toString();
                     } catch (_) {
-                      return 'اعتبارسنجی فرمول ممکن نبود.';
+                      return 'databaseFormulaEditor.validationFailed'.tr();
                     }
                   },
                 ),
                 _completionPanel(),
                 if (widget.rowPreviewBuilder != null) ...[
                   const SizedBox(height: 8),
-                  Text('پیش‌نمایش ردیف جاری', style: theme.textTheme.bodySmall),
+                  Text('databaseFormulaEditor.currentRowPreview'.tr(),
+                      style: theme.textTheme.bodySmall),
                   const SizedBox(height: 4),
                   Container(
                     constraints: const BoxConstraints(minHeight: 36),
@@ -633,8 +654,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                 const SizedBox(height: 10),
                 _referencePanel(context),
                 const SizedBox(height: 8),
-                Text('نام ستون‌ها هنگام ذخیره به شناسه پایدار تبدیل می‌شود.',
-                  style: theme.textTheme.bodySmall),
+                Text('databaseFormulaEditor.stableIdNote'.tr(),
+                    style: theme.textTheme.bodySmall),
               ],
             ),
           ),
@@ -643,11 +664,16 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('انصراف'),
+          child: Text('databaseFormulaEditor.cancel'.tr()),
         ),
         FilledButton(
           onPressed: _save,
-          child: Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
+          child: Text(
+            (isEditing
+                    ? 'databaseFormulaEditor.save'
+                    : 'databaseFormulaEditor.create')
+                .tr(),
+          ),
         ),
       ],
     );
