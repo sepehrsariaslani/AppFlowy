@@ -151,7 +151,7 @@ impl DatabaseManager {
   }
 
   pub(crate) async fn save_local_automation_rule(&self, input: &str) -> FlowyResult<String> {
-    use crate::automation::{AutomationAction, AutomationCondition};
+    use crate::automation::{AutomationAction, AutomationCondition, AutomationTrigger};
     let rule = crate::automation_rules::SavedAutomationRule::parse(input)
       .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
     let _gate = self.automation_rule_gate.lock().await;
@@ -165,7 +165,12 @@ impl DatabaseManager {
         let AutomationAction::SetCheckbox { field_id, .. } = action;
         db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)
       });
-      if !valid { return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams)); }
+      let trigger_valid = match &rule.trigger {
+        AutomationTrigger::Manual => true,
+        AutomationTrigger::CheckboxChanged { field_id, .. } =>
+          db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+      };
+      if !valid || !trigger_valid { return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams)); }
     }
     self.user.authorize_local_automation(&rule.scope).await?;
     let scope = rule.scope.clone();
@@ -199,12 +204,74 @@ impl DatabaseManager {
       .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
       .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
       .ok_or_else(FlowyError::record_not_found)?;
-    if rule.revision != request.revision {
+    if rule.revision != request.revision || rule.trigger != crate::automation::AutomationTrigger::Manual {
       return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams));
     }
     let definition = rule.definition(request.run_id)
       .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
     self.execute_local_automation(definition).await
+  }
+
+  /// Preserve the normal editor path except when an enabled rule explicitly
+  /// listens to this checkbox in this local row/view. Automatic writes use a
+  /// separate native path and never recursively dispatch direct-edit triggers.
+  /// This is foreground delivery, not a durable event outbox.
+  pub(crate) async fn update_cell_with_local_automation(
+    &self, view_id: &str, row_id: &str, field_id: &str, changeset: String,
+  ) -> FlowyResult<()> {
+    use crate::automation::{AutomationTrigger, LocalAutomationScope, RunStatus};
+    let database_id = self.get_database_id_with_view_id(view_id).await?;
+    let editor = self.get_or_init_database_editor(&database_id).await?;
+    let row = RowId::from(row_id.to_owned());
+    let ordinary = || editor.update_cell_with_changeset(
+      view_id, &row, field_id, BoxAny::new(changeset.clone()));
+    // Only canonical checkbox changes from the direct UI event can trigger.
+    if !matches!(changeset.as_str(), "Yes" | "No")
+      || !editor.get_field(field_id).await.is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox) {
+      return ordinary().await;
+    }
+    let (Ok(uid), Ok(workspace)) = (self.user.user_id(), self.user.workspace_id()) else {
+      return ordinary().await;
+    };
+    let scope = LocalAutomationScope {
+      owner_id: uid.to_string(), workspace_id: workspace.to_string(),
+      database_id, view_id: view_id.to_owned(), row_id: row_id.to_owned(),
+    };
+    if !scope.valid() { return ordinary().await; }
+    // Never block ordinary edits on unsupported local automation access.
+    if self.user.authorize_local_automation(&scope).await.is_err() { return ordinary().await; }
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = match self.authorized_rule_store(&scope).await {
+      Ok(pair) => pair,
+      Err(_) => return ordinary().await,
+    };
+    let rules = match tokio::task::spawn_blocking(move || store.list()).await {
+      Ok(Ok(rules)) => rules,
+      _ => {
+        tracing::warn!("Local automation rule lookup failed; direct edit proceeds without triggers");
+        return ordinary().await;
+      },
+    };
+    let candidates: Vec<_> = rules.into_iter().filter(|rule|
+      rule.enabled && matches!(&rule.trigger,
+        AutomationTrigger::CheckboxChanged { field_id: target, .. } if target == field_id)
+    ).collect();
+    if candidates.is_empty() { return ordinary().await; }
+
+    let desired = changeset == "Yes";
+    let transition = editor.apply_direct_checkbox_edit(&scope, field_id, desired).await?;
+    let Some((before, after)) = transition else { return Ok(()); };
+    // Sequential in a stable order; later rules see previous rule effects.
+    // The original edit succeeded even if a rule fails. Never retry that edit.
+    for rule in candidates {
+      if !rule.trigger.matches_direct_edit(field_id, before, after) { continue; }
+      let Some(definition) = rule.definition(Uuid::new_v4().to_string()) else { continue; };
+      match self.execute_local_automation(definition).await {
+        Ok(record) if record.status != RunStatus::StorageError => {},
+        _ => tracing::warn!("Direct-edit automation run could not be recorded or confirmed"),
+      }
+    }
+    Ok(())
   }
 
   pub(crate) async fn list_local_automation_runs(

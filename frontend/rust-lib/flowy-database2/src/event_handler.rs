@@ -595,18 +595,9 @@ pub(crate) async fn update_cell_handler(
 ) -> Result<(), FlowyError> {
   let manager = upgrade_manager(manager)?;
   let params: CellChangesetPB = data.into_inner();
-  let database_editor = manager
-    .get_database_editor_with_view_id(&params.view_id)
-    .await?;
-  database_editor
-    .update_cell_with_changeset(
-      &params.view_id,
-      &RowId::from(params.row_id),
-      &params.field_id,
-      BoxAny::new(params.cell_changeset),
-    )
-    .await?;
-  Ok(())
+  manager.update_cell_with_local_automation(
+    &params.view_id, &params.row_id, &params.field_id, params.cell_changeset,
+  ).await
 }
 
 #[tracing::instrument(level = "debug", skip_all, err)]

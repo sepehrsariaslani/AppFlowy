@@ -47,9 +47,28 @@ impl LocalAutomationScope {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum AutomationTrigger {
   Manual,
+  /// Only a direct native checkbox edit; not sync, import, bulk, or replay.
+  CheckboxChanged { field_id: String, checked: bool },
+}
+
+impl AutomationTrigger {
+  pub(crate) fn valid(&self) -> bool {
+    match self {
+      Self::Manual => true,
+      Self::CheckboxChanged { field_id, .. } => field_id_valid(field_id),
+    }
+  }
+
+  pub(crate) fn matches_direct_edit(&self, id: &str, before: bool, after: bool) -> bool {
+    match self {
+      Self::Manual => false,
+      Self::CheckboxChanged { field_id, checked } =>
+        field_id == id && before != after && *checked == after,
+    }
+  }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,7 +142,8 @@ impl LocalAutomationDefinition {
   pub(crate) fn parse(input: &str) -> Option<Self> {
     if input.len() > MAX_INPUT_BYTES { return None; }
     let definition: Self = serde_json::from_str(input).ok()?;
-    (definition.valid() && definition.source_rule.is_none()).then_some(definition)
+    (definition.valid() && definition.source_rule.is_none()
+      && definition.trigger == AutomationTrigger::Manual).then_some(definition)
   }
 
   pub(crate) fn conditions(&self) -> impl Iterator<Item = &AutomationCondition> {
@@ -138,13 +158,14 @@ impl LocalAutomationDefinition {
     let version_ok = match self.version {
       VERSION => self.additional_conditions.is_empty()
         && self.additional_actions.is_empty() && self.condition_mode == ConditionMode::All
-        && self.source_rule.is_none(),
-      PLAN_VERSION => self.source_rule.as_ref().map_or(true, |origin|
-        canonical_uuid(&origin.rule_id) && origin.revision > 0),
+        && self.source_rule.is_none() && self.trigger == AutomationTrigger::Manual,
+      PLAN_VERSION => self.source_rule.as_ref().map_or(
+        self.trigger == AutomationTrigger::Manual,
+        |origin| canonical_uuid(&origin.rule_id) && origin.revision > 0),
       _ => false,
     };
     version_ok && self.enabled && canonical_uuid(&self.run_id)
-      && self.scope.valid() && valid_steps(self.conditions(), self.actions())
+      && self.scope.valid() && self.trigger.valid() && valid_steps(self.conditions(), self.actions())
   }
 }
 
@@ -363,6 +384,23 @@ mod tests {
     value = serde_json::to_value(rule()).unwrap();
     value["scope"]["row_id"] = serde_json::json!("../other");
     assert!(LocalAutomationDefinition::parse(&value.to_string()).is_none());
+  }
+
+  #[test]
+  fn direct_edit_trigger_matches_only_actual_transition_and_target() {
+    let trigger = AutomationTrigger::CheckboxChanged { field_id: "check1".into(), checked: true };
+    assert!(trigger.matches_direct_edit("check1", false, true));
+    assert!(!trigger.matches_direct_edit("check1", true, true));
+    assert!(!trigger.matches_direct_edit("check1", true, false));
+    assert!(!trigger.matches_direct_edit("other", false, true));
+    assert!(!AutomationTrigger::Manual.matches_direct_edit("check1", false, true));
+    let mut definition = rule();
+    definition.version = 2;
+    definition.trigger = trigger;
+    assert!(!definition.valid());
+    definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
+    assert!(definition.valid());
+    assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());
   }
 
   #[test]

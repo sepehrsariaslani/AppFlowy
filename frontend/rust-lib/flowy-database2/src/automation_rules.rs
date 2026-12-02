@@ -40,7 +40,7 @@ impl SavedAutomationRule {
       && self.revision <= MAX_REVISIONS && self.scope.valid()
       && !self.name.trim().is_empty() && self.name == self.name.trim()
       && self.name.chars().count() <= 80 && !self.name.chars().any(char::is_control)
-      && valid_steps(&self.conditions, &self.actions)
+      && self.trigger.valid() && valid_steps(&self.conditions, &self.actions)
   }
   fn same_plan(&self, other: &Self) -> bool {
     self.name == other.name && self.trigger == other.trigger

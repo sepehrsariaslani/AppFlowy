@@ -1214,6 +1214,53 @@ impl DatabaseEditor {
     Ok(())
   }
 
+  /// Direct checkbox edit with before/after capture under the database lock.
+  /// Used only when a local row has an enabled matching trigger. The normal
+  /// timestamp and notification behavior is retained. No recursive trigger.
+  pub(crate) async fn apply_direct_checkbox_edit(
+    &self, scope: &crate::automation::LocalAutomationScope, field_id: &str, desired: bool,
+  ) -> FlowyResult<Option<(bool, bool)>> {
+    if !scope.valid() || self.database_id.to_string() != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    self.user.authorize_local_automation(scope).await?;
+    let row_id = RowId::from(scope.row_id.clone());
+    self.init_database_row(&row_id).await?;
+    self.user.authorize_local_automation(scope).await?;
+    let (old_row, before, after) = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      if FieldType::from(field.field_type) != FieldType::Checkbox {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+      }
+      let cell = database.get_cell(field_id, &row_id).await.cell;
+      let before = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      let new_cell = apply_cell_changeset(
+        BoxAny::new(if desired { "Yes".to_owned() } else { "No".to_owned() }),
+        cell, &field, Some(self.cell_cache.clone()),
+      )?;
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          cells.insert(field_id, new_cell);
+        });
+      }).await;
+      let after = database.get_cell(field_id, &row_id).await.cell
+        .as_ref().map(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      (old_row, before, after)
+    };
+    self.did_update_row(&scope.view_id, &row_id, field_id, Some(old_row)).await;
+    // Do not dispatch if the native readback does not establish a transition.
+    Ok(after.filter(|after| *after == desired && *after != before).map(|after| (before, after)))
+  }
+
   /// Evaluate conditions on one row snapshot and preflight every action
   /// under the same database lock. Native readback is not a durable flush.
   pub(crate) async fn apply_local_automation(
@@ -1227,6 +1274,8 @@ impl DatabaseEditor {
     if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
     let row_id = RowId::from(scope.row_id.clone());
     if self.init_database_row(&row_id).await.is_err() { return RunStatus::Rejected; }
+    // Avoid acquiring the folder manager lock while holding the database lock.
+    if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
     let (old_row, status, changed_fields) = {
       let mut database = self.database.write().await;
       if !database.contains_row(&scope.view_id, &row_id) { return RunStatus::Rejected; }
@@ -1260,7 +1309,6 @@ impl DatabaseEditor {
         };
         changes.push((field_id.clone(), *checked, new_cell));
       }
-      if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
       if !condition_met { return RunStatus::ConditionNotMet; }
       if changes.is_empty() { return RunStatus::NoChange; }
       let old_row = database.get_row(&row_id).await;

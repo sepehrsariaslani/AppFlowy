@@ -817,3 +817,5 @@ flutter build macos --debug
 - ۳ دسامبر — P11: قرارداد native قواعد دستی نسخه‌دار قابل ذخیره و فعال‌سازی جدا، CAS revision، AND/OR و ۸ شرط/عمل Checkbox در همان ردیف، provenance و رد replay متفاوت. تست‌ها اضافه شدند ولی اجرا نشده‌اند؛ codegen، UI، trigger خودکار، scheduler و server/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11: builder مشترک Flutter برای قواعد ذخیره‌شده، enable/disable مستقل، AND/OR و چند شرط/action Checkbox، اجرای latest revision، provenance تاریخچه، لغو صریح پیش از ارسال؛ ترجمهٔ fa/en. codegen، تست و QA اجرا نشده‌اند؛ trigger خودکار، scheduling، Cloud/Web و integration هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: محرک native مستقیم تغییر Checkbox در rule فعال محلی با before/after زیر database lock، عدم dispatch برای no-op و عدم recursion؛ بدون ادعای delivery پایدار. sync/bulk/import/Cloud/scheduler و UI/codegen/QA هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).
