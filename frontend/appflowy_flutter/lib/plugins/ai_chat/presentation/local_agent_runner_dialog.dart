@@ -89,6 +89,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   String? _selectedAgentId;
   bool _includeDocument = false;
   bool _confirmDataDisclosure = false;
+  bool _saveResponseInHistory = false;
   bool _busy = false;
   LocalAgentRunCancellation? _activeCancellation;
   bool _runIsUncertain = false;
@@ -178,6 +179,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     required bool includedDocument,
     List<String> knownSecrets = const [],
     List<String> sensitivePromptParts = const [],
+    bool saveResponse = false,
   }) async {
     await _historyLoadFuture;
     // Retry context is memory-only. The persisted history deliberately omits
@@ -191,7 +193,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         includedDocument: includedDocument,
       );
     }
-    final safeOutput = result.status == LocalAgentRunStatus.completed
+    final safeOutput = saveResponse && _isCurrentWorkspace() &&
+            result.status == LocalAgentRunStatus.completed
         ? _redactKnownSecrets(
             result.text,
             [...knownSecrets, ...sensitivePromptParts],
@@ -204,7 +207,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       createdAt: DateTime.now(),
       output: safeOutput,
       outputTruncated: result.status == LocalAgentRunStatus.completed &&
-          safeOutput.runes.length > maxLocalAgentRunOutputCharacters,
+          safeOutput.isNotEmpty &&
+           (safeOutput.runes.length > maxLocalAgentRunOutputCharacters ||
+               safeOutput != result.text),
     );
     try {
       final history = await _historyStore.append(widget.workspaceId, entry);
@@ -253,7 +258,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _retryHistoryEntry(LocalAgentRunHistoryEntry entry) {
-    if (_busy || _runIsUncertain || _insertIsUncertain) return;
+    if (_busy || _historyMutationBusy || _runIsUncertain ||
+        _insertIsUncertain || !_isCurrentWorkspace()) return;
     final agent = _agents
         .where((candidate) => candidate.id == entry.agentId)
         .firstOrNull;
@@ -286,6 +292,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
+    if (_busy || _historyMutationBusy || _runIsUncertain ||
+        _insertIsUncertain || !_isCurrentWorkspace()) return;
     setState(() {
       _output = entry.output;
       _historyOutputPage = 0;
@@ -328,6 +336,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _selectAgent(String? id) {
     _mcpAuthorization.clear();
+    _confirmDataDisclosure = false;
+    _saveResponseInHistory = false;
     final agent = _agents.where((candidate) => candidate.id == id).firstOrNull;
     _lastMcpUrl = agent?.mcpServerUrl.trim() ?? '';
     setState(() {
@@ -350,6 +360,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _newAgent() {
     _mcpAuthorization.clear();
+    _confirmDataDisclosure = false;
+    _saveResponseInHistory = false;
     _lastMcpUrl = '';
     setState(() {
       _selectedAgentId = null;
@@ -490,7 +502,15 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     }
   }
 
+  bool _isCurrentWorkspace() => mounted &&
+      context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceId ==
+          widget.workspaceId;
+
+  bool _hasOpenDocument() => _isCurrentWorkspace() &&
+      !widget.documentBloc.isClosing && !widget.editorState.isDisposed;
+
   Future<bool> _canReadCurrentPage() async {
+    if (!_hasOpenDocument()) return false;
     try {
       final view = (await ViewBackendService.getView(
         widget.documentBloc.documentId,
@@ -500,6 +520,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         widget.documentBloc.documentId,
         failOnLookupError: true,
       );
+      if (!_hasOpenDocument()) return false;
       return access.fold(
         (level) => level == ShareAccessLevel.readOnly ||
             level == ShareAccessLevel.readAndComment ||
@@ -602,7 +623,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     final includeDocument = _includeDocument;
     final apiKey = _apiKey.text;
     final mcpAuthorization = _mcpAuthorization.text;
+    final saveResponse = _saveResponseInHistory;
     setState(() {
+      _confirmDataDisclosure = false;
+      _saveResponseInHistory = false;
       _busy = true;
       _activeCancellation = cancellation;
       _statusKey = null;
@@ -653,12 +677,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         );
         return;
       }
-      final workspaceBeforeRequest = context
-          .read<UserWorkspaceBloc?>()
-          ?.state
-          .currentWorkspace
-          ?.workspaceId;
-      if (workspaceBeforeRequest != widget.workspaceId) {
+      if (!_isCurrentWorkspace()) {
         _finishRunBeforeRequest('agentRunner.workspaceChanged');
         return;
       }
@@ -684,6 +703,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         task: task,
         includedDocument: includeDocument,
         knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+        saveResponse: saveResponse,
         sensitivePromptParts: [
           task,
           agent.instructions,
@@ -696,6 +716,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _activeCancellation = null;
         switch (result.status) {
           case LocalAgentRunStatus.completed:
+            if (!_isCurrentWorkspace()) {
+              _statusKey = 'agentRunner.workspaceChanged';
+              break;
+            }
             _output = result.text;
             _historyOutputPage = 0;
             _statusKey = 'agentRunner.responseReady';
@@ -802,7 +826,12 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
   }
 
-  Future<bool?> _approveMcpCall(LocalAgentMcpApproval approval) {
+  Future<bool?> _approveMcpCall(LocalAgentMcpApproval approval) async {
+    if (!_isCurrentWorkspace()) return null;
+    if (_includeDocument && !await _canReadCurrentPage()) return null;
+    if (!_isCurrentWorkspace() || _activeCancellation?.isCancelled != false) {
+      return null;
+    }
     final rawArguments = approval.arguments;
     Object? parsedArguments = rawArguments;
     if (rawArguments is String) {
@@ -813,7 +842,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       }
     }
     final arguments = const JsonEncoder.withIndent('  ').convert(parsedArguments);
-    return showDialog<bool>(
+    final decision = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
@@ -848,6 +877,12 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         ],
       ),
     );
+    if (!_isCurrentWorkspace()) return null;
+    if (_includeDocument && !await _canReadCurrentPage()) return null;
+    if (!_isCurrentWorkspace() || _activeCancellation?.isCancelled != false) {
+      return null;
+    }
+    return decision;
   }
 
   Future<void> _insertOutput() async {
@@ -856,7 +891,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _historyMutationBusy ||
         _insertIsUncertain ||
         _insertAccepted ||
-        _historyOutputIsTruncated) {
+        _historyOutputIsTruncated || _runIsUncertain) {
+      return;
+    }
+    if (!_hasOpenDocument() || !widget.editorState.editable) {
+      setState(() => _insertStatusKey = 'agentRunner.insertRejected');
       return;
     }
     setState(() => _busy = true);
@@ -913,6 +952,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _acknowledgeUncertainOutcome() {
     setState(() {
+      if (_insertIsUncertain) {
+        _output = '';
+        _historyOutputId = null;
+        _historyOutputPage = 0;
+      }
+      _confirmDataDisclosure = false;
+      _saveResponseInHistory = false;
       _runIsUncertain = false;
       _insertIsUncertain = false;
       _statusKey = 'agentRunner.uncertainAcknowledged';
@@ -942,7 +988,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       minLines: minLines,
       maxLines: maxLines,
       textAlign: TextAlign.start,
-      onChanged: onChanged,
+      onChanged: (value) {
+        setState(() => _confirmDataDisclosure = false);
+        onChanged?.call(value);
+      },
       decoration: InputDecoration(
         labelText: label.tr(),
         hintText: hint?.tr(),
@@ -1182,7 +1231,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       Text(_historyStatusKey(entry.status).tr()),
                     ],
                   ),
-                  onTap: entry.output.isEmpty
+                  onTap: entry.output.isEmpty || _busy ||
+                          _historyMutationBusy || _runIsUncertain ||
+                          _insertIsUncertain
                       ? null
                       : () => _openHistoryOutput(entry),
                   trailing: PopupMenuButton<String>(
@@ -1203,7 +1254,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'open',
-                        enabled: entry.output.isNotEmpty,
+                        enabled: entry.output.isNotEmpty &&
+                            !_runIsUncertain && !_insertIsUncertain,
                         child: Text('agentRunner.openOutput'.tr()),
                       ),
                       PopupMenuItem(
@@ -1414,7 +1466,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       onChanged: _busy || _historyMutationBusy
                           ? null
                           : (value) => setState(
-                                () => _includeDocument = value ?? false,
+                                () {
+                                   _includeDocument = value ?? false;
+                                   _confirmDataDisclosure = false;
+                                 },
                               ),
                     ),
                     if (!kIsWeb) ...[
@@ -1438,6 +1493,18 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                           ? null
                           : (value) => setState(
                                 () => _confirmDataDisclosure = value ?? false,
+                              ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _saveResponseInHistory,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text('agentRunner.saveResponseInHistory'.tr()),
+                      subtitle: Text('agentRunner.saveResponseInHistoryHint'.tr()),
+                      onChanged: _busy || _historyMutationBusy
+                          ? null
+                          : (value) => setState(
+                                () => _saveResponseInHistory = value ?? false,
                               ),
                     ),
                     if (kIsWeb)
@@ -1531,7 +1598,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       FilledButton.tonalIcon(
                         onPressed: _busy ||
                                 _insertIsUncertain ||
-                                _insertAccepted ||
+                                _insertAccepted || _runIsUncertain ||
                                 _historyOutputIsTruncated
                             ? null
                             : _insertOutput,

@@ -1999,6 +1999,8 @@
     "agentLoadFailed": "Agent definitions could not be loaded; no edit can be prepared."
   },
   "agentRunner": {
+    "saveResponseInHistory": "Save this run's response in local history",
+    "saveResponseInHistoryHint": "Off by default. Responses may contain private data and are saved in this device's local preferences; they can be deleted from history. Without this selection, only run metadata is retained.",
     "title": "Local AI agent",
     "menuName": "Run AI agent…",
     "close": "Close",

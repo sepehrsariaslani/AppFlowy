@@ -809,3 +809,6 @@
 
 ### ۳ دسامبر ۲۰۲۶ — P13: ایمنی ویرایش و approval
 - شاخه `codex/notion-ai-agents`: رضایت ارسال در ویرایش انتخاب بعد از تغییر عامل/درخواست/زمینه و شروع هر درخواست تازه باطل می‌شود. workspace پس از lookup مجوز دوباره بررسی می‌شود؛ در نتیجه نامشخص apply، preview باطل و apply مجدد همان preview مسدود می‌شود. approval MCP نامعتبر، تکراری یا بدون MCP فعال رد می‌شود. تست parser افزوده شد؛ تست، analyze، build و اجرای واقعی provider/Cloud انجام نشدند. atomicity، ACL سروری و persistence بازند. گام بعد: سخت‌گیری runner، تاریخچه و QA.
+
+### ۳ دسامبر ۲۰۲۶ — P13: رضایت runner و تاریخچهٔ opt-in
+- `local_agent_runner_dialog.dart`: رضایت ارسال پس از تغییر ورودی/عامل/زمینه و شروع هر اجرا باطل می‌شود. workspace و اعتبار سند قبل/بعد از تأیید MCP و قبل از درج پاسخ بازخوانی می‌شوند؛ بازکردن خروجی تاریخچه هنگام اجرا/نتیجه نامشخص مسدود است. بعد از تأیید نتیجه نامشخص درج، همان preview پاک می‌شود. ذخیره متن پاسخ هر اجرای runner پیش‌فرض خاموش و نیازمند opt-in است؛ رکورد قدیمی حفظ می‌شود، خروجی تازه redacted یا کوتاه‌شده قابل درج نیست. دو کلید fa/en اضافه و JSON parse شد. این کنترل‌ها client-side هستند؛ ACL سروری، atomicity، persistence، redaction کامل، اجرای provider و QA هنوز بازند. تست Flutter، analyze و build اجرا نشدند. گام بعد: QA مجوز/undo/عدم ارسال داده و MCP، سپس autofill با preview و بررسی revision.
