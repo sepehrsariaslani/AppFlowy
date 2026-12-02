@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 
@@ -18,6 +19,8 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/mention/me
 import 'package:appflowy/workspace/application/view/prelude.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:appflowy_backend/protobuf/flowy-document/protobuf.dart' show DocumentDataPB;
+import 'package:collection/collection.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
@@ -172,6 +175,40 @@ class SamePageSyncedTextEdit {
       originalText: text,
       originalSnapshot: fingerprint,
     );
+  }
+
+  /// Verify the persisted baseline after earlier editor writes have drained.
+  /// This is deliberately separate from the synchronous editor-side compare:
+  /// neither a backend snapshot nor a draft alone authorizes an overwrite.
+  bool matchesPersistedBase(DocumentDataPB document) {
+    try {
+      final sourceBlock = document.blocks[reference.blockId];
+      final mirrorBlock = document.blocks[mirrorId];
+      if (document.pageId.isEmpty || sourceBlock == null || mirrorBlock == null ||
+          sourceBlock.parentId != document.pageId ||
+          mirrorBlock.parentId != document.pageId ||
+          mirrorBlock.id != mirrorId || mirrorBlock.ty != SyncedBlockKeys.type) {
+        return false;
+      }
+      final data = jsonDecode(mirrorBlock.data);
+      if (data is! Map ||
+          data[SyncedBlockKeys.workspaceId] != reference.workspaceId ||
+          data[SyncedBlockKeys.pageId] != reference.pageId ||
+          data[SyncedBlockKeys.blockId] != reference.blockId ||
+          (document.meta.childrenMap[mirrorBlock.childrenId]?.children.isNotEmpty ?? false) ||
+          (document.meta.childrenMap[document.blocks[document.pageId]?.childrenId]
+              ?.children.where((id) => id == mirrorId).length ?? 0) != 1) {
+        return false;
+      }
+      final source = buildSyncedSourceSnapshot(document, reference.blockId);
+      if (source == null || syncedPlainText(source) != originalText) return false;
+      final encoded = encodeSyncedSnapshot(source);
+      return encoded != null && const DeepCollectionEquality().equals(
+        jsonDecode(encoded), jsonDecode(originalSnapshot),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Compare and apply in the same Dart isolate without an async gap between
@@ -462,7 +499,9 @@ class _SyncedBlockComponentState
     try {
       final bloc = context.read<DocumentBloc>();
       final access = context.read<PageAccessLevelBloc>().state;
-      return _isSameLocalDocument() && identical(bloc.state.editorState, editor) &&
+      return _isSameLocalDocument() &&
+          identical(DocumentBloc.findOpen(bloc.documentId), bloc) &&
+          identical(bloc.state.editorState, editor) &&
           !editor.isDisposed && editor.editable &&
           access.isEditable && !access.isLoadingLockStatus;
     } catch (_) {
@@ -1093,6 +1132,7 @@ class _SyncedBlockComponentState
                   ),
                   FilledButton(
                     onPressed: saving || attemptedMutation ? null : () async {
+                      if (saving || attemptedMutation) return;
                       final proposed = controller.text;
                       setDialogState(() { saving = true; errorKey = null; });
                       String? failure;
@@ -1103,17 +1143,23 @@ class _SyncedBlockComponentState
                           // Drain earlier editor writes, then recheck current
                           // workspace, page, lock and both reference identities.
                           await bloc.runAfterPendingEditorWrites(() async {});
+                          final baseline = await DocumentService()
+                              .getDocument(documentId: bloc.documentId);
+                          final baselineDocument = baseline.toNullable();
                           final authorized = await _verifySourceAccess();
                           if (!authorized || !_isCurrentSource(generation, epoch) ||
                               !_canEditSameDocument(editor)) {
                             failure = 'notionUi.syncedBlockEditUnavailable';
+                          } else if (baselineDocument == null ||
+                              !edit.matchesPersistedBase(baselineDocument)) {
+                            failure = 'notionUi.syncedBlockEditConflict';
                           } else {
+                            attemptedMutation = true;
                             final result = await edit.apply(
                               editor, proposed, workspaceId: workspaceId,
                               documentId: bloc.documentId,
                             );
                             if (result == SamePageSyncedEditResult.applied) {
-                              attemptedMutation = true;
                               // The ordinary adapter may return without a
                               // checked backend response; require readback.
                               await bloc.runAfterPendingEditorWrites(() async {});
@@ -1128,6 +1174,7 @@ class _SyncedBlockComponentState
                                 failure = 'notionUi.syncedBlockEditNotVerified';
                               }
                             } else if (result != SamePageSyncedEditResult.unchanged) {
+                              attemptedMutation = false;
                               failure = switch (result) {
                                 SamePageSyncedEditResult.invalid =>
                                   'notionUi.syncedBlockEditInvalid',

@@ -1,5 +1,7 @@
 import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_component.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/undo_redo/notion_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,6 +33,31 @@ void main() {
     expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'متن جدید');
     expect(editor.getNodeAtPath([1])?.id, mirror.id);
     expect(editor.getNodeAtPath([2])?.delta?.toPlainText(), 'neighbor');
+  });
+
+  test('undo and redo affect the source, not the mirror identity', () async {
+    final (editor, source, mirror) = fixture();
+    final edit = capture(editor, mirror)!;
+    expect(await edit.apply(editor, 'after', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.applied);
+    expect(performEditorHistory(editor, redo: false), isTrue);
+    expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'before');
+    expect(editor.getNodeAtPath([0])?.id, source.id);
+    expect(editor.getNodeAtPath([1])?.id, mirror.id);
+    expect(performEditorHistory(editor, redo: true), isTrue);
+    expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'after');
+  });
+
+  test('persisted baseline requires the same source and mirror', () async {
+    final (editor, source, mirror) = fixture();
+    final edit = capture(editor, mirror)!;
+    final baseline = DocumentDataPBFromTo.fromDocument(editor.document)!;
+    expect(edit.matchesPersistedBase(baseline), isTrue);
+    await editor.apply(editor.transaction..replaceText(source, 0, 6, 'changed'));
+    final changed = DocumentDataPBFromTo.fromDocument(editor.document)!;
+    expect(edit.matchesPersistedBase(changed), isFalse);
+    baseline.blocks.remove(mirror.id);
+    expect(edit.matchesPersistedBase(baseline), isFalse);
   });
 
   test('rejects stale draft after source content changes', () async {
