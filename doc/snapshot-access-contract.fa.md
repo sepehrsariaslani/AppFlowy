@@ -28,3 +28,8 @@
 - **سازگاری داده:** ردیف server snapshot باید workspace، document و snapshot را با foreign key/constraint یکتا مقید کند؛ migration محلی جدید بایت و IDهای قدیمی را حفظ و آن‌ها را بدون نسبت‌دادن حدسی پنهان می‌کند. API بومی Collab برای snapshot باید workspace مبدأ را صریحاً همراه هر callback بدهد تا race تحویل پس از switch نیز بسته شود.
 
 فهرست/preview/diff محلی و restore محلی در این شاخه پیاده شده‌اند. قرارداد بالا برای تاریخچهٔ ابری و diff/restore سروری پیشنهاد است، نه قابلیت اجراشده؛ restore سرور تا نوشتن ACL جاری و revision/CAS fail-closed می‌ماند. semantics مهمان/اشتراک مستقیم یا تودرتو، revoke در Cloud، پنجرهٔ TOCTOU و codegen/runtime هنوز QA نشده‌اند.
+
+## P10.01 — ایجنت ۹: مرز امن تاریخچهٔ سند وب
+- نشست preview وب با account/workspace/document و هر بار بازشدن جدا می‌شود؛ پاسخ دیرهنگام پس از خروج دور ریخته و Y.Doc آزاد می‌شود. انتخاب نسخه درخواست تازه دارد و خطای preview نمایش داده می‌شود. زیرساخت preview دیتابیس توکار موجود دست‌نخورده است و تاریخی بودن دادهٔ توکار زنده اثبات نشده است.
+- API legacy سند تنها version و collab_type می‌گیرد و expected revision ندارد؛ اکشن restore سند وب غیرفعال شد و مسیر sync پیش از discard pending updates رد می‌کند. مسیر مستقل database restore job تغییر نکرده و امنیت backend آن در این بسته تأیید نشده است. Flutter Local restore و discussion دست‌نخورده‌اند.
+- فایل‌های تغییر: DocumentHistoryModal.tsx، DocumentHistoryVersionList.tsx، useCollabVersionRevert.ts، DocumentHistoryModal.test.tsx، fa/en وب. تست regression اضافه شده ولی Jest/TS/build و QA واقعی موبایل/دسکتاپ/RTL و Cloud اجرا نشده‌اند؛ P10 ناقص می‌ماند. گام بعد: قرارداد ACL/lock/CAS اتمیک و preview توکار ایزوله، سپس QA. فایل‌های ترجمه و sync و اسناد مشترک نیازمند هماهنگی merge هستند.

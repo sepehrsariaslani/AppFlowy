@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 
@@ -78,12 +78,7 @@ const VersionPreviewBody = memo(function VersionPreviewBody({
   );
 });
 
-export function DocumentHistoryModal({
-  open,
-  onOpenChange,
-  viewId,
-  view,
-}: {
+type DocumentHistoryModalProps = {
   open: boolean;
   onOpenChange: (value: boolean) => void;
   viewId: string;
@@ -91,9 +86,21 @@ export function DocumentHistoryModal({
     name: string;
     icon: ViewIcon | null;
   };
-}) {
+};
+
+// A fresh session for every account/workspace/document and every opening.
+export function DocumentHistoryModal(props: DocumentHistoryModalProps) {
+  const workspaceId = useCurrentWorkspaceId();
+  const currentUser = useCurrentUser();
+
+  if (!props.open || !workspaceId || !currentUser || !props.viewId) return null;
+
+  return <DocumentHistorySession key={JSON.stringify([currentUser.uid, workspaceId, props.viewId])} {...props} />;
+}
+
+function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHistoryModalProps) {
   const { loadViewMeta, createRow, getViewIdFromDatabaseId, loadView, bindViewSync } = useAppOperations();
-  const { getCollabHistory, previewCollabVersion, revertCollabVersion } = useCollabHistory();
+  const { getCollabHistory, previewCollabVersion } = useCollabHistory();
   const getSubscriptions = useGetSubscriptions();
   const eventEmitter = useEventEmitter();
   const getMentionUser = useGetMentionUser();
@@ -108,16 +115,7 @@ export function DocumentHistoryModal({
   const [selectedVersionId, setSelectedVersionId] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<'all' | 'last7Days' | 'last30Days' | 'last60Days'>('all');
   const [onlyShowMine, setOnlyShowMine] = useState(false);
-  const previewYDocRef = useRef<Map<string, Y.Doc>>(new Map());
-  const [activeDoc, setActiveDoc] = useState<Y.Doc | null>(null);
-  const [isRestoring, setIsRestoring] = useState(false);
-  const selectedVersionIdRef = useRef(selectedVersionId);
-  const activeViewIdRef = useRef(viewId);
-  const versionsRef = useRef(versions);
-
-  selectedVersionIdRef.current = selectedVersionId;
-  activeViewIdRef.current = viewId;
-  versionsRef.current = versions;
+  const [preview, setPreview] = useState<{ versionId: string; doc: Y.Doc | null; failed: boolean } | null>(null);
 
   const visibleVersions = useMemo(() => {
     let filtered = [...versions];
@@ -150,168 +148,61 @@ export function DocumentHistoryModal({
     return filtered;
   }, [versions, onlyShowMine, currentUser, dateFilter]);
 
-  const refreshVersions = useCallback(async () => {
-    if (!viewId || !getCollabHistory) {
-      return [];
-    }
-
-    const requestViewId = viewId;
-
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getCollabHistory(requestViewId);
-
-      if (activeViewIdRef.current !== requestViewId) {
-        return [];
-      }
-
-      const activeVersions = data.filter((version) => !version.deletedAt);
-
-      setVersions(activeVersions);
-      return activeVersions;
-    } catch (error) {
-      if (activeViewIdRef.current !== requestViewId) {
-        return [];
-      }
-
-      setError(error instanceof Error ? error.message : String(error));
-      return [];
-    } finally {
-      if (activeViewIdRef.current === requestViewId) {
-        setLoading(false);
-      }
-    }
-  }, [viewId, getCollabHistory]);
-
-  const clearPreviewDocs = useCallback(() => {
-    previewYDocRef.current.forEach((doc) => {
-      doc.destroy();
-    });
-    previewYDocRef.current.clear();
-  }, []);
-
-  const handleRestore = useCallback(async () => {
-    const versionId = selectedVersionIdRef.current;
-
-    if (!viewId || !versionId || !revertCollabVersion) {
-      return;
-    }
-
-    setIsRestoring(true);
-    setError(null);
-    try {
-      const versionRecord = versionsRef.current.find((v) => v.versionId === versionId);
-
-      Log.debug('[Version] Reverting document to version', { viewId, versionId, createdAt: versionRecord?.createdAt });
-      await revertCollabVersion(viewId, versionId);
-      Log.debug('[Version] Document reverted to version', { viewId, versionId, createdAt: versionRecord?.createdAt });
-
-      // Wait for the server to broadcast the reverted state over WebSocket before
-      // closing the dialog. Without this, replayQueuedMessages() inside
-      // revertCollabVersion may have re-applied in-flight messages that overwrite
-      // the revert; the network round-trip here gives the sync layer time to
-      // re-deliver the correct state so the editor shows reverted content on close.
-      await refreshVersions();
-
-      onOpenChange(false);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-
-      Log.error('Failed to restore document version', err);
-      setError(message);
-    } finally {
-      setIsRestoring(false);
-    }
-  }, [viewId, revertCollabVersion, refreshVersions, onOpenChange]);
-
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange]);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    void refreshVersions();
-  }, [open, refreshVersions]);
-
-  useEffect(() => {
-    if (visibleVersions.length === 0) {
-      if (selectedVersionIdRef.current) {
-        setSelectedVersionId('');
-      }
-
-      return;
-    }
-
-    if (!visibleVersions.some((v) => v.versionId === selectedVersionIdRef.current)) {
-      setSelectedVersionId(visibleVersions[0].versionId);
-    }
-  }, [visibleVersions]);
-
-  useEffect(() => {
-    if (!open) {
-      setActiveDoc(null);
-      clearPreviewDocs();
-      return;
-    }
-
-    if (!selectedVersionId || !viewId || !previewCollabVersion) {
-      setActiveDoc(null);
-      return;
-    }
-
     let cancelled = false;
-    const previewVersionId = selectedVersionId;
-    const cachedDoc = previewYDocRef.current.get(previewVersionId);
-
-    if (cachedDoc) {
-      setActiveDoc(cachedDoc);
-      return;
-    }
-
+    setLoading(true);
+    setError(null);
+    setVersions([]);
+    setSelectedVersionId('');
     void (async () => {
       try {
-        const doc = await previewCollabVersion(viewId, previewVersionId, Types.Document);
-
-        if (!doc) {
-          return;
+        if (!getCollabHistory) throw new Error('History unavailable');
+        const data = await getCollabHistory(viewId);
+        if (!cancelled) setVersions(data.filter((version) => !version.deletedAt));
+      } catch (error) {
+        if (!cancelled) {
+          Log.warn('Failed to load document history', error);
+          setError('versionHistory.documentPreviewFailed');
         }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [viewId, getCollabHistory]);
 
-        if (cancelled) {
-          doc.destroy();
-          return;
-        }
+  useEffect(() => {
+    setSelectedVersionId((id) => visibleVersions.some((version) => version.versionId === id)
+      ? id : visibleVersions[0]?.versionId || '');
+  }, [visibleVersions]);
 
-        previewYDocRef.current.set(previewVersionId, doc);
-        setActiveDoc(doc);
+  // Do not reuse a cached historical document after selecting another version.
+  // Each response is tied to this mounted session and selected version.
+  useEffect(() => {
+    if (!selectedVersionId) return;
+    let cancelled = false;
+    let ownedDoc: Y.Doc | null = null;
+    setPreview(null);
+    void (async () => {
+      try {
+        const doc = await previewCollabVersion?.(viewId, selectedVersionId, Types.Document);
+        if (cancelled) { doc?.destroy(); return; }
+        ownedDoc = doc || null;
+        setPreview({ versionId: selectedVersionId, doc: ownedDoc, failed: !ownedDoc });
       } catch (error) {
         if (!cancelled) {
           Log.warn('Failed to preview document version', error);
-          setActiveDoc(null);
+          setPreview({ versionId: selectedVersionId, doc: null, failed: true });
         }
       }
     })();
+    return () => { cancelled = true; ownedDoc?.destroy(); };
+  }, [previewCollabVersion, selectedVersionId, viewId]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [open, previewCollabVersion, selectedVersionId, viewId, clearPreviewDocs]);
-
-  useEffect(() => {
-    setVersions([]);
-    setSelectedVersionId('');
-    setError(null);
-    setLoading(open);
-    setActiveDoc(null);
-    clearPreviewDocs();
-  }, [viewId, open, clearPreviewDocs]);
-
-  useEffect(() => {
-    return () => {
-      clearPreviewDocs();
-    };
-  }, [clearPreviewDocs]);
+  const selectedIsVisible = visibleVersions.some((version) => version.versionId === selectedVersionId);
+  const activePreview = selectedIsVisible && preview?.versionId === selectedVersionId ? preview : null;
 
   return (
     <VersionHistoryDialog
@@ -328,17 +219,15 @@ export function DocumentHistoryModal({
           onlyShowMine={onlyShowMine}
           onDateFilterChange={setDateFilter}
           onOnlyShowMineChange={setOnlyShowMine}
-          onRestoreClicked={handleRestore}
-          isRestoring={isRestoring}
           onClose={handleClose}
           isPro={isPro}
         />
       }
     >
       <VersionPreviewBody
-        loading={loading}
-        error={error}
-        activeDoc={activeDoc}
+        loading={loading || (selectedIsVisible && !activePreview)}
+        error={error || activePreview?.failed ? t('versionHistory.documentPreviewFailed') : null}
+        activeDoc={activePreview?.doc || null}
         workspaceId={workspaceId}
         viewId={viewId}
         loadView={loadView}

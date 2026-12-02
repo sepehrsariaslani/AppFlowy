@@ -1163,6 +1163,19 @@
       "saveFailed": "ذخیرهٔ تنظیمات فهرست انجام نشد"
     }
   },
+  "versionHistory": {
+    "versionHistory": "تاریخچه نسخه‌ها",
+    "all": "همه",
+    "last7Days": "۷ روز گذشته",
+    "last30Days": "۳۰ روز گذشته",
+    "last60Days": "۶۰ روز گذشته",
+    "onlyYours": "فقط نسخه‌های شما",
+    "restore": "بازیابی",
+    "upgrade": "ارتقا",
+    "forLongerVersionHistory": "برای تاریخچه طولانی‌تر",
+    "documentRestoreUnavailable": "بازیابی سند تا پشتیبانی سرور از کنترل امن نسخه در دسترس نیست.",
+    "documentPreviewFailed": "بارگیری این نسخه ممکن نشد. تاریخچه را ببندید و دوباره تلاش کنید."
+  },
   "databaseSearch": {
     "clearSearch": "پاک کردن جستجو",
     "noResults": "نتیجه‌ای یافت نشد",

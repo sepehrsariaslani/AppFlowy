@@ -920,3 +920,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — P03 Mermaid: label اتصال‌های ساده مثل `A -->|label| B` اکنون در نمودار نمایش داده و در توضیح دسترس‌پذیری خوانده می‌شود؛ خط‌چین، اتصال ضخیم و نشانگرهای circle/cross هم مطابق source رسم می‌شوند و فاصلهٔ layout برای labelها تنظیم شد. Parser همچنان زیرمجموعه‌ای است و test/build/QA اجرا نشده‌اند.
 
 - ۲ دسامبر — Quick capture: command palette صفحهٔ سند جدید را از عنوان/متن Markdown در فضای جاری می‌سازد و باز می‌کند؛ ترجمهٔ فارسی/انگلیسی و فرم responsive از AppFlowy theme استفاده می‌کنند. سیستم‌عامل/Share Extension، inbox مستقل و QA اجرایی باقی‌اند.
+
+## P10.01 — ایجنت ۹: مرز امن تاریخچهٔ سند وب
+- نشست preview وب با account/workspace/document و هر بار بازشدن جدا می‌شود؛ پاسخ دیرهنگام پس از خروج دور ریخته و Y.Doc آزاد می‌شود. انتخاب نسخه درخواست تازه دارد و خطای preview نمایش داده می‌شود. زیرساخت preview دیتابیس توکار موجود دست‌نخورده است و تاریخی بودن دادهٔ توکار زنده اثبات نشده است.
+- API legacy سند تنها version و collab_type می‌گیرد و expected revision ندارد؛ اکشن restore سند وب غیرفعال شد و مسیر sync پیش از discard pending updates رد می‌کند. مسیر مستقل database restore job تغییر نکرده و امنیت backend آن در این بسته تأیید نشده است. Flutter Local restore و discussion دست‌نخورده‌اند.
+- فایل‌های تغییر: DocumentHistoryModal.tsx، DocumentHistoryVersionList.tsx، useCollabVersionRevert.ts، DocumentHistoryModal.test.tsx، fa/en وب. تست regression اضافه شده ولی Jest/TS/build و QA واقعی موبایل/دسکتاپ/RTL و Cloud اجرا نشده‌اند؛ P10 ناقص می‌ماند. گام بعد: قرارداد ACL/lock/CAS اتمیک و preview توکار ایزوله، سپس QA. فایل‌های ترجمه و sync و اسناد مشترک نیازمند هماهنگی merge هستند.

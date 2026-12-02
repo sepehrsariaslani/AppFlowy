@@ -6,7 +6,7 @@ import * as Y from 'yjs';
 import { deleteCollabDB, openCollabDB } from '@/application/db';
 import * as http from '@/application/services/js-services/http/http_api';
 import { SyncContext } from '@/application/services/js-services/sync-protocol';
-import { User, YDoc } from '@/application/types';
+import { Types, User, YDoc } from '@/application/types';
 import { collab } from '@/proto/messages';
 import { Log } from '@/utils/log';
 
@@ -48,6 +48,12 @@ export function useCollabVersionRevert(deps: CollabVersionRevertDeps) {
   const revertCollabVersion = useCallback(async (viewId: string, version: string) => {
     const context = refs.registeredContexts.current.get(viewId);
     const currentUser = refs.latestUserRef.current;
+
+    // Legacy document revert has no expected revision or atomic write/lock contract.
+    // Reject before touching pending updates, IndexedDB, or the sync context.
+    if (context?.collabType === Types.Document) {
+      throw new Error('DOCUMENT_RESTORE_UNAVAILABLE');
+    }
 
     if (currentUser && context) {
       const previousDoc = context.doc as YDoc & SyncDocMeta;

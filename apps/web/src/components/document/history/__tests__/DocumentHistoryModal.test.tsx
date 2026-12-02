@@ -1,5 +1,5 @@
 import { expect } from '@jest/globals';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { DocumentHistoryModal } from '../DocumentHistoryModal';
@@ -26,7 +26,11 @@ jest.mock('@/components/editor', () => ({
 }));
 
 jest.mock('@/components/_shared/progress/ComponentLoading', () => () => null);
-jest.mock('../DocumentHistoryVersionList', () => ({ VersionList: () => null }));
+let lastVersionListProps: Record<string, unknown> | null = null;
+jest.mock('../DocumentHistoryVersionList', () => ({ VersionList: (props: Record<string, unknown>) => {
+  lastVersionListProps = props;
+  return null;
+} }));
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -40,6 +44,7 @@ const getViewIdFromDatabaseId = jest.fn();
 const getMentionUser = jest.fn();
 const loadDatabaseRelations = jest.fn();
 
+let workspace = 'workspace-1';
 const getCollabHistory = jest.fn();
 const previewCollabVersion = jest.fn();
 const revertCollabVersion = jest.fn();
@@ -54,7 +59,7 @@ jest.mock('@/components/app/app.hooks', () => ({
   }),
   useCollabHistory: () => ({ getCollabHistory, previewCollabVersion, revertCollabVersion }),
   useGetSubscriptions: () => jest.fn(),
-  useCurrentWorkspaceId: () => 'workspace-1',
+  useCurrentWorkspaceId: () => workspace,
   useEventEmitter: () => ({ on: jest.fn(), off: jest.fn() }),
   useGetMentionUser: () => getMentionUser,
   useLoadDatabaseRelations: () => loadDatabaseRelations,
@@ -71,6 +76,8 @@ jest.mock('@/components/main/app.hooks', () => ({
 describe('DocumentHistoryModal version preview', () => {
   beforeEach(() => {
     lastEditorProps = null;
+    lastVersionListProps = null;
+    workspace = 'workspace-1';
     jest.clearAllMocks();
 
     getCollabHistory.mockResolvedValue([
@@ -111,5 +118,27 @@ describe('DocumentHistoryModal version preview', () => {
     expect(lastEditorProps?.getViewIdFromDatabaseId).toBe(getViewIdFromDatabaseId);
     expect(lastEditorProps?.loadDatabaseRelations).toBe(loadDatabaseRelations);
     expect(lastEditorProps?.readOnly).toBe(true);
+    expect(lastVersionListProps?.onRestoreClicked).toBeUndefined();
+    expect(revertCollabVersion).not.toHaveBeenCalled();
+  });
+
+  it('discards a late preview after switching workspace even with the same view and version IDs', async () => {
+    let finishOld!: (doc: Y.Doc) => void;
+    const old = new Y.Doc();
+    const destroy = jest.spyOn(old, 'destroy');
+    const fresh = new Y.Doc();
+    previewCollabVersion.mockReset();
+    previewCollabVersion.mockImplementationOnce(() => new Promise<Y.Doc>((resolve) => { finishOld = resolve; }));
+    previewCollabVersion.mockResolvedValue(fresh);
+    const close = jest.fn();
+    const { rerender } = render(<DocumentHistoryModal open onOpenChange={close} viewId='view-1' />);
+    await waitFor(() => expect(previewCollabVersion).toHaveBeenCalledTimes(1));
+    workspace = 'workspace-2';
+    rerender(<DocumentHistoryModal open onOpenChange={close} viewId='view-1' />);
+    await waitFor(() => expect(lastEditorProps?.doc).toBe(fresh));
+    await act(async () => { finishOld(old); });
+    expect(destroy).toHaveBeenCalled();
+    expect(lastEditorProps?.doc).toBe(fresh);
+    expect(getCollabHistory).toHaveBeenCalledTimes(2);
   });
 });
