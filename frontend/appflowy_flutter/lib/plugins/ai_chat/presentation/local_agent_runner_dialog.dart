@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
-import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
@@ -101,6 +100,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   String? _statusKey;
   List<String>? _statusArguments;
   String _output = '';
+  LocalAgentMemoryScope? _memoryOutputScope;
+
+  bool get _canShowOutput => _memoryOutputScope == null ||
+      _memoryScopeMatches(_memoryOutputScope!);
   String? _insertStatusKey;
   bool _insertIsUncertain = false;
   bool _insertAccepted = false;
@@ -287,6 +290,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       }
       _confirmDataDisclosure = false;
       _output = '';
+      _memoryOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
@@ -302,6 +306,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _insertIsUncertain || !_isCurrentWorkspace()) return;
     setState(() {
       _output = entry.output;
+      _memoryOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = entry.operationId;
       _insertStatusKey = null;
@@ -356,6 +361,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.text = agent?.mcpServerUrl ?? '';
       _allowedTools.text = agent?.mcpAllowedTools.join(', ') ?? '';
       _output = '';
+      _memoryOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _statusKey = null;
@@ -380,6 +386,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.clear();
       _allowedTools.clear();
       _output = '';
+      _memoryOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _statusKey = null;
@@ -431,7 +438,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       }
       final edited = await showDialog<String>(
         context: context,
-        builder: (_) => _AgentMemoryNoteDialog(initialNote: original),
+        builder: (_) => _AgentMemoryNoteDialog(
+          initialNote: original,
+          stillValid: () => _memoryScopeMatches(scope),
+        ),
       );
       if (!_memoryScopeMatches(scope)) {
         _finishRunBeforeRequest('agentMemory.unavailable');
@@ -685,18 +695,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         widget.documentBloc.documentId,
       )).toNullable();
       if (view == null || !view.layout.isDocumentView) return false;
-      final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
+      final allowed = await RustPageAccessLevelRepositoryImpl().canReadPage(
         widget.documentBloc.documentId,
-        failOnLookupError: true,
       );
-      if (!_hasOpenDocument()) return false;
-      return access.fold(
-        (level) => level == ShareAccessLevel.readOnly ||
-            level == ShareAccessLevel.readAndComment ||
-            level == ShareAccessLevel.readAndWrite ||
-            level == ShareAccessLevel.fullAccess,
-        (_) => false,
-      );
+      return allowed && _hasOpenDocument();
     } catch (_) {
       return false;
     }
@@ -811,6 +813,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _statusKey = null;
       _statusArguments = null;
       _output = '';
+      _memoryOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
@@ -866,6 +869,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         return;
       }
       if (memoryScope != null) {
+        if (includeDocument && !await _canReadCurrentPage()) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
         final fresh = await _memoryStore.load(memoryScope);
         if (!_memoryScopeMatches(memoryScope) || fresh != memory ||
             cancellation.isCancelled) {
@@ -873,12 +880,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
           _finishRunBeforeRequest('agentMemory.changed');
           return;
         }
-        if (includeDocument && !await _canReadCurrentPage()) {
+        if (includeDocument &&
+            (!_hasOpenDocument() || _currentDocumentText() != documentText)) {
           _finishRunBeforeRequest('agentRunner.documentAccessDenied');
-          return;
-        }
-        if (!_memoryScopeMatches(memoryScope) || cancellation.isCancelled) {
-          _finishRunBeforeRequest('agentMemory.changed');
           return;
         }
       }
@@ -919,6 +923,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
               break;
             }
             _output = result.text;
+            _memoryOutputScope = memoryScope;
             _historyOutputPage = 0;
             _statusKey = 'agentRunner.responseReady';
             break;
@@ -1084,7 +1089,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   Future<void> _insertOutput() async {
-    if (_output.isEmpty ||
+    if (_output.isEmpty || !_canShowOutput ||
         _busy ||
         _historyMutationBusy ||
         _insertIsUncertain ||
@@ -1152,6 +1157,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     setState(() {
       if (_insertIsUncertain) {
         _output = '';
+        _memoryOutputScope = null;
         _historyOutputId = null;
         _historyOutputPage = 0;
       }
@@ -1259,6 +1265,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         if (_historyOutputId == entry.operationId) {
           _historyOutputId = null;
           _output = '';
+          _memoryOutputScope = null;
           _historyOutputPage = 0;
           _insertStatusKey = null;
         }
@@ -1313,6 +1320,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         if (removedOperationIds.contains(_historyOutputId)) {
           _historyOutputId = null;
           _output = '';
+          _memoryOutputScope = null;
           _historyOutputPage = 0;
           _insertStatusKey = null;
         }
@@ -1773,7 +1781,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                         child: Text('agentRunner.inspectBeforeContinue'.tr()),
                       ),
                     ],
-                    if (_output.isNotEmpty) ...[
+                    if (_output.isNotEmpty && _canShowOutput) ...[
                       SizedBox(height: spacing.m),
                       Text(
                         'agentRunner.preview'.tr(),
@@ -1935,8 +1943,9 @@ class _EphemeralRunInput {
 
 
 class _AgentMemoryNoteDialog extends StatefulWidget {
-  const _AgentMemoryNoteDialog({required this.initialNote});
+  const _AgentMemoryNoteDialog({required this.initialNote, required this.stillValid});
   final String initialNote;
+  final bool Function() stillValid;
 
   @override
   State<_AgentMemoryNoteDialog> createState() => _AgentMemoryNoteDialogState();
@@ -1954,7 +1963,21 @@ class _AgentMemoryNoteDialogState extends State<_AgentMemoryNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) {
+    context.watch<UserWorkspaceBloc?>();
+    if (!widget.stillValid()) {
+      return AlertDialog(
+        title: Text('agentMemory.manage'.tr()),
+        content: Text('agentMemory.unavailable'.tr()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('agentRunner.close'.tr()),
+          ),
+        ],
+      );
+    }
+    return AlertDialog(
     title: Text('agentMemory.manage'.tr()),
     content: SizedBox(
       width: 480,
@@ -1992,9 +2015,12 @@ class _AgentMemoryNoteDialogState extends State<_AgentMemoryNoteDialog> {
       ),
       FilledButton(
         onPressed: isValidLocalAgentMemory(_note.text)
-            ? () => Navigator.pop(context, _note.text) : null,
+            ? () {
+                if (widget.stillValid()) Navigator.pop(context, _note.text);
+              } : null,
         child: Text('agentMemory.save'.tr()),
       ),
     ],
-  );
+    );
+  }
 }
