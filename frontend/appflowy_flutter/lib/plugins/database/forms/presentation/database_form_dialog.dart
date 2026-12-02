@@ -131,7 +131,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _textValidationByFieldId = <String, String>{};
   final _choiceDisplayByFieldId = <String, String>{};
   final _maxSelectionsTextByFieldId = <String, String>{};
-  final _conditionByFieldId = <String, Map<String, String>>{};
+  final _conditionsByFieldId = <String, List<Map<String, String>>>{};
+  final _conditionOperatorByFieldId = <String, String>{};
   final _fieldOrder = <String>[];
 
   bool get _isPreview => widget.previewConfiguration != null;
@@ -279,16 +280,23 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         } else if (maxSelections is String) {
           _maxSelectionsTextByFieldId[id] = maxSelections;
         }
-        final condition = saved['condition'];
-        if (condition is Map) {
+        final savedConditions = saved['conditions'];
+        final rawConditions = savedConditions is List &&
+                savedConditions.isNotEmpty
+            ? savedConditions.whereType<Map>()
+            : [if (saved['condition'] is Map) saved['condition'] as Map];
+        final conditions = <Map<String, String>>[];
+        for (final condition in rawConditions) {
           final sourceId = condition['field_id']?.toString();
           final value = condition['value']?.toString();
           if (sourceId != null && value != null && value.isNotEmpty) {
-            _conditionByFieldId[id] = {
-              'field_id': sourceId,
-              'value': value,
-            };
+            conditions.add({'field_id': sourceId, 'value': value});
           }
+        }
+        if (conditions.isNotEmpty) {
+          _conditionsByFieldId[id] = conditions;
+          final operator = saved['condition_operator']?.toString();
+          _conditionOperatorByFieldId[id] = operator == 'or' ? 'or' : 'and';
         }
       }
     }
@@ -625,7 +633,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                     onChanged: (value) => setState(() {
                       _visibleByFieldId[field.id] = value ?? false;
                       if (value == false) {
-                        _conditionByFieldId.remove(field.id);
+                        _conditionsByFieldId.remove(field.id);
+                        _conditionOperatorByFieldId.remove(field.id);
                         _clearConditionsUsing(field.id);
                       }
                     }),
@@ -839,72 +848,131 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
     final sources = _conditionSourcesFor(field);
-    if (sources.isEmpty) return const SizedBox.shrink();
-
-    final condition = _conditionByFieldId[field.id];
-    final savedSourceId = condition?['field_id'];
-    final sourceId = sources.any((source) => source.id == savedSourceId)
-        ? savedSourceId
-        : null;
-    final source = sourceId == null
-        ? null
-        : sources.firstWhere((candidate) => candidate.id == sourceId);
-    final choices = source == null
-        ? const <MapEntry<String, String>>[]
-        : _conditionChoices(source);
-    final savedValue = condition?['value'];
-    final conditionValue =
-        choices.any((choice) => choice.key == savedValue) ? savedValue : null;
+    final conditions = _conditionsByFieldId[field.id] ?? const [];
+    if (sources.isEmpty && conditions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final operator = _conditionOperatorByFieldId[field.id] ?? 'and';
 
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 48, bottom: 8),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 4,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('databaseForm.showWhen'.tr()),
-          DropdownButton<String?>(
-            value: sourceId,
-            hint: Text('databaseForm.alwaysShow'.tr()),
-            items: [
-              DropdownMenuItem<String?>(
-                child: Text('databaseForm.alwaysShow'.tr()),
+          for (var index = 0; index < conditions.length; index++)
+            _buildConditionRow(context, field, index, sources, operator),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: sources.isEmpty
+                    ? null
+                    : () => setState(() => _addCondition(field.id)),
+                icon: const Icon(Icons.add, size: 16),
+                label: Text('databaseForm.addCondition'.tr()),
               ),
-              for (final candidate in sources)
-                DropdownMenuItem<String?>(
-                  value: candidate.id,
-                  child: Text(candidate.name),
+              if (conditions.length > 1)
+                DropdownButton<String>(
+                  value: operator,
+                  items: [
+                    DropdownMenuItem(
+                      value: 'and',
+                      child: Text('databaseForm.conditionAnd'.tr()),
+                    ),
+                    DropdownMenuItem(
+                      value: 'or',
+                      child: Text('databaseForm.conditionOr'.tr()),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _conditionOperatorByFieldId[field.id] = value;
+                    });
+                  },
                 ),
             ],
-            onChanged: (value) => setState(() {
-              _setCondition(field.id, value);
-            }),
           ),
-          if (source != null)
-            DropdownButton<String>(
-              value: conditionValue,
-              hint: Text('databaseForm.chooseConditionValue'.tr()),
-              items: [
-                for (final choice in choices)
-                  DropdownMenuItem<String>(
-                    value: choice.key,
-                    child: Text(choice.value),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _setCondition(field.id, source.id, value));
-              },
-            ),
         ],
       ),
     );
   }
 
+  Widget _buildConditionRow(
+    BuildContext context,
+    FieldInfo target,
+    int index,
+    List<FieldInfo> sources,
+    String operator,
+  ) {
+    final condition = _conditionsByFieldId[target.id]![index];
+    final savedSourceId = condition['field_id'];
+    final source = sources
+        .where((candidate) => candidate.id == savedSourceId)
+        .firstOrNull;
+    final choices = source == null
+        ? const <MapEntry<String, String>>[]
+        : _conditionChoices(source);
+    final savedValue = condition['value'];
+    final conditionValue =
+        choices.any((choice) => choice.key == savedValue) ? savedValue : null;
+    final ruleLabel = index == 0
+        ? 'databaseForm.showWhen'.tr()
+        : operator == 'or'
+            ? 'databaseForm.conditionOr'.tr()
+            : 'databaseForm.conditionAnd'.tr();
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Text(ruleLabel),
+        DropdownButton<String>(
+          value: source?.id,
+          hint: Text('databaseForm.chooseConditionField'.tr()),
+          items: [
+            for (final candidate in sources)
+              DropdownMenuItem<String>(
+                value: candidate.id,
+                child: Text(candidate.name),
+              ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _changeConditionSource(target.id, index, value));
+          },
+        ),
+        if (source != null)
+          DropdownButton<String>(
+            value: conditionValue,
+            hint: Text('databaseForm.chooseConditionValue'.tr()),
+            items: [
+              for (final choice in choices)
+                DropdownMenuItem<String>(
+                  value: choice.key,
+                  child: Text(choice.value),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _changeConditionValue(target.id, index, value));
+            },
+          ),
+        IconButton(
+          tooltip: 'databaseForm.removeCondition'.tr(),
+          onPressed: () => setState(() => _removeCondition(target.id, index)),
+          icon: const Icon(Icons.close, size: 16),
+        ),
+      ],
+    );
+  }
+
   List<FieldInfo> _conditionSourcesFor(FieldInfo target) {
     return _visibleFields.where((field) {
-      if (field.id == target.id || _conditionByFieldId.containsKey(field.id)) {
+      if (field.id == target.id || _conditionsByFieldId.containsKey(field.id)) {
         return false;
       }
       final isConditionType = field.fieldType == FieldType.SingleSelect ||
@@ -928,68 +996,130 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return const [];
   }
 
-  void _setCondition(String targetId, [String? sourceId, String? value]) {
-    if (sourceId == null) {
-      _conditionByFieldId.remove(targetId);
-      return;
+  void _addCondition(String targetId) {
+    if (!(_conditionsByFieldId[targetId]?.isNotEmpty ?? false)) {
+      _clearConditionsUsing(targetId);
     }
-    _clearConditionsUsing(targetId);
-    _conditionByFieldId[targetId] = {
-      'field_id': sourceId,
-      'value': value ?? '',
+    _conditionsByFieldId
+        .putIfAbsent(targetId, () => <Map<String, String>>[])
+        .add(<String, String>{});
+    _conditionOperatorByFieldId.putIfAbsent(targetId, () => 'and');
+  }
+
+  void _changeConditionSource(String targetId, int index, String sourceId) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions[index] = {'field_id': sourceId, 'value': ''};
+  }
+
+  void _changeConditionValue(String targetId, int index, String value) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions[index] = {
+      ...conditions[index],
+      'value': value,
     };
   }
 
+  void _removeCondition(String targetId, int index) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions.removeAt(index);
+    if (conditions.isEmpty) {
+      _conditionsByFieldId.remove(targetId);
+      _conditionOperatorByFieldId.remove(targetId);
+    }
+  }
+
   void _clearConditionsUsing(String sourceId) {
-    final dependentFields = _conditionByFieldId.entries
-        .where((entry) => entry.value['field_id'] == sourceId)
-        .map((entry) => entry.key)
-        .toList();
-    for (final fieldId in dependentFields) {
-      _conditionByFieldId.remove(fieldId);
+    for (final targetId in _conditionsByFieldId.keys.toList()) {
+      final conditions = _conditionsByFieldId[targetId]!
+          .where((condition) => condition['field_id'] != sourceId)
+          .toList();
+      if (conditions.isEmpty) {
+        _conditionsByFieldId.remove(targetId);
+        _conditionOperatorByFieldId.remove(targetId);
+      } else {
+        _conditionsByFieldId[targetId] = conditions;
+      }
     }
   }
 
   void _removeInvalidConditions() {
-    final invalidTargets = <String>[];
-    for (final entry in _conditionByFieldId.entries) {
-      final sourceId = entry.value['field_id'];
-      final source = _fields.where((field) => field.id == sourceId).firstOrNull;
-      final validChoice = source != null &&
-          _conditionChoices(source)
-              .any((choice) => choice.key == entry.value['value']);
-      if (source == null ||
-          entry.key == sourceId ||
-          !(_visibleByFieldId[sourceId] ?? true) ||
-          _conditionByFieldId.containsKey(sourceId) ||
-          !validChoice) {
-        invalidTargets.add(entry.key);
+    for (final targetId in _conditionsByFieldId.keys.toList()) {
+      final conditions = _conditionsByFieldId[targetId]!
+          .where((condition) {
+            final sourceId = condition['field_id'];
+            final value = condition['value'];
+            final source =
+                _fields.where((field) => field.id == sourceId).firstOrNull;
+            return sourceId != null &&
+                sourceId != targetId &&
+                value != null &&
+                source != null &&
+                (_visibleByFieldId[sourceId] ?? true) &&
+                !_conditionsByFieldId.containsKey(sourceId) &&
+                _conditionChoices(source).any((choice) => choice.key == value);
+          })
+          .toList();
+      if (conditions.isEmpty) {
+        _conditionsByFieldId.remove(targetId);
+        _conditionOperatorByFieldId.remove(targetId);
+      } else {
+        _conditionsByFieldId[targetId] = conditions;
       }
-    }
-    for (final target in invalidTargets) {
-      _conditionByFieldId.remove(target);
     }
   }
 
-  bool _isConditionSatisfied(FieldInfo field) {
-    final condition = _conditionByFieldId[field.id];
-    if (condition == null) return true;
-    final sourceId = condition['field_id'];
-    final expectedValue = condition['value'];
-    if (sourceId == null || expectedValue == null || expectedValue.isEmpty) {
-      return true;
+  bool _hasIncompleteConditions() {
+    for (final entry in _conditionsByFieldId.entries) {
+      if (!(_visibleByFieldId[entry.key] ?? true)) continue;
+      for (final condition in entry.value) {
+        final sourceId = condition['field_id'];
+        final value = condition['value'];
+        final source =
+            _fields.where((field) => field.id == sourceId).firstOrNull;
+        if (sourceId == null ||
+            sourceId == entry.key ||
+            value == null ||
+            value.isEmpty ||
+            source == null ||
+            !(_visibleByFieldId[sourceId] ?? true) ||
+            _conditionsByFieldId.containsKey(sourceId) ||
+            !_conditionChoices(source).any((choice) => choice.key == value)) {
+          return true;
+        }
+      }
     }
-    final source =
-        _fields.where((candidate) => candidate.id == sourceId).firstOrNull;
-    if (source == null) return true;
-    return switch (source.fieldType) {
-      FieldType.SingleSelect => _singleSelectAnswers[sourceId] == expectedValue,
-      FieldType.MultiSelect =>
-        _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
-      FieldType.Checkbox =>
-        ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') == expectedValue,
-      _ => true,
-    };
+    return false;
+  }
+
+  bool _isConditionSatisfied(FieldInfo field) {
+    final conditions = _conditionsByFieldId[field.id];
+    if (conditions == null || conditions.isEmpty) return true;
+    final results = conditions.map((condition) {
+      final sourceId = condition['field_id'];
+      final expectedValue = condition['value'];
+      if (sourceId == null || expectedValue == null || expectedValue.isEmpty) {
+        return false;
+      }
+      final source =
+          _fields.where((candidate) => candidate.id == sourceId).firstOrNull;
+      if (source == null) return false;
+      return switch (source.fieldType) {
+        FieldType.SingleSelect =>
+          _singleSelectAnswers[sourceId] == expectedValue,
+        FieldType.MultiSelect =>
+          _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
+        FieldType.Checkbox =>
+          ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') ==
+              expectedValue,
+        _ => false,
+      };
+    });
+    return _conditionOperatorByFieldId[field.id] == 'or'
+        ? results.any((result) => result)
+        : results.every((result) => result);
   }
 
   Widget _buildResponseForm(BuildContext context) {
@@ -1583,8 +1713,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             if (field.fieldType == FieldType.MultiSelect &&
                 _maxSelectionsForField(field.id) != null)
               'max_selections': _maxSelectionsForField(field.id),
-            if (_conditionByFieldId[field.id] != null)
-              'condition': _conditionByFieldId[field.id],
+            // Keep the first rule for older clients that only understand the
+            // original single-condition metadata shape.
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'condition': _conditionsByFieldId[field.id]!.first,
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'conditions': _conditionsByFieldId[field.id],
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'condition_operator':
+                  _conditionOperatorByFieldId[field.id] ?? 'and',
           },
       ],
     };
@@ -1594,6 +1731,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (_isPreview || _isSaving) return;
     if (_hasInvalidMaxSelections()) {
       setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
+      return;
+    }
+    if (_hasIncompleteConditions()) {
+      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
       return;
     }
     final configuration = _formConfiguration();
@@ -1697,11 +1838,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() => _error = 'databaseForm.requiredSelectNeedsOptions'.tr());
       return;
     }
-    if (_visibleFields.any((field) {
-      final condition = _conditionByFieldId[field.id];
-      return condition != null && (condition['value']?.isEmpty ?? true);
-    })) {
-      setState(() => _error = 'databaseForm.chooseConditionValue'.tr());
+    if (_hasIncompleteConditions()) {
+      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
       return;
     }
 
