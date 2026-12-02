@@ -4064,6 +4064,8 @@
     "seriesColor_primary": "Primary",
     "seriesColor_secondary": "Secondary",
     "seriesColor_tertiary": "Tertiary",
+    "toggleSeries": "Show or hide series {}",
+    "toggleCategory": "Show or hide category {}",
     "moveSectionUp": "Move section up",
     "moveSectionDown": "Move section down",
     "number": "Number (KPI)",

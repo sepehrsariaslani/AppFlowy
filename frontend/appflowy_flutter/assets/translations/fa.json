@@ -1709,6 +1709,8 @@
     "seriesColor_primary": "اصلی",
     "seriesColor_secondary": "ثانویه",
     "seriesColor_tertiary": "سوم",
+    "toggleSeries": "نمایش یا پنهان‌کردن سری {}",
+    "toggleCategory": "نمایش یا پنهان‌کردن دستهٔ {}",
     "moveSectionUp": "بخش را بالا ببر",
     "moveSectionDown": "بخش را پایین ببر",
     "number": "عدد (شاخص کلیدی)",
