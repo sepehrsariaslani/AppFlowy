@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
@@ -19,6 +21,7 @@ class ComputedQueryService {
     required List<RowMetaPB> candidateRows,
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
+    String? groupByFieldId,
   }) async {
     final controller = databaseController;
     final fields = <String, FieldInfo>{
@@ -35,11 +38,13 @@ class ComputedQueryService {
     final requested = <String>{
       ...computedFilters.map((filter) => filter.fieldId),
       ...computedSorts.map((sort) => sort.fieldId),
+      if (groupByFieldId != null) groupByFieldId,
     };
     if (requested.isEmpty) {
       return ComputedQueryResult(
         revision: snapshot.revision,
         rows: List.unmodifiable(candidateRows),
+        groups: const [],
       );
     }
 
@@ -166,10 +171,129 @@ class ComputedQueryService {
         return stablePosition[left.id]!.compareTo(stablePosition[right.id]!);
       });
 
+    final groups = groupByFieldId == null
+        ? const <ComputedQueryGroup>[]
+        : _groupRows(
+            fieldId: groupByFieldId,
+            rows: orderedRows,
+            valuesByRow: valuesByRow,
+            sorts: computedSorts,
+          );
+    final resultRows = groupByFieldId == null
+        ? orderedRows
+        : groups.expand((group) => group.rows).toList(growable: false);
+
     return ComputedQueryResult(
       revision: snapshot.revision,
-      rows: List.unmodifiable(orderedRows),
+      rows: List.unmodifiable(resultRows),
+      groups: List.unmodifiable(groups),
     );
+  }
+
+  static List<ComputedQueryGroup> _groupRows({
+    required String fieldId,
+    required List<RowMetaPB> rows,
+    required Map<String, Map<String, Object?>> valuesByRow,
+    required List<DatabaseSort> sorts,
+  }) {
+    final valuesByKey = <String, Object?>{};
+    final rowIdsByKey = <String, List<RowMetaPB>>{};
+    final idByKey = <String, String>{};
+    final keyById = <String, String>{};
+    SortConditionPB? groupSortCondition;
+    for (final sort in sorts) {
+      if (sort.fieldId == fieldId) {
+        groupSortCondition = sort.condition;
+        break;
+      }
+    }
+    for (final row in rows) {
+      final value = valuesByRow[row.id]?[fieldId];
+      final isEmpty =
+          FormulaExpressionEvaluator.formulaText(value).trim().isEmpty;
+      final canonical = isEmpty ? 'empty' : jsonEncode(_canonicalValue(value));
+      final groupId = '$fieldId:${_stableHash(canonical)}';
+      final previousKey = keyById[groupId];
+      if (previousKey != null && previousKey != canonical) {
+        throw StateError('Computed group identity collision');
+      }
+      keyById[groupId] = canonical;
+      valuesByKey.putIfAbsent(canonical, () => isEmpty ? null : value);
+      rowIdsByKey.putIfAbsent(canonical, () => <RowMetaPB>[]).add(row);
+      idByKey[canonical] = groupId;
+    }
+
+    final keys = rowIdsByKey.keys.toList()
+      ..sort((left, right) {
+        final leftValue = valuesByKey[left];
+        final rightValue = valuesByKey[right];
+        final comparison = _compareValues(leftValue, rightValue);
+        if (comparison == 0) return left.compareTo(right);
+        return groupSortCondition == SortConditionPB.Descending
+            ? -comparison
+            : comparison;
+      });
+    return [
+      for (final key in keys)
+        ComputedQueryGroup(
+          id: idByKey[key]!,
+          fieldId: fieldId,
+          name: FormulaExpressionEvaluator.displayValue(valuesByKey[key]),
+          isEmpty: key == 'empty',
+          rows: List.unmodifiable(rowIdsByKey[key]!),
+        ),
+    ];
+  }
+
+  static Object? _canonicalValue(Object? value) => switch (value) {
+        null => const ['null'],
+        String text => ['text', text],
+        bool boolean => ['boolean', boolean],
+        num number => [
+            'number',
+            (number == 0 ? 0.0 : number.toDouble()).toString(),
+          ],
+        DateTime date => ['date', date.toUtc().toIso8601String()],
+        FormulaDateRangeValue range => [
+            'dateRange',
+            range.start.toUtc().toIso8601String(),
+            range.end?.toUtc().toIso8601String(),
+          ],
+        FormulaRichText text => ['richText', text.text],
+        FormulaPageReference page => ['page', page.id],
+        Set values => [
+            'set',
+            values.map(_canonicalValue).toList()
+              ..sort(
+                (left, right) =>
+                    jsonEncode(left).compareTo(jsonEncode(right)),
+              ),
+          ],
+        Iterable values => ['list', values.map(_canonicalValue).toList()],
+        Map values => [
+            'map',
+            for (final entry in values.entries.toList()
+              ..sort(
+                (left, right) =>
+                    left.key.toString().compareTo(right.key.toString()),
+              ))
+              [entry.key.toString(), _canonicalValue(entry.value)],
+          ],
+        _ => ['value', FormulaExpressionEvaluator.formulaText(value)],
+      };
+
+  static String _stableHash(String value) {
+    final bytes = utf8.encode(value);
+    int hash(int seed) {
+      var result = seed;
+      for (final byte in bytes) {
+        result = ((result ^ byte) * 0x01000193) & 0xffffffff;
+      }
+      return result;
+    }
+
+    return '${hash(0x811c9dc5).toRadixString(16).padLeft(8, '0')}'
+        '${hash(0x01000193).toRadixString(16).padLeft(8, '0')}';
   }
 
   static Future<Object?> _computedValue({
@@ -275,8 +399,29 @@ class ComputedQueryService {
 }
 
 class ComputedQueryResult {
-  const ComputedQueryResult({required this.revision, required this.rows});
+  const ComputedQueryResult({
+    required this.revision,
+    required this.rows,
+    required this.groups,
+  });
 
   final String revision;
+  final List<RowMetaPB> rows;
+  final List<ComputedQueryGroup> groups;
+}
+
+class ComputedQueryGroup {
+  const ComputedQueryGroup({
+    required this.id,
+    required this.fieldId,
+    required this.name,
+    required this.isEmpty,
+    required this.rows,
+  });
+
+  final String id;
+  final String fieldId;
+  final String name;
+  final bool isEmpty;
   final List<RowMetaPB> rows;
 }

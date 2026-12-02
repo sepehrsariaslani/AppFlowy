@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
@@ -137,11 +138,15 @@ class DatabaseController {
   final ValueNotifier<bool> _isLoading = ValueNotifier(true);
   final ValueNotifier<bool> _compactMode = ValueNotifier(true);
   final ValueNotifier<int> computedFieldsRevision = ValueNotifier(0);
+  final ValueNotifier<int> computedGroupsRevision = ValueNotifier(0);
   final Map<String, String> _formulaFields = {};
   final Map<String, RollupDefinition> _rollupFields = {};
   bool _protectAllRichTextFields = false;
   List<DatabaseFilter> _computedFilters = [];
   List<DatabaseSort> _computedSorts = [];
+  String? _computedGroupFieldId;
+  Set<String> _collapsedComputedGroupIds = {};
+  List<ComputedQueryGroup> _computedGroups = const [];
   int _computedQueryRefreshEpoch = 0;
   bool _isRefreshingComputedQuery = false;
   bool _computedRowsSuppressed = false;
@@ -173,7 +178,11 @@ class DatabaseController {
   }
 
   bool get _supportsLocalComputedQuery =>
-      databaseLayout == DatabaseLayoutPB.Grid &&
+      isNativeGridDatabaseView(view) &&
+      fieldController.groupSettings.isEmpty;
+
+  bool get supportsLocalComputedGrouping =>
+      isNativeGridDatabaseView(view) &&
       fieldController.groupSettings.isEmpty;
 
   bool get hasUnsupportedGroupConfiguration =>
@@ -186,9 +195,20 @@ class DatabaseController {
   bool get hasComputedQuery =>
       _computedFilters.isNotEmpty || _computedSorts.isNotEmpty;
 
+  bool get hasComputedGrouping => _computedGroupFieldId != null;
+
+  String? get computedGroupFieldId => _computedGroupFieldId;
+
+  List<ComputedQueryGroup> get computedGroups =>
+      List.unmodifiable(_computedGroups);
+
+  bool isComputedGroupCollapsed(String groupId) =>
+      _collapsedComputedGroupIds.contains(groupId);
+
   bool get hasUnsupportedComputedQuery =>
       _hasNativeUnsupportedQuery ||
-      hasComputedQuery && !_supportsLocalComputedQuery;
+      hasComputedQuery && !_supportsLocalComputedQuery ||
+      hasComputedGrouping && !supportsLocalComputedGrouping;
 
   bool get _hasNativeUnsupportedQuery =>
       fieldController.nativeFilters
@@ -207,6 +227,7 @@ class DatabaseController {
     required List<RowMetaPB> candidateRows,
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
+    String? groupByFieldId,
   }) async {
     final snapshotResult = await _databaseViewBackendSvc.getRawRows();
     return snapshotResult.fold(
@@ -218,6 +239,7 @@ class DatabaseController {
             candidateRows: candidateRows,
             filters: filters,
             sorts: sorts,
+            groupByFieldId: groupByFieldId,
           ));
         } catch (error) {
           return FlowyResult.failure(FlowyError(msg: error.toString()));
@@ -283,6 +305,88 @@ class DatabaseController {
   ) =>
       _saveComputedQueries(filters: _computedFilters, sorts: sorts);
 
+  Future<FlowyResult<void, FlowyError>> setComputedGroupByField(
+    String? fieldId,
+  ) async {
+    if (fieldId != null &&
+        (!isComputedField(fieldId) || !supportsLocalComputedGrouping)) {
+      return FlowyResult.failure(
+        FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+      );
+    }
+    final hadComputedGroup = hasComputedGrouping;
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: viewId,
+      update: (extra) {
+        final current = ComputedGroupMetadata.readExtra(extra);
+        ComputedGroupMetadata.write(
+          extra,
+          fieldId: fieldId,
+          collapsedGroupIds: fieldId == current.fieldId
+              ? current.collapsedGroupIds
+              : <String>{},
+        );
+      },
+    );
+    return result.fold(
+      (updatedView) async {
+        final updated = ComputedGroupMetadata.read(updatedView.extra);
+        final groupFieldChanged = _computedGroupFieldId != updated.fieldId;
+        _computedGroupFieldId = updated.fieldId;
+        _collapsedComputedGroupIds = Set.of(updated.collapsedGroupIds);
+        if (groupFieldChanged) {
+          _setComputedGroups(const []);
+        }
+        if (hasComputedQuery || hasComputedGrouping) {
+          unawaited(refreshComputedQueryRows());
+        } else if (hadComputedGroup) {
+          unawaited(_restoreNativeRows());
+        }
+        return FlowyResult.success(null);
+      },
+      (error) async => FlowyResult.failure(error),
+    );
+  }
+
+  Future<void> setComputedGroupCollapsed(
+    String groupId, {
+    required bool collapsed,
+  }) async {
+    if (!hasComputedGrouping ||
+        !_computedGroups.any((group) => group.id == groupId)) {
+      return;
+    }
+    final result = await ViewBackendService.updateViewExtra(
+      viewId: viewId,
+      update: (extra) {
+        final current = ComputedGroupMetadata.readExtra(extra);
+        if (current.fieldId != _computedGroupFieldId) {
+          throw const FormatException('Computed grouping changed while saving');
+        }
+        final nextCollapsed = Set<String>.of(current.collapsedGroupIds);
+        if (collapsed) {
+          nextCollapsed.add(groupId);
+        } else {
+          nextCollapsed.remove(groupId);
+        }
+        ComputedGroupMetadata.write(
+          extra,
+          fieldId: current.fieldId,
+          collapsedGroupIds: nextCollapsed,
+        );
+      },
+    );
+    result.fold(
+      (updatedView) {
+        final updated = ComputedGroupMetadata.read(updatedView.extra);
+        if (updated.fieldId != _computedGroupFieldId) return;
+        _collapsedComputedGroupIds = Set.of(updated.collapsedGroupIds);
+        computedGroupsRevision.value++;
+      },
+      (error) => Log.error(error),
+    );
+  }
+
   Future<FlowyResult<void, FlowyError>> _saveComputedQueries({
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
@@ -304,7 +408,7 @@ class DatabaseController {
           filters: _computedFilters,
           sorts: _computedSorts,
         );
-        if (hasComputedQuery) {
+        if (hasComputedQuery || hasComputedGrouping) {
           unawaited(refreshComputedQueryRows());
         } else if (hadComputedQuery) {
           unawaited(_restoreNativeRows());
@@ -317,13 +421,17 @@ class DatabaseController {
 
   Future<void> refreshComputedQueryRows() async {
     if (_disposed) return;
-    if (!hasComputedQuery && !_hasNativeUnsupportedQuery) {
+    if (!hasComputedQuery && !hasComputedGrouping &&
+        !_hasNativeUnsupportedQuery) {
       if (_computedRowsSuppressed) unawaited(_restoreNativeRows());
       return;
     }
     final requestEpoch = ++_computedQueryRefreshEpoch;
-    if (!_supportsLocalComputedQuery || _hasNativeUnsupportedQuery) {
+    if ((!_supportsLocalComputedQuery && hasComputedQuery) ||
+        (!supportsLocalComputedGrouping && hasComputedGrouping) ||
+        _hasNativeUnsupportedQuery) {
       rowCache.replaceRows(const []);
+      _setComputedGroups(const []);
       _computedRowsSuppressed = true;
       Log.error('databaseFilterTree.queryUnsupported'.tr());
       return;
@@ -342,6 +450,7 @@ class DatabaseController {
       );
       if (candidates == null) {
         rowCache.replaceRows(const []);
+        _setComputedGroups(const []);
         _computedRowsSuppressed = true;
         return;
       }
@@ -349,16 +458,19 @@ class DatabaseController {
         candidateRows: candidates,
         filters: fieldController.computedFilters,
         sorts: fieldController.computedSorts,
+        groupByFieldId: _computedGroupFieldId,
       );
       if (_disposed || requestEpoch != _computedQueryRefreshEpoch) return;
       queryResult.fold(
         (result) {
           rowCache.replaceRows(result.rows);
+          _setComputedGroups(result.groups);
           _computedRowsSuppressed = false;
         },
         (error) {
           Log.error(error);
           rowCache.replaceRows(const []);
+          _setComputedGroups(const []);
           _computedRowsSuppressed = true;
         },
       );
@@ -381,18 +493,24 @@ class DatabaseController {
     final result = await _databaseViewBackendSvc.getReportRows();
     if (_disposed ||
         requestEpoch != _computedQueryRefreshEpoch ||
-        hasComputedQuery) {
+        hasComputedQuery || hasComputedGrouping) {
       return;
     }
     result.fold(
       (rows) {
         rowCache.replaceRows(rows.items);
+        _setComputedGroups(const []);
         _computedRowsSuppressed = false;
       },
       (error) {
         Log.error(error);
       },
     );
+  }
+
+  void _setComputedGroups(List<ComputedQueryGroup> groups) {
+    _computedGroups = List.unmodifiable(groups);
+    computedGroupsRevision.value++;
   }
 
   void _loadComputedFieldDefinitions(String rawExtra) {
@@ -502,18 +620,31 @@ class DatabaseController {
                 final queryMetadata = ComputedQueryMetadata.read(view.extra);
                 _computedFilters = queryMetadata.filters;
                 _computedSorts = queryMetadata.sorts;
+                final groupMetadata = ComputedGroupMetadata.read(view.extra);
+                _computedGroupFieldId = groupMetadata.fieldId;
+                _collapsedComputedGroupIds =
+                    Set.of(groupMetadata.collapsedGroupIds);
+                if (_computedGroupFieldId != null &&
+                    !isComputedField(_computedGroupFieldId!)) {
+                  throw const FormatException(
+                    'Computed group field has no Formula or Rollup definition',
+                  );
+                }
                 fieldController.setComputedQueries(
                   filters: _computedFilters,
                   sorts: _computedSorts,
                 );
-                if (hasComputedQuery || _hasNativeUnsupportedQuery) {
-                  if (!_supportsLocalComputedQuery) {
+                if (hasComputedQuery || hasComputedGrouping ||
+                    _hasNativeUnsupportedQuery) {
+                  final querySupported =
+                      (!hasComputedQuery || _supportsLocalComputedQuery) &&
+                          (!hasComputedGrouping ||
+                              supportsLocalComputedGrouping) &&
+                          !_hasNativeUnsupportedQuery;
+                  if (!querySupported) {
                     Log.error('databaseFilterTree.queryUnsupported'.tr());
                     database.rows.clear();
-                    _computedRowsSuppressed = true;
-                  } else if (_hasNativeUnsupportedQuery) {
-                    Log.error('databaseFilterTree.queryUnsupported'.tr());
-                    database.rows.clear();
+                    _setComputedGroups(const []);
                     _computedRowsSuppressed = true;
                   } else {
                     // Large databases initially return only row-order metadata
@@ -531,21 +662,26 @@ class DatabaseController {
                     );
                     if (candidates == null) {
                       database.rows.clear();
+                      _setComputedGroups(const []);
+                      _computedRowsSuppressed = true;
                     } else {
                       final queryResult = await queryComputedRows(
                         candidateRows: candidates,
                         filters: _computedFilters,
                         sorts: _computedSorts,
+                        groupByFieldId: _computedGroupFieldId,
                       );
                       queryResult.fold(
                         (result) {
                           database.rows
                             ..clear()
                             ..addAll(result.rows);
+                          _setComputedGroups(result.groups);
                         },
                         (error) {
                           Log.error(error);
                           database.rows.clear();
+                          _setComputedGroups(const []);
                           _computedRowsSuppressed = true;
                         },
                       );
@@ -632,6 +768,7 @@ class DatabaseController {
     await _databaseViewBackendSvc.closeView();
     await fieldController.dispose();
     computedFieldsRevision.dispose();
+    computedGroupsRevision.dispose();
     await _groupListener.stop();
     await _viewCache.dispose();
     _databaseCallbacks.clear();
@@ -707,6 +844,14 @@ class DatabaseController {
       onNumOfRowsChanged: (rows, rowByRowId, reason) {
         for (final callback in _databaseCallbacks) {
           callback.onNumOfRowsChanged?.call(rows, rowByRowId, reason);
+        }
+        if (reason.maybeWhen(
+          reorderRows: () => true,
+          reorderSingleRow: (_, __) => true,
+          updateRowsVisibility: (_) => true,
+          orElse: () => false,
+        )) {
+          unawaited(refreshComputedQueryRows());
         }
       },
       onRowsDeleted: (ids) {

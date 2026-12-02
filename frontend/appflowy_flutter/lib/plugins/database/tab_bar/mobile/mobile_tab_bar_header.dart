@@ -103,6 +103,8 @@ class MobileTabBarHeader extends StatelessWidget {
                       ViewLayoutPB.Grid => [
                           MobileDatabaseControlFeatures.sort,
                           MobileDatabaseControlFeatures.filter,
+                          if (isNativeGridDatabaseView(currentView.view))
+                            MobileDatabaseControlFeatures.group,
                         ],
                       _ => [],
                     },

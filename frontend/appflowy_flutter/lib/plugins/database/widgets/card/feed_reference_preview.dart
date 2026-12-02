@@ -14,6 +14,7 @@ import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -302,9 +303,13 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                 jsonDecode(view.extra),
               );
         final computedQueries = ComputedQueryMetadata.read(view.extra);
+        final computedGrouping = ComputedGroupMetadata.read(view.extra);
         if (computedQueries.filters.isNotEmpty ||
-            computedQueries.sorts.isNotEmpty) {
-          throw StateError('Computed query is unsupported in a reference preview');
+            computedQueries.sorts.isNotEmpty ||
+            computedGrouping.fieldId != null) {
+          throw StateError(
+            'Computed query or grouping is unsupported in a reference preview',
+          );
         }
         final visibility = {
           for (final setting in settingsResult.getOrThrow())

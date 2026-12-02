@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/setting/group_bloc.dart';
+import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/layout/sizes.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/common/type_option_separator.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/header/desktop_field_cell.dart';
 import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy/workspace/presentation/widgets/toggle/toggle.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -39,110 +43,145 @@ class DatabaseGroupList extends StatelessWidget {
         databaseController: databaseController,
       )..add(const DatabaseGroupEvent.initial()),
       child: BlocBuilder<DatabaseGroupBloc, DatabaseGroupState>(
-        builder: (context, state) {
-          final field = state.fieldInfos.firstWhereOrNull(
-            (field) => field.fieldType.canBeGroup && field.isGroupField,
-          );
-          final showHideUngroupedToggle =
-              databaseController.databaseLayoutSetting?.hasBoard() == true &&
-                  field?.fieldType != FieldType.Checkbox;
+        builder: (context, state) => ValueListenableBuilder<int>(
+          valueListenable: databaseController.computedGroupsRevision,
+          builder: (context, _, __) {
+            final isComputedGrid =
+                isNativeGridDatabaseView(databaseController.view);
+            final field = state.fieldInfos.firstWhereOrNull(
+              (field) =>
+                  !isComputedGrid &&
+                  field.fieldType.canBeGroup &&
+                  field.isGroupField,
+            );
+            final showHideUngroupedToggle =
+                databaseController.databaseLayoutSetting?.hasBoard() == true &&
+                    field?.fieldType != FieldType.Checkbox;
 
-          DateGroupConfigurationPB? config;
-          if (field != null) {
-            final gs = state.groupSettings
-                .firstWhereOrNull((gs) => gs.fieldId == field.id);
-            config = gs != null
-                ? DateGroupConfigurationPB.fromBuffer(gs.content)
-                : null;
-          }
+            DateGroupConfigurationPB? config;
+            if (field != null) {
+              final gs = state.groupSettings
+                  .firstWhereOrNull((gs) => gs.fieldId == field.id);
+              config = gs != null
+                  ? DateGroupConfigurationPB.fromBuffer(gs.content)
+                  : null;
+            }
 
-          final children = [
-            if (showHideUngroupedToggle) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: SizedBox(
-                  height: GridSize.popoverItemHeight,
-                  child: FlowyButton(
-                    resetHoverOnRebuild: false,
-                    text: FlowyText(
-                      LocaleKeys.board_showUngrouped.tr(),
-                      lineHeight: 1.0,
-                    ),
-                    onTap: () {
-                      _updateLayoutSettings(
-                        state.layoutSettings,
-                        !state.layoutSettings.hideUngroupedColumn,
-                      );
-                    },
-                    rightIcon: Toggle(
-                      value: !state.layoutSettings.hideUngroupedColumn,
-                      onChanged: (value) =>
-                          _updateLayoutSettings(state.layoutSettings, !value),
-                      padding: EdgeInsets.zero,
+            final children = [
+              if (showHideUngroupedToggle) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: SizedBox(
+                    height: GridSize.popoverItemHeight,
+                    child: FlowyButton(
+                      resetHoverOnRebuild: false,
+                      text: FlowyText(
+                        LocaleKeys.board_showUngrouped.tr(),
+                        lineHeight: 1.0,
+                      ),
+                      onTap: () {
+                        _updateLayoutSettings(
+                          state.layoutSettings,
+                          !state.layoutSettings.hideUngroupedColumn,
+                        );
+                      },
+                      rightIcon: Toggle(
+                        value: !state.layoutSettings.hideUngroupedColumn,
+                        onChanged: (value) => _updateLayoutSettings(
+                          state.layoutSettings,
+                          !value,
+                        ),
+                        padding: EdgeInsets.zero,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const TypeOptionSeparator(spacing: 0),
-            ],
-            SizedBox(
-              height: GridSize.popoverItemHeight,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: FlowyText(
-                  LocaleKeys.board_groupBy.tr(),
-                  textAlign: TextAlign.left,
-                  color: Theme.of(context).hintColor,
-                ),
-              ),
-            ),
-            ...state.fieldInfos
-                .where((fieldInfo) => fieldInfo.fieldType.canBeGroup)
-                .map(
-                  (fieldInfo) => _GridGroupCell(
-                    fieldInfo: fieldInfo,
-                    name: fieldInfo.name,
-                    checked: fieldInfo.isGroupField,
-                    onSelected: onDismissed,
-                    key: ValueKey(fieldInfo.id),
-                  ),
-                ),
-            if (field?.fieldType.groupConditions.isNotEmpty ?? false) ...[
-              const TypeOptionSeparator(spacing: 0),
+                const TypeOptionSeparator(spacing: 0),
+              ],
               SizedBox(
                 height: GridSize.popoverItemHeight,
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: FlowyText(
-                    LocaleKeys.board_groupCondition.tr(),
+                    isComputedGrid
+                        ? 'databaseComputedGrouping.title'.tr()
+                        : LocaleKeys.board_groupBy.tr(),
                     textAlign: TextAlign.left,
                     color: Theme.of(context).hintColor,
                   ),
                 ),
               ),
-              ...field!.fieldType.groupConditions.map(
-                (condition) => _GridGroupCell(
-                  fieldInfo: field,
-                  name: condition.name,
-                  condition: condition.value,
+              if (isComputedGrid)
+                _ComputedGroupNoneCell(
+                  checked: databaseController.computedGroupFieldId == null,
+                  databaseController: databaseController,
                   onSelected: onDismissed,
-                  checked: config?.condition == condition,
                 ),
-              ),
-            ],
-          ];
+              ...state.fieldInfos
+                  .where((fieldInfo) => isComputedGrid
+                      ? databaseController.supportsLocalComputedGrouping &&
+                          databaseController.isComputedField(fieldInfo.id)
+                      : fieldInfo.fieldType.canBeGroup)
+                  .map(
+                    (fieldInfo) => _GridGroupCell(
+                      fieldInfo: fieldInfo,
+                      name: fieldInfo.name,
+                      checked: isComputedGrid
+                          ? databaseController.computedGroupFieldId ==
+                              fieldInfo.id
+                          : fieldInfo.isGroupField,
+                      onSelected: onDismissed,
+                      key: ValueKey(fieldInfo.id),
+                    ),
+                  ),
+              if (isComputedGrid &&
+                  !databaseController.supportsLocalComputedGrouping)
+                Padding(
+                  padding:
+                      const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 8),
+                  child: FlowyText(
+                    'databaseFilterTree.queryUnsupported'.tr(),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              if (field?.fieldType.groupConditions.isNotEmpty ?? false) ...[
+                const TypeOptionSeparator(spacing: 0),
+                SizedBox(
+                  height: GridSize.popoverItemHeight,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: FlowyText(
+                      LocaleKeys.board_groupCondition.tr(),
+                      textAlign: TextAlign.left,
+                      color: Theme.of(context).hintColor,
+                    ),
+                  ),
+                ),
+                ...field!.fieldType.groupConditions.map(
+                  (condition) => _GridGroupCell(
+                    fieldInfo: field,
+                    name: condition.name,
+                    condition: condition.value,
+                    onSelected: onDismissed,
+                    checked: config?.condition == condition,
+                  ),
+                ),
+              ],
+            ];
 
-          return ListView.separated(
-            shrinkWrap: true,
-            itemCount: children.length,
-            itemBuilder: (BuildContext context, int index) => children[index],
-            separatorBuilder: (BuildContext context, int index) =>
-                VSpace(GridSize.typeOptionSeparatorHeight),
-            padding: const EdgeInsets.symmetric(vertical: 6.0),
-          );
-        },
+            return ListView.separated(
+              shrinkWrap: true,
+              itemCount: children.length,
+              itemBuilder: (BuildContext context, int index) =>
+                  children[index],
+              separatorBuilder: (BuildContext context, int index) =>
+                  VSpace(GridSize.typeOptionSeparatorHeight),
+              padding: const EdgeInsets.symmetric(vertical: 6.0),
+            );
+          },
+        ),
       ),
     );
   }
@@ -157,6 +196,49 @@ class DatabaseGroupList extends StatelessWidget {
     });
     return databaseController.updateLayoutSetting(
       boardLayoutSetting: newLayoutSetting,
+    );
+  }
+}
+
+class _ComputedGroupNoneCell extends StatelessWidget {
+  const _ComputedGroupNoneCell({
+    required this.checked,
+    required this.databaseController,
+    required this.onSelected,
+  });
+
+  final bool checked;
+  final DatabaseController databaseController;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: GridSize.popoverItemHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: FlowyButton(
+          hoverColor: AFThemeExtension.of(context).lightGreyHover,
+          text: FlowyText(
+            'databaseComputedGrouping.none'.tr(),
+            color: AFThemeExtension.of(context).textColor,
+            lineHeight: 1.0,
+          ),
+          rightIcon: checked
+              ? const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: FlowySvg(FlowySvgs.check_s),
+                )
+              : null,
+          onTap: () {
+            unawaited(
+              databaseController.setComputedGroupByField(null).then((result) {
+                result.fold((_) => onSelected(), Log.error);
+              }),
+            );
+          },
+        ),
+      ),
     );
   }
 }

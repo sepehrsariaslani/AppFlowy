@@ -1713,6 +1713,12 @@
     "moveTo": "انتقال به گروه",
     "moveRoot": "سطح اصلی (AND)"
   },
+  "databaseComputedGrouping": {
+    "title": "گروه‌بندی محاسباتی",
+    "none": "بدون گروه‌بندی",
+    "empty": "مقدار خالی",
+    "groupHeader": "گروه {name}، {count} ردیف"
+  },
   "databaseFormulaGraph": {
     "cycle": "وابستگی چرخشی بین فرمول‌ها وجود دارد.",
     "missingField": "ویژگی ارجاع‌شده پیدا نشد یا قابل خواندن نیست.",

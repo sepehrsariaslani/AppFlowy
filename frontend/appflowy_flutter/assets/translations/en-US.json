@@ -4068,6 +4068,12 @@
     "moveTo": "Move to group",
     "moveRoot": "Top level (AND)"
   },
+  "databaseComputedGrouping": {
+    "title": "Group by computed property",
+    "none": "No grouping",
+    "empty": "Empty",
+    "groupHeader": "Group {name}, {count} rows"
+  },
   "databaseFormulaGraph": {
     "cycle": "Circular formula dependency.",
     "missingField": "A referenced property no longer exists or cannot be resolved.",

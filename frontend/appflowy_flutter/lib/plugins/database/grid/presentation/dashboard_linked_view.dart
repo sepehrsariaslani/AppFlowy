@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -61,6 +62,9 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
 
   Future<void> _readGroups(int revision) async {
     try {
+      if (ComputedGroupMetadata.read(widget.view.extra).fieldId != null) {
+        throw StateError('A computed property cannot group this view');
+      }
       if (!await widget.source.authorize() || !mounted || revision != _revision) return;
       final result = await DatabaseViewBackendService(viewId: widget.view.id).loadGroups();
       if (result.isFailure) throw StateError('Groups unavailable');
