@@ -249,7 +249,7 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
     let row = CollabSnapshotRow::new(
-      workspace_id.to_string(),
+      Some(workspace_id.to_string()),
       document_id.to_string(),
       CollabType::Document.to_string(),
       encoded_v1,

@@ -541,3 +541,4 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - ۱ دسامبر — قرارداد پیشنهادی append اتمیک، lease و نتیجهٔ نامشخص در [سند append AI](notion-ai-append-contract.fa.md) ثبت شد؛ پیاده‌سازی backend و QA بازند و UI فعلی تغییری نکرده است.
 - ۲ دسامبر — fix P10.01 auto snapshot: manager شناسهٔ صفحهٔ collab باز را با document درخواستی تطبیق می‌دهد و snapshot بزرگ‌تر از ۶۴ MiB را که خارج از سقف restore است ذخیره نمی‌کند. شکست snapshot همچنان mutation کاربر را متوقف نمی‌کند. تست/build اجرا نشدند؛ این guard، runtime ACL/Guest/revoke یا sync بین دستگاه‌ها را اثبات نمی‌کند.
+- ۲ دسامبر — fix P10.01 workspace switch: callback عمومی Collab provenance مبدأ ندارد؛ snapshot آن اکنون unscoped (`workspace_id = NULL`) ذخیره می‌شود تا به workspace مقصد نسبت داده نشود. داده نگه‌داری می‌شود ولی در history نمایش/restore نمی‌شود؛ API مبدأدار برای نمایش لازم است. auto snapshot سند با workspace ACLشده باقی می‌ماند. تست/build اجرا نشدند.

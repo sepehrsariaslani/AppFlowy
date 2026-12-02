@@ -29,17 +29,9 @@ impl SnapshotPersistence for SnapshotDBImpl {
   ) -> Result<(), PersistenceError> {
     let collab_type = *collab_type;
     let object_id = object_id.to_string();
-    // Capture before the DB worker is scheduled so a later workspace switch
-    // cannot relabel this queued write. The persistence callback itself does
-    // not yet provide its originating workspace; see the P10 access contract.
-    let workspace_id = match self
-      .0
-      .upgrade()
-      .and_then(|authenticate_user| authenticate_user.workspace_id().ok())
-    {
-      Some(workspace_id) => workspace_id.to_string(),
-      None => return Ok(()),
-    };
+    // SnapshotPersistence does not provide the source workspace. Do not assign
+    // the currently active workspace here: a delayed callback could otherwise
+    // make a snapshot from workspace A appear to belong to workspace B.
     let weak_user = self.0.clone();
     tokio::task::spawn_blocking(move || {
       if let Some(mut conn) = weak_user
@@ -49,7 +41,7 @@ impl SnapshotPersistence for SnapshotDBImpl {
         // Save the snapshot data to disk
         let result = CollabSnapshotSql::create(
           CollabSnapshotRow::new(
-            workspace_id,
+            None,
             object_id.clone(),
             collab_type.to_string(),
             encoded_v1,
@@ -82,14 +74,14 @@ pub(crate) struct CollabSnapshotRow {
 
 impl CollabSnapshotRow {
   pub fn new(
-    workspace_id: String,
+    workspace_id: Option<String>,
     object_id: String,
     collab_type: String,
     data: Vec<u8>,
   ) -> Self {
     Self {
       id: uuid::Uuid::new_v4().to_string(),
-      workspace_id: Some(workspace_id),
+      workspace_id,
       object_id,
       title: "".to_string(),
       desc: "".to_string(),
