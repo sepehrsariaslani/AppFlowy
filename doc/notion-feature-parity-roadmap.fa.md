@@ -590,3 +590,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### P05 — locale خروجی typed Formula/Rollup (۲ دسامبر ۲۰۲۶)
 
 - مقدار Boolean و فهرست‌های نتیجه در fa/en با شیوهٔ نگارش locale نمایش داده می‌شوند؛ رشته‌سازی expression همچنان deterministic است.
+
+### P05 — query integration audit (۲ دسامبر ۲۰۲۶)
+
+- ثابت شد filter/sort عمومی هنوز روی backing RichText اجرا می‌شود؛ Formula/Rollup از query engine خارج است. قرارداد لازم برای typed value، dependency/permission، revision، pagination، old client و rollback در `doc/p05-computed-query-contract.fa.md` آمده است.
+- هیچ فیلتر موجود حذف یا تغییر نکرد؛ پیاده‌سازی باید native و هماهنگ با مالک query/Rust/Collab باشد.
+
+- P05.03 audit/contract با مالکیت native query هماهنگ شد: typed output eligibility، operator mapping، unknown metadata fail-closed، AST/evaluator سمت Rust و dependency invalidation تعریف شد. Interim picker hiding به‌تنهایی queryهای ذخیره‌شده را امن نمی‌کند. P04.01 snapshot/revision پیش از pagination prerequisite است؛ هیچ picker/Rust query در این slice تغییر نکرد.

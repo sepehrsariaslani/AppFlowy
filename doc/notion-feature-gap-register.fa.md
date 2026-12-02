@@ -655,3 +655,10 @@
 ### P05 — نمایش نتیجهٔ Formula/Rollup با locale (۲ دسامبر ۲۰۲۶)
 
 - Boolean و separator فهرست خروجی در نمایش fa/en با locale هم‌خوان است؛ تبدیل متن داخل evaluator برای عملیات فرمولی مستقل از locale ماند. هیچ داده یا metadata ذخیره‌شده‌ای تغییر نکرد. تست/build اجرا نشد.
+
+### P05 — audit مسیر filter/sort محاسباتی (۲ دسامبر ۲۰۲۶)
+
+- Filter picker نوع `RichText` را به `TextFilterPB` تبدیل می‌کند و Sort در Rust `row.cells[field_id]` را مقایسه می‌کند؛ evaluator فعلی Formula/Rollup در Flutter است. فیلتر/sort روی فیلد محاسباتی ممکن است backing را بسنجد. مخفی‌کردن از picker کافی نیست چون query ذخیره‌شده باقی می‌ماند.
+- قرارداد query typed، permission و invalidation و سازگاری old client در [قرارداد query P05](p05-computed-query-contract.fa.md) ثبت شد. تا پیاده‌سازی native پیش از pagination هیچ query یا داده‌ای مهاجرت نمی‌شود.
+
+- تکمیل contract پس از هماهنگی P05.03: query eligibility به metadata/version شناخته‌شده، expression معتبر، dependency resolve‌شده و cycle-free وابسته است؛ Formula فعلی static output type ندارد. عملگرها باید type-specific باشند و metadata/type نامعلوم fail-closed شود. Interim فقط picker hiding است و کافی نیست برای query ذخیره‌شده؛ P04.01 snapshot/revision پیش از pagination dependency است. جزئیات در [قرارداد query P05](p05-computed-query-contract.fa.md). Catalog row IDs: Formula=132، Formula editor=133، Rollup=254.
