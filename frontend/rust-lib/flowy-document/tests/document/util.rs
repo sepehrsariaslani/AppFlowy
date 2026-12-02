@@ -272,6 +272,7 @@ struct DocumentTestSnapshot;
 impl DocumentSnapshotService for DocumentTestSnapshot {
   fn get_document_snapshot_metas(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
@@ -280,6 +281,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
 
   fn get_document_snapshot(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData> {
@@ -288,6 +290,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
 
   fn get_document_snapshot_size(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<usize> {
@@ -296,6 +299,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
 
   fn create_document_snapshot(
     &self,
+    _workspace_id: &str,
     _document_id: &str,
     _encoded_v1: Vec<u8>,
     _preserve_snapshot_id: &str,

@@ -29,6 +29,17 @@ impl SnapshotPersistence for SnapshotDBImpl {
   ) -> Result<(), PersistenceError> {
     let collab_type = *collab_type;
     let object_id = object_id.to_string();
+    // Capture before the DB worker is scheduled so a later workspace switch
+    // cannot relabel this queued write. The persistence callback itself does
+    // not yet provide its originating workspace; see the P10 access contract.
+    let workspace_id = match self
+      .0
+      .upgrade()
+      .and_then(|authenticate_user| authenticate_user.workspace_id().ok())
+    {
+      Some(workspace_id) => workspace_id.to_string(),
+      None => return Ok(()),
+    };
     let weak_user = self.0.clone();
     tokio::task::spawn_blocking(move || {
       if let Some(mut conn) = weak_user
@@ -37,7 +48,12 @@ impl SnapshotPersistence for SnapshotDBImpl {
       {
         // Save the snapshot data to disk
         let result = CollabSnapshotSql::create(
-          CollabSnapshotRow::new(object_id.clone(), collab_type.to_string(), encoded_v1),
+          CollabSnapshotRow::new(
+            workspace_id,
+            object_id.clone(),
+            collab_type.to_string(),
+            encoded_v1,
+          ),
           &mut conn,
         )
         .map_err(|e| PersistenceError::Internal(e.into()));
@@ -55,6 +71,7 @@ impl SnapshotPersistence for SnapshotDBImpl {
 #[diesel(table_name = collab_snapshot)]
 pub(crate) struct CollabSnapshotRow {
   pub(crate) id: String,
+  pub(crate) workspace_id: Option<String>,
   pub(crate) object_id: String,
   title: String,
   desc: String,
@@ -64,9 +81,15 @@ pub(crate) struct CollabSnapshotRow {
 }
 
 impl CollabSnapshotRow {
-  pub fn new(object_id: String, collab_type: String, data: Vec<u8>) -> Self {
+  pub fn new(
+    workspace_id: String,
+    object_id: String,
+    collab_type: String,
+    data: Vec<u8>,
+  ) -> Self {
     Self {
       id: uuid::Uuid::new_v4().to_string(),
+      workspace_id: Some(workspace_id),
       object_id,
       title: "".to_string(),
       desc: "".to_string(),
@@ -120,6 +143,7 @@ impl CollabSnapshotSql {
       insert_into(dsl::collab_snapshot)
         .values((
           dsl::id.eq(row.id),
+          dsl::workspace_id.eq(&row.workspace_id),
           dsl::object_id.eq(&row.object_id),
           dsl::title.eq(row.title),
           dsl::desc.eq(row.desc),
@@ -131,6 +155,7 @@ impl CollabSnapshotSql {
 
       // Count the total number of snapshots for the specific object_id
       let total_snapshots: i64 = dsl::collab_snapshot
+        .filter(dsl::workspace_id.eq(&row.workspace_id))
         .filter(dsl::object_id.eq(&row.object_id))
         .select(count_star())
         .first(conn)?;
@@ -139,6 +164,7 @@ impl CollabSnapshotSql {
       // the selected snapshot so a failed restore never evicts its source.
       if total_snapshots > MAX_SNAPSHOTS_PER_OBJECT {
         let mut query = dsl::collab_snapshot
+          .filter(dsl::workspace_id.eq(&row.workspace_id))
           .filter(dsl::object_id.eq(&row.object_id))
           .into_boxed();
         if let Some(preserve_snapshot_id) = preserve_snapshot_id.as_ref() {
@@ -166,11 +192,13 @@ impl CollabSnapshotSql {
   }
 
   pub(crate) fn get_all_snapshots(
+    workspace_id: &str,
     object_id: &str,
     limit: usize,
     conn: &mut SqliteConnection,
   ) -> Result<Vec<CollabSnapshotMeta>, FlowyError> {
     let results = collab_snapshot::table
+      .filter(collab_snapshot::workspace_id.eq(workspace_id))
       .filter(collab_snapshot::object_id.eq(object_id))
       .order((dsl::timestamp.desc(), dsl::id.desc()))
       .limit(limit.min(MAX_SNAPSHOTS_PER_OBJECT as usize) as i64)
@@ -195,12 +223,14 @@ impl CollabSnapshotSql {
   }
 
   pub(crate) fn get_snapshot(
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
     conn: &mut SqliteConnection,
   ) -> Option<CollabSnapshotRow> {
     let sql = dsl::collab_snapshot
       .filter(dsl::id.eq(snapshot_id))
+      .filter(dsl::workspace_id.eq(workspace_id))
       .filter(dsl::object_id.eq(document_id))
       .into_boxed();
 
@@ -211,12 +241,14 @@ impl CollabSnapshotSql {
   }
 
   pub(crate) fn get_snapshot_size(
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
     conn: &mut SqliteConnection,
   ) -> Result<Option<usize>, FlowyError> {
     let result = collab_snapshot::table
       .filter(collab_snapshot::id.eq(snapshot_id))
+      .filter(collab_snapshot::workspace_id.eq(workspace_id))
       .filter(collab_snapshot::object_id.eq(document_id))
       .select(raw_sql::<BigInt>("length(data)"))
       .first::<i64>(conn);

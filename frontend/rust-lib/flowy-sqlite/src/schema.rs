@@ -45,6 +45,7 @@ diesel::table! {
 diesel::table! {
     collab_snapshot (id) {
         id -> Text,
+        workspace_id -> Nullable<Text>,
         object_id -> Text,
         title -> Text,
         desc -> Text,

@@ -184,13 +184,14 @@ impl DocumentSnapshotImpl {
 impl DocumentSnapshotService for DocumentSnapshotImpl {
   fn get_document_snapshot_metas(
     &self,
+    workspace_id: &str,
     document_id: &str,
     limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
-    CollabSnapshotSql::get_all_snapshots(document_id, limit, &mut db).map(|rows| {
+    CollabSnapshotSql::get_all_snapshots(workspace_id, document_id, limit, &mut db).map(|rows| {
       rows
         .into_iter()
         .map(|row| DocumentSnapshotMeta {
@@ -204,13 +205,14 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
 
   fn get_document_snapshot(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
-    CollabSnapshotSql::get_snapshot(document_id, snapshot_id, &mut db)
+    CollabSnapshotSql::get_snapshot(workspace_id, document_id, snapshot_id, &mut db)
       .map(|row| DocumentSnapshotData {
         object_id: row.object_id,
         encoded_v1: row.data,
@@ -222,13 +224,14 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
 
   fn get_document_snapshot_size(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<usize> {
     let authenticate_user = self.get_authenticate_user()?;
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
-    CollabSnapshotSql::get_snapshot_size(document_id, snapshot_id, &mut db)?
+    CollabSnapshotSql::get_snapshot_size(workspace_id, document_id, snapshot_id, &mut db)?
       .ok_or_else(|| {
         FlowyError::record_not_found()
           .with_context(format!("Snapshot {} not found", snapshot_id))
@@ -237,6 +240,7 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
 
   fn create_document_snapshot(
     &self,
+    workspace_id: &str,
     document_id: &str,
     encoded_v1: Vec<u8>,
     preserve_snapshot_id: &str,
@@ -245,6 +249,7 @@ impl DocumentSnapshotService for DocumentSnapshotImpl {
     let uid = authenticate_user.user_id()?;
     let mut db = authenticate_user.get_sqlite_connection(uid)?;
     let row = CollabSnapshotRow::new(
+      workspace_id.to_string(),
       document_id.to_string(),
       CollabType::Document.to_string(),
       encoded_v1,

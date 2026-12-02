@@ -57,21 +57,25 @@ pub trait DocumentUserService: Send + Sync {
 pub trait DocumentSnapshotService: Send + Sync {
   fn get_document_snapshot_metas(
     &self,
+    workspace_id: &str,
     document_id: &str,
     limit: usize,
   ) -> FlowyResult<Vec<DocumentSnapshotMeta>>;
   fn get_document_snapshot(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<DocumentSnapshotData>;
   fn get_document_snapshot_size(
     &self,
+    workspace_id: &str,
     document_id: &str,
     snapshot_id: &str,
   ) -> FlowyResult<usize>;
   fn create_document_snapshot(
     &self,
+    workspace_id: &str,
     document_id: &str,
     encoded_v1: Vec<u8>,
     preserve_snapshot_id: &str,
@@ -490,7 +494,11 @@ impl DocumentManager {
     let authorized_workspace_id = self.authorize_snapshot_read(document_id).await?;
     let metas = self
       .snapshot_service
-      .get_document_snapshot_metas(document_id.to_string().as_str(), limit)?
+      .get_document_snapshot_metas(
+        &authorized_workspace_id.to_string(),
+        document_id.to_string().as_str(),
+        limit,
+      )?
       .into_iter()
       .map(|meta| DocumentSnapshotMetaPB {
         snapshot_id: meta.snapshot_id,
@@ -514,7 +522,11 @@ impl DocumentManager {
     let authorized_workspace_id = self.authorize_snapshot_read(document_id).await?;
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(document_id.to_string().as_str(), snapshot_id)?;
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        document_id.to_string().as_str(),
+        snapshot_id,
+      )?;
     if snapshot.object_id != document_id.to_string() {
       return Err(FlowyError::record_not_found()
         .with_context("Snapshot does not belong to the requested document"));
@@ -539,7 +551,11 @@ impl DocumentManager {
     let document_id_string = document_id.to_string();
     let encoded_size = self
       .snapshot_service
-      .get_document_snapshot_size(&document_id_string, snapshot_id)?;
+      .get_document_snapshot_size(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
     self
       .reauthorize_snapshot_read(document_id, &authorized_workspace_id)
       .await?;
@@ -554,7 +570,11 @@ impl DocumentManager {
 
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(&document_id_string, snapshot_id)?;
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
     if snapshot.object_id != document_id_string {
       return Err(FlowyError::record_not_found()
         .with_context("Snapshot does not belong to the requested document"));
@@ -606,7 +626,11 @@ impl DocumentManager {
     let document_id_string = document_id.to_string();
     let encoded_size = self
       .snapshot_service
-      .get_document_snapshot_size(&document_id_string, snapshot_id)?;
+      .get_document_snapshot_size(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
     self
       .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
       .await?;
@@ -617,7 +641,11 @@ impl DocumentManager {
 
     let snapshot = self
       .snapshot_service
-      .get_document_snapshot(&document_id_string, snapshot_id)?;
+      .get_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        snapshot_id,
+      )?;
     if snapshot.object_id != document_id_string {
       return Err(FlowyError::record_not_found()
         .with_context("Snapshot does not belong to the requested document"));
@@ -657,7 +685,12 @@ impl DocumentManager {
       .to_vec();
     self
       .snapshot_service
-      .create_document_snapshot(&document_id_string, current_state, snapshot_id)?;
+      .create_document_snapshot(
+        &authorized_workspace_id.to_string(),
+        &document_id_string,
+        current_state,
+        snapshot_id,
+      )?;
 
     // Recheck after the backup write and immediately before applying the
     // restore. Server workspaces are rejected by the access service until a

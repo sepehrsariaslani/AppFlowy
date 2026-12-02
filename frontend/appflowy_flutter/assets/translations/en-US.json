@@ -3785,7 +3785,7 @@
     "failed": "Couldn't load version history.",
     "close": "Close",
     "empty": "No local versions were found for this page.",
-    "localOnly": "Only snapshots stored on this device are shown.",
+    "localOnly": "Only snapshots stored on this device for this workspace are shown. Older snapshots without recorded workspace provenance are kept on disk but hidden.",
     "preview": "Preview",
     "previewTitle": "Snapshot preview",
     "previewLoading": "Loading preview…",
