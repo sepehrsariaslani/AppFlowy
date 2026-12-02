@@ -324,6 +324,30 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           finish(_PreviewStatus.unavailable);
           return;
         }
+        // The row or permission can change while the document is loading.
+        // Never show a compact preview if either can no longer be verified.
+        if (widget.compact) {
+          final latestResult = await RowBackendService(viewId: viewId)
+              .getRowMeta(row.id);
+          final currentRow = latestResult.fold((value) => value, (_) => null);
+          if (!current()) return;
+          if (currentRow == null ||
+              currentRow.documentId != latestRow.documentId ||
+              currentRow.isDocumentEmpty) {
+            finish(_PreviewStatus.unavailable);
+            return;
+          }
+          final access = RustPageAccessLevelRepositoryImpl();
+          final canReadView = await access.canReadPage(viewId);
+          if (!current()) return;
+          final canReadDocument = canReadView &&
+              await access.canReadPage(currentRow.documentId);
+          if (!current()) return;
+          if (!canReadDocument) {
+            finish(_PreviewStatus.unavailable);
+            return;
+          }
+        }
         if (widget.feedMode) {
           final (blocks, truncated) = _extractFeedBlocks(document, widget.expanded, widget.showMedia, _readerBudget);
           finish(blocks.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
@@ -334,9 +358,10 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
             maxLength: widget.compact ? 240 : 360,
             maxBlocks: widget.compact ? 120 : 200,
           );
-          final blocks = widget.galleryImagePreview
-              ? _extractFeedBlocks(document, false, true, 12).$1
-              : const <_FeedBlock>[];
+          final image = widget.galleryImagePreview
+              ? _extractPreviewImage(document)
+              : null;
+          final blocks = image == null ? <_FeedBlock>[] : [image];
           finish(text.isEmpty && blocks.isEmpty
               ? _PreviewStatus.noText : _PreviewStatus.text, text, blocks);
         }
@@ -943,6 +968,56 @@ String _extractPreview(DocumentDataPB document, {
     }
   }
   return snippets.join('\n');
+}
+
+/// Find the first supported image in document order without materializing
+/// unrelated text or media. Bound traversal for large and malformed documents.
+_FeedBlock? _extractPreviewImage(DocumentDataPB document) {
+  const maxBlocks = 200;
+  final visited = <String>{};
+  final pending = <String>[document.pageId];
+
+  _FeedBlock? image(dynamic url, dynamic type) {
+    if (url is! String || url.isEmpty || url.length > 8192) return null;
+    final uploadType = switch (type) {
+      0 => FileUploadTypePB.LocalFile,
+      1 => FileUploadTypePB.CloudFile,
+      2 => FileUploadTypePB.NetworkFile,
+      _ => null,
+    };
+    if (uploadType == null) return null;
+    return _FeedBlock('image', '', 0, url: url, uploadType: uploadType);
+  }
+
+  while (pending.isNotEmpty && visited.length < maxBlocks) {
+    final id = pending.removeLast();
+    if (!visited.add(id)) continue;
+    final block = document.blocks[id];
+    if (block == null) continue;
+    try {
+      final raw = jsonDecode(block.data);
+      final data = raw is Map ? raw : const {};
+      if (block.ty == 'image') {
+        final result = image(data['url'], data['image_type']);
+        if (result != null) return result;
+      } else if (block.ty == 'multi_image') {
+        final images = data['images'];
+        if (images is List) {
+          for (final item in images.take(maxBlocks).whereType<Map>()) {
+            final result = image(item['url'], item['type']);
+            if (result != null) return result;
+          }
+        }
+      }
+      // Do not surface media hidden inside a collapsed toggle.
+      if (block.ty == 'toggle_list' && data['collapsed'] == true) continue;
+    } catch (_) {
+      // A malformed block must not expose raw data or stop later siblings.
+    }
+    final children = document.meta.childrenMap[block.childrenId]?.children;
+    if (children != null) pending.addAll(children.reversed);
+  }
+  return null;
 }
 
 class _FeedBlock {
