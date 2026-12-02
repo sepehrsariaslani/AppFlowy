@@ -58,6 +58,8 @@ class LocalAgentRunnerDialog extends StatefulWidget {
 }
 
 class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
+  static const _outputPreviewPageCharacters = 5000;
+
   final _store = const LocalAgentDefinitionStore();
   final _historyStore = const LocalAgentRunHistoryStore();
   final _runtime = const LocalAgentRuntime();
@@ -79,7 +81,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   bool _historyLoaded = false;
   bool _historyLoadFailed = false;
   bool _historySaveFailed = false;
+  bool _historyMutationBusy = false;
+  String? _historyMutationStatusKey;
   bool _showAllHistory = false;
+  int _historyOutputPage = 0;
   late final Future<void> _historyLoadFuture;
   String? _selectedAgentId;
   bool _includeDocument = false;
@@ -95,6 +100,24 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   bool _insertAccepted = false;
   String _lastMcpUrl = '';
   String? _historyOutputId;
+
+  int get _outputPageCount =>
+      (_output.runes.length + _outputPreviewPageCharacters - 1) ~/
+      _outputPreviewPageCharacters;
+
+  String get _visibleOutputPage {
+    final start = _historyOutputPage * _outputPreviewPageCharacters;
+    return String.fromCharCodes(
+      _output.runes.skip(start).take(_outputPreviewPageCharacters),
+    );
+  }
+
+  bool get _historyOutputIsTruncated =>
+      _historyOutputId != null &&
+      _runHistory.firstWhereOrNull(
+            (entry) => entry.operationId == _historyOutputId,
+          )?.outputTruncated ==
+          true;
 
   @override
   void initState() {
@@ -154,6 +177,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     required String task,
     required bool includedDocument,
     List<String> knownSecrets = const [],
+    List<String> sensitivePromptParts = const [],
   }) async {
     await _historyLoadFuture;
     // Retry context is memory-only. The persisted history deliberately omits
@@ -167,18 +191,20 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         includedDocument: includedDocument,
       );
     }
+    final safeOutput = result.status == LocalAgentRunStatus.completed
+        ? _redactKnownSecrets(
+            result.text,
+            [...knownSecrets, ...sensitivePromptParts],
+          )
+        : '';
     final entry = LocalAgentRunHistoryEntry(
       operationId: result.operationId,
       agentId: agent.id,
-      agentName: agent.name,
       status: result.status,
       createdAt: DateTime.now(),
-      output: result.status == LocalAgentRunStatus.completed
-          ? _redactKnownSecrets(result.text, knownSecrets)
-          : '',
+      output: safeOutput,
       outputTruncated: result.status == LocalAgentRunStatus.completed &&
-          _redactKnownSecrets(result.text, knownSecrets).runes.length > 20000,
-      httpStatus: result.httpStatus,
+          safeOutput.runes.length > maxLocalAgentRunOutputCharacters,
     );
     try {
       final history = await _historyStore.append(widget.workspaceId, entry);
@@ -241,9 +267,15 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       if (input != null) {
         _task.text = input.task;
         _includeDocument = input.includedDocument;
+      } else {
+        // Prompt and document text are never recovered from persistent history.
+        // Clear any previous form text so retry cannot reuse the wrong request.
+        _task.clear();
+        _includeDocument = false;
       }
       _confirmDataDisclosure = false;
       _output = '';
+      _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
       _insertAccepted = false;
@@ -256,6 +288,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
     setState(() {
       _output = entry.output;
+      _historyOutputPage = 0;
       _historyOutputId = entry.operationId;
       _insertStatusKey = null;
       _insertIsUncertain = false;
@@ -306,6 +339,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.text = agent?.mcpServerUrl ?? '';
       _allowedTools.text = agent?.mcpAllowedTools.join(', ') ?? '';
       _output = '';
+      _historyOutputPage = 0;
       _historyOutputId = null;
       _statusKey = null;
       _statusArguments = null;
@@ -326,6 +360,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.clear();
       _allowedTools.clear();
       _output = '';
+      _historyOutputPage = 0;
+      _historyOutputId = null;
       _statusKey = null;
       _statusArguments = null;
       _insertStatusKey = null;
@@ -334,7 +370,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   Future<void> _saveAgent() async {
-    if (_busy || !_agentStoreLoaded || _agentStoreFailed) return;
+    if (_busy || _historyMutationBusy || !_agentStoreLoaded || _agentStoreFailed) {
+      return;
+    }
     final name = _name.text.trim();
     final instructions = _instructions.text.trim();
     final model = _model.text.trim();
@@ -383,7 +421,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   Future<void> _deleteAgent() async {
-    if (_busy || !_agentStoreLoaded || _agentStoreFailed) return;
+    if (_busy || _historyMutationBusy || !_agentStoreLoaded || _agentStoreFailed) {
+      return;
+    }
     final id = _selectedAgentId;
     if (id == null) return;
     final confirmed = await showDialog<bool>(
@@ -491,7 +531,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   Future<void> _runAgent() async {
-    if (_busy || _runIsUncertain || _insertIsUncertain || !_confirmDataDisclosure) {
+    if (_busy ||
+        _historyMutationBusy ||
+        _runIsUncertain ||
+        _insertIsUncertain ||
+        !_confirmDataDisclosure) {
       return;
     }
     final activeWorkspace = context
@@ -564,6 +608,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _statusKey = null;
       _statusArguments = null;
       _output = '';
+      _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
       _insertAccepted = false;
@@ -639,6 +684,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         task: task,
         includedDocument: includeDocument,
         knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+        sensitivePromptParts: [
+          task,
+          agent.instructions,
+          if (includeDocument) documentText,
+        ],
       );
       if (!mounted) return;
       setState(() {
@@ -647,6 +697,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         switch (result.status) {
           case LocalAgentRunStatus.completed:
             _output = result.text;
+            _historyOutputPage = 0;
             _statusKey = 'agentRunner.responseReady';
             break;
           case LocalAgentRunStatus.rejected:
@@ -800,7 +851,14 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   Future<void> _insertOutput() async {
-    if (_output.isEmpty || _busy || _insertIsUncertain || _insertAccepted) return;
+    if (_output.isEmpty ||
+        _busy ||
+        _historyMutationBusy ||
+        _insertIsUncertain ||
+        _insertAccepted ||
+        _historyOutputIsTruncated) {
+      return;
+    }
     setState(() => _busy = true);
     ChatInsertResult result;
     try {
@@ -876,7 +934,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }) {
     return TextField(
       controller: controller,
-      enabled: !_busy && _agentStoreLoaded && !_agentStoreFailed,
+      enabled: !_busy &&
+          !_historyMutationBusy &&
+          _agentStoreLoaded &&
+          !_agentStoreFailed,
       obscureText: obscure,
       minLines: minLines,
       maxLines: maxLines,
@@ -889,6 +950,140 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         isDense: true,
       ),
     );
+  }
+
+  Future<bool> _confirmHistoryAction({
+    required String titleKey,
+    required String bodyKey,
+    List<String> bodyArguments = const [],
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: Text(titleKey.tr()),
+          content: Text(bodyKey.tr(args: bodyArguments)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text('agentRunner.historyCancel'.tr()),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text('agentRunner.historyDelete'.tr()),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  Future<void> _deleteHistoryEntry(LocalAgentRunHistoryEntry entry) async {
+    if (_busy || _historyMutationBusy || !_historyLoaded || _historyLoadFailed) {
+      return;
+    }
+    final confirmed = await _confirmHistoryAction(
+      titleKey: 'agentRunner.historyDeleteConfirmTitle',
+      bodyKey: 'agentRunner.historyDeleteConfirmBody',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _historyMutationBusy = true;
+      _historyMutationStatusKey = null;
+    });
+    try {
+      final history = await _historyStore.deleteEntry(
+        widget.workspaceId,
+        agentId: entry.agentId,
+        operationId: entry.operationId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _runHistory = history;
+        _ephemeralRunInputs.remove(entry.operationId);
+        _historyMutationBusy = false;
+        _historyMutationStatusKey = 'agentRunner.historyEntryDeleted';
+        if (_historyOutputId == entry.operationId) {
+          _historyOutputId = null;
+          _output = '';
+          _historyOutputPage = 0;
+          _insertStatusKey = null;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _historyMutationBusy = false;
+        _historyMutationStatusKey = 'agentRunner.historyDeleteFailed';
+      });
+    }
+  }
+
+  Future<void> _clearSelectedAgentHistory() async {
+    final agentId = _selectedAgentId;
+    if (agentId == null ||
+        _busy ||
+        _historyMutationBusy ||
+        !_historyLoaded ||
+        _historyLoadFailed) {
+      return;
+    }
+    final agent = _agents.where((item) => item.id == agentId).firstOrNull;
+    final agentName = agent?.name ?? 'agentRunner.historyAgentUnavailable'.tr();
+    final confirmed = await _confirmHistoryAction(
+      titleKey: 'agentRunner.historyClearConfirmTitle',
+      bodyKey: 'agentRunner.historyClearConfirmBody',
+      bodyArguments: [agentName],
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _historyMutationBusy = true;
+      _historyMutationStatusKey = null;
+    });
+    try {
+      final history = await _historyStore.deleteAgentEntries(
+        widget.workspaceId,
+        agentId: agentId,
+      );
+      if (!mounted) return;
+      final removedOperationIds = _runHistory
+          .where((entry) => entry.agentId == agentId)
+          .map((entry) => entry.operationId)
+          .toSet();
+      setState(() {
+        _runHistory = history;
+        _ephemeralRunInputs.removeWhere(
+          (operationId, _) => removedOperationIds.contains(operationId),
+        );
+        _historyMutationBusy = false;
+        _historyMutationStatusKey = 'agentRunner.historyAgentCleared';
+        if (removedOperationIds.contains(_historyOutputId)) {
+          _historyOutputId = null;
+          _output = '';
+          _historyOutputPage = 0;
+          _insertStatusKey = null;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _historyMutationBusy = false;
+        _historyMutationStatusKey = 'agentRunner.historyClearFailed';
+      });
+    }
+  }
+
+  String _historyAgentName(LocalAgentRunHistoryEntry entry) {
+    final currentAgent =
+        _agents.where((agent) => agent.id == entry.agentId).firstOrNull;
+    if (currentAgent != null) return currentAgent.name;
+    return 'agentRunner.historyAgentUnavailable'.tr();
   }
 
   Widget _buildRunHistory(AppFlowyTheme theme) {
@@ -915,6 +1110,20 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
+                if (_selectedAgentId != null && history.isNotEmpty)
+                  IconButton(
+                    tooltip: 'agentRunner.historyClearAgent'.tr(),
+                    onPressed: _busy ||
+                            _historyMutationBusy ||
+                            !_historyLoaded ||
+                            _historyLoadFailed
+                        ? null
+                        : _clearSelectedAgentHistory,
+                    icon: Icon(
+                      Icons.delete_sweep_outlined,
+                      color: colorScheme.error,
+                    ),
+                  ),
                 Text(
                   history.length.toString(),
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -930,6 +1139,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     color: colorScheme.onSurfaceVariant,
                   ),
             ),
+            if (_historySaveFailed) ...[
+              SizedBox(height: spacing.s),
+              Text(
+                'agentRunner.historySaveFailed'.tr(),
+                style: TextStyle(color: colorScheme.error),
+              ),
+            ],
             if (!_historyLoaded) ...[
               SizedBox(height: spacing.s),
               const LinearProgressIndicator(minHeight: 2),
@@ -937,12 +1153,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
               SizedBox(height: spacing.s),
               Text(
                 'agentRunner.historyLoadFailed'.tr(),
-                style: TextStyle(color: colorScheme.error),
-              ),
-            ] else if (_historySaveFailed) ...[
-              SizedBox(height: spacing.s),
-              Text(
-                'agentRunner.historySaveFailed'.tr(),
                 style: TextStyle(color: colorScheme.error),
               ),
             ] else if (history.isEmpty) ...[
@@ -961,7 +1171,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                   dense: true,
                   contentPadding: EdgeInsets.symmetric(horizontal: spacing.xs),
                   selected: _historyOutputId == entry.operationId,
-                  title: Text(entry.agentName),
+                  title: Text(_historyAgentName(entry)),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -975,24 +1185,35 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                   onTap: entry.output.isEmpty
                       ? null
                       : () => _openHistoryOutput(entry),
-                  trailing: Wrap(
-                    spacing: spacing.xs,
-                    children: [
-                      IconButton(
-                        tooltip: 'agentRunner.openOutput'.tr(),
-                        onPressed: entry.output.isEmpty
-                            ? null
-                            : () => _openHistoryOutput(entry),
-                        icon: const Icon(Icons.open_in_new),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'agentRunner.historyMoreActions'.tr(),
+                    enabled: !_busy &&
+                        !_historyMutationBusy &&
+                        _historyLoaded &&
+                        !_historyLoadFailed,
+                    onSelected: (action) {
+                      if (action == 'open') {
+                        _openHistoryOutput(entry);
+                      } else if (action == 'retry') {
+                        _retryHistoryEntry(entry);
+                      } else if (action == 'delete') {
+                        _deleteHistoryEntry(entry);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'open',
+                        enabled: entry.output.isNotEmpty,
+                        child: Text('agentRunner.openOutput'.tr()),
                       ),
-                      IconButton(
-                        tooltip: 'agentRunner.retry'.tr(),
-                        onPressed: _busy ||
-                                _runIsUncertain ||
-                                _insertIsUncertain
-                            ? null
-                            : () => _retryHistoryEntry(entry),
-                        icon: const Icon(Icons.replay),
+                      PopupMenuItem(
+                        value: 'retry',
+                        enabled: !_runIsUncertain && !_insertIsUncertain,
+                        child: Text('agentRunner.retry'.tr()),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('agentRunner.historyDelete'.tr()),
                       ),
                     ],
                   ),
@@ -1013,6 +1234,21 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     ),
                   ),
                 ),
+            ],
+            if (_historyMutationBusy) ...[
+              SizedBox(height: spacing.s),
+              const LinearProgressIndicator(minHeight: 2),
+            ],
+            if (_historyMutationStatusKey != null) ...[
+              SizedBox(height: spacing.s),
+              Text(
+                _historyMutationStatusKey!.tr(),
+                style: TextStyle(
+                  color: _historyMutationStatusKey!.contains('Failed')
+                      ? colorScheme.error
+                      : colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ],
         ),
@@ -1073,7 +1309,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                                   child: Text(agent.name),
                                 ))
                             .toList(),
-                        onChanged: _busy || _runIsUncertain || _insertIsUncertain
+                        onChanged: _busy ||
+                                _historyMutationBusy ||
+                                _runIsUncertain ||
+                                _insertIsUncertain
                             ? null
                             : _selectAgent,
                       ),
@@ -1085,6 +1324,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                         IconButton(
                           tooltip: 'agentRunner.newAgent'.tr(),
                           onPressed: _busy ||
+                                  _historyMutationBusy ||
                                   !_agentStoreLoaded ||
                                   _agentStoreFailed ||
                                   _runIsUncertain ||
@@ -1096,6 +1336,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                         IconButton(
                           tooltip: 'agentRunner.deleteAgent'.tr(),
                           onPressed: _busy ||
+                                  _historyMutationBusy ||
                                   !_agentStoreLoaded ||
                                   _agentStoreFailed ||
                                   _runIsUncertain ||
@@ -1170,7 +1411,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text('agentRunner.includeDocument'.tr()),
                       subtitle: Text('agentRunner.currentDocumentOnly'.tr()),
-                      onChanged: _busy
+                      onChanged: _busy || _historyMutationBusy
                           ? null
                           : (value) => setState(
                                 () => _includeDocument = value ?? false,
@@ -1181,7 +1422,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: TextButton(
-                          onPressed: _busy ? null : _openApiKeys,
+                          onPressed:
+                              _busy || _historyMutationBusy ? null : _openApiKeys,
                           child: Text('agentRunner.getApiKey'.tr()),
                         ),
                       ),
@@ -1192,7 +1434,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text('agentRunner.disclosure'.tr()),
                       subtitle: Text('agentRunner.billing'.tr()),
-                      onChanged: _busy
+                      onChanged: _busy || _historyMutationBusy
                           ? null
                           : (value) => setState(
                                 () => _confirmDataDisclosure = value ?? false,
@@ -1232,14 +1474,44 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                           color: colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: SelectableText(_output),
+                        child: SelectableText(_visibleOutputPage),
                       ),
-                      if (_historyOutputId != null &&
-                          _runHistory.firstWhereOrNull(
-                                (entry) =>
-                                    entry.operationId == _historyOutputId,
-                              )?.outputTruncated ==
-                              true) ...[
+                      if (_outputPageCount > 1) ...[
+                        SizedBox(height: spacing.xs),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              tooltip: 'agentRunner.historyPreviousOutputPage'
+                                  .tr(),
+                              onPressed: _historyOutputPage == 0
+                                  ? null
+                                  : () => setState(
+                                        () => _historyOutputPage--,
+                                      ),
+                              icon: const Icon(Icons.arrow_back),
+                            ),
+                            Text(
+                              'agentRunner.historyOutputPage'.tr(args: [
+                                (_historyOutputPage + 1).toString(),
+                                _outputPageCount.toString(),
+                              ]),
+                            ),
+                            IconButton(
+                              tooltip:
+                                  'agentRunner.historyNextOutputPage'.tr(),
+                              onPressed:
+                                  _historyOutputPage + 1 >= _outputPageCount
+                                      ? null
+                                      : () => setState(
+                                            () => _historyOutputPage++,
+                                          ),
+                              icon: const Icon(Icons.arrow_forward),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (_historyOutputIsTruncated) ...[
                         SizedBox(height: spacing.xs),
                         Text(
                           'agentRunner.historyOutputTruncated'.tr(),
@@ -1247,10 +1519,20 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                                 color: colorScheme.onSurfaceVariant,
                               ),
                         ),
+                        SizedBox(height: spacing.xs),
+                        Text(
+                          'agentRunner.historyTruncatedCannotInsert'.tr(),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: colorScheme.error,
+                              ),
+                        ),
                       ],
                       SizedBox(height: spacing.s),
                       FilledButton.tonalIcon(
-                        onPressed: _busy || _insertIsUncertain || _insertAccepted
+                        onPressed: _busy ||
+                                _insertIsUncertain ||
+                                _insertAccepted ||
+                                _historyOutputIsTruncated
                             ? null
                             : _insertOutput,
                         icon: const Icon(Icons.post_add_outlined),
@@ -1287,13 +1569,17 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       label: Text('agentRunner.cancelRun'.tr()),
                     ),
                   OutlinedButton(
-                    onPressed: _busy || !_agentStoreLoaded || _agentStoreFailed
+                    onPressed: _busy ||
+                            _historyMutationBusy ||
+                            !_agentStoreLoaded ||
+                            _agentStoreFailed
                         ? null
                         : _saveAgent,
                     child: Text('agentRunner.save'.tr()),
                   ),
                   FilledButton.icon(
                     onPressed: _busy ||
+                            _historyMutationBusy ||
                             kIsWeb ||
                             !_agentStoreLoaded ||
                             _agentStoreFailed ||

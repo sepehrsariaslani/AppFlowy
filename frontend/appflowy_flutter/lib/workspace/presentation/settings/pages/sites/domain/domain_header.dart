@@ -16,7 +16,7 @@ class DomainHeader extends StatelessWidget {
             child: FlowyText.medium(
               title,
               fontSize: 14.0,
-              textAlign: TextAlign.left,
+              textAlign: TextAlign.start,
             ),
           ),
         ),

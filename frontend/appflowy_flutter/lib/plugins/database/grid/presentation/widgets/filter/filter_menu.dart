@@ -41,10 +41,10 @@ class FilterMenu extends StatelessWidget {
                 access.view.id == state.viewId &&
                 !access.isLoadingLockStatus &&
                 access.isEditable,
-            leafBuilder: (filter, field) => FilterMenuItem(
+            leafBuilder: (filter, _) => FilterMenuItem(
               key: ValueKey(filter.filterId),
               filterId: filter.filterId,
-              fieldType: field.fieldType,
+              fieldType: filter.fieldType,
             ),
             trailing: state.fields.isEmpty
                 ? null

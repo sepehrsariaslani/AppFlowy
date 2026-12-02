@@ -100,6 +100,12 @@ class _GridFieldCellState extends State<GridFieldCell> {
               widget.onEditorOpened();
               final formula = _databaseController.isFormulaField(widget.fieldInfo.id);
               final rollup = _databaseController.isRollupField(widget.fieldInfo.id);
+              if (!formula && !rollup &&
+                  _databaseController.shouldProtectRichTextField(
+                    widget.fieldInfo.id,
+                  )) {
+                return const SizedBox.shrink();
+              }
               return FieldEditor(
                 viewId: widget.viewId,
                 fieldController: widget.fieldController,

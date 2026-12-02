@@ -777,6 +777,11 @@ class _DateTimeFilterConditionList extends StatelessWidget {
           orElse: () => const SizedBox.shrink(),
           editCondition: (filterId, newFilter, _) {
             final filter = newFilter as DateTimeFilter;
+            final sourceFieldType = context
+                .read<FilterEditorBloc>()
+                .fieldController
+                .getField(filter.fieldId)
+                ?.fieldType;
             final conditions =
                 DateTimeFilterCondition.availableConditionsForFieldType(
               filter.fieldType,
@@ -785,7 +790,8 @@ class _DateTimeFilterConditionList extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const VSpace(4.0),
-                if (filter.fieldType == FieldType.DateTime)
+                if (filter.fieldType == FieldType.DateTime &&
+                    sourceFieldType == FieldType.DateTime)
                   _DateTimeFilterIsStartSelector(
                     isStart: filter.condition.isStart,
                     onSelect: (newValue) {

@@ -12,7 +12,7 @@ class WebUrlHintWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 2),
+      padding: const EdgeInsetsDirectional.only(start: 2),
       child: FlowyTooltip(
         message: LocaleKeys.workspace_learnMore.tr(),
         preferBelow: false,

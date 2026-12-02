@@ -392,7 +392,7 @@ class _CurrentPathState extends State<_CurrentPath> {
               theme.spacing.m,
             ),
             IndexedStack(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               index: showCopyMessage ? 0 : 1,
               children: [
                 Container(

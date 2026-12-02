@@ -13,7 +13,8 @@ class ComputedQueryMetadata {
   });
 
   static const key = 'databaseComputedQueries';
-  static const version = 1;
+  static const legacyVersion = 1;
+  static const version = 2;
 
   final List<DatabaseFilter> filters;
   final List<DatabaseSort> sorts;
@@ -28,9 +29,12 @@ class ComputedQueryMetadata {
     if (value == null) {
       return ComputedQueryMetadata(filters: const [], sorts: const []);
     }
-    if (value is! Map || value['version'] != version) {
+    if (value is! Map ||
+        value['version'] is! int ||
+        (value['version'] != legacyVersion && value['version'] != version)) {
       throw const FormatException('Unsupported computed query metadata');
     }
+    final metadataVersion = value['version'] as int;
 
     final filters = <DatabaseFilter>[];
     final filterIds = <String>{};
@@ -43,26 +47,64 @@ class ComputedQueryMetadata {
       final id = item['id'];
       final fieldId = item['fieldId'];
       final conditionValue = item['condition'];
-      final content = item['content'];
       if (id is! String || id.isEmpty ||
           fieldId is! String || fieldId.isEmpty ||
-          conditionValue is! int || content is! String) {
+          conditionValue is! int) {
         throw const FormatException('Invalid computed filter fields');
       }
       if (!filterIds.add(id)) {
         throw const FormatException('Duplicate computed filter id');
       }
-      final condition = TextFilterConditionPB.valueOf(conditionValue);
-      if (condition == null) {
-        throw const FormatException('Unknown computed filter condition');
+
+      final kind = metadataVersion == legacyVersion ? 'text' : item['type'];
+      switch (kind) {
+        case 'text':
+          final textContent = item['content'];
+          final textCondition = TextFilterConditionPB.valueOf(conditionValue);
+          if (textContent is! String || textCondition == null) {
+            throw const FormatException('Invalid computed text filter');
+          }
+          filters.add(TextFilter(
+            filterId: id,
+            fieldId: fieldId,
+            fieldType: FieldType.RichText,
+            condition: textCondition,
+            content: textContent,
+          ));
+          break;
+        case 'number':
+          final numberContent = item['content'];
+          final numberCondition =
+              NumberFilterConditionPB.valueOf(conditionValue);
+          if (numberContent is! String || numberCondition == null) {
+            throw const FormatException('Invalid computed number filter');
+          }
+          filters.add(NumberFilter(
+            filterId: id,
+            fieldId: fieldId,
+            fieldType: FieldType.Number,
+            condition: numberCondition,
+            content: numberContent,
+          ));
+          break;
+        case 'date':
+          final dateCondition = DateFilterConditionPB.valueOf(conditionValue);
+          if (dateCondition == null) {
+            throw const FormatException('Invalid computed date condition');
+          }
+          filters.add(DateTimeFilter(
+            filterId: id,
+            fieldId: fieldId,
+            fieldType: FieldType.DateTime,
+            condition: dateCondition,
+            timestamp: _readDate(item, 'timestamp'),
+            start: _readDate(item, 'start'),
+            end: _readDate(item, 'end'),
+          ));
+          break;
+        default:
+          throw const FormatException('Unknown computed filter type');
       }
-      filters.add(TextFilter(
-        filterId: id,
-        fieldId: fieldId,
-        fieldType: FieldType.RichText,
-        condition: condition,
-        content: content,
-      ));
     }
 
     final sorts = <DatabaseSort>[];
@@ -100,30 +142,71 @@ class ComputedQueryMetadata {
     );
   }
 
+  static DateTime? _readDate(Map item, String key) {
+    final value = item[key];
+    if (value == null) return null;
+    if (value is! String) {
+      throw FormatException('Invalid computed date value: $key');
+    }
+    final date = DateTime.tryParse(value);
+    if (date == null) {
+      throw FormatException('Invalid computed date value: $key');
+    }
+    return date;
+  }
+
   static void write(
     Map<String, dynamic> extra, {
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
   }) {
-    if (filters.any((filter) => filter is! TextFilter)) {
-      throw const FormatException('Unsupported computed filter type');
-    }
     final current = extra[key];
     if (current != null &&
-        (current is! Map || current['version'] != version)) {
+        (current is! Map ||
+            current['version'] is! int ||
+            (current['version'] != legacyVersion &&
+                current['version'] != version))) {
       throw const FormatException('Unsupported computed query metadata');
+    }
+    final serializedFilters = <Map<String, Object?>>[];
+    for (final filter in filters) {
+      switch (filter) {
+        case TextFilter():
+          serializedFilters.add({
+            'id': filter.filterId,
+            'fieldId': filter.fieldId,
+            'type': 'text',
+            'condition': filter.condition.value,
+            'content': filter.content,
+          });
+          break;
+        case NumberFilter():
+          serializedFilters.add({
+            'id': filter.filterId,
+            'fieldId': filter.fieldId,
+            'type': 'number',
+            'condition': filter.condition.value,
+            'content': filter.content,
+          });
+          break;
+        case DateTimeFilter():
+          serializedFilters.add({
+            'id': filter.filterId,
+            'fieldId': filter.fieldId,
+            'type': 'date',
+            'condition': filter.condition.value,
+            'timestamp': filter.timestamp?.toIso8601String(),
+            'start': filter.start?.toIso8601String(),
+            'end': filter.end?.toIso8601String(),
+          });
+          break;
+        default:
+          throw const FormatException('Unsupported computed filter type');
+      }
     }
     extra[key] = {
       'version': version,
-      'filters': [
-        for (final filter in filters.cast<TextFilter>())
-          {
-            'id': filter.filterId,
-            'fieldId': filter.fieldId,
-            'condition': filter.condition.value,
-            'content': filter.content,
-          },
-      ],
+      'filters': serializedFilters,
       'sorts': [
         for (final sort in sorts)
           {

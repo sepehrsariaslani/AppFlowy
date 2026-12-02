@@ -133,7 +133,7 @@ class _HomePageButton extends StatelessWidget {
     }
 
     return Container(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: child,
     );
   }
@@ -234,7 +234,7 @@ class _FreePlanUpgradeButton extends StatelessWidget {
             .isOwner ??
         false;
     return Container(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: FlowyTooltip(
         message: LocaleKeys.settings_sites_homePage_upgradeToPro.tr(),
         child: PrimaryRoundedButton(

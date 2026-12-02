@@ -58,8 +58,10 @@ class _SelfHostSettingGroupState extends State<SelfHostSettingGroup> {
       subtitle: FlowyText(
         url,
       ),
-      trailing: const Icon(
-        Icons.chevron_right,
+      trailing: Icon(
+        Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_left
+            : Icons.chevron_right,
       ),
       onTap: () {
         showMobileBottomSheet(
@@ -96,8 +98,10 @@ class _SelfHostSettingGroupState extends State<SelfHostSettingGroup> {
       subtitle: FlowyText(
         shareDomain,
       ),
-      trailing: const Icon(
-        Icons.chevron_right,
+      trailing: Icon(
+        Directionality.of(context) == TextDirection.rtl
+            ? Icons.chevron_left
+            : Icons.chevron_right,
       ),
       onTap: () {
         showMobileBottomSheet(

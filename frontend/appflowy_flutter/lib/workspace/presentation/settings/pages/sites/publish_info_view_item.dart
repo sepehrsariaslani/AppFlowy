@@ -32,7 +32,7 @@ class PublishInfoViewItem extends StatelessWidget {
     final tooltipMessage =
         extraTooltipMessage != null ? '$extraTooltipMessage\n$name' : name;
     return Container(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: FlowyButton(
         margin: margin,
         useIntrinsicWidth: useIntrinsicWidth,

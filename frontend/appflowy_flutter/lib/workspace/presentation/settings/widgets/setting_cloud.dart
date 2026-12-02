@@ -124,8 +124,10 @@ class CloudTypeSwitcher extends StatelessWidget {
               titleFromCloudType(cloudType),
             ),
             useIntrinsicWidth: true,
-            rightIcon: const Icon(
-              Icons.chevron_right,
+            rightIcon: Icon(
+              Directionality.of(context) == TextDirection.rtl
+                  ? Icons.chevron_left
+                  : Icons.chevron_right,
             ),
             onTap: () => showMobileBottomSheet(
               context,

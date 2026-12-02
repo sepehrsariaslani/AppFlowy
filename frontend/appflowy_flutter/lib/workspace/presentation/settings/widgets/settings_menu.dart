@@ -128,10 +128,9 @@ class _SettingsMenuState extends State<SettingsMenu> {
             ],
             if (kDebugMode)
               SettingsMenuElement(
-                // no need to translate this page
                 page: SettingsPage.featureFlags,
                 selectedPage: widget.currentPage,
-                label: 'Feature Flags',
+                label: 'notionUi.featureFlags'.tr(),
                 icon: const Icon(
                   Icons.flag,
                   size: 20,
@@ -186,18 +185,18 @@ class SimpleSettingsMenu extends StatelessWidget {
         Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 8) +
-                const EdgeInsets.only(left: 8, right: 4),
+                const EdgeInsetsDirectional.only(start: 8, end: 4),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-                bottomLeft: Radius.circular(8),
+              borderRadius: const BorderRadiusDirectional.only(
+                topStart: Radius.circular(8),
+                bottomStart: Radius.circular(8),
               ),
             ),
             child: SingleChildScrollView(
-              // Right padding is added to make the scrollbar centered
+              // End padding is added to make the scrollbar centered
               // in the space between the menu and the content
-              padding: const EdgeInsets.only(right: 4) +
+              padding: const EdgeInsetsDirectional.only(end: 4) +
                   const EdgeInsets.symmetric(vertical: 16),
               physics: const ClampingScrollPhysics(),
               child: SeparatedColumn(
@@ -212,10 +211,9 @@ class SimpleSettingsMenu extends StatelessWidget {
                   ),
                   if (kDebugMode)
                     SettingsMenuElement(
-                      // no need to translate this page
                       page: SettingsPage.featureFlags,
                       selectedPage: SettingsPage.cloud,
-                      label: 'Feature Flags',
+                      label: 'notionUi.featureFlags'.tr(),
                       icon: const Icon(Icons.flag),
                       changeSelectedPage: () {},
                     ),

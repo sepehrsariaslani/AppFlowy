@@ -403,7 +403,7 @@ class _CurrentBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(left: 12),
+      margin: const EdgeInsetsDirectional.only(start: 12),
       height: 22,
       width: 72,
       decoration: BoxDecoration(
@@ -440,7 +440,7 @@ class _ComparisonCell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12) +
-          EdgeInsets.only(left: isHighlighted ? 12 : 0),
+          EdgeInsetsDirectional.only(start: isHighlighted ? 12 : 0),
       height: 36,
       decoration: BoxDecoration(
         border: Border(
@@ -598,7 +598,9 @@ class _Heading extends StatelessWidget {
       width: 185,
       height: 116,
       child: Padding(
-        padding: EdgeInsets.only(left: 12 + (!isPrimary ? 12 : 0)),
+        padding: EdgeInsetsDirectional.only(
+          start: 12 + (!isPrimary ? 12 : 0),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

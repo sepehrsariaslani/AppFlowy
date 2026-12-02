@@ -6,8 +6,8 @@
 
 | وضعیت در main محلی | تعداد |
 |---|---:|
-| غایب از این checkout | 118 |
-| ناتمام یا فقط بخشی | 132 |
+| غایب از این checkout | 117 |
+| ناتمام یا فقط بخشی | 133 |
 | موجود یا معادل | 69 |
 | خارج از دامنهٔ مستقیم اپ | 7 |
 | **جمع** | **326** |
@@ -19,8 +19,10 @@
 ## کارهای اصلی باقی‌مانده
 
 - **صفحه‌بندی دیتابیس:** قرارداد API ثبت شده اما Grid هنوز DatabasePB.rows و RowCache کامل را هنگام بازشدن دریافت می‌کند؛ cursor، snapshot revisionدار و eventهای sparse-safe برای storage paging لازم‌اند.
-- **Formula/Rollup:** query و grouping در Grid محلی‌اند؛ FieldType/Collab بومی، revision اتمیک بین snapshot و candidate rows، invalidation زندهٔ دیتابیس مقصد Rollup و پشتیبانی سایر نماها باقی‌اند. Codegen و Flutter QA نیز انجام نشده‌اند.
+- **Formula/Rollup:** query و grouping در Grid محلی‌اند؛ TextFilter برای همهٔ computed، NumberFilter برای Rollupهای عددی، و DateTimeFilter برای earliest/latest date پشتیبانی می‌شوند. metadata query v2 نسخهٔ v1 متنی را می‌خواند و نوع/نسخه/تعریف ناسازگار fail-closed است؛ کلاینت قدیمیِ v1-only نیز metadata v2 را رد می‌کند. Formula typed number/date، درصد Rollup، FieldType/Collab بومی، revision اتمیک بین snapshot و candidate rows، invalidation زندهٔ دیتابیس مقصد Rollup و پشتیبانی سایر نماها باقی‌اند. Codegen و Flutter QA نیز انجام نشده‌اند.
 - **Sync و دسترسی ابری:** synced block فقط Local و همان workspace کار می‌کند. sync چندکاربر/دستگاه، write-through، snapshot پایدار پس از reopen و conflict حل نشده‌اند. برای Cloud باید ACL مؤثر/ارثی، تازگی و revoke در server واقعی تأیید شوند؛ قابلیت در این نسخه fail-closed است.
+- **پیوند بلوک:** لینک داخلی ردشده در clipboard به متن ساده تبدیل می‌شود تا URL به preview network نرود؛ فهرست share محلی به‌تنهایی مجوز Cloud تازه/ارثی را اثبات نمی‌کند، پس Cloud/member/guest و revoke همچنان نیازمند ACL backend و QA هستند.
+- **قالب ردیف دیتابیس:** مقادیر و بدنهٔ قالب پیش از هر مرحله مجوز/قفل را دوباره می‌سنجند و تغییر/حذف فیلد را بررسی می‌کنند؛ چندمرحله‌ای است و تراکنش اتمیک نیست، rollback قطعی/سند یتیم و مجوز backend نیازمند QA است. قالب معیوب با شناسهٔ تهی/تکراری رد می‌شود، اما ابزار تعمیر دادهٔ قدیمی وجود ندارد؛ مقدارهای پیش‌فرض ناشناخته هنگام ویرایش حفظ می‌شوند ولی هم‌زیستی کلاینت قدیمی و جدید باید QA شود.
 - **Map:** پیاده‌سازی در main محلی به flutter_map و latlong2 وابسته است. flutter pub get به دلیل رد دسترسی registry در این محیط نتوانست pubspec.lock را به‌روز کند؛ Flutter CI در مخزن خودش pub get اجرا می‌کند، اما resolve، build و QA هنوز تأیید نشده‌اند.
 - **فارسی و RTL:** شمارش ایستای فعلی ۱٬۷۵۶ برگ ترجمهٔ فارسیِ غایب نشان می‌دهد. ادامهٔ کار باید با call site و سپس QA واقعی RTL/LTR، موبایل/دسکتاپ و Light/Dark پیش برود.
 - **فرم‌ها و Agentها:** فرم عمومی، انتشار/اعلان پاسخ و People schema؛ Agentهای مشترک، trigger/schedule و history همگام، هنوز به backend و کارهای جدا نیاز دارند.
@@ -84,7 +86,7 @@
 ### D
 
 - Dashboard view New (نمای مستقل روی Grid و چیدمان واکنش‌گرا اضافه شد؛ فیلتر مستقل تخت و منبع مستقل هر ویجت اضافه شد؛ کنترل‌های فعلی در fa/en هستند؛ فیلتر تودرتو و ترکیب چند منبع در یک کارت هنوز نیست)
-- Dashboard widgets (کارت نمودار/KPI مستقل با تنظیم عرض، ارتفاع و ترتیب، افزودن، حذف، تکثیر و نام؛ Style و رنگ semantic سری در تنظیمات همان کارت ذخیره می‌شوند؛ Drag & Drop با ذخیرهٔ ترتیب افزوده شد؛ متن کنترل‌های فعلی در fa/en است؛ انواع دیگر هنوز نیست)
+- Dashboard widgets (کارت نمودار/KPI مستقل با تنظیم عرض، ارتفاع و ترتیب، افزودن، حذف، تکثیر و نام؛ Style، رنگ سری و حالت grouped/stacked Bar در تنظیمات همان کارت ذخیره می‌شوند؛ Drag & Drop با ذخیرهٔ ترتیب افزوده شد؛ متن کنترل‌های فعلی در fa/en است؛ انواع دیگر هنوز نیست)
 - Data loss prevention
 - Data residency
 - Data retention
@@ -202,7 +204,6 @@
 - Skill templates
 - Skills
 - Sprints
-- Stacked and grouped charts
 - Sub-grouping
 - Sub-items
 - Suggested edits
@@ -263,8 +264,8 @@
 
 ### C
 
-- Chart axes and colors (بازهٔ محور و خطوط مرجع، ارتفاع نمودار، خطوط شبکه و نام محورها قابل تنظیم‌اند؛ accent آغازگر پالت و رنگ دستی دستهٔ Donut/هر سری Bar/Line از رنگ‌های semantic پوسته و ۹ tint موجود در metadata مستقل view/card ذخیره می‌شوند؛ انتخاب RGB آزاد و محور چندگانه هنوز نیست)
-- Chart view (میله‌ای/خطی/حلقه‌ای/عدد (KPI)، تنظیم فیلدها، محاسبهٔ چندسری تا چهار مقدار، و فیلتر تخت AND/OR موجود است؛ Style واقعی شامل ارتفاع، grid، نام محور، برچسب مقدار، smooth line و gradient area است؛ Donut برچسب دسته/مقدار/درصد/ترکیبی و مجموع مرکز دارد؛ فیلتر تودرتو و property محاسبه‌ای هنوز نیست)
+- Chart axes and colors (بازهٔ محور و خطوط مرجع، ارتفاع، خطوط شبکه و نام محورها قابل تنظیم‌اند؛ رنگ دسته و سری از theme در metadata مستقل view/card می‌ماند؛ Bar چندسری در حالت stacked بازه را از مجموع مثبت/منفی سری‌های قابل‌مشاهده می‌سازد؛ برچسب محور X با عرض نمودار کم‌تراکم می‌شود؛ محور زمان نسبی، محور چندگانه و انتخاب RGB آزاد هنوز نیست)
+- Chart view (میله‌ای/خطی/حلقه‌ای/عدد (KPI)، تا چهار سری، filter گروهی AND/OR تا دو سطح، grouped/stacked Bar، و تنظیمات جداگانهٔ هر view/card موجود است؛ Bar/Line تاریخ بازه‌های خالی میان داده را حفظ می‌کنند و تا ۲۰۰ بازهٔ اخیر می‌نمایانند؛ برچسب دسته با عرض محور تطبیق می‌یابد؛ فاصلهٔ متناسب زمان، بازهٔ انتخابی، subgroup دوویژگی و property محاسباتی هنوز نیست)
 - Closed access
 - Comment resolution — حل/بازکردن بحث ردیف با فیلتر نمایش بحث‌های حل‌شده؛ استقرار Cloud و بررسی اجرایی باقی است.
 - Comments — بحث ردیف و پاسخ و ویرایش/حذف با ذخیرهٔ پایدار Local و افزونهٔ خصوصی Cloud؛ مجوز مستقل comment-only، نظرگذاری روی بلوک سند و استقرار/تأیید اجرایی باقی‌اند.
@@ -316,7 +317,7 @@
 
 ### L
 
-- Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی هست؛ تا چهار سری موجود است؛ بازهٔ دلخواه نیست)
+- Line charts (مقایسهٔ دسته‌ها و گروه‌بندی زمانی روز/ماه/سال جلالی یا میلادی تا ۲۰۰ بازه دارد؛ شکاف‌های بدون ردیف حفظ و خط در مقدار ناموجود قطع می‌شود؛ تا چهار سری موجود است؛ فاصله‌گذاری زمان نسبی و بازهٔ دلخواه نیست)
 - List view (نمای فهرست کارت‌محور شخصی بر پایهٔ Grid؛ تنظیم property مستقل، Center/Side/Full page، گروه‌بندی Rust، نمایش/پنهان‌کردن گروه بدون مقدار و تراکم ردیف فشرده/راحت در metadata همان view ذخیره می‌شوند؛ موبایل Center/Full page را نشان می‌دهد و Side در Center باز می‌شود؛ ردیف موبایل semantics button و عمل screen-reader دارد؛ native List در Rust، visibility مستقل گروه و QA باز است) صفحه‌بندی گروه Flutter اکنون از summary/page استفاده می‌کند؛ storage و QA باز است. Flutter اکنون excerpt متن بدنهٔ ردیف را فقط‌خواندنی و بعد از guard دسترسی نمایش می‌دهد؛ متن خالی/بدون متن/بارگیری/دسترس‌ناپذیر ترجمه شده‌اند؛ پیش‌نمایش کامل رسانه و بلوک و QA باز است.
 - Link previews
 - Linked view of data source
@@ -379,6 +380,7 @@
 - Sharing permissions
 - Sidebar edit controls
 - Site themes and styling
+- Stacked and grouped charts (Bar چندسری بین grouped و stacked جابه‌جا می‌شود؛ stacking مثبت/منفی و بازهٔ محور از دادهٔ visible محاسبه می‌شود. subgroup با دو property و stacked area در Line باقی است.)
 
 ### T
 
@@ -411,7 +413,7 @@
 - `ComputedFieldDefinitions` یک مدل typed در Flutter برای همان JSON جاری است: Formula فقط expression متنی می‌پذیرد و Rollup از `RollupDefinition` parse می‌شود؛ read/save همهٔ mapها را پیش از اعمال اعتبارسنجی می‌کند و metadata unrelated و فیلدهای اضافی Rollup را حفظ می‌کند. این مدل هنوز در Rust/Collab ذخیره یا sync نمی‌شود؛ پیش از تغییر `FieldType` باید قرارداد enum و type-option/cell در revision هماهنگ‌شدهٔ Collab اضافه شود.
 - ممیزی مصرف‌کننده‌های P05 (۱ دسامبر): `OpenRowPageButton` یک `TextCellBloc` مستقیم داشت و اکنون `shouldProtectRichTextField(fieldId)` را می‌گیرد؛ چون فعلاً فقط محتوای primary field را برای عنوان ثابت می‌خواند، رفتار نمایش تغییر نکرده است. Feed preview، Dashboard source و انتخاب مقصد Rollup metadata خراب/نسخه‌ناشناخته را با parser مشترک رد می‌کنند و دادهٔ خام را نشان نمی‌دهند. آن ممیزی شکاف Chart مستقل را نیز ثبت کرد؛ در ۲ دسامبر این مورد در شاخهٔ Chart با بررسی `shouldProtectRichTextField` در `_filterFields` رفع شد تا RichTextهای محافظت‌شده برای گروه‌بندی/فیلتر انتخاب نشوند. تست اختصاصی Chart در این تغییر اضافه نشده است. تست/analyze/build اجرا نشدند؛ `git diff --check` بررسی شد.
 - ممیزی مصرف‌کننده‌های P05 (۱ دسامبر): `OpenRowPageButton` یک `TextCellBloc` مستقیم داشت و اکنون `shouldProtectRichTextField(fieldId)` را می‌گیرد؛ چون فعلاً فقط محتوای primary field را برای عنوان ثابت می‌خواند، رفتار نمایش تغییر نکرده است. Feed preview، Dashboard source و انتخاب مقصد Rollup metadata خراب/نسخه‌ناشناخته را با parser مشترک رد می‌کنند و دادهٔ خام را نشان نمی‌دهند. این شکاف در P05.03 بسته شد: `ChartPage._filterFields` اکنون `shouldProtectRichTextField` را اعمال می‌کند و ChartFilter ذخیره‌شدهٔ نامعتبر از داده خروجی نمی‌سازد. در query اصلی نیز filter/sort بومی قدیمی روی فیلد computed یا query بومی در viewی با metadata computed ناخوانا fail-closed است. تست/analyze/build اجرا نشدند؛ `git diff --check` بررسی شد.
-- P05.03 — Formula/Rollup query در Grid بومی: Filter/Sort محلی قبلی حفظ است و group-by اکنون end-to-end در Flutter Grid فعال است. `ComputedQueryService` پس از native candidate query و computed filter/sort، از مقدارهای typed snapshot گروه می‌سازد؛ مقدار null/متن خالی/فقط فاصله یک گروه خالی دارد، گروه‌های دیگر با ID پایدار field ID + hash canonical مقدار شناخته می‌شوند و collision در همان نتیجه fail-closed است. ترتیب گروه مقدار صعودی است مگر sort computed روی همان فیلد جهت دیگری بخواهد؛ داخل گروه ترتیب computed sort و native tie-break حفظ می‌شود. کلید نسخه‌دار per-view `databaseComputedGrouping` فیلد انتخابی و collapsed IDs را نگه می‌دارد؛ header/collapse و تنظیم desktop/mobile با fa/en، semantics، theme tokens و chevron جهت‌دار RTL به Grid متصل‌اند. تغییر Formula/Rollup/query و notification ردیف‌های update/create/delete/reorder نتیجه را جایگزین و گروه را تازه می‌کند؛ row drag هنگام گروه‌بندی خاموش است. مسیر Rust موجود (`view_editor::v_group_by_field`, `view_group::new_group_controller`, `group_builder::make_group_controller`) فقط field/cell فیزیکی را می‌خواند و `ViewPB.extra` را نمی‌خواند؛ بنابراین grouping computed این slice محلی است و group pathهای فیزیکی دیگر تغییر نکرده‌اند. Chart مقدار computed را اجرا نمی‌کند و فیلدهای محافظت‌شده را از filter/group کنار می‌گذارد؛ DashboardSource/Feed preview query یا grouping computed را fail-closed رد می‌کنند؛ Board/Gallery/List/Calendar/Timeline هم از evaluator Grid استفاده نمی‌کنند. محدودیت: Filter فقط TextFilter با AND سطح بالا، computed sort بر native مقدم و interleave نشده؛ Rollup مقصد تودرتو و live invalidation دیتابیس مقصد وجود ندارد؛ snapshot raw کامل است و با candidate `GetAllRows` revision اتمیک مشترک ندارد؛ inline subitems، group-state چندکلاینت و RTL/LTR/light/dark نیازمند QA است. Metadata version/shape/ID نامعتبر در load/save fail-closed است. تست/analyze/build اجرا نمی‌شود؛ فقط diff-check و بازبینی ایستا.
+- P05.03 — Formula/Rollup query در Grid بومی: Filter/Sort محلی قبلی حفظ است و group-by اکنون end-to-end در Flutter Grid فعال است. `ComputedQueryService` پس از native candidate query و computed filter/sort، از مقدارهای typed snapshot گروه می‌سازد؛ مقدار null/متن خالی/فقط فاصله یک گروه خالی دارد، گروه‌های دیگر با ID پایدار field ID + hash canonical مقدار شناخته می‌شوند و collision در همان نتیجه fail-closed است. ترتیب گروه مقدار صعودی است مگر sort computed روی همان فیلد جهت دیگری بخواهد؛ داخل گروه ترتیب computed sort و native tie-break حفظ می‌شود. کلید نسخه‌دار per-view `databaseComputedGrouping` فیلد انتخابی و collapsed IDs را نگه می‌دارد؛ header/collapse و تنظیم desktop/mobile با fa/en، semantics، theme tokens و chevron جهت‌دار RTL به Grid متصل‌اند. ویرایش Formula/Rollup از header موبایل به editor مشترک با بررسی مجوز وصل است؛ metadata ناخوانا editor فیزیکی headerهای RichText محافظت‌شده را می‌بندد؛ query filter editor برای Rollupهای scalar شرط عدد/تاریخ موجود را استفاده می‌کند. تغییر Formula/Rollup/query و notification ردیف‌های update/create/delete/reorder نتیجه را جایگزین و گروه را تازه می‌کند؛ row drag هنگام گروه‌بندی خاموش است. مسیر Rust موجود (`view_editor::v_group_by_field`, `view_group::new_group_controller`, `group_builder::make_group_controller`) فقط field/cell فیزیکی را می‌خواند و `ViewPB.extra` را نمی‌خواند؛ بنابراین grouping computed این slice محلی است و group pathهای فیزیکی دیگر تغییر نکرده‌اند. Chart مقدار computed را اجرا نمی‌کند و فیلدهای محافظت‌شده را از filter/group کنار می‌گذارد؛ DashboardSource/Feed preview query یا grouping computed را fail-closed رد می‌کنند؛ Board/Gallery/List/Calendar/Timeline هم از evaluator Grid استفاده نمی‌کنند. محدودیت: Filter در Grid AND سطح بالا است؛ TextFilter برای همهٔ computed، NumberFilter برای Rollupهای عددی، و DateTimeFilter برای earliest/latest date اجرا می‌شود. درصد Rollup به‌دلیل scale نمایش TextFilter می‌ماند و Formula عددی/تاریخی inference ندارد. metadata query نسخهٔ ۲ می‌نویسد، نسخهٔ ۱ را می‌خواند و نسخه/نوع/تعریف ناسازگار را fail-closed رد می‌کند؛ computed sort بر native مقدم و interleave نشده؛ Rollup مقصد تودرتو و live invalidation دیتابیس مقصد وجود ندارد؛ snapshot raw کامل است و با candidate `GetAllRows` revision اتمیک مشترک ندارد؛ inline subitems، group-state چندکلاینت و RTL/LTR/light/dark نیازمند QA است. Metadata version/shape/ID نامعتبر در load/save fail-closed است. تست/analyze/build اجرا نمی‌شود؛ فقط diff-check و بازبینی ایستا.
 - فرم شخصی دیتابیس در `frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart` پاسخ داخلی شامل فایل و تصویر را هم در سلول Media ثبت می‌کند؛ انتشار عمومی و anonymous در این UI نیست.
 - سازندهٔ قالب ردیف در `frontend/appflowy_flutter/lib/plugins/database/templates/presentation/database_templates_dialog.dart` بدنهٔ Markdown را به `DocumentDataPB` تبدیل می‌کند؛ `frontend/rust-lib/flowy-folder/src/manager.rs` حالا initial data را هنگام ساخت orphan document به handler سند می‌دهد.
 - کد بک‌اند MCP یک client پایه دارد؛ به‌تنهایی معادل Agent/MCP directory یا مجموعهٔ ۲۰۰+ اتصال Notion نیست.
@@ -613,3 +615,8 @@
 - ۲ دسامبر — P10: تاریخچهٔ Local به snapshot خودکار محدودشده، preview/diff متنی و restore پشتیبان‌دار رسید؛ Server restore به دلیل نبود write ACL و revision/CAS غیرفعال است. بحث صفحه‌ای Local با reply/resolve/edit/delete و revision check اضافه شد، اما anchor، sync، mention اشخاص، inbox همکاری و Cloud ACL/API غایب‌اند. Snapshotهای legacy یا callback فاقد workspace provenance حفظ اما پنهان می‌مانند. Cloud/Guest/revoke، رسانهٔ جدا و QA runtime بازند؛ جزئیات در دو قرارداد P10 آمده‌اند.
 
 - ۲ دسامبر — P10.01 concurrency fix: رزرو بازهٔ پنج‌دقیقه‌ای auto-snapshot اکنون با entry اتمیک per `(workspace, document)` انجام می‌شود تا دو handler هم‌زمان snapshot تکراری نسازند؛ خطای snapshot همچنان جلوی ویرایش را نمی‌گیرد. `git diff --check` بررسی شد؛ تست/build اجرا نشدند.
+
+- ۲ دسامبر — P06.06: اجرای قالب ردیف پیش از هر مقدار و بدنه قفل/مجوز view را دوباره می‌خواند و تغییر فیلد را می‌سنجد؛ rollback فقط با مجوز تازه انجام می‌شود و عملیات چندمرحله‌ای اتمیک نیست. قالب با ID تهی/تکراری یا metadata/data نامعتبر fail-closed بارگیری نمی‌شود؛ ویرایش مقدارهای فیلدهای خارج از ادیتور و metadata ناشناخته را حفظ می‌کند. `git diff --check` بررسی شد؛ تست/build/QA نسخه‌های قدیمی، تعارض و rollback اجرا نشده‌اند.
+
+- ۲ دسامبر — P03.04/P09: پیوند داخلی AppFlowy که به دلیل دسترسی/بررسی نشدن در صفحه درج نمی‌شود، به متن ساده paste می‌شود و از preview خارجی عبور نمی‌کند. این مرز، مجوز Cloud یا freshness/effective ACL صفحهٔ shareشده را حل نمی‌کند؛ QA Cloud و نقش‌ها باز است.
+- ۲ دسامبر — P13.02 history follow-up: تاریخچهٔ محلی اکنون حذف انتخابی run با زوج `agentId/operationId` یا پاک‌کردن همهٔ اجراهای عامل انتخاب‌شده با تأیید دارد؛ تغییرها در صف نوشتن per-workspace با append سریال می‌شوند. رکورد persistence شامل version، run ID، agent ID، status، timestamp، پاسخ و نشانگر کوتاه‌شدن است؛ task/document/instructions/secret به‌عنوان فیلد ذخیره نمی‌شوند و تطبیق دقیق متن‌های ورودی و credential از پاسخ قبل از ذخیره جایگزین می‌شود. سقف پاسخ ۲۰٬۰۰۰ نویسه و preview صفحه‌ای ۵٬۰۰۰ نویسه است؛ پاسخ ناقص قابل درج نیست. Retry فقط prompt موقت dialog را آماده می‌کند و در نبود آن task را پاک می‌کند؛ اجرا خودکار نمی‌شود. Local Preferences فقط روی همین دستگاه است؛ Cloud/share/sync وجود ندارد. fa/en و RTL/theme-token حفظ شده‌اند. `git diff --check`، parse JSONهای fa/en، تطبیق ۱۰۷ کلید/placeholder `agentRunner` و parse/count CSV (۳۲۶ ردیف) پاک‌اند؛ تست/analyze/build/codegen و UI/API QA طبق درخواست اجرا نمی‌شوند.

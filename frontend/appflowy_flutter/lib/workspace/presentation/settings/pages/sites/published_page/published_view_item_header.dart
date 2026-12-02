@@ -25,7 +25,7 @@ class PublishViewItemHeader extends StatelessWidget {
             child: FlowyText.medium(
               item.title,
               fontSize: 14.0,
-              textAlign: TextAlign.left,
+              textAlign: TextAlign.start,
             ),
           ),
         ),
