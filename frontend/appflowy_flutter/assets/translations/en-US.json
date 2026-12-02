@@ -3186,6 +3186,7 @@
     "noSupportedFields": "This database has no fields that can be used in a form.",
     "saveForm": "Save form",
     "submit": "Submit response",
+    "selectedOptionUnavailable": "The selected option is no longer available. Change your answer.",
     "requiredError": "This field is required.",
     "invalidNumber": "Enter a valid number.",
     "invalidUrl": "Enter a valid web address.",

@@ -13,6 +13,7 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
@@ -41,7 +42,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import 'package:string_validator/string_validator.dart' show isEmail, isURL;
+import 'package:string_validator/string_validator.dart' show isURL;
 
 const _databaseFormExtraKey = 'database_form';
 const _formCoverTypeKey = 'cover_image_type';
@@ -361,14 +362,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(12),
-      child: SizedBox(
-        width: (size.width - 24).clamp(0, 680).toDouble(),
-        height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator.adaptive())
-            : _buildDialogContent(context),
+    return PopScope(
+      canPop: !_isSaving && !_isSubmitting,
+      child: Dialog(
+        insetPadding: const EdgeInsets.all(12),
+        child: SizedBox(
+          width: (size.width - 24).clamp(0, 680).toDouble(),
+          height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator.adaptive())
+              : _buildDialogContent(context),
+        ),
       ),
     );
   }
@@ -403,15 +407,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               if (!_isPreview && _isConfigured && !_isEditing)
                 IconButton(
                   tooltip: 'databaseForm.edit'.tr(),
-                  onPressed: () => setState(() {
-                    _isEditing = true;
-                    _error = null;
-                  }),
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => setState(() {
+                            _isEditing = true;
+                            _error = null;
+                          }),
                   icon: const Icon(Icons.edit_outlined),
                 ),
               IconButton(
                 tooltip: 'databaseForm.close'.tr(),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: _isSaving || _isSubmitting
+                      ? null
+                      : () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -419,9 +427,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: _isEditing
-              ? _buildFormEditor(context)
-              : _buildResponseForm(context),
+          child: ExcludeFocus(
+            excluding: _isSaving || _isSubmitting,
+            child: AbsorbPointer(
+              absorbing: _isSaving || _isSubmitting,
+              child: _isEditing
+                  ? _buildFormEditor(context)
+                  : _buildResponseForm(context),
+            ),
+          ),
         ),
         if (_error != null)
           Padding(
@@ -441,7 +455,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: _isSaving || _isSubmitting
+                      ? null
+                      : () => Navigator.of(context).pop(),
                 child: Text(
                   _isPreview ? 'databaseForm.close'.tr() : 'cancel'.tr(),
                 ),
@@ -926,8 +942,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   int? _parseMaxSelections(String text) {
-    if (!_hasValidNumberGrouping(text)) return null;
-    final value = int.tryParse(_normalizeNumber(text));
+    if (!hasValidFormNumberGrouping(text)) return null;
+    final value = int.tryParse(normalizeFormNumber(text));
     return value != null && value > 0 ? value : null;
   }
 
@@ -1286,6 +1302,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             ),
           ],
           const SizedBox(height: 18),
+          if (_activeFields.isEmpty)
+            Text(
+              'databaseForm.chooseOneField'.tr(),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           for (final field in _activeFields) ...[
             _buildQuestion(context, field),
             const SizedBox(height: 16),
@@ -1336,18 +1357,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             labelText: label,
             border: const OutlineInputBorder(),
           ),
-          validator: (value) {
-            final text = value?.trim() ?? '';
-            if (required && text.isEmpty) {
-              return 'databaseForm.requiredError'.tr();
-            }
-            if (text.isNotEmpty &&
-                _textValidationByFieldId[field.id] == 'email' &&
-                !isEmail(text)) {
-              return 'databaseForm.invalidEmail'.tr();
-            }
-            return null;
-          },
+          validator: (value) => _textAnswerError(field, value ?? ''),
         );
       case FieldType.Number:
         return TextFormField(
@@ -1360,18 +1370,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             labelText: label,
             border: const OutlineInputBorder(),
           ),
-          validator: (value) {
-            final text = value?.trim() ?? '';
-            if (required && text.isEmpty) {
-              return 'databaseForm.requiredError'.tr();
-            }
-            if (text.isNotEmpty &&
-                (!_hasValidNumberGrouping(text) ||
-                    num.tryParse(_normalizeNumber(text)) == null)) {
-              return 'databaseForm.invalidNumber'.tr();
-            }
-            return null;
-          },
+          validator: (value) => _textAnswerError(field, value ?? ''),
         );
       case FieldType.URL:
         return TextFormField(
@@ -1381,16 +1380,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             labelText: label,
             border: const OutlineInputBorder(),
           ),
-          validator: (value) {
-            final text = value?.trim() ?? '';
-            if (required && text.isEmpty) {
-              return 'databaseForm.requiredError'.tr();
-            }
-            if (text.isNotEmpty && !_isValidUrl(text)) {
-              return 'databaseForm.invalidUrl'.tr();
-            }
-            return null;
-          },
+          validator: (value) => _textAnswerError(field, value ?? ''),
         );
       case FieldType.Checkbox:
         return SwitchListTile.adaptive(
@@ -1461,7 +1451,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       firstDate: DateTime(1900),
       lastDate: DateTime(2100),
     );
-    if (date == null || !mounted || !fieldState.mounted) return;
+    if (date == null || !mounted || !fieldState.mounted || _isSubmitting) return;
 
     var selectedDate = date;
     if (_includeTimeByFieldId[field.id] ?? false) {
@@ -1471,7 +1461,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             ? TimeOfDay.now()
             : TimeOfDay.fromDateTime(selected),
       );
-      if (time == null || !mounted || !fieldState.mounted) return;
+      if (time == null || !mounted || !fieldState.mounted || _isSubmitting) return;
       selectedDate = DateTime(
         date.year,
         date.month,
@@ -1836,14 +1826,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   ) {
     final options = _selectOptions(field);
     return DropdownButtonFormField<String>(
-      value: _singleSelectAnswers[field.id],
+      value: options.any((option) => option.id == _singleSelectAnswers[field.id])
+          ? _singleSelectAnswers[field.id]
+          : null,
+      isExpanded: true,
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
       ),
       items: [
         for (final option in options)
-          DropdownMenuItem(value: option.id, child: Text(option.name)),
+          DropdownMenuItem(
+            value: option.id,
+            child: Text(option.name, overflow: TextOverflow.ellipsis),
+          ),
       ],
       onChanged: (value) => setState(() {
         _singleSelectAnswers[field.id] = value;
@@ -2122,13 +2118,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Future<void> _openPreview() async {
-    if (_isPreview || _isSaving) return;
-    if (_hasInvalidMaxSelections()) {
-      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
-      return;
-    }
-    if (_hasIncompleteConditions()) {
-      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
+    if (_isPreview || _isSaving || _isSubmitting) return;
+    final configurationError = _configurationError();
+    if (configurationError != null) {
+      setState(() => _error = configurationError);
       return;
     }
     final configuration = _formConfiguration();
@@ -2435,20 +2428,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
   }
 
-  Future<void> _saveFormConfiguration() async {
-    if (_isPreview) return;
+  String? _configurationError() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      setState(() => _error = 'databaseForm.titleRequired'.tr());
-      return;
+      return 'databaseForm.titleRequired'.tr();
     }
     if (_visibleFields.isEmpty) {
-      setState(() => _error = 'databaseForm.chooseOneField'.tr());
-      return;
+      return 'databaseForm.chooseOneField'.tr();
     }
     if (_hasInvalidMaxSelections()) {
-      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
-      return;
+      return 'databaseForm.invalidMaxSelections'.tr();
     }
     if (_visibleFields.any((field) {
       final isSelectField = field.fieldType == FieldType.SingleSelect ||
@@ -2457,11 +2446,20 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           (_requiredByFieldId[field.id] ?? false) &&
           _selectOptions(field).isEmpty;
     })) {
-      setState(() => _error = 'databaseForm.requiredSelectNeedsOptions'.tr());
-      return;
+      return 'databaseForm.requiredSelectNeedsOptions'.tr();
     }
     if (_hasIncompleteConditions()) {
-      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
+      return 'databaseForm.incompleteCondition'.tr();
+    }
+
+    return null;
+  }
+
+  Future<void> _saveFormConfiguration() async {
+    if (_isPreview) return;
+    final configurationError = _configurationError();
+    if (configurationError != null) {
+      setState(() => _error = configurationError);
       return;
     }
 
@@ -2553,9 +2551,93 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     });
   }
 
+  String? _textAnswerError(FieldInfo field, String value) {
+    final kind = switch (field.fieldType) {
+      FieldType.Number => FormTextAnswerKind.number,
+      FieldType.URL => FormTextAnswerKind.url,
+      _ => _textValidationByFieldId[field.id] == 'email'
+          ? FormTextAnswerKind.email
+          : FormTextAnswerKind.text,
+    };
+    return validateFormTextAnswer(
+      value,
+      required: _requiredByFieldId[field.id] ?? false,
+      kind: kind,
+    )?.tr();
+  }
+
+  // ListView may not mount every FormField. Validate the answer model before
+  // creating any database row, including questions outside the viewport.
+  String? _validateActiveAnswerModels() {
+    final fields = _activeFields;
+    if (fields.isEmpty) return 'databaseForm.chooseOneField'.tr();
+    if (_hasInvalidMaxSelections()) {
+      return 'databaseForm.invalidMaxSelections'.tr();
+    }
+    for (final field in fields) {
+      final required = _requiredByFieldId[field.id] ?? false;
+      String? error;
+      switch (field.fieldType) {
+        case FieldType.RichText:
+        case FieldType.Number:
+        case FieldType.URL:
+          error = _textAnswerError(
+            field,
+            _answerControllers[field.id]?.text ?? '',
+          );
+          break;
+        case FieldType.DateTime:
+          if (required && _dateAnswers[field.id] == null) {
+            error = 'databaseForm.requiredError'.tr();
+          }
+          break;
+        case FieldType.Media:
+          if (required && (_fileAnswers[field.id]?.isEmpty ?? true)) {
+            error = 'databaseForm.requiredError'.tr();
+          }
+          break;
+        case FieldType.SingleSelect:
+        case FieldType.MultiSelect:
+          final single = _singleSelectAnswers[field.id];
+          final selected = field.fieldType == FieldType.SingleSelect
+              ? <String>{if (single != null) single}
+              : _multiSelectAnswers[field.id] ?? const <String>{};
+          final max = field.fieldType == FieldType.MultiSelect
+              ? _maxSelectionsForField(field.id)
+              : null;
+          final issue = validateFormChoiceAnswer(
+            selected: selected,
+            available: _selectOptions(field).map((option) => option.id).toSet(),
+            required: required,
+            maxSelections: max,
+          );
+          if (issue != null) {
+            error = issue == 'databaseForm.selectionLimitError'
+                ? issue.tr(namedArgs: {'count': '$max'})
+                : issue.tr();
+          }
+          break;
+        default:
+          // Relation is checked separately after asynchronous loading.
+          break;
+      }
+      if (error != null) return '${_questionTitle(field)}: $error';
+    }
+    return null;
+  }
+
   Future<void> _submitResponse() async {
     final formState = _responseFormKey.currentState;
     if (formState == null || _isSubmitting || _submissionOutcomeUnresolved) {
+      return;
+    }
+    if (_isEditing && !_isPreview) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _responseSubmissionGeneration++;
+    final answerError = _validateActiveAnswerModels();
+    final mountedFieldsValid = formState.validate();
+    if (answerError != null || !mountedFieldsValid) {
+      setState(() => _error = answerError ?? 'databaseForm.requiredError'.tr());
       return;
     }
     if (_isPreview) {
@@ -2602,7 +2684,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
 
     _submissionFileBytes.clear();
-    _responseSubmissionGeneration++;
 
     if (!await _canWriteFormView()) {
       if (!mounted) return;
@@ -2633,6 +2714,25 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
+    if (!mounted) {
+      _submissionFileBytes.clear();
+      return;
+    }
+    final finalAnswerError = _validateActiveAnswerModels();
+    if (finalAnswerError != null || !await _canWriteFormView()) {
+      _submissionFileBytes.clear();
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = finalAnswerError ?? 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+    if (!mounted) {
+      _submissionFileBytes.clear();
+      return;
+    }
+    final responseFields = List<FieldInfo>.of(_activeFields);
     RowMetaPB? row;
     try {
       final rowResult = await RowBackendService.createRow(
@@ -2656,7 +2756,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
     final stagedSubmissionFiles = <MediaFilePB>[];
     try {
-      for (final field in _activeFields) {
+      for (final field in responseFields) {
         final result = await _writeAnswer(
           field,
           row.id,
@@ -2850,7 +2950,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.URL:
         final rawValue = _answerController(field.id).text.trim();
         final value = field.fieldType == FieldType.Number
-            ? _normalizeNumber(rawValue)
+            ? normalizeFormNumber(rawValue)
             : rawValue;
         if (value.isEmpty && !required) return null;
         final result = await CellBackendService.updateCell(
@@ -3058,74 +3158,5 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         _ => '',
       };
 
-  bool _isValidUrl(String value) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty || RegExp(r'\s').hasMatch(trimmed)) return false;
 
-    final hasWebScheme = RegExp(r'^https?://', caseSensitive: false)
-        .hasMatch(trimmed);
-    final hasOtherScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
-        .hasMatch(trimmed);
-    final looksLikeHostAndPort =
-        RegExp(r'^[^:/?#]+:\d+(?:[/?#]|$)').hasMatch(trimmed);
-    if (hasOtherScheme && !hasWebScheme && !looksLikeHostAndPort) {
-      return false;
-    }
-
-    final normalized = hasWebScheme ? trimmed : 'https://$trimmed';
-    final uri = Uri.tryParse(normalized);
-    return uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.hasAuthority &&
-        uri.host.isNotEmpty;
-  }
-
-  String _normalizeNumber(String value) {
-    return value
-        .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
-          final code = match.group(0)!.runes.single;
-          final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
-          return String.fromCharCode(0x30 + asciiDigit);
-        })
-        .replaceAll('٫', '.')
-        .replaceAll('٬', '')
-        .replaceAll(',', '');
-  }
-
-  bool _hasValidNumberGrouping(String value) {
-    final normalized = value
-        .replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
-          final code = match.group(0)!.runes.single;
-          final asciiDigit = code >= 0x06F0 ? code - 0x06F0 : code - 0x0660;
-          return String.fromCharCode(0x30 + asciiDigit);
-        })
-        .replaceAll('٫', '.');
-    final decimalParts = normalized.split('.');
-    if (decimalParts.length > 2) return false;
-
-    final integerPart = decimalParts.first;
-    final fractionPart = decimalParts.length == 2 ? decimalParts.last : '';
-    if (fractionPart.contains(',') || fractionPart.contains('٬')) return false;
-
-    final separators = {
-      if (integerPart.contains(',')) ',',
-      if (integerPart.contains('٬')) '٬',
-    };
-    if (separators.length > 1) return false;
-    if (separators.isEmpty) return true;
-
-    final unsignedInteger = integerPart.startsWith('+') ||
-            integerPart.startsWith('-')
-        ? integerPart.substring(1)
-        : integerPart;
-    final groups = unsignedInteger.split(separators.single);
-    if (groups.first.isEmpty ||
-        groups.first.length > 3 ||
-        !RegExp(r'^\d+$').hasMatch(groups.first)) {
-      return false;
-    }
-    return groups.skip(1).every(
-          (group) => group.length == 3 && RegExp(r'^\d{3}$').hasMatch(group),
-        );
-  }
 }
