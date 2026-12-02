@@ -450,6 +450,11 @@ class _ChartPageState extends State<ChartPage> {
         final groupId = groups.any((f) => f.id == draft.groupByFieldId) ? draft.groupByFieldId! : effectiveGroup?.id ?? '';
         final valueId = numbers.any((f) => f.id == draft.valueFieldId) ? draft.valueFieldId! : '';
         final date = groups.any((f) => f.id == groupId && f.fieldType == FieldType.DateTime);
+        final canUseCumulative = _canUseCumulativeSettings(
+          draft,
+          groups,
+          numbers,
+        );
         return AlertDialog(title: Text('databaseChart.settingsTitle'.tr()), content: SizedBox(
           width: math.min(420, MediaQuery.sizeOf(context).width - 48).toDouble(),
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -482,6 +487,16 @@ class _ChartPageState extends State<ChartPage> {
             if (valueId.isNotEmpty) select<DatabaseChartAggregation>('databaseChart.aggregation'.tr(), draft.aggregation,
               [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
               (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); }),
+            if (canUseCumulative)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.cumulative'.tr()),
+                subtitle: Text('databaseChart.cumulativeDescription'.tr()),
+                value: draft.cumulative,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  cumulative: value,
+                )),
+              ),
             if (draft.chartType == DatabaseChartType.bar || draft.chartType == DatabaseChartType.line) ...[
               section('databaseChart.valueAxisRange'.tr()),
               TextFormField(initialValue: minText, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
@@ -928,6 +943,49 @@ class _ChartPageState extends State<ChartPage> {
       _ChartSeries(metric.fieldId, fields.firstWhere((field) => field.id == metric.fieldId).name,
         metric.aggregation, colorKey: chartSeriesColorKey(metric.fieldId)),
   ];
+
+  bool _canUseCumulativeSettings(
+    ChartViewSettings settings,
+    List<FieldInfo> groupFields,
+    List<FieldInfo> numberFields,
+  ) {
+    if (settings.chartType != DatabaseChartType.bar &&
+        settings.chartType != DatabaseChartType.line) {
+      return false;
+    }
+    final groupField = groupFields.firstWhereOrNull(
+          (field) => field.id == settings.groupByFieldId,
+        ) ??
+        groupFields.firstWhereOrNull((field) => field.isPrimary) ??
+        groupFields.firstOrNull;
+    if (groupField == null ||
+        (groupField.fieldType != FieldType.DateTime &&
+            settings.sort != 'label_asc')) {
+      return false;
+    }
+    final valueFieldId = settings.valueFieldId?.isNotEmpty == true
+        ? settings.valueFieldId
+        : null;
+    if (valueFieldId != null &&
+        !numberFields.any((field) => field.id == valueFieldId)) {
+      return false;
+    }
+    final aggregations = <DatabaseChartAggregation>[
+      valueFieldId == null
+          ? DatabaseChartAggregation.countValues
+          : settings.aggregation,
+      for (final metric in settings.additionalMetrics.take(3))
+        if (metric.fieldId != valueFieldId &&
+            numberFields.any((field) => field.id == metric.fieldId))
+          metric.aggregation,
+    ];
+    return aggregations.isNotEmpty &&
+        aggregations.every(
+          (aggregation) =>
+              aggregation == DatabaseChartAggregation.sum ||
+              aggregation == DatabaseChartAggregation.countValues,
+        );
+  }
 
   Widget _buildMetricControls(List<FieldInfo> fields, FieldInfo? primary,
       List<ChartMetric> metrics, bool editable) {
@@ -1751,10 +1809,45 @@ class _ChartPageState extends State<ChartPage> {
         _ => (values(b.value).first ?? double.negativeInfinity).compareTo(values(a.value).first ?? double.negativeInfinity),
       });
     }
+    final useCumulative = _settings.cumulative &&
+        (_settings.chartType == DatabaseChartType.bar ||
+            _settings.chartType == DatabaseChartType.line) &&
+        (isDate || _settings.sort == 'label_asc') &&
+        series.every(
+          (item) =>
+              item.aggregation == DatabaseChartAggregation.sum ||
+              item.aggregation == DatabaseChartAggregation.countValues,
+        );
+    final cumulativeValuesByKey = <String, List<double?>>{};
+    if (useCumulative) {
+      final totalsBySeries = List<double>.filled(series.length, 0);
+      final hasValueBySeries = List<bool>.filled(series.length, false);
+      final validTotalBySeries = List<bool>.filled(series.length, true);
+      for (final entry in sorted) {
+        final currentValues = values(entry.value);
+        for (var index = 0; index < currentValues.length; index++) {
+          final value = currentValues[index];
+          if (value != null && validTotalBySeries[index]) {
+            final cumulativeTotal = totalsBySeries[index] + value;
+            if (cumulativeTotal.isFinite) {
+              totalsBySeries[index] = cumulativeTotal;
+            } else {
+              validTotalBySeries[index] = false;
+            }
+            hasValueBySeries[index] = true;
+          }
+          currentValues[index] = validTotalBySeries[index] &&
+                  hasValueBySeries[index]
+              ? totalsBySeries[index]
+              : null;
+        }
+        cumulativeValuesByKey[entry.key] = currentValues;
+      }
+    }
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
         _ChartPoint(
           entry.key,
-          values(entry.value),
+          cumulativeValuesByKey[entry.key] ?? values(entry.value),
           categoryKey: donutCategoryColorKey(
             groupField.id,
             categoryColorIdentities[entry.key] ?? 'label:${entry.key}',
@@ -1765,7 +1858,7 @@ class _ChartPageState extends State<ChartPage> {
     final categoryLimit = _settings.chartType == DatabaseChartType.donut ? 12 : 40;
     if (sorted.length <= categoryLimit) {
       points = sorted.map(point).toList();
-    } else if (isDate) {
+    } else if (isDate || useCumulative) {
       points = sorted.skip(sorted.length - categoryLimit).map(point).toList();
     } else {
       final other = List.generate(series.length, (_) => _ChartAccumulator());
@@ -2280,6 +2373,17 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
+    final latestState = _latestState;
+    if (nextSettings.cumulative && latestState != null &&
+        !_canUseCumulativeSettings(
+          nextSettings,
+          _groupFields(latestState.fields),
+          latestState.fields
+              .where((field) => field.fieldType == FieldType.Number)
+              .toList(),
+        )) {
+      nextSettings = nextSettings.copyWith(cumulative: false);
+    }
     if (_isSavingSettings || !_canEdit) return;
     if (jsonEncode(nextSettings.toJson()) == jsonEncode(_settings.toJson())) {
       return;

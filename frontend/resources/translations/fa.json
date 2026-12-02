@@ -1207,6 +1207,8 @@
     "gradientArea": "ناحیهٔ گرادیانی",
     "colorByValue": "رنگ بر اساس مقدار",
     "colorByValueDescription": "با افزایش مقدار، رنگ تیره‌تر می‌شود.",
+    "cumulative": "نمایش تجمعی",
+    "cumulativeDescription": "هر مقدار را به مجموع گروه‌های پیشین اضافه می‌کند.",
     "showLegend": "نمایش راهنما",
     "sort": "مرتب‌سازی دسته‌ها",
     "sort_manual": "ترتیب دستی",

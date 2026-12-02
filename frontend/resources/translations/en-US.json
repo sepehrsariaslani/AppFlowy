@@ -3956,6 +3956,8 @@
     "gradientArea": "Gradient area",
     "colorByValue": "Color by value",
     "colorByValueDescription": "Higher values use darker shades.",
+    "cumulative": "Cumulative",
+    "cumulativeDescription": "Add each value to the total of earlier groups.",
     "showLegend": "Show legend",
     "sort": "Sort categories",
     "sort_manual": "Manual order",
