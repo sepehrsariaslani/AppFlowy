@@ -216,6 +216,7 @@ class _SyncedBlockComponentState
               Widget child = Semantics(
                 button: true,
                 label: 'notionUi.openSyncedBlockSource'.tr(),
+                hint: 'notionUi.syncedBlockLocalOnly'.tr(),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -249,6 +250,28 @@ class _SyncedBlockComponentState
                                 'notionUi.syncedBlockLabel'.tr(),
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: theme.colorScheme.secondary,
+                                ),
+                              ),
+                              SizedBox(width: spacing.s),
+                              Tooltip(
+                                message: 'notionUi.syncedBlockLocalOnly'.tr(),
+                                child: Container(
+                                  padding: EdgeInsetsDirectional.symmetric(
+                                    horizontal: spacing.s,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.secondaryContainer,
+                                    borderRadius:
+                                        BorderRadius.circular(spacing.s),
+                                  ),
+                                  child: Text(
+                                    'notionUi.syncedBlockLocalOnlyLabel'.tr(),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color:
+                                          theme.colorScheme.onSecondaryContainer,
+                                    ),
+                                  ),
                                 ),
                               ),
                               SizedBox(width: spacing.s),
