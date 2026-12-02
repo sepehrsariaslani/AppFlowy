@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/base/emoji/emoji_picker.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
@@ -10,25 +13,41 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
+import 'package:appflowy/shared/appflowy_network_image.dart';
+import 'package:appflowy/shared/custom_image_cache_manager.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/util/default_extensions.dart';
 import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
 import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flowy_infra/uuid.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+import 'package:string_validator/string_validator.dart' show isEmail, isURL;
 
 const _databaseFormExtraKey = 'database_form';
+const _formCoverTypeKey = 'cover_image_type';
+const _formCoverValueKey = 'cover_image_value';
+
+class _FormRelationAccessChangedException implements Exception {}
 
 class DatabaseFormActionButton extends StatelessWidget {
   const DatabaseFormActionButton({
@@ -77,10 +96,12 @@ class DatabaseFormDialog extends StatefulWidget {
     super.key,
     required this.controller,
     this.previewConfiguration,
+    this.previewCoverBytes,
   });
 
   final DatabaseController controller;
   final Map<String, dynamic>? previewConfiguration;
+  final Uint8List? previewCoverBytes;
 
   @override
   State<DatabaseFormDialog> createState() => _DatabaseFormDialogState();
@@ -93,26 +114,50 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldType.DateTime,
     FieldType.SingleSelect,
     FieldType.MultiSelect,
+    FieldType.Relation,
     FieldType.Checkbox,
     FieldType.URL,
     FieldType.Media,
   };
+  static const _builtInFormCoverIds = [
+    'm_cover_image_1',
+    'm_cover_image_2',
+    'm_cover_image_3',
+    'm_cover_image_4',
+    'm_cover_image_5',
+    'm_cover_image_6',
+  ];
 
   final _responseFormKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _submitButtonTextController = TextEditingController();
+  final _successTitleController = TextEditingController();
   final _successMessageController = TextEditingController();
   final _answerControllers = <String, TextEditingController>{};
+  final _relationSearchControllers = <String, TextEditingController>{};
+  final _localCoverBytesFutures = <String, Future<Uint8List?>>{};
   final _dateAnswers = <String, DateTime?>{};
+  final _includeTimeByFieldId = <String, bool>{};
   final _singleSelectAnswers = <String, String?>{};
   final _multiSelectAnswers = <String, Set<String>>{};
+  final _relationAnswers = <String, Set<String>>{};
+  final _relationRowsFutures = <String, Future<List<RelatedRowDataPB>>>{};
+  final _relationRowsByFieldId = <String, List<RelatedRowDataPB>>{};
+  final _relationDatabaseIdsByFieldId = <String, String>{};
   final _checkboxAnswers = <String, bool>{};
   final _fileAnswers = <String, List<XFile>>{};
+  final _submissionFileBytes = <XFile, Uint8List>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
   final _questionTitleByFieldId = <String, String>{};
   final _questionDescriptionByFieldId = <String, String>{};
-  final _conditionByFieldId = <String, Map<String, String>>{};
+  final _longAnswerByFieldId = <String, bool>{};
+  final _textValidationByFieldId = <String, String>{};
+  final _choiceDisplayByFieldId = <String, String>{};
+  final _maxSelectionsTextByFieldId = <String, String>{};
+  final _conditionsByFieldId = <String, List<Map<String, String>>>{};
+  final _conditionOperatorByFieldId = <String, String>{};
   final _fieldOrder = <String>[];
 
   bool get _isPreview => widget.previewConfiguration != null;
@@ -123,6 +168,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isConfigured = false;
   bool _isEditing = true;
   bool _isSubmitted = false;
+  bool _submissionOutcomeUnresolved = false;
+  String _submitButtonColor = 'primary';
+  String _formIconEmoji = '';
+  String _formCoverImageId = '';
+  String _formCoverType = '';
+  String _formCoverValue = '';
+  XFile? _pendingFormCoverFile;
+  Uint8List? _pendingFormCoverBytes;
+  Future<UserProfilePB?>? _formCoverProfileFuture;
+  int _coverPickerGeneration = 0;
+  int _responseSubmissionGeneration = 0;
   String? _error;
 
   List<FieldInfo> get _fields {
@@ -147,7 +203,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   @override
   void initState() {
     super.initState();
+    _pendingFormCoverBytes = widget.previewCoverBytes;
     _titleController.text = 'databaseForm.defaultTitle'.tr();
+    _successTitleController.text = 'databaseForm.defaultSuccessTitle'.tr();
     _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
     _setDefaultFieldOptions();
     final preview = widget.previewConfiguration;
@@ -161,10 +219,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   @override
   void dispose() {
+    _coverPickerGeneration++;
     _titleController.dispose();
     _descriptionController.dispose();
+    _submitButtonTextController.dispose();
+    _successTitleController.dispose();
     _successMessageController.dispose();
     for (final controller in _answerControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _relationSearchControllers.values) {
       controller.dispose();
     }
     super.dispose();
@@ -202,6 +266,32 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     _titleController.text =
         config['title']?.toString() ?? _titleController.text;
     _descriptionController.text = config['description']?.toString() ?? '';
+    _formIconEmoji = config['icon_emoji']?.toString() ?? '';
+    final savedCover = config['cover_image']?.toString() ?? '';
+    _formCoverImageId = _builtInFormCoverIds.contains(savedCover)
+        ? savedCover
+        : '';
+    final savedCoverType = config[_formCoverTypeKey]?.toString() ?? '';
+    final savedCoverValue = config[_formCoverValueKey]?.toString() ?? '';
+    if (savedCoverType == 'cloud' && _isValidCoverUrl(savedCoverValue)) {
+      _formCoverType = savedCoverType;
+      _formCoverValue = savedCoverValue;
+      _formCoverImageId = '';
+    } else if (savedCoverType == 'local' &&
+        _isSafeLocalCoverName(savedCoverValue)) {
+      _formCoverType = savedCoverType;
+      _formCoverValue = savedCoverValue;
+      _formCoverImageId = '';
+    }
+    _submitButtonTextController.text =
+        config['submit_button_text']?.toString() ?? '';
+    final savedSubmitButtonColor = config['submit_button_color']?.toString();
+    if (const {'primary', 'secondary', 'tertiary'}
+        .contains(savedSubmitButtonColor)) {
+      _submitButtonColor = savedSubmitButtonColor!;
+    }
+    _successTitleController.text =
+        config['success_title']?.toString() ?? _successTitleController.text;
     _successMessageController.text =
         config['success_message']?.toString() ??
             _successMessageController.text;
@@ -222,16 +312,43 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             (saved['description'] ?? saved['question_description'])
                     ?.toString() ??
                 '';
-        final condition = saved['condition'];
-        if (condition is Map) {
+        if (saved['long_answer'] is bool) {
+          _longAnswerByFieldId[id] = saved['long_answer'] as bool;
+        }
+        if (saved['include_time'] is bool) {
+          _includeTimeByFieldId[id] = saved['include_time'] as bool;
+        }
+        final textValidation = saved['text_validation']?.toString();
+        if (textValidation == 'email') {
+          _textValidationByFieldId[id] = 'email';
+        }
+        final choiceDisplay = saved['choice_display']?.toString();
+        if (choiceDisplay == 'dropdown' || choiceDisplay == 'list') {
+          _choiceDisplayByFieldId[id] = choiceDisplay;
+        }
+        final maxSelections = saved['max_selections'];
+        if (maxSelections is num && maxSelections > 0) {
+          _maxSelectionsTextByFieldId[id] = maxSelections.toInt().toString();
+        } else if (maxSelections is String) {
+          _maxSelectionsTextByFieldId[id] = maxSelections;
+        }
+        final savedConditions = saved['conditions'];
+        final rawConditions = savedConditions is List &&
+                savedConditions.isNotEmpty
+            ? savedConditions.whereType<Map>()
+            : [if (saved['condition'] is Map) saved['condition'] as Map];
+        final conditions = <Map<String, String>>[];
+        for (final condition in rawConditions) {
           final sourceId = condition['field_id']?.toString();
           final value = condition['value']?.toString();
           if (sourceId != null && value != null && value.isNotEmpty) {
-            _conditionByFieldId[id] = {
-              'field_id': sourceId,
-              'value': value,
-            };
+            conditions.add({'field_id': sourceId, 'value': value});
           }
+        }
+        if (conditions.isNotEmpty) {
+          _conditionsByFieldId[id] = conditions;
+          final operator = saved['condition_operator']?.toString();
+          _conditionOperatorByFieldId[id] = operator == 'or' ? 'or' : 'and';
         }
       }
     }
@@ -242,11 +359,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.sizeOf(context).height * 0.86;
+    final size = MediaQuery.sizeOf(context);
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     return Dialog(
+      insetPadding: const EdgeInsets.all(12),
       child: SizedBox(
-        width: 680,
-        height: height.clamp(440, 820).toDouble(),
+        width: (size.width - 24).clamp(0, 680).toDouble(),
+        height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
         child: _isLoading
             ? const Center(child: CircularProgressIndicator.adaptive())
             : _buildDialogContent(context),
@@ -327,26 +446,31 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   _isPreview ? 'databaseForm.close'.tr() : 'cancel'.tr(),
                 ),
               ),
-              if (!_isPreview) ...[
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _isSaving || _isSubmitting
-                      ? null
-                      : _isEditing
-                          ? _saveFormConfiguration
-                          : _submitResponse,
-                  child: _isSaving || _isSubmitting
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          _isEditing
-                              ? 'databaseForm.saveForm'.tr()
-                              : 'databaseForm.submit'.tr(),
-                        ),
-                ),
-              ],
+              const SizedBox(width: 8),
+              FilledButton(
+                style: _isEditing && !_isPreview
+                    ? null
+                    : _submitButtonStyle(context),
+                onPressed: _isSaving ||
+                        _isSubmitting ||
+                        _submissionOutcomeUnresolved
+                    ? null
+                    : _isPreview
+                        ? _submitResponse
+                        : _isEditing
+                            ? _saveFormConfiguration
+                            : _submitResponse,
+                child: _isSaving || _isSubmitting
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        _primaryActionLabel(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+              ),
             ],
           ),
         ),
@@ -356,6 +480,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Widget _buildFormEditor(BuildContext context) {
     final fields = _fields;
+    final hasCustomCover =
+        _pendingFormCoverBytes != null || _formCoverType.isNotEmpty;
+    final coverSelection = hasCustomCover
+        ? 'custom'
+        : _formCoverImageId.isEmpty
+            ? 'none'
+            : _formCoverImageId;
     return ReorderableListView.builder(
       padding: const EdgeInsets.all(20),
       buildDefaultDragHandles: false,
@@ -397,8 +528,161 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             ),
           ),
           const SizedBox(height: 14),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _isSaving ? null : _chooseFormIcon,
+                icon: _formIconEmoji.isEmpty
+                    ? const Icon(Icons.emoji_emotions_outlined)
+                    : Text(
+                        _formIconEmoji,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                label: Text('databaseForm.chooseIcon'.tr()),
+              ),
+              if (_formIconEmoji.isNotEmpty)
+                IconButton(
+                  tooltip: 'databaseForm.removeIcon'.tr(),
+                  onPressed: _isSaving
+                      ? null
+                      : () => setState(() => _formIconEmoji = ''),
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: coverSelection,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.coverImage'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'none',
+                child: Text('databaseForm.noCover'.tr()),
+              ),
+              for (var index = 0;
+                  index < _builtInFormCoverIds.length;
+                  index++)
+                DropdownMenuItem(
+                  value: _builtInFormCoverIds[index],
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        _formCoverAsset(_builtInFormCoverIds[index])!,
+                        width: 64,
+                        height: 28,
+                        fit: BoxFit.cover,
+                      ),
+                      const SizedBox(width: 8),
+                      Text('databaseForm.coverNumber'.tr(
+                        namedArgs: {'number': '${index + 1}'},
+                      )),
+                    ],
+                  ),
+                ),
+              if (hasCustomCover)
+                DropdownMenuItem(
+                  value: 'custom',
+                  child: Text('databaseForm.customCoverSelected'.tr()),
+                ),
+            ],
+            onChanged: _isSaving
+                ? null
+                : (value) {
+                    if (value == null || value == 'custom') return;
+                    _coverPickerGeneration++;
+                    setState(() {
+                      _formCoverImageId = value == 'none' ? '' : value;
+                      _formCoverType = '';
+                      _formCoverValue = '';
+                      _pendingFormCoverFile = null;
+                      _pendingFormCoverBytes = null;
+                    });
+                  },
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _isSaving ? null : _pickCustomFormCover,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text('databaseForm.uploadCustomCover'.tr()),
+              ),
+              if (_pendingFormCoverFile != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _pendingFormCoverFile!.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (hasCustomCover) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 88,
+              child: _buildFormCoverImage(context),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Text(
+            'databaseForm.submitScreen'.tr(),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _submitButtonTextController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.submitButtonText'.tr(),
+              hintText: 'databaseForm.submit'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _submitButtonColor,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.submitButtonColor'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'primary',
+                child: Text('databaseForm.themePrimary'.tr()),
+              ),
+              DropdownMenuItem(
+                value: 'secondary',
+                child: Text('databaseForm.themeSecondary'.tr()),
+              ),
+              DropdownMenuItem(
+                value: 'tertiary',
+                child: Text('databaseForm.themeTertiary'.tr()),
+              ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _submitButtonColor = value);
+            },
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _successTitleController,
+            decoration: InputDecoration(
+              labelText: 'databaseForm.successTitle'.tr(),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _successMessageController,
+            minLines: 2,
+            maxLines: 4,
             decoration: InputDecoration(
               labelText: 'databaseForm.successMessage'.tr(),
               border: const OutlineInputBorder(),
@@ -449,7 +733,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                     onChanged: (value) => setState(() {
                       _visibleByFieldId[field.id] = value ?? false;
                       if (value == false) {
-                        _conditionByFieldId.remove(field.id);
+                        _conditionsByFieldId.remove(field.id);
+                        _conditionOperatorByFieldId.remove(field.id);
                         _clearConditionsUsing(field.id);
                       }
                     }),
@@ -531,6 +816,95 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               border: const OutlineInputBorder(),
             ),
           ),
+          if (field.fieldType == FieldType.RichText) ...[
+            const SizedBox(height: 4),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('databaseForm.longAnswer'.tr()),
+              value: _longAnswerByFieldId[field.id] ?? false,
+              onChanged: (value) => setState(() {
+                _longAnswerByFieldId[field.id] = value;
+              }),
+            ),
+            DropdownButtonFormField<String>(
+              value: _textValidationByFieldId[field.id] ?? 'text',
+              decoration: InputDecoration(
+                labelText: 'databaseForm.textAnswerType'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'text',
+                  child: Text('databaseForm.plainText'.tr()),
+                ),
+                DropdownMenuItem(
+                  value: 'email',
+                  child: Text('databaseForm.emailAddress'.tr()),
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                if (value == 'email') {
+                  _textValidationByFieldId[field.id] = 'email';
+                } else {
+                  _textValidationByFieldId.remove(field.id);
+                }
+              }),
+            ),
+          ],
+          if (field.fieldType == FieldType.DateTime) ...[
+            const SizedBox(height: 4),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text('databaseForm.includeTime'.tr()),
+              value: _includeTimeByFieldId[field.id] ?? false,
+              onChanged: (value) => setState(() {
+                _includeTimeByFieldId[field.id] = value;
+              }),
+            ),
+          ],
+          if (field.fieldType == FieldType.SingleSelect ||
+              field.fieldType == FieldType.MultiSelect) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: _choiceDisplayForField(field),
+              decoration: InputDecoration(
+                labelText: 'databaseForm.showOptionsAs'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'list',
+                  child: Text('databaseForm.optionsAsList'.tr()),
+                ),
+                DropdownMenuItem(
+                  value: 'dropdown',
+                  child: Text('databaseForm.optionsAsDropdown'.tr()),
+                ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _choiceDisplayByFieldId[field.id] = value);
+              },
+            ),
+          ],
+          if (field.fieldType == FieldType.MultiSelect ||
+              field.fieldType == FieldType.Relation) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              key: ValueKey('max-selections-${field.id}'),
+              initialValue: _maxSelectionsTextByFieldId[field.id] ?? '',
+              keyboardType: TextInputType.number,
+              onChanged: (value) =>
+                  _maxSelectionsTextByFieldId[field.id] = value.trim(),
+              decoration: InputDecoration(
+                labelText: 'databaseForm.maxSelections'.tr(),
+                hintText: 'databaseForm.noSelectionLimit'.tr(),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -541,74 +915,180 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return title.isEmpty ? field.name : title;
   }
 
+  String _choiceDisplayForField(FieldInfo field) =>
+      _choiceDisplayByFieldId[field.id] ??
+      (field.fieldType == FieldType.SingleSelect ? 'dropdown' : 'list');
+
+  int? _maxSelectionsForField(String fieldId) {
+    final text = _maxSelectionsTextByFieldId[fieldId]?.trim() ?? '';
+    if (text.isEmpty) return null;
+    return _parseMaxSelections(text);
+  }
+
+  int? _parseMaxSelections(String text) {
+    if (!_hasValidNumberGrouping(text)) return null;
+    final value = int.tryParse(_normalizeNumber(text));
+    return value != null && value > 0 ? value : null;
+  }
+
+  bool _hasInvalidMaxSelections() => _visibleFields.any((field) {
+        if (field.fieldType != FieldType.MultiSelect &&
+            field.fieldType != FieldType.Relation) {
+          return false;
+        }
+        final text = _maxSelectionsTextByFieldId[field.id]?.trim() ?? '';
+        if (text.isEmpty) return false;
+        return _parseMaxSelections(text) == null;
+      });
+
+  ButtonStyle? _submitButtonStyle(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return switch (_submitButtonColor) {
+      'secondary' => FilledButton.styleFrom(
+          backgroundColor: colorScheme.secondary,
+          foregroundColor: colorScheme.onSecondary,
+        ),
+      'tertiary' => FilledButton.styleFrom(
+          backgroundColor: colorScheme.tertiary,
+          foregroundColor: colorScheme.onTertiary,
+        ),
+      _ => null,
+    };
+  }
+
+  String _primaryActionLabel() {
+    if (_isEditing && !_isPreview) return 'databaseForm.saveForm'.tr();
+    final customText = _submitButtonTextController.text.trim();
+    return customText.isEmpty ? 'databaseForm.submit'.tr() : customText;
+  }
+
   Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
     final sources = _conditionSourcesFor(field);
-    if (sources.isEmpty) return const SizedBox.shrink();
-
-    final condition = _conditionByFieldId[field.id];
-    final savedSourceId = condition?['field_id'];
-    final sourceId = sources.any((source) => source.id == savedSourceId)
-        ? savedSourceId
-        : null;
-    final source = sourceId == null
-        ? null
-        : sources.firstWhere((candidate) => candidate.id == sourceId);
-    final choices = source == null
-        ? const <MapEntry<String, String>>[]
-        : _conditionChoices(source);
-    final savedValue = condition?['value'];
-    final conditionValue =
-        choices.any((choice) => choice.key == savedValue) ? savedValue : null;
+    final conditions = _conditionsByFieldId[field.id] ?? const [];
+    if (sources.isEmpty && conditions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final operator = _conditionOperatorByFieldId[field.id] ?? 'and';
 
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 48, bottom: 8),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 4,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('databaseForm.showWhen'.tr()),
-          DropdownButton<String?>(
-            value: sourceId,
-            hint: Text('databaseForm.alwaysShow'.tr()),
-            items: [
-              DropdownMenuItem<String?>(
-                child: Text('databaseForm.alwaysShow'.tr()),
+          for (var index = 0; index < conditions.length; index++)
+            _buildConditionRow(context, field, index, sources, operator),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton.icon(
+                onPressed: sources.isEmpty
+                    ? null
+                    : () => setState(() => _addCondition(field.id)),
+                icon: const Icon(Icons.add, size: 16),
+                label: Text('databaseForm.addCondition'.tr()),
               ),
-              for (final candidate in sources)
-                DropdownMenuItem<String?>(
-                  value: candidate.id,
-                  child: Text(candidate.name),
+              if (conditions.length > 1)
+                DropdownButton<String>(
+                  value: operator,
+                  items: [
+                    DropdownMenuItem(
+                      value: 'and',
+                      child: Text('databaseForm.conditionAnd'.tr()),
+                    ),
+                    DropdownMenuItem(
+                      value: 'or',
+                      child: Text('databaseForm.conditionOr'.tr()),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _conditionOperatorByFieldId[field.id] = value;
+                    });
+                  },
                 ),
             ],
-            onChanged: (value) => setState(() {
-              _setCondition(field.id, value);
-            }),
           ),
-          if (source != null)
-            DropdownButton<String>(
-              value: conditionValue,
-              hint: Text('databaseForm.chooseConditionValue'.tr()),
-              items: [
-                for (final choice in choices)
-                  DropdownMenuItem<String>(
-                    value: choice.key,
-                    child: Text(choice.value),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _setCondition(field.id, source.id, value));
-              },
-            ),
         ],
       ),
     );
   }
 
+  Widget _buildConditionRow(
+    BuildContext context,
+    FieldInfo target,
+    int index,
+    List<FieldInfo> sources,
+    String operator,
+  ) {
+    final condition = _conditionsByFieldId[target.id]![index];
+    final savedSourceId = condition['field_id'];
+    final source = sources
+        .where((candidate) => candidate.id == savedSourceId)
+        .firstOrNull;
+    final choices = source == null
+        ? const <MapEntry<String, String>>[]
+        : _conditionChoices(source);
+    final savedValue = condition['value'];
+    final conditionValue =
+        choices.any((choice) => choice.key == savedValue) ? savedValue : null;
+    final ruleLabel = index == 0
+        ? 'databaseForm.showWhen'.tr()
+        : operator == 'or'
+            ? 'databaseForm.conditionOr'.tr()
+            : 'databaseForm.conditionAnd'.tr();
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Text(ruleLabel),
+        DropdownButton<String>(
+          value: source?.id,
+          hint: Text('databaseForm.chooseConditionField'.tr()),
+          items: [
+            for (final candidate in sources)
+              DropdownMenuItem<String>(
+                value: candidate.id,
+                child: Text(candidate.name),
+              ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _changeConditionSource(target.id, index, value));
+          },
+        ),
+        if (source != null)
+          DropdownButton<String>(
+            value: conditionValue,
+            hint: Text('databaseForm.chooseConditionValue'.tr()),
+            items: [
+              for (final choice in choices)
+                DropdownMenuItem<String>(
+                  value: choice.key,
+                  child: Text(choice.value),
+                ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _changeConditionValue(target.id, index, value));
+            },
+          ),
+        IconButton(
+          tooltip: 'databaseForm.removeCondition'.tr(),
+          onPressed: () => setState(() => _removeCondition(target.id, index)),
+          icon: const Icon(Icons.close, size: 16),
+        ),
+      ],
+    );
+  }
+
   List<FieldInfo> _conditionSourcesFor(FieldInfo target) {
     return _visibleFields.where((field) {
-      if (field.id == target.id || _conditionByFieldId.containsKey(field.id)) {
+      if (field.id == target.id || _conditionsByFieldId.containsKey(field.id)) {
         return false;
       }
       final isConditionType = field.fieldType == FieldType.SingleSelect ||
@@ -632,79 +1112,167 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return const [];
   }
 
-  void _setCondition(String targetId, [String? sourceId, String? value]) {
-    if (sourceId == null) {
-      _conditionByFieldId.remove(targetId);
-      return;
+  void _addCondition(String targetId) {
+    if (!(_conditionsByFieldId[targetId]?.isNotEmpty ?? false)) {
+      _clearConditionsUsing(targetId);
     }
-    _clearConditionsUsing(targetId);
-    _conditionByFieldId[targetId] = {
-      'field_id': sourceId,
-      'value': value ?? '',
+    _conditionsByFieldId
+        .putIfAbsent(targetId, () => <Map<String, String>>[])
+        .add(<String, String>{});
+    _conditionOperatorByFieldId.putIfAbsent(targetId, () => 'and');
+  }
+
+  void _changeConditionSource(String targetId, int index, String sourceId) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions[index] = {'field_id': sourceId, 'value': ''};
+  }
+
+  void _changeConditionValue(String targetId, int index, String value) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions[index] = {
+      ...conditions[index],
+      'value': value,
     };
   }
 
+  void _removeCondition(String targetId, int index) {
+    final conditions = _conditionsByFieldId[targetId];
+    if (conditions == null || index >= conditions.length) return;
+    conditions.removeAt(index);
+    if (conditions.isEmpty) {
+      _conditionsByFieldId.remove(targetId);
+      _conditionOperatorByFieldId.remove(targetId);
+    }
+  }
+
   void _clearConditionsUsing(String sourceId) {
-    final dependentFields = _conditionByFieldId.entries
-        .where((entry) => entry.value['field_id'] == sourceId)
-        .map((entry) => entry.key)
-        .toList();
-    for (final fieldId in dependentFields) {
-      _conditionByFieldId.remove(fieldId);
+    for (final targetId in _conditionsByFieldId.keys.toList()) {
+      final conditions = _conditionsByFieldId[targetId]!
+          .where((condition) => condition['field_id'] != sourceId)
+          .toList();
+      if (conditions.isEmpty) {
+        _conditionsByFieldId.remove(targetId);
+        _conditionOperatorByFieldId.remove(targetId);
+      } else {
+        _conditionsByFieldId[targetId] = conditions;
+      }
     }
   }
 
   void _removeInvalidConditions() {
-    final invalidTargets = <String>[];
-    for (final entry in _conditionByFieldId.entries) {
-      final sourceId = entry.value['field_id'];
-      final source = _fields.where((field) => field.id == sourceId).firstOrNull;
-      final validChoice = source != null &&
-          _conditionChoices(source)
-              .any((choice) => choice.key == entry.value['value']);
-      if (source == null ||
-          entry.key == sourceId ||
-          !(_visibleByFieldId[sourceId] ?? true) ||
-          _conditionByFieldId.containsKey(sourceId) ||
-          !validChoice) {
-        invalidTargets.add(entry.key);
+    for (final targetId in _conditionsByFieldId.keys.toList()) {
+      final conditions = _conditionsByFieldId[targetId]!
+          .where((condition) {
+            final sourceId = condition['field_id'];
+            final value = condition['value'];
+            final source =
+                _fields.where((field) => field.id == sourceId).firstOrNull;
+            return sourceId != null &&
+                sourceId != targetId &&
+                value != null &&
+                source != null &&
+                (_visibleByFieldId[sourceId] ?? true) &&
+                !_conditionsByFieldId.containsKey(sourceId) &&
+                _conditionChoices(source).any((choice) => choice.key == value);
+          })
+          .toList();
+      if (conditions.isEmpty) {
+        _conditionsByFieldId.remove(targetId);
+        _conditionOperatorByFieldId.remove(targetId);
+      } else {
+        _conditionsByFieldId[targetId] = conditions;
       }
     }
-    for (final target in invalidTargets) {
-      _conditionByFieldId.remove(target);
+  }
+
+  bool _hasIncompleteConditions() {
+    for (final entry in _conditionsByFieldId.entries) {
+      if (!(_visibleByFieldId[entry.key] ?? true)) continue;
+      for (final condition in entry.value) {
+        final sourceId = condition['field_id'];
+        final value = condition['value'];
+        final source =
+            _fields.where((field) => field.id == sourceId).firstOrNull;
+        if (sourceId == null ||
+            sourceId == entry.key ||
+            value == null ||
+            value.isEmpty ||
+            source == null ||
+            !(_visibleByFieldId[sourceId] ?? true) ||
+            _conditionsByFieldId.containsKey(sourceId) ||
+            !_conditionChoices(source).any((choice) => choice.key == value)) {
+          return true;
+        }
+      }
     }
+    return false;
   }
 
   bool _isConditionSatisfied(FieldInfo field) {
-    final condition = _conditionByFieldId[field.id];
-    if (condition == null) return true;
-    final sourceId = condition['field_id'];
-    final expectedValue = condition['value'];
-    if (sourceId == null || expectedValue == null || expectedValue.isEmpty) {
-      return true;
-    }
-    final source =
-        _fields.where((candidate) => candidate.id == sourceId).firstOrNull;
-    if (source == null) return true;
-    return switch (source.fieldType) {
-      FieldType.SingleSelect => _singleSelectAnswers[sourceId] == expectedValue,
-      FieldType.MultiSelect =>
-        _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
-      FieldType.Checkbox =>
-        ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') == expectedValue,
-      _ => true,
-    };
+    final conditions = _conditionsByFieldId[field.id];
+    if (conditions == null || conditions.isEmpty) return true;
+    final results = conditions.map((condition) {
+      final sourceId = condition['field_id'];
+      final expectedValue = condition['value'];
+      if (sourceId == null || expectedValue == null || expectedValue.isEmpty) {
+        return false;
+      }
+      final source =
+          _fields.where((candidate) => candidate.id == sourceId).firstOrNull;
+      if (source == null) return false;
+      return switch (source.fieldType) {
+        FieldType.SingleSelect =>
+          _singleSelectAnswers[sourceId] == expectedValue,
+        FieldType.MultiSelect =>
+          _multiSelectAnswers[sourceId]?.contains(expectedValue) ?? false,
+        FieldType.Checkbox =>
+          ((_checkboxAnswers[sourceId] ?? false) ? 'Yes' : 'No') ==
+              expectedValue,
+        _ => false,
+      };
+    });
+    return _conditionOperatorByFieldId[field.id] == 'or'
+        ? results.any((result) => result)
+        : results.every((result) => result);
   }
 
   Widget _buildResponseForm(BuildContext context) {
+    final coverImage = _buildFormCoverImage(context);
     return Form(
       key: _responseFormKey,
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            _titleController.text,
-            style: Theme.of(context).textTheme.headlineSmall,
+          if (coverImage != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: double.infinity,
+                height: 132,
+                child: coverImage,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (_formIconEmoji.isNotEmpty) ...[
+                Text(
+                  _formIconEmoji,
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  _titleController.text,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+            ],
           ),
           if (_descriptionController.text.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
@@ -733,7 +1301,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       key: ValueKey(field.id),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildResponseField(context, field),
+        AbsorbPointer(
+          absorbing: _isSubmitting,
+          child: _buildResponseField(context, field),
+        ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(description, style: Theme.of(context).textTheme.bodySmall),
@@ -751,14 +1322,32 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       case FieldType.RichText:
         return TextFormField(
           controller: _answerController(field.id),
-          maxLines: field.isPrimary ? 1 : 3,
+          keyboardType: _textValidationByFieldId[field.id] == 'email'
+              ? TextInputType.emailAddress
+              : TextInputType.text,
+          autocorrect: _textValidationByFieldId[field.id] != 'email',
+          enableSuggestions: _textValidationByFieldId[field.id] != 'email',
+          maxLines: _longAnswerByFieldId[field.id] == true
+              ? 5
+              : field.isPrimary
+                  ? 1
+                  : 3,
           decoration: InputDecoration(
             labelText: label,
             border: const OutlineInputBorder(),
           ),
-          validator: (value) => required && (value?.trim().isEmpty ?? true)
-              ? 'databaseForm.requiredError'.tr()
-              : null,
+          validator: (value) {
+            final text = value?.trim() ?? '';
+            if (required && text.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (text.isNotEmpty &&
+                _textValidationByFieldId[field.id] == 'email' &&
+                !isEmail(text)) {
+              return 'databaseForm.invalidEmail'.tr();
+            }
+            return null;
+          },
         );
       case FieldType.Number:
         return TextFormField(
@@ -826,23 +1415,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 Text(label, style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
-                  onPressed: () async {
-                    final date = await showAppFlowyDatePicker(
-                      context: context,
-                      initialDate: selected ?? DateTime.now(),
-                      firstDate: DateTime(1900),
-                      lastDate: DateTime(2100),
-                    );
-                    if (date != null) {
-                      _dateAnswers[field.id] = date;
-                      fieldState.didChange(date);
-                    }
-                  },
+                  onPressed: () => _pickFormDate(field, selected, fieldState),
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text(
                     selected == null
                         ? 'databaseForm.selectDate'.tr()
-                        : formatAppFlowyDate(context, selected),
+                        : _formatFormDate(context, field, selected),
                   ),
                 ),
                 if (fieldState.errorText != null) ...[
@@ -858,14 +1436,281 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           },
         );
       case FieldType.SingleSelect:
-        return _buildSingleSelectField(context, field, label, required);
+        return _choiceDisplayForField(field) == 'list'
+            ? _buildSingleSelectList(context, field, label, required)
+            : _buildSingleSelectField(context, field, label, required);
       case FieldType.MultiSelect:
         return _buildMultiSelectField(context, field, label, required);
+      case FieldType.Relation:
+        return _buildRelationField(context, field, label, required);
       case FieldType.Media:
         return _buildMediaField(context, field, label, required);
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Future<void> _pickFormDate(
+    FieldInfo field,
+    DateTime? selected,
+    FormFieldState<DateTime> fieldState,
+  ) async {
+    final date = await showAppFlowyDatePicker(
+      context: context,
+      initialDate: selected ?? DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted || !fieldState.mounted) return;
+
+    var selectedDate = date;
+    if (_includeTimeByFieldId[field.id] ?? false) {
+      final time = await showTimePicker(
+        context: context,
+        initialTime: selected == null
+            ? TimeOfDay.now()
+            : TimeOfDay.fromDateTime(selected),
+      );
+      if (time == null || !mounted || !fieldState.mounted) return;
+      selectedDate = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    }
+
+    _dateAnswers[field.id] = selectedDate;
+    fieldState.didChange(selectedDate);
+  }
+
+  String _formatFormDate(BuildContext context, FieldInfo field, DateTime date) {
+    final formattedDate = formatAppFlowyDate(context, date);
+    if (!(_includeTimeByFieldId[field.id] ?? false)) return formattedDate;
+
+    var formattedTime = DateFormat.jm(context.locale.toLanguageTag()).format(date);
+    if (context.locale.languageCode == 'fa') {
+      const digits = '۰۱۲۳۴۵۶۷۸۹';
+      formattedTime = formattedTime.replaceAllMapped(
+        RegExp(r'[0-9]'),
+        (match) => digits[int.parse(match.group(0)!)],
+      );
+    }
+    return '$formattedDate  $formattedTime';
+  }
+
+  Widget _buildRelationField(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    return FutureBuilder<List<RelatedRowDataPB>>(
+      future: _relationRowsFuture(field),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(
+            child: CircularProgressIndicator.adaptive(),
+          );
+        }
+        if (snapshot.hasError) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              const SizedBox(height: 4),
+              Text(
+                'databaseForm.relatedRowsLoadFailed'.tr(),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _relationRowsFutures.remove(field.id);
+                  _relationRowsByFieldId.remove(field.id);
+                  _relationDatabaseIdsByFieldId.remove(field.id);
+                }),
+                child: Text('databaseForm.retryRelatedRows'.tr()),
+              ),
+            ],
+          );
+        }
+
+        final rows = snapshot.data ?? const <RelatedRowDataPB>[];
+        final searchQuery =
+            _relationSearchController(field.id).text.trim().toLowerCase();
+        final filteredRows = searchQuery.isEmpty
+            ? rows
+            : rows
+                .where((row) => row.name.toLowerCase().contains(searchQuery))
+                .toList();
+        final maxSelections = _maxSelectionsForField(field.id);
+        return FormField<Set<String>>(
+          initialValue: Set<String>.from(
+            _relationAnswers[field.id] ?? const <String>{},
+          ),
+          validator: (selected) {
+            final ids = selected ?? const <String>{};
+            if (required && ids.isEmpty) {
+              return 'databaseForm.requiredError'.tr();
+            }
+            if (maxSelections != null && ids.length > maxSelections) {
+              return 'databaseForm.selectionLimitError'
+                  .tr(namedArgs: {'count': '$maxSelections'});
+            }
+            return null;
+          },
+          builder: (fieldState) {
+            final selectedIds = fieldState.value ?? const <String>{};
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.bodyMedium),
+                if (rows.length > 8) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _relationSearchController(field.id),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'databaseForm.searchRelatedRows'.tr(),
+                      prefixIcon: const Icon(Icons.search),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (rows.isEmpty || filteredRows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 6),
+                    child: Text(
+                      rows.isEmpty
+                          ? 'databaseForm.noRelatedRows'.tr()
+                          : 'databaseForm.noMatchingRelatedRows'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: ListView.builder(
+                      primary: false,
+                      shrinkWrap: true,
+                      itemCount: filteredRows.length,
+                      itemBuilder: (context, index) {
+                        final row = filteredRows[index];
+                        final isSelected = selectedIds.contains(row.rowId);
+                        final isAtLimit = maxSelections != null &&
+                            selectedIds.length >= maxSelections;
+                        return CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            row.name.trim().isEmpty
+                                ? 'databaseForm.unnamedRelatedRow'.tr()
+                                : row.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          value: isSelected,
+                          onChanged: isSelected || !isAtLimit
+                              ? (selected) {
+                                  final updated = Set<String>.from(selectedIds);
+                                  if (selected == true) {
+                                    updated.add(row.rowId);
+                                  } else {
+                                    updated.remove(row.rowId);
+                                  }
+                                  _relationAnswers[field.id] = updated;
+                                  fieldState.didChange(updated);
+                                }
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
+                if (fieldState.errorText != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(top: 4),
+                    child: Text(
+                      fieldState.errorText!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<List<RelatedRowDataPB>> _relationRowsFuture(FieldInfo field) {
+    return _relationRowsFutures.putIfAbsent(
+      field.id,
+      () => _loadRelationRows(field).then((rows) {
+        _relationRowsByFieldId[field.id] = rows;
+        return rows;
+      }),
+    );
+  }
+
+  Future<List<RelatedRowDataPB>> _loadRelationRows(FieldInfo field) async {
+    final databaseId = _relationDatabaseId(field);
+    _relationDatabaseIdsByFieldId[field.id] = databaseId;
+    final databaseMeta = await _relationDatabaseMeta(field);
+    if (databaseMeta == null) {
+      if (databaseId.isEmpty) return const [];
+      throw StateError('The related database is unavailable.');
+    }
+    if (!await RustPageAccessLevelRepositoryImpl()
+        .canReadPage(databaseMeta.viewId)) {
+      throw StateError('The related database is not readable.');
+    }
+
+    final result = await DatabaseEventGetRelatedDatabaseRows(
+      DatabaseIdPB(value: databaseId),
+    ).send();
+    return result.fold(
+      (data) => data.rows,
+      (error) => throw StateError(error.msg),
+    );
+  }
+
+  Future<DatabaseMetaPB?> _relationDatabaseMeta(FieldInfo field) async {
+    final databaseId = _relationDatabaseId(field);
+    if (databaseId.isEmpty) return null;
+    final databases = await DatabaseEventGetDatabases().send();
+    final databaseMeta = databases.fold<DatabaseMetaPB?>(
+      (data) => data.items.firstWhereOrNull(
+        (meta) => meta.databaseId == databaseId,
+      ),
+      (_) => null,
+    );
+    return databaseMeta?.viewId.isNotEmpty == true ? databaseMeta : null;
+  }
+
+  String _relationDatabaseId(FieldInfo field) =>
+      RelationTypeOptionPB.fromBuffer(field.field.typeOptionData).databaseId;
+
+  Future<bool> _canReadSelectedRelationDatabases() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation ||
+          (_relationAnswers[field.id]?.isEmpty ?? true)) {
+        continue;
+      }
+      try {
+        final databaseMeta = await _relationDatabaseMeta(field);
+        if (databaseMeta == null ||
+            !await RustPageAccessLevelRepositoryImpl()
+                .canReadPage(databaseMeta.viewId)) {
+          return false;
+        }
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Widget _buildMediaField(
@@ -932,20 +1777,54 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldInfo field,
     FormFieldState<List<XFile>> fieldState,
   ) async {
-    final result = await getIt<FilePickerService>().pickFiles(
-      dialogTitle: 'databaseForm.addFiles'.tr(),
-      allowMultiple: true,
-    );
+    if (_isSubmitting) return;
+    final submissionGeneration = _responseSubmissionGeneration;
+    final result = await (() async {
+      try {
+        return await getIt<FilePickerService>().pickFiles(
+          dialogTitle: 'databaseForm.addFiles'.tr(),
+          allowMultiple: true,
+          // Browser XFiles carry bytes; their path is an object URL, not a
+          // native path.
+          withData: kIsWeb,
+        );
+      } catch (_) {
+        if (mounted &&
+            fieldState.mounted &&
+            !_isSubmitting &&
+            submissionGeneration == _responseSubmissionGeneration) {
+          setState(() => _error = 'databaseForm.filePickerFailed'.tr());
+        }
+        return null;
+      }
+    })();
     if (!mounted ||
         !fieldState.mounted ||
+        _isSubmitting ||
+        submissionGeneration != _responseSubmissionGeneration ||
         result == null ||
         result.files.isEmpty) {
       return;
     }
 
-    final picked = result.files.map((file) => file.xFile).toList();
+    final List<XFile> picked;
+    try {
+      picked = result.files.map((file) => file.xFile).toList();
+    } catch (_) {
+      if (!mounted ||
+          !fieldState.mounted ||
+          _isSubmitting ||
+          submissionGeneration != _responseSubmissionGeneration) {
+        return;
+      }
+      setState(() => _error = 'databaseForm.fileUnreadable'.tr());
+      return;
+    }
     final updated = [...?_fileAnswers[field.id], ...picked];
-    setState(() => _fileAnswers[field.id] = updated);
+    setState(() {
+      _fileAnswers[field.id] = updated;
+      _error = null;
+    });
     fieldState.didChange(updated);
   }
 
@@ -974,6 +1853,44 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
+  Widget _buildSingleSelectList(
+    BuildContext context,
+    FieldInfo field,
+    String label,
+    bool required,
+  ) {
+    final options = _selectOptions(field);
+    return FormField<String>(
+      initialValue: _singleSelectAnswers[field.id],
+      validator: (value) =>
+          required && value == null ? 'databaseForm.requiredError'.tr() : null,
+      builder: (fieldState) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          for (final option in options)
+            RadioListTile<String>(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(option.name),
+              value: option.id,
+              groupValue: fieldState.value,
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _singleSelectAnswers[field.id] = value);
+                fieldState.didChange(value);
+              },
+            ),
+          if (fieldState.errorText != null)
+            Text(
+              fieldState.errorText!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMultiSelectField(
     BuildContext context,
     FieldInfo field,
@@ -981,35 +1898,131 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     bool required,
   ) {
     final options = _selectOptions(field);
+    final maxSelections = _maxSelectionsForField(field.id);
     return FormField<Set<String>>(
       initialValue: Set<String>.from(_multiSelectAnswers[field.id] ?? {}),
-      validator: (value) => required && (value?.isEmpty ?? true)
-          ? 'databaseForm.requiredError'.tr()
-          : null,
+      validator: (value) {
+        if (required && (value?.isEmpty ?? true)) {
+          return 'databaseForm.requiredError'.tr();
+        }
+        if (maxSelections != null && (value?.length ?? 0) > maxSelections) {
+          return 'databaseForm.selectionLimitError'
+              .tr(namedArgs: {'count': maxSelections.toString()});
+        }
+        return null;
+      },
       builder: (fieldState) {
         final selectedIds = fieldState.value ?? <String>{};
+        final selectedLabels = options
+            .where((option) => selectedIds.contains(option.id))
+            .map((option) => option.name)
+            .join(', ');
+
+        void updateSelection(String optionId, bool selected) {
+          final updated = Set<String>.from(selectedIds);
+          if (selected) {
+            if (maxSelections != null && selectedIds.length >= maxSelections) {
+              return;
+            }
+            updated.add(optionId);
+          } else {
+            updated.remove(optionId);
+          }
+          setState(() => _multiSelectAnswers[field.id] = updated);
+          fieldState.didChange(updated);
+        }
+
+        final selectionHint = maxSelections == null
+            ? null
+            : 'databaseForm.maxSelectionsHint'
+                .tr(namedArgs: {'count': maxSelections.toString()});
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: Theme.of(context).textTheme.titleSmall),
-            for (final option in options)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(option.name),
-                value: selectedIds.contains(option.id),
-                onChanged: (checked) {
-                  final updated = Set<String>.from(selectedIds);
-                  if (checked == true) {
-                    updated.add(option.id);
-                  } else {
-                    updated.remove(option.id);
-                  }
-                  setState(() => _multiSelectAnswers[field.id] = updated);
-                  fieldState.didChange(updated);
-                },
-              ),
-            if (fieldState.errorText != null)
+            if (_choiceDisplayForField(field) == 'dropdown')
+              InputDecorator(
+                decoration: InputDecoration(
+                  labelText: label,
+                  helperText: selectionHint,
+                  errorText: fieldState.errorText,
+                  border: const OutlineInputBorder(),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: null,
+                    hint: Text(
+                      selectedLabels.isEmpty
+                          ? 'databaseForm.chooseOptions'.tr()
+                          : selectedLabels,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    items: [
+                      for (final option in options)
+                        DropdownMenuItem(
+                          value: option.id,
+                          enabled: selectedIds.contains(option.id) ||
+                              maxSelections == null ||
+                              selectedIds.length < maxSelections,
+                          child: Row(
+                            children: [
+                              Icon(
+                                selectedIds.contains(option.id)
+                                    ? Icons.check_box
+                                    : Icons.check_box_outline_blank,
+                                color: selectedIds.contains(option.id)
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  option.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    onChanged: (optionId) {
+                      if (optionId == null) return;
+                      updateSelection(
+                        optionId,
+                        !selectedIds.contains(optionId),
+                      );
+                    },
+                  ),
+                ),
+              )
+            else ...[
+              Text(label, style: Theme.of(context).textTheme.titleSmall),
+              if (selectionHint != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  selectionHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              for (final option in options)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(option.name),
+                  value: selectedIds.contains(option.id),
+                  onChanged: selectedIds.contains(option.id) ||
+                          maxSelections == null ||
+                          selectedIds.length < maxSelections
+                      ? (checked) => updateSelection(option.id, checked == true)
+                      : null,
+                ),
+            ],
+            if (_choiceDisplayForField(field) != 'dropdown' &&
+                fieldState.errorText != null)
               Text(
                 fieldState.errorText!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -1040,11 +2053,32 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return _answerControllers.putIfAbsent(fieldId, TextEditingController.new);
   }
 
-  Map<String, dynamic> _formConfiguration() {
+  TextEditingController _relationSearchController(String fieldId) {
+    return _relationSearchControllers.putIfAbsent(
+      fieldId,
+      TextEditingController.new,
+    );
+  }
+
+  Map<String, dynamic> _formConfiguration({
+    String? coverType,
+    String? coverValue,
+  }) {
+    final effectiveCoverType = coverType ?? _formCoverType;
+    final effectiveCoverValue = coverValue ?? _formCoverValue;
     return {
       'version': 1,
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
+      'icon_emoji': _formIconEmoji,
+      'cover_image': _formCoverImageId,
+      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
+        _formCoverTypeKey: effectiveCoverType,
+      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
+        _formCoverValueKey: effectiveCoverValue,
+      'submit_button_text': _submitButtonTextController.text.trim(),
+      'submit_button_color': _submitButtonColor,
+      'success_title': _successTitleController.text.trim(),
       'success_message': _successMessageController.text.trim(),
       'fields': [
         for (final field in _fields)
@@ -1056,8 +2090,32 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 _questionDescriptionByFieldId[field.id]?.trim() ?? '',
             'required': field.fieldType != FieldType.Checkbox &&
                 (_requiredByFieldId[field.id] ?? false),
-            if (_conditionByFieldId[field.id] != null)
-              'condition': _conditionByFieldId[field.id],
+            if (field.fieldType == FieldType.RichText)
+              'long_answer': _longAnswerByFieldId[field.id] ?? false,
+            if (field.fieldType == FieldType.RichText &&
+                _textValidationByFieldId[field.id] == 'email')
+              'text_validation': 'email',
+            if (field.fieldType == FieldType.DateTime &&
+                (_includeTimeByFieldId[field.id] ?? false))
+              'include_time': true,
+            if (field.fieldType == FieldType.SingleSelect ||
+                field.fieldType == FieldType.MultiSelect)
+              'choice_display': _choiceDisplayForField(field),
+            if (field.fieldType == FieldType.MultiSelect &&
+                _maxSelectionsForField(field.id) != null)
+              'max_selections': _maxSelectionsForField(field.id),
+            if (field.fieldType == FieldType.Relation &&
+                _maxSelectionsForField(field.id) != null)
+              'max_selections': _maxSelectionsForField(field.id),
+            // Keep the first rule for older clients that only understand the
+            // original single-condition metadata shape.
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'condition': _conditionsByFieldId[field.id]!.first,
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'conditions': _conditionsByFieldId[field.id],
+            if (_conditionsByFieldId[field.id]?.isNotEmpty ?? false)
+              'condition_operator':
+                  _conditionOperatorByFieldId[field.id] ?? 'and',
           },
       ],
     };
@@ -1065,14 +2123,302 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<void> _openPreview() async {
     if (_isPreview || _isSaving) return;
+    if (_hasInvalidMaxSelections()) {
+      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
+      return;
+    }
+    if (_hasIncompleteConditions()) {
+      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
+      return;
+    }
     final configuration = _formConfiguration();
     await showDatabaseFeatureDialog<void>(
       context: context,
       builder: (_) => DatabaseFormDialog(
         controller: widget.controller,
         previewConfiguration: configuration,
+        previewCoverBytes: _pendingFormCoverBytes,
       ),
     );
+  }
+
+  Future<void> _chooseFormIcon() async {
+    final size = MediaQuery.sizeOf(context);
+    final textDirection = Directionality.of(context);
+    final selectedEmoji = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final keyboardHeight = MediaQuery.viewInsetsOf(dialogContext).bottom;
+        return Directionality(
+          textDirection: textDirection,
+          child: Dialog(
+            child: SizedBox(
+              width: (size.width - 48).clamp(1, 420).toDouble(),
+              height: (size.height - keyboardHeight - 48)
+                  .clamp(1, 480)
+                  .toDouble(),
+              child: Column(
+                children: [
+                  Padding(
+                    padding:
+                        const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'databaseForm.chooseIcon'.tr(),
+                        style: Theme.of(dialogContext).textTheme.titleMedium,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: FlowyEmojiPicker(
+                      ensureFocus: true,
+                      emojiPerLine: 8,
+                      onEmojiSelected: (result) =>
+                          Navigator.of(dialogContext).pop(result.emoji),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || selectedEmoji == null) return;
+    setState(() => _formIconEmoji = selectedEmoji);
+  }
+
+  String? _formCoverAsset(String imageId) {
+    if (!_builtInFormCoverIds.contains(imageId)) return null;
+    return 'assets/images/built_in_cover_images/$imageId.png';
+  }
+
+  Widget? _buildFormCoverImage(BuildContext context) {
+    final pendingBytes = _pendingFormCoverBytes;
+    if (pendingBytes != null) {
+      return Image.memory(
+        pendingBytes,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+      );
+    }
+
+    final asset = _formCoverAsset(_formCoverImageId);
+    if (asset != null) {
+      return Image.asset(
+        asset,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+      );
+    }
+
+    if (_formCoverType == 'cloud' && _isValidCoverUrl(_formCoverValue)) {
+      return FutureBuilder<UserProfilePB?>(
+        future: _formCoverProfileFuture ??= UserBackendService
+            .getCurrentUserProfile()
+            .then((result) => result.toNullable()),
+        builder: (context, snapshot) {
+          final profile = snapshot.data;
+          if (profile == null) {
+            return snapshot.connectionState == ConnectionState.done
+                ? const Center(child: Icon(Icons.broken_image_outlined))
+                : const Center(child: CircularProgressIndicator.adaptive());
+          }
+          return FlowyNetworkImage(
+            url: _formCoverValue,
+            userProfilePB: profile,
+            fit: BoxFit.cover,
+          );
+        },
+      );
+    }
+
+    if (_formCoverType == 'local' &&
+        !kIsWeb &&
+        _isSafeLocalCoverName(_formCoverValue)) {
+      return FutureBuilder<Uint8List?>(
+        future: _localFormCoverBytes(_formCoverValue),
+        builder: (context, snapshot) {
+          final bytes = snapshot.data;
+          if (bytes == null) {
+            return snapshot.connectionState == ConnectionState.done
+                ? const Center(child: Icon(Icons.broken_image_outlined))
+                : const Center(child: CircularProgressIndicator.adaptive());
+          }
+          return Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.broken_image_outlined),
+          );
+        },
+      );
+    }
+    return null;
+  }
+
+  Future<Uint8List?> _localFormCoverBytes(String fileName) {
+    return _localCoverBytesFutures.putIfAbsent(fileName, () async {
+      if (kIsWeb || !_isSafeLocalCoverName(fileName)) {
+        return null;
+      }
+      try {
+        final directory = await getIt<ApplicationDataStorage>().getPath();
+        return await File(p.join(directory, 'files', fileName)).readAsBytes();
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  bool _isValidCoverUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        isURL(value) &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.hasAuthority &&
+        uri.host.isNotEmpty;
+  }
+
+  bool _isSafeLocalCoverName(String value) =>
+      value.isNotEmpty &&
+      value != '.' &&
+      value != '..' &&
+      !value.contains('/') &&
+      !value.contains(String.fromCharCode(92)) &&
+      p.basename(value) == value;
+
+  Future<void> _pickCustomFormCover() async {
+    if (_isSaving || _isSubmitting) return;
+    final generation = ++_coverPickerGeneration;
+    try {
+      final result = await getIt<FilePickerService>().pickFiles(
+        dialogTitle: 'databaseForm.uploadCustomCover'.tr(),
+        type: FileType.custom,
+        allowedExtensions: defaultImageExtensions,
+        withData: true,
+        lockParentWindow: true,
+      );
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first.xFile;
+      final bytes = result.files.first.bytes ?? await file.readAsBytes();
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      if (bytes.isEmpty) throw StateError('The selected image is empty.');
+
+      setState(() {
+        _formCoverImageId = '';
+        _pendingFormCoverFile = file;
+        _pendingFormCoverBytes = bytes;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted ||
+          generation != _coverPickerGeneration ||
+          _isSaving ||
+          _isSubmitting) {
+        return;
+      }
+      setState(() => _error = 'databaseForm.coverPickerFailed'.tr());
+    }
+  }
+
+  Future<({String? type, String? value, String? error})>
+      _uploadPendingFormCover() async {
+    final file = _pendingFormCoverFile;
+    final bytes = _pendingFormCoverBytes;
+    if (file == null || bytes == null) {
+      return (type: null, value: null, error: null);
+    }
+
+    try {
+      final profile = (await UserBackendService.getCurrentUserProfile())
+          .toNullable();
+      if (profile == null) {
+        return (
+          type: null,
+          value: null,
+          error: 'databaseForm.coverUploadFailed'.tr(),
+        );
+      }
+
+      if (profile.workspaceType == WorkspaceTypePB.ServerW) {
+        final result = await DocumentService().uploadFileBytes(
+          fileBytes: bytes,
+          fileName: '${uuid()}${p.extension(file.name)}',
+          documentId: widget.controller.viewId,
+        );
+        final uploaded = result.toNullable();
+        if (uploaded == null || !_isValidCoverUrl(uploaded.url)) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverUploadFailed'.tr(),
+          );
+        }
+        return (type: 'cloud', value: uploaded.url, error: null);
+      }
+
+      if (profile.workspaceType == WorkspaceTypePB.LocalW) {
+        if (kIsWeb) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverLocalWebUnsupported'.tr(),
+          );
+        }
+        final path = await saveBytesToLocalStorage(bytes, file.name);
+        if (path == null) {
+          return (
+            type: null,
+            value: null,
+            error: 'databaseForm.coverUploadFailed'.tr(),
+          );
+        }
+        return (type: 'local', value: p.basename(path), error: null);
+      }
+    } catch (_) {
+      return (
+        type: null,
+        value: null,
+        error: 'databaseForm.coverUploadFailed'.tr(),
+      );
+    }
+
+    return (
+      type: null,
+      value: null,
+      error: 'databaseForm.coverUploadFailed'.tr(),
+    );
+  }
+
+  Future<void> _deleteUploadedFormCover(String type, String value) async {
+    try {
+      if (type == 'cloud' && _isValidCoverUrl(value)) {
+        await DocumentEventDeleteFile(DeleteFilePB(url: value)).send();
+      } else if (type == 'local' &&
+          !kIsWeb &&
+          _isSafeLocalCoverName(value)) {
+        final directory = await getIt<ApplicationDataStorage>().getPath();
+        final file = File(p.join(directory, 'files', value));
+        if (await file.exists()) await file.delete();
+        _localCoverBytesFutures.remove(value);
+      }
+    } catch (_) {
+      // Newly uploaded covers are cleaned up best effort if save fails.
+    }
   }
 
   Future<bool> _canWriteFormView() async {
@@ -1100,6 +2446,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() => _error = 'databaseForm.chooseOneField'.tr());
       return;
     }
+    if (_hasInvalidMaxSelections()) {
+      setState(() => _error = 'databaseForm.invalidMaxSelections'.tr());
+      return;
+    }
     if (_visibleFields.any((field) {
       final isSelectField = field.fieldType == FieldType.SingleSelect ||
           field.fieldType == FieldType.MultiSelect;
@@ -1110,14 +2460,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       setState(() => _error = 'databaseForm.requiredSelectNeedsOptions'.tr());
       return;
     }
-    if (_visibleFields.any((field) {
-      final condition = _conditionByFieldId[field.id];
-      return condition != null && (condition['value']?.isEmpty ?? true);
-    })) {
-      setState(() => _error = 'databaseForm.chooseConditionValue'.tr());
+    if (_hasIncompleteConditions()) {
+      setState(() => _error = 'databaseForm.incompleteCondition'.tr());
       return;
     }
 
+    _coverPickerGeneration++;
     setState(() {
       _isSaving = true;
       _error = null;
@@ -1132,7 +2480,43 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
-    final configuration = _formConfiguration();
+    final uploadedCover = await _uploadPendingFormCover();
+    if (!mounted) {
+      if (uploadedCover.type != null && uploadedCover.value != null) {
+        await _deleteUploadedFormCover(
+          uploadedCover.type!,
+          uploadedCover.value!,
+        );
+      }
+      return;
+    }
+    if (uploadedCover.error != null) {
+      setState(() {
+        _isSaving = false;
+        _error = uploadedCover.error;
+      });
+      return;
+    }
+
+    final nextCoverType = uploadedCover.type ?? _formCoverType;
+    final nextCoverValue = uploadedCover.value ?? _formCoverValue;
+    if (uploadedCover.type != null && !await _canWriteFormView()) {
+      await _deleteUploadedFormCover(
+        uploadedCover.type!,
+        uploadedCover.value!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    final configuration = _formConfiguration(
+      coverType: nextCoverType,
+      coverValue: nextCoverValue,
+    );
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.controller.viewId,
       update: (extra) {
@@ -1140,15 +2524,29 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       },
     );
 
-    if (!mounted) return;
     if (result.isFailure) {
-      setState(() {
-        _isSaving = false;
-        _error = 'databaseForm.saveFailed'.tr();
-      });
+      if (uploadedCover.type != null && uploadedCover.value != null) {
+        await _deleteUploadedFormCover(
+          uploadedCover.type!,
+          uploadedCover.value!,
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _error = 'databaseForm.saveFailed'.tr();
+        });
+      }
       return;
     }
+
+    if (!mounted) return;
     setState(() {
+      _formCoverType = nextCoverType;
+      _formCoverValue = nextCoverValue;
+      _pendingFormCoverFile = null;
+      _pendingFormCoverBytes = null;
+      _coverPickerGeneration++;
       _isSaving = false;
       _isConfigured = true;
       _isEditing = false;
@@ -1156,20 +2554,81 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Future<void> _submitResponse() async {
-    if (_isPreview) return;
     final formState = _responseFormKey.currentState;
-    if (formState == null || !formState.validate()) return;
+    if (formState == null || _isSubmitting || _submissionOutcomeUnresolved) {
+      return;
+    }
+    if (_isPreview) {
+      setState(() {
+        _isSubmitting = true;
+        _error = null;
+      });
+      final relationError = await _validateRelationAnswers();
+      if (!mounted) return;
+      if (relationError != null) {
+        setState(() {
+          _isSubmitting = false;
+          _error = relationError;
+        });
+        return;
+      }
+      if (!formState.validate()) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+      setState(() {
+        _isSubmitting = false;
+        _isSubmitted = true;
+      });
+      return;
+    }
 
     setState(() {
       _isSubmitting = true;
       _error = null;
     });
+    final relationError = await _validateRelationAnswers();
+    if (!mounted) return;
+    if (relationError != null) {
+      setState(() {
+        _isSubmitting = false;
+        _error = relationError;
+      });
+      return;
+    }
+    if (!formState.validate()) {
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    _submissionFileBytes.clear();
+    _responseSubmissionGeneration++;
 
     if (!await _canWriteFormView()) {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
         _error = 'databaseForm.permissionChanged'.tr();
+      });
+      return;
+    }
+
+    if (!await _canReadSelectedRelationDatabases()) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = 'databaseForm.relatedDatabaseAccessChanged'.tr();
+      });
+      return;
+    }
+
+    final attachmentError = await _formAttachmentUploadError();
+    if (attachmentError != null) {
+      _submissionFileBytes.clear();
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = attachmentError;
       });
       return;
     }
@@ -1184,27 +2643,36 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       row = null;
     }
     if (row == null) {
+      _submissionFileBytes.clear();
       if (mounted) {
         setState(() {
           _isSubmitting = false;
-          _error = 'databaseForm.submitFailed'.tr();
+          _submissionOutcomeUnresolved = true;
+          _error = 'databaseForm.submissionOutcomeUnknown'.tr();
         });
       }
       return;
     }
 
+    final stagedSubmissionFiles = <MediaFilePB>[];
     try {
       for (final field in _activeFields) {
-        final result = await _writeAnswer(field, row.id);
+        final result = await _writeAnswer(
+          field,
+          row.id,
+          stagedSubmissionFiles,
+        );
         if (result != null) throw result;
       }
       if (!mounted) return;
+      _submissionFileBytes.clear();
       setState(() {
         _isSubmitting = false;
         _isSubmitted = true;
       });
-    } catch (_) {
+    } catch (error) {
       var rollbackFailed = false;
+      var fileCleanupFailed = false;
       try {
         final rollback = await RowBackendService.deleteRows(
           widget.controller.viewId,
@@ -1214,17 +2682,165 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       } catch (_) {
         rollbackFailed = true;
       }
+      if (!rollbackFailed) {
+        fileCleanupFailed =
+            !await _deleteStagedSubmissionFiles(stagedSubmissionFiles);
+      }
+      _submissionFileBytes.clear();
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
+        _submissionOutcomeUnresolved = rollbackFailed;
         _error = rollbackFailed
             ? 'databaseForm.rollbackFailed'.tr()
-            : 'databaseForm.submitFailed'.tr();
+            : fileCleanupFailed
+                ? 'databaseForm.responseFileCleanupFailed'.tr()
+                : error is _FormRelationAccessChangedException
+                    ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
+                    : 'databaseForm.submitFailed'.tr();
       });
     }
   }
 
-  Future<Object?> _writeAnswer(FieldInfo field, String rowId) async {
+  Future<bool> _deleteStagedSubmissionFiles(
+    List<MediaFilePB> stagedFiles,
+  ) async {
+    var succeeded = true;
+    for (final file in stagedFiles.reversed) {
+      try {
+        if (file.uploadType == FileUploadTypePB.CloudFile) {
+          final result =
+              await DocumentEventDeleteFile(DeleteFilePB(url: file.url)).send();
+          if (result.isFailure) {
+            succeeded = false;
+            Log.error(
+              'Failed to clean up staged form file: ${result.getFailure().msg}',
+            );
+          } else if (file.fileType == MediaFileTypePB.Image) {
+            await CustomImageCacheManager().removeFile(file.url);
+          }
+        } else if (file.uploadType == FileUploadTypePB.LocalFile && !kIsWeb) {
+          final dataDirectory = await getIt<ApplicationDataStorage>().getPath();
+          final filesDirectory = p.normalize(p.join(dataDirectory, 'files'));
+          final filePath = p.normalize(file.url);
+          if (!p.isWithin(filesDirectory, filePath)) {
+            succeeded = false;
+            Log.error('Refusing to delete a form file outside app storage.');
+            continue;
+          }
+          final localFile = File(filePath);
+          if (await localFile.exists()) await localFile.delete();
+        }
+      } catch (error) {
+        succeeded = false;
+        Log.error('Failed to clean up staged form file: $error');
+      }
+    }
+    return succeeded;
+  }
+
+  Future<String?> _validateRelationAnswers() async {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation) continue;
+
+      final required = _requiredByFieldId[field.id] ?? false;
+      final hasSelection = _relationAnswers[field.id]?.isNotEmpty ?? false;
+      try {
+        await _relationRowsFuture(field);
+      } catch (_) {
+        if (required || hasSelection) {
+          return 'databaseForm.relatedRowsLoadFailed'.tr();
+        }
+        continue;
+      }
+      if (_relationDatabaseIdsByFieldId[field.id] !=
+          _relationDatabaseId(field)) {
+        if (required || hasSelection) {
+          return 'databaseForm.selectedRelatedRowUnavailable'.tr();
+        }
+      }
+    }
+    return _validateLoadedRelationAnswers();
+  }
+
+  String? _validateLoadedRelationAnswers() {
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Relation) continue;
+      final rows = _relationRowsByFieldId[field.id];
+      final selectedIds = _relationAnswers[field.id] ?? const <String>{};
+      final required = _requiredByFieldId[field.id] ?? false;
+      if (rows == null) {
+        if (required || selectedIds.isNotEmpty) {
+          return 'databaseForm.relatedRowsLoadFailed'.tr();
+        }
+        continue;
+      }
+      if (required && selectedIds.isEmpty) {
+        return 'databaseForm.requiredError'.tr();
+      }
+      final maxSelections = _maxSelectionsForField(field.id);
+      if (maxSelections != null && selectedIds.length > maxSelections) {
+        return 'databaseForm.selectionLimitError'
+            .tr(namedArgs: {'count': '$maxSelections'});
+      }
+      final availableIds = rows.map((row) => row.rowId).toSet();
+      if (selectedIds.any((id) => !availableIds.contains(id))) {
+        return 'databaseForm.selectedRelatedRowUnavailable'.tr();
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _formAttachmentUploadError() async {
+    _submissionFileBytes.clear();
+    var hasByteBackedFiles = false;
+
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Media) continue;
+
+      for (final file in _fileAnswers[field.id] ?? const <XFile>[]) {
+        // On Web XFile.fromData.path is a browser object URL, not a local file
+        // path. Read the selected bytes and use the storage byte-upload route.
+        if (!kIsWeb && file.path.isNotEmpty) continue;
+
+        try {
+          _submissionFileBytes[file] = await file.readAsBytes();
+          hasByteBackedFiles = true;
+        } catch (_) {
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUnreadable'.tr();
+        }
+      }
+    }
+
+    if (kIsWeb && hasByteBackedFiles) {
+      try {
+        final profileResult = await UserBackendService.getCurrentUserProfile();
+        final profile = profileResult.toNullable();
+        if (profile == null) {
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadUnavailable'.tr();
+        }
+
+        if (profile.workspaceType == WorkspaceTypePB.LocalW) {
+          // Local workspace files are persisted through the native filesystem.
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadPathRequired'.tr();
+        }
+      } catch (_) {
+        _submissionFileBytes.clear();
+        return 'databaseForm.fileUploadUnavailable'.tr();
+      }
+    }
+
+    return null;
+  }
+
+  Future<Object?> _writeAnswer(
+    FieldInfo field,
+    String rowId,
+    List<MediaFilePB> stagedSubmissionFiles,
+  ) async {
     final cellContext = CellContext(fieldId: field.id, rowId: rowId);
     final required = field.fieldType != FieldType.Checkbox &&
         (_requiredByFieldId[field.id] ?? false);
@@ -1257,7 +2873,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           viewId: widget.controller.viewId,
           fieldId: field.id,
           rowId: rowId,
-        ).update(date: date, includeTime: false);
+        ).update(
+          date: date,
+          includeTime: _includeTimeByFieldId[field.id] ?? false,
+        );
         return result.isFailure ? result.getFailure() : null;
       case FieldType.SingleSelect:
         final optionId = _singleSelectAnswers[field.id];
@@ -1277,6 +2896,30 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           rowId: rowId,
         ).select(optionIds: optionIds);
         return result.isFailure ? result.getFailure() : null;
+      case FieldType.Relation:
+        final relatedRowIds = _relationAnswers[field.id] ?? const <String>{};
+        if (relatedRowIds.isEmpty) return null;
+        if (_relationDatabaseIdsByFieldId[field.id] !=
+            _relationDatabaseId(field)) {
+          return _FormRelationAccessChangedException();
+        }
+        final databaseMeta = await _relationDatabaseMeta(field);
+        if (databaseMeta == null ||
+            !await RustPageAccessLevelRepositoryImpl()
+                .canReadPage(databaseMeta.viewId)) {
+          return _FormRelationAccessChangedException();
+        }
+        final changeset = RelationCellChangesetPB(
+          viewId: widget.controller.viewId,
+          cellId: CellIdPB(
+            viewId: widget.controller.viewId,
+            fieldId: field.id,
+            rowId: rowId,
+          ),
+        )..insertedRowIds.addAll(relatedRowIds);
+        final result =
+            await DatabaseEventUpdateRelationCell(changeset).send();
+        return result.isFailure ? result.getFailure() : null;
       case FieldType.Media:
         final files = _fileAnswers[field.id] ?? const <XFile>[];
         if (files.isEmpty) return null;
@@ -1290,22 +2933,31 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final isLocalMode = profile.workspaceType == WorkspaceTypePB.LocalW;
         final uploadedFiles = <MediaFilePB>[];
         for (final file in files) {
-          if (file.path.isEmpty) {
-            throw StateError('The selected file has no readable local path.');
-          }
+          final fileBytes = kIsWeb || file.path.isEmpty
+              ? (_submissionFileBytes[file] ?? await file.readAsBytes())
+              : null;
 
           final fileType = file.fileType.toMediaFileTypePB();
           final String? url;
           final String? uploadError;
           if (isLocalMode) {
-            url = await saveFileToLocalStorage(file.path);
+            url = fileBytes == null
+                ? await saveFileToLocalStorage(file.path)
+                : await saveBytesToLocalStorage(fileBytes, file.name);
             uploadError = null;
           } else {
-            final uploadResult = await saveFileToCloudStorage(
-              file.path,
-              rowId,
-              fileType == MediaFileTypePB.Image,
-            );
+            final uploadResult = fileBytes == null
+                ? await saveFileToCloudStorage(
+                    file.path,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  )
+                : await saveFileBytesToCloudStorage(
+                    fileBytes,
+                    file.name,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  );
             url = uploadResult.$1;
             uploadError = uploadResult.$2;
           }
@@ -1314,17 +2966,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             throw StateError(uploadError ?? 'The file could not be saved.');
           }
 
-          uploadedFiles.add(
-            MediaFilePB(
-              id: uuid(),
-              url: url,
-              name: file.name,
-              uploadType: isLocalMode
-                  ? FileUploadTypePB.LocalFile
-                  : FileUploadTypePB.CloudFile,
-              fileType: fileType,
-            ),
+          final uploadedFile = MediaFilePB(
+            id: uuid(),
+            url: url,
+            name: file.name,
+            uploadType: isLocalMode
+                ? FileUploadTypePB.LocalFile
+                : FileUploadTypePB.CloudFile,
+            fileType: fileType,
           );
+          uploadedFiles.add(uploadedFile);
+          stagedSubmissionFiles.add(uploadedFile);
         }
 
         final result = await DatabaseEventUpdateMediaCell(
@@ -1346,31 +2998,50 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   }
 
   Widget _buildSuccessPage(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.check_circle_outline,
-            size: 56,
-            color: Theme.of(context).colorScheme.primary,
+    final successTitle = _successTitleController.text.trim();
+    final successMessage = _successMessageController.text.trim();
+
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.check_circle_outline,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  successTitle.isEmpty
+                      ? 'databaseForm.defaultSuccessTitle'.tr()
+                      : successTitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  successMessage.isEmpty
+                      ? 'databaseForm.defaultSuccess'.tr()
+                      : successMessage,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            _successMessageController.text.trim().isEmpty
-                ? 'databaseForm.defaultSuccess'.tr()
-                : _successMessageController.text.trim(),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
+          child: FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text('databaseForm.close'.tr()),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1380,6 +3051,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         FieldType.DateTime => 'databaseForm.dateType'.tr(),
         FieldType.SingleSelect => 'databaseForm.singleSelectType'.tr(),
         FieldType.MultiSelect => 'databaseForm.multiSelectType'.tr(),
+        FieldType.Relation => 'databaseForm.relationType'.tr(),
         FieldType.Checkbox => 'databaseForm.checkboxType'.tr(),
         FieldType.URL => 'databaseForm.urlType'.tr(),
         FieldType.Media => 'databaseForm.mediaType'.tr(),
