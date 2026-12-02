@@ -13,6 +13,7 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:intl/intl.dart';
 
 class RollupFieldService {
@@ -58,7 +59,7 @@ class RollupFieldService {
         .getField(definition.relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      return 'ویژگی ارتباطی انتخاب‌شده دیگر در دسترس نیست.';
+      return 'databaseRollup.error.relationUnavailable'.tr();
     }
 
     try {
@@ -70,24 +71,24 @@ class RollupFieldService {
           .where((field) => field.id == definition.targetFieldId)
           .toList(growable: false);
       if (matchingFields.isEmpty) {
-        return 'ویژگی مقصد انتخاب‌شده دیگر در دیتابیس مرتبط وجود ندارد.';
+        return 'databaseRollup.error.targetUnavailable'.tr();
       }
 
       final targetType = matchingFields.single.fieldType;
       if (definition.aggregation.requiresNumbers &&
           targetType != FieldType.Number) {
-        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی عددی معتبر است.';
+        return 'databaseRollup.error.numberAggregationOnly'.tr();
       }
       if (definition.aggregation.requiresDates &&
           targetType != FieldType.DateTime &&
           targetType != FieldType.CreatedTime &&
           targetType != FieldType.LastEditedTime) {
-        return 'محاسبهٔ انتخاب‌شده فقط برای ویژگی تاریخ معتبر است.';
+        return 'databaseRollup.error.dateAggregationOnly'.tr();
       }
     } on FormatException catch (error) {
       return error.message.toString();
     } catch (_) {
-      return 'ویژگی مقصد Rollup قابل بررسی نیست.';
+      return 'databaseRollup.error.targetCannotBeChecked'.tr();
     }
 
     return null;
@@ -101,20 +102,18 @@ class RollupFieldService {
         databaseController.fieldController.getField(relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
+      throw FormatException('databaseRollup.error.relationNotFound'.tr());
     }
 
     final relationOption =
         RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
     if (relationOption.databaseId.isEmpty) {
-      throw const FormatException(
-        'ابتدا دیتابیس مقصد را برای ارتباط انتخاب کن.',
-      );
+      throw FormatException('databaseRollup.error.relationTargetUnset'.tr());
     }
 
     final targetViewId = await _targetViewId(relationOption.databaseId);
     if (targetViewId == null) {
-      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+      throw FormatException('databaseRollup.error.relatedViewNotFound'.tr());
     }
     final fields = await _targetFields(targetViewId);
     final computedFieldIds = await _computedPropertyIds(targetViewId);
@@ -134,25 +133,23 @@ class RollupFieldService {
         databaseController.fieldController.getField(relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
+      throw FormatException('databaseRollup.error.relationNotFound'.tr());
     }
 
     final relationOption =
         RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
     final targetViewId = await _targetViewId(relationOption.databaseId);
     if (targetViewId == null) {
-      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+      throw FormatException('databaseRollup.error.relatedViewNotFound'.tr());
     }
     final targetFields = await _targetFields(targetViewId);
     final computedFieldIds = await _computedPropertyIds(targetViewId);
     if (computedFieldIds.contains(targetFieldId)) {
-      throw const FormatException(
-        'Rollupهای تودرتو و propertyهای فرمولی فعلاً ورودی Rollup نیستند.',
-      );
+      throw FormatException('databaseRollup.error.computedTargetUnsupported'.tr());
     }
     final targetField = targetFields.firstWhere(
       (field) => field.id == targetFieldId,
-      orElse: () => throw const FormatException('ویژگی مقصد پیدا نشد.'),
+      orElse: () => throw FormatException('databaseRollup.error.targetNotFound'.tr()),
     );
 
     return _loadValues(
@@ -199,21 +196,19 @@ class RollupFieldService {
         databaseController.fieldController.getField(relationFieldId);
     if (relationField == null ||
         relationField.fieldType != FieldType.Relation) {
-      throw const FormatException('ویژگی ارتباطی پیدا نشد.');
+      throw FormatException('databaseRollup.error.relationNotFound'.tr());
     }
     final relationOption =
         RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
     final targetViewId = await _targetViewId(relationOption.databaseId);
     if (targetViewId == null) {
-      throw const FormatException('نمای دیتابیس مرتبط پیدا نشد.');
+      throw FormatException('databaseRollup.error.relatedViewNotFound'.tr());
     }
 
     final fields = await _targetFields(targetViewId);
     final computedFieldIds = await _computedPropertyIds(targetViewId);
     if (targetFieldIds.any(computedFieldIds.contains)) {
-      throw const FormatException(
-        'propertyهای فرمولی و Rollup مقصد فعلاً قابل‌خواندن نیستند.',
-      );
+      throw FormatException('databaseRollup.error.computedTargetUnsupported'.tr());
     }
     final primaryField = fields.where((field) => field.isPrimary).firstOrNull;
     final fieldIds = <String>{
@@ -226,7 +221,7 @@ class RollupFieldService {
     for (final fieldId in fieldIds) {
       final field = fields.firstWhere(
         (field) => field.id == fieldId,
-        orElse: () => throw const FormatException('ویژگی مقصد پیدا نشد.'),
+        orElse: () => throw FormatException('databaseRollup.error.targetNotFound'.tr()),
       );
       valuesByField[fieldId] = await _loadValues(
         viewId: targetViewId,
@@ -276,6 +271,10 @@ class RollupFieldService {
         return nonEmpty.length;
       case RollupAggregation.countUnique:
         return uniqueValues.length;
+      case RollupAggregation.countEmpty:
+        return totalRelatedRows - nonEmpty.length;
+      case RollupAggregation.countNotEmpty:
+        return nonEmpty.length;
       case RollupAggregation.percentEmpty:
       case RollupAggregation.percentNotEmpty:
         if (totalRelatedRows == 0) return typed ? 0.0 : '0%';

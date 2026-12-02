@@ -627,3 +627,8 @@
 - P13: [قرارداد پیشنهادی append AI](notion-ai-append-contract.fa.md) مرزهای anchor و مجوز و lease و idempotency و نتیجهٔ نامشخص را تعریف می‌کند؛ backend اتمیک و QA و persistence واقعی هنوز غایب یا تأییدنشده‌اند. رابط فعلی تغییری نکرده است.
 
 - P13: API کنونی `ApplyAction` شرط anchor/مجوز و operation ID ندارد و Collab revision پین‌شده برای prev ناموجود جایگاه صفر را انتخاب می‌کند. append اتمیک و lease تمام مصرف‌کنندگان و persistence/dedupe مشترک نیازمند قرارداد و implementation لایه‌های مندرج در [ممیزی](notion-ai-append-contract.fa.md) است؛ UI فعلی تغییر نکرده.
+
+### P05 — Rollup count empty / count not empty (۲ دسامبر ۲۰۲۶)
+
+- گزینه‌های شمارش خالی و پر به enum، محاسبهٔ Rollup و انتخاب‌گر افزوده شدند؛ نتیجهٔ عددی در Formula قابل‌مصرف است و برچسب aggregationها، فرم و خطاهای Rollup برای fa/en کلید locale دارند. هیچ سلول یا شناسه‌ای تبدیل نشد.
+- سازگاری کلاینت قدیمی با مقدار enum تازه ثابت نشده است. metadata همان View/RichText قبلی است؛ پیش از انتشار گسترده، versioning و fail-closed بودن کلاینت‌های قدیمی باید بررسی شود.

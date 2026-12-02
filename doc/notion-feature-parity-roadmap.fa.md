@@ -562,3 +562,9 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - `EditableTextCell` (Grid و row detail) و `TextCardCell` rendererهای مشترک RichText هستند. guard قبلی در حالت `readOnly` هنوز content را نمایش می‌داد؛ اکنون هنگام metadata محافظت‌شده renderer خالی می‌ماند، متن برای copy/focus عرضه نمی‌شود و با revision دوباره ارزیابی می‌شود.
 - ۲ دسامبر — رگرسیون `readOnly` رفع شد: RichText عادی در هر دو renderer باقی می‌ماند؛ فقط computed/metadata محافظت‌شده پنهان است. برای متن عادی read-only، focus و write مسدود و نمایش حفظ می‌شود. `TextCellBloc` predicate زنده را در handler و پیش از flush debounce بررسی می‌کند. `git diff --check` پاک؛ تست/build اجرا نشد.
 - تغییرها فقط reader-side UI guards هستند؛ fallbackها و جهت fa/en موجود استفاده می‌شوند، token یا label تازه‌ای افزوده نشد. طبق درخواست test/build اجرا نشد؛ `git diff --check` پاک بود. CSV سطرهای ۱۳۲ Formula و ۲۵۴ Rollup به‌روزرسانی شد.
+
+### P05 — شمارش مقدار خالی/پر در Rollup (۲ دسامبر ۲۰۲۶)
+
+- Rollup اکنون `Count empty` و `Count not empty` را کنار گزینه‌های قبلی ارائه می‌کند؛ هر دو مقدار عددی typed می‌دهند تا Formula همان ردیف هم بتواند آن‌ها را بخواند. عنوان aggregationها، فیلدهای فرم و خطاهای Rollup در fa/en ترجمه می‌شوند.
+- این تغییر metadata را از View تغییرشکل نمی‌دهد، `field_id` و سلول‌های RichText را دست نمی‌زند و migration اجرا نمی‌کند. نام aggregation جدید برای کلاینت قدیمی ناشناخته است؛ این تغییر به‌تنهایی رفتار آن کلاینت‌ها را تأیید نمی‌کند و سازگاری و fail-closed بودن باید پیش از انتشار گسترده بررسی شود.
+- P05 هنوز ناقص است: مدل native Collab/Rust و query/filter/sort/group، پوشش Person، همگام‌سازی/ابطال cache، editor/tutorial کامل و parity test/QA بازند.

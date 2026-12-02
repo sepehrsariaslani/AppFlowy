@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/database/application/formula/rollup_definition.
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'computed_property_dialog_theme.dart';
 
@@ -52,7 +53,7 @@ class _RollupEditorDialog extends StatefulWidget {
 class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _nameController = TextEditingController(
-    text: widget.initialName ?? 'Rollup جدید',
+    text: widget.initialName ?? 'databaseRollup.defaultName'.tr(),
   );
   late final List<FieldInfo> _relationFields = widget
       .databaseController.fieldController.fieldInfos
@@ -136,6 +137,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       RollupAggregation.countAll,
       RollupAggregation.countValues,
       RollupAggregation.countUnique,
+      RollupAggregation.countEmpty,
+      RollupAggregation.countNotEmpty,
       RollupAggregation.percentEmpty,
       RollupAggregation.percentNotEmpty,
     ];
@@ -189,7 +192,12 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
       titleTextStyle: Theme.of(context).textTheme.titleLarge,
       contentTextStyle: Theme.of(context).textTheme.bodyMedium,
-      title: Text(isEditing ? 'ویرایش Rollup' : 'ساخت ویژگی Rollup'),
+      title: Text(
+        (isEditing
+                ? 'databaseRollup.editTitle'
+                : 'databaseRollup.createTitle')
+            .tr(),
+      ),
       content: SizedBox(
         width: 340,
         child: Form(
@@ -205,15 +213,15 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   textAlign: TextAlign.start,
                   style: Theme.of(context).textTheme.bodyMedium,
                   decoration: const InputDecoration(
-                    labelText: 'نام ویژگی',
+                    labelText: 'databaseRollup.fieldName'.tr(),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
-                      ? 'نام را وارد کن.'
+                      ? 'databaseRollup.fieldNameRequired'.tr()
                       : null,
                 ),
                 const SizedBox(height: 16),
                 if (_relationFields.isEmpty)
-                  const Text('برای ساخت Rollup ابتدا یک ویژگی Relation بساز.')
+                  Text('databaseRollup.relationRequiredPrompt'.tr())
                 else
                   DropdownButtonFormField<String>(
                     isExpanded: true,
@@ -221,7 +229,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     style: Theme.of(context).textTheme.bodyMedium,
                     value: _relationFieldId,
                     decoration: const InputDecoration(
-                      labelText: 'ویژگی ارتباطی',
+                      labelText: 'databaseRollup.relationField'.tr(),
                     ),
                     items: [
                       for (final field in _relationFields)
@@ -235,8 +243,9 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                       setState(() => _relationFieldId = value);
                       _loadTargetFields(value);
                     },
-                    validator: (value) =>
-                        value == null ? 'یک ویژگی ارتباطی را انتخاب کن.' : null,
+                    validator: (value) => value == null
+                        ? 'databaseRollup.relationRequired'.tr()
+                        : null,
                   ),
                 const SizedBox(height: 12),
                 if (_relationFieldId != null)
@@ -244,8 +253,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     future: _targetFieldsFuture,
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
-                        return const Text(
-                          'دیتابیس مقصد این Relation در دسترس نیست یا تنظیم نشده است.',
+                        return Text(
+                          'databaseRollup.targetDatabaseUnavailable'.tr(),
                         );
                       }
                       if (!snapshot.hasData) {
@@ -253,7 +262,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                       }
                       final fields = snapshot.data!;
                       if (fields.isEmpty) {
-                        return const Text('در دیتابیس مقصد ویژگی‌ای پیدا نشد.');
+                        return Text('databaseRollup.targetFieldsEmpty'.tr());
                       }
                       return DropdownButtonFormField<String>(
                     isExpanded: true,
@@ -263,7 +272,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                             ? _targetFieldId
                             : null,
                         decoration: const InputDecoration(
-                          labelText: 'ویژگی مقصد',
+                          labelText: 'databaseRollup.targetField'.tr(),
                         ),
                         items: [
                           for (final field in fields)
@@ -282,7 +291,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                           }
                         }),
                         validator: (value) => value == null
-                            ? 'یک ویژگی مقصد را انتخاب کن.'
+                            ? 'databaseRollup.targetFieldRequired'.tr()
                             : null,
                       );
                     },
@@ -294,14 +303,14 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   style: Theme.of(context).textTheme.bodyMedium,
                   value: _aggregation,
                   decoration: const InputDecoration(
-                    labelText: 'محاسبه',
+                    labelText: 'databaseRollup.calculation'.tr(),
                   ),
                   items: [
                     for (final aggregation
                         in _availableAggregations(_selectedTargetField))
                       DropdownMenuItem(
                         value: aggregation,
-                        child: Text(aggregation.persianLabel),
+                        child: Text(aggregation.label),
                       ),
                   ],
                   onChanged: (value) {
@@ -316,7 +325,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('انصراف'),
+          child: Text('databaseRollup.cancel'.tr()),
         ),
         FilledButton(
           onPressed: _relationFieldId == null ||
@@ -324,7 +333,9 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   !_targetFields.any((field) => field.id == _targetFieldId)
               ? null
               : _save,
-          child: Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
+          child: Text(
+            (isEditing ? 'databaseRollup.save' : 'databaseRollup.create').tr(),
+          ),
         ),
       ],
     );
