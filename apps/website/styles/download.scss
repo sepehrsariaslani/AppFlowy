@@ -1,0 +1,223 @@
+.download-page {
+  // Clip decorative overflow without creating a scroll container for anchor navigation.
+  @apply relative isolate flex w-full flex-col items-center overflow-clip pt-[200px];
+  @apply max-sm:pt-[160px];
+  background: white;
+  transform: translate3d(0, 0, 0);
+
+  .hero-blob {
+    position: absolute;
+    z-index: -1;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  .hero-blob-left {
+    --blob-sz: clamp(200px, 40vw, 800px);
+    left: -200px;
+    top: 2%;
+    width: var(--blob-sz);
+    height: var(--blob-sz);
+    background: #d0c4ff;
+    filter: blur(600px);
+    @apply max-md:h-[380px] max-md:w-[380px];
+  }
+
+  .hero-blob-right {
+    --blob-sz: clamp(300px, 50vw, 700px);
+    right: -150px;
+    top: 7.5%;
+    width: var(--blob-sz);
+    height: var(--blob-sz);
+    background: #9cbdff;
+    filter: blur(500px);
+    @apply max-md:h-[320px] max-md:w-[320px];
+  }
+
+  .download {
+    @apply mb-[80px] mt-[20px] flex flex-col items-center;
+
+    button {
+      @apply w-[240px] text-[14px];
+    }
+  }
+
+  .apps {
+    @apply relative flex w-full flex-col items-center;
+
+    .apps-bg {
+      @apply pointer-events-none absolute inset-0 z-0 flex w-full items-center justify-between;
+    }
+
+    .apps-bg-circle {
+      @apply shrink-0 rounded-full;
+    }
+
+    .apps-bg-circle-1,
+    .apps-bg-circle-3 {
+      width: 600px;
+      height: 600px;
+      opacity: 0.15;
+      background: #9cbdff;
+      filter: blur(150px);
+    }
+
+    .apps-bg-circle-2 {
+      width: 400px;
+      height: 400px;
+      opacity: 0.8;
+      background: #d0c4ff;
+      filter: blur(300px);
+    }
+
+    .apps-grid {
+      @apply relative z-10 grid w-full grid-cols-2 gap-10;
+      @apply max-lg:gap-6 max-md:grid-cols-1 max-md:gap-4;
+    }
+
+    .apps-col {
+      @apply flex flex-col rounded-[20px] bg-white p-[40px];
+      @apply max-sm:p-[24px];
+    }
+
+    .apps-col-title {
+      @apply mb-[36px] text-[20px] font-medium;
+    }
+
+    .apps-spacer {
+      @apply h-[179px];
+      @apply max-md:hidden;
+    }
+
+    .apps-row {
+      @apply flex scroll-mt-28 flex-col gap-[14px];
+
+      + .apps-row {
+        @apply mt-[36px];
+      }
+    }
+
+    .apps-row-label {
+      @apply flex items-center gap-[8px] text-[14px] font-medium text-text-secondary;
+    }
+
+    .apps-row-btns {
+      @apply flex flex-col gap-[10px];
+    }
+
+    .linux-btn-group {
+      @apply w-full;
+    }
+  }
+
+  .light-testimonial {
+    @apply relative flex w-full justify-center py-[120px];
+    @apply max-md:py-[80px];
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #fff 100%);
+  }
+
+  .light-testimonial-stage {
+    @apply relative w-full overflow-hidden;
+  }
+
+  .light-testimonial-track {
+    @apply flex w-full items-stretch justify-center gap-[20px] px-6;
+    @apply max-md:px-4;
+  }
+
+  .light-testimonial-card {
+    @apply flex w-[600px] shrink-0 flex-col justify-between gap-[36px] rounded-[16px] border border-[#E6E6E6] bg-white p-[28px];
+    @apply max-lg:w-[480px] max-md:w-full max-md:max-w-[480px] max-md:gap-[24px];
+
+    // Only the middle card is fully in view; the ones on either side are
+    // clipped by the stage and dimmed by the fades.
+    &:first-child,
+    &:last-child {
+      @apply max-md:hidden;
+    }
+  }
+
+  .light-testimonial-quote {
+    @apply whitespace-pre-line text-[16px] font-medium leading-[150%] text-night-blue;
+  }
+
+  .light-testimonial-meta {
+    @apply flex flex-col items-center gap-[16px];
+  }
+
+  .light-testimonial-stars {
+    @apply flex items-center gap-[8px];
+  }
+
+  .light-testimonial-author {
+    @apply flex items-center gap-[12px] text-[16px] leading-[150%];
+  }
+
+  .light-testimonial-name {
+    @apply font-medium text-night-blue;
+  }
+
+  .light-testimonial-divider {
+    @apply h-[18px] w-px bg-primary-10;
+  }
+
+  .light-testimonial-source {
+    @apply text-text-secondary;
+  }
+
+  .light-testimonial-fade {
+    @apply pointer-events-none absolute inset-y-0 z-10 w-[clamp(120px,22vw,440px)];
+    @apply max-md:hidden;
+  }
+
+  .light-testimonial-fade-left {
+    @apply left-0;
+    background: linear-gradient(90deg, #fff 35%, rgba(255, 255, 255, 0) 100%);
+  }
+
+  .light-testimonial-fade-right {
+    @apply right-0;
+    background: linear-gradient(270deg, #fff 35%, rgba(255, 255, 255, 0) 100%);
+  }
+
+}
+
+// The dropdown's own utility classes are emitted with the `#body` important
+// prefix, so these overrides need that prefix to outrank them.
+#body .download-page .apps .linux-btn-group > .dropdown-btn {
+  @apply h-[48px] w-full justify-between rounded-lg;
+
+  .dropdown-btn__title {
+    @apply h-full flex-1 justify-start py-0 pl-5 text-base font-medium;
+  }
+}
+
+#body .linux-download-popover {
+  box-sizing: border-box;
+  padding: 12px !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.12) !important;
+
+  .dropdown-btn__extension-options {
+    gap: 0;
+  }
+
+  .dropdown-btn__extension-option {
+    box-sizing: border-box;
+    min-height: 48px;
+    height: 48px;
+    padding: 12px 16px !important;
+    border-radius: 8px !important;
+    color: #140f28;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 24px;
+    background: transparent !important;
+
+    &:hover {
+      background: rgba(20, 15, 40, 0.04) !important;
+    }
+  }
+}
