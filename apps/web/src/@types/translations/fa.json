@@ -1164,6 +1164,15 @@
     }
   },
   "versionHistory": {
+    "snapshotTextOnly": "فقط پیش‌نمایش متن؛ قالب‌بندی، ارجاع‌های درون‌متنی، رسانه و محتوای بلوک‌های خارجی بارگیری یا مقایسه نمی‌شوند.",
+    "snapshotLimited": "پیش‌نمایش محدود به ۲۵۶ خط یا بلوک و ۲۰٬۰۰۰ نویسه است.",
+    "snapshotDiffUnavailable": "مقایسه برای پیش‌نمایش ناقص در دسترس نیست.",
+    "snapshotEmpty": "متنی برای پیش‌نمایش وجود ندارد.",
+    "snapshotExternalBlock": "محتوای تاریخی در دسترس نیست",
+    "snapshotAdded": "اضافه شده",
+    "snapshotRemoved": "حذف شده",
+    "snapshotCompareWith": "مقایسه با نسخه قدیمی‌تر",
+    "snapshotNoCompare": "بدون مقایسه",
     "versionHistory": "تاریخچه نسخه‌ها",
     "all": "همه",
     "last7Days": "۷ روز گذشته",

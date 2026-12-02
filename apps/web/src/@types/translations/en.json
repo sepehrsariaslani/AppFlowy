@@ -5155,6 +5155,15 @@
     "comingSoonToWeb": "Coming soon to the web 👋. You can use this feature right now on our desktop or mobile app."
   },
   "versionHistory": {
+    "snapshotTextOnly": "Text preview only. Formatting, inline references, media and external block contents are not compared or loaded.",
+    "snapshotLimited": "Preview limited to 256 lines or blocks and 20,000 characters.",
+    "snapshotDiffUnavailable": "Comparison is unavailable for incomplete previews.",
+    "snapshotEmpty": "No preview text available.",
+    "snapshotExternalBlock": "Historical content unavailable",
+    "snapshotAdded": "Added",
+    "snapshotRemoved": "Removed",
+    "snapshotCompareWith": "Compare with an older version",
+    "snapshotNoCompare": "No comparison",
     "documentRestoreUnavailable": "Document restore is unavailable until the server supports safe revision checks.",
     "documentPreviewFailed": "Could not load this version. Close history and try again.",
     "versionHistory": "Version history",

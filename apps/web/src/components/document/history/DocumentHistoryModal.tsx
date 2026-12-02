@@ -1,82 +1,47 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import * as Y from 'yjs';
 
 import { CollabVersionRecord } from '@/application/collab-version.type';
 import { Types, ViewIcon } from '@/application/types';
 import ComponentLoading from '@/components/_shared/progress/ComponentLoading';
 import { VersionHistoryDialog, VersionHistoryEmptyState } from '@/components/_shared/version-history';
-import {
-  useAppOperations,
-  useCollabHistory,
-  useGetSubscriptions,
-  useCurrentWorkspaceId,
-  useEventEmitter,
-  useGetMentionUser,
-  useLoadDatabaseRelations,
-} from '@/components/app/app.hooks';
+import { useCollabHistory, useGetSubscriptions, useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useSubscriptionPlan } from '@/components/app/hooks/useSubscriptionPlan';
-import { Editor } from '@/components/editor';
-import { EditorContextState } from '@/components/editor/EditorContext';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Log } from '@/utils/log';
 
 import { VersionList } from './DocumentHistoryVersionList';
 
-type PreviewEditorProps = Pick<
-  EditorContextState,
-  | 'loadView'
-  | 'bindViewSync'
-  | 'loadViewMeta'
-  | 'createRow'
-  | 'eventEmitter'
-  | 'getMentionUser'
-  | 'getViewIdFromDatabaseId'
-  | 'loadDatabaseRelations'
->;
+import { readDocumentSnapshot, type SnapshotText } from './documentSnapshotText';
+import { DocumentSnapshotPreview } from './DocumentSnapshotPreview';
 
-type VersionPreviewBodyProps = {
-  loading: boolean;
-  error: string | null;
-  activeDoc: Y.Doc | null;
-  workspaceId?: string;
-  viewId: string;
-} & PreviewEditorProps;
+type Preview = { versionId: string; snapshot: SnapshotText | null };
 
-const VersionPreviewBody = memo(function VersionPreviewBody({
-  loading,
-  error,
-  activeDoc,
-  workspaceId,
-  viewId,
-  ...editorProps
-}: VersionPreviewBodyProps) {
-  if (loading) {
-    return <ComponentLoading />;
-  }
-
-  if (error) {
-    return <VersionHistoryEmptyState>{error}</VersionHistoryEmptyState>;
-  }
-
-  if (!activeDoc) {
-    return null;
-  }
-
-  return (
-    <div className='appflowy-scroller h-full overflow-y-auto overflow-x-hidden'>
-      <Editor
-        workspaceId={workspaceId || ''}
-        viewId={viewId}
-        readOnly
-        doc={activeDoc}
-        fullWidth
-        {...editorProps}
-        uploadFile={undefined}
-      />
-    </div>
-  );
-});
+function useSnapshot(viewId: string, versionId: string, previewCollabVersion: ReturnType<typeof useCollabHistory>['previewCollabVersion']) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  useEffect(() => {
+    if (!versionId) return;
+    let cancelled = false;
+    setPreview(null);
+    void (async () => {
+      try {
+        const doc = await previewCollabVersion?.(viewId, versionId, Types.Document);
+        try {
+          if (!cancelled) setPreview({ versionId, snapshot: doc ? readDocumentSnapshot(doc) : null });
+        } finally {
+          doc?.destroy();
+        }
+      } catch (error) {
+        if (!cancelled) {
+          Log.warn('Failed to preview document version', error);
+          setPreview({ versionId, snapshot: null });
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [previewCollabVersion, versionId, viewId]);
+  return versionId && preview?.versionId === versionId ? preview : null;
+}
 
 type DocumentHistoryModalProps = {
   open: boolean;
@@ -99,13 +64,8 @@ export function DocumentHistoryModal(props: DocumentHistoryModalProps) {
 }
 
 function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHistoryModalProps) {
-  const { loadViewMeta, createRow, getViewIdFromDatabaseId, loadView, bindViewSync } = useAppOperations();
   const { getCollabHistory, previewCollabVersion } = useCollabHistory();
   const getSubscriptions = useGetSubscriptions();
-  const eventEmitter = useEventEmitter();
-  const getMentionUser = useGetMentionUser();
-  const loadDatabaseRelations = useLoadDatabaseRelations();
-  const workspaceId = useCurrentWorkspaceId();
   const currentUser = useCurrentUser();
   const { isPro } = useSubscriptionPlan(getSubscriptions);
   const { t } = useTranslation();
@@ -115,7 +75,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
   const [selectedVersionId, setSelectedVersionId] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<'all' | 'last7Days' | 'last30Days' | 'last60Days'>('all');
   const [onlyShowMine, setOnlyShowMine] = useState(false);
-  const [preview, setPreview] = useState<{ versionId: string; doc: Y.Doc | null; failed: boolean } | null>(null);
+  const [compareVersionId, setCompareVersionId] = useState('');
 
   const visibleVersions = useMemo(() => {
     let filtered = [...versions];
@@ -178,31 +138,13 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
       ? id : visibleVersions[0]?.versionId || '');
   }, [visibleVersions]);
 
-  // Do not reuse a cached historical document after selecting another version.
-  // Each response is tied to this mounted session and selected version.
-  useEffect(() => {
-    if (!selectedVersionId) return;
-    let cancelled = false;
-    let ownedDoc: Y.Doc | null = null;
-    setPreview(null);
-    void (async () => {
-      try {
-        const doc = await previewCollabVersion?.(viewId, selectedVersionId, Types.Document);
-        if (cancelled) { doc?.destroy(); return; }
-        ownedDoc = doc || null;
-        setPreview({ versionId: selectedVersionId, doc: ownedDoc, failed: !ownedDoc });
-      } catch (error) {
-        if (!cancelled) {
-          Log.warn('Failed to preview document version', error);
-          setPreview({ versionId: selectedVersionId, doc: null, failed: true });
-        }
-      }
-    })();
-    return () => { cancelled = true; ownedDoc?.destroy(); };
-  }, [previewCollabVersion, selectedVersionId, viewId]);
-
-  const selectedIsVisible = visibleVersions.some((version) => version.versionId === selectedVersionId);
-  const activePreview = selectedIsVisible && preview?.versionId === selectedVersionId ? preview : null;
+  const selectedVersion = visibleVersions.find((version) => version.versionId === selectedVersionId);
+  const comparisonOptions = selectedVersion ? visibleVersions.filter((version) => version.versionId !== selectedVersionId && version.createdAt < selectedVersion.createdAt) : [];
+  const olderId = comparisonOptions.some((version) => version.versionId === compareVersionId) ? compareVersionId : '';
+  const active = useSnapshot(viewId, selectedVersion?.versionId || '', previewCollabVersion);
+  const older = useSnapshot(viewId, olderId, previewCollabVersion);
+  const pending = loading || (!!selectedVersion && !active) || (!!olderId && !older);
+  const failed = !!error || (!!active && !active.snapshot) || (!!older && !older.snapshot);
 
   return (
     <VersionHistoryDialog
@@ -214,7 +156,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
         <VersionList
           versions={visibleVersions}
           selectedVersionId={selectedVersionId}
-          onSelect={setSelectedVersionId}
+          onSelect={(id) => { setCompareVersionId(''); setSelectedVersionId(id); }}
           dateFilter={dateFilter}
           onlyShowMine={onlyShowMine}
           onDateFilterChange={setDateFilter}
@@ -224,21 +166,18 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
         />
       }
     >
-      <VersionPreviewBody
-        loading={loading || (selectedIsVisible && !activePreview)}
-        error={error || activePreview?.failed ? t('versionHistory.documentPreviewFailed') : null}
-        activeDoc={activePreview?.doc || null}
-        workspaceId={workspaceId}
-        viewId={viewId}
-        loadView={loadView}
-        bindViewSync={bindViewSync}
-        loadViewMeta={loadViewMeta}
-        createRow={createRow}
-        eventEmitter={eventEmitter}
-        getMentionUser={getMentionUser}
-        getViewIdFromDatabaseId={getViewIdFromDatabaseId}
-        loadDatabaseRelations={loadDatabaseRelations}
-      />
+      <div className='flex h-full min-h-0 flex-col'>
+        {comparisonOptions.length > 0 && <label className='flex flex-wrap items-center gap-2 border-b border-line-divider p-3 text-sm text-text-secondary'>
+          {t('versionHistory.snapshotCompareWith')}
+          <select className='min-w-0 max-w-full rounded border border-line-divider bg-background-primary p-2 text-text-primary' value={olderId} onChange={(event) => setCompareVersionId(event.target.value)}>
+            <option value=''>{t('versionHistory.snapshotNoCompare')}</option>
+            {comparisonOptions.map((version) => <option key={version.versionId} value={version.versionId}>{version.name || version.createdAt.toLocaleString()}</option>)}
+          </select>
+        </label>}
+        <div className='min-h-0 flex-1'>
+          {pending ? <ComponentLoading /> : failed ? <VersionHistoryEmptyState role='alert'>{t('versionHistory.documentPreviewFailed')}</VersionHistoryEmptyState> : active?.snapshot ? <DocumentSnapshotPreview snapshot={active.snapshot} older={older?.snapshot || undefined} /> : <VersionHistoryEmptyState>{t('versionHistory.snapshotEmpty')}</VersionHistoryEmptyState>}
+        </div>
+      </div>
     </VersionHistoryDialog>
   );
 }
