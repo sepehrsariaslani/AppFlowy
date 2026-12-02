@@ -1,8 +1,10 @@
 use crate::error::StreamError;
+use crate::model::MessageId;
 use async_trait::async_trait;
 use redis::aio::ConnectionManager;
 use redis::Value;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use uuid::Uuid;
 
 const RELEASE_SCRIPT: &str = r#"
 if redis.call("GET", KEYS[1]) == ARGV[1] then
@@ -19,6 +21,49 @@ pub struct LeaseAcquisition {
 }
 
 impl LeaseAcquisition {
+  /// This is a point-in-time check, not a fencing token for external storage.
+  pub async fn is_held(&self) -> Result<bool, StreamError> {
+    let Some(mut conn) = self.conn.clone() else {
+      return Ok(false);
+    };
+    let token: Option<Vec<u8>> = redis::cmd("GET")
+      .arg(&self.stream_key)
+      .query_async(&mut conn)
+      .await?;
+    Ok(token.as_deref() == Some(self.token.to_le_bytes().as_slice()))
+  }
+
+  /// Delete only while this exact lease token is present, checking and deleting
+  /// in one Redis operation for each bounded batch. This does not fence an
+  /// external snapshot write, legacy writers, stream recreation or trimming.
+  pub async fn delete_stream_messages_if_held(
+    &self,
+    stream_key: &str,
+    message_ids: &[MessageId],
+  ) -> Result<bool, StreamError> {
+    const DELETE_IF_HELD: &str = r#"
+      if redis.call('GET', KEYS[1]) ~= ARGV[1] then return -1 end
+      return redis.call('XDEL', KEYS[2], unpack(ARGV, 2))
+    "#;
+    let Some(mut conn) = self.conn.clone() else {
+      return Ok(false);
+    };
+    let script = redis::Script::new(DELETE_IF_HELD);
+    for batch in message_ids.chunks(512) {
+      let mut command = script.prepare_invoke();
+      command.key(&self.stream_key).key(stream_key);
+      command.arg(self.token.to_le_bytes().as_slice());
+      for id in batch {
+        command.arg(id.to_string());
+      }
+      let deleted: i64 = command.invoke_async(&mut conn).await?;
+      if deleted < 0 {
+        return Ok(false);
+      }
+    }
+    Ok(true)
+  }
+
   pub async fn release(&mut self) -> Result<bool, StreamError> {
     if let Some(conn) = self.conn.take() {
       Self::release_internal(conn, &self.stream_key, self.token).await
@@ -78,10 +123,9 @@ impl Lease for ConnectionManager {
   ) -> Result<Option<LeaseAcquisition>, StreamError> {
     let mut conn = self.clone();
     let ttl = ttl.as_millis() as u64;
-    let token = SystemTime::now()
-      .duration_since(UNIX_EPOCH)
-      .unwrap()
-      .as_millis();
+    // A clock-derived token can be reused by sequential acquisitions in the
+    // same millisecond, letting an old owner release a newer owner's lease.
+    let token = Uuid::new_v4().as_u128();
     tracing::trace!("acquiring lease `{}` for {}ms", stream_key, ttl);
     let result: Value = redis::cmd("SET")
       .arg(&stream_key)

@@ -24,6 +24,7 @@ use chrono::{DateTime, Utc};
 use collab_document::document::DocumentBody;
 use collab_stream::awareness_gossip::AwarenessUpdateSink;
 use collab_stream::error::StreamError;
+use collab_stream::lease::LeaseAcquisition;
 use collab_stream::model::{
   AwarenessStreamUpdate, CollabStreamUpdate, MessageId, UpdateFlags, UpdateStreamMessage,
 };
@@ -1148,7 +1149,7 @@ impl CollabPersister {
       if let Some(snapshot) = self.load_if_changed().await? {
         tracing::debug!("requesting save for collab {}", self.object_id);
         if !snapshot.applied_messages.is_empty() {
-          self.save_attempt(snapshot).await?;
+          self.save_attempt(snapshot, &lease).await?;
         }
       }
       Ok(())
@@ -1162,7 +1163,11 @@ impl CollabPersister {
   /// first it will try to save it as a historical snapshot (will all updates available), then it
   /// will generate another (compact) snapshot variant that will be used as main one for loading
   /// for the sake of y-sync protocol.
-  async fn save_attempt(&self, snapshot: CollabSnapshot) -> Result<(), RealtimeError> {
+  async fn save_attempt(
+    &self,
+    snapshot: CollabSnapshot,
+    lease: &LeaseAcquisition,
+  ) -> Result<(), RealtimeError> {
     // The caller holds the best-effort snapshot lease; it is not a fencing token.
     let last_message_id = snapshot.applied_messages.last().cloned().ok_or_else(|| {
       RealtimeError::CreateSnapshotFailed(
@@ -1184,6 +1189,12 @@ impl CollabPersister {
       let doc_state_light = tx.encode_diff_v1(&StateVector::default());
       let state_vector = tx.state_vector();
       let light_len = doc_state_light.len();
+      if !lease.is_held().await? {
+        return Err(RealtimeError::CreateSnapshotFailed(format!(
+          "snapshot lease expired for collab {}",
+          self.object_id
+        )));
+      }
       self
         .write_collab(doc_state_light, state_vector, snapshot.rid.timestamp)
         .await?;
@@ -1210,10 +1221,15 @@ impl CollabPersister {
 
       // 3. finally we can drop Redis messages
       let stream_key = UpdateStreamMessage::stream_key(&self.workspace_id);
-      self
-        .collab_redis_stream
-        .delete_stream_messages(&stream_key, &snapshot.applied_messages)
-        .await?;
+      if !lease
+        .delete_stream_messages_if_held(&stream_key, &snapshot.applied_messages)
+        .await?
+      {
+        return Err(RealtimeError::CreateSnapshotFailed(format!(
+          "snapshot lease expired before stream cleanup for collab {}",
+          self.object_id
+        )));
+      }
     }
 
     Ok(())

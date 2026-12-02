@@ -142,3 +142,7 @@ parser، بازپخش محدود، candidate و نقش workspace در یک مس�
 ## محافظت snapshot سرور
 
 ذخیرهٔ واقعی snapshot با update/delete ناتمام متوقف می‌شود و پیام‌های آن از جریان حذف نمی‌شوند. خواندن برای ذخیره اکنون پس از گرفتن lease انجام می‌شود، اما lease محدود به ۶۰ ثانیه است و fencing ندارد؛ writer قدیمی، انقضا، snapshot/cursor، ACL و commit اتمیک هنوز بازند. تست/build/Redis و QA انجام نشده‌اند.
+
+## کنترل lease در پاک‌سازی snapshot
+
+شناسهٔ lease تصادفی است و حذف هر دستهٔ پیام فقط با بررسی token در همان عملیات Redis انجام می‌شود. این محافظت نوشتن snapshot در PostgreSQL/S3 را fence نمی‌کند؛ انقضای lease حین نوشتن، writer قدیمی، Redis Cluster، نسل stream، ACL و commit اتمیک بازند. تست/build/Redis و QA انجام نشده‌اند.
