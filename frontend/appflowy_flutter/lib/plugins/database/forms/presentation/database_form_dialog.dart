@@ -46,7 +46,6 @@ import 'package:string_validator/string_validator.dart' show isEmail, isURL;
 const _databaseFormExtraKey = 'database_form';
 const _formCoverTypeKey = 'cover_image_type';
 const _formCoverValueKey = 'cover_image_value';
-const _formCoverOwnedKey = 'cover_image_owned';
 
 class _FormRelationAccessChangedException implements Exception {}
 
@@ -175,10 +174,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   String _formCoverImageId = '';
   String _formCoverType = '';
   String _formCoverValue = '';
-  bool _formCoverOwned = false;
-  String _storedFormCoverType = '';
-  String _storedFormCoverValue = '';
-  bool _storedFormCoverOwned = false;
   XFile? _pendingFormCoverFile;
   Uint8List? _pendingFormCoverBytes;
   Future<UserProfilePB?>? _formCoverProfileFuture;
@@ -288,10 +283,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _formCoverValue = savedCoverValue;
       _formCoverImageId = '';
     }
-    _formCoverOwned = config[_formCoverOwnedKey] == true;
-    _storedFormCoverType = _formCoverType;
-    _storedFormCoverValue = _formCoverValue;
-    _storedFormCoverOwned = _formCoverOwned;
     _submitButtonTextController.text =
         config['submit_button_text']?.toString() ?? '';
     final savedSubmitButtonColor = config['submit_button_color']?.toString();
@@ -607,7 +598,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                       _formCoverImageId = value == 'none' ? '' : value;
                       _formCoverType = '';
                       _formCoverValue = '';
-                      _formCoverOwned = false;
                       _pendingFormCoverFile = null;
                       _pendingFormCoverBytes = null;
                     });
@@ -2073,11 +2063,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   Map<String, dynamic> _formConfiguration({
     String? coverType,
     String? coverValue,
-    bool? coverOwned,
   }) {
     final effectiveCoverType = coverType ?? _formCoverType;
     final effectiveCoverValue = coverValue ?? _formCoverValue;
-    final effectiveCoverOwned = coverOwned ?? _formCoverOwned;
     return {
       'version': 1,
       'title': _titleController.text.trim(),
@@ -2088,8 +2076,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         _formCoverTypeKey: effectiveCoverType,
       if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
         _formCoverValueKey: effectiveCoverValue,
-      if (effectiveCoverType.isNotEmpty && effectiveCoverValue.isNotEmpty)
-        _formCoverOwnedKey: effectiveCoverOwned,
       'submit_button_text': _submitButtonTextController.text.trim(),
       'submit_button_color': _submitButtonColor,
       'success_title': _successTitleController.text.trim(),
@@ -2418,7 +2404,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     );
   }
 
-  Future<void> _deleteStoredFormCover(String type, String value) async {
+  Future<void> _deleteUploadedFormCover(String type, String value) async {
     try {
       if (type == 'cloud' && _isValidCoverUrl(value)) {
         await DocumentEventDeleteFile(DeleteFilePB(url: value)).send();
@@ -2431,7 +2417,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         _localCoverBytesFutures.remove(value);
       }
     } catch (_) {
-      // Replaced cover cleanup is best effort after the metadata has changed.
+      // Newly uploaded covers are cleaned up best effort if save fails.
     }
   }
 
@@ -2497,7 +2483,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final uploadedCover = await _uploadPendingFormCover();
     if (!mounted) {
       if (uploadedCover.type != null && uploadedCover.value != null) {
-        await _deleteStoredFormCover(
+        await _deleteUploadedFormCover(
           uploadedCover.type!,
           uploadedCover.value!,
         );
@@ -2514,13 +2500,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
     final nextCoverType = uploadedCover.type ?? _formCoverType;
     final nextCoverValue = uploadedCover.value ?? _formCoverValue;
-    final nextCoverOwned = uploadedCover.type != null
-        ? true
-        : nextCoverType.isEmpty || nextCoverValue.isEmpty
-            ? false
-            : _formCoverOwned;
     if (uploadedCover.type != null && !await _canWriteFormView()) {
-      await _deleteStoredFormCover(
+      await _deleteUploadedFormCover(
         uploadedCover.type!,
         uploadedCover.value!,
       );
@@ -2535,7 +2516,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final configuration = _formConfiguration(
       coverType: nextCoverType,
       coverValue: nextCoverValue,
-      coverOwned: nextCoverOwned,
     );
     final result = await ViewBackendService.updateViewExtra(
       viewId: widget.controller.viewId,
@@ -2546,7 +2526,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
     if (result.isFailure) {
       if (uploadedCover.type != null && uploadedCover.value != null) {
-        await _deleteStoredFormCover(
+        await _deleteUploadedFormCover(
           uploadedCover.type!,
           uploadedCover.value!,
         );
@@ -2560,23 +2540,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
-    if (_storedFormCoverOwned &&
-        _storedFormCoverType.isNotEmpty &&
-        (_storedFormCoverType != nextCoverType ||
-            _storedFormCoverValue != nextCoverValue)) {
-      await _deleteStoredFormCover(
-        _storedFormCoverType,
-        _storedFormCoverValue,
-      );
-    }
     if (!mounted) return;
     setState(() {
       _formCoverType = nextCoverType;
       _formCoverValue = nextCoverValue;
-      _formCoverOwned = nextCoverOwned;
-      _storedFormCoverType = nextCoverType;
-      _storedFormCoverValue = nextCoverValue;
-      _storedFormCoverOwned = nextCoverOwned;
       _pendingFormCoverFile = null;
       _pendingFormCoverBytes = null;
       _coverPickerGeneration++;
