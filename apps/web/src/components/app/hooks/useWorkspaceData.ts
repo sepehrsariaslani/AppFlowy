@@ -34,6 +34,7 @@ import {
   type SidebarOutlineRevalidationResult,
 } from '@/components/app/outline/sidebarRevalidation';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { activePageTab, currentTabRoute, discardPageFromSession, MAX_PAGE_TABS, PAGE_TAB_STATE_KEY, readTabSession, writeTabSession } from '@/components/app/tabs/pageTabSession';
 import { notification } from '@/proto/messages';
 import { createDeduplicatedNoArgsRequest, createDeduplicatedRequest } from '@/utils/deduplicateRequest';
 import { Log } from '@/utils/log';
@@ -945,50 +946,77 @@ export function useWorkspaceData() {
           for (const key of ['v', 'r', 'blockId']) params.delete(key);
           const query = params.toString();
           const search = query ? `?${query}` : '';
-          const restorePage = (id: string) => {
-            if (canRestore()) navigate(`/app/${workspaceId}/${id}${search}`, { replace: true });
+          const restorePage = (id: string, databaseViewId?: string, tabId?: string) => {
+            const destination = new URLSearchParams(search);
+            if (databaseViewId) destination.set('v', databaseViewId);
+            const query = destination.toString();
+            if (canRestore()) navigate(`/app/${workspaceId}/${id}${query ? '?' + query : ''}`, {
+              replace: true,
+              ...(tabId ? { state: { ...(initialRoute.state ?? {}), [PAGE_TAB_STATE_KEY]: tabId } } : {}),
+            });
           };
 
           // Use workspace and user specific key to avoid cross-user/workspace conflicts
           const userId = userWorkspaceInfo?.userId;
           const lastViewKey = userId ? `last_view_id_${workspaceId}_${userId}` : null;
-          let lastViewId: string | null = null;
-          try { lastViewId = lastViewKey ? localStorage.getItem(lastViewKey) : null; } catch { /* Optional preference. */ }
-          const forgetLastPage = () => {
-            try {
-              if (lastViewKey && localStorage.getItem(lastViewKey) === lastViewId) localStorage.removeItem(lastViewKey);
-            } catch { /* Optional preference. */ }
-          };
+          let legacyId: string | null = null;
+          try { legacyId = lastViewKey ? localStorage.getItem(lastViewKey) : null; } catch { /* Optional preference. */ }
+          const tried = new Set<string>();
+          // Prefer the active tab, then the remaining saved tabs. After an
+          // authoritative denial, re-read the pruned session so earlier valid
+          // entries in that tab's own history are also eligible.
+          for (let attempt = 0; attempt <= MAX_PAGE_TABS; attempt += 1) {
+            if (!canRestore()) return;
+            const session = userId ? readTabSession(userId, workspaceId) : undefined;
+            const active = session && activePageTab(session);
+            const tabs = active && session ? [active, ...session.tabs.filter((tab) => tab.id !== active.id)] : session?.tabs ?? [];
+            const candidate = tabs.find((tab) => {
+              const route = currentTabRoute(tab);
+              return route && !tried.has(route.viewId);
+            });
+            const saved = currentTabRoute(candidate);
+            const lastViewId = saved?.viewId ?? (legacyId && !tried.has(legacyId) ? legacyId : null);
+            if (!lastViewId) break;
+            tried.add(lastViewId);
 
-          // Validate stored lastViewId before routing.
-          // With depth=1 this id may not be present in the shallow outline.
-          if (lastViewId) {
+            const forgetLastPage = () => {
+              if (userId && saved) {
+                const latest = readTabSession(userId, workspaceId);
+                if (latest) writeTabSession(userId, workspaceId, discardPageFromSession(latest, lastViewId));
+              }
+              try {
+                if (lastViewKey && localStorage.getItem(lastViewKey) === lastViewId) localStorage.removeItem(lastViewKey);
+              } catch { /* Optional preference. */ }
+            };
+
             if (!normalizeAppRouteId(lastViewId)) {
               forgetLastPage();
-            } else {
-              try {
-                const restored = await ViewService.refresh(workspaceId, lastViewId);
-                if (!canRestore()) return;
-                if (restored?.view_id !== lastViewId || isSpaceView(restored) || restored.extra?.is_hidden_space ||
-                    (restored.workspace_id && restored.workspace_id !== workspaceId) || restored.deleted_at) {
-                  forgetLastPage();
-                } else {
-                  restorePage(lastViewId);
-                  return;
-                }
+              continue;
+            }
 
-              } catch (error) {
-                if (!canRestore()) return;
-                // Transient failures are not proof of deletion or authorization.
-                // Keep the preference and allow a fresh lookup via the root retry UI.
-                if (!isRecordNotFoundError(error) && !isPermissionDeniedError(error) &&
-                    (error as { code?: number } | null)?.code !== ERROR_CODE.RECORD_DELETED) {
-                  setRootNavigationStatus('error');
-                  return;
-                }
-
+            try {
+              const restored = await ViewService.refresh(workspaceId, lastViewId);
+              if (!canRestore()) return;
+              if (restored?.view_id !== lastViewId || isSpaceView(restored) || restored.extra?.is_hidden_space ||
+                  (restored.workspace_id && restored.workspace_id !== workspaceId) || restored.deleted_at) {
                 forgetLastPage();
+                continue;
               }
+
+              const databaseViewId = isDatabaseLayout(restored.layout) || restored.extra?.is_database_container
+                ? saved?.databaseViewId : undefined;
+              restorePage(lastViewId, databaseViewId, candidate?.id);
+              return;
+            } catch (error) {
+              if (!canRestore()) return;
+              if (!isRecordNotFoundError(error) && !isPermissionDeniedError(error) &&
+                  (error as { code?: number } | null)?.code !== ERROR_CODE.RECORD_DELETED) {
+                // A temporary failure is not proof of deletion. Preserve the
+                // session and let the existing root retry UI handle it.
+                setRootNavigationStatus('error');
+                return;
+              }
+              forgetLastPage();
             }
           }
 

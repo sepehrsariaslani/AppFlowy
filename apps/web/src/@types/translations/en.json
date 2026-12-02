@@ -4508,6 +4508,19 @@
     "refreshNote": "After successful upgrade, click <refresh/> to activate your new features.",
     "refresh": "here"
   },
+  "pageTabs": {
+    "label": "Page tabs",
+    "back": "Previous page in this tab",
+    "forward": "Next page in this tab",
+    "newTab": "Open current page in a new tab",
+    "reopen": "Reopen last closed tab",
+    "pin": "Pin tab",
+    "unpin": "Unpin tab",
+    "close": "Close tab",
+    "page": "Page",
+    "unavailable": "This page was deleted or is no longer accessible.",
+    "openFailed": "Could not open the tab. Please try again."
+  },
   "workspaceNavigation": {
     "loading": "Loading workspace",
     "networkError": "Unable to reach the server",

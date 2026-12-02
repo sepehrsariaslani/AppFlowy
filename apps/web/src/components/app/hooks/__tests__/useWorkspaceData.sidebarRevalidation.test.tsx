@@ -19,6 +19,7 @@ import { MAX_SIDEBAR_OUTLINE_REVALIDATION_EXPANDED_IDS } from '@/components/app/
 import { AFConfigContext } from '@/components/main/app.hooks';
 
 import { useWorkspaceData } from '../useWorkspaceData';
+import { addPageTab, emptyTabSession, pageTabSessionKey, readTabSession, writeTabSession } from '@/components/app/tabs/pageTabSession';
 
 jest.mock('lodash-es', () => ({
   sortBy: (items: Record<string, unknown>[], key: string) =>
@@ -3032,6 +3033,39 @@ describe('useWorkspaceData sidebar outline revalidation', () => {
       await waitFor(() => expect(result.current.pathname).toBe(`${root}/${page}`));
     } finally {
       localStorage.removeItem(key);
+    }
+  });
+
+  it('restores another saved tab when the active tab was deleted', async () => {
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const deleted = 'aac9c92a-5cee-4bea-a363-390b0492ec38';
+    const surviving = 'aac9c92a-5cee-4bea-a363-390b0492ec39';
+    const databaseView = 'aac9c92a-5cee-4bea-a363-390b0492ec40';
+    const root = `/app/${workspace}`;
+    const key = pageTabSessionKey('user-id', workspace);
+    const previousPath = window.location.href;
+    window.history.replaceState(null, '', root);
+    writeTabSession('user-id', workspace, addPageTab(
+      addPageTab(emptyTabSession(), 'surviving', { viewId: surviving, databaseViewId: databaseView }),
+      'deleted', { viewId: deleted }
+    ));
+    (ViewService.getOutline as jest.Mock).mockResolvedValue({ outline: [createView(surviving)], folderRid: '1-1' });
+    (ViewService.refresh as jest.Mock)
+      .mockRejectedValueOnce({ code: ERROR_CODE.RECORD_NOT_FOUND, sourceDomain: 'appflowy.server' })
+      .mockResolvedValueOnce(createView(surviving, { layout: ViewLayout.Grid }));
+    try {
+      const { result } = renderHook(() => {
+        useWorkspaceData();
+        const location = useLocation();
+        return { pathname: location.pathname, search: location.search, state: location.state };
+      }, { wrapper: createWrapper(new EventEmitter(), () => workspace) });
+      await waitFor(() => expect(result.current.pathname).toBe(`${root}/${surviving}`));
+      expect(result.current.search).toBe('?v=' + databaseView);
+      expect(result.current.state).toMatchObject({ workspacePageTabId: 'surviving' });
+      expect(readTabSession('user-id', workspace)?.tabs.map((tab) => tab.id)).toEqual(['surviving']);
+    } finally {
+      localStorage.removeItem(key);
+      window.history.replaceState(null, '', previousPath);
     }
   });
 

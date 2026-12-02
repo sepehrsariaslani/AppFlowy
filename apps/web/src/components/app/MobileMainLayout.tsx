@@ -8,6 +8,7 @@ import { AFScroller } from '@/components/_shared/scroller';
 import { useAppViewId, useViewErrorStatus } from '@/components/app/app.hooks';
 import { ClientCompatibilityBanner } from '@/components/app/compatibility/ClientCompatibilityBanner';
 import Main from '@/components/app/Main';
+import { WorkspacePageTabs } from '@/components/app/tabs/WorkspacePageTabs';
 import DeletedPageComponent from '@/components/error/PageHasBeenDeleted';
 import RecordNotFound from '@/components/error/RecordNotFound';
 import SomethingError from '@/components/error/SomethingError';
@@ -49,6 +50,7 @@ function MobileMainLayout() {
         >
           <MobileTopBar variant={UIVariant.App} />
         </React.Suspense>
+        <WorkspacePageTabs />
         <ClientCompatibilityBanner />
 
         <ErrorBoundary FallbackComponent={SomethingError} resetKeys={[viewId]}>

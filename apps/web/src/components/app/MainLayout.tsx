@@ -12,6 +12,7 @@ import { ConnectBanner } from '@/components/app/ConnectBanner';
 import { AppHeader } from '@/components/app/header';
 import { GoogleCalendarIntegration } from '@/components/app/integrations/GoogleCalendarIntegration';
 import Main from '@/components/app/Main';
+import { WorkspacePageTabs } from '@/components/app/tabs/WorkspacePageTabs';
 import SideBar from '@/components/app/SideBar';
 import { RowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
 import DeletedPageComponent from '@/components/error/PageHasBeenDeleted';
@@ -92,6 +93,7 @@ function MainLayoutContent() {
             }}
             openDrawer={drawerOpened}
           />
+          <WorkspacePageTabs />
           <ConnectBanner />
           <ClientCompatibilityBanner />
 
