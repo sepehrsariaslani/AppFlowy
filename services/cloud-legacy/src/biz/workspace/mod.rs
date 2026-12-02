@@ -1,5 +1,6 @@
 pub mod duplicate;
 pub mod invite;
+pub mod list_extra_change;
 pub mod ops;
 pub mod page_view;
 pub mod publish;
