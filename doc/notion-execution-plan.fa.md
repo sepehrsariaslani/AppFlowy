@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — ساخت آزمایشی update تنظیمات روی کپی پوشه
+
+- `build_unverified_list_settings_update` یک پوشهٔ جداگانه از snapshot عرضه‌شده می‌سازد، دادهٔ Yjs در انتظار را رد و بررسی مسیر و patch محدود List را اجرا می‌کند؛ سپس update نسخهٔ ۱ می‌سازد و مقدار حاصل را دوباره می‌خواند. کپی عرضه‌شده و وضعیت زنده تغییر داده نمی‌شوند. این خروجی candidate تأییدنشده است و هیچ endpoint آن را منتشر نمی‌کند.
+- منشأ snapshot، نسل stream، ACL صفحه، تغییر هم‌زمان مجوز/قفل و append اتمیک هنوز بازند؛ List بومی وب نیز با این قالب پذیرفته نمی‌شود. فایل `services/cloud-legacy/src/biz/workspace/list_settings_candidate.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: snapshot معتبر، ACL صفحه و revalidation هم‌زمان پیش از اتصال endpoint.
+
+
 ## P04.01 — اتصال بررسی مسیر و candidate تنظیمات List
 
 - ماژول `list_settings_candidate` بررسی ساختاری مسیر صفحه را به تولید تغییر محدود metadata متصل می‌کند؛ فقط نمای Grid با نشانگر صریح `appflowy_database_view_kind=list` پذیرفته می‌شود و مقدار قبلی دقیقاً بررسی می‌شود. نتیجه شامل workspace، view، space و مقدار قبلی/پیشنهادی است تا در مرحلهٔ بعد دوباره بررسی شود. List بومی وب با قالب متفاوت هنوز از این مسیر پذیرفته نمی‌شود.

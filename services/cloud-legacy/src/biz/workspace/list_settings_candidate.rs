@@ -16,6 +16,7 @@ use super::list_view_path::{inspect_list_view_path, ListViewPathError};
 pub enum ListSettingsCandidateError {
   Path(ListViewPathError),
   NotGridBackedList,
+  InvalidFolder,
   Metadata(ListExtraChangeError),
 }
 
@@ -73,5 +74,74 @@ pub fn prepare_unverified_list_settings_candidate(
     space_id: path.space_id,
     expected_extra: view.extra.clone(),
     proposed_extra,
+  })
+}
+
+/// A locally encoded proposal, never a permission grant or an accepted write.
+pub struct UnverifiedListSettingsUpdate {
+  pub candidate: UnverifiedListSettingsCandidate,
+  pub update_v1: Vec<u8>,
+}
+
+/// Build a proposal on an isolated folder reconstructed from supplied bytes.
+/// The result must not be published until snapshot provenance, stream
+/// incarnation, concurrent ACL/lock changes and page authorization have all
+/// been established and the append is guarded atomically. No endpoint calls
+/// this function. Run potentially expensive decoding on a blocking worker.
+pub fn build_unverified_list_settings_update(
+  snapshot: collab::entity::EncodedCollab,
+  workspace_id: Uuid,
+  view_id: Uuid,
+  uid: i64,
+  expected_extra: Option<&str>,
+  change: ListExtraChange,
+) -> Result<UnverifiedListSettingsUpdate, ListSettingsCandidateError> {
+  use collab::core::collab::default_client_id;
+  use collab::core::origin::CollabOrigin;
+  use yrs::ReadTxn;
+
+  let mut folder = Folder::from_collab_doc_state(
+    CollabOrigin::Server,
+    snapshot.into(),
+    &workspace_id.to_string(),
+    default_client_id(),
+  )
+  .map_err(|_| ListSettingsCandidateError::InvalidFolder)?;
+  {
+    let tx = folder.collab.transact();
+    if tx.store().pending_update().is_some() || tx.store().pending_ds().is_some() {
+      return Err(ListSettingsCandidateError::InvalidFolder);
+    }
+  }
+  let candidate = prepare_unverified_list_settings_candidate(
+    &folder,
+    workspace_id,
+    view_id,
+    uid,
+    expected_extra,
+    change,
+  )?;
+  let update_v1 = {
+    let mut tx = folder.collab.transact_mut();
+    let updated = folder.body.views.update_view(
+      &mut tx,
+      &view_id.to_string(),
+      |update| update.set_extra(&candidate.proposed_extra).done(),
+      uid,
+    );
+    if updated.is_none() {
+      return Err(ListSettingsCandidateError::InvalidFolder);
+    }
+    tx.encode_update_v1()
+  };
+  let saved = folder
+    .get_view(&view_id.to_string(), uid)
+    .ok_or(ListSettingsCandidateError::InvalidFolder)?;
+  if saved.extra.as_deref() != Some(candidate.proposed_extra.as_str()) {
+    return Err(ListSettingsCandidateError::InvalidFolder);
+  }
+  Ok(UnverifiedListSettingsUpdate {
+    candidate,
+    update_v1,
   })
 }
