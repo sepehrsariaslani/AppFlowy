@@ -3,7 +3,7 @@ import 'package:appflowy/plugins/database/application/cell/bloc/url_cell_bloc.da
 import 'package:appflowy/plugins/database/widgets/cell/desktop_grid/desktop_grid_url_cell.dart';
 import 'package:appflowy/plugins/database/widgets/row/accessory/cell_accessory.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -87,6 +87,7 @@ class _LinkTextFieldState extends State<LinkTextField> {
           isLinkClickable ? SystemMouseCursors.click : SystemMouseCursors.text,
       controller: widget.controller,
       focusNode: widget.focusNode,
+      textDirection: TextDirection.ltr,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: Theme.of(context).colorScheme.primary,
             decoration: TextDecoration.underline,

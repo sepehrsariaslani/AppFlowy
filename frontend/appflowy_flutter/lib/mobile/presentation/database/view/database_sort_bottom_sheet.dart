@@ -82,7 +82,7 @@ class _Header extends StatelessWidget {
             children: [
               if (state.showBackButton)
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: AppBarBackButton(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -101,7 +101,7 @@ class _Header extends StatelessWidget {
               ),
               if (state.isCreatingNewSort)
                 Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: AppBarSaveButton(
                     padding: const EdgeInsets.symmetric(
                       vertical: 12,
@@ -360,8 +360,8 @@ class _SortItem extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            right: 8,
+          PositionedDirectional(
+            end: 8,
             top: 6,
             child: InkWell(
               onTap: () => context
