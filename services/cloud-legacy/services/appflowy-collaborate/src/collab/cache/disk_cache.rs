@@ -8,7 +8,8 @@ use chrono::{DateTime, Utc};
 use collab::entity::{EncodedCollab, EncoderVersion};
 use collab_entity::CollabType;
 use database::collab::{
-  collab_write_revision, insert_into_af_collab, insert_into_af_collab_bulk_for_user,
+  claim_collab_snapshot, collab_write_revision, insert_into_af_collab,
+  insert_into_af_collab_bulk_for_user, lock_collab_snapshot_claim,
   select_collab_storage_record, select_collabs_created_since, versioned_collab_key,
   write_versioned_collab, AppResult, CollabStorageRecord, SnapshotWriteCondition,
 };
@@ -89,10 +90,7 @@ impl CollabDiskCache {
     if !Self::versioned_writes_enabled() {
       return Ok(SnapshotWriteCondition::Legacy);
     }
-    let revision = collab_write_revision(
-      &self.pg_pool, workspace_id, object_id, &collab_type, true,
-    ).await?;
-    Ok(SnapshotWriteCondition::from_revision(revision))
+    claim_collab_snapshot(&self.pg_pool, workspace_id, object_id, &collab_type).await
   }
 
   pub async fn upsert_snapshot(
@@ -112,10 +110,9 @@ impl CollabDiskCache {
       return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
     }
 
-    let expected = match condition {
-      SnapshotWriteCondition::Missing => None,
-      SnapshotWriteCondition::Revision(revision) => Some(revision),
-      SnapshotWriteCondition::Legacy => unreachable!(),
+    let (expected, token) = match condition {
+      SnapshotWriteCondition::Claimed { revision, token } => (revision, token),
+      _ => return Err(AppError::Internal(anyhow!("Snapshot has no database claim"))),
     };
     let mut tx = self.pg_pool.begin().await?;
     let current = collab_write_revision(
@@ -126,7 +123,7 @@ impl CollabDiskCache {
     }
     Self::write_versioned_with_transaction(
       workspace_id, uid, params, &mut tx, self.s3.clone(),
-      self.s3_collab_threshold, &self.metrics, expected,
+      self.s3_collab_threshold, &self.metrics, expected, Some(token),
     ).await?;
     tokio::time::timeout(Duration::from_secs(10), tx.commit())
       .await
@@ -190,7 +187,7 @@ impl CollabDiskCache {
         transaction.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
       ).await?;
       return Self::write_versioned_with_transaction(
-        workspace_id, uid, params, transaction, s3, s3_collab_threshold, metrics, expected,
+        workspace_id, uid, params, transaction, s3, s3_collab_threshold, metrics, expected, None,
       ).await;
     }
 
@@ -226,6 +223,7 @@ impl CollabDiskCache {
     s3_collab_threshold: usize,
     metrics: &CollabMetrics,
     expected: Option<i64>,
+    snapshot_claim: Option<Uuid>,
   ) -> AppResult<()> {
     // Match the legacy path's validation before selecting an external blob.
     // Preserve the full encoder payload rather than re-encoding it.
@@ -250,7 +248,17 @@ impl CollabDiskCache {
       metrics.pg_write_collab_count.inc();
       None
     };
-    write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await
+    if let Some(token) = snapshot_claim {
+      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
+    }
+    write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await?;
+    if let Some(token) = snapshot_claim {
+      // The payload CAS may have waited for a conflicting row lock. Check
+      // the deadline once more while the claim is still locked; on failure
+      // the caller rolls back the entire snapshot transaction.
+      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
+    }
+    Ok(())
   }
 
   #[instrument(level = "trace", skip_all)]
@@ -397,7 +405,12 @@ impl CollabDiskCache {
   ) -> AppResult<(Rid, EncodedCollab)> {
     let encoded = encode_collab_from_bytes_with_thread_pool(&self.thread_pool, data).await?;
     self.metrics.pg_read_collab_count.inc();
-    Ok((Rid::new(updated_at.timestamp_millis() as u64, 0), encoded))
+    let rid = if Self::versioned_writes_enabled() {
+      Rid::default()
+    } else {
+      Rid::new(updated_at.timestamp_millis() as u64, 0)
+    };
+    Ok((rid, encoded))
   }
 
   async fn read_storage_record(

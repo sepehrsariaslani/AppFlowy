@@ -372,6 +372,70 @@ where
   }
 }
 
+/// Issue a database-authoritative claim before reading/replaying a snapshot.
+/// Any newer claim for the same object supersedes this one, even if it has
+/// not committed a snapshot yet. Expiry uses the database clock.
+pub async fn claim_collab_snapshot(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  collab_type: &CollabType,
+) -> AppResult<crate::collab::SnapshotWriteCondition> {
+  let mut tx = pool.begin().await?;
+  let token = Uuid::new_v4();
+  sqlx::query(
+    r#"
+      INSERT INTO af_collab_snapshot_claim (workspace_id, object_id, token, expires_at)
+      VALUES ($1, $2, $3, clock_timestamp() + interval '60 seconds')
+      ON CONFLICT (workspace_id, object_id) DO UPDATE
+      SET token = excluded.token, expires_at = clock_timestamp() + interval '60 seconds'
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(token)
+  .execute(tx.deref_mut())
+  .await?;
+  let revision = collab_write_revision(
+    tx.deref_mut(), workspace_id, object_id, collab_type, true,
+  ).await?;
+  tx.commit().await?;
+  Ok(crate::collab::SnapshotWriteCondition::Claimed { revision, token })
+}
+
+/// Validate the claim under a database row lock after external upload and
+/// before the snapshot CAS. A concurrent claimant must wait for this
+/// transaction to commit or roll back. This is not a Redis-generation fence.
+pub async fn lock_collab_snapshot_claim(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  token: &Uuid,
+) -> AppResult<()> {
+  let owner: Option<Uuid> = sqlx::query_scalar(
+    "SELECT token FROM af_collab_snapshot_claim WHERE workspace_id = $1 AND object_id = $2 FOR UPDATE",
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .fetch_optional(tx.deref_mut())
+  .await?;
+  if owner != Some(*token) {
+    return Err(AppError::Internal(anyhow!("Snapshot claim superseded")));
+  }
+  // Evaluate expiry after acquiring the row lock, not before waiting for it.
+  let valid: bool = sqlx::query_scalar(
+    "SELECT expires_at > clock_timestamp() FROM af_collab_snapshot_claim WHERE workspace_id = $1 AND object_id = $2",
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .fetch_one(tx.deref_mut())
+  .await?;
+  if !valid {
+    return Err(AppError::Internal(anyhow!("Snapshot claim expired")));
+  }
+  Ok(())
+}
+
 /// Install an uploaded immutable reference (or inline data) only when the
 /// observed database revision is unchanged. The S3 upload must already have
 /// succeeded. A conflict leaves an unreferenced object, never deletes it.

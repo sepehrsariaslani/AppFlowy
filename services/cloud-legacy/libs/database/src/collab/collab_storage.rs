@@ -20,6 +20,7 @@ pub enum SnapshotWriteCondition {
   Legacy,
   Missing,
   Revision(i64),
+  Claimed { revision: Option<i64>, token: Uuid },
 }
 
 impl SnapshotWriteCondition {
