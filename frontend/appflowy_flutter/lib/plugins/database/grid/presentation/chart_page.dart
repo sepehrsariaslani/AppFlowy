@@ -500,6 +500,38 @@ class _ChartPageState extends State<ChartPage> {
           groups,
           numbers,
         );
+        Future<void> pickDateRangeStart() async {
+          final validPickerRange = draft.dateRangeValid;
+          final selected = await showAppFlowyDatePicker(
+            context: context,
+            initialDate: draft.dateRangeStart ??
+                draft.dateRangeEnd ??
+                DateTime.now(),
+            firstDate: DateTime(1900),
+            lastDate: validPickerRange
+                ? draft.dateRangeEnd ?? DateTime(2100, 12, 31)
+                : DateTime(2100, 12, 31),
+          );
+          if (!context.mounted || selected == null) return;
+          update(() => draft = draft.copyWith(dateRangeStart: selected));
+        }
+
+        Future<void> pickDateRangeEnd() async {
+          final validPickerRange = draft.dateRangeValid;
+          final selected = await showAppFlowyDatePicker(
+            context: context,
+            initialDate: draft.dateRangeEnd ??
+                draft.dateRangeStart ??
+                DateTime.now(),
+            firstDate: validPickerRange
+                ? draft.dateRangeStart ?? DateTime(1900)
+                : DateTime(1900),
+            lastDate: DateTime(2100, 12, 31),
+          );
+          if (!context.mounted || selected == null) return;
+          update(() => draft = draft.copyWith(dateRangeEnd: selected));
+        }
+
         return AlertDialog(title: Text('databaseChart.settingsTitle'.tr()), content: SizedBox(
           width: math.min(420, MediaQuery.sizeOf(context).width - 48).toDouble(),
           child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -519,6 +551,81 @@ class _ChartPageState extends State<ChartPage> {
               if (date) select<DatabaseChartDateBucket>('databaseChart.dateBucket'.tr(), draft.dateBucket,
                 [for (final bucket in DatabaseChartDateBucket.values) DropdownMenuItem(value: bucket, child: Text('databaseChart.dateBucket_${bucket.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(dateBucket: v)); }),
+              if (date &&
+                  (draft.chartType == DatabaseChartType.bar ||
+                      draft.chartType == DatabaseChartType.line)) ...[
+                section('databaseChart.dateRange'.tr()),
+                OutlinedButton(
+                  onPressed: _canEdit ? pickDateRangeStart : null,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${'databaseChart.dateRangeStart'.tr()}: '
+                          '${draft.dateRangeStart == null ? 'databaseChart.anyDate'.tr() : formatAppFlowyDate(context, draft.dateRangeStart!)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: Directionality.of(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                OutlinedButton(
+                  onPressed: _canEdit ? pickDateRangeEnd : null,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${'databaseChart.dateRangeEnd'.tr()}: '
+                          '${draft.dateRangeEnd == null ? 'databaseChart.anyDate'.tr() : formatAppFlowyDate(context, draft.dateRangeEnd!)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: Directionality.of(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (draft.dateRangeStart != null ||
+                    draft.dateRangeEnd != null ||
+                    !draft.dateRangeValid)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      onPressed: _canEdit
+                          ? () => update(() => draft = draft.copyWith(
+                                clearDateRangeStart: true,
+                                clearDateRangeEnd: true,
+                              ))
+                          : null,
+                      icon: const Icon(Icons.restart_alt),
+                      label: Text('databaseChart.resetDateRange'.tr()),
+                    ),
+                  ),
+                if (!draft.dateRangeValid)
+                  Text(
+                    'databaseChart.invalidDateRange'.tr(),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: colors.error),
+                  ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4, top: 2),
+                  child: Text(
+                    'databaseChart.dateRangeHint'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+              ],
               if (!date) select<String>('databaseChart.sort'.tr(), draft.sort,
                 [for (final mode in const ['manual', 'value_desc', 'value_asc', 'label_asc', 'label_desc'])
                   DropdownMenuItem(value: mode, child: Text('databaseChart.sort_$mode'.tr()))],
@@ -739,6 +846,10 @@ class _ChartPageState extends State<ChartPage> {
                   (min != null && max != null && min >= max) || refs.length > 8 || refs.any((v) => v == null || !v.isFinite)) {
                 update(() => rangeError = 'databaseChart.invalidAxisRange'.tr()); return;
               }
+              if (!draft.dateRangeValid) {
+                update(() => rangeError = 'databaseChart.invalidDateRange'.tr());
+                return;
+              }
               Navigator.pop(context, draft.copyWith(axisMin: min, axisMax: max, clearAxisMin: min == null,
                 clearAxisMax: max == null,
                 referenceLines: refs.whereType<double>().toList(),
@@ -757,7 +868,8 @@ class _ChartPageState extends State<ChartPage> {
     final value = _settings.valueFieldId;
     final groupField = groups.firstWhereOrNull((field) => field.id == group);
     final subgroup = _settings.subgroupByFieldId;
-    return (_settings.chartType == DatabaseChartType.number || group == null ||
+    return _settings.dateRangeValid &&
+        (_settings.chartType == DatabaseChartType.number || group == null ||
             groups.any((field) => field.id == group)) &&
         (subgroup == null || !_supportsMultipleSeries ||
             (subgroup != group &&
@@ -771,13 +883,35 @@ class _ChartPageState extends State<ChartPage> {
   Widget _buildInvalidFields(bool editable) => Center(child: Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text('databaseChartFilter.invalidFields'.tr(), textAlign: TextAlign.center),
-      if (editable) TextButton(onPressed: () => unawaited(_saveSettings(_settings.copyWith(
-        clearGroupByFieldId: true,
-        clearSubgroupByFieldId: true,
-        clearValueFieldId: true,
-        additionalMetrics: [],
-      ))), child: Text('databaseChartFilter.resetFields'.tr())),
+      Text(
+        _settings.dateRangeValid
+            ? 'databaseChartFilter.invalidFields'.tr()
+            : 'databaseChart.invalidDateRange'.tr(),
+        textAlign: TextAlign.center,
+      ),
+      if (editable)
+        TextButton(
+          onPressed: () => unawaited(
+            _saveSettings(
+              _settings.dateRangeValid
+                  ? _settings.copyWith(
+                      clearGroupByFieldId: true,
+                      clearSubgroupByFieldId: true,
+                      clearValueFieldId: true,
+                      additionalMetrics: [],
+                    )
+                  : _settings.copyWith(
+                      clearDateRangeStart: true,
+                      clearDateRangeEnd: true,
+                    ),
+            ),
+          ),
+          child: Text(
+            _settings.dateRangeValid
+                ? 'databaseChartFilter.resetFields'.tr()
+                : 'databaseChart.resetDateRange'.tr(),
+          ),
+        ),
     ],
   ));
 
@@ -2131,6 +2265,9 @@ class _ChartPageState extends State<ChartPage> {
     final dateStarts = <String, DateTime>{};
     final categoryColorIdentities = <String, String>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
+    final appliesDateRange = isDate &&
+        (_settings.chartType == DatabaseChartType.bar ||
+            _settings.chartType == DatabaseChartType.line);
     final availableSubgroups = series
         .map((item) => item.subgroupIdentity)
         .whereType<String>()
@@ -2140,6 +2277,9 @@ class _ChartPageState extends State<ChartPage> {
       final values = _cellValuesByRowId[row.rowId];
       if (values == null) continue;
       final category = values[groupField.id];
+      if (appliesDateRange && !_isWithinSelectedDateRange(category)) {
+        continue;
+      }
       final rowSubgroupIdentities = <String>{};
       if (subgroupField != null) {
         final subgroupValue = values[subgroupField.id];
@@ -2212,6 +2352,8 @@ class _ChartPageState extends State<ChartPage> {
         dateStarts: dateStarts,
         categoryColorIdentities: categoryColorIdentities,
         seriesCount: series.length,
+        rangeStart: appliesDateRange ? _settings.dateRangeStart : null,
+        rangeEnd: appliesDateRange ? _settings.dateRangeEnd : null,
       );
       sorted = totals.entries.toList();
       sorted.sort((a, b) => dateOrder[a.key]!.compareTo(dateOrder[b.key]!));
@@ -2259,8 +2401,33 @@ class _ChartPageState extends State<ChartPage> {
         cumulativeValuesByKey[entry.key] = currentValues;
       }
     }
-    _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
-        _ChartPoint(
+    _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) {
+      final bucketStart = dateStarts[entry.key];
+      var geometryStart = bucketStart;
+      var geometryEnd = bucketStart == null
+          ? null
+          : _nextDateBucketStart(context, bucketStart);
+      if (appliesDateRange && bucketStart != null && geometryEnd != null) {
+        final rangeStart = _settings.dateRangeStart;
+        final rangeEnd = _settings.dateRangeEnd;
+        final rangeEndExclusive = rangeEnd == null
+            ? null
+            : DateTime(rangeEnd.year, rangeEnd.month, rangeEnd.day + 1);
+        if (rangeStart != null && rangeStart.isAfter(geometryStart!)) {
+          geometryStart = rangeStart;
+        }
+        if (rangeEndExclusive != null &&
+            rangeEndExclusive.isBefore(geometryEnd)) {
+          geometryEnd = rangeEndExclusive;
+        }
+      }
+      final dateStartPosition =
+          geometryStart?.millisecondsSinceEpoch.toDouble();
+      final dateEndPosition = geometryEnd?.millisecondsSinceEpoch.toDouble();
+      final datePosition = dateStartPosition == null || dateEndPosition == null
+          ? null
+          : (dateStartPosition + dateEndPosition) / 2;
+      return _ChartPoint(
           entry.key,
           [
             for (final value in
@@ -2272,20 +2439,11 @@ class _ChartPageState extends State<ChartPage> {
             categoryColorIdentities[entry.key] ?? 'label:${entry.key}',
           ),
           rowIds: members[entry.key] ?? const {},
-          dateStartPosition:
-              dateStarts[entry.key]?.millisecondsSinceEpoch.toDouble(),
-          dateEndPosition: dateStarts[entry.key] == null
-              ? null
-              : _nextDateBucketStart(context, dateStarts[entry.key]!)
-                  .millisecondsSinceEpoch
-                  .toDouble(),
-          datePosition: dateStarts[entry.key] == null
-              ? null
-              : (dateStarts[entry.key]!.millisecondsSinceEpoch +
-                      _nextDateBucketStart(context, dateStarts[entry.key]!)
-                          .millisecondsSinceEpoch) /
-                  2,
+          dateStartPosition: dateStartPosition,
+          dateEndPosition: dateEndPosition,
+          datePosition: datePosition,
         );
+    }
     final List<_ChartPoint> points;
     final categoryLimit = _settings.chartType == DatabaseChartType.donut
         ? 12
@@ -2481,15 +2639,33 @@ class _ChartPageState extends State<ChartPage> {
     BuildContext context,
     Object? value,
   ) {
+    final date = _dateValue(value);
+    return date == null ? null : _dateBucket(context, date);
+  }
+
+  DateTime? _dateValue(Object? value) {
     if (value is! DateCellDataPB || !value.hasTimestamp()) return null;
     try {
-      final date = DateTime.fromMillisecondsSinceEpoch(
+      return DateTime.fromMillisecondsSinceEpoch(
         value.timestamp.toInt() * 1000,
       );
-      return _dateBucket(context, date);
     } catch (_) {
       return null;
     }
+  }
+
+  bool _isWithinSelectedDateRange(Object? value) {
+    final start = _settings.dateRangeStart;
+    final end = _settings.dateRangeEnd;
+    if (start == null && end == null) return true;
+    final date = _dateValue(value);
+    if (date == null) return false;
+    if (start != null && date.isBefore(start)) return false;
+    if (end != null &&
+        !date.isBefore(DateTime(end.year, end.month, end.day + 1))) {
+      return false;
+    }
+    return true;
   }
 
   ({String label, int order, String colorIdentity, DateTime start}) _dateBucket(
@@ -2589,11 +2765,18 @@ class _ChartPageState extends State<ChartPage> {
     required Map<String, DateTime> dateStarts,
     required Map<String, String> categoryColorIdentities,
     required int seriesCount,
+    DateTime? rangeStart,
+    DateTime? rangeEnd,
   }) {
     if (dateStarts.isEmpty) return;
     final existing = dateStarts.values.toList()..sort();
-    final first = existing.first;
-    final last = existing.last;
+    final first = rangeStart == null
+        ? existing.first
+        : _dateBucket(context, rangeStart).start;
+    final last = rangeEnd == null
+        ? existing.last
+        : _dateBucket(context, rangeEnd).start;
+    if (last.isBefore(first)) return;
     var windowStart = last;
     for (var index = 1; index < databaseChartMaxVisibleGroups; index++) {
       final previous = _previousDateBucketStart(context, windowStart);
@@ -2744,6 +2927,12 @@ class _ChartPageState extends State<ChartPage> {
     _syncCellListeners(state, readFields);
     final signature = [
       _settings.chartType.name,
+      _settings.dateRangeStart == null
+          ? ''
+          : chartDateString(_settings.dateRangeStart!),
+      _settings.dateRangeEnd == null
+          ? ''
+          : chartDateString(_settings.dateRangeEnd!),
       jsonEncode(_settings.filters.toJson()),
       groupField?.id ?? '',
       subgroupField?.id ?? '',
@@ -2899,6 +3088,7 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
+    if (!nextSettings.dateRangeValid) return;
     if (nextSettings.cumulative && nextSettings.stacked) {
       nextSettings = nextSettings.copyWith(cumulative: false);
     }
@@ -2914,7 +3104,8 @@ class _ChartPageState extends State<ChartPage> {
       nextSettings = nextSettings.copyWith(cumulative: false);
     }
     if (_isSavingSettings || !_canEdit) return;
-    if (jsonEncode(nextSettings.toJson()) == jsonEncode(_settings.toJson())) {
+    if (nextSettings.dateRangeValid == _settings.dateRangeValid &&
+        jsonEncode(nextSettings.toJson()) == jsonEncode(_settings.toJson())) {
       return;
     }
     final previousSettings = _settings;
@@ -2981,6 +3172,12 @@ class _ChartPageState extends State<ChartPage> {
         }
         if (nextSettings.subgroupByFieldId == null) {
           merged.remove('subgroup_by_field_id');
+        }
+        if (nextSettings.dateRangeStart == null) {
+          merged.remove('date_range_start');
+        }
+        if (nextSettings.dateRangeEnd == null) {
+          merged.remove('date_range_end');
         }
         if (nextSettings.valueFieldId == null) {
           merged.remove('value_field_id');

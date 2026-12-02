@@ -64,6 +64,10 @@ enum DatabaseChartDonutDataLabelMode {
   categoryAndPercentage,
 }
 
+DateTime? _chartDateOnly(DateTime? value) => value == null
+    ? null
+    : DateTime(value.year, value.month, value.day);
+
 extension DatabaseChartDonutPaletteOffset on DatabaseChartDonutPalette {
   int get colorOffset => switch (this) {
         DatabaseChartDonutPalette.primary => 0,
@@ -108,6 +112,9 @@ class ChartViewSettings {
   const ChartViewSettings({
     this.groupByFieldId,
     this.subgroupByFieldId,
+    this.dateRangeStart,
+    this.dateRangeEnd,
+    this.dateRangeValid = true,
     this.valueFieldId,
     this.chartType = DatabaseChartType.bar,
     this.aggregation = DatabaseChartAggregation.sum,
@@ -154,9 +161,28 @@ class ChartViewSettings {
   }
 
   factory ChartViewSettings.fromJson(Object? settings) {
-    if (settings is! Map) return const ChartViewSettings();
+    if (settings == null) return const ChartViewSettings();
+    if (settings is! Map) {
+      // A malformed settings payload may contain an unreadable date range.
+      // Do not turn it into an unbounded chart by silently using defaults.
+      return const ChartViewSettings(dateRangeValid: false);
+    }
     final groupByFieldId = settings['group_by_field_id'];
     final subgroupByFieldId = settings['subgroup_by_field_id'];
+    final rawDateRangeStart = settings['date_range_start'];
+    final rawDateRangeEnd = settings['date_range_end'];
+    final dateRangeStart = rawDateRangeStart is String
+        ? chartFilterDate(rawDateRangeStart)
+        : null;
+    final dateRangeEnd = rawDateRangeEnd is String
+        ? chartFilterDate(rawDateRangeEnd)
+        : null;
+    final dateRangeValid =
+        (rawDateRangeStart == null || dateRangeStart != null) &&
+            (rawDateRangeEnd == null || dateRangeEnd != null) &&
+            (dateRangeStart == null ||
+                dateRangeEnd == null ||
+                !dateRangeStart.isAfter(dateRangeEnd));
     final valueFieldId = settings['value_field_id'];
     final chartType = DatabaseChartType.values.firstWhere(
       (candidate) => candidate.name == settings['chart_type'],
@@ -171,77 +197,84 @@ class ChartViewSettings {
         if (metric != null && seen.add(metric.fieldId)) metrics.add(metric);
         if (metrics.length == 3) break;
       }
-      return ChartViewSettings(
-        additionalMetrics: List.unmodifiable(metrics),
-        filters: ChartFilterSettings.fromJson(settings['filters']),
-        horizontal: settings['horizontal'] == true,
-        axisMin: _finite(settings['axis_min']),
-        axisMax: _finite(settings['axis_max']),
-        referenceLines: settings['reference_lines'] is List ? (settings['reference_lines'] as List).map(_finite).whereType<double>().take(8).toList() : const [],
-        showValues: settings['show_values'] == true,
-        showLegend: settings['show_legend'] != false,
-        omitZero: settings['omit_zero'] == true,
-        sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
-        groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
-        subgroupByFieldId:
-            subgroupByFieldId is String ? subgroupByFieldId : null,
-        valueFieldId: valueFieldId is String ? valueFieldId : null,
-        chartType: chartType,
-        aggregation: DatabaseChartAggregation.values.firstWhere(
-          (candidate) => candidate.name == settings['aggregation'],
-          orElse: () => DatabaseChartAggregation.sum,
-        ),
-        dateBucket: DatabaseChartDateBucket.values.firstWhere(
-          (candidate) => candidate.name == settings['date_bucket'],
-          orElse: () => DatabaseChartDateBucket.month,
-        ),
-        donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
-          (candidate) => candidate.name == settings['donut_hole_size'],
-          orElse: () => DatabaseChartDonutHoleSize.medium,
-        ),
-        donutPalette: DatabaseChartDonutPalette.values.firstWhere(
-          (candidate) => candidate.name == settings['donut_palette'],
-          orElse: () => DatabaseChartDonutPalette.primary,
-        ),
-        donutCategoryOrder: parseDonutCategoryOrder(
-          settings['donut_category_order'],
-        ),
-        donutCategoryColors: parseDonutCategoryColors(
-          settings['donut_category_colors'],
-        ),
-        seriesColors: parseChartSeriesColors(settings['series_colors']),
-        hiddenSeriesKeys: _parseStringList(
-          settings['hidden_series_keys'],
-          limit: databaseChartMaxHiddenSeries,
-        ),
-        hiddenGroupKeys: _parseStringList(
-          settings['hidden_group_keys'] ??
-              settings['hidden_donut_category_keys'],
-          limit: databaseChartMaxVisibleGroups,
-        ),
-        chartHeight: DatabaseChartHeight.values.firstWhere(
-          (candidate) => candidate.name == settings['chart_height'],
-          orElse: () => DatabaseChartHeight.medium,
-        ),
-        xAxisName: _nonEmptyString(settings['x_axis_name']),
-        yAxisName: _nonEmptyString(settings['y_axis_name']),
-        showGridLines: settings['show_grid_lines'] != false,
-        donutDataLabelMode: DatabaseChartDonutDataLabelMode.values.firstWhere(
-          (candidate) => candidate.name == settings['donut_data_label_mode'],
-          orElse: () => DatabaseChartDonutDataLabelMode.percentage,
-        ),
-        showDonutTotalInCenter:
-            settings['show_donut_total_in_center'] == true,
-        smoothLine: settings['smooth_line'] == true,
-        gradientArea: settings['gradient_area'] == true,
-        colorByValue: settings['color_by_value'] == true,
-        cumulative: settings['cumulative'] == true,
-        stacked: settings['stacked'] == true && settings['cumulative'] != true,
-      );
+    }
+    return ChartViewSettings(
+      additionalMetrics: List.unmodifiable(metrics),
+      filters: ChartFilterSettings.fromJson(settings['filters']),
+      horizontal: settings['horizontal'] == true,
+      axisMin: _finite(settings['axis_min']),
+      axisMax: _finite(settings['axis_max']),
+      referenceLines: settings['reference_lines'] is List ? (settings['reference_lines'] as List).map(_finite).whereType<double>().take(8).toList() : const [],
+      showValues: settings['show_values'] == true,
+      showLegend: settings['show_legend'] != false,
+      omitZero: settings['omit_zero'] == true,
+      sort: const {'value_desc', 'value_asc', 'label_asc', 'label_desc', 'manual'}.contains(settings['sort']) ? settings['sort'] as String : (chartType == DatabaseChartType.line ? 'manual' : 'value_desc'),
+      groupByFieldId: groupByFieldId is String ? groupByFieldId : null,
+      subgroupByFieldId:
+          subgroupByFieldId is String ? subgroupByFieldId : null,
+      dateRangeStart: dateRangeStart,
+      dateRangeEnd: dateRangeEnd,
+      dateRangeValid: dateRangeValid,
+      valueFieldId: valueFieldId is String ? valueFieldId : null,
+      chartType: chartType,
+      aggregation: DatabaseChartAggregation.values.firstWhere(
+        (candidate) => candidate.name == settings['aggregation'],
+        orElse: () => DatabaseChartAggregation.sum,
+      ),
+      dateBucket: DatabaseChartDateBucket.values.firstWhere(
+        (candidate) => candidate.name == settings['date_bucket'],
+        orElse: () => DatabaseChartDateBucket.month,
+      ),
+      donutHoleSize: DatabaseChartDonutHoleSize.values.firstWhere(
+        (candidate) => candidate.name == settings['donut_hole_size'],
+        orElse: () => DatabaseChartDonutHoleSize.medium,
+      ),
+      donutPalette: DatabaseChartDonutPalette.values.firstWhere(
+        (candidate) => candidate.name == settings['donut_palette'],
+        orElse: () => DatabaseChartDonutPalette.primary,
+      ),
+      donutCategoryOrder: parseDonutCategoryOrder(
+        settings['donut_category_order'],
+      ),
+      donutCategoryColors: parseDonutCategoryColors(
+        settings['donut_category_colors'],
+      ),
+      seriesColors: parseChartSeriesColors(settings['series_colors']),
+      hiddenSeriesKeys: _parseStringList(
+        settings['hidden_series_keys'],
+        limit: databaseChartMaxHiddenSeries,
+      ),
+      hiddenGroupKeys: _parseStringList(
+        settings['hidden_group_keys'] ??
+            settings['hidden_donut_category_keys'],
+        limit: databaseChartMaxVisibleGroups,
+      ),
+      chartHeight: DatabaseChartHeight.values.firstWhere(
+        (candidate) => candidate.name == settings['chart_height'],
+        orElse: () => DatabaseChartHeight.medium,
+      ),
+      xAxisName: _nonEmptyString(settings['x_axis_name']),
+      yAxisName: _nonEmptyString(settings['y_axis_name']),
+      showGridLines: settings['show_grid_lines'] != false,
+      donutDataLabelMode: DatabaseChartDonutDataLabelMode.values.firstWhere(
+        (candidate) => candidate.name == settings['donut_data_label_mode'],
+        orElse: () => DatabaseChartDonutDataLabelMode.percentage,
+      ),
+      showDonutTotalInCenter:
+          settings['show_donut_total_in_center'] == true,
+      smoothLine: settings['smooth_line'] == true,
+      gradientArea: settings['gradient_area'] == true,
+      colorByValue: settings['color_by_value'] == true,
+      cumulative: settings['cumulative'] == true,
+      stacked: settings['stacked'] == true && settings['cumulative'] != true,
+    );
   }
 
   final String? groupByFieldId;
   final String? subgroupByFieldId;
+  final DateTime? dateRangeStart;
+  final DateTime? dateRangeEnd;
+  final bool dateRangeValid;
   final String? valueFieldId;
   final DatabaseChartType chartType;
   final DatabaseChartAggregation aggregation;
@@ -286,6 +319,10 @@ class ChartViewSettings {
     bool clearGroupByFieldId = false,
     String? subgroupByFieldId,
     bool clearSubgroupByFieldId = false,
+    DateTime? dateRangeStart,
+    bool clearDateRangeStart = false,
+    DateTime? dateRangeEnd,
+    bool clearDateRangeEnd = false,
     String? valueFieldId,
     bool clearValueFieldId = false,
     DatabaseChartType? chartType,
@@ -330,6 +367,28 @@ class ChartViewSettings {
         subgroupByFieldId: clearSubgroupByFieldId
             ? null
             : subgroupByFieldId ?? this.subgroupByFieldId,
+        dateRangeStart: clearDateRangeStart
+            ? null
+            : _chartDateOnly(dateRangeStart ?? this.dateRangeStart),
+        dateRangeEnd: clearDateRangeEnd
+            ? null
+            : _chartDateOnly(dateRangeEnd ?? this.dateRangeEnd),
+        dateRangeValid: (() {
+          final nextStart = clearDateRangeStart
+              ? null
+              : _chartDateOnly(dateRangeStart ?? this.dateRangeStart);
+          final nextEnd = clearDateRangeEnd
+              ? null
+              : _chartDateOnly(dateRangeEnd ?? this.dateRangeEnd);
+          final rangeChanged = clearDateRangeStart ||
+              clearDateRangeEnd ||
+              dateRangeStart != null ||
+              dateRangeEnd != null;
+          if (!rangeChanged) return dateRangeValid;
+          return nextStart == null ||
+              nextEnd == null ||
+              !nextStart.isAfter(nextEnd);
+        })(),
         valueFieldId:
             clearValueFieldId ? null : valueFieldId ?? this.valueFieldId,
         chartType: chartType ?? this.chartType,
@@ -371,6 +430,10 @@ class ChartViewSettings {
         if (groupByFieldId != null) 'group_by_field_id': groupByFieldId,
         if (subgroupByFieldId != null)
           'subgroup_by_field_id': subgroupByFieldId,
+        if (dateRangeStart != null)
+          'date_range_start': chartDateString(dateRangeStart!),
+        if (dateRangeEnd != null)
+          'date_range_end': chartDateString(dateRangeEnd!),
         if (valueFieldId != null) 'value_field_id': valueFieldId,
         'chart_type': chartType.name,
         'aggregation': aggregation.name,
