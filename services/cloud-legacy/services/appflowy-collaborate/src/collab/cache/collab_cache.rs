@@ -336,13 +336,17 @@ impl CollabCache {
     )?
     .ok_or_else(|| AppError::Internal(anyhow!("folder replay produced no state")))?;
     // Equal insert clocks and delete ranges alone do not prove that content
-    // for the same client IDs is identical. Require the encoded result of the
-    // merge to match the independently replayed stream byte-for-byte, and
-    // return the latter. Encoding differences may conservatively reject an
-    // equivalent state; this is not proof of snapshot or stream provenance.
-    if candidate.state_vector != stream_state.state_vector
-      || candidate.doc_state != stream_state.doc_state
-    {
+    // for the same client IDs is identical. Compare decoded structures rather
+    // than their bytes: Yrs does not promise a canonical map iteration order.
+    // Different block representations may still reject an equivalent state;
+    // equality is not proof of snapshot or stream provenance.
+    let merged_vector = StateVector::decode_v1(&candidate.state_vector)
+      .map_err(|error| AppError::Internal(anyhow!("invalid merged vector: {}", error)))?;
+    let merged_update = Update::decode_v1(&candidate.doc_state)
+      .map_err(|error| AppError::Internal(anyhow!("invalid merged state: {}", error)))?;
+    let stream_update = Update::decode_v1(&stream_state.doc_state)
+      .map_err(|error| AppError::Internal(anyhow!("invalid stream state: {}", error)))?;
+    if merged_vector != stream_vector || merged_update != stream_update {
       return Ok(None);
     }
     Folder::from_collab_doc_state(
