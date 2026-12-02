@@ -29,6 +29,7 @@
 
 - وب از کلید Flutter یعنی `appflowy_list_view_settings` در `View.extra` استفاده می‌کند؛ تراکم compact/comfortable و پیش‌نمایش none/cover/content/image per-view هستند. ذخیره metadata تازه را می‌خواند، کلیدهای ناشناخته را حفظ می‌کند و چیزی را مهاجرت نمی‌دهد.
 - content/image تنها نزدیک viewport سند را با درخواست سرور می‌خوانند؛ excerpt تا ۱۲۰ بلوک/۲۴۰ نویسه محدود است، اولین تصویر سند در حالت image می‌آید و در نبود تصویر متن fallback نمایش داده می‌شود. cover از جلد ردیف استفاده می‌کند. fa/en و RTL در این رابط موجودند.
+- انتخاب `color_field_id` اکنون در تنظیمات وب نیز هست؛ propertyهای غیرعنوان Select/Multi-select پذیرفته می‌شوند و اولین option موجود مثل Flutter tint می‌دهد. سبک از block/surface tokenهای semantic theme استفاده می‌کند و مقدار سلول را تغییر نمی‌دهد. CAS واقعی بین PATCH وب و Flutter هنوز وجود ندارد.
 - کلیدهای ترجمه و JSON معتبرند و `git diff --check` موفق شد؛ تست/build و QA اجرایی/بصری اجرا نشده‌اند. QA revoke در حین بازبودن نما، همگام‌سازی چنددستگاهی، تم روشن/تاریک و بومی‌سازی کامل همچنان باز است.
 
 

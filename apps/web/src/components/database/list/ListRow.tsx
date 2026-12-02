@@ -3,14 +3,19 @@ import { useTranslation } from 'react-i18next';
 
 import {
   FieldType,
+  parseSelectOptionTypeOptions,
+  SelectOptionColor,
   useCellSelector,
   useDatabaseContext,
+  useFieldSelector,
   useIsRowLoaded,
   useReadOnly,
   useRowCommentCount,
   useRowMetaSelector,
 } from '@/application/database-yjs';
+import { boardColumnTint } from '@/application/database-yjs/board-column-color';
 import type { Column, Row } from '@/application/database-yjs';
+import { YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/doc.svg';
 import { ReactComponent as CommentIcon } from '@/assets/icons/titlebar_comment.svg';
 import { Cell } from '@/components/database/components/cell/Cell';
@@ -36,6 +41,8 @@ import type { ListCardPreviewMode, ListRowDensity } from '@/application/database
 
 // Static, so the per-row re-renders skip it.
 const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 rtl:mr-0 rtl:ml-1 h-5 w-5 shrink-0 text-icon-secondary' />;
+// Flutter row tint currently resolves the first nine select colours to theme tints.
+const LIST_ROW_TINT_COLORS = new Set<string>(Object.values(SelectOptionColor).slice(0, 9));
 
 // Desktop desktopListCardCellStyleMap: caption.standard (12/18) in text-primary.
 const listCellStyle: CSSProperties = {
@@ -167,9 +174,14 @@ export interface ListRowProps {
   rowOrders: Row[];
   previewMode?: ListCardPreviewMode;
   rowDensity?: ListRowDensity;
+  colorFieldId?: string;
 }
 
-export const ListRow = memo(function ListRow({
+interface ListRowContentProps extends ListRowProps {
+  rowTint?: string;
+}
+
+function ListRowContent({
   fields,
   groupFieldId,
   groupId,
@@ -179,7 +191,8 @@ export const ListRow = memo(function ListRow({
   rowOrders,
   previewMode = 'content',
   rowDensity = 'compact',
-}: ListRowProps) {
+  rowTint,
+}: ListRowContentProps) {
   const { t } = useTranslation();
   const rowRef = useRef<HTMLDivElement | null>(null);
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
@@ -223,7 +236,11 @@ export const ListRow = memo(function ListRow({
   return (
     <>
       <div
-        className={cn('group/list-row relative flex w-full min-w-0 items-center', dnd.dragging && 'opacity-40')}
+        className={cn(
+          'group/list-row relative flex w-full min-w-0 items-center',
+          rowTint && 'rounded-300',
+          dnd.dragging && 'opacity-40'
+        )}
         data-layout={layout}
         data-row-id={rowId}
         data-testid={`list-row-${rowId}`}
@@ -233,6 +250,7 @@ export const ListRow = memo(function ListRow({
           contentVisibility: 'auto',
           containIntrinsicSize: `auto ${minRowHeight + (showPreview ? 72 : 0)}px`,
           minHeight: minRowHeight,
+          backgroundColor: rowTint,
         }}
       >
         <button
@@ -323,6 +341,42 @@ export const ListRow = memo(function ListRow({
       {dnd.clearSortsDialog}
     </>
   );
+}
+
+function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
+  const { field, clock } = useFieldSelector(props.colorFieldId);
+  const cell = useCellSelector({ fieldId: props.colorFieldId, rowId: props.rowId });
+  const rowTint = useMemo(() => {
+    void clock;
+    if (!field) return undefined;
+
+    const fieldType = Number(field.get(YjsDatabaseKey.type));
+
+    if (fieldType !== FieldType.SingleSelect && fieldType !== FieldType.MultiSelect) return undefined;
+
+    const selectedIds = typeof cell?.data === 'string' ? cell.data.split(',').filter(Boolean) : [];
+
+    if (selectedIds.length === 0) return undefined;
+
+    const options = parseSelectOptionTypeOptions(field, fieldType).options ?? [];
+    const optionsById = new Map(options.map((option) => [option.id, option] as const));
+    const selectedOption = selectedIds.map((id) => optionsById.get(id)).find(Boolean);
+    if (!selectedOption || !LIST_ROW_TINT_COLORS.has(selectedOption.color)) return undefined;
+
+    const background = boardColumnTint(selectedOption.color)?.background;
+
+    return background ? `color-mix(in srgb, ${background} 25%, var(--surface-primary))` : undefined;
+  }, [cell, clock, field]);
+
+  return <ListRowContent {...props} rowTint={rowTint} />;
+}
+
+export const ListRow = memo(function ListRow(props: ListRowProps) {
+  if (props.colorFieldId) {
+    return <ColoredListRow {...props} colorFieldId={props.colorFieldId} />;
+  }
+
+  return <ListRowContent {...props} />;
 });
 
 export default ListRow;

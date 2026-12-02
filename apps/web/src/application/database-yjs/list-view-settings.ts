@@ -12,7 +12,9 @@ export interface ListViewSettings {
   colorFieldId?: string;
 }
 
-export type ListViewSettingsChanges = Partial<ListViewSettings>;
+export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId'>> & {
+  colorFieldId?: string | null;
+};
 
 export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
   rowDensity: 'compact',
@@ -143,7 +145,16 @@ export function useUpdateListViewSettings() {
         if (!view) throw new Error('List view could not be loaded');
 
         const latestSettings = parseListViewSettings(view.extra);
-        const mergedSettings = { ...latestSettings, ...changes };
+        const { colorFieldId: changedColorFieldId, ...otherChanges } = changes;
+        const mergedSettings = { ...latestSettings, ...otherChanges };
+
+        if ('colorFieldId' in changes) {
+          if (typeof changedColorFieldId === 'string' && changedColorFieldId) {
+            mergedSettings.colorFieldId = changedColorFieldId;
+          } else {
+            delete mergedSettings.colorFieldId;
+          }
+        }
         const rawSettings = view.extra?.[EXTRA_KEY];
         const preservedSettings: NonNullable<ViewExtra['appflowy_list_view_settings']> =
           typeof rawSettings === 'object' && rawSettings !== null ? rawSettings : {};

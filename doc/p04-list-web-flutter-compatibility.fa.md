@@ -31,3 +31,9 @@
 ## سازگاری backend داخلی قدیمی
 
 برای جلوگیری از پذیرش بی‌صدای شرط توسط Rust قدیمی، مسیر ذخیرهٔ مشروط metadata از event مجزای UpdateViewExtraIfUnchanged=61 استفاده می‌کند؛ payload بدون expected_extra/extra یا دارای تغییرهای دیگر رد می‌شود و event قدیمی شرط را نمی‌پذیرد. dispatcher قدیمی handler این نام را ندارد؛ خطای decode آن نیز به failure تبدیل می‌شود. codegen هر دو binding/event، تست نسخهٔ مختلط و CAS سروری هنوز بازند. این event فقط قابلیت شرط محلی را تشخیص می‌دهد و مدرک وجود CAS روی سرور یا همگام‌شدن دو مدل List نیست.
+
+## وضعیت اجرایی Web List — ۲ دسامبر ۲۰۲۶
+
+- وب اکنون `appflowy_list_view_settings` را برای تراکم، پیش‌نمایش و `color_field_id` می‌خواند و ذخیره می‌کند؛ این سه مقدار با Flutter در `View.extra` مشترک‌اند. تنظیم رنگ فقط propertyهای غیرعنوان Select/Multi-select را پیشنهاد می‌دهد. نخستین option انتخاب‌شده از semantic tokenهای رنگ استفاده می‌کند؛ cell و schema تغییر نمی‌کنند.
+- ذخیرهٔ وب هنوز از PATCH معمولی extra استفاده می‌کند. queue محلی درخواست‌های همان view را سریالی و metadata تازه را حفظ می‌کند، اما CAS وب/سرور با Flutter نیست؛ تغییر هم‌زمان بین دو client می‌تواند تعارض داشته باشد. کلیدهای `show_icon` و `show_cover` در Yjs وب مستقل‌اند و با Flutter metadata sync نشده‌اند.
+- تست/build و QA واقعی اجرا نشده‌اند؛ برای ادعای parity، تغییر هم‌زمان Web/Flutter، حالت read-only/revoke، fa/en، RTL/LTR و light/dark باید بررسی شود.

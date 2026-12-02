@@ -214,6 +214,7 @@ function ListContent() {
                     key={`${group.id}/${row.id}`}
                     previewMode={listSettings.cardPreview}
                     rowDensity={listSettings.rowDensity}
+                    colorFieldId={listSettings.colorFieldId}
                     reorderable={false}
                     rowId={row.id}
                     rowOrders={rowOrders}
@@ -250,6 +251,7 @@ function ListContent() {
           onDropRow={handleDropRow}
           previewMode={listSettings.cardPreview}
           rowDensity={listSettings.rowDensity}
+          colorFieldId={listSettings.colorFieldId}
           reorderable={!readOnly}
           rowId={row.id}
           rowOrders={rowOrders}

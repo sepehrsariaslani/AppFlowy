@@ -5140,6 +5140,8 @@
       "previewNoText": "No preview text",
       "previewUnavailable": "Preview unavailable",
       "previewLoading": "Loading preview…",
+      "colorByProperty": "Color rows by",
+      "colorByNone": "None",
       "saveFailed": "Could not save List settings"
     }
   },
