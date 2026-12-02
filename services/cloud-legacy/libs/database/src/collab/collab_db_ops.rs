@@ -6,7 +6,7 @@ use database_entity::dto::{
 };
 use shared_entity::dto::workspace_dto::{DatabaseRowUpdatedItem, EmbeddedCollabQuery};
 
-use crate::collab::{partition_key_from_collab_type, SNAPSHOT_PER_HOUR};
+use crate::collab::{partition_key_from_collab_type, AppResult, SNAPSHOT_PER_HOUR};
 use crate::pg_row::AFSnapshotRow;
 use crate::pg_row::{AFCollabData, AFCollabRowMeta};
 use app_error::AppError;
@@ -57,20 +57,24 @@ pub async fn insert_into_af_collab(
     params.updated_at.map(|v| v.timestamp_millis())
   );
 
-  sqlx::query!(
+  let result = sqlx::query(
     r#"
       INSERT INTO af_collab (oid, blob, len, partition_key, owner_uid, workspace_id, updated_at)
       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, NOW())) ON CONFLICT (oid)
-      DO UPDATE SET blob = $2, len = $3, owner_uid = $5, updated_at = COALESCE($7, NOW()) WHERE excluded.workspace_id = af_collab.workspace_id;
+      DO UPDATE SET blob = $2, len = $3, owner_uid = $5, updated_at = COALESCE($7, NOW())
+      WHERE excluded.workspace_id = af_collab.workspace_id
+        AND excluded.partition_key = af_collab.partition_key
+        AND af_collab.deleted_at IS NULL
+        AND af_collab.snapshot_s3_version IS NULL
     "#,
-    params.object_id,
-    params.encoded_collab_v1.as_ref(),
-    params.encoded_collab_v1.len() as i32,
-    partition_key,
-    uid,
-    workspace_id,
-    params.updated_at
   )
+  .bind(params.object_id)
+  .bind(params.encoded_collab_v1.as_ref())
+  .bind(params.encoded_collab_v1.len() as i32)
+  .bind(partition_key)
+  .bind(uid)
+  .bind(workspace_id)
+  .bind(params.updated_at)
   .execute(tx.deref_mut())
   .await.map_err(|err| {
     AppError::Internal(anyhow!(
@@ -78,6 +82,11 @@ pub async fn insert_into_af_collab(
       workspace_id, uid, params.object_id, params.collab_type, err,
     ))
   })?;
+  if result.rows_affected() != 1 {
+    return Err(AppError::Internal(anyhow!(
+      "Collab write rejected: object, workspace, type, deletion or storage version conflict"
+    )));
+  }
 
   Ok(())
 }
@@ -172,21 +181,25 @@ pub async fn insert_into_af_collab_bulk_for_user(
   let uids: Vec<i64> = vec![*uid; object_ids.len()];
   let workspace_ids: Vec<Uuid> = vec![workspace_id; object_ids.len()];
   // Bulk insert into `af_collab` for the provided collab params
-  sqlx::query!(
+  let result = sqlx::query(
       r#"
         INSERT INTO af_collab (oid, blob, len, partition_key, owner_uid, workspace_id, updated_at)
         SELECT * FROM UNNEST($1::uuid[], $2::bytea[], $3::int[], $4::int[], $5::bigint[], $6::uuid[], $7::timestamp with time zone[])
         ON CONFLICT (oid)
-        DO UPDATE SET blob = excluded.blob, len = excluded.len, updated_at = excluded.updated_at where af_collab.workspace_id = excluded.workspace_id
+        DO UPDATE SET blob = excluded.blob, len = excluded.len, updated_at = excluded.updated_at
+        WHERE af_collab.workspace_id = excluded.workspace_id
+          AND af_collab.partition_key = excluded.partition_key
+          AND af_collab.deleted_at IS NULL
+          AND af_collab.snapshot_s3_version IS NULL
       "#,
-      &object_ids,
-      &blobs,
-      &lengths,
-      &partition_keys,
-      &uids,
-      &workspace_ids,
-      &updated_at
     )
+      .bind(&object_ids)
+      .bind(&blobs)
+      .bind(&lengths)
+      .bind(&partition_keys)
+      .bind(&uids)
+      .bind(&workspace_ids)
+      .bind(&updated_at)
       .execute(tx.deref_mut())
       .await
       .map_err(|err| {
@@ -196,6 +209,11 @@ pub async fn insert_into_af_collab_bulk_for_user(
             err
         ))
       })?;
+  if result.rows_affected() != object_ids.len() as u64 {
+    return Err(AppError::Internal(anyhow!(
+      "Bulk collab write rejected one or more objects; transaction must roll back"
+    )));
+  }
 
   Ok(())
 }
@@ -270,6 +288,205 @@ where
   .fetch_one(conn)
   .await?;
   Ok((record.updated_at, record.blob))
+}
+
+/// The database row, not the contents of the bucket, chooses the storage source.
+#[derive(Debug)]
+pub struct CollabStorageRecord {
+  pub updated_at: DateTime<Utc>,
+  pub blob: Vec<u8>,
+  pub deleted_at: Option<DateTime<Utc>>,
+  pub s3_version: Option<Uuid>,
+  pub revision: i64,
+}
+
+impl CollabStorageRecord {
+  pub fn same_external_revision(&self, current: &Self) -> bool {
+    self.blob.is_empty()
+      && current.blob.is_empty()
+      && self.deleted_at.is_none()
+      && current.deleted_at.is_none()
+      && self.revision == current.revision
+      && self.updated_at == current.updated_at
+      && self.s3_version == current.s3_version
+  }
+}
+
+/// Keep versioned keys in a separate namespace from the mutable legacy key.
+/// The UUID is generated once per logical upload; retry only the same bytes.
+pub fn versioned_collab_key(workspace: &Uuid, object: &Uuid, version: &Uuid) -> String {
+  format!("collabs/{}/{}/versions/{}.encoded.zstd", workspace, object, version)
+}
+
+pub async fn select_collab_storage_record(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+  collab_type: &CollabType,
+  object_id: &Uuid,
+) -> Result<CollabStorageRecord, sqlx::Error> {
+  let partition_key = partition_key_from_collab_type(collab_type);
+  let (updated_at, blob, deleted_at, s3_version, revision) = sqlx::query_as(
+    r#"
+      SELECT updated_at, blob, deleted_at, snapshot_s3_version, storage_revision
+      FROM af_collab
+      WHERE workspace_id = $1 AND oid = $2 AND partition_key = $3
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(partition_key)
+  .fetch_one(pool)
+  .await?;
+  Ok(CollabStorageRecord { updated_at, blob, deleted_at, s3_version, revision })
+}
+
+/// Read a write precondition before external I/O. A missing row is different
+/// from an existing row owned by another workspace/type or a tombstone.
+pub async fn collab_write_revision<'a, E>(
+  conn: E,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  collab_type: &CollabType,
+  allow_versioned: bool,
+) -> AppResult<Option<i64>>
+where
+  E: Executor<'a, Database = Postgres>,
+{
+  let row: Option<(Uuid, i32, Option<DateTime<Utc>>, i64, Option<Uuid>)> = sqlx::query_as(
+    "SELECT workspace_id, partition_key, deleted_at, storage_revision, snapshot_s3_version FROM af_collab WHERE oid = $1",
+  )
+  .bind(object_id)
+  .fetch_optional(conn)
+  .await?;
+  match row {
+    None => Ok(None),
+    Some((workspace, partition, deleted, revision, version))
+      if workspace == *workspace_id
+        && partition == partition_key_from_collab_type(collab_type)
+        && deleted.is_none()
+        && (allow_versioned || version.is_none()) =>
+    {
+      Ok(Some(revision))
+    },
+    Some(_) => Err(AppError::Internal(anyhow!("Collab write scope, deletion or storage version conflict"))),
+  }
+}
+
+/// Install an uploaded immutable reference (or inline data) only when the
+/// observed database revision is unchanged. The S3 upload must already have
+/// succeeded. A conflict leaves an unreferenced object, never deletes it.
+/// This CAS covers the upload-to-row window, not the earlier CRDT replay.
+pub async fn write_versioned_collab(
+  tx: &mut Transaction<'_, Postgres>,
+  uid: &i64,
+  workspace_id: &Uuid,
+  params: &CollabParams,
+  version: Option<Uuid>,
+  expected_revision: Option<i64>,
+) -> AppResult<()> {
+  let partition = partition_key_from_collab_type(&params.collab_type);
+  if version.is_some() != params.encoded_collab_v1.is_empty() {
+    return Err(AppError::Internal(anyhow!("Invalid versioned collab storage shape")));
+  }
+  let length = i32::try_from(params.encoded_collab_v1.len())
+    .map_err(|_| AppError::Internal(anyhow!("Collab inline length exceeds database limit")))?;
+  let affected = match expected_revision {
+    Some(revision) => sqlx::query(
+      r#"
+        UPDATE af_collab
+        SET blob = $1, len = $2, owner_uid = $3,
+            updated_at = COALESCE($4, NOW()), snapshot_s3_version = $5
+        WHERE oid = $6 AND workspace_id = $7 AND partition_key = $8
+          AND deleted_at IS NULL AND storage_revision = $9
+      "#,
+    )
+    .bind(params.encoded_collab_v1.as_ref())
+    .bind(length)
+    .bind(uid)
+    .bind(params.updated_at)
+    .bind(version)
+    .bind(params.object_id)
+    .bind(workspace_id)
+    .bind(partition)
+    .bind(revision)
+    .execute(tx.deref_mut())
+    .await?
+    .rows_affected(),
+    None => sqlx::query(
+      r#"
+        INSERT INTO af_collab
+          (oid, blob, len, owner_uid, updated_at, snapshot_s3_version, workspace_id, partition_key)
+        VALUES ($1, $2, $3, $4, COALESCE($5, NOW()), $6, $7, $8)
+        ON CONFLICT (oid) DO NOTHING
+      "#,
+    )
+    .bind(params.object_id)
+    .bind(params.encoded_collab_v1.as_ref())
+    .bind(length)
+    .bind(uid)
+    .bind(params.updated_at)
+    .bind(version)
+    .bind(workspace_id)
+    .bind(partition)
+    .execute(tx.deref_mut())
+    .await?
+    .rows_affected(),
+  };
+  if affected != 1 {
+    return Err(AppError::Internal(anyhow!("Collab storage revision changed; recompute before retry")));
+  }
+  Ok(())
+}
+
+#[cfg(test)]
+mod versioned_storage_tests {
+  use super::*;
+
+  fn placeholder(revision: i64, version: Option<Uuid>) -> CollabStorageRecord {
+    CollabStorageRecord {
+      updated_at: DateTime::from_timestamp_millis(1000).unwrap(),
+      blob: Vec::new(),
+      deleted_at: None,
+      s3_version: version,
+      revision,
+    }
+  }
+
+  #[test]
+  fn equal_timestamp_does_not_hide_revision_change() {
+    let v = Some(Uuid::new_v4());
+    assert!(!placeholder(1, v).same_external_revision(&placeholder(2, v)));
+  }
+
+  #[test]
+  fn different_reference_and_tombstone_are_not_same_snapshot() {
+    let v = Some(Uuid::new_v4());
+    let first = placeholder(1, v);
+    assert!(!first.same_external_revision(&placeholder(1, Some(Uuid::new_v4()))));
+    let mut deleted = placeholder(1, v);
+    deleted.deleted_at = Some(Utc::now());
+    assert!(!first.same_external_revision(&deleted));
+    assert!(first.same_external_revision(&placeholder(1, v)));
+  }
+
+  #[test]
+  fn inline_record_never_matches_an_external_revision() {
+    let v = Some(Uuid::new_v4());
+    let first = placeholder(1, v);
+    let mut inline = placeholder(2, None);
+    inline.blob = vec![1, 2, 3];
+    assert!(!first.same_external_revision(&inline));
+  }
+
+  #[test]
+  fn keys_do_not_alias_other_versions_or_legacy_key() {
+    let w = Uuid::new_v4();
+    let o = Uuid::new_v4();
+    let a = Uuid::new_v4();
+    let b = Uuid::new_v4();
+    assert_ne!(versioned_collab_key(&w, &o, &a), versioned_collab_key(&w, &o, &b));
+    assert_ne!(versioned_collab_key(&w, &o, &a), format!("collabs/{}/{}/encoded_collab.v1.zstd", w, o));
+  }
 }
 
 #[inline]
