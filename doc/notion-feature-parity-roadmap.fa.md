@@ -545,6 +545,13 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - فایل‌های اصلی این برش: `synced_block_source_snapshot.dart`, `synced_block_copy.dart`, `synced_block_component.dart`, `editor_configuration.dart` و ترجمه‌های fa/en؛ inventory data rows ۲۸۹–۲۹۰ و gap/P09 plan به‌روز شدند. تست/analyze/build اجرا یا افزوده نشدند؛ `git diff --check` و بررسی ایستای همین diff انجام می‌شود. QA runtime، دسترس‌پذیری، RTL/LTR و تم روشن/تیره در صف باقی است. P09.01 و ردیف‌های ۲۸۹–۲۹۰ partial هستند.
 - گام امن P09.02: وضعیت بازبینی/انقضای موجود خواندنی باقی می‌ماند، اما تغییرش در Server/Cloud تا تأیید قرارداد owner/effective ACL غیرفعال است؛ در Local فقط با مجوز و وضعیت قفل بارگذاری‌شده فعال است و پیش از write دوباره بررسی می‌شود. این gate سمت client است، ادعای مجوز سرور یا expiry enforcement نیست. تست policy اضافه شد اما اجرا نشده؛ wiki layout، owner identity، sync metadata و QA چندکاربره بازند.
 
+### P09.03 — ارزیابی Cloud و fail-closed بودن تشخیص بخش دسترسی (۲ دسامبر ۲۰۲۶)
+
+- Cloud برای synced block باز نشد: `get_shared_view_details` در adapter فقط endpoint API را فراخوانی می‌کند و قرارداد قابل‌مشاهدهٔ مخزن دربارهٔ ACL مؤثر/ارثی، تازگی، revoke و نسخهٔ deployment مدرکی ندارد. `FolderManager::get_shared_page_details` قبل از refresh ناهمگام Cloud، snapshot SQLite را به caller می‌دهد؛ Local server نیز این endpoint را پشتیبانی نمی‌کند. پاسخ cache‌شده مجوز Cloud محسوب نمی‌شود.
+- `get_shared_view_section` در چرخهٔ والد، self-parent یا عبور از ۲۰ سطح قبلاً `PublicSection` برمی‌گرداند. حالا این وضعیت‌های خراب/نامعلوم خطای داخلی می‌دهند تا caller fail-closed بماند. این اصلاح ACL cache را تازه نمی‌کند و جایگزین مجوز سمت server نیست.
+- synced block همچنان فقط در Local فعال است. owner/member/guest در Cloud، propagation بین دستگاه‌ها، و مجوز خواندن با freshness اثبات‌شده بازند. تست/analyze/build و Cloud QA/deployment verification اجرا نشدند؛ فقط بررسی ایستا و `git diff --check` انجام شد.
+- گیت باز Cloud: backend باید endpoint/version deployment و semantics مجوز مؤثر/ارثی را مستند کند؛ ACL و revoke را با خواندن سند و mirror در یک operation سمت server enforce کند؛ workspace جاری و هویت/نقش غیرمهمان را به‌روز بسنجد؛ و خطای شبکه/cache یا workspace mismatch را deny کند. بعد از اثبات این قرارداد، enable کردن gated Cloud مسیر copy/paste، شروع listener، هر snapshot و unlink نیازمند fresh recheck مشترک است.
+
 - ۱ دسامبر — حذف محتوای خام از logهای منتخب chat و completion و retrieval؛ ممیزی جامع log و تست runtime باز است و این تغییر agent یا automation را تکمیل نمی‌کند.
 
 - ۱ دسامبر — قرارداد پیشنهادی append اتمیک، lease و نتیجهٔ نامشخص در [سند append AI](notion-ai-append-contract.fa.md) ثبت شد؛ پیاده‌سازی backend و QA بازند و UI فعلی تغییری نکرده است.

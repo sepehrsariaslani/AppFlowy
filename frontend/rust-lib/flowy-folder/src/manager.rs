@@ -2551,6 +2551,7 @@ impl FolderManager {
     const MAX_LOOP_COUNT: usize = 20;
     let mut loop_count = 0;
     let mut current_view_id = view_id.to_string();
+    let mut visited_view_ids = HashSet::new();
 
     let lock = self
       .mutex_folder
@@ -2567,9 +2568,17 @@ impl FolderManager {
 
     loop {
       if loop_count >= MAX_LOOP_COUNT {
-        return Ok(SharedViewSectionPB::PublicSection);
+        return Err(FlowyError::internal().with_context(
+          "Cannot determine view section: parent hierarchy exceeds the depth limit",
+        ));
       }
       loop_count += 1;
+
+      if !visited_view_ids.insert(current_view_id.clone()) {
+        return Err(FlowyError::internal().with_context(
+          "Cannot determine view section: parent hierarchy contains a cycle",
+        ));
+      }
 
       let view = folder
         .get_view(&current_view_id)
@@ -2584,9 +2593,10 @@ impl FolderManager {
 
       let parent_view_id = view.parent_view_id.clone();
 
-      // If parent_view_id is the same as current view id, return public to avoid infinite loop
+      // A malformed self-parent must not be interpreted as public access.
       if parent_view_id == current_view_id {
-        return Ok(SharedViewSectionPB::PublicSection);
+        return Err(FlowyError::internal()
+          .with_context("Cannot determine view section: view is its own parent"));
       }
 
       current_view_id = parent_view_id;
