@@ -760,7 +760,7 @@ bool isFeedDatabaseView(ViewPB view) =>
 
 enum ListRowDensity { compact, comfortable }
 
-enum ListCardPreviewMode { none, cover, content }
+enum ListCardPreviewMode { none, cover, content, image }
 
 class ListViewSettings {
   const ListViewSettings({

@@ -586,7 +586,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - List از renderer موجود RowDocumentPreview یک excerpt فقط‌خواندنی از محتوای سند ردیف می‌گیرد؛ عنوان و propertyها باقی می‌مانند و excerpt زیر عنوان/پیش از propertyها نشان داده می‌شود. متن استخراجی برای List به ۲۴۰ نویسه و دو خط نمایش محدود است؛ متن خالی/بدون متن و خطای دسترسی با پیام fa/en و بارگیری با نشانگر و برچسب semantics اعلام می‌شود. `canReadPage` برای view و سند fail-closed است.
 - در برش اولیهٔ ۱ دسامبر، انتخاب پیش‌نمایش جداگانه برای List وجود نداشت؛ این شکاف در ۲ دسامبر با metadata per-view رفع شد. Text style و foreground از semantic theme و فاصله از `AppFlowyTheme.spacing.xs` می‌آیند؛ text alignment و padding جهت‌دارند. schema، storage و enum Collab دست‌نخورده‌اند. تست/build و QA اجرایی نشده‌اند؛ QA fa/en در RTL/LTR و light/dark، متن طولانی/خالی، loading/access failure، جلد و screen reader باز است. native List و preview کامل رسانه/بلوک همچنان بازند.
-- ۲ دسامبر — تنظیم پیش‌نمایش List: metadata مستقل همان view حالت‌های بدون پیش‌نمایش، جلد صفحه و متن صفحه را ذخیره می‌کند؛ مقدار legacy به متن صفحه نگاشت می‌شود تا رفتار پیشین حفظ شود. جلد در کارت فشردهٔ desktop/mobile نمایش داده می‌شود و متن از `RowDocumentPreview` با guard دسترسی موجود عبور می‌کند. کنترل‌های انتخاب از ترجمه‌های فعلی fa/en استفاده می‌کنند. image preview، backend-native List و صفحه‌بندی storage همچنان بازند؛ تست/analyze/build و QA اجرا نشده‌اند.
+- ۲ دسامبر — تنظیم پیش‌نمایش List: metadata مستقل همان view حالت‌های بدون پیش‌نمایش، جلد صفحه و متن صفحه را ذخیره می‌کند؛ مقدار legacy به متن صفحه نگاشت می‌شود تا رفتار پیشین حفظ شود. جلد در کارت فشردهٔ desktop/mobile نمایش داده می‌شود و متن از `RowDocumentPreview` با guard دسترسی موجود عبور می‌کند. کنترل‌های انتخاب از ترجمه‌های فعلی fa/en استفاده می‌کنند. حالت تصویر نیز در برش ۲ دسامبر افزوده شد؛ native List، صفحه‌بندی storage و QA تصویر همچنان بازند؛ تست/analyze/build اجرا نشده‌اند.
 - ۱ دسامبر — ممیزی API واقعی append/lease و مالک لایه‌ها در [سند append AI](notion-ai-append-contract.fa.md)؛ helper ذخیره در صورت فقدان DB خطا می‌دهد، ولی فراخوان‌های کنونی همچنان خطا را log و ادامه می‌دهند. اتمیک‌بودن و persistence و QA بازند.
 
 
@@ -651,4 +651,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - popover تنظیمات مشترک از `GetGroupSummaries` گروه‌های دارای مقدار را می‌خواند، نام/شمار ردیف را نشان می‌دهد و چک‌باکس هر گروه به مسیر بومی `GroupBackendService.updateGroup` وصل است. گروه بدون مقدار همچنان از گزینهٔ `hideUngrouped` در metadata همان view پیروی می‌کند.
 - دریافت summary حالت loading/error/retry ترجمه‌شده دارد؛ گروه ناشناخته با شناسهٔ موجود fallback می‌شود تا نام بی‌دلیل خالی نماند. پیش از save قفل و دسترسی view دوباره سنجیده می‌شوند. `fa/en` افزوده شدند و layout از popover و spacing موجود استفاده می‌کند.
-- `git diff --check`، parse JSON و شمار/ساختار CSV بررسی می‌شوند؛ تست/analyze/build و QA runtime اجرا نشده‌اند. گزینه‌های visibility مستقل بود و اکنون برای Gallery/List قابل دسترس است؛ native List، صفحه‌بندی واقعی storage و QA RTL/LTR، تم روشن/تیره و permission همچنان بازند.
+- `git diff --check`، parse JSON و شمار/ساختار CSV بررسی می‌شوند؛ تست/analyze/build و QA runtime اجرا نشده‌اند. کنترل visibility گروه اکنون از popover Gallery/List در دسترس است؛ native List، صفحه‌بندی واقعی storage و QA RTL/LTR، تم روشن/تیره و permission همچنان بازند.
+
+### P04.01 — پیش‌نمایش تصویر سند در List (۲ دسامبر ۲۰۲۶)
+
+- حالت چهارم `image` به تنظیمات مستقل per-view List اضافه شد. کارت فشرده اولین تصویر قابل‌نمایش سند را با `FeedMediaImage` نشان می‌دهد؛ مسیر موجود محدودیت دریافت، اعتبار فایل و Cloud origin را نگه می‌دارد. پیش از دریافت همچنان دسترسی view و سند بررسی می‌شود؛ اگر سند تصویر قابل‌نمایش نداشته باشد، همان excerpt متن نمایش داده می‌شود.
+- گزینه از ترجمهٔ موجود «تصویر صفحه» استفاده می‌کند؛ hint توضیح می‌دهد که در نبود تصویر متن می‌آید. تصویر label قابل‌خواندن برای screen reader دارد و ارتفاع List به ۷۲px محدود است؛ انتخاب‌های cover/content/none و metadata قدیمی حفظ می‌شوند.
+- `git diff --check`، parse JSON و شمار/ساختار CSV بررسی می‌شوند؛ تست/analyze/build و QA تصویر، مجوز، RTL/LTR، تم روشن/تیره و صفحه‌خوان اجرا نشده‌اند. preview کامل بلوک/رسانه، native List و storage pagination هنوز بازند.

@@ -361,6 +361,16 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     if (widget.feedMode) return _buildFeedPreview(context);
     if (widget.compact) {
       final spacing = AppFlowyTheme.of(context).spacing;
+      final imagePreview = _buildImagePreview(context, height: 72);
+      if (imagePreview != null) {
+        return Padding(
+          padding: EdgeInsetsDirectional.only(
+            top: spacing.xs,
+            bottom: spacing.xs,
+          ),
+          child: imagePreview,
+        );
+      }
       final previewText = switch (_status) {
         _PreviewStatus.loading => null,
         _PreviewStatus.text => _text.trim().isEmpty
@@ -403,24 +413,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         ),
       );
     }
-    if (widget.galleryImagePreview && _status == _PreviewStatus.text) {
-      // Respect collapsed toggles and reuse Feed's bounded, authenticated
-      // media loader instead of opening arbitrary files or URLs directly.
-      for (final block in _visibleBlocks) {
-        if (block.type == 'image' && block.url != null && block.uploadType != null) {
-          return ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-            child: FeedMediaImage(
-              key: ValueKey(block.url),
-              url: block.url!,
-              uploadType: block.uploadType!,
-              userProfile: widget.userProfile,
-              height: 100,
-            ),
-          );
-        }
-      }
-    }
+    final imagePreview = _buildImagePreview(context, height: 100);
+    if (imagePreview != null) return imagePreview;
     return Container(
       height: 100,
       width: double.infinity,
@@ -477,6 +471,37 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       },
     );
   }
+
+  Widget? _buildImagePreview(BuildContext context, {required double height}) {
+    if (!widget.galleryImagePreview || _status != _PreviewStatus.text) {
+      return null;
+    }
+
+    for (final block in _visibleBlocks) {
+      if (block.type != 'image' ||
+          block.url == null ||
+          block.uploadType == null) {
+        continue;
+      }
+      final radius = AppFlowyTheme.of(context).borderRadius.s;
+      return Semantics(
+        image: true,
+        label: 'databaseGallery.previewMode_image'.tr(),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: FeedMediaImage(
+            key: ValueKey(block.url),
+            url: block.url!,
+            uploadType: block.uploadType!,
+            userProfile: widget.userProfile,
+            height: height,
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+
   bool _collapsed(_FeedBlock block) =>
       _toggleOverrides[block.blockId] ?? block.collapsed;
 

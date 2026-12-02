@@ -477,6 +477,14 @@ class _GalleryViewSettingsPopoverState
                         ),
                     ],
                   ),
+                  if (_listSettings.cardPreview == ListCardPreviewMode.image)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                      child: Text(
+                        'databaseGallery.imagePreviewHint'.tr(),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   SizedBox(height: spacing.m),
                   Text(
                     'databaseGallery.cardPreview'.tr(),

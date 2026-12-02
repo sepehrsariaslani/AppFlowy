@@ -798,11 +798,13 @@ class _GalleryPageState extends State<GalleryPage> {
           ? _listSettings.cardPreview == ListCardPreviewMode.cover
           : gallerySettings.showPageCover,
       showDocumentPreview: widget.isListView
-          ? _listSettings.cardPreview == ListCardPreviewMode.content
+          ? _listSettings.cardPreview == ListCardPreviewMode.content ||
+              _listSettings.cardPreview == ListCardPreviewMode.image
           : gallerySettings.showDocumentPreview,
       compactDocumentPreview: widget.isListView,
-      galleryImagePreview: !widget.isListView &&
-          gallerySettings.previewMode == GalleryPreviewMode.image,
+      galleryImagePreview: widget.isListView
+          ? _listSettings.cardPreview == ListCardPreviewMode.image
+          : gallerySettings.previewMode == GalleryPreviewMode.image,
       documentPreviewRevision: _previewRevisions[rowMeta.id] ?? 0,
       visiblePropertyIds: gallerySettings.visiblePropertyIds,
       forcePrimary: true,
