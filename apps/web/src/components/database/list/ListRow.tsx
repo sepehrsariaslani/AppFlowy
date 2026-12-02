@@ -37,7 +37,7 @@ import { ListRowPreview } from './ListRowPreview';
 import { useListRowLayout, useListShowCoverValue, useListShowIconValue } from './ListRowLayout';
 import { ListRowPeekButton } from './ListRowPeekButton';
 import { useListHasSorts } from './ListSortState';
-import type { ListCardPreviewMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
+import type { ListCardPreviewMode, ListPageOpenMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
 
 // Static, so the per-row re-renders skip it.
 const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 rtl:mr-0 rtl:ml-1 h-5 w-5 shrink-0 text-icon-secondary' />;
@@ -173,6 +173,7 @@ export interface ListRowProps {
   rowId: string;
   rowOrders: Row[];
   previewMode?: ListCardPreviewMode;
+  openMode?: ListPageOpenMode;
   rowDensity?: ListRowDensity;
   colorFieldId?: string;
 }
@@ -190,6 +191,7 @@ function ListRowContent({
   rowId,
   rowOrders,
   previewMode = 'content',
+  openMode,
   rowDensity = 'compact',
   rowTint,
 }: ListRowContentProps) {
@@ -225,12 +227,14 @@ function ListRowContent({
     if (bindRowSync && rowId) bindRowSync(rowId);
   }, [bindRowSync, rowId]);
 
+  const opening = openMode === 'center' ? 'center_peek' : openMode === 'side' ? 'side_peek' :
+    openMode === 'fullPage' ? 'full_page' : undefined;
   const handleOpenRow = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (dnd.ignoreClickRef.current || isListRowInteractiveTarget(event.target)) return;
-      navigateToRow?.(rowId);
+      navigateToRow?.(rowId, undefined, opening ? { openPagesIn: opening } : undefined);
     },
-    [dnd.ignoreClickRef, navigateToRow, rowId]
+    [dnd.ignoreClickRef, navigateToRow, opening, rowId]
   );
 
   return (
@@ -259,7 +263,7 @@ function ListRowContent({
           data-testid={`list-row-open-${rowId}`}
           onClick={(event) => {
             event.stopPropagation();
-            navigateToRow?.(rowId);
+            navigateToRow?.(rowId, undefined, opening ? { openPagesIn: opening } : undefined);
           }}
           type='button'
         />

@@ -6,9 +6,13 @@ import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, useR
 import {
   type ListCardPreviewMode,
   type ListRowDensity,
+  type ListPageOpenMode,
   useListViewSettings,
   useUpdateListViewSettings,
 } from '@/application/database-yjs/list-view-settings';
+import { useViewOpenPagesIn } from '@/application/database-yjs/dispatch/open-pages-in';
+import { resolveOpenPagesIn } from '@/application/database-yjs/open-pages-in';
+import { DatabaseViewLayout } from '@/application/types';
 import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPointerGuard';
 import {
   DropdownMenuItem,
@@ -79,7 +83,11 @@ export function ListLayoutSettings() {
   const settings = useListViewSettings();
   const updateSettings = useUpdateListViewSettings();
   const readOnly = useReadOnly();
-  const { canWrite, dataSource } = useDatabaseContext();
+  const { activeViewId, databasePageId, canWrite, dataSource, isDashboardWidget } = useDatabaseContext();
+  const storedWebOpenMode = useViewOpenPagesIn(activeViewId || databasePageId);
+  const resolvedWebOpenMode = resolveOpenPagesIn(storedWebOpenMode, 'view', DatabaseViewLayout.List);
+  const displayedOpenMode = settings.openMode ?? (resolvedWebOpenMode === 'center_peek' ? 'center' :
+    resolvedWebOpenMode === 'full_page' ? 'fullPage' : 'side');
   const canEditProperties = !readOnly && canWrite !== false && dataSource?.type !== 'history';
   const [savingProperties, setSavingProperties] = useState(false);
   const savingPropertiesRef = useRef(false);
@@ -116,6 +124,7 @@ export function ListLayoutSettings() {
     rowDensity?: ListRowDensity;
     cardPreview?: ListCardPreviewMode;
     colorFieldId?: string | null;
+    openMode?: ListPageOpenMode;
   }) => {
     void updateSettings(changes).catch(() => {
       toast.error(t('list.settings.saveFailed', 'Could not save List settings'));
@@ -156,6 +165,18 @@ export function ListLayoutSettings() {
         ]}
         onChange={(cardPreview) => update({ cardPreview })}
       />
+      {!isDashboardWidget ? <ListChoice
+        label={t('grid.openPagesIn.title', 'Open pages in')}
+        value={displayedOpenMode}
+        testId='list-open-pages-in'
+        disabled={!canEditProperties || !settings.propertySelectionAvailable}
+        options={[
+          { label: t('grid.openPagesIn.centerPeek', 'Center peek'), value: 'center', testId: 'list-open-center' },
+          { label: t('grid.openPagesIn.sidePeek', 'Side peek'), value: 'side', testId: 'list-open-side' },
+          { label: t('grid.openPagesIn.fullPage', 'Full page'), value: 'fullPage', testId: 'list-open-full' },
+        ]}
+        onChange={(openMode) => update({ openMode })}
+      /> : null}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger
           className='h-8 gap-2 px-2 py-1.5'

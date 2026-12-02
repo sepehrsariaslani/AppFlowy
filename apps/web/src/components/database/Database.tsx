@@ -2102,7 +2102,7 @@ function Database(props: Database2Props) {
         isDocumentBlock: Boolean(_isDocumentBlock),
         publish: props.variant === UIVariant.Publish,
         mobile: mobileContext,
-        raw: readViewOpenPagesIn(doc, activeViewId),
+        raw: options?.openPagesIn ?? readViewOpenPagesIn(doc, activeViewId),
         layout: readViewLayout(doc, activeViewId),
         source: options?.source === 'drilldown' ? 'drilldown' : isDashboardWidget ? 'dashboard_widget' : 'view',
       });

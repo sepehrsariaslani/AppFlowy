@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — روش بازکردن صفحهٔ List در وب
+
+- انتخاب پنجرهٔ میانی، پنل کناری و صفحهٔ کامل برای List وب به تنظیمات متصل شد و مقدار صریح در `appflowy_gallery_view_settings.open_mode` به قالب Flutter ذخیره می‌شود؛ `side_peek` قدیمی نیز خوانده می‌شود. در نبود مقدار صریح، مقدار قبلی وب و پیش‌فرض موجود آن حفظ می‌شود. دکمهٔ پیش‌نمایش، حالت مطابق آیکن خود را درخواست می‌کند.
+- مسیر بازکردن همچنان از resolver موجود عبور می‌کند؛ محدودیت‌های حالت فقط‌خواندنی، سند قفل‌شده، انتشار و موبایل حفظ شده‌اند. در ویجت داشبورد انتخاب و مسیر مستقل داشبورد حفظ شده است. این کار یکسان‌شدن layout وب و Flutter یا ذخیرهٔ اتمیک چنددستگاهی را ثابت نمی‌کند.
+- فایل‌های `apps/web/src/application/database-yjs/context.ts`، `list-view-settings.ts`، `apps/web/src/application/types.ts`، `apps/web/src/components/database/Database.tsx`، `components/settings/ListLayoutSettings.tsx`، `list/List.tsx`، `list/ListRow.tsx` و `list/ListRowPeekButton.tsx` تغییر کردند. `git diff --check` و شمارش CSV بررسی شد؛ تست، تحلیل TypeScript، build و اجرای واقعی انجام نشدند. گام بعد: قرارداد CAS در مسیر همگام‌سازی و سازگاری واقعی layout دو کلاینت، سپس QA دو دستگاه، مجوز، موبایل، RTL و تم.
+
+
 ## P04.01 — ویژگی‌های مستقل کارت List در وب
 
 - وب تنظیم `appflowy_gallery_view_settings.visible_property_ids` را مانند کارت List/Gallery در Flutter می‌خواند: مقدار غایب از visibility نما پیروی می‌کند، آرایهٔ خالی فقط عنوان را نگه می‌دارد و انتخاب صریح می‌تواند property پنهان در جدول را روی کارت نشان دهد. عنوان و فیلد گروه طبق رفتار موجود کارت حفظ می‌شوند.

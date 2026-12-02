@@ -8,12 +8,14 @@ import type { View, ViewExtra } from '@/application/types';
 
 export type ListRowDensity = 'compact' | 'comfortable';
 export type ListCardPreviewMode = 'none' | 'cover' | 'content' | 'image';
+export type ListPageOpenMode = 'center' | 'side' | 'fullPage';
 
 export interface ListViewSettings {
   rowDensity: ListRowDensity;
   cardPreview: ListCardPreviewMode;
   colorFieldId?: string;
   visiblePropertyIds?: string[];
+  openMode?: ListPageOpenMode;
   propertySelectionAvailable: boolean;
 }
 
@@ -92,6 +94,9 @@ function parseListViewSettings(extra: ViewExtra | null | undefined): ListViewSet
     rowDensity: rawDensity === 'comfortable' ? 'comfortable' : 'compact',
     propertySelectionAvailable: validProperties,
     ...(validProperties && Array.isArray(rawProperties) ? { visiblePropertyIds: rawProperties as string[] } : {}),
+    ...(gallery?.open_mode === 'center' || gallery?.open_mode === 'side' || gallery?.open_mode === 'fullPage'
+      ? { openMode: gallery.open_mode as ListPageOpenMode }
+      : typeof gallery?.open_mode !== 'string' && gallery?.side_peek === true ? { openMode: 'side' as const } : {}),
     cardPreview:
       rawPreview === 'none' || rawPreview === 'cover' || rawPreview === 'image' || rawPreview === 'content'
         ? rawPreview
@@ -285,18 +290,27 @@ export function useUpdateListViewSettings() {
         else throw new Error('Invalid color field');
       }
       let nextGallery: Record<string, unknown> | undefined;
-      if (Object.prototype.hasOwnProperty.call(changes, 'visiblePropertyIds')) {
+      if (Object.prototype.hasOwnProperty.call(changes, 'visiblePropertyIds') ||
+          Object.prototype.hasOwnProperty.call(changes, 'openMode')) {
         const rawGallery = originalExtra[GALLERY_EXTRA_KEY];
         if (rawGallery !== undefined && !isRecord(rawGallery)) throw new Error('Invalid Gallery metadata');
         nextGallery = isRecord(rawGallery) ? { ...rawGallery } : {};
-        const previousIds = nextGallery.visible_property_ids;
-        if (previousIds !== undefined && (!Array.isArray(previousIds) || previousIds.some((id) => typeof id !== 'string'))) {
-          throw new Error('Invalid property visibility');
+        if (Object.prototype.hasOwnProperty.call(changes, 'visiblePropertyIds')) {
+          const previousIds = nextGallery.visible_property_ids;
+          if (previousIds !== undefined && (!Array.isArray(previousIds) || previousIds.some((id) => typeof id !== 'string'))) {
+            throw new Error('Invalid property visibility');
+          }
+          if (changes.visiblePropertyIds == null) delete nextGallery.visible_property_ids;
+          else if (Array.isArray(changes.visiblePropertyIds) && changes.visiblePropertyIds.every((id) => typeof id === 'string')) {
+            nextGallery.visible_property_ids = [...new Set(changes.visiblePropertyIds)];
+          } else throw new Error('Invalid property visibility');
         }
-        if (changes.visiblePropertyIds == null) delete nextGallery.visible_property_ids;
-        else if (Array.isArray(changes.visiblePropertyIds) && changes.visiblePropertyIds.every((id) => typeof id === 'string')) {
-          nextGallery.visible_property_ids = [...new Set(changes.visiblePropertyIds)];
-        } else throw new Error('Invalid property visibility');
+        if (Object.prototype.hasOwnProperty.call(changes, 'openMode')) {
+          if (changes.openMode !== 'center' && changes.openMode !== 'side' && changes.openMode !== 'fullPage') {
+            throw new Error('Invalid page opening mode');
+          }
+          nextGallery.open_mode = changes.openMode;
+        }
       }
       const original = JSON.stringify(originalExtra);
       const latest = await loadViewMeta(viewId, undefined, { authoritative: true });

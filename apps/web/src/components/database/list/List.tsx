@@ -62,7 +62,7 @@ function ListContent() {
     [aiEnabled, allFields, listSettings.visiblePropertyIds]
   );
   const readOnly = useReadOnly();
-  const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { activeViewId, isDashboardWidget, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const rowOrders = grouping.rowOrders;
   // Stay in grouped mode even when every group is hidden. Falling back to the
   // ungrouped row order would leak rows that the user explicitly hid.
@@ -214,6 +214,7 @@ function ListContent() {
                     groupFieldId={grouping.fieldId}
                     groupId={group.id}
                     key={`${group.id}/${row.id}`}
+                    openMode={isDashboardWidget ? undefined : listSettings.openMode}
                     previewMode={listSettings.cardPreview}
                     rowDensity={listSettings.rowDensity}
                     colorFieldId={listSettings.colorFieldId}
@@ -251,6 +252,7 @@ function ListContent() {
           fields={fields}
           key={row.id}
           onDropRow={handleDropRow}
+          openMode={isDashboardWidget ? undefined : listSettings.openMode}
           previewMode={listSettings.cardPreview}
           rowDensity={listSettings.rowDensity}
           colorFieldId={listSettings.colorFieldId}

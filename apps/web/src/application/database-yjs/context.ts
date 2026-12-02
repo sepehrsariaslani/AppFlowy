@@ -45,6 +45,8 @@ import { useCurrentUser } from '@/components/main/app.hooks';
 export interface NavigateToRowOptions {
   /** A chart drill-down: records open in a side peek by default, even on a standalone chart page. */
   source?: 'drilldown';
+  /** Explicit view preference; normal read-only and mobile guards still apply. */
+  openPagesIn?: 'side_peek' | 'center_peek' | 'full_page';
 }
 
 export interface DatabaseContextState {

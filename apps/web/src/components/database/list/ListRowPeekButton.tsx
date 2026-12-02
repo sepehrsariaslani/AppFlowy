@@ -37,7 +37,7 @@ export function ListRowPeekButton({ rowId }: { rowId: string }) {
           data-testid={`list-row-peek-${rowId}`}
           onClick={(event) => {
             event.stopPropagation();
-            navigateToRow(rowId);
+            navigateToRow(rowId, undefined, { openPagesIn: side ? 'side_peek' : 'center_peek' });
           }}
           type='button'
         >

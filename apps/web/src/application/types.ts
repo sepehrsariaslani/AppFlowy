@@ -2158,6 +2158,8 @@ export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
   /** Flutter List/Gallery card property visibility; absence follows view visibility. */
   appflowy_gallery_view_settings?: {
     visible_property_ids?: string[];
+    open_mode?: 'center' | 'side' | 'fullPage';
+    side_peek?: boolean;
     [key: string]: unknown;
   };
   appflowy_list_view_settings?: {
