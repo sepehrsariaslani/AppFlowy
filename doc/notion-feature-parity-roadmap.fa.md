@@ -4,7 +4,7 @@
 
 - به درخواست کاربر، ۱۶ snapshot رسمی با subtree به پوشه‌های `apps/`, `services/`, `packages/`, `integrations/`, `clients/`, `templates/` و `docs/` اضافه شد. مبدأ و commit هرکدام در `scripts/monorepo/upstreams.csv` و نحوهٔ به‌روزرسانی و محدودیت‌ها در `doc/monorepo-guide.fa.md` است.
 - Cloud متن‌باز آرشیو است؛ سرور رسمی جدید تجاری است. Website بدون مجوز بازنشر مشخص وارد نشده است. dependencyهای pinشدهٔ Flutter/Rust تغییر نکرده‌اند؛ Web، سرور و برنامهٔ شخصی هنوز به‌صورت اجرایی یکپارچه یا تأیید نشده‌اند.
-- گام بعد: تعیین سرور و نسخه‌های سازگار، طراحی اتصال محلی بدون secret، ارزیابی مسیرهای dependency و QA کامل sync/ACL/RTL. هیچ build، تست یا اجرای Cloud در این نوبت انجام نشده است.
+- گام بعد: تعیین سرور و نسخه‌های سازگار، طراحی اتصال محلی بدون secret، ارزیابی مسیرهای dependency و QA کامل sync/ACL/RTL. توکن موجود در نمونهٔ تست upstream Cloud از تاریخچهٔ snapshot ارسالی حذف و با مقدار ساختگی جایگزین شد؛ build، تست و اجرای Cloud در این نوبت انجام نشده است.
 
 
 
