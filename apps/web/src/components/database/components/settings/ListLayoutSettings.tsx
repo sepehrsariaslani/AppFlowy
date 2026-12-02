@@ -14,6 +14,7 @@ import { useViewOpenPagesIn } from '@/application/database-yjs/dispatch/open-pag
 import { resolveOpenPagesIn } from '@/application/database-yjs/open-pages-in';
 import { DatabaseViewLayout } from '@/application/types';
 import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPointerGuard';
+import { Input } from '@/components/ui/input';
 import {
   DropdownMenuItem,
   DropdownMenuItemTick,
@@ -24,6 +25,17 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+
+const LIST_PROPERTY_VISIBILITIES = [
+  FieldVisibility.AlwaysShown,
+  FieldVisibility.HideWhenEmpty,
+  FieldVisibility.AlwaysHidden,
+];
+
+// Treat Arabic and Persian letter variants as equivalent in property search.
+function normalizePropertySearch(value: string) {
+  return value.normalize('NFKC').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase().trim();
+}
 
 function ListChoice<T extends string>({
   label,
@@ -90,13 +102,10 @@ export function ListLayoutSettings() {
     resolvedWebOpenMode === 'full_page' ? 'fullPage' : 'side');
   const canEditProperties = !readOnly && canWrite !== false && dataSource?.type !== 'history';
   const [savingProperties, setSavingProperties] = useState(false);
+  const [propertyQuery, setPropertyQuery] = useState('');
   const savingPropertiesRef = useRef(false);
   const propertySubmenu = useSubmenuPointerGuard();
-  const fields = useFieldsSelector([
-    FieldVisibility.AlwaysShown,
-    FieldVisibility.HideWhenEmpty,
-    FieldVisibility.AlwaysHidden,
-  ]);
+  const fields = useFieldsSelector(LIST_PROPERTY_VISIBILITIES);
   const colorProperties = fields.filter(
     (field) =>
       !field.isPrimary &&
@@ -104,6 +113,10 @@ export function ListLayoutSettings() {
   );
 
   const selectableProperties = fields.filter((field) => !field.isPrimary);
+  const normalizedQuery = normalizePropertySearch(propertyQuery);
+  const matchingProperties = normalizedQuery
+    ? selectableProperties.filter((field) => normalizePropertySearch(field.fieldName || t('grid.field.untitled')).includes(normalizedQuery))
+    : selectableProperties;
   const selectedIds = settings.visiblePropertyIds ?? selectableProperties
     .filter((field) => field.visibility !== FieldVisibility.AlwaysHidden)
     .map((field) => field.fieldId);
@@ -177,7 +190,7 @@ export function ListLayoutSettings() {
         ]}
         onChange={(openMode) => update({ openMode })}
       /> : null}
-      <DropdownMenuSub>
+      <DropdownMenuSub onOpenChange={(open) => { if (!open) setPropertyQuery(''); }}>
         <DropdownMenuSubTrigger
           className='h-8 gap-2 px-2 py-1.5'
           data-testid='list-card-properties-trigger'
@@ -188,6 +201,17 @@ export function ListLayoutSettings() {
         </DropdownMenuSubTrigger>
         <DropdownMenuPortal>
           <DropdownMenuSubContent ref={propertySubmenu.contentRef} className='appflowy-scroller max-h-[360px] w-[220px] overflow-y-auto p-2' sideOffset={8}>
+            <Input
+              aria-label={t('list.settings.searchProperties', 'Search properties')}
+              className='mb-2 h-8'
+              data-testid='list-card-properties-search'
+              onChange={(event) => setPropertyQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') event.stopPropagation();
+              }}
+              placeholder={t('list.settings.searchProperties', 'Search properties')}
+              value={propertyQuery}
+            />
             <DropdownMenuItem
               data-testid='list-card-properties-reset'
               disabled={settings.visiblePropertyIds === undefined || savingProperties}
@@ -196,7 +220,12 @@ export function ListLayoutSettings() {
               {t('list.settings.followViewProperties', 'Follow view visibility')}
             </DropdownMenuItem>
             <DropdownMenuSeparator className='my-1' />
-            {selectableProperties.map((field) => (
+            {matchingProperties.length === 0 ? (
+              <div className='px-2 py-2 text-xs text-text-tertiary' role='status'>
+                {t('list.settings.noMatchingProperties', 'No matching properties')}
+              </div>
+            ) : null}
+            {matchingProperties.map((field) => (
               <DropdownMenuItem
                 aria-checked={selectedIdSet.has(field.fieldId)}
                 data-testid={`list-card-property-${field.fieldId}`}

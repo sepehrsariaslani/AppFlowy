@@ -5140,6 +5140,8 @@
       "previewNoText": "No preview text",
       "previewUnavailable": "Preview unavailable",
       "previewLoading": "Loading preview…",
+      "searchProperties": "Search properties",
+      "noMatchingProperties": "No matching properties",
       "cardProperties": "Card properties",
       "followViewProperties": "Follow view visibility",
       "colorByProperty": "Color rows by",
