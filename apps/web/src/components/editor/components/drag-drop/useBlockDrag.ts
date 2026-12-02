@@ -148,17 +148,21 @@ export function useBlockDrag({
     return draggable({
       element,
       getInitialData: () => {
-        let ids = [blockId];
-        if (selectedBlockIds?.includes(blockId)) ids = [...selectedBlockIds];
-        else {
-          const selected = (getSelectedPaths(editor as ReactEditor) ?? []).flatMap((path) => {
-            const node = Node.get(editor, path);
-            return Element.isElement(node) && node.blockId ? [node.blockId] : [];
-          });
-          if (selected.includes(blockId)) ids = selected;
+        try {
+          let ids = [blockId];
+          if (selectedBlockIds?.includes(blockId)) ids = [...selectedBlockIds];
+          else {
+            const selected = (getSelectedPaths(editor as ReactEditor) ?? []).flatMap((path) => {
+              const node = Node.get(editor, path);
+              return Element.isElement(node) && node.blockId ? [node.blockId] : [];
+            });
+            if (selected.includes(blockId)) ids = selected;
+          }
+          const snapshot = captureBlockDrag(editor, ids);
+          return { type: 'editor-block', blockId, parentId, snapshot };
+        } catch {
+          return { type: 'editor-block', blockId, parentId, snapshot: null };
         }
-        const snapshot = captureBlockDrag(editor, ids);
-        return { type: 'editor-block', blockId, parentId, snapshot };
       },
       onGenerateDragPreview: ({ nativeSetDragImage }) => {
         try {

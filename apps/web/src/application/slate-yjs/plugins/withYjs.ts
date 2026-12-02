@@ -155,52 +155,55 @@ export function withYjs<T extends Editor>(
     // Flush local changes to ensure all local changes are applied before processing remote events
     YjsEditor.flushLocalChanges(e);
     // Replace the apply function to avoid storing remote changes as local changes
+    const previousIntercept = e.interceptLocalChange;
     e.interceptLocalChange = true;
-
-    const myCurrentSelection = editor.selection;
-
-    let newSelection: BaseRange | null = null;
-
-    const moved = translateYEvents(e, events);
-    // Slate move_node transforms the selection with the moved block. A
-    // cached numeric path could now refer to a different block.
-    if (transaction.origin === null && !moved) {
-      newSelection = myCurrentSelection;
-    }
-
-    // Restore the cached cursor. The cached selection's paths may still be
-    // reachable in the new tree while its offsets overshoot the new text
-    // length (e.g. a peer shortened the text under the cursor). Applying it
-    // unchanged would leave editor.selection at offset > text length, which
-    // crashes slate-react's render-time selection sync (`toDOMPoint`). Clamp
-    // via `findNearestValidSelection`, falling back to deselect if no point
-    // can be recovered.
     try {
-      if (newSelection) {
-        if (isValidSelection(editor, newSelection)) {
-          Transforms.select(editor, newSelection);
-        } else {
-          const clamped = findNearestValidSelection(editor, newSelection);
+      const myCurrentSelection = editor.selection;
 
-          if (clamped) {
-            Transforms.select(editor, clamped);
+      let newSelection: BaseRange | null = null;
+
+      const moved = translateYEvents(e, events);
+      // Slate move_node transforms the selection with the moved block. A
+      // cached numeric path could now refer to a different block.
+      if (transaction.origin === null && !moved) {
+        newSelection = myCurrentSelection;
+      }
+
+      // Restore the cached cursor. The cached selection's paths may still be
+      // reachable in the new tree while its offsets overshoot the new text
+      // length (e.g. a peer shortened the text under the cursor). Applying it
+      // unchanged would leave editor.selection at offset > text length, which
+      // crashes slate-react's render-time selection sync (`toDOMPoint`). Clamp
+      // via `findNearestValidSelection`, falling back to deselect if no point
+      // can be recovered.
+      try {
+        if (newSelection) {
+          if (isValidSelection(editor, newSelection)) {
+            Transforms.select(editor, newSelection);
           } else {
-            editor.deselect();
+            const clamped = findNearestValidSelection(editor, newSelection);
+
+            if (clamped) {
+              Transforms.select(editor, clamped);
+            } else {
+              editor.deselect();
+            }
           }
         }
+      } catch (error) {
+        console.error(error);
+        try {
+          editor.deselect();
+        } catch {
+          // Selection may already be null.
+        }
       }
-    } catch (error) {
-      console.error(error);
-      try {
-        editor.deselect();
-      } catch {
-        // Selection may already be null.
-      }
-    }
 
-    // Restore the apply function to store local changes after applying remote changes
-    e.interceptLocalChange = false;
-    console.timeEnd('applyRemoteEvents');
+    } finally {
+      // Always restore interception even if a remote operation throws.
+      e.interceptLocalChange = previousIntercept;
+      console.timeEnd('applyRemoteEvents');
+    }
   };
 
   const handleYEvents = (events: Array<YEvent>, transaction: Transaction) => {

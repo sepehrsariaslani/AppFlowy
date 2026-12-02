@@ -108,3 +108,30 @@ it('projects a peer reorder through the actual Yjs observer without changing the
     expect(Node.string(f.editor.children[2])).toBe('one');
   } finally { peer.destroy(); f.dispose(); }
 });
+
+it('refuses a move when the document relation graph is already inconsistent', () => {
+  const f = setup();
+  try {
+    const root = f.editor.sharedRoot;
+    const [one, two, , four] = f.ids;
+    const parent = getBlock('page', root);
+    const children = getChildrenArray(parent.get(YjsEditorKey.block_children), root);
+    // Duplicate a relation without changing the existing rendered block set.
+    f.doc.transact(() => children.push([one]), 'corrupt-peer');
+    const before = Y.encodeStateAsUpdate(f.doc);
+    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: two, targetBlockId: four, edge: 'bottom' })).toBe(false);
+    expect(Y.encodeStateAsUpdate(f.doc)).toEqual(before);
+  } finally { f.dispose(); }
+});
+
+it('refuses a drop when moving the only child out of a column would empty its layout', () => {
+  const f = setup([block('', [block('only')], BlockType.ColumnBlock), block('target')]);
+  try {
+    const root = f.editor.sharedRoot;
+    const [column, target] = f.ids;
+    const child = getChildrenArray(getBlock(column, root).get(YjsEditorKey.block_children), root).get(0);
+    const before = Y.encodeStateAsUpdate(f.doc);
+    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: child, targetBlockId: target, edge: 'bottom' })).toBe(false);
+    expect(Y.encodeStateAsUpdate(f.doc)).toEqual(before);
+  } finally { f.dispose(); }
+});

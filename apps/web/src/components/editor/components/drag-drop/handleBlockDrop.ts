@@ -1,7 +1,8 @@
 import { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 
 import { YjsEditor } from '@/application/slate-yjs';
-import { moveSiblingRange } from '@/application/slate-yjs/utils/move-sibling-range';
+import { moveSiblingRange, SiblingMove } from '@/application/slate-yjs/utils/move-sibling-range';
+import { canProjectSiblingMove } from '@/application/slate-yjs/utils/reconcile-child-order';
 import { resolveSiblingSelection, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 import { Log } from '@/utils/log';
 
@@ -40,10 +41,12 @@ export function handleBlockDrop({
       const target = resolveSiblingSelection(editor, [targetBlockId]);
       if (!source || !target || source.ids.includes(targetBlockId) ||
           (snapshot && source.signature !== snapshot.signature)) return false;
-      return moveSiblingRange(editor.sharedRoot, {
+      const request: SiblingMove = {
         sourceIds: source.ids, sourceParentId: source.parentId, sourceIndex: source.index,
         targetId: targetBlockId, edge,
-      });
+      };
+      if (!canProjectSiblingMove(editor, request)) return false;
+      return moveSiblingRange(editor.sharedRoot, request);
     });
   } catch (error) {
     Log.warn('Block move refused', error);
