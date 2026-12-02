@@ -2075,7 +2075,10 @@
           "insertLeft": "افزودن ستون در چپ",
           "insertRight": "افزودن ستون در راست",
           "setToPageWidth": "تنظیم به عرض صفحه",
-          "textColor": "رنگ متن"
+          "textColor": "رنگ متن",
+          "distributeColumnsWidth": "توزیع یکنواخت عرض ستون‌ها",
+          "duplicateColumn": "تکثیر ستون",
+          "cellBackgroundColor": "رنگ پس‌زمینهٔ سلول"
         }
       },
       "file": {
@@ -2096,7 +2099,9 @@
         "uploadMobile": "انتخاب فایل",
         "uploadMobileGallery": "از گالری عکس",
         "uploadTab": "بارگذاری",
-        "uploadedAt": "در {} بارگذاری شد"
+        "uploadedAt": "در {} بارگذاری شد",
+        "fileUploadHint": "فایل را بکشید و رها کنید یا ",
+        "fileUploadHintSuffix": "برای انتخاب فایل کلیک کنید"
       },
       "linkPreview": {
         "linkPreviewMenu": {
@@ -2107,7 +2112,9 @@
           "toEmbed": "تبدیل به محتوای جاسازی‌شده",
           "toMetion": "تبدیل به اشاره به صفحه",
           "toUrl": "تبدیل به نشانی وب",
-          "unableToDisplay": "نمایش ممکن نیست"
+          "unableToDisplay": "نمایش ممکن نیست",
+          "toBookmark": "تبدیل به نشانک",
+          "removeLink": "حذف پیوند"
         },
         "typeSelection": {
           "URL": "نشانی وب",
@@ -2127,7 +2134,8 @@
         "imageKeyword": "تصویر",
         "name": "گالری تصاویر",
         "photoBrowserKeyword": "مرور عکس",
-        "photoKeyword": "عکس"
+        "photoKeyword": "عکس",
+        "changeLayoutTooltip": "تغییر چیدمان"
       },
       "aiWriter": {
         "continueWriting": "ادامهٔ نوشتن",
@@ -2158,8 +2166,10 @@
           "failedCreatePage": "ساخت صفحه ناموفق بود",
           "failedDeletePage": "حذف صفحه ناموفق بود",
           "failedDuplicatePage": "تکثیر صفحه ناموفق بود",
-          "failedMovePage": "انتقال صفحه به این سند ناموفق بود"
-        }
+          "failedMovePage": "انتقال صفحه به این سند ناموفق بود",
+          "failedDuplicateFindView": "تکثیر صفحه انجام نشد؛ نمای اصلی پیدا نشد."
+        },
+        "handlingPasteHint": " — (در حال چسباندن)"
       },
       "action": "عملیات",
       "appflowyAIEditDisabled": "برای فعال‌کردن قابلیت‌های هوش مصنوعی وارد حساب شوید",
@@ -2208,6 +2218,20 @@
       "unableToLoadImage": "بارگیری تصویر ممکن نیست",
       "unsplash": {
         "label": "Unsplash"
+      },
+      "interactiveViewer": {
+        "toolbar": {
+          "previousImageTooltip": "تصویر قبلی",
+          "nextImageTooltip": "تصویر بعدی",
+          "zoomOutTooltip": "کوچک‌نمایی",
+          "zoomInTooltip": "بزرگ‌نمایی",
+          "changeZoomLevelTooltip": "تغییر میزان بزرگ‌نمایی",
+          "openLocalImage": "باز کردن تصویر",
+          "downloadImage": "بارگیری تصویر",
+          "closeViewer": "بستن نمایشگر تصویر",
+          "scalePercentage": "⁨{}⁩٪",
+          "deleteImageTooltip": "حذف تصویر"
+        }
       }
     },
     "codeBlock": {

@@ -6,7 +6,7 @@ import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/image/common.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/user_profile.pb.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/file_picker/file_picker_impl.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
@@ -49,10 +49,12 @@ class InteractiveImageToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
+    return PositionedDirectional(
       bottom: 16,
-      left: 0,
-      right: 0,
+      start: 0,
+      end: 0,
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: SizedBox(
@@ -68,7 +70,9 @@ class InteractiveImageToolbar extends StatelessWidget {
                       tooltip: LocaleKeys
                           .document_imageBlock_interactiveViewer_toolbar_previousImageTooltip
                           .tr(),
-                      icon: FlowySvgs.arrow_left_s,
+                      icon: isRtl
+                          ? FlowySvgs.arrow_right_s
+                          : FlowySvgs.arrow_left_s,
                       onTap: () {
                         if (!isFirstIndex) {
                           onPrevious();
@@ -80,7 +84,9 @@ class InteractiveImageToolbar extends StatelessWidget {
                       tooltip: LocaleKeys
                           .document_imageBlock_interactiveViewer_toolbar_nextImageTooltip
                           .tr(),
-                      icon: FlowySvgs.arrow_right_s,
+                      icon: isRtl
+                          ? FlowySvgs.arrow_left_s
+                          : FlowySvgs.arrow_right_s,
                       onTap: () {
                         if (!isLastIndex) {
                           onNext();
