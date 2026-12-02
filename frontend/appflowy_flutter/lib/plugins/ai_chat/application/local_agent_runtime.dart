@@ -13,10 +13,10 @@ const _maxDocumentCharacters = 30000;
 const _maxApprovalRequests = 8;
 const _maxRunHistoryEntries = 100;
 const _maxRunHistoryEntriesPerAgent = 20;
-const _maxStoredRunOutputCharacters = 20000;
+const maxLocalAgentRunOutputCharacters = 20000;
 
 String _truncateStoredOutput(String value) =>
-    String.fromCharCodes(value.runes.take(_maxStoredRunOutputCharacters));
+    String.fromCharCodes(value.runes.take(maxLocalAgentRunOutputCharacters));
 
 @immutable
 class LocalAgentDefinition {
@@ -172,36 +172,30 @@ class LocalAgentRunHistoryEntry {
   const LocalAgentRunHistoryEntry({
     required this.operationId,
     required this.agentId,
-    required this.agentName,
     required this.status,
     required this.createdAt,
     this.output = '',
     this.outputTruncated = false,
-    this.httpStatus,
   });
 
   final String operationId;
   final String agentId;
-  final String agentName;
   final LocalAgentRunStatus status;
   final DateTime createdAt;
   final String output;
   final bool outputTruncated;
-  final int? httpStatus;
 
   Map<String, Object?> toJson() => {
         'version': 1,
         'operationId': operationId,
         'agentId': agentId,
-        'agentName': agentName,
         'status': status.name,
         'createdAt': createdAt.toIso8601String(),
-        'output': output.runes.length > _maxStoredRunOutputCharacters
+        'output': output.runes.length > maxLocalAgentRunOutputCharacters
             ? _truncateStoredOutput(output)
             : output,
         'outputTruncated': outputTruncated ||
-            output.runes.length > _maxStoredRunOutputCharacters,
-        if (httpStatus != null) 'httpStatus': httpStatus,
+            output.runes.length > maxLocalAgentRunOutputCharacters,
       };
 
   factory LocalAgentRunHistoryEntry.fromJson(Map<Object?, Object?> json) {
@@ -221,22 +215,19 @@ class LocalAgentRunHistoryEntry {
     if (status == null ||
         createdAt == null ||
         json['operationId'] is! String ||
-        json['agentId'] is! String ||
-        json['agentName'] is! String) {
+        json['agentId'] is! String) {
       throw const FormatException('Invalid local agent run history entry');
     }
     return LocalAgentRunHistoryEntry(
       operationId: json['operationId'] as String,
       agentId: json['agentId'] as String,
-      agentName: json['agentName'] as String,
       status: status,
       createdAt: createdAt,
-      output: storedOutput.runes.length > _maxStoredRunOutputCharacters
+      output: storedOutput.runes.length > maxLocalAgentRunOutputCharacters
           ? _truncateStoredOutput(storedOutput)
           : storedOutput,
       outputTruncated: (json['outputTruncated'] as bool? ?? false) ||
-          storedOutput.runes.length > _maxStoredRunOutputCharacters,
-      httpStatus: json['httpStatus'] as int?,
+          storedOutput.runes.length > maxLocalAgentRunOutputCharacters,
     );
   }
 }
@@ -249,6 +240,10 @@ class LocalAgentRunHistoryStore {
   String _key(String workspaceId) => '$_agentRunHistoryKey.$workspaceId';
 
   Future<List<LocalAgentRunHistoryEntry>> load(String workspaceId) async {
+    return _bound(await _loadAll(workspaceId));
+  }
+
+  Future<List<LocalAgentRunHistoryEntry>> _loadAll(String workspaceId) async {
     final preferences = await SharedPreferences.getInstance();
     final encoded = preferences.getString(_key(workspaceId));
     if (encoded == null) return const [];
@@ -262,12 +257,82 @@ class LocalAgentRunHistoryStore {
       }
       return LocalAgentRunHistoryEntry.fromJson(item);
     }).toList(growable: false);
-    return _bound(entries);
+    return entries;
   }
 
   Future<List<LocalAgentRunHistoryEntry>> append(
     String workspaceId,
     LocalAgentRunHistoryEntry entry,
+  ) async {
+    return _withWriteQueue(workspaceId, (key) async {
+      final previous = await _loadAll(workspaceId);
+      final next = _bound([entry, ...previous]);
+      return _save(key, next);
+    });
+  }
+
+  Future<List<LocalAgentRunHistoryEntry>> deleteEntry(
+    String workspaceId, {
+    required String agentId,
+    required String operationId,
+  }) async {
+    return _withWriteQueue(workspaceId, (key) async {
+      final previous = await _loadAll(workspaceId);
+      final matches = previous
+          .where((entry) =>
+              entry.agentId == agentId && entry.operationId == operationId)
+          .length;
+      if (matches > 1) {
+        throw StateError('Ambiguous local agent run history entry');
+      }
+      if (matches == 0) return _bound(previous);
+      final next = _bound(previous
+          .where((entry) =>
+              entry.agentId != agentId || entry.operationId != operationId)
+          .toList(growable: false));
+      return _save(key, next);
+    });
+  }
+
+  Future<List<LocalAgentRunHistoryEntry>> deleteAgentEntries(
+    String workspaceId, {
+    required String agentId,
+  }) async {
+    return _withWriteQueue(workspaceId, (key) async {
+      final previous = await _loadAll(workspaceId);
+      final removedCount =
+          previous.where((entry) => entry.agentId == agentId).length;
+      final next = _bound(previous
+          .where((entry) => entry.agentId != agentId)
+          .toList(growable: false));
+      if (removedCount == 0) return next;
+      return _save(key, next);
+    });
+  }
+
+  Future<List<LocalAgentRunHistoryEntry>> _save(
+    String key,
+    List<LocalAgentRunHistoryEntry> entries,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    if (entries.isEmpty) {
+      final removed = await preferences.remove(key);
+      if (!removed) throw StateError('Could not clear local agent run history');
+      return const [];
+    }
+    final saved = await preferences.setString(
+      key,
+      jsonEncode(entries.map((item) => item.toJson()).toList()),
+    );
+    if (!saved) throw StateError('Could not save local agent run history');
+    return entries
+        .map((item) => LocalAgentRunHistoryEntry.fromJson(item.toJson()))
+        .toList(growable: false);
+  }
+
+  Future<List<LocalAgentRunHistoryEntry>> _withWriteQueue(
+    String workspaceId,
+    Future<List<LocalAgentRunHistoryEntry>> Function(String key) action,
   ) async {
     final key = _key(workspaceId);
     final previousWrite = _writeQueues[key] ?? Future<void>.value();
@@ -275,25 +340,7 @@ class LocalAgentRunHistoryStore {
     _writeQueues[key] = completed.future;
     try {
       await previousWrite;
-      final previous = await load(workspaceId);
-      final next = <LocalAgentRunHistoryEntry>[entry];
-      var sameAgentCount = 1;
-      for (final item in previous) {
-        if (item.agentId == entry.agentId) {
-          if (sameAgentCount >= _maxRunHistoryEntriesPerAgent) continue;
-          sameAgentCount++;
-        }
-        if (next.length < _maxRunHistoryEntries) next.add(item);
-      }
-      final preferences = await SharedPreferences.getInstance();
-      final saved = await preferences.setString(
-        key,
-        jsonEncode(next.map((item) => item.toJson()).toList()),
-      );
-      if (!saved) throw StateError('Could not save local agent run history');
-      return next
-          .map((item) => LocalAgentRunHistoryEntry.fromJson(item.toJson()))
-          .toList(growable: false);
+      return await action(key);
     } finally {
       completed.complete();
       if (identical(_writeQueues[key], completed.future)) {
