@@ -3997,7 +3997,7 @@
     "rollupUnsupported": "A Rollup cannot yet be used as a formula input.",
     "invalidRollup": "The Rollup relation or target is invalid or could not be resolved."
   },
-  "databaseFormulaEditor":   {
+  "databaseFormulaEditor": {
     "defaultName": "New Formula",
     "propertyChanged": "Properties changed. Reopen the formula editor.",
     "searchHint": "Search properties or functions",
@@ -4187,7 +4187,11 @@
       "earliestDate": "Earliest date",
       "latestDate": "Latest date",
       "dateRange": "Date range"
-    }
+    },
+    "nameSaveFailed": "The property name could not be saved.",
+    "definitionSaveFailed": "The Rollup definition could not be saved.",
+    "errorLabel": "Error",
+    "editTooltip": "Edit Rollup"
   },
   "databaseDashboard": {
     "name": "Dashboard",

@@ -1248,7 +1248,7 @@
     "rollupUnsupported": "استفاده از Rollup به‌عنوان ورودی فرمول هنوز پشتیبانی نمی‌شود.",
     "invalidRollup": "ارتباط یا ویژگی مقصد Rollup نامعتبر است یا قابل خواندن نیست."
   },
-  "databaseFormulaEditor":   {
+  "databaseFormulaEditor": {
     "defaultName": "فرمول جدید",
     "propertyChanged": "ویژگی‌ها تغییر کرده‌اند؛ ویرایشگر فرمول را دوباره باز کن.",
     "searchHint": "جست‌وجوی ویژگی یا تابع",
@@ -1438,7 +1438,11 @@
       "earliestDate": "قدیمی‌ترین تاریخ",
       "latestDate": "جدیدترین تاریخ",
       "dateRange": "بازهٔ تاریخ"
-    }
+    },
+    "nameSaveFailed": "نام ویژگی ذخیره نشد.",
+    "definitionSaveFailed": "تعریف Rollup ذخیره نشد.",
+    "errorLabel": "خطا",
+    "editTooltip": "ویرایش Rollup"
   },
   "databaseDashboard": {
     "name": "داشبورد",

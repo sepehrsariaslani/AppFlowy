@@ -212,7 +212,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   autofocus: true,
                   textAlign: TextAlign.start,
                   style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'databaseRollup.fieldName'.tr(),
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
@@ -228,7 +228,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     isDense: true,
                     style: Theme.of(context).textTheme.bodyMedium,
                     value: _relationFieldId,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'databaseRollup.relationField'.tr(),
                     ),
                     items: [
@@ -271,7 +271,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                         value: fields.any((field) => field.id == _targetFieldId)
                             ? _targetFieldId
                             : null,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'databaseRollup.targetField'.tr(),
                         ),
                         items: [
@@ -302,7 +302,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   isDense: true,
                   style: Theme.of(context).textTheme.bodyMedium,
                   value: _aggregation,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'databaseRollup.calculation'.tr(),
                   ),
                   items: [

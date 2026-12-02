@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/formula/rollup_editor_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 class EditableRollupCell extends EditableCellWidget {
@@ -166,7 +167,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
       fieldId: field.id,
     ).updateField(name: draft.name);
     if (updateName.isFailure) {
-      _showMessage('نام ویژگی ذخیره نشد.');
+      _showMessage('databaseRollup.nameSaveFailed'.tr());
       return;
     }
 
@@ -175,7 +176,9 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
       fieldId: field.id,
       definition: draft.definition,
     );
-    if (result.isFailure && mounted) _showMessage('تعریف Rollup ذخیره نشد.');
+    if (result.isFailure && mounted) {
+      _showMessage('databaseRollup.definitionSaveFailed'.tr());
+    }
   }
 
   void _showMessage(String message) {
@@ -206,10 +209,10 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     final text = _isLoading
         ? '…'
         : hasError
-            ? 'خطا'
+            ? 'databaseRollup.errorLabel'.tr()
             : FormulaExpressionEvaluator.displayValue(_value);
     return Tooltip(
-      message: _error ?? 'ویرایش Rollup',
+      message: _error ?? 'databaseRollup.editTooltip'.tr(),
       child: InkWell(
         onTap: _editRollup,
         child: SizedBox(
