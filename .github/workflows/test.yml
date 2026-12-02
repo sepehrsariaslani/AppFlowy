@@ -1,0 +1,54 @@
+name: Test
+on: [pull_request]
+
+env:
+  NODE_VERSION: '20.12.0'
+  PNPM_VERSION: '10.34.1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      NODE_ENV: test
+      # Authenticate the app's GitHub API calls (releases, stars) so the shared runner IP
+      # does not hit the 60 req/hour unauthenticated rate limit, which broke the banner e2e test.
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v2
+      - name: Setup node
+        uses: actions/setup-node@v3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          npm install -g pnpm@${{ env.PNPM_VERSION }}
+          pnpm install
+          pnpm cypress install
+      - name: Test template canonical URLs
+        run: pnpm run test:templates
+      - name: Fetch main for the template slug registry add-only check
+        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+      - name: Verify SEO publishing assets
+        run: |
+          pnpm run check-blog-taxonomy
+          pnpm run generate-sitemap:cached
+          pnpm run check-seo-publishing
+          git diff --exit-code -- public/sitemap.xml
+      - name: Build
+        run: |
+          NODE_ENV=test pnpm run build
+      - name: Run lint
+        run: |
+          pnpm run lint
+      - name: Run tests
+        run: |
+          NODE_ENV=test pnpm run start &
+          pnpm run test:headless

@@ -1,0 +1,23 @@
+.scroll-icons {
+  @apply flex w-full transform-gpu flex-col items-center gap-10 max-md:gap-5;
+  will-change: auto;
+
+  .developers-logos {
+    @apply w-full overflow-hidden;
+
+    .logo-wrapper {
+      @apply mr-4 flex w-fit min-w-full items-center justify-between gap-[20px];
+
+      @apply max-md:gap-[10px];
+
+      .logo {
+        @apply flex h-[100px] w-[220px] flex-shrink-0 items-center justify-center;
+        @apply max-md:h-[60px] max-md:w-[120px];
+
+        img {
+          @apply h-full w-full object-contain;
+        }
+      }
+    }
+  }
+}
