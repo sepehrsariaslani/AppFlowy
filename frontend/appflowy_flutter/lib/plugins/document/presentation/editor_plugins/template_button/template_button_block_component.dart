@@ -487,7 +487,11 @@ class TemplateButtonBlockComponentWidgetState
         data = value.trim();
         break;
       case FieldType.DateTime:
-        if (value is! int || !_isValidDateTimestamp(value)) {
+        if (step.clearDate) {
+          if (value != null) {
+            return 'notionTemplateButton.invalidConfiguration';
+          }
+        } else if (value is! int || !_isValidDateTimestamp(value)) {
           return 'notionTemplateButton.invalidConfiguration';
         }
         data = '';
@@ -546,14 +550,17 @@ class TemplateButtonBlockComponentWidgetState
       return 'notionTemplateButton.permissionDenied';
     }
     if (field.fieldType == FieldType.DateTime) {
-      final result = await DateCellBackendService(
+      final dateCell = DateCellBackendService(
         viewId: databaseViewId,
         fieldId: field.id,
         rowId: rowId,
-      ).update(
-        date: DateTime.fromMillisecondsSinceEpoch((value as int) * 1000),
-        includeTime: false,
       );
+      final result = step.clearDate
+          ? await dateCell.clear()
+          : await dateCell.update(
+              date: DateTime.fromMillisecondsSinceEpoch((value as int) * 1000),
+              includeTime: step.dateIncludesTime,
+            );
       return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
     }
     if (field.fieldType == FieldType.SingleSelect ||
@@ -932,6 +939,8 @@ class _TemplateButtonActionDraft {
     this.fieldId = '',
     this.fieldType = -1,
     this.relationDatabaseId = '',
+    this.dateIncludesTime = false,
+    this.clearDate = false,
     this.value,
   });
 
@@ -945,6 +954,8 @@ class _TemplateButtonActionDraft {
   final String fieldId;
   final int fieldType;
   final String relationDatabaseId;
+  final bool dateIncludesTime;
+  final bool clearDate;
   final dynamic value;
 
   String get localizedTitle => switch (type) {
@@ -965,11 +976,16 @@ class _TemplateButtonActionDraft {
       var renderedValue = '$value';
       if (value is bool) {
         renderedValue = value ? '✓' : '—';
+      } else if (field?.fieldType == FieldType.DateTime && clearDate) {
+        renderedValue = 'notionTemplateButton.clearDateValue'.tr();
       } else if (value is int && field?.fieldType == FieldType.DateTime) {
-        renderedValue = DateTime.fromMillisecondsSinceEpoch(value * 1000)
-            .toIso8601String()
-            .split('T')
-            .first;
+        final date = DateTime.fromMillisecondsSinceEpoch(value * 1000);
+        renderedValue = date.toIso8601String().split('T').first;
+        if (dateIncludesTime) {
+          final hour = date.hour.toString().padLeft(2, '0');
+          final minute = date.minute.toString().padLeft(2, '0');
+          renderedValue = '$renderedValue $hour:$minute';
+        }
       } else if (value is List && field?.fieldType == FieldType.Relation) {
         renderedValue = 'notionTemplateButton.relationSelectedRows'.tr(
           args: [value.length.toString()],
@@ -1024,8 +1040,9 @@ class _TemplateButtonActionDraft {
       FieldType.RichText || FieldType.URL => value is String,
       FieldType.Number =>
         value is String && _isFiniteNumber(value),
-      FieldType.DateTime =>
-        value is int && _isValidDateTimestamp(value),
+      FieldType.DateTime => clearDate
+          ? value == null
+          : value is int && _isValidDateTimestamp(value),
       FieldType.Checkbox => value is bool,
       FieldType.SingleSelect => _isValidSelectSelection(field, value),
       FieldType.MultiSelect => _isValidSelectSelection(field, value),
@@ -1057,6 +1074,10 @@ class _TemplateButtonActionDraft {
             'field_type': fieldType,
             if (fieldType == FieldType.Relation.value)
               'relation_database_id': relationDatabaseId,
+            if (fieldType == FieldType.DateTime.value) ...{
+              'date_includes_time': dateIncludesTime,
+              'clear_date': clearDate,
+            },
             'value': value,
           },
         _ => <String, dynamic>{},
@@ -1107,7 +1128,16 @@ class _TemplateButtonActionDraft {
                   'relation_database_id',
                   'value',
                 }
-              : const {'type', 'field_id', 'field_type', 'value'},
+              : json['field_type'] == FieldType.DateTime.value
+                  ? const {
+                      'type',
+                      'field_id',
+                      'field_type',
+                      'date_includes_time',
+                      'clear_date',
+                      'value',
+                    }
+                  : const {'type', 'field_id', 'field_type', 'value'},
         ) &&
         json.containsKey('value') &&
         json['field_id'] is String &&
@@ -1118,8 +1148,13 @@ class _TemplateButtonActionDraft {
         ((json['field_type'] == 5 &&
                 json['value'] is bool) ||
             (json['field_type'] == 2 &&
-                json['value'] is int &&
-                _isValidDateTimestamp(json['value'] as int)) ||
+                (json['date_includes_time'] == null ||
+                    json['date_includes_time'] is bool) &&
+                (json['clear_date'] == null || json['clear_date'] is bool) &&
+                (json['clear_date'] == true
+                    ? json['value'] == null
+                    : json['value'] is int &&
+                        _isValidDateTimestamp(json['value'] as int))) ||
             (json['field_type'] == 3 &&
                 (json['value'] == null ||
                     json['value'] is String &&
@@ -1158,6 +1193,8 @@ class _TemplateButtonActionDraft {
         fieldType: json['field_type'] as int,
         relationDatabaseId:
             json['relation_database_id'] as String? ?? '',
+        dateIncludesTime: json['date_includes_time'] == true,
+        clearDate: json['clear_date'] == true,
         value: json['value'],
       );
     }
@@ -1332,6 +1369,8 @@ class _TemplateButtonActionEditorState
           (widget.initial.value as int) * 1000,
         )
       : null;
+  late bool _dateIncludesTime = widget.initial.dateIncludesTime;
+  late bool _clearDate = widget.initial.clearDate;
 
   List<FieldInfo> get _supportedFields => widget.fields
       .where((field) => const {
@@ -1430,6 +1469,8 @@ class _TemplateButtonActionEditorState
                     _multiSelectOptionIds = <String>{};
                     _relationRowIds = <String>{};
                     _dateValue = null;
+                    _dateIncludesTime = false;
+                    _clearDate = false;
                     _propertyValueController.clear();
                   }),
                 ),
@@ -1499,29 +1540,106 @@ class _TemplateButtonActionEditorState
                   ),
                 )
               else if (selectedField?.fieldType == FieldType.DateTime)
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final today = DateTime.now();
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: _dateValue ?? today,
-                        firstDate: DateTime(1),
-                        lastDate: DateTime(9999, 12, 31),
-                      );
-                      if (date != null && mounted) {
-                        setState(() => _dateValue = date);
-                      }
-                    },
-                    icon: const Icon(Icons.calendar_today_outlined),
-                    label: Text(
-                      _dateValue == null
-                          ? 'notionTemplateButton.selectDate'.tr()
-                          : MaterialLocalizations.of(context)
-                              .formatMediumDate(_dateValue!),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _clearDate,
+                      title: Text('notionTemplateButton.clearDateValue'.tr()),
+                      onChanged: (value) => setState(() {
+                        _clearDate = value ?? false;
+                        if (_clearDate) _dateValue = null;
+                      }),
                     ),
-                  ),
+                    OutlinedButton.icon(
+                      onPressed: _clearDate
+                          ? null
+                          : () async {
+                              final today = DateTime.now();
+                              final date = await showDatePicker(
+                                context: context,
+                                initialDate: _dateValue ?? today,
+                                firstDate: DateTime(1),
+                                lastDate: DateTime(9999, 12, 31),
+                              );
+                              if (date != null && mounted) {
+                                final oldTime = _dateValue;
+                                setState(() {
+                                  _dateValue = DateTime(
+                                    date.year,
+                                    date.month,
+                                    date.day,
+                                    _dateIncludesTime
+                                        ? oldTime?.hour ?? 9
+                                        : 0,
+                                    _dateIncludesTime
+                                        ? oldTime?.minute ?? 0
+                                        : 0,
+                                  );
+                                });
+                              }
+                            },
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(
+                        _dateValue == null
+                            ? 'notionTemplateButton.selectDate'.tr()
+                            : MaterialLocalizations.of(context)
+                                .formatMediumDate(_dateValue!),
+                      ),
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      value: _dateIncludesTime,
+                      title: Text('notionTemplateButton.includeTime'.tr()),
+                      onChanged: _clearDate
+                          ? null
+                          : (value) => setState(() {
+                              _dateIncludesTime = value;
+                              if (!value && _dateValue != null) {
+                                _dateValue = DateTime(
+                                  _dateValue!.year,
+                                  _dateValue!.month,
+                                  _dateValue!.day,
+                                );
+                              } else if (value && _dateValue != null) {
+                                _dateValue = DateTime(
+                                  _dateValue!.year,
+                                  _dateValue!.month,
+                                  _dateValue!.day,
+                                  9,
+                                );
+                              }
+                            }),
+                    ),
+                    if (_dateIncludesTime && !_clearDate && _dateValue != null)
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final time = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.fromDateTime(_dateValue!),
+                          );
+                          if (time != null && mounted) {
+                            setState(() {
+                              _dateValue = DateTime(
+                                _dateValue!.year,
+                                _dateValue!.month,
+                                _dateValue!.day,
+                                time.hour,
+                                time.minute,
+                              );
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.schedule_outlined),
+                        label: Text(
+                          '${'notionTemplateButton.selectTime'.tr()}: '
+                          '${MaterialLocalizations.of(context).formatTimeOfDay(
+                            TimeOfDay.fromDateTime(_dateValue!),
+                          )}',
+                        ),
+                      ),
+                  ],
                 )
               else
                 TextField(
@@ -1610,7 +1728,7 @@ class _TemplateButtonActionEditorState
               FieldType.Checkbox => _checkboxValue,
               FieldType.Number => _propertyValueController.text.trim(),
               FieldType.DateTime =>
-                _dateValue?.millisecondsSinceEpoch == null
+                _clearDate || _dateValue == null
                     ? null
                     : _dateValue!.millisecondsSinceEpoch ~/ 1000,
               FieldType.SingleSelect => _singleSelectOptionId,
@@ -1630,6 +1748,8 @@ class _TemplateButtonActionEditorState
               relationDatabaseId: field?.fieldType == FieldType.Relation
                   ? _relationDatabaseIdForField(field!)
                   : '',
+              dateIncludesTime: _dateIncludesTime,
+              clearDate: _clearDate,
               value: value,
             );
             if (!draft.isValid(widget.fields)) {
