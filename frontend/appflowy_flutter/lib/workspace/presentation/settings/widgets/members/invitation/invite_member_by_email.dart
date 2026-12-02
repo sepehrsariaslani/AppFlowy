@@ -42,12 +42,15 @@ class _InviteMemberByEmailState extends State<InviteMemberByEmail> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Expanded(
-              child: AFTextField(
-                size: AFTextFieldSize.m,
-                controller: _emailController,
-                hintText:
-                    LocaleKeys.settings_appearance_members_inviteHint.tr(),
-                onSubmitted: (value) => _inviteMember(),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: AFTextField(
+                  size: AFTextFieldSize.m,
+                  controller: _emailController,
+                  hintText:
+                      LocaleKeys.settings_appearance_members_inviteHint.tr(),
+                  onSubmitted: (value) => _inviteMember(),
+                ),
               ),
             ),
             HSpace(theme.spacing.l),
