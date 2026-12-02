@@ -611,3 +611,5 @@
 - ۲ دسامبر — P08.01: پاسخ نامعلوم `createRow` همان dialog را برای جلوگیری از submit مجدد غیرفعال می‌کند؛ backend پس از ساخت row، row detail را جدا می‌خواند و نبود detail را به UI به‌صورت failure می‌دهد. idempotency مقاوم بین dialogها و دستگاه‌ها موجود نیست و کاربر در وضعیت مبهم باید ردیف دیتابیس را بررسی کند.
 
 - ۲ دسامبر — P10: تاریخچهٔ Local به snapshot خودکار محدودشده، preview/diff متنی و restore پشتیبان‌دار رسید؛ Server restore به دلیل نبود write ACL و revision/CAS غیرفعال است. بحث صفحه‌ای Local با reply/resolve/edit/delete و revision check اضافه شد، اما anchor، sync، mention اشخاص، inbox همکاری و Cloud ACL/API غایب‌اند. Snapshotهای legacy یا callback فاقد workspace provenance حفظ اما پنهان می‌مانند. Cloud/Guest/revoke، رسانهٔ جدا و QA runtime بازند؛ جزئیات در دو قرارداد P10 آمده‌اند.
+
+- ۲ دسامبر — P10.01 concurrency fix: رزرو بازهٔ پنج‌دقیقه‌ای auto-snapshot اکنون با entry اتمیک per `(workspace, document)` انجام می‌شود تا دو handler هم‌زمان snapshot تکراری نسازند؛ خطای snapshot همچنان جلوی ویرایش را نمی‌گیرد. `git diff --check` بررسی شد؛ تست/build اجرا نشدند.

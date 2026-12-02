@@ -542,16 +542,23 @@ impl DocumentManager {
 
     let workspace_id = self.authorize_snapshot_read(document_id).await?;
     let key = (workspace_id, *document_id);
-    if self
-      .auto_snapshot_attempts
-      .get(&key)
-      .is_some_and(|last_attempt| {
-        now.saturating_sub(*last_attempt) < AUTO_SNAPSHOT_INTERVAL_SECONDS
-      })
-    {
+    let should_snapshot = match self.auto_snapshot_attempts.entry(key) {
+      dashmap::mapref::entry::Entry::Occupied(mut entry) => {
+        if now.saturating_sub(*entry.get()) < AUTO_SNAPSHOT_INTERVAL_SECONDS {
+          false
+        } else {
+          entry.insert(now);
+          true
+        }
+      },
+      dashmap::mapref::entry::Entry::Vacant(entry) => {
+        entry.insert(now);
+        true
+      },
+    };
+    if !should_snapshot {
       return Ok(());
     }
-    self.auto_snapshot_attempts.insert(key, now);
 
     let document_id_string = document_id.to_string();
     let workspace_id_string = workspace_id.to_string();
