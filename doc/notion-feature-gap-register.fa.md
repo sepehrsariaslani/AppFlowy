@@ -816,3 +816,5 @@
 - ۳ دسامبر — P11: builder مشترک Flutter برای قواعد ذخیره‌شده، enable/disable مستقل، AND/OR و چند شرط/action Checkbox، اجرای latest revision، provenance تاریخچه، لغو صریح پیش از ارسال؛ ترجمهٔ fa/en. codegen، تست و QA اجرا نشده‌اند؛ trigger خودکار، scheduling، Cloud/Web و integration هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11: محرک native مستقیم تغییر Checkbox در rule فعال محلی با before/after زیر database lock، عدم dispatch برای no-op و عدم recursion؛ بدون ادعای delivery پایدار. sync/bulk/import/Cloud/scheduler و UI/codegen/QA هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: انتخاب محرک تغییر مستقیم Checkbox در UI desktop/mobile و تأیید enable جدا و disable؛ قاعدهٔ خودکار فقط به native UpdateCell مستقیم وصل است و manual dispatch ندارد. محدودیت foreground/نبود delivery پایدار روشن است؛ codegen و QA، sync/bulk/import و scheduler و Cloud/Web همچنان بازند. [جزئیات](notion-p11-local-automation.fa.md).

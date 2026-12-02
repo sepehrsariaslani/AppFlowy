@@ -29,3 +29,7 @@
 
 - trigger نسخه‌دار `checkbox_changed` با field ID و مقدار مقصد؛ فقط قواعد ذخیره‌شده و فعال. رویداد UpdateCell مستقیم با Yes/No در native و local scope، در صورت وجود rule مرتبط به مسیر before/after زیر database lock می‌رود. no-op/تغییر به مقدار دیگر یا readback نامشخص trigger نمی‌سازد. اجرای action مسیر مستقیم را فراخوانی نمی‌کند؛ cascade/loop ندارد. قواعد مطابق ترتیب پایدار نام و UUID اجرا می‌شوند؛ شرط هر rule دادهٔ پس از rule قبلی را می‌بیند. claim هر اجرا پیش از action؛ failure در rule نتیجهٔ موفق ویرایش کاربر را rollback یا retry نمی‌کند.
 - این foreground trigger وابسته به event مستقیم Flutter است؛ sync/remote، bulk، import، clear، row create و زمان‌بندی پوشش ندارند. crash بین write و claim یا خطای خواندن rule می‌تواند رویداد را از دست بدهد؛ event outbox تراکنشی و server ACL موجود نیستند. خطای lookup فقط log غیرحساس؛ history برای claimهای ساخته‌شده. قفل manager process-local، race مستقل قفل folder و تغییر workspace هنوز نیازمند QA. از await folder lock زیر write lock دیتابیس اجتناب شد. تست trigger matching اضافه شد اما اجرا نشده؛ UI و codegen در این commit بازند.
+
+## UI محرک مستقیم
+
+- انتخاب trigger دستی یا تغییر مستقیم Checkbox با field/value، تأیید مستقل فعال‌سازی خودکار، عدم اجرای دستی rule خودکار، امکان disable و توضیح محدودیت foreground در UI مشترک desktop/mobile؛ fa/en. شناسه و revision تاریخی به‌جای نام فعلی rule در history نمایش داده می‌شود. codegen، تست و QA اجرا نشده‌اند؛ trigger پایدار server/outbox و سایر eventها، scheduler، Cloud/Web و integration بازند.

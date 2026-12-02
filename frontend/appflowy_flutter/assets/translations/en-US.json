@@ -4646,7 +4646,7 @@
   },
   "databaseAutomation": {
     "title": "Manual row automation",
-    "scopeNote": "Rules are stored for this row and local workspace only. Manual execution requires confirmation; automatic triggers, scheduling, cloud execution and external integrations are unavailable.",
+    "scopeNote": "Rules are stored for this row and local workspace only. Manual and direct checkbox-edit triggers are supported; scheduling, sync triggers, cloud execution and external integrations are unavailable.",
     "trigger": "Trigger",
     "manual": "Manual button",
     "condition": "When this condition is met",
@@ -4701,6 +4701,14 @@
     "ruleSaveUnknown": "Save result unknown. Close and reopen to check; no automatic retry.",
     "saving": "Saving and reading back the rule revision",
     "runSaved": "Run rule",
-    "ruleRun": "Rule {} — revision {}"
+    "ruleRun": "Rule ID {} — revision {}",
+    "checkboxChanged": "Direct checkbox change",
+    "triggerProperty": "Trigger property",
+    "triggerBecomesChecked": "When changed to checked (off: unchecked)",
+    "foregroundNote": "Only a direct, ordinary edit of this checkbox while the app is open. Bulk edits, sync, import and other automations do not trigger this rule. Delivery after an interrupted app is not guaranteed.",
+    "enableAutomaticTitle": "Enable local automatic execution",
+    "enableAutomaticNote": "Once enabled, direct edits of the trigger checkbox in this row can run the configured actions without additional confirmation. This row and local workspace only. Disable the rule to stop future runs; earlier changes are not reverted.",
+    "disabledAutomaticNote": "The rule is disabled. Checkbox changes will not run it.",
+    "automaticEnabled": "The rule is enabled for direct checkbox edits on this row."
   }
 }
