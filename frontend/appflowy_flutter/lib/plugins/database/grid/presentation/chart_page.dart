@@ -1157,7 +1157,8 @@ class _ChartPageState extends State<ChartPage> {
     final chartFieldIds = _filterFields(state.fields).map((field) => field.id).toSet();
     final readPool = widget.readPool ?? ChartReadPool(maxConcurrent: 8);
     final fields = state.fields.where((field) =>
-      field.visibility != FieldVisibility.AlwaysHidden &&
+      (field.visibility == FieldVisibility.AlwaysShown ||
+          field.visibility == FieldVisibility.HideWhenEmpty) &&
       chartFieldIds.contains(field.id)).toList();
     await showDatabaseFeatureDialog<void>(context: context, builder: (context) =>
       StreamBuilder<GridState>(stream: _gridBloc.stream, initialData: state,

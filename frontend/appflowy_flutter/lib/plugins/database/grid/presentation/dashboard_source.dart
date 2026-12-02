@@ -7,8 +7,10 @@ import 'package:appflowy/plugins/database/application/defines.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_cache.dart';
+import 'package:appflowy/plugins/database/domain/field_settings_service.dart';
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/field_settings_entities.pb.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
@@ -247,15 +249,31 @@ class DashboardSourceSession extends Cubit<GridState> {
       final service = DatabaseViewBackendService(viewId: viewId);
       final fieldsResult = await service.getFields();
       if (_closed || revision != _revision) return;
+      final fieldSettingsResult = await FieldSettingsBackendService(
+        viewId: viewId,
+      ).getAllFieldSettings();
+      if (_closed || revision != _revision) return;
       final rowsResult = await service.getReportRows();
       if (_closed || revision != _revision) return;
-      if (fieldsResult.isFailure || rowsResult.isFailure) {
+      if (fieldsResult.isFailure ||
+          fieldSettingsResult.isFailure ||
+          rowsResult.isFailure) {
         throw StateError('Unable to read complete source');
       }
       final fresh = await access.getAuthorizedView(viewId);
       if (_closed || revision != _revision) return;
       if (fresh == null) { invalidate(); return; }
-      final fields = fieldsResult.getOrThrow().map(FieldInfo.initial).toList();
+      final fieldSettingsById = {
+        for (final settings in fieldSettingsResult.getOrThrow())
+          settings.fieldId: settings,
+      };
+      final fields = fieldsResult.getOrThrow().map((field) {
+        final settings = fieldSettingsById[field.id] ??
+            (FieldSettingsPB()
+              ..fieldId = field.id
+              ..visibility = FieldVisibility.AlwaysShown);
+        return FieldInfo.initial(field).copyWith(fieldSettings: settings);
+      }).toList();
       final computed = _computed(fresh);
       // A filter or row change during the read invalidates this snapshot.
       // Keep results hidden and let the scheduled follow-up refresh read it.
