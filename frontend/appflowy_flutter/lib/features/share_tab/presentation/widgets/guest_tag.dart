@@ -9,6 +9,11 @@ class GuestTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
+    final foreground = readableTagForeground(
+      theme.fillColorScheme.warningLight,
+      theme.surfaceColorScheme.primary,
+      theme.textColorScheme.warning,
+    );
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: theme.spacing.s,
@@ -24,7 +29,7 @@ class GuestTag extends StatelessWidget {
         textAlign: TextAlign.start,
         style: theme.textStyle.caption
             .standard(
-              color: theme.textColorScheme.warning,
+              color: foreground,
             )
             .copyWith(
               height: 16.0 / 12.0,

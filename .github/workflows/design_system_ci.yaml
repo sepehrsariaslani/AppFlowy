@@ -10,6 +10,10 @@ on:
       - 'frontend/appflowy_flutter/packages/appflowy_popover/**'
       - '.github/workflows/design_system_ci.yaml'
       - 'apps/web/src/components/ui/**'
+      - 'apps/web/src/components/_shared/tag/**'
+      - 'apps/web/src/components/database/components/cell/select-option/**'
+      - 'apps/web/src/components/app/header/LockedBadge.tsx'
+      - 'apps/web/src/components/database/components/filters/advanced/AdvancedFiltersBadge.tsx'
       - 'apps/web/src/@types/translations/**'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
@@ -17,6 +21,10 @@ on:
     paths:
       - 'frontend/appflowy_flutter/packages/**'
       - 'apps/web/src/components/ui/**'
+      - 'apps/web/src/components/_shared/tag/**'
+      - 'apps/web/src/components/database/components/cell/select-option/**'
+      - 'apps/web/src/components/app/header/LockedBadge.tsx'
+      - 'apps/web/src/components/database/components/filters/advanced/AdvancedFiltersBadge.tsx'
       - 'apps/web/src/@types/translations/**'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
@@ -76,4 +84,4 @@ jobs:
       - name: Resolve locked web dependencies
         run: pnpm install --frozen-lockfile
       - name: Run shared web component regressions
-        run: pnpm exec jest --runInBand --no-coverage src/components/ui/__tests__
+        run: pnpm exec jest --runInBand --no-coverage src/components/ui/__tests__ src/components/database/components/cell/select-option/__tests__

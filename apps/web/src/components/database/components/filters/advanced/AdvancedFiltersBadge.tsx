@@ -32,13 +32,14 @@ export function AdvancedFiltersBadge({ count }: AdvancedFiltersBadgeProps) {
       <PopoverTrigger asChild>
         <button
           className={
-            'flex h-7 items-center rounded-full border border-border-theme-thick bg-fill-theme-select px-2 py-1 outline-none'
+            'flex min-h-7 items-center rounded-full border border-border-theme-thick bg-fill-theme-select px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick [@media(pointer:coarse)]:min-h-[44px]'
           }
+          type='button'
           data-testid='advanced-filters-badge'
         >
-          <FilterSvg className='h-4 w-4 text-other-colors-text-event' />
-          <span className='ml-1 whitespace-nowrap text-sm font-medium text-other-colors-text-event'>{label}</span>
-          <ArrowDownSvg className='ml-1 h-5 w-5 text-icon-info-thick' />
+          <FilterSvg aria-hidden='true' className='h-4 w-4 text-other-colors-text-event' />
+          <span className='ms-1 whitespace-nowrap text-sm font-medium text-other-colors-text-event'>{label}</span>
+          <ArrowDownSvg aria-hidden='true' className='ms-1 h-5 w-5 text-icon-info-thick' />
         </button>
       </PopoverTrigger>
       <PopoverContent

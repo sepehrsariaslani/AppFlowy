@@ -21,6 +21,41 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  test('tag contrast preserves readable tokens and corrects low contrast',
+      () {
+    expect(readableTagForeground(Colors.black, Colors.white, Colors.white),
+        Colors.white);
+    expect(readableTagForeground(Colors.white, Colors.black, Colors.white),
+        Colors.black);
+    for (final surface in [Colors.white, Colors.black]) {
+      for (final fill in [Colors.yellow, Colors.deepPurple, const Color(0x4055aaff)]) {
+        final background = Color.alphaBlend(fill, surface);
+        final foreground = readableTagForeground(fill, surface, Colors.grey);
+        final a = Color.alphaBlend(foreground, background).computeLuminance();
+        final b = background.computeLuminance();
+        expect((a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05)),
+            greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  test('guest warning badge text is readable with both built-in themes', () {
+    for (final theme in [
+      AppFlowyDefaultTheme().light(),
+      AppFlowyDefaultTheme().dark(),
+    ]) {
+      final fill = theme.fillColorScheme.warningLight;
+      final surface = theme.surfaceColorScheme.primary;
+      final background = Color.alphaBlend(fill, surface);
+      final foreground = readableTagForeground(fill, surface, theme.textColorScheme.warning);
+      final a = Color.alphaBlend(foreground, background).computeLuminance();
+      final b = background.computeLuminance();
+      expect((a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05)),
+          greaterThanOrEqualTo(4.5));
+    }
+  });
+
+
   test('gap-anchored popover fits one side when both sides are short', () {
     final delegate = ShadPositionDelegate(
       target: const Offset(400, 300),

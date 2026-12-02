@@ -41,7 +41,7 @@ export function SelectOptionCell({
 
         if (!option) return null;
         return (
-          <div key={option.id} className={'min-w-fit max-w-[120px]'}>
+          <div key={option.id} className={'min-w-0 max-w-[120px] shrink-0'}>
             <Tag
               bgColor={SelectOptionColorMap[option.color]}
               textColor={SelectOptionFgColorMap[option.color]}
