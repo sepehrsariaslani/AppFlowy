@@ -174,16 +174,34 @@ class ChartFilterRule {
 
 class ChartFilterSettings {
   const ChartFilterSettings({this.matchAny = false, this.rules = const [],
-    this.malformed = false, this.original});
+    this.groups = const [], this.malformed = false, this.original});
   static const maxRules = 12;
+  static const maxGroupsPerLevel = 4;
+  static const maxGroups = 8;
+  static const maxNestingDepth = 2;
   final bool matchAny;
   final List<ChartFilterRule> rules;
+  final List<ChartFilterSettings> groups;
   final bool malformed;
   final Object? original;
 
+  int get ruleCount => rules.length +
+      groups.fold<int>(0, (count, group) => count + group.ruleCount);
+
+  int get groupCount => groups.length +
+      groups.fold<int>(0, (count, group) => count + group.groupCount);
+
+  bool get hasConditions => ruleCount > 0;
+
+  Iterable<ChartFilterRule> get allRules => [
+        ...rules,
+        for (final group in groups) ...group.allRules,
+      ];
+
   factory ChartFilterSettings.fromJson(Object? raw) {
     if (raw == null) return const ChartFilterSettings();
-    if (raw is! Map || raw['rules'] is! List || raw['match_any'] is! bool) {
+    if (raw is! Map || raw['rules'] is! List || raw['match_any'] is! bool ||
+        (raw['groups'] != null && raw['groups'] is! List)) {
       return ChartFilterSettings(malformed: true, original: raw);
     }
     final rules = <ChartFilterRule>[];
@@ -192,20 +210,51 @@ class ChartFilterSettings {
       if (rule == null) return ChartFilterSettings(malformed: true, original: raw);
       rules.add(rule);
     }
+    final groups = <ChartFilterSettings>[];
+    for (final item in (raw['groups'] as List? ?? const [])) {
+      if (item is! Map) {
+        return ChartFilterSettings(malformed: true, original: raw);
+      }
+      final group = ChartFilterSettings.fromJson(item);
+      if (group.malformed) {
+        return ChartFilterSettings(malformed: true, original: raw);
+      }
+      groups.add(group);
+    }
     return ChartFilterSettings(matchAny: raw['match_any'] as bool,
-      rules: List.unmodifiable(rules));
+      rules: List.unmodifiable(rules), groups: List.unmodifiable(groups));
   }
 
-  Object? toJson() => malformed ? original : {
-    'match_any': matchAny, 'rules': rules.map((rule) => rule.toJson()).toList(),
-  };
+  Object? toJson() {
+    if (malformed) return original;
+    return {
+      'match_any': matchAny,
+      'rules': rules.map((rule) => rule.toJson()).toList(),
+      if (groups.isNotEmpty)
+        'groups': groups.map((group) => group.toJson()).toList(),
+    };
+  }
 
-  bool isValidFor(List<FieldInfo> fields) =>
-      !malformed && rules.every((rule) => rule.isValidFor(fields));
+  bool isValidFor(List<FieldInfo> fields) => _isValidFor(fields, 0);
+
+  bool _isValidFor(List<FieldInfo> fields, int depth) =>
+      !malformed &&
+      depth <= maxNestingDepth &&
+      ruleCount <= maxRules &&
+      groupCount <= maxGroups &&
+      groups.length <= maxGroupsPerLevel &&
+      (depth == 0 || hasConditions) &&
+      rules.every((rule) => rule.isValidFor(fields)) &&
+      groups.every((group) => group._isValidFor(fields, depth + 1));
+
   bool matches(Map<String, Object?> cells) {
     if (malformed) return false;
-    if (rules.isEmpty) return true;
-    return matchAny ? rules.any((rule) => rule.matches(cells[rule.fieldId]))
-        : rules.every((rule) => rule.matches(cells[rule.fieldId]));
+    final clauses = <bool>[
+      for (final rule in rules) rule.matches(cells[rule.fieldId]),
+      for (final group in groups) group.matches(cells),
+    ];
+    if (clauses.isEmpty) return true;
+    return matchAny ? clauses.any((matches) => matches)
+        : clauses.every((matches) => matches);
   }
 }

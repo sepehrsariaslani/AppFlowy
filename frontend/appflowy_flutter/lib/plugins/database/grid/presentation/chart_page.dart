@@ -274,8 +274,8 @@ class _ChartPageState extends State<ChartPage> {
               style: Theme.of(context).textTheme.titleSmall)) else const Spacer(),
             IconButton(tooltip: 'databaseChartFilter.title'.tr(),
               onPressed: editable ? () => unawaited(_editFilters(_filterFields(state.fields))) : null,
-              icon: Badge(isLabelVisible: _settings.filters.rules.isNotEmpty,
-                label: Text('${_settings.filters.rules.length}'), child: const Icon(Icons.filter_list, size: 18))),
+              icon: Badge(isLabelVisible: _settings.filters.hasConditions,
+                label: Text('${_settings.filters.ruleCount}'), child: const Icon(Icons.filter_list, size: 18))),
             IconButton(tooltip: 'databaseChart.settingsTitle'.tr(), icon: const Icon(Icons.tune, size: 18),
               onPressed: editable ? () => unawaited(_showChartSettings(groupFields, numberFields, groupField)) : null),
             if (editable) IconButton(tooltip: 'databaseChart.advancedControls'.tr(),
@@ -898,7 +898,7 @@ class _ChartPageState extends State<ChartPage> {
     await _saveSettings(_settings.copyWith(filters: result));
   }
 
-  Iterable<RowInfo> _includedRows(GridState state) => _settings.filters.rules.isEmpty
+  Iterable<RowInfo> _includedRows(GridState state) => !_settings.filters.hasConditions
       ? state.rowInfos : state.rowInfos.where((row) => _matchingRowIds.contains(row.rowId));
 
   Widget _buildNumber(
@@ -1955,7 +1955,7 @@ class _ChartPageState extends State<ChartPage> {
       if (groupField != null) groupField.id: groupField,
       if (valueField != null) valueField.id: valueField,
       for (final metric in metrics) metric.fieldId: numberFields.firstWhere((field) => field.id == metric.fieldId),
-      for (final rule in _settings.filters.rules)
+      for (final rule in _settings.filters.allRules)
         rule.fieldId: state.fields.firstWhere((field) => field.id == rule.fieldId),
     }.values.toList();
     _syncCellListeners(state, readFields);
@@ -1991,7 +1991,7 @@ class _ChartPageState extends State<ChartPage> {
   ) async {
     final loaded = <String, Map<String, Object?>>{};
     final filters = _settings.filters;
-    final conditionIds = filters.rules.map((rule) => rule.fieldId).toSet();
+    final conditionIds = filters.allRules.map((rule) => rule.fieldId).toSet();
     final conditionFields = fields.where((field) => conditionIds.contains(field.id)).toList();
     final metricFields = fields.where((field) => !conditionIds.contains(field.id)).toList();
     final matching = <String>{};

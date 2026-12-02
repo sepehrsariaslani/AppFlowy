@@ -7,9 +7,15 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
 class ChartFilterDialog extends StatefulWidget {
-  const ChartFilterDialog({super.key, required this.fields, required this.initial});
+  const ChartFilterDialog({
+    super.key,
+    required this.fields,
+    required this.initial,
+    this.depth = 0,
+  });
   final List<FieldInfo> fields;
   final ChartFilterSettings initial;
+  final int depth;
 
   @override
   State<ChartFilterDialog> createState() => _ChartFilterDialogState();
@@ -17,11 +23,16 @@ class ChartFilterDialog extends StatefulWidget {
 
 class _ChartFilterDialogState extends State<ChartFilterDialog> {
   late final _rules = [...widget.initial.rules];
+  late final _groups = [...widget.initial.groups];
   late bool _any = widget.initial.matchAny;
   late bool _needsReset = widget.initial.malformed;
 
   ChartFilterSettings get _draft =>
-      ChartFilterSettings(matchAny: _any, rules: List.unmodifiable(_rules));
+      ChartFilterSettings(
+        matchAny: _any,
+        rules: List.unmodifiable(_rules),
+        groups: List.unmodifiable(_groups),
+      );
 
   Future<void> _edit([int? index]) async {
     final result = await showDialog<ChartFilterRule>(context: context,
@@ -31,6 +42,25 @@ class _ChartFilterDialogState extends State<ChartFilterDialog> {
     setState(() {
       if (index == null) { _rules.add(result); }
       else { _rules[index] = result; }
+    });
+  }
+
+  Future<void> _editGroup([int? index]) async {
+    final result = await showDialog<ChartFilterSettings>(
+      context: context,
+      builder: (_) => ChartFilterDialog(
+        fields: widget.fields,
+        initial: index == null ? const ChartFilterSettings() : _groups[index],
+        depth: widget.depth + 1,
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (index == null) {
+        _groups.add(result);
+      } else {
+        _groups[index] = result;
+      }
     });
   }
 
@@ -54,13 +84,20 @@ class _ChartFilterDialogState extends State<ChartFilterDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: Text('databaseChartFilter.title'.tr()),
+    title: Text((widget.depth == 0
+            ? 'databaseChartFilter.title'
+            : 'databaseChartFilter.groupTitle')
+        .tr()),
     content: SizedBox(width: 440, child: Column(mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('databaseChartFilter.hint'.tr()),
+        if (widget.depth == 0) Text('databaseChartFilter.hint'.tr()),
         if (_needsReset) ...[
           Text('databaseChartFilter.invalid'.tr(), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          TextButton(onPressed: () => setState(() { _needsReset = false; _rules.clear(); }),
+          TextButton(onPressed: () => setState(() {
+            _needsReset = false;
+            _rules.clear();
+            _groups.clear();
+          }),
             child: Text('databaseChartFilter.clear'.tr())),
         ] else ...[
           DropdownButtonFormField<bool>(value: _any, isExpanded: true,
@@ -70,12 +107,24 @@ class _ChartFilterDialogState extends State<ChartFilterDialog> {
               DropdownMenuItem(value: true, child: Text('databaseChartFilter.any'.tr())),
             ], onChanged: (value) { if (value != null) setState(() => _any = value); }),
           for (var i = 0; i < _rules.length; i++) _ruleTile(i),
-          if (_rules.length < ChartFilterSettings.maxRules &&
+          if (_draft.ruleCount < ChartFilterSettings.maxRules &&
               widget.fields.any((field) => chartOperators(field.fieldType).isNotEmpty))
             TextButton.icon(onPressed: () => _edit(), icon: const Icon(Icons.add),
               label: Text('databaseChartFilter.add'.tr())),
-          if (_rules.isNotEmpty)
-            TextButton(onPressed: () => setState(() => _rules.clear()),
+          if (widget.depth < ChartFilterSettings.maxNestingDepth &&
+              _groups.length < ChartFilterSettings.maxGroupsPerLevel &&
+              _draft.groupCount < ChartFilterSettings.maxGroups)
+            TextButton.icon(
+              onPressed: () => _editGroup(),
+              icon: const Icon(Icons.account_tree_outlined),
+              label: Text('databaseChartFilter.addGroup'.tr()),
+            ),
+          for (var i = 0; i < _groups.length; i++) _groupTile(i),
+          if (_draft.hasConditions)
+            TextButton(onPressed: () => setState(() {
+              _rules.clear();
+              _groups.clear();
+            }),
               child: Text('databaseChartFilter.clear'.tr())),
         ],
       ])),
@@ -86,6 +135,28 @@ class _ChartFilterDialogState extends State<ChartFilterDialog> {
         child: Text('databaseChartFilter.save'.tr())),
     ],
   );
+
+  Widget _groupTile(int index) {
+    final group = _groups[index];
+    final mode = group.matchAny
+        ? 'databaseChartFilter.any'.tr()
+        : 'databaseChartFilter.all'.tr();
+    return ListTile(
+      key: ValueKey('chart-filter-group-$index'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.account_tree_outlined),
+      title: Text(
+        'databaseChartFilter.group'.tr(args: ['${index + 1}']),
+      ),
+      subtitle: Text('$mode · ${group.ruleCount}'),
+      onTap: () => _editGroup(index),
+      trailing: IconButton(
+        tooltip: 'databaseChartFilter.removeGroup'.tr(),
+        icon: const Icon(Icons.close),
+        onPressed: () => setState(() => _groups.removeAt(index)),
+      ),
+    );
+  }
 
   Widget _ruleTile(int i) {
     final rule = _rules[i];
