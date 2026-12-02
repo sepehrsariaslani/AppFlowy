@@ -671,3 +671,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — P04.04 Line stacked area: چندسری Line اکنون حالت stacked area دارد؛ visibility سری‌ها و رنگ per-view/per-card رعایت می‌شوند، مثبت/منفی جدا از صفر جمع می‌شوند، خط/ناحیهٔ همه‌خالی در bucket شکسته می‌شود و برچسب‌ها روی میانهٔ هر باند می‌افتند. با cumulative هم‌زمان نمی‌شود. fa/en افزوده شد؛ تست، build و QA اجرا نشده‌اند. 100% normalized area، computed properties و آزمون بصری روشن/تیره و RTL/LTR باقی‌اند.
 
 - ۲ دسامبر — P03 Mermaid به‌صورت partial روی main: بلوک محلی flowchart، source editor و parser محدود با نمایش متن برای syntax پشتیبانی‌نشده اضافه شد. directiveهای Mermaid دیگر بی‌صدا نادیده گرفته نمی‌شوند؛ ارتفاع نمودار بزرگ پیمایش عمودی و افقی دارد. fa/en در هر دو مسیر ترجمه‌اند. sequence/state/class diagram و QA هنوز باقی‌اند؛ build/test اجرا نشده‌اند.
+
+- ۲ دسامبر — P03 Mermaid: label اتصال‌های ساده مثل `A -->|label| B` اکنون در نمودار نمایش داده و در توضیح دسترس‌پذیری خوانده می‌شود؛ فاصلهٔ layout برای labelها تنظیم شد. Parser همچنان زیرمجموعه‌ای است و test/build/QA اجرا نشده‌اند.

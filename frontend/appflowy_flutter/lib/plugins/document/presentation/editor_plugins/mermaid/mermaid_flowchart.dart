@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 /// A deliberately small, local Mermaid flowchart reader.
 ///
 /// It supports `graph`/`flowchart` with TD, TB, BT, LR, and RL direction,
-/// simple node declarations, and directed or plain edges. Unsupported
-/// Mermaid statements are rejected so the editor can keep the source visible
-/// instead of showing an incomplete or misleading diagram.
+/// simple node declarations, directed or plain edges, and `|label|` edge
+/// labels. Unsupported Mermaid statements are rejected so the editor can keep
+/// the source visible instead of showing an incomplete or misleading diagram.
 class MermaidFlowchart {
   const MermaidFlowchart({
     required this.direction,
@@ -25,7 +25,10 @@ class MermaidFlowchart {
     final connections = edges.map((edge) {
       final from = _labelFor(edge.from);
       final to = _labelFor(edge.to);
-      return '$from to $to';
+      final label = edge.label?.trim();
+      return label == null || label.isEmpty
+          ? '$from to $to'
+          : '$from to $to: $label';
     }).join('; ');
     return connections.isEmpty ? labels : '$labels. $connections';
   }
@@ -38,7 +41,9 @@ class MermaidFlowchart {
     final nodesById = <String, MermaidFlowNode>{};
     final edges = <MermaidFlowEdge>[];
     MermaidFlowDirection? direction;
-    final edgeSeparator = RegExp(r'\s*(-->|---|==>|-.->|--x|--o)\s*');
+    final edgeSeparator = RegExp(
+      r'\s*(-->|---|==>|-.->|--x|--o)(?:\|([^|]*)\|)?\s*',
+    );
 
     void rememberNode(MermaidFlowNode node) {
       final previous = nodesById[node.id];
@@ -74,10 +79,9 @@ class MermaidFlowchart {
         continue;
       }
 
-      // Mermaid labels, subgraphs, classes, and directives need a full parser.
-      // Keep them as source rather than pretending they rendered correctly.
-      if (line.contains('|') ||
-          RegExp(r'^(?:subgraph|end|classDef|class|style|linkStyle|click)\b')
+      // Subgraphs, classes, and directives need a full parser. Keep them as
+      // source rather than pretending they rendered correctly.
+      if (RegExp(r'^(?:subgraph|end|classDef|class|style|linkStyle|click)\b')
               .hasMatch(line)) {
         return null;
       }
@@ -114,6 +118,7 @@ class MermaidFlowchart {
           from: chain[index].id,
           to: chain[index + 1].id,
           arrow: operator != '---',
+          label: separators[index].group(2)?.trim(),
         ));
       }
       if (edges.length > 500) return null;
@@ -166,9 +171,13 @@ class MermaidFlowchart {
   MermaidFlowLayout layout() {
     const nodeWidth = 136.0;
     const nodeHeight = 54.0;
-    const gapX = 64.0;
-    const gapY = 48.0;
     const margin = 24.0;
+    final horizontal = direction == MermaidFlowDirection.leftRight ||
+        direction == MermaidFlowDirection.rightLeft;
+    final hasEdgeLabels =
+        edges.any((edge) => edge.label?.trim().isNotEmpty ?? false);
+    final gapX = horizontal && hasEdgeLabels ? 160.0 : 64.0;
+    final gapY = !horizontal && hasEdgeLabels ? 64.0 : 48.0;
 
     final levels = {for (final node in nodes) node.id: 0};
     // Bounded relaxation also prevents cyclic input from causing an infinite
@@ -204,8 +213,6 @@ class MermaidFlowchart {
       0,
       (maximum, level) => math.max(maximum, level).toInt(),
     );
-    final horizontal = direction == MermaidFlowDirection.leftRight ||
-        direction == MermaidFlowDirection.rightLeft;
     final width = margin * 2 +
         (horizontal
             ? (maxLevel + 1) * nodeWidth + maxLevel * gapX
@@ -274,11 +281,13 @@ class MermaidFlowEdge {
     required this.from,
     required this.to,
     required this.arrow,
+    this.label,
   });
 
   final String from;
   final String to;
   final bool arrow;
+  final String? label;
 }
 
 class MermaidFlowLayout {
@@ -386,6 +395,10 @@ class _MermaidFlowchartPainter extends CustomPainter {
       final end = to + endOffset;
       canvas.drawLine(start, end, edgePaint);
       if (edge.arrow) _drawArrow(canvas, end, direction, edgePaint);
+      final label = edge.label?.trim();
+      if (label != null && label.isNotEmpty) {
+        _drawEdgeLabel(canvas, (start + end) / 2, label);
+      }
     }
 
     final fill = Paint()..color = nodeFill;
@@ -453,6 +466,26 @@ class _MermaidFlowchartPainter extends CustomPainter {
     final vertical = height / 2 / dy;
     final distance = math.min(horizontal, vertical).toDouble();
     return direction * distance;
+  }
+
+  void _drawEdgeLabel(Canvas canvas, Offset center, String label) {
+    final text = TextPainter(
+      text: TextSpan(text: label, style: labelStyle),
+      textDirection: textDirection,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      ellipsis: '…',
+    )..layout(maxWidth: 140);
+    final rect = Rect.fromCenter(
+      center: center,
+      width: text.width + 8,
+      height: text.height + 4,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(nodeCornerRadius)),
+      Paint()..color = nodeFill,
+    );
+    text.paint(canvas, Offset(rect.left + 4, rect.top + 2));
   }
 
   void _drawArrow(Canvas canvas, Offset tip, Offset direction, Paint paint) {
