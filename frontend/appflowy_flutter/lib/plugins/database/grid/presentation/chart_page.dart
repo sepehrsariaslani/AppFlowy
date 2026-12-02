@@ -505,6 +505,19 @@ class _ChartPageState extends State<ChartPage> {
                 value: draft.cumulative,
                 onChanged: (value) => update(() => draft = draft.copyWith(
                   cumulative: value,
+                  stacked: value ? false : draft.stacked,
+                )),
+              ),
+            if (draft.chartType == DatabaseChartType.bar &&
+                (draft.valueFieldId == null ? 1 : 1 + draft.additionalMetrics.length) > 1)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.stacked'.tr()),
+                subtitle: Text('databaseChart.stackedDescription'.tr()),
+                value: draft.stacked,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  stacked: value,
+                  cumulative: value ? false : draft.cumulative,
                 )),
               ),
             if (draft.chartType == DatabaseChartType.bar || draft.chartType == DatabaseChartType.line) ...[
@@ -1344,6 +1357,7 @@ class _ChartPageState extends State<ChartPage> {
                   formatPercent: percentFormat.format,
                   highlighted: _hoveredPoint,
                   horizontal: _settings.horizontal && chartType == DatabaseChartType.bar,
+                  stacked: _settings.stacked && chartType == DatabaseChartType.bar,
                   axisMin: _settings.axisMin, axisMax: _settings.axisMax,
                   xAxisName: _settings.xAxisName,
                   yAxisName: _settings.yAxisName,
@@ -1360,7 +1374,9 @@ class _ChartPageState extends State<ChartPage> {
                     ? visiblePlotPoints[index]
                     : null;
                 return MouseRegion(
-                  cursor: selected == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+                  cursor: selected == null || selected.rowIds.isEmpty
+                      ? SystemMouseCursors.basic
+                      : SystemMouseCursors.click,
                   onHover: (event) {
                     final hit = painter.categoryAt(event.localPosition, size);
                     if (hit != _hoveredPoint) setState(() => _hoveredPoint = hit);
@@ -1370,7 +1386,8 @@ class _ChartPageState extends State<ChartPage> {
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (event) {
                       final hit = painter.categoryAt(event.localPosition, size);
-                      if (hit != null) {
+                      if (hit != null &&
+                          visiblePlotPoints[hit].rowIds.isNotEmpty) {
                         unawaited(_showPointRows(visiblePlotPoints[hit]));
                       }
                     },
@@ -1387,7 +1404,12 @@ class _ChartPageState extends State<ChartPage> {
                                 for (final i in visibleSeriesIndexes)
                                   Text('${series[i].label}: ${selected.values[i] == null ? '—' : numberFormat.format(selected.values[i]!)}'),
                                 const Divider(height: 12),
-                                Text('databaseChart.clickToViewRows'.tr(), style: Theme.of(context).textTheme.bodySmall),
+                                Text(
+                                  selected.rowIds.isEmpty
+                                      ? 'databaseChart.noRowsInInterval'.tr()
+                                      : 'databaseChart.clickToViewRows'.tr(),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               ]),
                             ),
                           ),
@@ -1902,6 +1924,7 @@ class _ChartPageState extends State<ChartPage> {
     final totals = <String, List<_ChartAccumulator>>{};
     final members = <String, Set<String>>{};
     final dateOrder = <String, int>{};
+    final dateStarts = <String, DateTime>{};
     final categoryColorIdentities = <String, String>{};
     final isDate = groupField.fieldType == FieldType.DateTime;
     for (final row in _includedRows(state)) {
@@ -1913,6 +1936,7 @@ class _ChartPageState extends State<ChartPage> {
         final bucket = _dateCategory(context, category);
         if (bucket == null) continue;
         dateOrder[bucket.label] = bucket.order;
+        dateStarts[bucket.label] = bucket.start;
         categoryColorIdentities.putIfAbsent(
           bucket.label,
           () => bucket.colorIdentity,
@@ -1946,9 +1970,21 @@ class _ChartPageState extends State<ChartPage> {
       for (var index = 0; index < series.length; index++)
         accumulators[index].value(series[index].aggregation),
     ];
-    final sorted = totals.entries.where((entry) =>
+    var sorted = totals.entries.where((entry) =>
         values(entry.value).any((value) => value != null && (!_settings.omitZero || value != 0))).toList();
-    if (isDate) {
+    if (isDate && _settings.chartType != DatabaseChartType.donut) {
+      _fillDateBuckets(
+        context,
+        totals: totals,
+        members: members,
+        dateOrder: dateOrder,
+        dateStarts: dateStarts,
+        categoryColorIdentities: categoryColorIdentities,
+        seriesCount: series.length,
+      );
+      sorted = totals.entries.toList();
+      sorted.sort((a, b) => dateOrder[a.key]!.compareTo(dateOrder[b.key]!));
+    } else if (isDate) {
       sorted.sort((a, b) => dateOrder[a.key]!.compareTo(dateOrder[b.key]!));
     } else if (_settings.sort != 'manual') {
       sorted.sort((a, b) => switch (_settings.sort) {
@@ -1995,7 +2031,11 @@ class _ChartPageState extends State<ChartPage> {
     _ChartPoint point(MapEntry<String, List<_ChartAccumulator>> entry) =>
         _ChartPoint(
           entry.key,
-          cumulativeValuesByKey[entry.key] ?? values(entry.value),
+          [
+            for (final value in
+                cumulativeValuesByKey[entry.key] ?? values(entry.value))
+              if (_settings.omitZero && value == 0) null else value,
+          ],
           categoryKey: donutCategoryColorKey(
             groupField.id,
             categoryColorIdentities[entry.key] ?? 'label:${entry.key}',
@@ -2190,58 +2230,142 @@ class _ChartPageState extends State<ChartPage> {
     return Map.unmodifiable(colors);
   }
 
-  ({String label, int order, String colorIdentity})? _dateCategory(
+  ({String label, int order, String colorIdentity, DateTime start})? _dateCategory(
     BuildContext context,
     Object? value,
   ) {
     if (value is! DateCellDataPB || !value.hasTimestamp()) return null;
+    try {
+      final date = DateTime.fromMillisecondsSinceEpoch(
+        value.timestamp.toInt() * 1000,
+      );
+      return _dateBucket(context, date);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({String label, int order, String colorIdentity, DateTime start}) _dateBucket(
+    BuildContext context,
+    DateTime date,
+  ) {
     final isPersian = context.locale.languageCode == 'fa';
     final locale = context.locale.toLanguageTag();
     final numbers = NumberFormat('0', locale);
-    try {
-      final date = DateTime.fromMillisecondsSinceEpoch(value.timestamp.toInt() * 1000);
-      if (isPersian) {
-        final jalali = Jalali.fromDateTime(date);
-        final year = numbers.format(jalali.year);
-        return switch (_settings.dateBucket) {
-          DatabaseChartDateBucket.day => (
-              label: formatAppFlowyDate(context, date),
-              order: jalali.year * 10000 + jalali.month * 100 + jalali.day,
-              colorIdentity:
-                  'day:${date.year}-${date.month}-${date.day}',
-            ),
-          DatabaseChartDateBucket.month => (
-              label: '${jalali.formatter.mN} $year',
-              order: jalali.year * 100 + jalali.month,
-              colorIdentity: 'month:jalali:${jalali.year}:${jalali.month}',
-            ),
-          DatabaseChartDateBucket.year => (
-              label: year,
-              order: jalali.year,
-              colorIdentity: 'year:jalali:${jalali.year}',
-            ),
-        };
-      }
+    if (isPersian) {
+      final jalali = Jalali.fromDateTime(date);
+      final year = numbers.format(jalali.year);
       return switch (_settings.dateBucket) {
         DatabaseChartDateBucket.day => (
             label: formatAppFlowyDate(context, date),
-            order: date.year * 10000 + date.month * 100 + date.day,
-            colorIdentity:
-                'day:${date.year}-${date.month}-${date.day}',
+            order: jalali.year * 10000 + jalali.month * 100 + jalali.day,
+            colorIdentity: 'day:${date.year}-${date.month}-${date.day}',
+            start: DateTime(date.year, date.month, date.day),
           ),
         DatabaseChartDateBucket.month => (
-            label: DateFormat.yMMM(locale).format(date),
-            order: date.year * 100 + date.month,
-            colorIdentity: 'month:gregorian:${date.year}:${date.month}',
+            label: '${jalali.formatter.mN} $year',
+            order: jalali.year * 100 + jalali.month,
+            colorIdentity: 'month:jalali:${jalali.year}:${jalali.month}',
+            start: Jalali(jalali.year, jalali.month).toDateTime(),
           ),
         DatabaseChartDateBucket.year => (
-            label: DateFormat.y(locale).format(date),
-            order: date.year,
-            colorIdentity: 'year:gregorian:${date.year}',
+            label: year,
+            order: jalali.year,
+            colorIdentity: 'year:jalali:${jalali.year}',
+            start: Jalali(jalali.year, 1).toDateTime(),
           ),
       };
-    } catch (_) {
-      return null;
+    }
+    return switch (_settings.dateBucket) {
+      DatabaseChartDateBucket.day => (
+          label: formatAppFlowyDate(context, date),
+          order: date.year * 10000 + date.month * 100 + date.day,
+          colorIdentity: 'day:${date.year}-${date.month}-${date.day}',
+          start: DateTime(date.year, date.month, date.day),
+        ),
+      DatabaseChartDateBucket.month => (
+          label: DateFormat.yMMM(locale).format(date),
+          order: date.year * 100 + date.month,
+          colorIdentity: 'month:gregorian:${date.year}:${date.month}',
+          start: DateTime(date.year, date.month),
+        ),
+      DatabaseChartDateBucket.year => (
+          label: DateFormat.y(locale).format(date),
+          order: date.year,
+          colorIdentity: 'year:gregorian:${date.year}',
+          start: DateTime(date.year),
+        ),
+    };
+  }
+
+  DateTime _nextDateBucketStart(BuildContext context, DateTime start) {
+    if (_settings.dateBucket == DatabaseChartDateBucket.day) {
+      return DateTime(start.year, start.month, start.day + 1);
+    }
+    if (context.locale.languageCode == 'fa') {
+      final current = Jalali.fromDateTime(start);
+      if (_settings.dateBucket == DatabaseChartDateBucket.year) {
+        return Jalali(current.year + 1, 1).toDateTime();
+      }
+      return current.month == 12
+          ? Jalali(current.year + 1, 1).toDateTime()
+          : Jalali(current.year, current.month + 1).toDateTime();
+    }
+    return _settings.dateBucket == DatabaseChartDateBucket.year
+        ? DateTime(start.year + 1)
+        : DateTime(start.year, start.month + 1);
+  }
+
+  DateTime _previousDateBucketStart(BuildContext context, DateTime start) {
+    if (_settings.dateBucket == DatabaseChartDateBucket.day) {
+      return DateTime(start.year, start.month, start.day - 1);
+    }
+    if (context.locale.languageCode == 'fa') {
+      final current = Jalali.fromDateTime(start);
+      if (_settings.dateBucket == DatabaseChartDateBucket.year) {
+        return Jalali(current.year - 1, 1).toDateTime();
+      }
+      return current.month == 1
+          ? Jalali(current.year - 1, 12).toDateTime()
+          : Jalali(current.year, current.month - 1).toDateTime();
+    }
+    return _settings.dateBucket == DatabaseChartDateBucket.year
+        ? DateTime(start.year - 1)
+        : DateTime(start.year, start.month - 1);
+  }
+
+  void _fillDateBuckets(
+    BuildContext context, {
+    required Map<String, List<_ChartAccumulator>> totals,
+    required Map<String, Set<String>> members,
+    required Map<String, int> dateOrder,
+    required Map<String, DateTime> dateStarts,
+    required Map<String, String> categoryColorIdentities,
+    required int seriesCount,
+  }) {
+    if (dateStarts.isEmpty) return;
+    final existing = dateStarts.values.toList()..sort();
+    final first = existing.first;
+    final last = existing.last;
+    var windowStart = last;
+    for (var index = 1; index < databaseChartMaxVisibleGroups; index++) {
+      final previous = _previousDateBucketStart(context, windowStart);
+      if (previous.isBefore(first)) break;
+      windowStart = previous;
+    }
+    var cursor = windowStart.isAfter(first) ? windowStart : first;
+    var inserted = 0;
+    while (!cursor.isAfter(last) && inserted < databaseChartMaxVisibleGroups) {
+      final bucket = _dateBucket(context, cursor);
+      if (!totals.containsKey(bucket.label)) {
+        totals[bucket.label] = List.generate(seriesCount, (_) => _ChartAccumulator());
+        members[bucket.label] = <String>{};
+        dateOrder[bucket.label] = bucket.order;
+        dateStarts[bucket.label] = bucket.start;
+        categoryColorIdentities[bucket.label] = bucket.colorIdentity;
+      }
+      inserted++;
+      cursor = _nextDateBucketStart(context, cursor);
     }
   }
 
@@ -2523,6 +2647,9 @@ class _ChartPageState extends State<ChartPage> {
   }
 
   Future<void> _saveSettings(ChartViewSettings nextSettings) async {
+    if (nextSettings.cumulative && nextSettings.stacked) {
+      nextSettings = nextSettings.copyWith(cumulative: false);
+    }
     final latestState = _latestState;
     if (nextSettings.cumulative && latestState != null &&
         !_canUseCumulativeSettings(
@@ -2803,6 +2930,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.visibleSeriesIndexes,
     required this.visibleDonutPointIndexes,
     required this.chartType,
+    this.stacked = false,
     required this.donutHoleSize,
     required this.colorByValue,
     required this.valueRange,
@@ -2835,6 +2963,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final List<int> visibleSeriesIndexes;
   final List<int> visibleDonutPointIndexes;
   final DatabaseChartType chartType;
+  final bool stacked;
   final DatabaseChartDonutHoleSize donutHoleSize;
   final bool colorByValue;
   final ({double minimum, double maximum})? valueRange;
@@ -2917,6 +3046,30 @@ class _DatabaseChartPainter extends CustomPainter {
   }
 
   (double, double) _valueRange() {
+    if (stacked && chartType == DatabaseChartType.bar) {
+      var minimum = 0.0;
+      var maximum = 0.0;
+      for (final point in points) {
+        var positive = 0.0;
+        var negative = 0.0;
+        for (final index in visibleSeriesIndexes) {
+          if (index >= point.values.length) continue;
+          final value = point.values[index];
+          if (value == null) continue;
+          if (value >= 0) {
+            positive += value;
+          } else {
+            negative += value;
+          }
+        }
+        minimum = math.min(minimum, negative).toDouble();
+        maximum = math.max(maximum, positive).toDouble();
+      }
+      final min = axisMin ?? minimum;
+      final max = axisMax ?? maximum;
+      if (min < max) return (min, max);
+      return (minimum, maximum <= minimum ? minimum + 1 : maximum);
+    }
     final values = [
       for (final point in points)
         for (final index in visibleSeriesIndexes)
@@ -3127,7 +3280,10 @@ class _DatabaseChartPainter extends CustomPainter {
     }
     final slot = plot.height / points.length;
     final visibleSeriesCount = math.max(1, visibleSeriesIndexes.length);
-    final width = math.min(28.0, slot * .72 / visibleSeriesCount);
+    final width = math.min(
+      28.0,
+      slot * .72 / (stacked ? 1 : visibleSeriesCount),
+    );
     for (var tick = 0; tick <= 4; tick++) {
       final value = minimum + (maximum - minimum) * tick / 4;
       final dx = x(value);
@@ -3158,9 +3314,20 @@ class _DatabaseChartPainter extends CustomPainter {
         final value = points[index].values[i];
         if (value == null) continue;
         final top = y +
-            (visibleIndex - (visibleSeriesCount - 1) / 2) * width -
+            (stacked ? 0 : (visibleIndex - (visibleSeriesCount - 1) / 2) * width) -
             width * .44;
-        final rect = Rect.fromLTWH(math.min(x(0), x(value)), top, (x(value) - x(0)).abs(), width * .88);
+        double startValue = 0;
+        if (stacked) {
+          for (final previousSeries in visibleSeriesIndexes.take(visibleIndex)) {
+            final previous = points[index].values[previousSeries];
+            if (previous != null && previous.sign == value.sign) {
+              startValue += previous;
+            }
+          }
+        }
+        final endValue = startValue + value;
+        final rect = Rect.fromLTWH(math.min(x(startValue), x(endValue)), top,
+            (x(endValue) - x(startValue)).abs(), width * .88);
         final baseColor = seriesCount == 1
             ? seriesColors.first ??
                 colors[(points[index].colorIndex ?? index) % colors.length]
@@ -3204,8 +3371,10 @@ class _DatabaseChartPainter extends CustomPainter {
     _paintGrid(canvas, plotRect, minimum, maximum, size);
     final slotWidth = plotRect.width / points.length;
     final visibleSeriesCount = math.max(1, visibleSeriesIndexes.length);
-    final barWidth = math.min(42.0, slotWidth * .76 / visibleSeriesCount);
-    final zeroY = _valueY(plotRect, 0, minimum, maximum);
+    final barWidth = math.min(
+      42.0,
+      slotWidth * .76 / (stacked ? 1 : visibleSeriesCount),
+    );
     if (highlighted != null && highlighted! >= 0 && highlighted! < points.length) {
       canvas.drawRect(Rect.fromLTWH(_categoryX(plotRect, highlighted!) - slotWidth / 2,
         plotRect.top, slotWidth, plotRect.height), Paint()..color = labelColor.withValues(alpha: .06));
@@ -3218,11 +3387,24 @@ class _DatabaseChartPainter extends CustomPainter {
         final series = visibleSeriesIndexes[visibleIndex];
         final value = points[index].values[series];
         if (value == null) continue;
-        final valueY = _valueY(plotRect, value, minimum, maximum);
-        final offset = (visibleIndex - (visibleSeriesCount - 1) / 2) * barWidth *
-            (textDirection == TextDirection.rtl ? -1 : 1);
+        double startValue = 0;
+        if (stacked) {
+          for (final previousSeries in visibleSeriesIndexes.take(visibleIndex)) {
+            final previous = points[index].values[previousSeries];
+            if (previous != null && previous.sign == value.sign) {
+              startValue += previous;
+            }
+          }
+        }
+        final endValue = startValue + value;
+        final startY = _valueY(plotRect, startValue, minimum, maximum);
+        final valueY = _valueY(plotRect, endValue, minimum, maximum);
+        final offset = stacked
+            ? 0.0
+            : (visibleIndex - (visibleSeriesCount - 1) / 2) * barWidth *
+                (textDirection == TextDirection.rtl ? -1 : 1);
         final rect = Rect.fromLTWH(centerX + offset - barWidth * .44,
-          math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
+          math.min(startY, valueY), barWidth * .88, (startY - valueY).abs());
         final baseColor = seriesCount == 1
             ? seriesColors.first ??
                 colors[(points[index].colorIndex ?? index) % colors.length]
@@ -3243,7 +3425,7 @@ class _DatabaseChartPainter extends CustomPainter {
             formatValue(value),
             Offset(rect.center.dx, value >= 0 ? rect.top : rect.bottom),
             size: size,
-            maxWidth: math.max(1.0, slotWidth / visibleSeriesCount),
+            maxWidth: math.max(1.0, slotWidth / (stacked ? 1 : visibleSeriesCount)),
             above: value >= 0,
           );
         }
@@ -3260,8 +3442,11 @@ class _DatabaseChartPainter extends CustomPainter {
   }
 
   void _paintCategoryLabels(Canvas canvas, Rect plot) {
-    final width = plot.width / points.length;
+    final maxLabels = math.max(2, (plot.width / 72).floor());
+    final stride = math.max(1, (points.length / maxLabels).ceil());
+    final width = math.max(1.0, plot.width / math.min(points.length, maxLabels));
     for (var index = 0; index < points.length; index++) {
+      if (index % stride != 0 && index != points.length - 1) continue;
       final label = TextPainter(
         text: TextSpan(text: points[index].label, style: TextStyle(fontFamily: labelFontFamily, color: labelColor, fontSize: 10)),
         textDirection: textDirection, maxLines: 1, ellipsis: '…',
