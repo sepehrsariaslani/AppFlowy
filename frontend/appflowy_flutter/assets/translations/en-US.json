@@ -3143,6 +3143,17 @@
     }
   },
   "databaseForm": {
+    "responseReport": "Form response report",
+    "refreshReport": "Refresh report",
+    "reportLoadFailed": "Could not load the report or verify access.",
+    "reportScope": "Only responses tracked by the newer form version whose rows appear in this view's native filter results are counted. Earlier responses and ordinary rows are excluded.",
+    "reportResponseCount": "Tracked responses in the query",
+    "reportLatestResponse": "Latest tracked response date",
+    "reportLastSevenDays": "Tracked responses in the last seven days",
+    "noTrackedResponses": "No tracked responses appear in this report yet.",
+    "reportLimit": "This view can track up to 1,000 responses. This report uses device timestamps and the current view; it is not an authoritative audit or server report.",
+    "receiptFailed": "Your response was saved to the database, but could not be tracked in the report. Retry tracking without creating another response.",
+    "retryReceipt": "Retry report tracking",
     "customCoverSelected": "Custom cover selected",
     "uploadCustomCover": "Upload custom cover",
     "relatedRowsLoadFailed": "Could not load related rows.",

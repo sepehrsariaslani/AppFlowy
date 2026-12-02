@@ -16,6 +16,8 @@ import 'package:appflowy/plugins/database/domain/date_cell_service.dart';
 import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart';
 import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
+import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/presentation/form_response_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
@@ -185,6 +187,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   String? _error;
   bool _loadFailed = false;
   bool _configurationConflict = false;
+  FormResponseReceipt? _unrecordedReceipt;
+  bool _isRecordingReceipt = false;
   String _loadedFormJson = 'null';
   Set<String> _protectedFieldIds = const {};
   bool _protectAllRichText = false;
@@ -412,7 +416,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final size = MediaQuery.sizeOf(context);
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     return PopScope(
-      canPop: !_isSaving && !_isSubmitting,
+      canPop: !_isSaving && !_isSubmitting && !_isRecordingReceipt,
       child: Dialog(
         insetPadding: const EdgeInsets.all(12),
         child: SizedBox(
@@ -492,8 +496,21 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 ),
               if (!_isPreview && _isConfigured && !_isEditing)
                 IconButton(
+                  tooltip: 'databaseForm.responseReport'.tr(),
+                  onPressed: _isSubmitting || _isSaving
+                      ? null
+                      : () => showDatabaseFeatureDialog<void>(
+                            context: context,
+                            builder: (_) => FormResponseReportDialog(
+                              viewId: widget.controller.viewId,
+                            ),
+                          ),
+                  icon: const Icon(Icons.bar_chart_outlined),
+                ),
+              if (!_isPreview && _isConfigured && !_isEditing)
+                IconButton(
                   tooltip: 'databaseForm.edit'.tr(),
-                  onPressed: _isSubmitting
+                  onPressed: _isSubmitting || _submissionOutcomeUnresolved
                       ? null
                       : () => setState(() {
                             _isEditing = true;
@@ -2846,12 +2863,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         );
         if (result != null) throw result;
       }
-      if (!mounted) return;
-      _submissionFileBytes.clear();
-      setState(() {
-        _isSubmitting = false;
-        _isSubmitted = true;
-      });
     } catch (error) {
       var rollbackFailed = false;
       var fileCleanupFailed = false;
@@ -2881,7 +2892,61 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                     ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
                     : 'databaseForm.submitFailed'.tr();
       });
+      return;
     }
+
+    // The response row is already committed at this point. Receipt failure
+    // must not roll it back or permit another row to be created on retry.
+    _submissionFileBytes.clear();
+    final receipt = FormResponseReceipt(
+      rowId: row.id,
+      submittedAt: DateTime.now().toUtc(),
+    );
+    final recorded = await _recordResponseReceipt(receipt);
+    if (!mounted) return;
+    setState(() {
+      _unrecordedReceipt = recorded ? null : receipt;
+      _isSubmitting = false;
+      _isSubmitted = true;
+    });
+  }
+
+  Future<bool> _recordResponseReceipt(FormResponseReceipt receipt) async {
+    final viewId = widget.controller.viewId;
+    try {
+      if (!await _canWriteFormView() ||
+          !await RustPageAccessLevelRepositoryImpl().canReadPage(viewId)) {
+        return false;
+      }
+      final existingRow = await RowBackendService.getRow(
+        viewId: viewId,
+        rowId: receipt.rowId,
+      );
+      if (existingRow.isFailure) return false;
+      if (!await _canWriteFormView()) return false;
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: viewId,
+        update: (extra) {
+          final receipts = FormResponseReceipts.read(extra, viewId: viewId);
+          extra[formResponseReceiptsKey] = receipts.add(receipt).toJson();
+        },
+      );
+      return !result.isFailure;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _retryResponseReceipt() async {
+    final receipt = _unrecordedReceipt;
+    if (receipt == null || _isRecordingReceipt || _isPreview) return;
+    setState(() => _isRecordingReceipt = true);
+    final recorded = await _recordResponseReceipt(receipt);
+    if (!mounted) return;
+    setState(() {
+      _isRecordingReceipt = false;
+      if (recorded) _unrecordedReceipt = null;
+    });
   }
 
   Future<bool> _deleteStagedSubmissionFiles(
@@ -3215,6 +3280,24 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
+                if (_unrecordedReceipt != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'databaseForm.receiptFailed'.tr(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _isRecordingReceipt ? null : _retryResponseReceipt,
+                    child: _isRecordingReceipt
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text('databaseForm.retryReceipt'.tr()),
+                  ),
+                ],
               ],
             ),
           ),
@@ -3222,7 +3305,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
           child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _isRecordingReceipt ? null : () => Navigator.of(context).pop(),
             child: Text('databaseForm.close'.tr()),
           ),
         ),
