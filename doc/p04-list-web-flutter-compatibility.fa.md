@@ -62,3 +62,7 @@ List وب `appflowy_gallery_view_settings.visible_property_ids` را با هما
 ## witness جریان و محدودیت snapshot
 
 جزء ثبت مشروط اکنون چهار فیلد وضعیت stream را با هم مقایسه می‌کند تا تغییرات و بعضی حذف‌ها و trimming در فاصلهٔ خواندن تا ثبت موجب conflict شوند. Redis بدون فیلد لازم و پاسخ malformed fail-closed هستند. این witness اثبات هم‌خوانی snapshot، نسل stream یا مجوز نیست و هنوز به endpoint/کلاینت متصل نشده است؛ تست Redis و build انجام نشده‌اند.
+
+## خواندن اتمیک بازه و witness
+
+جزء جداگانهٔ Redis بازهٔ محدود updateهای workspace و witness را در یک script برمی‌گرداند؛ مرز snapshot inclusive است. این کار کامل‌بودن بازه نسبت به snapshot، نسل stream، یا مجوز را ثابت نمی‌کند و هنوز به endpoint/کلاینت وصل نیست. سقف بایت پس از دریافت بازه بررسی می‌شود. تست Redis و build انجام نشده‌اند.

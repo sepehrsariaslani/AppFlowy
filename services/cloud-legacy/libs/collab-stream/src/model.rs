@@ -541,6 +541,64 @@ impl UpdateStreamMessage {
     cmd
   }
 
+  /// Capture a witness and a bounded range of workspace updates in the same
+  /// Redis operation. The range is inclusive of `snapshot_cursor`: replaying
+  /// the boundary Yjs update is safe and avoids dropping another update with
+  /// the same millisecond timestamp. Nil means the stream is unavailable, the
+  /// server lacks the required fields, or either bound was exceeded.
+  ///
+  /// This does not prove a snapshot is complete. A caller must separately
+  /// verify snapshot provenance and coverage, stream generation and permissions
+  /// before attempting a conditional append. Do not fall back to unbounded or
+  /// unconditional operations if this command fails.
+  pub fn prepare_bounded_stream_read(
+    stream_key: &str,
+    snapshot_cursor: Rid,
+    max_updates: usize,
+    max_bytes: usize,
+  ) -> Option<Cmd> {
+    const MAX_UPDATES: usize = 512;
+    const MAX_BYTES: usize = 8 * 1024 * 1024;
+    if max_updates == 0 || max_updates > MAX_UPDATES || max_bytes == 0 || max_bytes > MAX_BYTES {
+      return None;
+    }
+    const READ_AT_WITNESS: &str = r#"
+      if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
+      local info = redis.call('XINFO', 'STREAM', KEYS[1])
+      local values = {}
+      local found_first = false
+      for i = 1, #info, 2 do
+        values[info[i]] = info[i + 1]
+        if info[i] == 'first-entry' then found_first = true end
+      end
+      if not found_first or not values['last-generated-id'] or not values['entries-added'] or
+         not values['max-deleted-entry-id'] then return false end
+      local first = values['first-entry']
+      local entries = redis.call('XRANGE', KEYS[1], ARGV[1], '+', 'COUNT', tonumber(ARGV[2]) + 1)
+      if #entries > tonumber(ARGV[2]) then return false end
+      local total = 0
+      for _, entry in ipairs(entries) do
+        total = total + string.len(entry[1])
+        for _, part in ipairs(entry[2]) do
+          total = total + string.len(part)
+          if total > tonumber(ARGV[3]) then return false end
+        end
+      end
+      local witness = { values['last-generated-id'], tostring(values['entries-added']),
+                        values['max-deleted-entry-id'], first and first[1] or '' }
+      return { witness, entries }
+    "#;
+    let mut cmd = cmd("EVAL");
+    cmd
+      .arg(READ_AT_WITNESS)
+      .arg(1)
+      .arg(stream_key)
+      .arg(snapshot_cursor.to_string())
+      .arg(max_updates)
+      .arg(max_bytes);
+    Some(cmd)
+  }
+
   /// Compare the stream witness and append atomically. Nil means the stream is
   /// missing, unsupported or changed; Redis errors must never fall back to an
   /// unconditional XADD. Any workspace update can cause a conservative conflict.
