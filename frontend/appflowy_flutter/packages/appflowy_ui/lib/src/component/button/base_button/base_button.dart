@@ -73,8 +73,22 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   bool get focused => !disabled && focusNode.hasFocus;
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_primaryFocusChanged);
+  }
+
+  void _primaryFocusChanged() {
+    if (!mounted || _pressedKey == null || focusNode.hasPrimaryFocus) return;
+    setState(() => _pressedKey = null);
+  }
+
+  @override
   void didUpdateWidget(covariant AFBaseButton oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      _pressedKey = null;
+    }
     if (disabled) {
       _pressed = false;
       _pressedKey = null;
@@ -87,6 +101,7 @@ class _AFBaseButtonState extends State<AFBaseButton> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_primaryFocusChanged);
     _ownedFocusNode.dispose();
     super.dispose();
   }
@@ -95,7 +110,8 @@ class _AFBaseButtonState extends State<AFBaseButton> {
   Widget build(BuildContext context) {
     final Color borderColor = _buildBorderColor(context);
     final baseColor = _buildBackgroundColor(context);
-    final Color backgroundColor = (_pressed || _pressedKey != null) && !disabled
+    final keyboardPressed = _pressedKey != null && focusNode.hasPrimaryFocus;
+    final Color backgroundColor = (_pressed || keyboardPressed) && !disabled
         ? Color.alphaBlend(
             Theme.of(context).colorScheme.onSurface.withValues(alpha: .10),
             baseColor,

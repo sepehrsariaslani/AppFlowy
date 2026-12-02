@@ -68,16 +68,23 @@ void main() {
   testWidgets('base button shows and clears keyboard pressed feedback',
       (tester) async {
     final focus = FocusNode();
+    final otherFocus = FocusNode();
     var count = 0;
     await tester.pumpWidget(host(
-      AFBaseButton(
-        focusNode: focus,
-        autofocus: true,
-        onTap: () => count++,
-        padding: const EdgeInsets.all(8),
-        borderRadius: 4,
-        backgroundColor: (_, __, ___) => Colors.white,
-        builder: (_, __, ___) => const Text('آ'),
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AFBaseButton(
+            focusNode: focus,
+            autofocus: true,
+            onTap: () => count++,
+            padding: const EdgeInsets.all(8),
+            borderRadius: 4,
+            backgroundColor: (_, __, ___) => Colors.white,
+            builder: (_, __, ___) => const Text('آ'),
+          ),
+          Focus(focusNode: otherFocus, child: const Text('Other')),
+        ],
       ),
       dark: true,
       rtl: true,
@@ -106,13 +113,16 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    focus.unfocus();
-    await tester.pump();
+    otherFocus.requestFocus();
+    await tester.pumpAndSettle();
+    expect(otherFocus.hasPrimaryFocus, isTrue);
+    expect(focus.hasPrimaryFocus, isFalse);
     expect(background(), Colors.white);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
     expect(count, 2);
     await tester.pumpWidget(host(const SizedBox()));
     focus.dispose();
+    otherFocus.dispose();
   });
 
   testWidgets('controlled popover opens on first frame and swaps controllers',
@@ -323,6 +333,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.isOpen, isTrue);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(host(const SizedBox()));
+    controller.dispose();
+  });
+
+  testWidgets('dropdown reveals an initially selected offscreen item',
+      (tester) async {
+    final controller = AFPopoverController();
+    final items = List.generate(100, (i) => _LongChoice('گزینه $i'));
+    _LongChoice? selected;
+    await tester.pumpWidget(host(
+      SizedBox(
+        width: 240,
+        child: AFDropDownMenu<_LongChoice>(
+          items: items,
+          selectedItems: [items[80]],
+          controller: controller,
+          onSelected: (value) => selected = value,
+        ),
+      ),
+      rtl: true,
+      scale: 2,
+    ));
+    await tester.tap(find.text('گزینه 80'));
+    await tester.pumpAndSettle();
+    final option = find.text('گزینه 80').hitTestable();
+    expect(option, findsNWidgets(2)); // trigger and visible option
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(find.text('گزینه 81').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, same(items[81]));
+    expect(controller.isOpen, isFalse);
     await tester.pumpWidget(host(const SizedBox()));
     controller.dispose();
   });

@@ -926,3 +926,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادامهٔ P01 — دسترس‌پذیری و وضعیت‌های مشترک Flutter (۲ دسامبر ۲۰۲۶)
 
 - ۲ دسامبر — P01.06b بستهٔ دوم Flutter: GuestTag از spacing/radius تم استفاده می‌کند؛ empty/loading/error صفحات اشتراکی با ترجمهٔ fa/en-US در asset و canonical، اسکرول، رنگ خطای معنایی و اعلان screen reader بهبود یافت؛ inset لیست جهت‌دار شد. Context menu متن Flutter با جداکنندهٔ گروه و تلاش برای نمایان نگه‌داشتن گزینهٔ فعال هنگام پیمایش صفحه‌کلید اصلاح شد؛ handlerهای فعلی و guard مجوز تغییر نکردند. Design System CI برای push شاخهٔ ایجنت ۲ فعال شد. JSON چهار فایل ترجمه parse شد؛ تست، build، QA و تعامل واقعی تأیید نشده‌اند. Context menu editor/RTL، کنترل‌های فرم، contrast، هدف لمسی و visual parity نیازمند QA واقعی‌اند. وضعیت inventory ثابت است.
+
+
+### ادامهٔ P01 — رفع شکست‌های CI (۲ دسامبر ۲۰۲۶)
+
+- ۲ دسامبر — P01.07 رفع خطاهای CI: run 46965289569 پکیج appflowy_ui را اجرا کرد (۱۳ موفق، ۲ ناموفق: pressed پس از unfocus و Home/End در Dropdown طولانی RTL/scale=2)؛ job flowy_infra_ui موفق گزارش شد. AFBaseButton به تغییر primary focus و تعویض FocusNode واکنش می‌دهد و رنگ pressed صفحه‌کلید را فقط برای primary focus اعمال می‌کند؛ تست با انتقال صریح فوکوس به کنترل دیگر دقیق شد. Dropdown با viewport دارای ارتفاع محدود و ListView ثابت (بدون shrinkWrap) و مالک فوکوس واحد، پیمایش و reveal پس از layout را اصلاح می‌کند؛ تست گزینهٔ انتخاب‌شدهٔ خارج viewport اضافه شد. Design System CI همچنین job وب با pnpm 10 از packageManager و lockfile و تست‌های مشترک Jest دارد. نتیجهٔ اجرای جدید و QA بصری/بیلد macOS همچنان باز است؛ وضعیت ۳۲۶ عنوان تغییر نکرد.

@@ -379,7 +379,10 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     if (widget.items.isEmpty) return;
     final next = index.clamp(0, widget.items.length - 1).toInt();
     setState(() => _activeIndex = next);
-    _revealActive();
+    // Wait for the new layout so a virtualized list has its current extent.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealActive();
+    });
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -444,19 +447,34 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
 
     return Focus(
       focusNode: _focus,
+      autofocus: true,
+      // One focus owner handles the active index. The scrollable and its
+      // virtualized rows must not independently handle Home/End or Arrow keys.
+      descendantsAreFocusable: false,
       descendantsAreTraversable: false,
       onKeyEvent: _handleKey,
       onFocusChange: (_) {
         if (mounted) setState(() {});
       },
-      child: ListView.builder(
-        controller: _scroll,
-        itemCount: widget.items.length,
-        itemExtent: _rowExtent,
-        physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.all(_listPadding),
-        shrinkWrap: true,
-        itemBuilder: (context, index) => _buildItem(context, index, style),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final contentHeight =
+              widget.items.length * _rowExtent + 2 * _listPadding;
+          final height = constraints.constrainHeight(contentHeight);
+          return SizedBox(
+            height: height,
+            child: ListView.builder(
+              primary: false,
+              controller: _scroll,
+              itemCount: widget.items.length,
+              itemExtent: _rowExtent,
+              physics: const ClampingScrollPhysics(),
+              padding: EdgeInsets.all(_listPadding),
+              itemBuilder: (context, index) =>
+                  _buildItem(context, index, style),
+            ),
+          );
+        },
       ),
     );
   }
