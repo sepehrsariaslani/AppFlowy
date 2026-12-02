@@ -37,6 +37,7 @@ class TemplateButtonAction {
   static const String insertContent = 'insert_content';
   static const String createChildPage = 'create_child_page';
   static const String setProperty = 'set_property';
+  static const String showConfirmation = 'show_confirmation';
 }
 
 Node templateButtonNode({
@@ -158,9 +159,13 @@ class TemplateButtonBlockComponentWidgetState
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Icon(
-                    action == TemplateButtonAction.createChildPage
-                        ? Icons.note_add_outlined
-                        : Icons.add,
+                    switch (action) {
+                      TemplateButtonAction.createChildPage =>
+                        Icons.note_add_outlined,
+                      TemplateButtonAction.showConfirmation =>
+                        Icons.help_outline,
+                      _ => Icons.add,
+                    },
                     size: 18,
                   ),
             label: Text(label),
@@ -223,6 +228,16 @@ class TemplateButtonBlockComponentWidgetState
           return;
         }
 
+        if (selectedAction.type == TemplateButtonAction.showConfirmation) {
+          if (!await _confirmAction(selectedAction)) {
+            if (completedActions > 0) {
+              _showActionError('notionTemplateButton.partialFailure');
+            }
+            return;
+          }
+          continue;
+        }
+
         String? failureKey;
         if (selectedAction.type == TemplateButtonAction.setProperty) {
           failureKey = await _setRowProperty(selectedAction);
@@ -260,6 +275,27 @@ class TemplateButtonBlockComponentWidgetState
     } finally {
       if (mounted) setState(() => _isRunningAction = false);
     }
+  }
+
+  Future<bool> _confirmAction(_TemplateButtonActionDraft step) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('notionTemplateButton.confirmationTitle'.tr()),
+        content: Text(step.confirmationMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text('cancel'.tr()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text('notionTemplateButton.continueAction'.tr()),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
   void _showActionError(String key) {
@@ -644,7 +680,8 @@ class TemplateButtonBlockComponentWidgetState
                     trimmedLabel.length > 120 ||
                     actionDrafts.isEmpty ||
                     actionDrafts.length > 8 ||
-                    actionDrafts.any((step) => !step.isValid(fields))) {
+                    actionDrafts.any((step) => !step.isValid(fields)) ||
+                    !_hasActionAfterEveryConfirmation(actionDrafts)) {
                   setDialogState(() {
                     saveErrorKey =
                         'notionTemplateButton.invalidConfiguration';
@@ -732,6 +769,7 @@ class _TemplateButtonActionDraft {
     required this.type,
     this.markdown = '',
     this.pageTitle = '',
+    this.confirmationMessage = '',
     this.fieldId = '',
     this.fieldType = -1,
     this.value,
@@ -743,6 +781,7 @@ class _TemplateButtonActionDraft {
   final String type;
   final String markdown;
   final String pageTitle;
+  final String confirmationMessage;
   final String fieldId;
   final int fieldType;
   final dynamic value;
@@ -754,6 +793,8 @@ class _TemplateButtonActionDraft {
           'notionTemplateButton.createChildPageAction'.tr(),
         TemplateButtonAction.setProperty =>
           'notionTemplateButton.setPropertyAction'.tr(),
+        TemplateButtonAction.showConfirmation =>
+          'notionTemplateButton.showConfirmationAction'.tr(),
         _ => 'notionTemplateButton.invalidConfiguration'.tr(),
       };
 
@@ -764,6 +805,9 @@ class _TemplateButtonActionDraft {
       return '${field?.name ?? fieldId}: $renderedValue';
     }
     if (type == TemplateButtonAction.createChildPage) return pageTitle;
+    if (type == TemplateButtonAction.showConfirmation) {
+      return confirmationMessage;
+    }
     return markdown.replaceAll('\n', ' ').trim();
   }
 
@@ -775,6 +819,10 @@ class _TemplateButtonActionDraft {
       return pageTitle.trim().isNotEmpty &&
           pageTitle.trim().length <= 120 &&
           markdown.length <= 100000;
+    }
+    if (type == TemplateButtonAction.showConfirmation) {
+      return confirmationMessage.trim().isNotEmpty &&
+          confirmationMessage.length <= 500;
     }
     if (type != TemplateButtonAction.setProperty || fieldId.isEmpty) {
       return false;
@@ -799,6 +847,10 @@ class _TemplateButtonActionDraft {
             'type': type,
             'page_title': pageTitle,
             'markdown': markdown,
+          },
+        TemplateButtonAction.showConfirmation => {
+            'type': type,
+            'message': confirmationMessage,
           },
         TemplateButtonAction.setProperty => {
             'type': type,
@@ -831,6 +883,16 @@ class _TemplateButtonActionDraft {
         type: type as String,
         pageTitle: json['page_title'] as String,
         markdown: json['markdown'] as String,
+      );
+    }
+    if (type == TemplateButtonAction.showConfirmation &&
+        _hasOnlyKeys(json, const {'type', 'message'}) &&
+        json['message'] is String &&
+        (json['message'] as String).trim().isNotEmpty &&
+        (json['message'] as String).length <= 500) {
+      return _TemplateButtonActionDraft(
+        type: type as String,
+        confirmationMessage: json['message'] as String,
       );
     }
     if (type == TemplateButtonAction.setProperty &&
@@ -908,7 +970,7 @@ List<_TemplateButtonActionDraft>? _parseConfiguredActions(
     if (step == null) return null;
     result.add(step);
   }
-  return result;
+  return _hasActionAfterEveryConfirmation(result) ? result : null;
 }
 
 bool _hasOnlyKeys(Map<String, dynamic> json, Set<String> allowed) =>
@@ -940,6 +1002,8 @@ class _TemplateButtonActionEditorState
       TextEditingController(text: widget.initial.markdown);
   late final TextEditingController _pageTitleController =
       TextEditingController(text: widget.initial.pageTitle);
+  late final TextEditingController _confirmationController =
+      TextEditingController(text: widget.initial.confirmationMessage);
   late final TextEditingController _propertyValueController =
       TextEditingController(
         text: widget.initial.value is String ? widget.initial.value as String : '',
@@ -963,6 +1027,7 @@ class _TemplateButtonActionEditorState
   void dispose() {
     _markdownController.dispose();
     _pageTitleController.dispose();
+    _confirmationController.dispose();
     _propertyValueController.dispose();
     super.dispose();
   }
@@ -976,6 +1041,7 @@ class _TemplateButtonActionEditorState
     final actionTypes = [
       TemplateButtonAction.insertContent,
       TemplateButtonAction.createChildPage,
+      TemplateButtonAction.showConfirmation,
       if (_supportedFields.isNotEmpty) TemplateButtonAction.setProperty,
     ];
     return AlertDialog(
@@ -1057,7 +1123,22 @@ class _TemplateButtonActionEditorState
                   ),
                 ),
               ],
-              if (_type != TemplateButtonAction.setProperty) ...[
+              if (_type == TemplateButtonAction.showConfirmation) ...[
+                SizedBox(height: appFlowyTheme.spacing.m),
+                TextField(
+                  controller: _confirmationController,
+                  maxLength: 500,
+                  minLines: 2,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  decoration: InputDecoration(
+                    labelText: 'notionTemplateButton.confirmationPrompt'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (_type == TemplateButtonAction.insertContent ||
+                  _type == TemplateButtonAction.createChildPage) ...[
                 SizedBox(height: appFlowyTheme.spacing.m),
                 TextField(
                   controller: _markdownController,
@@ -1111,6 +1192,7 @@ class _TemplateButtonActionEditorState
               type: _type,
               markdown: _markdownController.text,
               pageTitle: _pageTitleController.text.trim(),
+              confirmationMessage: _confirmationController.text.trim(),
               fieldId: field?.id ?? '',
               fieldType: field?.fieldType.value ?? -1,
               value: value,
@@ -1137,5 +1219,21 @@ String _actionTitle(String type) => switch (type) {
         'notionTemplateButton.createChildPageAction'.tr(),
       TemplateButtonAction.setProperty =>
         'notionTemplateButton.setPropertyAction'.tr(),
+      TemplateButtonAction.showConfirmation =>
+        'notionTemplateButton.showConfirmationAction'.tr(),
       _ => 'notionTemplateButton.invalidConfiguration'.tr(),
     };
+
+bool _hasActionAfterEveryConfirmation(
+  List<_TemplateButtonActionDraft> actions,
+) {
+  for (var index = 0; index < actions.length; index++) {
+    if (actions[index].type == TemplateButtonAction.showConfirmation &&
+        !actions.skip(index + 1).any(
+          (action) => action.type != TemplateButtonAction.showConfirmation,
+        )) {
+      return false;
+    }
+  }
+  return true;
+}
