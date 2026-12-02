@@ -622,3 +622,4 @@
 - P13: log مستقیم متن prompt/پاسخ/context/query و JSON نامعتبر در مسیرهای منتخب AI حذف شد؛ ممیزی همهٔ خطاها و سرویس‌ها، تست log capture و runtime و پاک‌سازی داده‌های قبلی انجام نشده‌اند.
 
 - P13: [قرارداد پیشنهادی append AI](notion-ai-append-contract.fa.md) مرزهای anchor و مجوز و lease و idempotency و نتیجهٔ نامشخص را تعریف می‌کند؛ backend اتمیک و QA و persistence واقعی هنوز غایب یا تأییدنشده‌اند. رابط فعلی تغییری نکرده است.
+- ۲ دسامبر — fix P10.01 auto snapshot: page ID collab باز پیش از ذخیره با document ID درخواستی تطبیق داده می‌شود و state بزرگ‌تر از ۶۴ MiB، یعنی خارج از سقف restore، snapshot نمی‌شود. شکست همچنان مانع ادیت نیست. این تغییر فقط سازگاری و restoreپذیری snapshot محلی را می‌بندد؛ سرور، Guest/revoke runtime، رسانهٔ فایل‌محور، تاریخچهٔ cross-device و TOCTOU همچنان بازند.

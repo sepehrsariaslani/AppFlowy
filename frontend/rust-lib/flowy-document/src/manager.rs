@@ -567,13 +567,22 @@ impl DocumentManager {
     }
 
     let document = self.editable_document(document_id).await?;
-    let encoded_v1 = document
-      .read()
-      .await
-      .encode_collab()
-      .map_err(internal_error)?
-      .doc_state
-      .to_vec();
+    let encoded_v1 = {
+      let document = document.read().await;
+      if document.get_page_id().as_deref() != Some(document_id_string.as_str()) {
+        return Err(FlowyError::record_not_found()
+          .with_context("Open document does not match the requested snapshot document"));
+      }
+      document
+        .encode_collab()
+        .map_err(internal_error)?
+        .doc_state
+        .to_vec()
+    };
+    if encoded_v1.len() > SNAPSHOT_RESTORE_MAX_ENCODED_BYTES {
+      return Err(FlowyError::not_support()
+        .with_context("Document is too large for a restorable local snapshot"));
+    }
     self
       .reauthorize_snapshot_read(document_id, &workspace_id)
       .await?;
