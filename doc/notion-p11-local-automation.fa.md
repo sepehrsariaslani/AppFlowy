@@ -33,3 +33,7 @@
 ## UI محرک مستقیم
 
 - انتخاب trigger دستی یا تغییر مستقیم Checkbox با field/value، تأیید مستقل فعال‌سازی خودکار، عدم اجرای دستی rule خودکار، امکان disable و توضیح محدودیت foreground در UI مشترک desktop/mobile؛ fa/en. شناسه و revision تاریخی به‌جای نام فعلی rule در history نمایش داده می‌شود. codegen، تست و QA اجرا نشده‌اند؛ trigger پایدار server/outbox و سایر eventها، scheduler، Cloud/Web و integration بازند.
+
+## رگرسیون مسیر واقعی و محدودیت history
+
+- `tests/database/automation_test.rs`: سه سناریوی native EventBuilder برای AND/OR و چند action و readback، invalid target بدون تغییر، replay و payload conflict؛ تعریف غیرفعال/فعال و trigger واقعی/no-op/disable و provenance و stale CAS؛ scope owner غلط و view lock. تست‌ها هنوز اجرا نشده‌اند. برای اجرا: `cd frontend/rust-lib && cargo test -p flowy-database2 --test main automation_`؛ تست واحد `cargo test -p flowy-database2 --lib automation`. Flutter/Rust/codegen در محیط این نوبت نصب نبودند. محدودیت history در UI روشن است و disable در سقف history مجاز می‌ماند؛ شمارش directory ناقص rule store اصلاح شد. هیچ ادعای QA یا parity کامل نیست.

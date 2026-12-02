@@ -4709,6 +4709,7 @@
     "enableAutomaticTitle": "Enable local automatic execution",
     "enableAutomaticNote": "Once enabled, direct edits of the trigger checkbox in this row can run the configured actions without additional confirmation. This row and local workspace only. Disable the rule to stop future runs; earlier changes are not reverted.",
     "disabledAutomaticNote": "The rule is disabled. Checkbox changes will not run it.",
-    "automaticEnabled": "The rule is enabled for direct checkbox edits on this row."
+    "automaticEnabled": "The rule is enabled for direct checkbox edits on this row.",
+    "historyLimit": "This row has reached the 500-run limit. New runs are blocked to preserve deduplication history. You can still disable active rules."
   }
 }

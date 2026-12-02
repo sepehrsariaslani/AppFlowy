@@ -141,7 +141,18 @@ impl RuleStore {
     if !rule.valid() || rule.scope != self.scope { return Err(invalid()); }
     match self.get(&rule.rule_id)? {
       None => {
-        if rule.revision != 0 || rule.enabled || self.list()?.len() >= MAX_RULES { return Err(invalid()); }
+        if rule.revision != 0 || rule.enabled { return Err(invalid()); }
+        // Count even a directory created by an interrupted first revision.
+        // Never allow a 51st directory to make the entire list unreadable.
+        let count = match fs::read_dir(&self.directory) {
+          Ok(entries) => entries.collect::<io::Result<Vec<_>>>()?.len(),
+          Err(e) if e.kind() == io::ErrorKind::NotFound => 0,
+          Err(e) => return Err(e),
+        };
+        if !self.directory.join(&rule.rule_id).try_exists()? && count >= MAX_RULES {
+          return Err(invalid());
+        }
+        self.list()?;
       },
       Some(previous) => {
         if previous.revision != rule.revision { return Err(invalid()); }

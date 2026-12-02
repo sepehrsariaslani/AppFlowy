@@ -312,7 +312,9 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     _notice = null;
   });
 
-  bool _canRun(_Prepared data) => !_locked && !_automatic && _confirmed && _valid(data) &&
+  bool _historyFull(_Prepared data) => (_newHistory ?? data.history).length >= 500;
+
+  bool _canRun(_Prepared data) => !_locked && !_historyFull(data) && !_automatic && _confirmed && _valid(data) &&
       (_selected == null || (_selected!.enabled && !_dirty));
 
   Future<bool> _fresh(_Prepared data, {required bool checkFields}) async {
@@ -402,7 +404,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
 
   Future<void> _toggle(_Prepared data) async {
     final selected = _selected;
-    if (_locked || selected == null || _dirty) return;
+    if (_locked || selected == null || _dirty || (!selected.enabled && _historyFull(data))) return;
     if (!selected.enabled && _automatic) {
       final confirmed = await showDatabaseFeatureDialog<bool>(
         context: context,
@@ -704,7 +706,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
             ),
             if (selected != null)
               OutlinedButton(
-                onPressed: !_locked && !_dirty && (selected.enabled || _valid(data))
+                onPressed: !_locked && !_dirty && (selected.enabled || (_valid(data) && !_historyFull(data)))
                     ? () => _toggle(data) : null,
                 child: Text((selected.enabled ? 'databaseAutomation.disableRule' :
                     'databaseAutomation.enableRule').tr()),
@@ -746,6 +748,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         Text('databaseAutomation.history'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         if (_historyUnavailable) Text('databaseAutomation.historyError'.tr()),
+        if (_historyFull(data)) Text('databaseAutomation.historyLimit'.tr(),
+          style: TextStyle(color: colors.error)),
         if (history.isEmpty) Text('databaseAutomation.emptyHistory'.tr())
         else ...history.take(20).map((entry) {
           final sourceLabel = entry.sourceRuleId.isEmpty ? '' :

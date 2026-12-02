@@ -818,3 +818,5 @@
 - ۳ دسامبر — P11: محرک native مستقیم تغییر Checkbox در rule فعال محلی با before/after زیر database lock، عدم dispatch برای no-op و عدم recursion؛ بدون ادعای delivery پایدار. sync/bulk/import/Cloud/scheduler و UI/codegen/QA هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11: انتخاب محرک تغییر مستقیم Checkbox در UI desktop/mobile و تأیید enable جدا و disable؛ قاعدهٔ خودکار فقط به native UpdateCell مستقیم وصل است و manual dispatch ندارد. محدودیت foreground/نبود delivery پایدار روشن است؛ codegen و QA، sync/bulk/import و scheduler و Cloud/Web همچنان بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: سه تست integration مسیر EventBuilder برای تغییر واقعی چند action، replay، trigger/no-op/disable، scope و lock اضافه شد؛ سقف journal و directory ناقص کنترل شدند. تست‌ها اجرا نشده و codegen/build/QA، outbox و scheduler و Cloud/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
