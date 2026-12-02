@@ -91,7 +91,7 @@ impl<'de> Deserialize<'de> for RawObject {
 
 /// Check duplicate keys in every nested object. A separate depth limit avoids
 /// resetting serde_json's own recursion counter while visiting raw members.
-fn validate_unique_json(raw: &str, depth: usize) -> Result<(), ListExtraChangeError> {
+pub(crate) fn validate_unique_json(raw: &str, depth: usize) -> Result<(), ListExtraChangeError> {
   const MAX_DEPTH: usize = 64;
   if depth > MAX_DEPTH {
     return Err(ListExtraChangeError::InvalidMetadata);
