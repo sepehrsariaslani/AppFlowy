@@ -121,12 +121,9 @@ impl CollabDiskCache {
     if params.encoded_collab_v1.len() > s3_collab_threshold {
       // put collab into S3
       let encoded_collab = std::mem::take(&mut params.encoded_collab_v1);
-      tokio::spawn(Self::insert_blob_with_retries(
-        s3.clone(),
-        key,
-        encoded_collab,
-        3,
-      ));
+      // The caller must not commit the placeholder row or acknowledge a
+      // snapshot before the blob upload has actually succeeded.
+      Self::insert_blob_with_retries(s3.clone(), key, encoded_collab, 3).await?;
       metrics.s3_write_collab_count.inc();
     } else {
       // put collab into Postgres (and remove outdated version from S3)
@@ -574,9 +571,13 @@ impl CollabDiskCache {
     mut retries: usize,
   ) -> Result<(), AppError> {
     let doc_state = Self::compress_encoded_collab(blob)?;
-    while let Err(err) = s3.put_blob(&key, doc_state.clone().into(), None).await {
-      match err {
-        AppError::ServiceTemporaryUnavailable(err) if retries > 0 => {
+    loop {
+      match s3.put_blob(&key, doc_state.clone().into(), None).await {
+        Ok(()) => {
+          tracing::trace!("saved collab to S3: {}", key);
+          return Ok(());
+        },
+        Err(AppError::ServiceTemporaryUnavailable(err)) if retries > 0 => {
           tracing::debug!(
             "S3 service is temporarily unavailable: {}. Remaining retries: {}",
             err,
@@ -585,14 +586,12 @@ impl CollabDiskCache {
           retries -= 1;
           sleep(Duration::from_secs(5)).await;
         },
-        err => {
+        Err(err) => {
           tracing::error!("Failed to save collab to S3: {}", err);
-          break;
+          return Err(err);
         },
       }
     }
-    tracing::trace!("saved collab to S3: {}", key);
-    Ok(())
   }
 
   fn compress_encoded_collab(encoded_collab_v1: Bytes) -> Result<Bytes, AppError> {

@@ -146,3 +146,7 @@ parser، بازپخش محدود، candidate و نقش workspace در یک مس�
 ## کنترل lease در پاک‌سازی snapshot
 
 شناسهٔ lease تصادفی است و حذف هر دستهٔ پیام فقط با بررسی token در همان عملیات Redis انجام می‌شود. این محافظت نوشتن snapshot در PostgreSQL/S3 را fence نمی‌کند؛ انقضای lease حین نوشتن، writer قدیمی، Redis Cluster، نسل stream، ACL و commit اتمیک بازند. تست/build/Redis و QA انجام نشده‌اند.
+
+## ذخیرهٔ snapshot بزرگ
+
+نوشتن تک‌موردی snapshot بزرگ اکنون پایان بارگذاری S3 را انتظار می‌کشد و خطا را برمی‌گرداند تا پس از خطای آپلود پیام‌های جریان پاک نشوند. اتمی‌بودن با commit پایگاه داده و انتخاب منبع در گذار S3/PostgreSQL، مسیر batch، fencing، ACL و QA هنوز بازند. تست/build/S3/Redis اجرا نشده‌اند.
