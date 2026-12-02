@@ -43,6 +43,21 @@ function useSnapshot(viewId: string, versionId: string, previewCollabVersion: Re
   return versionId && preview?.versionId === versionId ? preview : null;
 }
 
+function SnapshotSelection({ viewId, selectedId, olderId, loading, error, previewCollabVersion }: {
+  viewId: string; selectedId: string; olderId: string; loading: boolean; error: string | null;
+  previewCollabVersion: ReturnType<typeof useCollabHistory>['previewCollabVersion'];
+}) {
+  const { t } = useTranslation();
+  const active = useSnapshot(viewId, selectedId, previewCollabVersion);
+  const older = useSnapshot(viewId, olderId, previewCollabVersion);
+  const pending = loading || (!!selectedId && !active) || (!!olderId && !older);
+  const failed = !!error || (!!active && !active.snapshot) || (!!older && !older.snapshot);
+  if (pending) return <ComponentLoading />;
+  if (failed) return <VersionHistoryEmptyState role='alert'>{t('versionHistory.documentPreviewFailed')}</VersionHistoryEmptyState>;
+  if (!active?.snapshot) return <VersionHistoryEmptyState>{t('versionHistory.snapshotEmpty')}</VersionHistoryEmptyState>;
+  return <DocumentSnapshotPreview snapshot={active.snapshot} older={older?.snapshot || undefined} />;
+}
+
 type DocumentHistoryModalProps = {
   open: boolean;
   onOpenChange: (value: boolean) => void;
@@ -141,10 +156,6 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
   const selectedVersion = visibleVersions.find((version) => version.versionId === selectedVersionId);
   const comparisonOptions = selectedVersion ? visibleVersions.filter((version) => version.versionId !== selectedVersionId && version.createdAt < selectedVersion.createdAt) : [];
   const olderId = comparisonOptions.some((version) => version.versionId === compareVersionId) ? compareVersionId : '';
-  const active = useSnapshot(viewId, selectedVersion?.versionId || '', previewCollabVersion);
-  const older = useSnapshot(viewId, olderId, previewCollabVersion);
-  const pending = loading || (!!selectedVersion && !active) || (!!olderId && !older);
-  const failed = !!error || (!!active && !active.snapshot) || (!!older && !older.snapshot);
 
   return (
     <VersionHistoryDialog
@@ -175,7 +186,9 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
           </select>
         </label>}
         <div className='min-h-0 flex-1'>
-          {pending ? <ComponentLoading /> : failed ? <VersionHistoryEmptyState role='alert'>{t('versionHistory.documentPreviewFailed')}</VersionHistoryEmptyState> : active?.snapshot ? <DocumentSnapshotPreview snapshot={active.snapshot} older={older?.snapshot || undefined} /> : <VersionHistoryEmptyState>{t('versionHistory.snapshotEmpty')}</VersionHistoryEmptyState>}
+          <SnapshotSelection key={JSON.stringify([selectedVersion?.versionId || '', olderId])}
+            viewId={viewId} selectedId={selectedVersion?.versionId || ''} olderId={olderId}
+            loading={loading} error={error} previewCollabVersion={previewCollabVersion} />
         </div>
       </div>
     </VersionHistoryDialog>
