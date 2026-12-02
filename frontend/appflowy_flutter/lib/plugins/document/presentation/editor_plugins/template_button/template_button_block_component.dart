@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mo
 import 'package:appflowy/plugins/document/presentation/editor_plugins/sub_page/sub_page_block_component.dart';
 import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -523,6 +524,19 @@ class TemplateButtonBlockComponentWidgetState
         }
         data = '';
         break;
+      case FieldType.Relation:
+        if (value is! List ||
+            value.length > 100 ||
+            value.any((id) => id is! String || id.isEmpty || id.length > 256)) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        if (value.toSet().length != value.length ||
+            step.relationDatabaseId.isEmpty ||
+            _relationDatabaseIdForField(field) != step.relationDatabaseId) {
+          return 'notionTemplateButton.fieldChanged';
+        }
+        data = '';
+        break;
       default:
         return 'notionTemplateButton.fieldChanged';
     }
@@ -556,11 +570,97 @@ class TemplateButtonBlockComponentWidgetState
       ).replaceSelection(optionIds: selectedIds);
       return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
     }
+    if (field.fieldType == FieldType.Relation) {
+      return _setRelationProperty(
+        field: field,
+        fieldController: fieldController,
+        expectedDatabaseId: step.relationDatabaseId,
+        databaseViewId: databaseViewId,
+        documentId: bloc.documentId,
+        rowId: rowId,
+        value: value,
+      );
+    }
     final result = await CellBackendService.updateCell(
       viewId: databaseViewId,
       cellContext: CellContext(fieldId: field.id, rowId: rowId),
       data: data,
     );
+    return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
+  }
+
+  Future<String?> _setRelationProperty({
+    required FieldInfo field,
+    required FieldController fieldController,
+    required String expectedDatabaseId,
+    required String databaseViewId,
+    required String documentId,
+    required String rowId,
+    required Object? value,
+  }) async {
+    if (value is! List || value.any((id) => id is! String)) {
+      return 'notionTemplateButton.invalidConfiguration';
+    }
+    final requestedIds = value.cast<String>().toSet();
+    if (requestedIds.length != value.length || requestedIds.length > 100) {
+      return 'notionTemplateButton.invalidConfiguration';
+    }
+    final databaseId = _relationDatabaseIdForField(field);
+    if (databaseId.isEmpty || databaseId != expectedDatabaseId) {
+      return 'notionTemplateButton.fieldChanged';
+    }
+
+    final rowsResult = await DatabaseEventGetRelatedDatabaseRows(
+      DatabaseIdPB(value: databaseId),
+    ).send();
+    final availableIds = rowsResult.fold<Set<String>?>(
+      (data) => data.rows.map((row) => row.rowId).toSet(),
+      (_) => null,
+    );
+    if (availableIds == null) return 'notionTemplateButton.setPropertyFailed';
+    if (!availableIds.containsAll(requestedIds)) {
+      return 'notionTemplateButton.fieldChanged';
+    }
+
+    final latestField = fieldController.getField(field.id);
+    if (latestField == null ||
+        latestField.fieldType != FieldType.Relation ||
+        _relationDatabaseIdForField(latestField) != databaseId) {
+      return 'notionTemplateButton.fieldChanged';
+    }
+
+    final currentResult = await CellBackendService.getCell(
+      viewId: databaseViewId,
+      cellContext: CellContext(fieldId: field.id, rowId: rowId),
+    );
+    if (currentResult.isFailure) {
+      return 'notionTemplateButton.setPropertyFailed';
+    }
+    final cell = currentResult.getOrThrow();
+    late final Set<String> currentIds;
+    try {
+      currentIds = cell.data.isEmpty
+          ? <String>{}
+          : RelationCellDataPB.fromBuffer(cell.data).rowIds.toSet();
+    } catch (_) {
+      return 'notionTemplateButton.setPropertyFailed';
+    }
+
+    if (!await canWriteView(databaseViewId) ||
+        !await canWriteView(documentId)) {
+      return 'notionTemplateButton.permissionDenied';
+    }
+    final payload = RelationCellChangesetPB(
+      viewId: databaseViewId,
+      cellId: CellIdPB(
+        viewId: databaseViewId,
+        fieldId: field.id,
+        rowId: rowId,
+      ),
+    )
+      ..insertedRowIds.addAll(requestedIds.difference(currentIds))
+      ..removedRowIds.addAll(currentIds.difference(requestedIds));
+    final result = await DatabaseEventUpdateRelationCell(payload).send();
     return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
   }
 
@@ -831,6 +931,7 @@ class _TemplateButtonActionDraft {
     this.confirmationMessage = '',
     this.fieldId = '',
     this.fieldType = -1,
+    this.relationDatabaseId = '',
     this.value,
   });
 
@@ -843,6 +944,7 @@ class _TemplateButtonActionDraft {
   final String confirmationMessage;
   final String fieldId;
   final int fieldType;
+  final String relationDatabaseId;
   final dynamic value;
 
   String get localizedTitle => switch (type) {
@@ -868,6 +970,10 @@ class _TemplateButtonActionDraft {
             .toIso8601String()
             .split('T')
             .first;
+      } else if (value is List && field?.fieldType == FieldType.Relation) {
+        renderedValue = 'notionTemplateButton.relationSelectedRows'.tr(
+          args: [value.length.toString()],
+        );
       } else if (field?.fieldType == FieldType.SingleSelect ||
           field?.fieldType == FieldType.MultiSelect) {
         try {
@@ -923,6 +1029,10 @@ class _TemplateButtonActionDraft {
       FieldType.Checkbox => value is bool,
       FieldType.SingleSelect => _isValidSelectSelection(field, value),
       FieldType.MultiSelect => _isValidSelectSelection(field, value),
+      FieldType.Relation =>
+        relationDatabaseId.isNotEmpty &&
+            _relationDatabaseIdForField(field) == relationDatabaseId &&
+            _isValidRelationSelection(field, value),
       _ => false,
     };
   }
@@ -945,6 +1055,8 @@ class _TemplateButtonActionDraft {
             'type': type,
             'field_id': fieldId,
             'field_type': fieldType,
+            if (fieldType == FieldType.Relation.value)
+              'relation_database_id': relationDatabaseId,
             'value': value,
           },
         _ => <String, dynamic>{},
@@ -985,13 +1097,24 @@ class _TemplateButtonActionDraft {
       );
     }
     if (type == TemplateButtonAction.setProperty &&
-        _hasOnlyKeys(json, const {'type', 'field_id', 'field_type', 'value'}) &&
+        _hasOnlyKeys(
+          json,
+          json['field_type'] == FieldType.Relation.value
+              ? const {
+                  'type',
+                  'field_id',
+                  'field_type',
+                  'relation_database_id',
+                  'value',
+                }
+              : const {'type', 'field_id', 'field_type', 'value'},
+        ) &&
         json.containsKey('value') &&
         json['field_id'] is String &&
         (json['field_id'] as String).isNotEmpty &&
         json['field_id'].length <= 256 &&
         json['field_type'] is int &&
-        const {0, 1, 2, 3, 4, 5, 6}.contains(json['field_type']) &&
+        const {0, 1, 2, 3, 4, 5, 6, 10}.contains(json['field_type']) &&
         ((json['field_type'] == 5 &&
                 json['value'] is bool) ||
             (json['field_type'] == 2 &&
@@ -1009,10 +1132,22 @@ class _TemplateButtonActionDraft {
                 ) &&
                 (json['value'] as List).toSet().length ==
                     (json['value'] as List).length) ||
+            (json['field_type'] == 10 &&
+                json['relation_database_id'] is String &&
+                (json['relation_database_id'] as String).isNotEmpty &&
+                (json['relation_database_id'] as String).length <= 256 &&
+                json['value'] is List &&
+                (json['value'] as List).length <= 100 &&
+                (json['value'] as List).every(
+                  (id) => id is String && id.isNotEmpty && id.length <= 256,
+                ) &&
+                (json['value'] as List).toSet().length ==
+                    (json['value'] as List).length) ||
             (json['field_type'] != 2 &&
                 json['field_type'] != 3 &&
                 json['field_type'] != 4 &&
                 json['field_type'] != 5 &&
+                json['field_type'] != 10 &&
                 json['value'] is String &&
                 (json['value'] as String).length <= 100000)) &&
         (json['field_type'] != 1 ||
@@ -1021,6 +1156,8 @@ class _TemplateButtonActionDraft {
         type: type as String,
         fieldId: json['field_id'] as String,
         fieldType: json['field_type'] as int,
+        relationDatabaseId:
+            json['relation_database_id'] as String? ?? '',
         value: json['value'],
       );
     }
@@ -1128,6 +1265,23 @@ bool _isValidSelectSelection(FieldInfo field, Object? value) {
   }
 }
 
+bool _isValidRelationSelection(FieldInfo field, Object? value) =>
+    field.fieldType == FieldType.Relation &&
+    _relationDatabaseIdForField(field).isNotEmpty &&
+    value is List &&
+    value.length <= 100 &&
+    value.every((id) => id is String && id.isNotEmpty && id.length <= 256) &&
+    value.toSet().length == value.length;
+
+String _relationDatabaseIdForField(FieldInfo field) {
+  try {
+    return RelationTypeOptionPB.fromBuffer(field.field.typeOptionData)
+        .databaseId;
+  } catch (_) {
+    return '';
+  }
+}
+
 bool _isValidDateTimestamp(int value) =>
     value >= -62135596800 && value <= 253402300799;
 
@@ -1169,6 +1323,9 @@ class _TemplateButtonActionEditorState
   late Set<String> _multiSelectOptionIds = widget.initial.value is List
       ? (widget.initial.value as List).whereType<String>().toSet()
       : <String>{};
+  late Set<String> _relationRowIds = widget.initial.value is List
+      ? (widget.initial.value as List).whereType<String>().toSet()
+      : <String>{};
   late DateTime? _dateValue = widget.initial.value is int &&
           _isValidDateTimestamp(widget.initial.value as int)
       ? DateTime.fromMillisecondsSinceEpoch(
@@ -1185,7 +1342,12 @@ class _TemplateButtonActionEditorState
             FieldType.URL,
             FieldType.SingleSelect,
             FieldType.MultiSelect,
+            FieldType.Relation,
           }.contains(field.fieldType))
+      .where(
+        (field) => field.fieldType != FieldType.Relation ||
+            _relationDatabaseIdForField(field).isNotEmpty,
+      )
       .toList();
 
   List<SelectOptionPB> _optionsFor(FieldInfo? field) {
@@ -1266,6 +1428,7 @@ class _TemplateButtonActionEditorState
                     _checkboxValue = false;
                     _singleSelectOptionId = null;
                     _multiSelectOptionIds = <String>{};
+                    _relationRowIds = <String>{};
                     _dateValue = null;
                     _propertyValueController.clear();
                   }),
@@ -1314,6 +1477,17 @@ class _TemplateButtonActionEditorState
                       ),
                     ),
                   ],
+                )
+              else if (selectedField?.fieldType == FieldType.Relation)
+                _RelationRowActionPicker(
+                  key: ValueKey(
+                    '${selectedField!.id}:${_relationDatabaseIdForField(selectedField)}',
+                  ),
+                  databaseId: _relationDatabaseIdForField(selectedField),
+                  selectedIds: _relationRowIds,
+                  onChanged: (value) => setState(
+                    () => _relationRowIds = value,
+                  ),
                 )
               else if (selectedField?.fieldType == FieldType.Checkbox)
                 CheckboxListTile(
@@ -1441,6 +1615,7 @@ class _TemplateButtonActionEditorState
                     : _dateValue!.millisecondsSinceEpoch ~/ 1000,
               FieldType.SingleSelect => _singleSelectOptionId,
               FieldType.MultiSelect => _multiSelectOptionIds.toList()..sort(),
+              FieldType.Relation => _relationRowIds.toList()..sort(),
               FieldType.RichText || FieldType.URL =>
                 _propertyValueController.text,
               _ => null,
@@ -1452,6 +1627,9 @@ class _TemplateButtonActionEditorState
               confirmationMessage: _confirmationController.text.trim(),
               fieldId: field?.id ?? '',
               fieldType: field?.fieldType.value ?? -1,
+              relationDatabaseId: field?.fieldType == FieldType.Relation
+                  ? _relationDatabaseIdForField(field!)
+                  : '',
               value: value,
             );
             if (!draft.isValid(widget.fields)) {
@@ -1463,6 +1641,193 @@ class _TemplateButtonActionEditorState
             Navigator.pop(context, draft);
           },
           child: Text('save'.tr()),
+        ),
+      ],
+    );
+  }
+}
+
+class _RelationRowActionPicker extends StatefulWidget {
+  const _RelationRowActionPicker({
+    super.key,
+    required this.databaseId,
+    required this.selectedIds,
+    required this.onChanged,
+  });
+
+  final String databaseId;
+  final Set<String> selectedIds;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  State<_RelationRowActionPicker> createState() =>
+      _RelationRowActionPickerState();
+}
+
+class _RelationRowActionPickerState extends State<_RelationRowActionPicker> {
+  late Future<List<RelatedRowDataPB>> _rowsFuture;
+  late final Set<String> _selectedIds = Set<String>.from(widget.selectedIds);
+  String _query = '';
+  bool _selectionLimitReached = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rowsFuture = _loadRows();
+  }
+
+  Future<List<RelatedRowDataPB>> _loadRows() async {
+    final result = await DatabaseEventGetRelatedDatabaseRows(
+      DatabaseIdPB(value: widget.databaseId),
+    ).send();
+    return result.fold(
+      (data) => data.rows.toList(),
+      (_) => throw StateError('Could not load related rows.'),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          onChanged: (value) => setState(() => _query = value.trim()),
+          decoration: InputDecoration(
+            hintText: 'notionTemplateButton.searchRelatedRows'.tr(),
+            prefixIcon: const Icon(Icons.search),
+            isDense: true,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        SizedBox(height: theme.spacing.xs),
+        FutureBuilder<List<RelatedRowDataPB>>(
+          future: _rowsFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const SizedBox(
+                height: 80,
+                child: Center(child: CircularProgressIndicator.adaptive()),
+              );
+            }
+            if (snapshot.hasError) {
+              return SizedBox(
+                height: 80,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('notionTemplateButton.relatedRowsLoadFailed'.tr()),
+                    TextButton(
+                      onPressed: () => setState(() => _rowsFuture = _loadRows()),
+                      child: Text('notionTemplateButton.retry'.tr()),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final rows = snapshot.data ?? const <RelatedRowDataPB>[];
+            final rowIds = rows.map((row) => row.rowId).toSet();
+            final missingSelectionCount =
+                _selectedIds.difference(rowIds).length;
+            final filtered = rows.where((row) {
+              final name = row.name.isEmpty
+                  ? 'notionTemplateButton.untitledRelatedRow'.tr()
+                  : row.name;
+              return name.toLowerCase().contains(_query.toLowerCase());
+            }).toList();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (missingSelectionCount > 0)
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: theme.spacing.xs),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'notionTemplateButton.unavailableRelatedRows'.tr(
+                              args: [missingSelectionCount.toString()],
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            _selectedIds.removeWhere((id) => !rowIds.contains(id));
+                            widget.onChanged(Set<String>.from(_selectedIds));
+                            setState(() {});
+                          },
+                          child: Text(
+                            'notionTemplateButton.removeUnavailableSelection'.tr(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (filtered.isEmpty)
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: theme.spacing.s),
+                    child: Text('notionTemplateButton.noRelatedRows'.tr()),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 190),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final row = filtered[index];
+                        final selected = _selectedIds.contains(row.rowId);
+                        final name = row.name.isEmpty
+                            ? 'notionTemplateButton.untitledRelatedRow'.tr()
+                            : row.name;
+                        return CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsetsDirectional.only(
+                            start: theme.spacing.xs,
+                            end: theme.spacing.xs,
+                          ),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          value: selected,
+                          onChanged: (checked) {
+                            final next = Set<String>.from(_selectedIds);
+                            if (checked == true) {
+                              if (next.length >= 100) {
+                                setState(() => _selectionLimitReached = true);
+                                return;
+                              }
+                              next.add(row.rowId);
+                            } else {
+                              next.remove(row.rowId);
+                            }
+                            _selectedIds
+                              ..clear()
+                              ..addAll(next);
+                            _selectionLimitReached = false;
+                            widget.onChanged(Set<String>.from(_selectedIds));
+                            setState(() {});
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                if (_selectionLimitReached)
+                  Padding(
+                    padding: EdgeInsets.only(top: theme.spacing.xs),
+                    child: Text(
+                      'notionTemplateButton.relationSelectionLimit'.tr(),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
