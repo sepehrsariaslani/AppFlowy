@@ -48,6 +48,10 @@ class MermaidFlowchart {
     }
 
     for (final rawLine in source.split('\n')) {
+      // Mermaid directives can change rendering semantics. Until they are
+      // parsed and applied, preserve the complete source instead of silently
+      // dropping the directive as if it were an ordinary comment.
+      if (RegExp(r'%%\s*\{').hasMatch(rawLine)) return null;
       final commentStart = rawLine.indexOf('%%');
       final line =
           (commentStart < 0 ? rawLine : rawLine.substring(0, commentStart))
@@ -312,21 +316,26 @@ class MermaidFlowchartPreview extends StatelessWidget {
       container: true,
       image: true,
       label: diagram.accessibilityDescription,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: CustomPaint(
-          size: Size(layout.width, layout.height),
-          painter: _MermaidFlowchartPainter(
-            diagram: diagram,
-            layout: layout,
-            textDirection: textDirection,
-            nodeFill: colors.surface,
-            nodeBorder: colors.primary,
-            edgeColor: colors.onSurfaceVariant,
-            labelStyle: appFlowyTheme.textStyle.caption.standard(
-              color: colors.onSurface,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.min(layout.height, 480.0)),
+        child: SingleChildScrollView(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: CustomPaint(
+              size: Size(layout.width, layout.height),
+              painter: _MermaidFlowchartPainter(
+                diagram: diagram,
+                layout: layout,
+                textDirection: textDirection,
+                nodeFill: colors.surface,
+                nodeBorder: colors.primary,
+                edgeColor: colors.onSurfaceVariant,
+                labelStyle: appFlowyTheme.textStyle.caption.standard(
+                  color: colors.onSurface,
+                ),
+                nodeCornerRadius: appFlowyTheme.borderRadius.l,
+              ),
             ),
-            nodeCornerRadius: appFlowyTheme.borderRadius.l,
           ),
         ),
       ),

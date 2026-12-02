@@ -182,7 +182,7 @@ Meeting detection notifications Beta,M,غایب از این checkout,در مسی
 Meeting transcription Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Members,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Mentions,M,موجود/معادل در کد,mention صفحه و تاریخ در بلوک‌ها و اشارهٔ صفحه در ورودی AI موجود است؛ mention شخص در متن/نظر همراه اعلان مجوزدار و inbox همکاری وجود ندارد.
-Mermaid,M,غایب از این checkout,بلوک/renderer مخصوص Mermaid در مسیرهای editor پیدا نشد.
+Mermaid,M,ناتمام یا فقط بخشی,بلوک محلی ویرایش منبع و renderer زیرمجموعهٔ graph/flowchart را با جهت‌های اصلی و گره/اتصال‌های ساده دارد؛ directiveها و syntax پشتیبانی‌نشده به‌صورت منبع باقی می‌مانند. sequence/state/class diagram و QA بازند.
 MFA enforcement,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Miro embed,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Mobile apps,M,موجود/معادل در کد,کنترل OptionTile و نوار ابزار موبایل با هدف لمسی و RTL و وضعیت disabled و reduced motion اصلاح شدند؛ QA اجرایی موبایل باز است. درج دیتابیس واقعی در + و / موبایل، لینک و ۹ نمای دارای renderer؛ کنترل تنظیم حالت بازشدن per-view برای Grid/Board/Calendar/Timeline و کنترل‌های موجود Gallery/List/Feed؛ QA باز. ناوبری موبایل و tree با action مستقیم و guard چرخه؛ تنظیمات صفحه تطبیقی و اصلاح هویت menu و pilot index نوار ابزار؛ QA باز.
