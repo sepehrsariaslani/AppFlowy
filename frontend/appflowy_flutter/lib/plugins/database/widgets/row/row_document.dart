@@ -1,5 +1,7 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/grid/application/row/row_document_bloc.dart';
+import 'package:appflowy/plugins/database/application/field/field_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_drop_handler.dart';
@@ -24,10 +26,12 @@ class RowDocument extends StatelessWidget {
     super.key,
     required this.viewId,
     required this.rowId,
+    required this.databaseController,
   });
 
   final String viewId;
   final String rowId;
+  final DatabaseController databaseController;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +55,9 @@ class RowDocument extends StatelessWidget {
             ),
             finish: () => _RowEditor(
               view: state.viewPB!,
+              databaseViewId: viewId,
+              rowId: rowId,
+              databaseController: databaseController,
               onIsEmptyChanged: (isEmpty) => context
                   .read<RowDocumentBloc>()
                   .add(RowDocumentEvent.updateIsEmpty(isEmpty)),
@@ -65,25 +72,41 @@ class RowDocument extends StatelessWidget {
 class _RowEditor extends StatelessWidget {
   const _RowEditor({
     required this.view,
+    required this.databaseViewId,
+    required this.rowId,
+    required this.databaseController,
     this.onIsEmptyChanged,
   });
 
   final ViewPB view;
+  final String databaseViewId;
+  final String rowId;
+  final DatabaseController databaseController;
   final void Function(bool)? onIsEmptyChanged;
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
+    return MultiProvider(
       providers: [
-        BlocProvider(
-          create: (_) => DocumentBloc(documentId: view.id)
-            ..add(const DocumentEvent.initial()),
-        ),
-        BlocProvider(
-          create: (_) => ViewBloc(view: view)..add(const ViewEvent.initial()),
+        Provider<DatabaseController>.value(value: databaseController),
+        Provider<FieldController>.value(
+          value: databaseController.fieldController,
         ),
       ],
-      child: BlocConsumer<DocumentBloc, DocumentState>(
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) => DocumentBloc(
+              documentId: view.id,
+              databaseViewId: databaseViewId,
+              rowId: rowId,
+            )..add(const DocumentEvent.initial()),
+          ),
+          BlocProvider(
+            create: (_) => ViewBloc(view: view)..add(const ViewEvent.initial()),
+          ),
+        ],
+        child: BlocConsumer<DocumentBloc, DocumentState>(
         listenWhen: (previous, current) =>
             previous.isDocumentEmpty != current.isDocumentEmpty,
         listener: (_, state) {
@@ -167,6 +190,7 @@ class _RowEditor extends StatelessWidget {
             ),
           );
         },
+        ),
       ),
     );
   }

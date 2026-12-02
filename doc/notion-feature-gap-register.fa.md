@@ -282,8 +282,8 @@
 - Bar charts (نمودار گروه‌بندی‌شده با شمارش ردیف و جمع/میانگین/کمینه/بیشینه/شمارش مقدار عددی؛ تنظیمات و برچسب‌گذاری کامل نیست)
 - Block action
 - Breadcrumb
-- Button actions (درج محتوا یا ساخت صفحهٔ زیرمجموعه؛ actionهای زنجیره‌ای و تغییر property هنوز نیست)
-- Button block (درج محتوای Markdown یا ساخت صفحهٔ زیرمجموعه با عنوان و محتوا؛ actionهای زنجیره‌ای و دیتابیس هنوز نیست)
+- Button actions (بلوک دکمهٔ قالب سند تا ۸ action مرتب دارد: تنظیم property موجود ردیف برای RichText/Number/Checkbox/URL، درج Markdown یا ساخت صفحهٔ زیرمجموعه. تغییرها اتمی نیستند، trigger خودکار ندارد و propertyهای دیگر/QA بازند.)
+- Button block (فرمت جدید action chain را در attributeهای بلوک نگه می‌دارد و legacy تک‌عملیاتی را می‌خواند؛ کلاینت قدیمی فقط نخستین action legacy را اجرا می‌کند و ممکن است هنگام ویرایش chain را حفظ نکند.)
 
 ### C
 

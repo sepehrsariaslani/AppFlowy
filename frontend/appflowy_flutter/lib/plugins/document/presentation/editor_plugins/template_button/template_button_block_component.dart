@@ -1,4 +1,9 @@
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/actions/mobile_block_action_buttons.dart';
@@ -6,7 +11,10 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/sub_page/s
 import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
+import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +28,7 @@ class TemplateButtonBlockKeys {
   static const String markdown = 'markdown';
   static const String action = 'action';
   static const String pageTitle = 'page_title';
+  static const String actions = 'actions';
 }
 
 class TemplateButtonAction {
@@ -27,6 +36,7 @@ class TemplateButtonAction {
 
   static const String insertContent = 'insert_content';
   static const String createChildPage = 'create_child_page';
+  static const String setProperty = 'set_property';
 }
 
 Node templateButtonNode({
@@ -72,7 +82,10 @@ class TemplateButtonBlockComponentBuilder extends BlockComponentBuilder {
   BlockComponentValidate get validate => (node) =>
       node.children.isEmpty &&
       node.attributes[TemplateButtonBlockKeys.label] is String &&
-      node.attributes[TemplateButtonBlockKeys.markdown] is String;
+      (node.attributes[TemplateButtonBlockKeys.label] as String).trim().isNotEmpty &&
+      (node.attributes[TemplateButtonBlockKeys.label] as String).length <= 120 &&
+      node.attributes[TemplateButtonBlockKeys.markdown] is String &&
+      _parseConfiguredActions(node.attributes) != null;
 }
 
 class TemplateButtonBlockComponentWidget extends BlockComponentStatefulWidget {
@@ -116,15 +129,19 @@ class TemplateButtonBlockComponentWidgetState
   String get pageTitle =>
       node.attributes[TemplateButtonBlockKeys.pageTitle] as String? ?? '';
 
+  List<_TemplateButtonActionDraft>? get actions =>
+      _parseConfiguredActions(node.attributes);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final appFlowyTheme = AppFlowyTheme.of(context);
     Widget child = Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(appFlowyTheme.spacing.s),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         border: Border.all(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(appFlowyTheme.borderRadius.m),
       ),
       child: Wrap(
         spacing: 8,
@@ -181,7 +198,7 @@ class TemplateButtonBlockComponentWidgetState
   Future<void> _runAction() async {
     if (_isRunningAction || !editorState.editable) return;
     final buttonId = node.id;
-    final selectedAction = action;
+    final selectedActions = actions;
     setState(() => _isRunningAction = true);
     try {
       final parentViewId = context.read<DocumentBloc>().documentId;
@@ -191,18 +208,55 @@ class TemplateButtonBlockComponentWidgetState
         _showActionError('notionTemplateButton.permissionDenied');
         return;
       }
+      if (selectedActions == null || selectedActions.isEmpty) {
+        _showActionError('notionTemplateButton.invalidConfiguration');
+        return;
+      }
 
-      if (selectedAction == TemplateButtonAction.createChildPage) {
-        await _createChildPage(parentViewId, buttonId);
-      } else {
-        await _insertTemplate(buttonId);
+      var completedActions = 0;
+      var insertionAnchorId = buttonId;
+      for (final selectedAction in selectedActions) {
+        if (!await canWriteView(parentViewId)) {
+          _showActionError(completedActions > 0
+              ? 'notionTemplateButton.partialFailure'
+              : 'notionTemplateButton.permissionDenied');
+          return;
+        }
+
+        String? failureKey;
+        if (selectedAction.type == TemplateButtonAction.setProperty) {
+          failureKey = await _setRowProperty(selectedAction);
+        } else if (selectedAction.type == TemplateButtonAction.createChildPage) {
+          final result = await _createChildPage(
+            parentViewId,
+            insertionAnchorId,
+            selectedAction,
+          );
+          insertionAnchorId = result.$1 ?? insertionAnchorId;
+          failureKey = result.$2;
+        } else {
+          final result = await _insertTemplate(
+            insertionAnchorId,
+            selectedAction.markdown,
+          );
+          insertionAnchorId = result.$1 ?? insertionAnchorId;
+          failureKey = result.$2;
+        }
+
+        if (failureKey != null) {
+          _showActionError(
+            completedActions > 0 &&
+                    failureKey != 'notionTemplateButton.permissionDenied' &&
+                    failureKey != 'notionTemplateButton.createPageRollbackFailed'
+                ? 'notionTemplateButton.partialFailure'
+                : failureKey,
+          );
+          return;
+        }
+        completedActions++;
       }
     } catch (_) {
-      _showActionError(
-        selectedAction == TemplateButtonAction.createChildPage
-            ? 'notionTemplateButton.createPageFailed'
-            : 'notionTemplateButton.insertFailed',
-      );
+      _showActionError('notionTemplateButton.partialFailure');
     } finally {
       if (mounted) setState(() => _isRunningAction = false);
     }
@@ -215,8 +269,8 @@ class TemplateButtonBlockComponentWidgetState
     );
   }
 
-  List<Node> _markdownNodes() {
-    final source = markdown.trim();
+  List<Node> _markdownNodes(String markdownSource) {
+    final source = markdownSource.trim();
     if (source.isEmpty) return const [];
 
     return customMarkdownToDocument(source)
@@ -226,17 +280,20 @@ class TemplateButtonBlockComponentWidgetState
         .toList();
   }
 
-  Future<void> _insertTemplate(String buttonId) async {
+  Future<(String?, String?)> _insertTemplate(
+    String afterNodeId,
+    String sourceMarkdown,
+  ) async {
     try {
-      final nodes = _markdownNodes();
+      final nodes = _markdownNodes(sourceMarkdown);
       if (nodes.isEmpty) {
-        await showEditingDialog();
-        return;
+        return (null, 'notionTemplateButton.invalidConfiguration');
       }
 
-      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      final currentNode =
+          _findNodeById(editorState.document.root, afterNodeId);
       if (currentNode == null || !editorState.editable) {
-        throw StateError('Template button is no longer available.');
+        return (null, 'notionTemplateButton.insertFailed');
       }
       final insertPath = currentNode.path.next;
       final transaction = editorState.transaction
@@ -245,18 +302,23 @@ class TemplateButtonBlockComponentWidgetState
           Position(path: insertPath.nextNPath(nodes.length - 1)),
         );
       await editorState.apply(transaction);
+      final lastNodeId = nodes.last.id;
+      if (_findNodeById(editorState.document.root, lastNodeId) == null) {
+        return (null, 'notionTemplateButton.insertFailed');
+      }
+      return (lastNodeId, null);
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('notionTemplateButton.insertFailed'.tr())),
-      );
+      return (null, 'notionTemplateButton.insertFailed');
     }
   }
 
-  Future<void> _createChildPage(String parentViewId, String buttonId) async {
-    if (pageTitle.trim().isEmpty) {
-      await showEditingDialog();
-      return;
+  Future<(String?, String?)> _createChildPage(
+    String parentViewId,
+    String afterNodeId,
+    _TemplateButtonActionDraft step,
+  ) async {
+    if (step.pageTitle.trim().isEmpty) {
+      return (null, 'notionTemplateButton.invalidConfiguration');
     }
 
     ViewPB? createdView;
@@ -264,11 +326,11 @@ class TemplateButtonBlockComponentWidgetState
     var referenceInsertAttempted = false;
     var failureKey = 'notionTemplateButton.createPageFailed';
     try {
-      final markdownNodes = _markdownNodes();
+      final markdownNodes = _markdownNodes(step.markdown);
       final document = Document.blank()..insert([0], markdownNodes);
       final createResult = await ViewBackendService.createView(
         parentViewId: parentViewId,
-        name: pageTitle.trim(),
+        name: step.pageTitle.trim(),
         layoutType: ViewLayoutPB.Document,
         initialDataBytes:
             DocumentDataPBFromTo.fromDocument(document)?.writeToBuffer(),
@@ -285,7 +347,8 @@ class TemplateButtonBlockComponentWidgetState
         throw StateError('Parent page is no longer writable.');
       }
 
-      final currentNode = _findNodeById(editorState.document.root, buttonId);
+      final currentNode =
+          _findNodeById(editorState.document.root, afterNodeId);
       if (currentNode == null || !editorState.editable) {
         throw StateError('Template button is no longer available.');
       }
@@ -301,6 +364,7 @@ class TemplateButtonBlockComponentWidgetState
       if (_findNodeById(editorState.document.root, pageReference!.id) == null) {
         throw StateError('Child page reference was not inserted.');
       }
+      return (pageReference!.id, null);
     } catch (_) {
       // If the editor closed during apply, the reference may already have been
       // committed. Keep the child page instead of risking deletion of a linked
@@ -310,24 +374,99 @@ class TemplateButtonBlockComponentWidgetState
           (!mounted ||
               _findNodeById(editorState.document.root, pageReference!.id) !=
                   null);
-      if (referenceWasInserted) return;
+      if (referenceWasInserted) return (pageReference?.id, null);
 
       var rollbackFailed = false;
       if (createdView != null) {
         try {
-          rollbackFailed =
-              (await ViewBackendService.deleteView(viewId: createdView!.id))
-                  .isFailure;
+          if (!await canWriteView(parentViewId)) {
+            rollbackFailed = true;
+          } else {
+            rollbackFailed =
+                (await ViewBackendService.deleteView(viewId: createdView!.id))
+                    .isFailure;
+          }
         } catch (_) {
           rollbackFailed = true;
         }
       }
-      _showActionError(
+      return (
+        null,
         rollbackFailed
             ? 'notionTemplateButton.createPageRollbackFailed'
             : failureKey,
       );
     }
+  }
+
+  Future<String?> _setRowProperty(_TemplateButtonActionDraft step) async {
+    final bloc = context.read<DocumentBloc>();
+    final databaseViewId = bloc.databaseViewId;
+    final rowId = bloc.rowId;
+    final databaseController = Provider.maybeOf<DatabaseController>(
+      context,
+      listen: false,
+    );
+    final fieldController = Provider.maybeOf<FieldController>(
+      context,
+      listen: false,
+    );
+    if (databaseViewId == null ||
+        rowId == null ||
+        fieldController == null ||
+        databaseController == null) {
+      return 'notionTemplateButton.rowContextRequired';
+    }
+    if (!await canWriteView(databaseViewId)) {
+      return 'notionTemplateButton.permissionDenied';
+    }
+    final field = fieldController.getField(step.fieldId);
+    if (field == null || field.fieldType.value != step.fieldType) {
+      return 'notionTemplateButton.fieldChanged';
+    }
+    if (databaseController.isFormulaField(field.id) ||
+        databaseController.isRollupField(field.id) ||
+        (field.fieldType == FieldType.RichText &&
+            databaseController.shouldProtectRichTextField(field.id))) {
+      return 'notionTemplateButton.fieldChanged';
+    }
+
+    final value = step.value;
+    late final String data;
+    switch (field.fieldType) {
+      case FieldType.RichText:
+      case FieldType.URL:
+        if (value is! String) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        data = value;
+        break;
+      case FieldType.Number:
+        if (value is! String || !_isFiniteNumber(value)) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        data = value.trim();
+        break;
+      case FieldType.Checkbox:
+        if (value is! bool) {
+          return 'notionTemplateButton.invalidConfiguration';
+        }
+        data = value ? 'Yes' : 'No';
+        break;
+      default:
+        return 'notionTemplateButton.fieldChanged';
+    }
+
+    if (!await canWriteView(databaseViewId) ||
+        !await canWriteView(bloc.documentId)) {
+      return 'notionTemplateButton.permissionDenied';
+    }
+    final result = await CellBackendService.updateCell(
+      viewId: databaseViewId,
+      cellContext: CellContext(fieldId: field.id, rowId: rowId),
+      data: data,
+    );
+    return result.isFailure ? 'notionTemplateButton.setPropertyFailed' : null;
   }
 
   Node? _findNodeById(Node root, String id) {
@@ -341,81 +480,154 @@ class TemplateButtonBlockComponentWidgetState
 
   Future<void> showEditingDialog() async {
     if (!editorState.editable) return;
+    final documentBloc = context.read<DocumentBloc>();
+    final parentViewId = documentBloc.documentId;
+    final databaseViewId = documentBloc.databaseViewId;
     final labelController = TextEditingController(text: label);
-    final markdownController = TextEditingController(text: markdown);
-    final pageTitleController = TextEditingController(text: pageTitle);
-    var selectedAction = action;
+    final fieldController = Provider.maybeOf<FieldController>(
+      context,
+      listen: false,
+    );
+    final fields = fieldController?.fieldInfos ?? const [];
+    final actionDrafts = List<_TemplateButtonActionDraft>.from(
+      actions ?? const [],
+    );
+    String? saveErrorKey;
     final draft = await showDialog<_TemplateButtonDraft>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+      builder: (_) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
           title: Text('notionTemplateButton.configure'.tr()),
           content: SizedBox(
-            width: 440,
+            width: 520,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextField(
                     controller: labelController,
+                    onChanged: (_) => setDialogState(() => saveErrorKey = null),
                     decoration: InputDecoration(
                       labelText: 'notionTemplateButton.buttonLabel'.tr(),
                       border: const OutlineInputBorder(),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: selectedAction,
-                    decoration: InputDecoration(
-                      labelText: 'notionTemplateButton.action'.tr(),
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: TemplateButtonAction.insertContent,
-                        child: Text(
-                          'notionTemplateButton.insertContentAction'.tr(),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: TemplateButtonAction.createChildPage,
-                        child: Text(
-                          'notionTemplateButton.createChildPageAction'.tr(),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setDialogState(() => selectedAction = value);
-                    },
+                  SizedBox(
+                    height: AppFlowyTheme.of(dialogContext).spacing.m,
                   ),
-                  if (selectedAction ==
-                      TemplateButtonAction.createChildPage) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pageTitleController,
-                      decoration: InputDecoration(
-                        labelText: 'notionTemplateButton.pageTitle'.tr(),
-                        border: const OutlineInputBorder(),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      'notionTemplateButton.actions'.tr(),
+                      style: Theme.of(dialogContext).textTheme.titleSmall,
+                    ),
+                  ),
+                  SizedBox(
+                    height: AppFlowyTheme.of(dialogContext).spacing.s,
+                  ),
+                  if (actionDrafts.isEmpty)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text('notionTemplateButton.noActions'.tr()),
+                    ),
+                  for (var index = 0; index < actionDrafts.length; index++)
+                    Card(
+                      color: Theme.of(dialogContext)
+                          .colorScheme
+                          .surfaceContainerLow,
+                      child: ListTile(
+                        title: Text(actionDrafts[index].localizedTitle),
+                        subtitle: Text(
+                          actionDrafts[index].summary(fields),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        leading: Text('${index + 1}'),
+                        trailing: Wrap(
+                          spacing: 0,
+                          children: [
+                            IconButton(
+                              tooltip: 'notionTemplateButton.moveUp'.tr(),
+                              onPressed: index == 0
+                                  ? null
+                                  : () => setDialogState(() {
+                                        final action =
+                                            actionDrafts.removeAt(index);
+                                        actionDrafts.insert(index - 1, action);
+                                      }),
+                              icon: const Icon(Icons.arrow_upward),
+                            ),
+                            IconButton(
+                              tooltip: 'notionTemplateButton.moveDown'.tr(),
+                              onPressed: index == actionDrafts.length - 1
+                                  ? null
+                                  : () => setDialogState(() {
+                                        final action =
+                                            actionDrafts.removeAt(index);
+                                        actionDrafts.insert(index + 1, action);
+                                      }),
+                              icon: const Icon(Icons.arrow_downward),
+                            ),
+                            IconButton(
+                              tooltip: 'notionTemplateButton.editAction'.tr(),
+                              onPressed: () async {
+                                final edited = await _editAction(
+                                  dialogContext,
+                                  fields,
+                                  actionDrafts[index],
+                                );
+                                if (edited != null) {
+                                  setDialogState(
+                                    () => actionDrafts[index] = edited,
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                            IconButton(
+                              tooltip: 'notionTemplateButton.removeAction'.tr(),
+                              onPressed: () => setDialogState(
+                                () => actionDrafts.removeAt(index),
+                              ),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  SizedBox(
+                    height: AppFlowyTheme.of(dialogContext).spacing.s,
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: actionDrafts.length >= 8
+                        ? null
+                        : () async {
+                            final added = await _editAction(
+                              dialogContext,
+                              fields,
+                              const _TemplateButtonActionDraft.insertContent(),
+                            );
+                            if (added != null) {
+                              setDialogState(() => actionDrafts.add(added));
+                            }
+                          },
+                    icon: const Icon(Icons.add),
+                    label: Text('notionTemplateButton.addAction'.tr()),
+                  ),
+                  if (saveErrorKey != null) ...[
+                    SizedBox(
+                      height: AppFlowyTheme.of(dialogContext).spacing.s,
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        saveErrorKey!.tr(),
+                        style: TextStyle(
+                          color: Theme.of(dialogContext).colorScheme.error,
+                        ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: markdownController,
-                    minLines: 5,
-                    maxLines: 12,
-                    keyboardType: TextInputType.multiline,
-                    decoration: InputDecoration(
-                      labelText:
-                          selectedAction == TemplateButtonAction.createChildPage
-                              ? 'notionTemplateButton.pageContent'.tr()
-                              : 'notionTemplateButton.templateContent'.tr(),
-                      helperText: 'notionTemplateButton.markdownHint'.tr(),
-                      alignLabelWithHint: true,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -426,19 +638,39 @@ class TemplateButtonBlockComponentWidgetState
               child: Text('cancel'.tr()),
             ),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
                 final trimmedLabel = labelController.text.trim();
-                if (trimmedLabel.isEmpty) return;
-                if (selectedAction == TemplateButtonAction.createChildPage &&
-                    pageTitleController.text.trim().isEmpty) {
+                if (trimmedLabel.isEmpty ||
+                    trimmedLabel.length > 120 ||
+                    actionDrafts.isEmpty ||
+                    actionDrafts.length > 8 ||
+                    actionDrafts.any((step) => !step.isValid(fields))) {
+                  setDialogState(() {
+                    saveErrorKey =
+                        'notionTemplateButton.invalidConfiguration';
+                  });
                   return;
+                }
+                if (!await canWriteView(parentViewId) || !mounted) {
+                  Navigator.of(dialogContext).pop();
+                  _showActionError('notionTemplateButton.permissionDenied');
+                  return;
+                }
+                if (actionDrafts.any(
+                  (step) => step.type == TemplateButtonAction.setProperty,
+                )) {
+                  if (databaseViewId == null ||
+                      !await canWriteView(databaseViewId) ||
+                      !mounted) {
+                    Navigator.of(dialogContext).pop();
+                    _showActionError('notionTemplateButton.permissionDenied');
+                    return;
+                  }
                 }
                 Navigator.of(dialogContext).pop(
                   _TemplateButtonDraft(
                     label: trimmedLabel,
-                    markdown: markdownController.text,
-                    action: selectedAction,
-                    pageTitle: pageTitleController.text.trim(),
+                    actions: List.unmodifiable(actionDrafts),
                   ),
                 );
               },
@@ -449,31 +681,461 @@ class TemplateButtonBlockComponentWidgetState
       ),
     );
     labelController.dispose();
-    markdownController.dispose();
-    pageTitleController.dispose();
     if (draft == null || !mounted) return;
 
+    final firstAction = draft.actions.first;
+    final currentNode = _findNodeById(editorState.document.root, node.id);
+    if (currentNode == null || !editorState.editable ||
+        !await canWriteView(parentViewId) || !mounted) {
+      if (mounted) _showActionError('notionTemplateButton.permissionDenied');
+      return;
+    }
     final transaction = editorState.transaction
-      ..updateNode(node, {
+      ..updateNode(currentNode, {
         TemplateButtonBlockKeys.label: draft.label,
-        TemplateButtonBlockKeys.markdown: draft.markdown,
-        TemplateButtonBlockKeys.action: draft.action,
-        TemplateButtonBlockKeys.pageTitle: draft.pageTitle,
+        TemplateButtonBlockKeys.markdown: firstAction.markdown,
+        TemplateButtonBlockKeys.action: firstAction.type,
+        TemplateButtonBlockKeys.pageTitle: firstAction.pageTitle,
+        TemplateButtonBlockKeys.actions:
+            draft.actions.map((step) => step.toJson()).toList(),
       });
     await editorState.apply(transaction);
+  }
+
+  Future<_TemplateButtonActionDraft?> _editAction(
+    BuildContext dialogContext,
+    List<FieldInfo> fields,
+    _TemplateButtonActionDraft initial,
+  ) {
+    return showDialog<_TemplateButtonActionDraft>(
+      context: dialogContext,
+      builder: (_) => _TemplateButtonActionEditor(
+        fields: fields,
+        initial: initial,
+      ),
+    );
   }
 }
 
 class _TemplateButtonDraft {
   const _TemplateButtonDraft({
     required this.label,
-    required this.markdown,
-    required this.action,
-    required this.pageTitle,
+    required this.actions,
   });
 
   final String label;
-  final String markdown;
-  final String action;
-  final String pageTitle;
+  final List<_TemplateButtonActionDraft> actions;
 }
+
+class _TemplateButtonActionDraft {
+  const _TemplateButtonActionDraft({
+    required this.type,
+    this.markdown = '',
+    this.pageTitle = '',
+    this.fieldId = '',
+    this.fieldType = -1,
+    this.value,
+  });
+
+  const _TemplateButtonActionDraft.insertContent()
+      : this(type: TemplateButtonAction.insertContent);
+
+  final String type;
+  final String markdown;
+  final String pageTitle;
+  final String fieldId;
+  final int fieldType;
+  final dynamic value;
+
+  String get localizedTitle => switch (type) {
+        TemplateButtonAction.insertContent =>
+          'notionTemplateButton.insertContentAction'.tr(),
+        TemplateButtonAction.createChildPage =>
+          'notionTemplateButton.createChildPageAction'.tr(),
+        TemplateButtonAction.setProperty =>
+          'notionTemplateButton.setPropertyAction'.tr(),
+        _ => 'notionTemplateButton.invalidConfiguration'.tr(),
+      };
+
+  String summary(List<FieldInfo> fields) {
+    if (type == TemplateButtonAction.setProperty) {
+      final field = fields.where((item) => item.id == fieldId).firstOrNull;
+      final renderedValue = value is bool ? (value as bool ? '✓' : '—') : '$value';
+      return '${field?.name ?? fieldId}: $renderedValue';
+    }
+    if (type == TemplateButtonAction.createChildPage) return pageTitle;
+    return markdown.replaceAll('\n', ' ').trim();
+  }
+
+  bool isValid(List<FieldInfo> fields) {
+    if (type == TemplateButtonAction.insertContent) {
+      return markdown.trim().isNotEmpty && markdown.length <= 100000;
+    }
+    if (type == TemplateButtonAction.createChildPage) {
+      return pageTitle.trim().isNotEmpty &&
+          pageTitle.trim().length <= 120 &&
+          markdown.length <= 100000;
+    }
+    if (type != TemplateButtonAction.setProperty || fieldId.isEmpty) {
+      return false;
+    }
+    final field = fields.where((item) => item.id == fieldId).firstOrNull;
+    if (field == null || field.fieldType.value != fieldType) return false;
+    return switch (field.fieldType) {
+      FieldType.RichText || FieldType.URL => value is String,
+      FieldType.Number =>
+        value is String && _isFiniteNumber(value),
+      FieldType.Checkbox => value is bool,
+      _ => false,
+    };
+  }
+
+  Map<String, dynamic> toJson() => switch (type) {
+        TemplateButtonAction.insertContent => {
+            'type': type,
+            'markdown': markdown,
+          },
+        TemplateButtonAction.createChildPage => {
+            'type': type,
+            'page_title': pageTitle,
+            'markdown': markdown,
+          },
+        TemplateButtonAction.setProperty => {
+            'type': type,
+            'field_id': fieldId,
+            'field_type': fieldType,
+            'value': value,
+          },
+        _ => <String, dynamic>{},
+      };
+
+  static _TemplateButtonActionDraft? fromJson(Map<String, dynamic> json) {
+    final type = json['type'];
+    if (type == TemplateButtonAction.insertContent &&
+        _hasOnlyKeys(json, const {'type', 'markdown'}) &&
+        json['markdown'] is String &&
+        (json['markdown'] as String).length <= 100000) {
+      return _TemplateButtonActionDraft(
+        type: type as String,
+        markdown: json['markdown'] as String,
+      );
+    }
+    if (type == TemplateButtonAction.createChildPage &&
+        _hasOnlyKeys(json, const {'type', 'page_title', 'markdown'}) &&
+        json['page_title'] is String &&
+        (json['page_title'] as String).trim().isNotEmpty &&
+        (json['page_title'] as String).length <= 120 &&
+        json['markdown'] is String &&
+        (json['markdown'] as String).length <= 100000) {
+      return _TemplateButtonActionDraft(
+        type: type as String,
+        pageTitle: json['page_title'] as String,
+        markdown: json['markdown'] as String,
+      );
+    }
+    if (type == TemplateButtonAction.setProperty &&
+        _hasOnlyKeys(json, const {'type', 'field_id', 'field_type', 'value'}) &&
+        json['field_id'] is String &&
+        (json['field_id'] as String).isNotEmpty &&
+        json['field_id'].length <= 256 &&
+        json['field_type'] is int &&
+        const {0, 1, 5, 6}.contains(json['field_type']) &&
+        ((json['field_type'] == 5 &&
+                json['value'] is bool) ||
+            (json['field_type'] != 5 &&
+                json['value'] is String &&
+                (json['value'] as String).length <= 100000)) &&
+        (json['field_type'] != 1 ||
+            _isFiniteNumber(json['value'] as String))) {
+      return _TemplateButtonActionDraft(
+        type: type as String,
+        fieldId: json['field_id'] as String,
+        fieldType: json['field_type'] as int,
+        value: json['value'],
+      );
+    }
+    return null;
+  }
+}
+
+List<_TemplateButtonActionDraft>? _parseConfiguredActions(
+  Map<dynamic, dynamic> attributes,
+) {
+  final rawActions = attributes[TemplateButtonBlockKeys.actions];
+  if (rawActions == null) {
+    final legacyType = attributes[TemplateButtonBlockKeys.action];
+    final legacyMarkdown = attributes[TemplateButtonBlockKeys.markdown];
+    final legacyPageTitle = attributes[TemplateButtonBlockKeys.pageTitle];
+    if (legacyType == TemplateButtonAction.insertContent &&
+        legacyMarkdown is String && legacyMarkdown.length <= 100000) {
+      return [
+        _TemplateButtonActionDraft(
+          type: TemplateButtonAction.insertContent,
+          markdown: legacyMarkdown,
+        ),
+      ];
+    }
+    if (legacyType == TemplateButtonAction.createChildPage &&
+        legacyMarkdown is String &&
+        legacyMarkdown.length <= 100000 &&
+        legacyPageTitle is String &&
+        legacyPageTitle.trim().isNotEmpty &&
+        legacyPageTitle.length <= 120) {
+      return [
+        _TemplateButtonActionDraft(
+          type: TemplateButtonAction.createChildPage,
+          markdown: legacyMarkdown,
+          pageTitle: legacyPageTitle,
+        ),
+      ];
+    }
+    return null;
+  }
+  if (rawActions is! List || rawActions.isEmpty || rawActions.length > 8) {
+    return null;
+  }
+  final result = <_TemplateButtonActionDraft>[];
+  for (final raw in rawActions) {
+    if (raw is! Map) return null;
+    _TemplateButtonActionDraft? step;
+    try {
+      step = _TemplateButtonActionDraft.fromJson(
+        Map<String, dynamic>.from(raw),
+      );
+    } catch (_) {
+      return null;
+    }
+    if (step == null) return null;
+    result.add(step);
+  }
+  return result;
+}
+
+bool _hasOnlyKeys(Map<String, dynamic> json, Set<String> allowed) =>
+    json.keys.every(allowed.contains);
+
+bool _isFiniteNumber(String value) {
+  final number = double.tryParse(value.trim());
+  return number != null && number.isFinite;
+}
+
+class _TemplateButtonActionEditor extends StatefulWidget {
+  const _TemplateButtonActionEditor({
+    required this.fields,
+    required this.initial,
+  });
+
+  final List<FieldInfo> fields;
+  final _TemplateButtonActionDraft initial;
+
+  @override
+  State<_TemplateButtonActionEditor> createState() =>
+      _TemplateButtonActionEditorState();
+}
+
+class _TemplateButtonActionEditorState
+    extends State<_TemplateButtonActionEditor> {
+  String? _errorKey;
+  late final TextEditingController _markdownController =
+      TextEditingController(text: widget.initial.markdown);
+  late final TextEditingController _pageTitleController =
+      TextEditingController(text: widget.initial.pageTitle);
+  late final TextEditingController _propertyValueController =
+      TextEditingController(
+        text: widget.initial.value is String ? widget.initial.value as String : '',
+      );
+  late String _type = widget.initial.type;
+  late String? _fieldId = widget.initial.fieldId.isNotEmpty
+      ? widget.initial.fieldId
+      : _supportedFields.firstOrNull?.id;
+  late bool _checkboxValue = widget.initial.value == true;
+
+  List<FieldInfo> get _supportedFields => widget.fields
+      .where((field) => const {
+            FieldType.RichText,
+            FieldType.Number,
+            FieldType.Checkbox,
+            FieldType.URL,
+          }.contains(field.fieldType))
+      .toList();
+
+  @override
+  void dispose() {
+    _markdownController.dispose();
+    _pageTitleController.dispose();
+    _propertyValueController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appFlowyTheme = AppFlowyTheme.of(context);
+    final selectedField = _supportedFields
+        .where((field) => field.id == _fieldId)
+        .firstOrNull;
+    final actionTypes = [
+      TemplateButtonAction.insertContent,
+      TemplateButtonAction.createChildPage,
+      if (_supportedFields.isNotEmpty) TemplateButtonAction.setProperty,
+    ];
+    return AlertDialog(
+      title: Text('notionTemplateButton.action'.tr()),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: actionTypes.contains(_type) ? _type : actionTypes.first,
+                decoration: InputDecoration(
+                  labelText: 'notionTemplateButton.action'.tr(),
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  for (final type in actionTypes)
+                    DropdownMenuItem(
+                      value: type,
+                      child: Text(_actionTitle(type)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _type = value);
+                },
+              ),
+              if (_type == TemplateButtonAction.setProperty) ...[
+                SizedBox(height: appFlowyTheme.spacing.m),
+                DropdownButtonFormField<String>(
+                  value: _supportedFields.any((field) => field.id == _fieldId)
+                      ? _fieldId
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: 'notionTemplateButton.property'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final field in _supportedFields)
+                      DropdownMenuItem(
+                        value: field.id,
+                        child: Text(field.name),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _fieldId = value),
+                ),
+                SizedBox(height: appFlowyTheme.spacing.m),
+                if (selectedField?.fieldType == FieldType.Checkbox)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _checkboxValue,
+                    title: Text('notionTemplateButton.checkboxValue'.tr()),
+                    onChanged: (value) => setState(
+                      () => _checkboxValue = value ?? false,
+                    ),
+                  )
+                else
+                  TextField(
+                    controller: _propertyValueController,
+                    keyboardType: selectedField?.fieldType == FieldType.Number
+                        ? const TextInputType.numberWithOptions(decimal: true)
+                        : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: 'notionTemplateButton.propertyValue'.tr(),
+                      helperText: selectedField?.fieldType == FieldType.Number
+                          ? 'notionTemplateButton.numberHint'.tr()
+                          : null,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+              ],
+              if (_type == TemplateButtonAction.createChildPage) ...[
+                SizedBox(height: appFlowyTheme.spacing.m),
+                TextField(
+                  controller: _pageTitleController,
+                  decoration: InputDecoration(
+                    labelText: 'notionTemplateButton.pageTitle'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (_type != TemplateButtonAction.setProperty) ...[
+                SizedBox(height: appFlowyTheme.spacing.m),
+                TextField(
+                  controller: _markdownController,
+                  minLines: 5,
+                  maxLines: 12,
+                  keyboardType: TextInputType.multiline,
+                  decoration: InputDecoration(
+                    labelText: _type == TemplateButtonAction.createChildPage
+                        ? 'notionTemplateButton.pageContent'.tr()
+                        : 'notionTemplateButton.templateContent'.tr(),
+                    helperText: 'notionTemplateButton.markdownHint'.tr(),
+                    alignLabelWithHint: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (_errorKey != null) ...[
+                SizedBox(height: appFlowyTheme.spacing.s),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    _errorKey!.tr(),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('cancel'.tr()),
+        ),
+        FilledButton(
+          onPressed: () {
+            final field = _supportedFields
+                .where((item) => item.id == _fieldId)
+                .firstOrNull;
+            final value = switch (field?.fieldType) {
+              FieldType.Checkbox => _checkboxValue,
+              FieldType.Number => _propertyValueController.text.trim(),
+              FieldType.RichText || FieldType.URL =>
+                _propertyValueController.text,
+              _ => null,
+            };
+            final draft = _TemplateButtonActionDraft(
+              type: _type,
+              markdown: _markdownController.text,
+              pageTitle: _pageTitleController.text.trim(),
+              fieldId: field?.id ?? '',
+              fieldType: field?.fieldType.value ?? -1,
+              value: value,
+            );
+            if (!draft.isValid(widget.fields)) {
+              setState(
+                () => _errorKey = 'notionTemplateButton.invalidConfiguration',
+              );
+              return;
+            }
+            Navigator.pop(context, draft);
+          },
+          child: Text('save'.tr()),
+        ),
+      ],
+    );
+  }
+}
+
+String _actionTitle(String type) => switch (type) {
+      TemplateButtonAction.insertContent =>
+        'notionTemplateButton.insertContentAction'.tr(),
+      TemplateButtonAction.createChildPage =>
+        'notionTemplateButton.createChildPageAction'.tr(),
+      TemplateButtonAction.setProperty =>
+        'notionTemplateButton.setPropertyAction'.tr(),
+      _ => 'notionTemplateButton.invalidConfiguration'.tr(),
+    };
