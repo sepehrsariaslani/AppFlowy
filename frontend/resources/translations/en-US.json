@@ -3750,6 +3750,10 @@
   "documentComments": {
     "title": "Page discussion",
     "empty": "There are no comments on this page yet.",
+    "allDiscussions": "All",
+    "openDiscussions": "Open",
+    "resolvedDiscussions": "Resolved",
+    "noMatchingDiscussions": "No discussions match this filter.",
     "localOnly": "In a local workspace, this discussion is stored on this device and does not sync. Cloud document comments stay unavailable until server support is deployed.",
     "cloudUnavailable": "This Cloud server does not support document discussions. No local fallback was created.",
     "forbidden": "Current access to this page or workspace does not allow reading or writing this discussion.",

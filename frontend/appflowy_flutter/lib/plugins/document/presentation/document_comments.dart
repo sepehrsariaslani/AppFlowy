@@ -6,6 +6,8 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+enum _DiscussionFilter { all, open, resolved }
+
 class DocumentCommentsButton extends StatelessWidget {
   const DocumentCommentsButton({super.key, required this.documentId});
 
@@ -54,6 +56,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   bool _unavailable = false;
   bool _invalidated = false;
   int _generation = 0;
+  _DiscussionFilter _discussionFilter = _DiscussionFilter.all;
 
   @override
   void initState() {
@@ -523,10 +526,43 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     );
   }
 
+  Widget _discussionFilterChip({
+    required String labelKey,
+    required _DiscussionFilter filter,
+    required int count,
+  }) {
+    return ChoiceChip(
+      label: Text('${labelKey.tr()} ($count)'),
+      selected: _discussionFilter == filter,
+      onSelected: _saving
+          ? null
+          : (_) => setState(() => _discussionFilter = filter),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final page = _page;
+    final threadRoots = page?.comments
+            .where((comment) => comment.id == comment.threadId)
+            .toList() ??
+        const <DocumentDiscussionComment>[];
+    final openCount = threadRoots.where((comment) => !comment.resolved).length;
+    final resolvedCount =
+        threadRoots.where((comment) => comment.resolved).length;
+    final visibleThreadIds = threadRoots
+        .where((comment) => switch (_discussionFilter) {
+              _DiscussionFilter.all => true,
+              _DiscussionFilter.open => !comment.resolved,
+              _DiscussionFilter.resolved => comment.resolved,
+            })
+        .map((comment) => comment.threadId)
+        .toSet();
+    final visibleComments = page?.comments
+            .where((comment) => visibleThreadIds.contains(comment.threadId))
+            .toList() ??
+        const <DocumentDiscussionComment>[];
     return Dialog(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -562,6 +598,31 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                     style: theme.textTheme.bodySmall),
               ),
               const SizedBox(height: 12),
+              if (page != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _discussionFilterChip(
+                        labelKey: 'documentComments.allDiscussions',
+                        filter: _DiscussionFilter.all,
+                        count: threadRoots.length,
+                      ),
+                      _discussionFilterChip(
+                        labelKey: 'documentComments.openDiscussions',
+                        filter: _DiscussionFilter.open,
+                        count: openCount,
+                      ),
+                      _discussionFilterChip(
+                        labelKey: 'documentComments.resolvedDiscussions',
+                        filter: _DiscussionFilter.resolved,
+                        count: resolvedCount,
+                      ),
+                    ],
+                  ),
+                ),
               if (_loading && page == null)
                 const Expanded(
                   child: Center(child: CircularProgressIndicator.adaptive()),
@@ -591,11 +652,18 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                           child: Text('documentComments.empty'.tr(),
                               textAlign: TextAlign.center),
                         )
-                      : ListView.builder(
-                          itemCount: page.comments.length,
-                          itemBuilder: (_, index) =>
-                              _comment(page.comments[index]),
-                        ),
+                      : visibleComments.isEmpty
+                          ? Center(
+                              child: Text(
+                                'documentComments.noMatchingDiscussions'.tr(),
+                                textAlign: TextAlign.center,
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: visibleComments.length,
+                              itemBuilder: (_, index) =>
+                                  _comment(visibleComments[index]),
+                            ),
                 ),
               if (_errorKey != null && page != null)
                 Padding(
