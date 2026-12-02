@@ -305,7 +305,7 @@ class RollupFieldService {
     RelatedDataWatch? watch,
   }) async {
     final ids = relationIds(relatedRowIds);
-    await _requireReadAccess(databaseController.viewId);
+    await databaseController.requireCurrentComputedReadContext();
     final relationField = await _checkedRelationField(
       databaseController, relationFieldId,
     );
@@ -370,7 +370,7 @@ class RollupFieldService {
     // These are client checks, not an atomic server snapshot.
     await _requireRows(targetViewId, ids);
     await _requireReadAccess(targetViewId);
-    await _requireReadAccess(databaseController.viewId);
+    await databaseController.requireCurrentComputedReadContext();
     final currentSource = await _checkedRelationField(
       databaseController, relationFieldId,
     );

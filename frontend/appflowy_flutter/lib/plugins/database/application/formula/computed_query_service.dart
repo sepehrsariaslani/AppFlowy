@@ -56,6 +56,7 @@ class ComputedQueryService {
     }
 
     final formulaPlans = <String, FormulaDependencyPlan>{};
+    final rollupPlans = <String, RollupDefinition>{};
     final requiredFields = <String>{};
     final relatedTargetsByField = <String, Set<String>>{};
     final rollupsByRelation = <String, List<RollupDefinition>>{};
@@ -88,6 +89,7 @@ class ComputedQueryService {
         if (rollup == null) {
           throw StateError('Computed field $fieldId has no definition');
         }
+        rollupPlans[fieldId] = rollup;
         addRollup(rollup);
         requiredFields.add(rollup.relationFieldId);
         relatedTargetsByField
@@ -96,27 +98,16 @@ class ComputedQueryService {
       }
     }
 
-    final rawRows = <String, Map<String, CellPB>>{};
-    for (final row in snapshot.rows) {
-      if (row.id.isEmpty || rawRows.containsKey(row.id)) {
-        throw StateError('Invalid raw row identity in snapshot ${snapshot.revision}');
-      }
-      final cells = <String, CellPB>{};
-      for (final cell in row.cells) {
-        if (cell.rowId != row.id || cell.fieldId.isEmpty ||
-            cells.containsKey(cell.fieldId)) {
-          throw StateError('Invalid raw cell identity in snapshot ${snapshot.revision}');
-        }
-        cells[cell.fieldId] = cell;
-      }
-      rawRows[row.id] = cells;
-    }
+    final rawRows = indexRawRows(snapshot, candidateRows);
+    relatedWatch?.watchFieldsAndCells(requiredFields, const []);
+    _ensureCurrent(controller, relatedWatch);
 
     // Load each relation target set once for the whole candidate result. Doing
     // this per row turns a filter over a few hundred rows into thousands of
     // repeated field and cell requests.
     final relatedPagesByField = <String, Map<String, FormulaPageReference>>{};
     for (final entry in relatedTargetsByField.entries) {
+      _ensureCurrent(controller, relatedWatch);
       final relationField = fields[entry.key];
       if (relationField?.fieldType != FieldType.Relation) {
         throw StateError('Relation field ${entry.key} is missing');
@@ -144,7 +135,14 @@ class ComputedQueryService {
     }
 
     final valuesByRow = <String, Map<String, Object?>>{};
-    for (final row in candidateRows) {
+    for (var index = 0; index < candidateRows.length; index++) {
+      // Yield in bounded chunks so a notification can invalidate a long
+      // local evaluation without one future per computed property.
+      if (index % 128 == 0) {
+        await Future<void>.delayed(Duration.zero);
+        _ensureCurrent(controller, relatedWatch);
+      }
+      final row = candidateRows[index];
       final rawCells = rawRows[row.id];
       if (rawCells == null) {
         throw StateError('Raw snapshot ${snapshot.revision} is missing ${row.id}');
@@ -157,7 +155,9 @@ class ComputedQueryService {
       for (final entry in rawCells.entries) {
         if (!requiredFields.contains(entry.key)) continue;
         final field = fields[entry.key];
-        if (field == null) continue;
+        if (field == null) {
+          throw StateError('Required field ${entry.key} is missing');
+        }
         values[entry.key] = RollupFieldService.checkedCellValue(
           entry.value,
           field.field,
@@ -165,8 +165,8 @@ class ComputedQueryService {
         );
       }
       for (final fieldId in requested) {
-        values[fieldId] = await _computedValue(
-          controller: controller,
+        values[fieldId] = _computedValue(
+          rollup: rollupPlans[fieldId],
           fieldId: fieldId,
           rowId: row.id,
           values: values,
@@ -177,9 +177,84 @@ class ComputedQueryService {
       valuesByRow[row.id] = values;
     }
 
+    _ensureCurrent(controller, relatedWatch);
+    return projectRows(
+      revision: snapshot.revision,
+      candidateRows: candidateRows,
+      valuesByRow: valuesByRow,
+      filters: computedFilters,
+      sorts: computedSorts,
+      groupByFieldId: groupByFieldId,
+    );
+  }
+
+  static void _ensureCurrent(
+    DatabaseController controller,
+    RelatedDataWatch? watch,
+  ) {
+    if (controller.isDisposed || (watch != null && !watch.canPublish)) {
+      throw StateError('Computed query generation is no longer current');
+    }
+  }
+
+  /// Validate identities and native candidate membership before any related
+  /// lookups. Missing cells in a complete row are distinct from missing rows.
+  static Map<String, Map<String, CellPB>> indexRawRows(
+    RawDatabaseRowsPB snapshot,
+    List<RowMetaPB> candidateRows,
+  ) {
+    final rawRows = <String, Map<String, CellPB>>{};
+    for (final row in snapshot.rows) {
+      if (row.id.isEmpty || rawRows.containsKey(row.id)) {
+        throw StateError('Invalid raw row identity in snapshot ${snapshot.revision}');
+      }
+      final cells = <String, CellPB>{};
+      for (final cell in row.cells) {
+        if (cell.rowId != row.id || cell.fieldId.isEmpty ||
+            cells.containsKey(cell.fieldId)) {
+          throw StateError('Invalid raw cell identity in snapshot ${snapshot.revision}');
+        }
+        cells[cell.fieldId] = cell;
+      }
+      rawRows[row.id] = cells;
+    }
+
+    final seen = <String>{};
+    for (final row in candidateRows) {
+      if (row.id.isEmpty || !seen.add(row.id) || !rawRows.containsKey(row.id)) {
+        throw StateError('Invalid native candidate ${row.id} in snapshot ${snapshot.revision}');
+      }
+    }
+    return rawRows;
+  }
+
+  /// The final production query projection. Never interpret a missing
+  /// computed value as null: null is a valid explicit result, missing is not.
+  static ComputedQueryResult projectRows({
+    required String revision,
+    required List<RowMetaPB> candidateRows,
+    required Map<String, Map<String, Object?>> valuesByRow,
+    required List<DatabaseFilter> filters,
+    required List<DatabaseSort> sorts,
+    String? groupByFieldId,
+  }) {
+    final requested = <String>{
+      ...filters.map((filter) => filter.fieldId),
+      ...sorts.map((sort) => sort.fieldId),
+      if (groupByFieldId != null) groupByFieldId,
+    };
+    final seen = <String>{};
+    for (final row in candidateRows) {
+      final values = valuesByRow[row.id];
+      if (row.id.isEmpty || !seen.add(row.id) ||
+          values == null || !requested.every(values.containsKey)) {
+        throw StateError('Incomplete computed result for candidate ${row.id}');
+      }
+    }
+
     final filteredRows = candidateRows.where((row) {
       final values = valuesByRow[row.id]!;
-      return computedFilters.every((filter) {
+      return filters.every((filter) {
         return switch (filter) {
           TextFilter() => _matchesTextFilter(values[filter.fieldId], filter),
           NumberFilter() => _matchesNumberFilter(values[filter.fieldId], filter),
@@ -197,7 +272,7 @@ class ComputedQueryService {
     };
     final orderedRows = List<RowMetaPB>.of(filteredRows)
       ..sort((left, right) {
-        for (final sort in computedSorts) {
+        for (final sort in sorts) {
           final comparison = _compareValues(
             valuesByRow[left.id]![sort.fieldId],
             valuesByRow[right.id]![sort.fieldId],
@@ -217,14 +292,14 @@ class ComputedQueryService {
             fieldId: groupByFieldId,
             rows: orderedRows,
             valuesByRow: valuesByRow,
-            sorts: computedSorts,
+            sorts: sorts,
           );
     final resultRows = groupByFieldId == null
         ? orderedRows
         : groups.expand((group) => group.rows).toList(growable: false);
 
     return ComputedQueryResult(
-      revision: snapshot.revision,
+      revision: revision,
       rows: List.unmodifiable(resultRows),
       groups: List.unmodifiable(groups),
     );
@@ -336,15 +411,15 @@ class ComputedQueryService {
         '${hash(0x01000193).toRadixString(16).padLeft(8, '0')}';
   }
 
-  static Future<Object?> _computedValue({
-    required DatabaseController controller,
+  static Object? _computedValue({
+    required RollupDefinition? rollup,
     required String fieldId,
     required String rowId,
     required Map<String, Object?> values,
     FormulaDependencyPlan? formulaPlan,
     required Map<String, Map<String, FormulaPageReference>>
         relatedPagesByField,
-  }) async {
+  }) {
     if (formulaPlan != null) {
       final relatedPages = <String, List<FormulaPageReference>>{};
       for (final entry in formulaPlan.relatedReferences.entries) {
@@ -362,7 +437,6 @@ class ComputedQueryService {
       );
     }
 
-    final rollup = controller.rollupForField(fieldId);
     if (rollup == null) {
       throw StateError('Computed field $fieldId no longer has a definition');
     }
@@ -371,6 +445,9 @@ class ComputedQueryService {
       relatedIds,
       relatedPagesByField[rollup.relationFieldId] ?? const {},
     );
+    if (relatedPages.any((page) => !page.properties.containsKey(rollup.targetFieldId))) {
+      throw StateError('Missing Rollup target property ${rollup.targetFieldId}');
+    }
     final valuesForAggregation = [
       for (final page in relatedPages) page.property(rollup.targetFieldId),
     ];

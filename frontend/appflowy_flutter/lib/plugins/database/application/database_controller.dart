@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
@@ -279,6 +280,31 @@ class DatabaseController {
               isComputedField(sort.fieldId) ||
               shouldProtectRichTextField(sort.fieldId));
 
+  /// Do not recalculate with cached definitions after a view/account/share
+  /// notification. A newer definition may have a different dependency graph.
+  /// This is a conservative client check, not an atomic server authorization.
+  Future<void> requireCurrentComputedReadContext() async {
+    if (_disposed ||
+        !await RustPageAccessLevelRepositoryImpl().canReadPage(viewId)) {
+      throw FormatException('databaseFormulaGraph.relatedAccessDenied'.tr());
+    }
+    final response = await ViewBackendService.getView(viewId);
+    final latest = response.fold(
+      (value) => value,
+      (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
+    );
+    final definitions = ComputedFieldMetadata.readViewExtra(latest.extra).definitions;
+    if (_disposed || latest.id != viewId || definitions == null ||
+        _protectAllRichTextFields ||
+        !const MapEquality<String, String>().equals(definitions.formulas, _formulaFields) ||
+        !const DeepCollectionEquality().equals(
+          definitions.rollups.map((id, definition) => MapEntry(id, definition.toJson())),
+          _rollupFields.map((id, definition) => MapEntry(id, definition.toJson())),
+        )) {
+      throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+    }
+  }
+
   /// Runs the computed part of a view query against one complete raw snapshot.
   /// `candidateRows` should come from the normal database query, preserving
   /// native filtering; computed filters/sorts are applied to these candidates.
@@ -299,6 +325,7 @@ class DatabaseController {
       // Subscribe to the source before taking the snapshot, not only after
       // the first relation target has been resolved.
       watch?.watchView(viewId);
+      if (observeRelated) await requireCurrentComputedReadContext();
       final snapshotResult = await _databaseViewBackendSvc.getRawRows();
       return await snapshotResult.fold(
         (snapshot) async {
@@ -311,6 +338,7 @@ class DatabaseController {
             groupByFieldId: groupByFieldId,
             relatedWatch: watch,
           );
+          if (observeRelated) await requireCurrentComputedReadContext();
           if (watch != null && (!watch.canPublish ||
               observedEpoch != _computedQueryRefreshEpoch)) {
             throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());

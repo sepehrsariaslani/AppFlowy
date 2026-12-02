@@ -1,5 +1,12 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.02/03 — یکپارچگی projection و زمینهٔ خواندن Query (ایجنت ۵)
+
+- `DatabaseController.requireCurrentComputedReadContext` دسترسی مبدأ، وجود view و metadata تازه را با تعریف‌های محاسباتی controller مقایسه می‌کند؛ تعریف stale/ناخوانا fail-closed است. مسیر Grid observed query قبل/بعد raw snapshot و محاسبه و مسیر loadRelatedPages قبل/بعد خواندن از آن استفاده می‌کنند. تغییر خارجی تعریف فعلاً نیاز به بازکردن مجدد view دارد؛ sync تعریف source/metadata و ACL اتمیک سرور باز است.
+- `ComputedQueryService.indexRawRows` قبل از خواندن Relation عضویت و یکتایی candidate و row/cell را بررسی می‌کند. `projectRows` همان مسیر واقعی Filter/Sort/Group است و وجود تمام کلیدهای محاسباتی را حتی قبل از filter بررسی می‌کند؛ null صریح معتبر و نبود key خطاست. تعریف Rollup هنگام plan ثابت می‌شود، محاسبه sync شده و هر ۱۲۸ ردیف به event loop فرصت invalidation می‌دهد. ترتیب tie و شناسهٔ گروه قبلی حفظ شده. هیچ محاسبهٔ سروری ادعا نشده است.
+- ۵ تست در `test/unit_test/computed_query_projection_test.dart` روی projection واقعی، شامل ۲۰۰۰ raw row / ۱۰۰۰ native candidate، فرمول عددی، فیلتر فارسی، ترتیب پایدار و گروه‌بندی، دادهٔ ناقص و duplicate نوشته شد؛ بدون محیط Flutter اجرا نشده و بنچمارک یا end-to-end اعلام نمی‌شود. تست‌های watcher نوبت سوم نیز اجرا نشده‌اند. CSV و نسخهٔ metadata بدون تغییر؛ وب/Rust/Cloud و Feed/Chart/Dashboard تغییری نکرده‌اند. گام بعد: QA اجرا روی لپ‌تاپ/CI، کاهش هزینهٔ read و قرارداد وابستگی چند دیتابیس با مرجع canonical، ACL و snapshot مستقل.
+
+
 ## P05.02/03 — اشتراک اعلان و بازاعتبارسنجی محلی (ایجنت ۵، نوبت سوم)
 
 - `RelatedNotificationHub` روی RustStreamReceiver یک اشتراک برای همهٔ watcherهای فعال همین isolate دارد؛ index رویداد/شناسه تنها خوانندهٔ مرتبط را نامعتبر می‌کند، اعلان‌های sharing/section/workspace/auth به شکل محافظه‌کارانه همه را نامعتبر می‌کنند. نسل stream، dispose و invalidation یک‌باره مانع فراخوانی stale و رشد اشتراک‌ها می‌شوند. داده/نتیجه/مجوز cache نمی‌شود. سقف‌های قبلی هر watcher حفظ و سقف row نیز اضافه شده است.
