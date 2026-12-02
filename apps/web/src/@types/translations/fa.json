@@ -1138,6 +1138,25 @@
       "viewCount_other": "{{count}} نما"
     }
   },
+  "list": {
+    "menuName": "فهرست",
+    "settings": {
+      "name": "تنظیمات فهرست",
+      "rowDensity": "تراکم ردیف",
+      "compact": "فشرده",
+      "comfortable": "راحت",
+      "cardPreview": "پیش‌نمایش صفحه",
+      "previewNone": "بدون پیش‌نمایش",
+      "previewCover": "جلد صفحه",
+      "previewContent": "محتوای صفحه",
+      "previewImage": "تصویر",
+      "previewEmpty": "این صفحه خالی است",
+      "previewNoText": "متنی برای پیش‌نمایش وجود ندارد",
+      "previewUnavailable": "پیش‌نمایش در دسترس نیست",
+      "previewLoading": "در حال بارگیری پیش‌نمایش…",
+      "saveFailed": "ذخیرهٔ تنظیمات فهرست انجام نشد"
+    }
+  },
   "databaseSearch": {
     "clearSearch": "پاک کردن جستجو",
     "noResults": "نتیجه‌ای یافت نشد",

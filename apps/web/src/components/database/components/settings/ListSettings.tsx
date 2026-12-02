@@ -1,6 +1,7 @@
 import { DatabaseViewLayout } from '@/application/types';
 import Layout from '@/components/database/components/settings/Layout';
 import ListSettingGroup from '@/components/database/components/settings/ListSettingGroup';
+import ListLayoutSettings from '@/components/database/components/settings/ListLayoutSettings';
 import Properties from '@/components/database/components/settings/Properties';
 import {
   DropdownMenu,
@@ -16,7 +17,9 @@ export function ListSettingsItems() {
   return (
     <>
       <Properties />
-      <Layout currentLayout={DatabaseViewLayout.List} />
+      <Layout currentLayout={DatabaseViewLayout.List}>
+        <ListLayoutSettings />
+      </Layout>
       <ListSettingGroup />
     </>
   );

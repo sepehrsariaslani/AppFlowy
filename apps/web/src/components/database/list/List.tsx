@@ -11,6 +11,7 @@ import {
   useFieldsSelector,
   useReadOnly,
 } from '@/application/database-yjs';
+import { useListViewSettings } from '@/application/database-yjs/list-view-settings';
 import type { Row } from '@/application/database-yjs';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
@@ -58,6 +59,7 @@ function ListContent() {
     [aiEnabled, allFields]
   );
   const readOnly = useReadOnly();
+  const listSettings = useListViewSettings();
   const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const rowOrders = grouping.rowOrders;
   // Stay in grouped mode even when every group is hidden. Falling back to the
@@ -210,6 +212,8 @@ function ListContent() {
                     groupFieldId={grouping.fieldId}
                     groupId={group.id}
                     key={`${group.id}/${row.id}`}
+                    previewMode={listSettings.cardPreview}
+                    rowDensity={listSettings.rowDensity}
                     reorderable={false}
                     rowId={row.id}
                     rowOrders={rowOrders}
@@ -244,6 +248,8 @@ function ListContent() {
           fields={fields}
           key={row.id}
           onDropRow={handleDropRow}
+          previewMode={listSettings.cardPreview}
+          rowDensity={listSettings.rowDensity}
           reorderable={!readOnly}
           rowId={row.id}
           rowOrders={rowOrders}
@@ -260,7 +266,12 @@ function ListContent() {
 
   return (
     <div className={containerClassName} data-testid='database-list' dir={direction} ref={scrollContainerRef}>
-      <ListRowLayoutScope className='w-full py-2' showCover={showCover} showIcon={showIcon} style={contentStyle}>
+      <ListRowLayoutScope
+        className='w-full py-2'
+        showCover={showCover || listSettings.cardPreview === 'cover'}
+        showIcon={showIcon}
+        style={contentStyle}
+      >
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>
     </div>

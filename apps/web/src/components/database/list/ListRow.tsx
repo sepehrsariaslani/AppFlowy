@@ -11,13 +11,11 @@ import {
   useRowMetaSelector,
 } from '@/application/database-yjs';
 import type { Column, Row } from '@/application/database-yjs';
-import { GalleryCardPreview } from '@/application/types';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/doc.svg';
 import { ReactComponent as CommentIcon } from '@/assets/icons/titlebar_comment.svg';
 import { Cell } from '@/components/database/components/cell/Cell';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
 import { type Edge, useRowDnd as useListRowDnd } from '@/components/database/components/drag-and-drop/useRowDnd';
-import GalleryPreview from '@/components/database/gallery/GalleryPreview';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
 
@@ -30,9 +28,11 @@ import {
 } from './list.utils';
 import { ListCell } from './ListCell';
 import { ListRowActions } from './ListRowActions';
+import { ListRowPreview } from './ListRowPreview';
 import { useListRowLayout, useListShowCoverValue, useListShowIconValue } from './ListRowLayout';
 import { ListRowPeekButton } from './ListRowPeekButton';
 import { useListHasSorts } from './ListSortState';
+import type { ListCardPreviewMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
 
 // Static, so the per-row re-renders skip it.
 const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 rtl:mr-0 rtl:ml-1 h-5 w-5 shrink-0 text-icon-secondary' />;
@@ -165,6 +165,8 @@ export interface ListRowProps {
   reorderable: boolean;
   rowId: string;
   rowOrders: Row[];
+  previewMode?: ListCardPreviewMode;
+  rowDensity?: ListRowDensity;
 }
 
 export const ListRow = memo(function ListRow({
@@ -175,6 +177,8 @@ export const ListRow = memo(function ListRow({
   reorderable,
   rowId,
   rowOrders,
+  previewMode = 'content',
+  rowDensity = 'compact',
 }: ListRowProps) {
   const { t } = useTranslation();
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -184,8 +188,17 @@ export const ListRow = memo(function ListRow({
   const { bindRowSync, navigateToRow } = useDatabaseContext();
   const layout = useListRowLayout();
   const narrow = layout === 'narrow';
+  const comfortable = rowDensity === 'comfortable';
+  const showPreview = previewMode === 'content' || previewMode === 'image';
   const fieldGroups = useMemo(() => splitListFields(fields, groupFieldId), [fields, groupFieldId]);
   const hasTrailing = fieldGroups.trailing.length > 0;
+  const minRowHeight = narrow && hasTrailing
+    ? comfortable
+      ? LIST_ROW_NARROW_HEIGHT + 8
+      : LIST_ROW_NARROW_HEIGHT
+    : comfortable
+      ? LIST_ROW_HEIGHT + 8
+      : LIST_ROW_HEIGHT;
   const dnd = useListRowDnd({
     dragHandleRef,
     enabled: reorderable && !readOnly,
@@ -218,8 +231,8 @@ export const ListRow = memo(function ListRow({
         ref={rowRef}
         style={{
           contentVisibility: 'auto',
-          containIntrinsicSize: `auto ${narrow && hasTrailing ? LIST_ROW_NARROW_HEIGHT : LIST_ROW_HEIGHT}px`,
-          minHeight: LIST_ROW_HEIGHT,
+          containIntrinsicSize: `auto ${minRowHeight + (showPreview ? 72 : 0)}px`,
+          minHeight: minRowHeight,
         }}
       >
         <button
@@ -256,13 +269,14 @@ export const ListRow = memo(function ListRow({
           className={cn(
             'flex min-w-0 flex-1 cursor-pointer overflow-hidden rounded-300 p-2',
             'group-focus-within/list-row:bg-fill-content-hover group-hover/list-row:bg-fill-content-hover',
-            narrow ? 'flex-col items-start' : 'items-center'
+            showPreview || narrow ? 'flex-col items-stretch' : 'items-center',
+            comfortable && 'py-3'
           )}
           data-testid={`list-row-content-${rowId}`}
         >
           {/* Wide: intrinsic width (desktop's non-flex title row); narrow: a full line. */}
           <div
-            className={cn('flex min-h-5 min-w-0 items-center', narrow ? 'w-full' : 'flex-initial')}
+            className={cn('flex min-h-5 min-w-0 items-center', narrow || showPreview ? 'w-full' : 'flex-initial')}
             data-testid={`list-row-title-${rowId}`}
           >
             {fieldGroups.leading.length > 0 ? (
@@ -301,6 +315,7 @@ export const ListRow = memo(function ListRow({
               </div>
             </div>
           ) : null}
+          {showPreview ? <ListRowPreview mode={previewMode} rowId={rowId} /> : null}
         </div>
 
         {dnd.closestEdge ? <DropRowIndicator edge={dnd.closestEdge} /> : null}

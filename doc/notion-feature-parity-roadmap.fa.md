@@ -24,16 +24,18 @@
 - فایل‌های `apps/web/src/components/database/list/useListShowIcon.ts`، `List.tsx`، `ListRow.tsx`، `ListRowLayout.tsx`، `ListSettingGroup.tsx` و ترجمهٔ fa/en تغییر کردند؛ `doc/p04-list-web-flutter-compatibility.fa.md` مسیر و موانع مدل مشترک را ثبت می‌کند. تست، analyze، build و QA اجرا نشده‌اند؛ گام بعد اتصال واقعی read/write میان مدل‌ها پس از تحقق معیارهای قرارداد است.
 
 
-## P04.01 — جهت و ترجمهٔ List در وب
 
-- وب: جهت List بر اساس زبان فعال تنظیم می‌شود؛ فاصلهٔ ردیف، کنترل صفحه‌بندی و گروه و فلش گروه برای RTL تنظیم شدند و عنوان/بارگیری/بازکردن ردیف و کنترل گروه در fa/en ترجمه شدند. این فقط بهبود رابط List بومی وب است؛ List سفارشی Grid-backed Flutter با List بومی وب مدل یکسانی ندارد و سازگاری metadata و همگام‌سازی هنوز پیاده نشده است؛ QA/runtime باز است.
-- فایل‌های `apps/web/src/components/database/list/{List,ListRow,ListRowPeekButton,ListControls,ListGroup}.tsx` و `apps/web/src/@types/translations/{fa,en}.json` تغییر کردند. JSON و کلیدهای تازه و `git diff --check` بررسی شد؛ تست، build، sync و QA بصری انجام نشدند. گام بعد: قرارداد سازگاری layout و View.extra میان Web و Flutter و سپس پیاده‌سازی بدون تغییر یا مهاجرت خودکار داده.
+## P04.01 — جهت، تنظیمات مشترک و پیش‌نمایش List در وب
+
+- جهت و رشته‌های List در fa/en حفظ شده‌اند. وب اکنون همان `appflowy_list_view_settings` داخل `View.extra` را که Flutter می‌خواند، برای تراکم ردیف و حالت‌های `none/cover/content/image` مصرف می‌کند؛ ذخیره با خواندن metadata تازه و حفظ کلیدهای ناشناخته انجام می‌شود و دادهٔ قبلی مهاجرت نمی‌کند.
+- پیش‌نمایش content/image نزدیک viewport بارگیری می‌شود، سند با درخواست سرور خوانده می‌شود و متن از حداکثر ۱۲۰ بلوک/۲۴۰ نویسه استخراج می‌شود. در حالت image نخستین تصویر سند نشان داده می‌شود و اگر تصویری نباشد متن کوتاه می‌آید؛ cover از metadata جلد ردیف می‌آید. ردیف عنوان و propertyهای خود را نگه می‌دارد و فاصله/رنگ از کلاس‌های معنایی design system استفاده می‌کنند.
+- فایل‌های Web در `apps/web/src/application/database-yjs/list-view-settings.ts`، `components/database/list/`، تنظیمات List و ترجمه‌های fa/en تغییر کردند. JSON معتبر است و `git diff --check` موفق شد؛ تست/build و QA اجرایی/بصری انجام نشده‌اند. QA لغو دسترسی حین بازماندن فهرست، همگامی بین دستگاه‌ها، نمایش فارسی/انگلیسی و روشن/تاریک باز است. List بومی Rust، صفحه‌بندی storage و parity کامل موبایل همچنان شکاف دارند.
 
 
 ## P04.01 — بهبود پیش‌نمایش تصویر List و Gallery
 
 - List/Gallery image preview اکنون با پیمایش ترتیب سند تا ۲۰۰ بلوک تصویر را مستقل از سقف ۱۲ مورد Feed پیدا می‌کند و فرزندان Toggle بسته را نشان نمی‌دهد؛ پس از خواندن سند، preview فشرده ردیف و دسترسی view/سند را دوباره بررسی می‌کند. ترتیب/همگام‌سازی و مجوز Cloud نیازمند QA است؛ تصویر پس از ۲۰۰ بلوک به متن fallback می‌کند.
-- فایل `row_document_preview.dart` تغییر کرد؛ Web، sync چنددستگاهی، QA runtime و دسترس‌پذیری هنوز بازند. تست و build به درخواست کاربر اجرا نشده‌اند. گام بعد: ادامهٔ P04.01 با رفع اختلاف رفتار Web و List، پس از بررسی مدل مشترک و مجوز.
+- Flutter پیش‌نمایش محدود تصویر List/Gallery را دارد و Web اکنون حالت تصویر List را روی قرارداد per-view مشترک اجرا می‌کند. sync چنددستگاهی، QA runtime و دسترس‌پذیری هنوز بازند. تست و build در این برش اجرا نشده‌اند.
 
 
 ## سایت معرفی و فروش — ۲ دسامبر ۲۰۲۶

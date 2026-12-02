@@ -2151,6 +2151,16 @@ export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
   database_view_id?: string;
   /** Owning row-template id for a template document (paired with `database_row_template`). */
   template_id?: string;
+  /**
+   * Desktop-compatible List presentation settings. Kept in folder View.extra
+   * so Flutter and Web read the same per-view preferences.
+   */
+  appflowy_list_view_settings?: {
+    row_density?: 'compact' | 'comfortable';
+    color_field_id?: string;
+    card_preview?: 'none' | 'cover' | 'content' | 'image';
+    [key: string]: unknown;
+  };
 }
 
 export interface View {

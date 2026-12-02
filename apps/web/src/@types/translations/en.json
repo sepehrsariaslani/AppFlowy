@@ -5125,7 +5125,23 @@
   "list": {
     "showPageCovers": "Show page covers",
     "showPageIcons": "Show page icons",
-    "menuName": "List"
+    "menuName": "List",
+    "settings": {
+      "name": "List",
+      "rowDensity": "Row density",
+      "compact": "Compact",
+      "comfortable": "Comfortable",
+      "cardPreview": "Page preview",
+      "previewNone": "None",
+      "previewCover": "Page cover",
+      "previewContent": "Page content",
+      "previewImage": "Image",
+      "previewEmpty": "This page is empty",
+      "previewNoText": "No preview text",
+      "previewUnavailable": "Preview unavailable",
+      "previewLoading": "Loading preview…",
+      "saveFailed": "Could not save List settings"
+    }
   },
   "common": {
     "desktopOnly": "Coming soon to web. Available on desktop & mobile.",
