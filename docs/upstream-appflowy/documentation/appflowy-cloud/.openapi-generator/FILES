@@ -1,0 +1,7 @@
+.openapi-generator-ignore
+Apis/WorkspacesApi.md
+Models/GenericApiResponse.md
+Models/role.md
+Models/workspace.md
+Models/getWorkspaces_200_response.md
+README.md
