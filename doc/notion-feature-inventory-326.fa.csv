@@ -3,10 +3,10 @@ Account settings,A,موجود/معادل در کد,قابلیت معادل یا 
 Action item extraction Beta,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Add page,A,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌های تو در توی AND/OR روی درخت واقعی Rust و ذخیرهٔ فیلتر همان view در desktop/mobile اضافه شد؛ کنترل‌های قفل و دسترسی تب فعال اضافه شدند؛ انتقال شرط یا گروه به گروه دیگر یا ریشه و جابه‌جایی ترتیب با عملیات اتمی Rust اضافه شد؛ Drag & Drop و فیلتر propertyهای محاسبه‌ای و تأیید runtime/Cloud هنوز نیست.
-Agent connected-app actions,A,ناتمام یا فقط بخشی,یک remote MCP در اجرای دستی Responses API با tool allowlist و تأیید هر فراخوانی قابل استفاده است؛ connection catalog/OAuth lifecycle و history مشترک/Cloud وجود ندارد.
+Agent connected-app actions,A,ناتمام یا فقط بخشی,تا چهار MCP انتخابی در runner با allowlist و approval جدا؛ OAuth و Cloud و QA بازند.
 Agent instructions,A,ناتمام یا فقط بخشی,دستورهای ثابت روی تعریف محلی Agent ذخیره و در اجرای دستی به Responses API فرستاده می‌شوند؛ library page، sharing و server-managed definitions ندارند.
 Agent knowledge,A,ناتمام یا فقط بخشی,یادداشت دستی محلی با انتخاب صریح در هر اجرای runner و کنترل snapshot؛ RAG و چندمنبع و حافظه مشترک غایب‌اند.
-Agent MCP tools,A,ناتمام یا فقط بخشی,Runner محلی Responses API یک remote HTTPS MCP با allowlist و require_approval:always اجرا می‌کند؛ local stdio manager، connection management و runtime QA ندارند.؛ approval نامعتبر/تکراری یا بدون MCP فعال رد می‌شود.
+Agent MCP tools,A,ناتمام یا فقط بخشی,چند remote HTTPS MCP با allowlist مستقل و تأیید هر فراخوانی؛ کاتالوگ محلی و revalidation؛ stdio و Cloud و QA بازند.
 Agent Orchestration,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Agent permissions,A,ناتمام یا فقط بخشی,ارسال سند نیازمند opt-in و read ACL صفحهٔ جاری است و MCP هر فراخوانی را تأیید می‌گیرد؛ ACL ابزار سمت سرویس و مجوز server-side Agent وجود ندارد.؛ رضایت هر اجرای تازه و بررسی workspace قبل/بعد تأیید MCP و قبل درج؛ کنترل سرور باز است.
 Agent run history,A,ناتمام یا فقط بخشی,تاریخچهٔ دستی فقط روی همین دستگاه و workspace تا ۱۰۰ اجرا/۲۰ اجرا برای عامل نگه می‌دارد؛ خروجی تا ۲۰٬۰۰۰ نویسه است و در UI صفحه‌های ۵٬۰۰۰ نویسه‌ای دارد، خروجی کوتاه‌شده قابل درج نیست. رکورد شامل نسخهٔ قالب/شناسهٔ اجرا/عامل/وضعیت/زمان/پاسخ و نشانگر کوتاه‌شدن است؛ prompt/متن سند/دستور عامل/secret به‌عنوان فیلد ذخیره نمی‌شوند و متن دقیق آن‌ها و credentialهای دقیق از پاسخ پیش از ذخیره جایگزین می‌شوند. حذف اجرای انتخابی و پاک‌کردن تاریخچهٔ عامل با تأیید هست؛ retry خودکار نیست و اگر ورودی فقط حافظه دیگر موجود نباشد task پاک می‌شود تا کاربر ورودی تازه بدهد. Cloud/shared/device sync وجود ندارد؛ cancellation پس از شروع نامشخص است و runtime/API و UI QA بازند.؛ ذخیره متن پاسخ opt-in هر اجرا و پیش‌فرض خاموش؛ خروجی تازه redacted قابل درج نیست.
@@ -66,9 +66,9 @@ Comments,C,ناتمام یا فقط بخشی,نظرگذاری ردیف با پا
 Conditional color,C,ناتمام یا فقط بخشی,رنگ‌بندی بر اساس property در Timeline و tint ردیف List برای یک property Select/Multi-select per-view موجود است؛ رنگ از option و theme گرفته می‌شود. rule editor، چند شرط، سایر property typeها و Board/Calendar/Feed هنوز پیاده نشده‌اند؛ QA باز است؛ گزارش notion-view-parity-audit.fa.md.
 Conditional form logic,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Confluence importer,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connection allowlist,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connections,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connections management,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Connection allowlist,C,ناتمام یا فقط بخشی,allowlist مستقل per-connection در اجرای دستی Agent محلی؛ کنترل سازمانی یا سمت سرور غایب است.
+Connections,C,ناتمام یا فقط بخشی,کاتالوگ محلی اتصال MCP با scope حساب و Workspace؛ اتصال‌های عمومی محصول و Cloud بازند.
+Connections management,C,ناتمام یا فقط بخشی,CRUD و enable/disable و انتخاب حداکثر چهار اتصال محلی برای اجرا؛ مدیریت OAuth و server بازند.
 Consultants,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 Content ownership transfer,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Contrast support,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -175,7 +175,7 @@ Map view,M,ناتمام یا فقط بخشی,نمونهٔ app-level Map دسکت
 Markdown import,M,ناتمام یا فقط بخشی,پنل محلی فایل‌های md/txt را به سند تبدیل می‌کند؛ importerهای HTML و universal یا سرویس‌دهنده‌های دیگر غایب‌اند؛ runtime/QA باز است.
 Markdown shortcuts,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 MCP,M,ناتمام یا فقط بخشی,یک remote HTTPS MCP از Responses API با tool allowlist و تأیید صریح در UI اجرا می‌شود؛ stdio، Secure MCP Tunnel، redirects/SSRF، runtime و QA بررسی نشده‌اند.
-MCP connections,M,ناتمام یا فقط بخشی,یک سرور remote در هر تعریف Agent ذخیره می‌شود؛ توکن OAuth فقط در حافظهٔ dialog است و catalog چنداتصالی، refresh/revoke و Cloud sync وجود ندارد.
+MCP connections,M,ناتمام یا فقط بخشی,کاتالوگ تا ۲۰ نمایه و اجرای دستی حداکثر چهار اتصال انتخابی با token موقت و approval؛ refresh/revoke و Cloud و QA بازند.
 Media blocks,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Meeting audio recording Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Meeting detection notifications Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

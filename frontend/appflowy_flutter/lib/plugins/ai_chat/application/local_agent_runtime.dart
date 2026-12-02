@@ -428,6 +428,51 @@ List<LocalAgentMcpApproval> parseLocalAgentMcpApprovals(
   return approvals;
 }
 
+const maxLocalAgentRunConnections = 4;
+
+/// Ephemeral per-run grant. Never serialize authorization.
+class LocalAgentMcpGrant {
+  LocalAgentMcpGrant({
+    required this.label,
+    required this.url,
+    required List<String> allowedTools,
+    this.authorization = '',
+  }) : allowedTools = List.unmodifiable(allowedTools);
+
+  final String label;
+  final String url;
+  final List<String> allowedTools;
+  final String authorization;
+
+  bool get isValid => label == label.trim() && isValidMcpServerLabel(label) &&
+      url == url.trim() && url.length <= 2048 &&
+      isAllowedRemoteMcpUrl(url) && allowedTools.isNotEmpty &&
+      allowedTools.length <= 64 &&
+      allowedTools.toSet().length == allowedTools.length &&
+      allowedTools.every((tool) => tool == tool.trim() && isValidMcpToolName(tool)) &&
+      authorization.length <= 8192 &&
+      !RegExp(r'[\r\n\x00]').hasMatch(authorization);
+
+  bool permits(LocalAgentMcpApproval approval) =>
+      approval.serverLabel == label && allowedTools.contains(approval.toolName);
+
+  Map<String, Object?> toTool() => {
+    'type': 'mcp',
+    'server_label': label,
+    'server_url': url,
+    'allowed_tools': allowedTools,
+    'require_approval': 'always',
+    if (authorization.trim().isNotEmpty) 'authorization': authorization.trim(),
+  };
+}
+
+bool validLocalAgentMcpGrants(List<LocalAgentMcpGrant> grants) =>
+    grants.length <= maxLocalAgentRunConnections &&
+    grants.every((grant) => grant.isValid) &&
+    grants.map((grant) => grant.label).toSet().length == grants.length &&
+    grants.map((grant) => Uri.parse(grant.url).normalizePath().toString()).toSet().length
+        == grants.length;
+
 typedef LocalAgentApprovalCallback = Future<bool?> Function(
   LocalAgentMcpApproval approval,
 );
@@ -446,6 +491,8 @@ class LocalAgentRuntime {
     required String documentText,
     String contextLabel = 'Current document context',
     String? approvedMemory,
+    List<LocalAgentMcpGrant> approvedConnections = const [],
+    Future<bool> Function()? connectionsStillAuthorized,
     required String mcpAuthorization,
     required LocalAgentApprovalCallback approveMcpCall,
   }) async {
@@ -475,41 +522,38 @@ class LocalAgentRuntime {
     }
 
     final mcpUrl = agent.mcpServerUrl.trim();
-    final hasMcp = mcpUrl.isNotEmpty;
-    // Memory is explicitly selected for this run and cannot be combined
-    // with tools, which could disclose it to another service.
-    if (approvedMemory != null &&
-        (hasMcp || approvedMemory.trim().isEmpty ||
-            !isValidLocalAgentMemory(approvedMemory))) {
-      return LocalAgentRunResult(
-        operationId: operationId,
-        status: LocalAgentRunStatus.rejected,
-      );
+    final catalogRun = approvedConnections.isNotEmpty;
+    final grants = List<LocalAgentMcpGrant>.unmodifiable(
+      catalogRun ? approvedConnections : [
+        if (mcpUrl.isNotEmpty)
+          LocalAgentMcpGrant(label: agent.mcpServerLabel.trim(), url: mcpUrl,
+            allowedTools: agent.mcpAllowedTools, authorization: mcpAuthorization),
+      ],
+    );
+    final hasMcp = grants.isNotEmpty;
+    if ((catalogRun && (mcpUrl.isNotEmpty || mcpAuthorization.trim().isNotEmpty ||
+            connectionsStillAuthorized == null)) ||
+        !validLocalAgentMcpGrants(grants) ||
+        (approvedMemory != null &&
+            (hasMcp || approvedMemory.trim().isEmpty ||
+              !isValidLocalAgentMemory(approvedMemory)))) {
+      return LocalAgentRunResult(operationId: operationId,
+        status: LocalAgentRunStatus.rejected);
     }
-    if (hasMcp &&
-        (!isAllowedRemoteMcpUrl(mcpUrl) ||
-            !isValidMcpServerLabel(agent.mcpServerLabel) ||
-            agent.mcpAllowedTools.isEmpty ||
-            agent.mcpAllowedTools.any((tool) => !isValidMcpToolName(tool)))) {
-      return LocalAgentRunResult(
-        operationId: operationId,
-        status: LocalAgentRunStatus.rejected,
-      );
+    Future<bool> currentGrant() async {
+      if (cancellation.isCancelled) return false;
+      if (!catalogRun) return true;
+      try {
+        return await connectionsStillAuthorized!() && !cancellation.isCancelled;
+      } catch (_) {
+        return false;
+      }
     }
-
-    final tools = hasMcp
-        ? [
-            <String, Object?>{
-              'type': 'mcp',
-              'server_label': agent.mcpServerLabel.trim(),
-              'server_url': mcpUrl,
-              'allowed_tools': agent.mcpAllowedTools,
-              'require_approval': 'always',
-              if (mcpAuthorization.trim().isNotEmpty)
-                'authorization': mcpAuthorization.trim(),
-            },
-          ]
-        : const <Map<String, Object?>>[];
+    final tools = grants.map((grant) => grant.toTool()).toList(growable: false);
+    if (!await currentGrant()) {
+      return LocalAgentRunResult(operationId: operationId,
+        status: LocalAgentRunStatus.permissionRejected);
+    }
 
     final userContent = <String>[
       'Task from the user:\n$cleanTask',
@@ -567,8 +611,7 @@ class LocalAgentRuntime {
       if (!hasMcp || pending.any(
         (approval) =>
             !seenApprovalIds.add(approval.requestId) ||
-            approval.serverLabel != agent.mcpServerLabel.trim() ||
-            !agent.mcpAllowedTools.contains(approval.toolName),
+            !grants.any((grant) => grant.permits(approval)),
       )) {
         return LocalAgentRunResult(
           operationId: operationId,
@@ -593,6 +636,11 @@ class LocalAgentRuntime {
       }
       final approvals = <Map<String, Object?>>[];
       for (final approval in pending) {
+        if (!await currentGrant()) {
+          return LocalAgentRunResult(operationId: operationId,
+            status: LocalAgentRunStatus.permissionRejected,
+            inspectBeforeNextRun: anApprovedToolMayHaveRun);
+        }
         final approved = await approveMcpCall(approval);
         if (cancellation.isCancelled) {
           return _cancellationResult(
@@ -612,6 +660,11 @@ class LocalAgentRuntime {
           'approval_request_id': approval.requestId,
           'approve': approved,
         });
+      }
+      if (!await currentGrant()) {
+        return LocalAgentRunResult(operationId: operationId,
+          status: LocalAgentRunStatus.permissionRejected,
+          inspectBeforeNextRun: anApprovedToolMayHaveRun);
       }
       final thisRequestApprovesTool =
           approvals.any((approval) => approval['approve'] == true);
