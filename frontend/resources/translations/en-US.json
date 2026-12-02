@@ -4094,7 +4094,7 @@
     "unchanged": "Unchanged",
     "restore": "Restore this version",
     "restoreTitle": "Restore this version?",
-    "restoreWarning": "The current document content will be replaced. A local safety snapshot is saved first; the five-version retention limit may remove the oldest version. Snapshots above 64 MiB cannot be restored. Restore is currently supported only in local workspaces, and separate media files are not stored in snapshots.",
+    "restoreWarning": "The current document content will be replaced. A local safety snapshot is saved first; the five-version limit may remove the oldest other version, while keeping the version selected for this restore during the operation. Snapshots above 64 MiB cannot be restored. Restore is currently supported only in local workspaces, and separate media files are not stored in snapshots.",
     "restoreSuccess": "The version was restored and the editor was refreshed.",
     "restoreFailed": "Could not restore this version. Check access, the page lock, and the snapshot size. If recent edits failed to save, copy them before closing the page.",
     "restoreRefreshFailed": "The version was restored, but the editor could not refresh. Close and reopen the page to load it.",

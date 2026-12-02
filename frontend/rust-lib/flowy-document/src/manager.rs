@@ -74,6 +74,7 @@ pub trait DocumentSnapshotService: Send + Sync {
     &self,
     document_id: &str,
     encoded_v1: Vec<u8>,
+    preserve_snapshot_id: &str,
   ) -> FlowyResult<()>;
 }
 
@@ -647,8 +648,8 @@ impl DocumentManager {
       .reauthorize_snapshot_restore(document_id, &authorized_workspace_id)
       .await?;
 
-    // Keep an immediately recoverable copy before any document mutation. The
-    // SQLite transaction also enforces the existing five-snapshot retention.
+    // Keep an immediately recoverable copy before any document mutation while
+    // protecting the selected source from retention eviction during this write.
     let current_state = document
       .encode_collab()
       .map_err(internal_error)?
@@ -656,7 +657,7 @@ impl DocumentManager {
       .to_vec();
     self
       .snapshot_service
-      .create_document_snapshot(&document_id_string, current_state)?;
+      .create_document_snapshot(&document_id_string, current_state, snapshot_id)?;
 
     // Recheck after the backup write and immediately before applying the
     // restore. Server workspaces are rejected by the access service until a

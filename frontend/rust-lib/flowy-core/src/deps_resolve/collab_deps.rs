@@ -98,6 +98,23 @@ impl CollabSnapshotSql {
     row: CollabSnapshotRow,
     conn: &mut SqliteConnection,
   ) -> Result<(), FlowyError> {
+    Self::create_with_preserved_snapshot(row, None, conn)
+  }
+
+  pub(crate) fn create_preserving(
+    row: CollabSnapshotRow,
+    preserve_snapshot_id: &str,
+    conn: &mut SqliteConnection,
+  ) -> Result<(), FlowyError> {
+    Self::create_with_preserved_snapshot(row, Some(preserve_snapshot_id), conn)
+  }
+
+  fn create_with_preserved_snapshot(
+    row: CollabSnapshotRow,
+    preserve_snapshot_id: Option<&str>,
+    conn: &mut SqliteConnection,
+  ) -> Result<(), FlowyError> {
+    let preserve_snapshot_id = preserve_snapshot_id.map(str::to_string);
     conn.immediate_transaction::<_, Error, _>(|conn| {
       // Insert the new snapshot
       insert_into(dsl::collab_snapshot)
@@ -118,13 +135,19 @@ impl CollabSnapshotSql {
         .select(count_star())
         .first(conn)?;
 
-      // If there are more than 5 snapshots, delete the oldest one
+      // Enforce the existing retention limit. A restore backup may protect
+      // the selected snapshot so a failed restore never evicts its source.
       if total_snapshots > MAX_SNAPSHOTS_PER_OBJECT {
-        let ids_to_delete: Vec<String> = dsl::collab_snapshot
+        let mut query = dsl::collab_snapshot
           .filter(dsl::object_id.eq(&row.object_id))
+          .into_boxed();
+        if let Some(preserve_snapshot_id) = preserve_snapshot_id.as_ref() {
+          query = query.filter(dsl::id.ne(preserve_snapshot_id));
+        }
+        let ids_to_delete: Vec<String> = query
           .order(dsl::timestamp.asc())
           .select(dsl::id)
-          .limit(1)
+          .limit(total_snapshots - MAX_SNAPSHOTS_PER_OBJECT)
           .load(conn)?;
 
         debug!(

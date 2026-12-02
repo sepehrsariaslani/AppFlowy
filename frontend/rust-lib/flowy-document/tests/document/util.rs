@@ -298,6 +298,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     &self,
     _document_id: &str,
     _encoded_v1: Vec<u8>,
+    _preserve_snapshot_id: &str,
   ) -> FlowyResult<()> {
     Ok(())
   }
