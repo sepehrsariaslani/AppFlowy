@@ -812,3 +812,5 @@
 - ۳ دسامبر — P11: builder و تاریخچهٔ یک‌بارهٔ دستی در جزئیات ردیف Flutter desktop/mobile، ترجمهٔ fa/en-US، تاریخ جلالی و تأیید صریح، لغو قبل از dispatch؛ مسیر native متصل است. ثبت duplicate/uncertain بدون ارسال دوباره، کنترل عضویت ردیف و notification عادی حفظ شدند. تست و codegen و QA و build اجرا نشده‌اند؛ وب، trigger پایدار، scheduler، server ACL و integrations هنوز بسته نشده‌اند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11: قرارداد native قواعد دستی نسخه‌دار قابل ذخیره و فعال‌سازی جدا، CAS revision، AND/OR و ۸ شرط/عمل Checkbox در همان ردیف، provenance و رد replay متفاوت. تست‌ها اضافه شدند ولی اجرا نشده‌اند؛ codegen، UI، trigger خودکار، scheduler و server/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: builder مشترک Flutter برای قواعد ذخیره‌شده، enable/disable مستقل، AND/OR و چند شرط/action Checkbox، اجرای latest revision، provenance تاریخچه، لغو صریح پیش از ارسال؛ ترجمهٔ fa/en. codegen، تست و QA اجرا نشده‌اند؛ trigger خودکار، scheduling، Cloud/Web و integration هنوز بازند. [جزئیات](notion-p11-local-automation.fa.md).

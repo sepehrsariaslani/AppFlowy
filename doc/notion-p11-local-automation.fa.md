@@ -19,3 +19,8 @@
 - قرارداد v2 با ۱ تا ۸ شرط و ۱ تا ۸ action Checkbox، AND/OR و رد فیلد تکراری؛ v1 journal همچنان خوانده می‌شود. تمام مراحل روی snapshot پیش از تغییر اعتبارسنجی می‌شوند؛ یک update_row و readback همهٔ targetها، نه اثبات flush یا atomicity پایدار Collab.
 - `automation_rules.rs`: تعریف دستی با UUID، نام، owner/workspace/database/view/row و revision، ذخیرهٔ append-only، ایجاد غیرفعال، enable جدا از ویرایش، CAS، رد آخرین revision خراب بدون fallback؛ سقف ۵۰ تعریف در هر row، ۲۰۰ revision و رزرو آخرین revision برای disable. قفل manager فقط در یک process؛ هماهنگی بین process مستقل و power-loss باز است.
 - eventهای ۷۷ تا ۷۹ save/list/run saved؛ فقط latest revision فعال با scope و schema معتبر اجرا می‌شود. source_rule_id/revision در journal و پاسخ، replay با همان id و payload متفاوت رد می‌شود. شش تست جدید schema/claim conflict و rule store افزوده شد؛ تست، codegen، build، runtime/QA اجرا نشده. UI قواعد ذخیره‌شده و محرک واقعی property، scheduler، Cloud/Web و integration هنوز باز هستند.
+
+## رابط قواعد ذخیره‌شده و چندمرحله‌ای
+
+- همان دیالوگ desktop/mobile: فهرست قواعد، تعریف جدید، نام و revision، save as disabled، enable/disable جدا، تشخیص ویرایش ذخیره‌نشده، ۸ شرط و ۸ action Checkbox، AND/OR، خطای property حذف‌شده/تکراری، run دقیق latest revision از native، نمایش provenance در تاریخچه با fa/en و تاریخ جلالی. لغو پیش از dispatch با پرچم صریح حتی هنگام خروج route؛ save نامشخص fail-closed تا بازکردن مجدد. هیچ trigger زمان‌بندی یا خارجی به UI فعال اضافه نشده است.
+- بررسی compile/codegen و QA چندمرحله‌ای، persistence/lock race و چند process باقی است. دستور تست: `cd frontend/rust-lib && cargo test -p flowy-database2 --lib automation` و پس از codegen تست Flutter. این مرحله partial است.

@@ -15,7 +15,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'package:uuid/uuid.dart';
 
 /// The native engine rejects server workspaces and stale view/row identity.
-/// This UI exposes only the supported manual, one-row checkbox operation.
+/// Supports reusable and ad-hoc manual, one-row checkbox plans.
 class LocalAutomationButton extends StatefulWidget {
   const LocalAutomationButton({
     super.key,
@@ -89,11 +89,78 @@ class _LocalAutomationButtonState extends State<LocalAutomationButton> {
   }
 }
 
+class _Step {
+  const _Step(this.fieldId, this.checked);
+  final String? fieldId;
+  final bool checked;
+
+  Map<String, Object> json(String kind) => {
+        'kind': kind,
+        'field_id': fieldId!,
+        'checked': checked,
+      };
+
+  factory _Step.fromJson(Object? value, String kind) {
+    final json = value as Map<String, dynamic>;
+    if (json['kind'] != kind || json['field_id'] is! String ||
+        json['checked'] is! bool) throw const FormatException();
+    return _Step(json['field_id'] as String, json['checked'] as bool);
+  }
+}
+
+class _Rule {
+  const _Rule({
+    required this.id,
+    required this.revision,
+    required this.name,
+    required this.enabled,
+    required this.mode,
+    required this.conditions,
+    required this.actions,
+  });
+  final String id;
+  final int revision;
+  final String name;
+  final bool enabled;
+  final String mode;
+  final List<_Step> conditions;
+  final List<_Step> actions;
+
+  factory _Rule.fromJson(Object? value, Map<String, String> scope) {
+    final json = value as Map<String, dynamic>;
+    final storedScope = json['scope'] as Map<String, dynamic>;
+    if (json['schema_version'] != 1 || json['trigger'] != 'manual' ||
+        storedScope.length != scope.length ||
+        scope.entries.any((e) => storedScope[e.key] != e.value) ||
+        !['all', 'any'].contains(json['condition_mode'])) {
+      throw const FormatException();
+    }
+    final conditions = (json['conditions'] as List)
+        .map((step) => _Step.fromJson(step, 'checkbox_equals')).toList();
+    final actions = (json['actions'] as List)
+        .map((step) => _Step.fromJson(step, 'set_checkbox')).toList();
+    if (conditions.isEmpty || actions.isEmpty || conditions.length > 8 ||
+        actions.length > 8 || (json['revision'] as int) <= 0) {
+      throw const FormatException();
+    }
+    return _Rule(
+      id: json['rule_id'] as String,
+      revision: json['revision'] as int,
+      name: json['name'] as String,
+      enabled: json['enabled'] as bool,
+      mode: json['condition_mode'] as String,
+      conditions: conditions,
+      actions: actions,
+    );
+  }
+}
+
 class _Prepared {
-  const _Prepared(this.scope, this.fields, this.history);
+  const _Prepared(this.scope, this.fields, this.history, this.rules);
   final Map<String, String> scope;
   final List<FieldPB> fields;
   final List<LocalAutomationRunPB> history;
+  final List<_Rule> rules;
 }
 
 class LocalAutomationDialog extends StatefulWidget {
@@ -112,25 +179,46 @@ class LocalAutomationDialog extends StatefulWidget {
 
 class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
   late final Future<_Prepared> _prepared = _prepare();
+  final _name = TextEditingController();
   final _runId = const Uuid().v4();
-  String? _conditionId;
-  String? _actionId;
-  bool _expected = true;
-  bool _desired = true;
+  String _draftId = const Uuid().v4();
+  _Rule? _selected;
+  String _mode = 'all';
+  List<_Step> _conditions = [const _Step(null, true)];
+  List<_Step> _actions = [const _Step(null, true)];
+  List<_Rule>? _rules;
   bool _confirmed = false;
   bool _submitted = false;
-  bool _running = false;
+  bool _busy = false;
+  bool _saving = false;
   bool _dispatched = false;
+  bool _cancelled = false;
+  bool _ruleStorageError = false;
+  String? _notice;
   String? _status;
   bool _duplicate = false;
   List<LocalAutomationRunPB>? _newHistory;
   bool _historyUnavailable = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
 
   Future<List<LocalAutomationRunPB>> _history(Map<String, String> scope) async {
     final result = await DatabaseEventListLocalAutomationRuns(
       ListLocalAutomationRunsPB(scopeJson: jsonEncode(scope)),
     ).send();
     return result.getOrThrow().items.toList(growable: false);
+  }
+
+  Future<List<_Rule>> _loadRules(Map<String, String> scope) async {
+    final result = (await DatabaseEventListLocalAutomationRules(
+      ListLocalAutomationRunsPB(scopeJson: jsonEncode(scope)),
+    ).send()).getOrThrow();
+    return (jsonDecode(result.rulesJson) as List)
+        .map((json) => _Rule.fromJson(json, scope)).toList(growable: false);
   }
 
   Future<_Prepared> _prepare() async {
@@ -143,8 +231,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     final workspace =
         (await UserBackendService.getCurrentWorkspace()).getOrThrow();
     final databaseId = (await DatabaseViewBackendService(viewId: widget.viewId)
-            .getDatabaseId())
-        .getOrThrow();
+            .getDatabaseId()).getOrThrow();
     final scope = <String, String>{
       'owner_id': user.id.toString(),
       'workspace_id': workspace.id,
@@ -152,89 +239,200 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       'view_id': widget.viewId,
       'row_id': widget.rowId,
     };
-    // This reads the native access gate before displaying the builder.
     final history = await _history(scope);
+    final rules = await _loadRules(scope);
     final fields = (await BulkCellService.editableFields(widget.viewId))
         .where((field) => field.fieldType == FieldType.Checkbox)
         .toList(growable: false);
-    return _Prepared(scope, fields, history);
+    return _Prepared(scope, fields, history, rules);
   }
 
-  Future<void> _run(_Prepared prepared) async {
-    if (_submitted || !_confirmed ||
-        _conditionId == null || _actionId == null) return;
-    final conditionId = _conditionId!;
-    final actionId = _actionId!;
-    final expected = _expected;
-    final desired = _desired;
+  bool get _locked => _busy || _submitted || _ruleStorageError;
+
+  bool _sameSteps(List<_Step> a, List<_Step> b) =>
+      a.length == b.length && List.generate(a.length, (i) =>
+        a[i].fieldId == b[i].fieldId && a[i].checked == b[i].checked,
+      ).every((value) => value);
+
+  bool get _dirty {
+    final rule = _selected;
+    return rule != null && (_name.text.trim() != rule.name ||
+        _mode != rule.mode || !_sameSteps(_conditions, rule.conditions) ||
+        !_sameSteps(_actions, rule.actions));
+  }
+
+  bool _valid(_Prepared data) {
+    final known = data.fields.map((field) => field.id).toSet();
+    bool validList(List<_Step> steps) {
+      final ids = steps.map((step) => step.fieldId).toList();
+      return ids.isNotEmpty && ids.length <= 8 && ids.toSet().length == ids.length &&
+          ids.every((id) => id != null && known.contains(id));
+    }
+    return validList(_conditions) && validList(_actions);
+  }
+
+  void _select(_Rule? rule) {
+    _selected = rule;
+    _draftId = rule?.id ?? const Uuid().v4();
+    _name.text = rule?.name ?? '';
+    _mode = rule?.mode ?? 'all';
+    _conditions = rule?.conditions.toList() ?? [const _Step(null, true)];
+    _actions = rule?.actions.toList() ?? [const _Step(null, true)];
+    _confirmed = false;
+    _notice = null;
+  }
+
+  void _changed(VoidCallback update) => setState(() {
+    update();
+    _confirmed = false;
+    _notice = null;
+  });
+
+  bool _canRun(_Prepared data) => !_locked && _confirmed && _valid(data) &&
+      (_selected == null || (_selected!.enabled && !_dirty));
+
+  Future<bool> _fresh(_Prepared data, {required bool checkFields}) async {
+    final currentUser =
+        (await UserBackendService.getCurrentUserProfile()).getOrThrow();
+    final currentWorkspace =
+        (await UserBackendService.getCurrentWorkspace()).getOrThrow();
+    if (currentUser.id.toString() != data.scope['owner_id'] ||
+        currentUser.userAuthType != AuthTypePB.Local ||
+        currentUser.workspaceType != WorkspaceTypePB.LocalW ||
+        currentWorkspace.id != data.scope['workspace_id']) return false;
+    if (!checkFields) return true;
+    final fresh = await BulkCellService.editableFields(widget.viewId);
+    bool sameField(String? id) {
+      final before = data.fields.where((field) => field.id == id).firstOrNull;
+      final now = fresh.where((field) => field.id == id).firstOrNull;
+      return before != null && now != null &&
+          now.fieldType == FieldType.Checkbox && now.name == before.name;
+    }
+    return [..._conditions, ..._actions].every((step) => sameField(step.fieldId));
+  }
+
+  Future<void> _save(_Prepared data, {required bool enabled, required bool toggle}) async {
+    if (_locked) return;
+    if (toggle && (_selected == null || _dirty)) return;
+    if ((!toggle || enabled) && (!_valid(data) || _name.text.trim().isEmpty)) return;
+    final revision = _selected?.revision ?? 0;
+    final ruleId = _draftId;
+    final payload = <String, Object>{
+      'schema_version': 1,
+      'rule_id': ruleId,
+      'revision': revision,
+      'scope': data.scope,
+      'name': _name.text.trim(),
+      'enabled': enabled,
+      'trigger': 'manual',
+      'condition_mode': _mode,
+      'conditions': _conditions.map((step) => step.json('checkbox_equals')).toList(),
+      'actions': _actions.map((step) => step.json('set_checkbox')).toList(),
+    };
+    setState(() {
+      _busy = true;
+      _saving = true;
+      _notice = null;
+      _confirmed = false;
+    });
+    try {
+      if (!await _fresh(data, checkFields: enabled || !toggle)) {
+        if (mounted) setState(() => _notice = 'databaseAutomation.ruleRejected');
+        return;
+      }
+      if (!mounted || _cancelled) return;
+      final result = (await DatabaseEventSaveLocalAutomationRule(
+        SaveLocalAutomationRulePB(ruleJson: jsonEncode(payload)),
+      ).send()).getOrThrow();
+      final rule = _Rule.fromJson(jsonDecode(result.ruleJson), data.scope);
+      if (rule.id != ruleId || rule.enabled != enabled ||
+          rule.revision < revision || rule.revision > revision + 1) {
+        throw const FormatException();
+      }
+      final updated = await _loadRules(data.scope);
+      if (!mounted || _cancelled) return;
+      final current = updated.where((item) => item.id == ruleId).firstOrNull;
+      if (current == null || current.revision != rule.revision) {
+        throw const FormatException();
+      }
+      setState(() {
+        _rules = updated;
+        _select(current);
+        _notice = 'databaseAutomation.ruleSaved';
+      });
+    } catch (_) {
+      if (mounted) setState(() {
+        _ruleStorageError = true;
+        _notice = 'databaseAutomation.ruleSaveUnknown';
+      });
+    } finally {
+      if (mounted) setState(() {
+        _busy = false;
+        _saving = false;
+      });
+    }
+  }
+
+  Future<void> _run(_Prepared data) async {
+    if (!_canRun(data)) return;
+    final selected = _selected;
+    final conditions = _conditions.map((step) => step.json('checkbox_equals')).toList();
+    final actions = _actions.map((step) => step.json('set_checkbox')).toList();
     setState(() {
       _submitted = true;
-      _running = true;
+      _busy = true;
     });
-
     try {
-      // Re-read local scope and current property names before dispatch;
-      // the native handler independently checks the live session and folder.
-      final currentUser =
-          (await UserBackendService.getCurrentUserProfile()).getOrThrow();
-      final currentWorkspace =
-          (await UserBackendService.getCurrentWorkspace()).getOrThrow();
-      final fresh = await BulkCellService.editableFields(widget.viewId);
-      bool sameField(String id) {
-        final before = prepared.fields.where((field) => field.id == id).firstOrNull;
-        final now = fresh.where((field) => field.id == id).firstOrNull;
-        return before != null && now != null &&
-            now.fieldType == FieldType.Checkbox && now.name == before.name;
-      }
-
-      if (!mounted) return; // Closing during preflight cancels before dispatch.
-      if (currentUser.id.toString() != prepared.scope['owner_id'] ||
-          currentUser.userAuthType != AuthTypePB.Local ||
-          currentUser.workspaceType != WorkspaceTypePB.LocalW ||
-          currentWorkspace.id != prepared.scope['workspace_id'] ||
-          !sameField(conditionId) || !sameField(actionId)) {
+      final fresh = await _fresh(data, checkFields: true);
+      if (!mounted || _cancelled) return;
+      if (!fresh) {
         setState(() => _status = 'rejected');
         return;
       }
-
-      final definition = <String, Object>{
-        'version': 1,
-        'run_id': _runId,
-        'scope': prepared.scope,
-        'enabled': true, // A fresh, explicit one-shot confirmation only.
-        'trigger': 'manual',
-        'condition': {
-          'kind': 'checkbox_equals',
-          'field_id': conditionId,
-          'checked': expected,
-        },
-        'action': {
-          'kind': 'set_checkbox',
-          'field_id': actionId,
-          'checked': desired,
-        },
-      };
       setState(() => _dispatched = true);
-      final result = (await DatabaseEventRunLocalAutomation(
-        RunLocalAutomationPB(definitionJson: jsonEncode(definition)),
-      ).send()).getOrThrow();
-      if (!mounted) return;
+      final LocalAutomationRunPB result;
+      if (selected == null) {
+        final definition = <String, Object>{
+          'version': 2,
+          'run_id': _runId,
+          'scope': data.scope,
+          'enabled': true,
+          'trigger': 'manual',
+          'condition_mode': _mode,
+          'condition': conditions.first,
+          'action': actions.first,
+          'additional_conditions': conditions.skip(1).toList(),
+          'additional_actions': actions.skip(1).toList(),
+        };
+        result = (await DatabaseEventRunLocalAutomation(
+          RunLocalAutomationPB(definitionJson: jsonEncode(definition)),
+        ).send()).getOrThrow();
+      } else {
+        final request = <String, Object>{
+          'scope': data.scope,
+          'rule_id': selected.id,
+          'revision': selected.revision,
+          'run_id': _runId,
+        };
+        result = (await DatabaseEventRunSavedLocalAutomation(
+          RunSavedLocalAutomationPB(requestJson: jsonEncode(request)),
+        ).send()).getOrThrow();
+      }
+      if (!mounted || _cancelled) return;
       setState(() {
         _status = result.runId == _runId ? result.status : 'uncertain';
         _duplicate = result.duplicate;
       });
       try {
-        final history = await _history(prepared.scope);
+        final history = await _history(data.scope);
         if (mounted) setState(() => _newHistory = history);
       } catch (_) {
         if (mounted) setState(() => _historyUnavailable = true);
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _status = _dispatched ? 'uncertain' : 'rejected');
-      }
+      if (mounted) setState(() => _status = _dispatched ? 'uncertain' : 'rejected');
     } finally {
-      if (mounted) setState(() => _running = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -255,8 +453,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       ).toLocal();
       final locale = context.locale.toLanguageTag();
       if (context.locale.languageCode == 'fa') {
-        final jalali = Jalali.fromDateTime(date);
-        final f = jalali.formatter;
+        final f = Jalali.fromDateTime(date).formatter;
         return '${f.yyyy}/${f.mm}/${f.dd}  ${DateFormat.Hm(locale).format(date)}';
       }
       return DateFormat.yMd(locale).add_Hm().format(date);
@@ -265,161 +462,242 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     }
   }
 
-  Widget _fieldPicker({
-    required List<FieldPB> fields,
-    required String label,
-    required String? selected,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return DropdownButtonFormField<String>(
-      value: selected,
-      isExpanded: true,
-      decoration: InputDecoration(labelText: label),
-      items: fields.map((field) => DropdownMenuItem(
-        value: field.id,
-        child: Text(field.name, overflow: TextOverflow.ellipsis),
-      )).toList(),
-      onChanged: _submitted ? null : onChanged,
+  Widget _steps(_Prepared data, {required bool condition}) {
+    final steps = condition ? _conditions : _actions;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < steps.length; i++) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('$condition-$i-${steps[i].fieldId}'),
+                  value: data.fields.any((field) => field.id == steps[i].fieldId)
+                      ? steps[i].fieldId : null,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: (condition ? 'databaseAutomation.conditionField' :
+                        'databaseAutomation.actionField').tr(),
+                    errorText: steps[i].fieldId != null &&
+                            !data.fields.any((field) => field.id == steps[i].fieldId)
+                        ? 'databaseAutomation.missingProperty'.tr() : null,
+                  ),
+                  items: data.fields.map((field) => DropdownMenuItem(
+                    value: field.id,
+                    child: Text(field.name, overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: _locked ? null : (id) => _changed(() {
+                    steps[i] = _Step(id, steps[i].checked);
+                  }),
+                ),
+              ),
+              IconButton(
+                tooltip: 'databaseAutomation.removeStep'.tr(),
+                icon: const Icon(Icons.remove_circle_outline, size: 18),
+                onPressed: _locked || steps.length <= 1
+                    ? null : () => _changed(() => steps.removeAt(i)),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('databaseAutomation.checked'.tr()),
+            value: steps[i].checked,
+            onChanged: _locked ? null : (value) => _changed(() {
+              steps[i] = _Step(steps[i].fieldId, value);
+            }),
+          ),
+          const SizedBox(height: 4),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: _locked || steps.length >= 8 ? null :
+                () => _changed(() => steps.add(const _Step(null, true))),
+            icon: const Icon(Icons.add, size: 16),
+            label: Text((condition ? 'databaseAutomation.addCondition' :
+                'databaseAutomation.addAction').tr()),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _body(_Prepared data) {
     final history = _newHistory ?? data.history;
+    final rules = _rules ?? data.rules;
     final colors = Theme.of(context).colorScheme;
+    final selected = _selected;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('databaseAutomation.scopeNote'.tr()),
         const SizedBox(height: 12),
-        Text('databaseAutomation.trigger'.tr(),
-            style: Theme.of(context).textTheme.titleSmall),
+        Text('databaseAutomation.savedRules'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
+        DropdownButtonFormField<String>(
+          key: ValueKey('saved-${selected?.id}-${selected?.revision}'),
+          value: selected?.id ?? '',
+          isExpanded: true,
+          decoration: InputDecoration(labelText: 'databaseAutomation.savedRules'.tr()),
+          items: [
+            DropdownMenuItem(value: '', child: Text('databaseAutomation.newDraft'.tr())),
+            ...rules.map((rule) => DropdownMenuItem(
+              value: rule.id,
+              child: Text('${rule.name} · ${(rule.enabled ?
+                "databaseAutomation.enabled" : "databaseAutomation.disabled").tr()}',
+                overflow: TextOverflow.ellipsis),
+            )),
+          ],
+          onChanged: _locked ? null : (id) {
+            final rule = rules.where((r) => r.id == id).firstOrNull;
+            _changed(() => _select(rule));
+          },
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _name,
+          enabled: !_locked,
+          maxLength: 80,
+          decoration: InputDecoration(labelText: 'databaseAutomation.ruleName'.tr()),
+          onChanged: (_) => _changed(() {}),
+        ),
+        if (selected != null)
+          Text('databaseAutomation.revision'.tr(args: ['${selected.revision}'])),
+        Text('databaseAutomation.trigger'.tr(), style: Theme.of(context).textTheme.titleSmall),
         Text('databaseAutomation.manual'.tr()),
+        const SizedBox(height: 12),
         if (data.fields.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text('databaseAutomation.noCheckbox'.tr()),
-          )
-        else ...[
-          const SizedBox(height: 12),
-          Text('databaseAutomation.condition'.tr(),
-              style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 6),
-          _fieldPicker(
-            fields: data.fields,
-            label: 'databaseAutomation.conditionField'.tr(),
-            selected: _conditionId,
-            onChanged: (id) => setState(() {
-              _conditionId = id;
-              _confirmed = false;
-            }),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _expected,
-            title: Text('databaseAutomation.checked'.tr()),
-            onChanged: _submitted ? null : (value) => setState(() {
-              _expected = value;
-              _confirmed = false;
-            }),
-          ),
-          const Divider(),
-          Text('databaseAutomation.action'.tr(),
-              style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 6),
-          _fieldPicker(
-            fields: data.fields,
-            label: 'databaseAutomation.actionField'.tr(),
-            selected: _actionId,
-            onChanged: (id) => setState(() {
-              _actionId = id;
-              _confirmed = false;
-            }),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('databaseAutomation.checked'.tr()),
-            value: _desired,
-            onChanged: _submitted ? null : (value) => setState(() {
-              _desired = value;
-              _confirmed = false;
-            }),
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _confirmed,
-            title: Text('databaseAutomation.confirm'.tr()),
-            onChanged: _submitted ? null : (value) => setState(() {
-              _confirmed = value ?? false;
-            }),
-          ),
-        ],
-        if (_running) ...[
+          Text('databaseAutomation.noCheckbox'.tr()),
+        Text('databaseAutomation.condition'.tr(), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          key: ValueKey('mode-$_mode'),
+          value: _mode,
+          decoration: InputDecoration(labelText: 'databaseAutomation.conditionMode'.tr()),
+          items: [
+            DropdownMenuItem(value: 'all', child: Text('databaseAutomation.matchAll'.tr())),
+            DropdownMenuItem(value: 'any', child: Text('databaseAutomation.matchAny'.tr())),
+          ],
+          onChanged: _locked ? null : (mode) => _changed(() => _mode = mode ?? 'all'),
+        ),
+        const SizedBox(height: 8),
+        _steps(data, condition: true),
+        const Divider(),
+        Text('databaseAutomation.action'.tr(), style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        _steps(data, condition: false),
+        Text('databaseAutomation.stepLimit'.tr()),
+        if (!_valid(data)) Text('databaseAutomation.invalidSteps'.tr(),
+          style: TextStyle(color: colors.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            OutlinedButton(
+              onPressed: !_locked && _valid(data) && _name.text.trim().isNotEmpty &&
+                      (selected == null || _dirty)
+                  ? () => _save(data, enabled: false, toggle: false) : null,
+              child: Text('databaseAutomation.saveDraft'.tr()),
+            ),
+            if (selected != null)
+              OutlinedButton(
+                onPressed: !_locked && !_dirty && (selected.enabled || _valid(data))
+                    ? () => _save(data, enabled: !selected.enabled, toggle: true) : null,
+                child: Text((selected.enabled ? 'databaseAutomation.disableRule' :
+                    'databaseAutomation.enableRule').tr()),
+              ),
+          ],
+        ),
+        if (selected != null && _dirty)
+          Text('databaseAutomation.unsaved'.tr()),
+        if (selected != null && !selected.enabled)
+          Text('databaseAutomation.disabledNote'.tr()),
+        if (_notice != null) Text(_notice!.tr()),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _confirmed,
+          title: Text('databaseAutomation.confirm'.tr()),
+          onChanged: _locked || !_valid(data) ||
+                  (selected != null && (!selected.enabled || _dirty))
+              ? null : (value) => setState(() => _confirmed = value ?? false),
+        ),
+        if (_busy) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 8),
-          Text((_dispatched ? 'databaseAutomation.dispatched' :
+          Text((_saving ? 'databaseAutomation.saving' :
+              _dispatched ? 'databaseAutomation.dispatched' :
               'databaseAutomation.preflight').tr()),
         ],
         if (_status != null) ...[
           const SizedBox(height: 8),
           Text(_statusText(_status!), style: TextStyle(color:
-            _status == 'accepted' || _status == 'no_change' ||
-                _status == 'condition_not_met'
-              ? colors.onSurface : colors.error)),
+            ['accepted', 'no_change', 'condition_not_met'].contains(_status)
+                ? colors.onSurface : colors.error)),
           if (_duplicate) Text('databaseAutomation.duplicate'.tr()),
         ],
         const Divider(),
-        Text('databaseAutomation.history'.tr(),
-            style: Theme.of(context).textTheme.titleSmall),
+        Text('databaseAutomation.history'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         if (_historyUnavailable) Text('databaseAutomation.historyError'.tr()),
-        if (history.isEmpty)
-          Text('databaseAutomation.emptyHistory'.tr())
-        else
-          ...history.take(20).map((entry) => ListTile(
+        if (history.isEmpty) Text('databaseAutomation.emptyHistory'.tr())
+        else ...history.take(20).map((entry) {
+          final source = rules.where((rule) => rule.id == entry.sourceRuleId).firstOrNull;
+          final sourceLabel = entry.sourceRuleId.isEmpty ? '' :
+              '\n${'databaseAutomation.ruleRun'.tr(args: [
+                source?.name ?? entry.sourceRuleId,
+                '${entry.sourceRuleRevision}',
+              ])}';
+          return ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(_statusText(entry.status)),
-            subtitle: Text(_date(entry)),
-            trailing: entry.runId.length >= 8
-                ? Text(entry.runId.substring(0, 8)) : null,
-          )),
+            subtitle: Text('${_date(entry)}$sourceLabel'),
+            trailing: entry.runId.length >= 8 ? Text(entry.runId.substring(0, 8)) : null,
+          );
+        }),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final cannotCancel = _busy && (_saving || _dispatched);
     return PopScope(
-      canPop: !(_running && _dispatched),
+      canPop: !cannotCancel,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _cancelled = true;
+      },
       child: FutureBuilder<_Prepared>(
         future: _prepared,
         builder: (context, snapshot) {
           final data = snapshot.data;
-          final ready = data != null && !_submitted && _confirmed &&
-              _conditionId != null && _actionId != null;
           return AlertDialog(
             scrollable: true,
             title: Text('databaseAutomation.title'.tr()),
             content: SizedBox(
-              width: 440,
-              child: snapshot.hasError
-                  ? Text('databaseAutomation.unavailable'.tr())
-                  : data == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : _body(data),
+              width: 460,
+              child: snapshot.hasError ? Text('databaseAutomation.unavailable'.tr())
+                  : data == null ? const Center(child: CircularProgressIndicator())
+                  : _body(data),
             ),
             actions: [
               TextButton(
-                onPressed: _running && _dispatched
-                    ? null : () => Navigator.pop(context),
-                child: Text((_submitted && !_running
-                    ? 'databaseAutomation.close' : 'databaseAutomation.cancel').tr()),
+                onPressed: cannotCancel ? null : () {
+                  _cancelled = true;
+                  Navigator.pop(context);
+                },
+                child: Text((_submitted && !_busy ? 'databaseAutomation.close' :
+                    'databaseAutomation.cancel').tr()),
               ),
               FilledButton(
-                onPressed: ready ? () => _run(data!) : null,
-                child: Text('databaseAutomation.runOnce'.tr()),
+                onPressed: data != null && _canRun(data) ? () => _run(data) : null,
+                child: Text((_selected == null ? 'databaseAutomation.runOnce' :
+                    'databaseAutomation.runSaved').tr()),
               ),
             ],
           );
