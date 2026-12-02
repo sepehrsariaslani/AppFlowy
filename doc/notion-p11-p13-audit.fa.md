@@ -53,3 +53,6 @@
 - برای انتخاب چندبلوکی/چند-run، پاسخ باید JSON با تعداد و ترتیب دقیق بلوک/run باشد؛ ساختار ناهماهنگ یا multiline رد می‌شود. preview قبل/بعد قالب‌بندی و لینک را نمایش می‌دهد. یک transaction، محدوده‌های منتخب همهٔ بلوک‌ها را به‌ترتیب جایگزین می‌کند و attributeهای اصلی هر run را حفظ می‌کند؛ `EditorState.apply` فقط یک بار صدا زده می‌شود و undo عادی باقی است.
 - task، متن سند، key، response و URL پیوند در history/log این مسیر ذخیره نمی‌شوند. cancellation پس از شروع درخواست نامشخص است؛ نتیجهٔ stale یا unsupported پیام ترجمه‌شده دارد و هیچ تغییری اعمال نمی‌شود. JSON fa/en، RTL و theme tokens مصرف می‌شوند.
 - `git diff --check` و بررسی‌های ایستای JSON/ترجمه/CSV انجام می‌شوند؛ تست، analyzer، build، API و QA UI اجرا نشده‌اند. وب، scheduling/trigger، shared Agent/history، server atomicity و persistence/sync همچنان بازند.
+
+### ۳ دسامبر ۲۰۲۶ — P13: ایمنی ویرایش و approval
+- شاخه `codex/notion-ai-agents`: رضایت ارسال در ویرایش انتخاب بعد از تغییر عامل/درخواست/زمینه و شروع هر درخواست تازه باطل می‌شود. workspace پس از lookup مجوز دوباره بررسی می‌شود؛ در نتیجه نامشخص apply، preview باطل و apply مجدد همان preview مسدود می‌شود. approval MCP نامعتبر، تکراری یا بدون MCP فعال رد می‌شود. تست parser افزوده شد؛ تست، analyze، build و اجرای واقعی provider/Cloud انجام نشدند. atomicity، ACL سروری و persistence بازند. گام بعد: سخت‌گیری runner، تاریخچه و QA.

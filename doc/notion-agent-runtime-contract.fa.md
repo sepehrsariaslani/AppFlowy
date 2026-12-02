@@ -53,3 +53,6 @@
 - [مدل پیشنهادی فعلی و شناسهٔ GPT-6.2 Astra](https://developers.openai.com/api/docs/guides/latest-model)
 - [تفکیک صورت‌حساب ChatGPT و API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)
 - [اعتبار API برای بعضی اشتراک‌ها و نحوهٔ فعال‌سازی مستقل](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
+
+### ۳ دسامبر ۲۰۲۶ — P13: ایمنی ویرایش و approval
+- شاخه `codex/notion-ai-agents`: رضایت ارسال در ویرایش انتخاب بعد از تغییر عامل/درخواست/زمینه و شروع هر درخواست تازه باطل می‌شود. workspace پس از lookup مجوز دوباره بررسی می‌شود؛ در نتیجه نامشخص apply، preview باطل و apply مجدد همان preview مسدود می‌شود. approval MCP نامعتبر، تکراری یا بدون MCP فعال رد می‌شود. تست parser افزوده شد؛ تست، analyze، build و اجرای واقعی provider/Cloud انجام نشدند. atomicity، ACL سروری و persistence بازند. گام بعد: سخت‌گیری runner، تاریخچه و QA.

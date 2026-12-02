@@ -920,3 +920,6 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۲ دسامبر — P03 Mermaid: label اتصال‌های ساده مثل `A -->|label| B` اکنون در نمودار نمایش داده و در توضیح دسترس‌پذیری خوانده می‌شود؛ خط‌چین، اتصال ضخیم و نشانگرهای circle/cross هم مطابق source رسم می‌شوند و فاصلهٔ layout برای labelها تنظیم شد. Parser همچنان زیرمجموعه‌ای است و test/build/QA اجرا نشده‌اند.
 
 - ۲ دسامبر — Quick capture: command palette صفحهٔ سند جدید را از عنوان/متن Markdown در فضای جاری می‌سازد و باز می‌کند؛ ترجمهٔ فارسی/انگلیسی و فرم responsive از AppFlowy theme استفاده می‌کنند. سیستم‌عامل/Share Extension، inbox مستقل و QA اجرایی باقی‌اند.
+
+### ۳ دسامبر ۲۰۲۶ — P13: ایمنی ویرایش و approval
+- شاخه `codex/notion-ai-agents`: رضایت ارسال در ویرایش انتخاب بعد از تغییر عامل/درخواست/زمینه و شروع هر درخواست تازه باطل می‌شود. workspace پس از lookup مجوز دوباره بررسی می‌شود؛ در نتیجه نامشخص apply، preview باطل و apply مجدد همان preview مسدود می‌شود. approval MCP نامعتبر، تکراری یا بدون MCP فعال رد می‌شود. تست parser افزوده شد؛ تست، analyze، build و اجرای واقعی provider/Cloud انجام نشدند. atomicity، ACL سروری و persistence بازند. گام بعد: سخت‌گیری runner، تاریخچه و QA.

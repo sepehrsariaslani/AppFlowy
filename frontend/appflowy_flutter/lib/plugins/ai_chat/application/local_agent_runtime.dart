@@ -379,6 +379,54 @@ class LocalAgentMcpApproval {
   final Object? arguments;
 }
 
+/// Reject malformed approval requests instead of silently dropping them.
+List<LocalAgentMcpApproval> parseLocalAgentMcpApprovals(
+  Map<String, dynamic> response,
+) {
+  final output = response['output'];
+  if (output is! List) {
+    throw const FormatException('Invalid response output');
+  }
+  final approvals = <LocalAgentMcpApproval>[];
+  final ids = <String>{};
+  for (final item in output) {
+    if (item is! Map || item['type'] is! String) {
+      throw const FormatException('Invalid response item');
+    }
+    if (item['type'] != 'mcp_approval_request') continue;
+    final id = item['id'];
+    final label = item['server_label'];
+    final name = item['name'];
+    final rawArguments = item['arguments'];
+    if (id is! String ||
+        id.trim().isEmpty ||
+        id != id.trim() ||
+        !ids.add(id) ||
+        label is! String ||
+        !isValidMcpServerLabel(label) ||
+        name is! String ||
+        !isValidMcpToolName(name) ||
+        rawArguments is! String ||
+        rawArguments.length > 30000) {
+      throw const FormatException('Invalid MCP approval request');
+    }
+    final arguments = jsonDecode(rawArguments);
+    if (arguments is! Map<String, dynamic>) {
+      throw const FormatException('Invalid MCP arguments');
+    }
+    approvals.add(LocalAgentMcpApproval(
+      requestId: id,
+      serverLabel: label,
+      toolName: name,
+      arguments: arguments,
+    ));
+    if (approvals.length > _maxApprovalRequests) {
+      throw const FormatException('Too many MCP approvals');
+    }
+  }
+  return approvals;
+}
+
 typedef LocalAgentApprovalCallback = Future<bool?> Function(
   LocalAgentMcpApproval approval,
 );
@@ -488,11 +536,22 @@ class LocalAgentRuntime {
     var approvalCount = 0;
     var requestNumber = 1;
     var anApprovedToolMayHaveRun = false;
+    final seenApprovalIds = <String>{};
     while (true) {
-      final pending = _approvalRequests(response.json!);
+      final List<LocalAgentMcpApproval> pending;
+      try {
+        pending = parseLocalAgentMcpApprovals(response.json!);
+      } on FormatException {
+        return LocalAgentRunResult(
+          operationId: operationId,
+          status: LocalAgentRunStatus.permissionRejected,
+          inspectBeforeNextRun: anApprovedToolMayHaveRun,
+        );
+      }
       if (pending.isEmpty) break;
-      if (pending.any(
+      if (!hasMcp || pending.any(
         (approval) =>
+            !seenApprovalIds.add(approval.requestId) ||
             approval.serverLabel != agent.mcpServerLabel.trim() ||
             !agent.mcpAllowedTools.contains(approval.toolName),
       )) {
@@ -657,21 +716,6 @@ class LocalAgentRuntime {
           : LocalAgentRunStatus.cancelled,
       inspectBeforeNextRun: inspectBeforeNextRun,
     );
-  }
-
-  List<LocalAgentMcpApproval> _approvalRequests(Map<String, dynamic> response) {
-    final output = response['output'];
-    if (output is! List) return const [];
-    return output.whereType<Map>().where((item) {
-      return item['type'] == 'mcp_approval_request';
-    }).map((item) {
-      return LocalAgentMcpApproval(
-        requestId: item['id'] as String? ?? '',
-        serverLabel: item['server_label'] as String? ?? '',
-        toolName: item['name'] as String? ?? '',
-        arguments: item['arguments'],
-      );
-    }).where((item) => item.requestId.isNotEmpty).toList(growable: false);
   }
 
   String? _assistantOutputText(Map<String, dynamic> response) {
