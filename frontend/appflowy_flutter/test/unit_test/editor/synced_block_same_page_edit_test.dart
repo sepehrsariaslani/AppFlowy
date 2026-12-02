@@ -1,0 +1,74 @@
+import 'package:appflowy/plugins/document/presentation/editor_plugins/synced_block/synced_block_component.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const workspace = 'local';
+  const page = 'page';
+
+  (EditorState, Node, Node) fixture({Node? source}) {
+    final original = source ?? paragraphNode(text: 'before');
+    final mirror = syncedBlockNode(workspaceId: workspace, pageId: page, blockId: original.id);
+    final editor = EditorState(document: Document(
+      root: pageNode(children: [original, mirror, paragraphNode(text: 'neighbor')]),
+    ));
+    addTearDown(editor.dispose);
+    return (editor, original, mirror);
+  }
+
+  SamePageSyncedTextEdit? capture(EditorState editor, Node mirror) =>
+      SamePageSyncedTextEdit.capture(editor, mirror,
+        workspaceId: workspace, documentId: page);
+
+  test('write-through changes the source only and preserves block identity', () async {
+    final (editor, source, mirror) = fixture();
+    final edit = capture(editor, mirror)!;
+    final result = await edit.apply(editor, 'متن جدید',
+        workspaceId: workspace, documentId: page);
+    expect(result, SamePageSyncedEditResult.applied);
+    expect(editor.getNodeAtPath([0])?.id, source.id);
+    expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'متن جدید');
+    expect(editor.getNodeAtPath([1])?.id, mirror.id);
+    expect(editor.getNodeAtPath([2])?.delta?.toPlainText(), 'neighbor');
+  });
+
+  test('rejects stale draft after source content changes', () async {
+    final (editor, source, mirror) = fixture();
+    final edit = capture(editor, mirror)!;
+    await editor.apply(editor.transaction..replaceText(source, 0, 6, 'changed'));
+    expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.conflict);
+    expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'changed');
+  });
+
+  test('rejects source formatting, cross-document references and locked editor', () async {
+    final (formatted, _, formattedMirror) = fixture(
+      source: paragraphNode(delta: Delta()..insert('bold', attributes: {'bold': true})),
+    );
+    expect(capture(formatted, formattedMirror), isNull);
+    final (editor, _, mirror) = fixture();
+    expect(SamePageSyncedTextEdit.capture(editor, mirror,
+        workspaceId: workspace, documentId: 'another'), isNull);
+    final edit = capture(editor, mirror)!;
+    editor.editable = false;
+    expect(await edit.apply(editor, 'new', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.unavailable);
+    expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'before');
+  });
+
+  test('rejects deleted source, retargeted mirror and multi-line input', () async {
+    final (editor, source, mirror) = fixture();
+    final edit = capture(editor, mirror)!;
+    expect(await edit.apply(editor, 'a\nb', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.invalid);
+    await editor.apply(editor.transaction..updateNode(mirror, {
+      SyncedBlockKeys.blockId: 'another',
+    }));
+    expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.conflict);
+    await editor.apply(editor.transaction..deleteNode(source));
+    expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
+        SamePageSyncedEditResult.conflict);
+  });
+}

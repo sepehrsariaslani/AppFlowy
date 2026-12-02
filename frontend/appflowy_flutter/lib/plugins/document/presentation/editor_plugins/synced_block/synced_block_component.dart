@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_listener.dart';
@@ -95,6 +97,123 @@ class SyncedBlockReference {
     );
   }
 }
+
+/// First write-through slice: a plain top-level paragraph in the same live
+/// editor. Never writes through a detached snapshot or a different document.
+const syncedPlainTextLimit = 16000;
+
+String? syncedPlainText(Node? node) {
+  if (node == null || node.type != ParagraphBlockKeys.type ||
+      node.children.isNotEmpty) return null;
+  final delta = node.delta;
+  if (delta == null) return null;
+  for (final operation in delta) {
+    if (operation is! TextInsert ||
+        (operation.attributes?.isNotEmpty ?? false)) return null;
+  }
+  final text = delta.toPlainText();
+  return isValidSyncedPlainText(text) ? text : null;
+}
+
+bool isValidSyncedPlainText(String text) =>
+    text.length <= syncedPlainTextLimit &&
+    !text.contains('\n') && !text.contains('\r') && !text.contains('\u0000');
+
+Node? _uniqueTopLevelNode(EditorState editor, String id) {
+  if (editor.isDisposed || id.isEmpty) return null;
+  Node? result;
+  for (final child in editor.document.root.children) {
+    if (child.id != id) continue;
+    if (result != null) return null;
+    result = child;
+  }
+  return result;
+}
+
+class SamePageSyncedTextEdit {
+  const SamePageSyncedTextEdit._({
+    required this.mirrorId,
+    required this.reference,
+    required this.originalText,
+    required this.originalSnapshot,
+  });
+
+  final String mirrorId;
+  final SyncedBlockReference reference;
+  final String originalText;
+  final String originalSnapshot;
+
+  static SamePageSyncedTextEdit? capture(
+    EditorState editor,
+    Node mirror, {
+    required String workspaceId,
+    required String documentId,
+  }) {
+    if (editor.isDisposed || !editor.editable) return null;
+    final reference = SyncedBlockReference.fromNode(mirror);
+    if (reference == null || reference.workspaceId != workspaceId ||
+        reference.pageId != documentId || reference.blockId == mirror.id) {
+      return null;
+    }
+    final currentMirror = _uniqueTopLevelNode(editor, mirror.id);
+    final currentReference = currentMirror == null
+        ? null : SyncedBlockReference.fromNode(currentMirror);
+    if (currentReference == null || !reference.hasSameSource(currentReference)) {
+      return null;
+    }
+    final source = _uniqueTopLevelNode(editor, reference.blockId);
+    final text = syncedPlainText(source);
+    if (source == null || text == null) return null;
+    final fingerprint = encodeSyncedSnapshot(source);
+    if (fingerprint == null) return null;
+    return SamePageSyncedTextEdit._(
+      mirrorId: mirror.id,
+      reference: reference,
+      originalText: text,
+      originalSnapshot: fingerprint,
+    );
+  }
+
+  /// Compare and apply in the same Dart isolate without an async gap between
+  /// reading the live source and creating/applying its normal editor transaction.
+  /// This is a local in-memory conflict check, not a server revision/CAS.
+  Future<SamePageSyncedEditResult> apply(
+    EditorState editor,
+    String proposed, {
+    required String workspaceId,
+    required String documentId,
+  }) async {
+    if (!isValidSyncedPlainText(proposed)) {
+      return SamePageSyncedEditResult.invalid;
+    }
+    if (editor.isDisposed || !editor.editable ||
+        workspaceId != reference.workspaceId || documentId != reference.pageId) {
+      return SamePageSyncedEditResult.unavailable;
+    }
+    final mirror = _uniqueTopLevelNode(editor, mirrorId);
+    final currentReference = mirror == null
+        ? null : SyncedBlockReference.fromNode(mirror);
+    if (currentReference == null || !reference.hasSameSource(currentReference)) {
+      return SamePageSyncedEditResult.conflict;
+    }
+    final source = _uniqueTopLevelNode(editor, reference.blockId);
+    if (source == null || syncedPlainText(source) != originalText ||
+        encodeSyncedSnapshot(source) != originalSnapshot) {
+      return SamePageSyncedEditResult.conflict;
+    }
+    if (proposed == originalText) return SamePageSyncedEditResult.unchanged;
+    final delta = source.delta!;
+    final transaction = editor.transaction
+      ..replaceText(source, 0, delta.length, proposed, attributes: {});
+    await editor.apply(transaction, withUpdateSelection: false,
+        skipHistoryDebounce: true);
+    final updated = _uniqueTopLevelNode(editor, reference.blockId);
+    return syncedPlainText(updated) == proposed
+        ? SamePageSyncedEditResult.applied : SamePageSyncedEditResult.conflict;
+  }
+}
+
+enum SamePageSyncedEditResult { applied, unchanged, conflict, unavailable, invalid }
 
 /// Replaces a live mirror with an independent deep copy of its source tree.
 /// The caller must recheck workspace and source access before calling.
@@ -270,6 +389,10 @@ class _SyncedBlockComponentState
   int _sourceAccessEpoch = 0;
   int _snapshotGeneration = 0;
   int _snapshotRequestGeneration = 0;
+  StreamSubscription<dynamic>? _liveEditorSubscription;
+  EditorState? _liveEditor;
+  Timer? _liveRefreshTimer;
+  bool _isEditingSource = false;
 
   @override
   void initState() {
@@ -302,6 +425,48 @@ class _SyncedBlockComponentState
       _sourceAccessFuture = _verifySourceAccess();
       _listenToSourcePage();
       unawaited(_startSourceTracking(_sourceGeneration));
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final editor = context.read<EditorState>();
+    if (identical(_liveEditor, editor)) return;
+    unawaited(_liveEditorSubscription?.cancel());
+    _liveEditor = editor;
+    _liveEditorSubscription = editor.transactionStream.listen((value) {
+      if (value.$1 != TransactionTime.after || !mounted ||
+          !_isSameLocalDocument()) return;
+      _liveRefreshTimer?.cancel();
+      _liveRefreshTimer = Timer(Duration.zero, () {
+        if (mounted) setState(() {});
+      });
+    });
+  }
+
+  bool _isSameLocalDocument() {
+    try {
+      final bloc = context.read<DocumentBloc>();
+      final profile = bloc.state.userProfilePB;
+      return !bloc.isClosing && !bloc.state.isDeleted &&
+          bloc.documentId == pageId &&
+          profile?.workspaceType == WorkspaceTypePB.LocalW &&
+          profile?.userAuthType == AuthTypePB.Local;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _canEditSameDocument(EditorState editor) {
+    try {
+      final bloc = context.read<DocumentBloc>();
+      final access = context.read<PageAccessLevelBloc>().state;
+      return _isSameLocalDocument() && identical(bloc.state.editorState, editor) &&
+          !editor.isDisposed && editor.editable &&
+          access.isEditable && !access.isLoadingLockStatus;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -639,6 +804,8 @@ class _SyncedBlockComponentState
   void dispose() {
     _stopSourceDocumentListener();
     _viewListener?.stop();
+    _liveRefreshTimer?.cancel();
+    unawaited(_liveEditorSubscription?.cancel());
     super.dispose();
   }
 
@@ -683,7 +850,16 @@ class _SyncedBlockComponentState
                 );
               }
 
-              final sourceSnapshot = _sourceSnapshot;
+              final editorState = context.read<EditorState>();
+              // For the first write-through slice, render the actual same-page
+              // source editor text instead of lagging persisted snapshots.
+              final live = _isSameLocalDocument()
+                  ? _uniqueTopLevelNode(editorState, blockId) : null;
+              final liveText = syncedPlainText(live);
+              final liveSnapshot = liveText != null && live != null
+                  ? independentSyncedSnapshot(live) : null;
+              final sourceSnapshot = _sourceSnapshot == null
+                  ? null : liveSnapshot ?? _sourceSnapshot;
               if (sourceSnapshot == null) {
                 if (_sourceLoading) {
                   return _wrapSelectable(context, const SizedBox(height: 52));
@@ -694,7 +870,6 @@ class _SyncedBlockComponentState
                 );
               }
 
-              final editorState = context.read<EditorState>();
               final theme = Theme.of(context);
               final spacing = AppFlowyTheme.of(context).spacing;
               Widget child = Material(
@@ -786,9 +961,21 @@ class _SyncedBlockComponentState
                           SizedBox(height: spacing.s),
                         ],
                         _SyncedBlockSnapshotView(
-                          key: ValueKey((node.id, _snapshotGeneration)),
+                          key: ValueKey((node.id, _snapshotGeneration,
+                              liveSnapshot == null ? null : encodeSyncedSnapshot(liveSnapshot))),
                           sourceNode: sourceSnapshot,
                         ),
+                        if (_canEditSameDocument(editorState) && liveText != null) ...[
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton.icon(
+                              onPressed: _isEditingSource || _isDetaching
+                                  ? null : () => _editSamePageSource(editorState),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: Text('notionUi.syncedBlockEditLocalText'.tr()),
+                            ),
+                          ),
+                        ],
                         if (editorState.editable) ...[
                           SizedBox(height: spacing.s),
                           Align(
@@ -796,7 +983,7 @@ class _SyncedBlockComponentState
                             child: Tooltip(
                               message: 'notionUi.unlinkSyncedBlockHelp'.tr(),
                               child: TextButton.icon(
-                                onPressed: _isDetaching
+                                onPressed: _isDetaching || _isEditingSource
                                     ? null
                                     : () => _detachFromSource(editorState),
                                 icon: const Icon(Icons.link_off_rounded),
@@ -854,6 +1041,128 @@ class _SyncedBlockComponentState
       ),
     );
     return _wrapSelectable(context, child);
+  }
+
+  Future<void> _editSamePageSource(EditorState editor) async {
+    if (_isEditingSource || _isDetaching || !_canEditSameDocument(editor)) return;
+    final generation = _sourceGeneration;
+    final epoch = _sourceAccessEpoch;
+    final edit = SamePageSyncedTextEdit.capture(
+      editor, node, workspaceId: workspaceId, documentId: pageId,
+    );
+    if (edit == null) return;
+    final bloc = context.read<DocumentBloc>();
+    setState(() => _isEditingSource = true);
+    try {
+      final controller = TextEditingController(text: edit.originalText);
+      try {
+        bool saving = false;
+        bool attemptedMutation = false;
+        String? errorKey;
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (dialogContext, setDialogState) => PopScope(
+              canPop: !saving,
+              child: AlertDialog(
+                title: Text('notionUi.syncedBlockEditLocalText'.tr()),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('notionUi.syncedBlockEditLocalTextHelp'.tr()),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: controller,
+                        readOnly: saving || attemptedMutation,
+                        maxLength: syncedPlainTextLimit,
+                        maxLines: 5,
+                      ),
+                      if (errorKey != null)
+                        Text(errorKey!.tr(),
+                          style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: saving ? null : () => Navigator.of(dialogContext).pop(),
+                    child: Text('notionUi.syncedBlockEditClose'.tr()),
+                  ),
+                  FilledButton(
+                    onPressed: saving || attemptedMutation ? null : () async {
+                      final proposed = controller.text;
+                      setDialogState(() { saving = true; errorKey = null; });
+                      String? failure;
+                      try {
+                        if (!isValidSyncedPlainText(proposed)) {
+                          failure = 'notionUi.syncedBlockEditInvalid';
+                        } else {
+                          // Drain earlier editor writes, then recheck current
+                          // workspace, page, lock and both reference identities.
+                          await bloc.runAfterPendingEditorWrites(() async {});
+                          final authorized = await _verifySourceAccess();
+                          if (!authorized || !_isCurrentSource(generation, epoch) ||
+                              !_canEditSameDocument(editor)) {
+                            failure = 'notionUi.syncedBlockEditUnavailable';
+                          } else {
+                            final result = await edit.apply(
+                              editor, proposed, workspaceId: workspaceId,
+                              documentId: bloc.documentId,
+                            );
+                            if (result == SamePageSyncedEditResult.applied) {
+                              attemptedMutation = true;
+                              // The ordinary adapter may return without a
+                              // checked backend response; require readback.
+                              await bloc.runAfterPendingEditorWrites(() async {});
+                              final persisted = await DocumentService()
+                                  .getDocument(documentId: bloc.documentId);
+                              final document = persisted.toNullable();
+                              final source = document == null ? null
+                                  : buildSyncedSourceSnapshot(document, edit.reference.blockId);
+                              if (!_isCurrentSource(generation, epoch) ||
+                                  !await _verifySourceAccess() ||
+                                  syncedPlainText(source) != proposed) {
+                                failure = 'notionUi.syncedBlockEditNotVerified';
+                              }
+                            } else if (result != SamePageSyncedEditResult.unchanged) {
+                              failure = switch (result) {
+                                SamePageSyncedEditResult.invalid =>
+                                  'notionUi.syncedBlockEditInvalid',
+                                SamePageSyncedEditResult.unavailable =>
+                                  'notionUi.syncedBlockEditUnavailable',
+                                _ => 'notionUi.syncedBlockEditConflict',
+                              };
+                            }
+                          }
+                        }
+                      } catch (_) {
+                        failure = attemptedMutation
+                            ? 'notionUi.syncedBlockEditNotVerified'
+                            : 'notionUi.syncedBlockEditUnavailable';
+                      }
+                      if (!dialogContext.mounted) return;
+                      if (failure == null) {
+                        Navigator.of(dialogContext).pop();
+                      } else {
+                        setDialogState(() { saving = false; errorKey = failure; });
+                      }
+                    },
+                    child: Text('notionUi.syncedBlockEditSave'.tr()),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      } finally {
+        controller.dispose();
+      }
+    } finally {
+      if (mounted) setState(() => _isEditingSource = false);
+    }
   }
 
   Future<void> _detachFromSource(EditorState editorState) async {

@@ -1,5 +1,13 @@
 {
   "notionUi": {
+    "syncedBlockEditLocalText": "Edit synced text",
+    "syncedBlockEditLocalTextHelp": "Edit a plain-text source paragraph on this page. Saving stops if the source changes while you edit. For formatted text or another page, open the source.",
+    "syncedBlockEditClose": "Close",
+    "syncedBlockEditSave": "Save",
+    "syncedBlockEditInvalid": "Only a single plain-text paragraph without line breaks is supported.",
+    "syncedBlockEditUnavailable": "The page or edit access changed. Copy your draft and try again.",
+    "syncedBlockEditConflict": "The source or synced reference changed. Copy your draft and reopen the editor to review the latest version.",
+    "syncedBlockEditNotVerified": "The editor changed, but saving could not be verified. Keep your draft and check the page.",
     "chatSaveUncertain": "The result is uncertain and the page may have changed. Check the page before trying again.",
     "chatSaveAccepted": "The document accepted the insert request. Check the page; local persistence and sync are not confirmed.",
     "chatSaveFailed": "Could not save messages to this page. Check access and try again.",
