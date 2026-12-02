@@ -2019,7 +2019,10 @@
     "previewLoading": "در حال بارگیری پیش‌نمایش صفحه…",
     "previewEmpty": "این صفحه محتوایی ندارد.",
     "previewNoText": "متنی برای پیش‌نمایش در دسترس نیست.",
-    "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست."
+    "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست.",
+    "colorByProperty": "رنگ ردیف‌ها بر اساس",
+    "colorByNone": "بدون رنگ",
+    "colorByPropertyHint": "رنگ گزینهٔ انتخاب‌شده برای ردیف استفاده می‌شود؛ در چندانتخابی، نخستین گزینه به‌کار می‌رود."
   },
   "databaseTimeline": {
     "name": "خط زمانی",

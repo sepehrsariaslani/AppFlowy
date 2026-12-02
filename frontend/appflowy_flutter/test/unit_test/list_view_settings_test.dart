@@ -35,4 +35,35 @@ void main() {
       ListRowDensity.compact,
     );
   });
+
+  test('List color property is persisted independently and can be cleared', () {
+    final settings = const ListViewSettings(
+      rowDensity: ListRowDensity.comfortable,
+      colorFieldId: 'priority-field',
+    );
+    final extra = jsonDecode(listDatabaseViewExtra()) as Map<String, dynamic>;
+    extra[appFlowyListViewSettingsKey] = settings.toJson();
+
+    final restored = ListViewSettings.fromExtra(jsonEncode(extra));
+    expect(restored.rowDensity, ListRowDensity.comfortable);
+    expect(restored.colorFieldId, 'priority-field');
+    expect(
+      restored.copyWith(clearColorFieldId: true).toJson(),
+      {'row_density': 'comfortable'},
+    );
+  });
+
+  test('invalid List color field metadata is ignored', () {
+    final extra = jsonEncode({
+      appFlowyDatabaseViewKindKey: appFlowyListViewKind,
+      appFlowyListViewSettingsKey: {
+        'row_density': 'comfortable',
+        'color_field_id': 42,
+      },
+    });
+
+    final restored = ListViewSettings.fromExtra(extra);
+    expect(restored.rowDensity, ListRowDensity.comfortable);
+    expect(restored.colorFieldId, isNull);
+  });
 }

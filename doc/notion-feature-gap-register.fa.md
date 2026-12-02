@@ -302,7 +302,7 @@
 - Closed access
 - Comment resolution — حل/بازکردن بحث ردیف با فیلتر نمایش بحث‌های حل‌شده؛ استقرار Cloud و بررسی اجرایی باقی است.
 - Comments — بحث ردیف و پاسخ و ویرایش/حذف با ذخیرهٔ پایدار Local و افزونهٔ خصوصی Cloud؛ مجوز مستقل comment-only، نظرگذاری روی بلوک سند و استقرار/تأیید اجرایی باقی‌اند.
-- Conditional color
+- Conditional color — Timeline اکنون رنگ‌بندی براساس property دارد؛ در ۲ دسامبر tint کارت List با یک property از نوع Select/Multi-select per-view اضافه شد و از رنگ option و semantic surface استفاده می‌کند. ruleهای چندگانه/شرطی برای متن، عدد، تاریخ، checkbox، relation/rollup و تعمیم به Board/Calendar/Feed هنوز نیست؛ این گام معادل کامل color rules در Notion نیست. جزئیات و ممیزی تمام viewها در [گزارش parity نماها](notion-view-parity-audit.fa.md).
 - Copy link to block
 
 ### D

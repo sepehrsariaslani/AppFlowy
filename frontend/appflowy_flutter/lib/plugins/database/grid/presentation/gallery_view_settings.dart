@@ -7,6 +7,8 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:universal_platform/universal_platform.dart';
@@ -128,14 +130,66 @@ class _GalleryViewSettingsPopoverState
           final nextSettings = storedSettings is Map
               ? Map<String, dynamic>.from(storedSettings)
               : <String, dynamic>{};
-          nextSettings.addAll(
-            ListViewSettings(rowDensity: rowDensity).toJson(),
-          );
+          nextSettings['row_density'] = rowDensity.name;
           extra[appFlowyListViewSettingsKey] = nextSettings;
         },
       );
       if (!mounted) return;
       if (result.isFailure) throw StateError('List update failed');
+      setState(() {
+        _isSaving = false;
+        _listSettings = ListViewSettings.fromExtra(result.getOrThrow().extra);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _error = _saveFailedMessage;
+      });
+    }
+  }
+
+  Future<void> _saveListColorField(String? fieldId) async {
+    if (_disabled || !_isList) return;
+    final supportedFieldIds = widget
+        .databaseController.fieldController.fieldInfos
+        .where((field) =>
+            field.fieldType == FieldType.SingleSelect ||
+            field.fieldType == FieldType.MultiSelect)
+        .map((field) => field.id)
+        .toSet();
+    if (fieldId != null && !supportedFieldIds.contains(fieldId)) return;
+
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      if (!await _canEdit()) {
+        if (mounted) setState(() => _editable = false);
+        throw StateError('List view is read-only');
+      }
+      final result = await ViewBackendService.updateViewExtra(
+        viewId: widget.databaseController.viewId,
+        update: (extra) {
+          final storedSettings = extra[appFlowyListViewSettingsKey];
+          if (extra.containsKey(appFlowyListViewSettingsKey) &&
+              storedSettings is! Map) {
+            throw const FormatException('Invalid List metadata');
+          }
+          final nextSettings = storedSettings is Map
+              ? Map<String, dynamic>.from(storedSettings)
+              : <String, dynamic>{};
+          if (fieldId == null) {
+            nextSettings.remove('color_field_id');
+          } else {
+            nextSettings['color_field_id'] = fieldId;
+          }
+          extra[appFlowyListViewSettingsKey] = nextSettings;
+        },
+      );
+      if (!mounted) return;
+      if (result.isFailure) throw StateError('List color update failed');
       setState(() {
         _isSaving = false;
         _listSettings = ListViewSettings.fromExtra(result.getOrThrow().extra);
@@ -229,6 +283,11 @@ class _GalleryViewSettingsPopoverState
         .databaseController.fieldController.fieldInfos
         .where((field) => !field.isPrimary)
         .toList();
+    final listColorProperties = availableProperties
+        .where((field) =>
+            field.fieldType == FieldType.SingleSelect ||
+            field.fieldType == FieldType.MultiSelect)
+        .toList();
     final defaultVisiblePropertyIds = availableProperties
         .where((field) => field.visibility?.isVisibleState() ?? false)
         .map((field) => field.id)
@@ -242,6 +301,7 @@ class _GalleryViewSettingsPopoverState
     final matchingProperties = availableProperties
         .where((field) => field.name.toLowerCase().contains(normalizedQuery))
         .toList();
+    final spacing = AppFlowyTheme.of(context).spacing;
     return SizedBox(
       width: widget.useFullWidth ? double.infinity : 300,
       child: ConstrainedBox(
@@ -273,6 +333,43 @@ class _GalleryViewSettingsPopoverState
                               : (_) => _saveListDensity(density),
                         ),
                     ],
+                  ),
+                  SizedBox(height: spacing.m),
+                  DropdownButtonFormField<String>(
+                    value: listColorProperties.any(
+                      (field) => field.id == _listSettings.colorFieldId,
+                    )
+                        ? _listSettings.colorFieldId!
+                        : '',
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'databaseList.colorByProperty'.tr(),
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: '',
+                        child: Text('databaseList.colorByNone'.tr()),
+                      ),
+                      for (final field in listColorProperties)
+                        DropdownMenuItem(
+                          value: field.id,
+                          child: Text(field.name),
+                        ),
+                    ],
+                    onChanged: _disabled || listColorProperties.isEmpty
+                        ? null
+                        : (fieldId) => _saveListColorField(
+                              fieldId == null || fieldId.isEmpty
+                                  ? null
+                                  : fieldId,
+                            ),
+                  ),
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                    child: Text(
+                      'databaseList.colorByPropertyHint'.tr(),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                   const Divider(height: 20),
                 ],

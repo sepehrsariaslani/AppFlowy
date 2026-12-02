@@ -4152,7 +4152,10 @@
     "previewLoading": "Loading page preview…",
     "previewEmpty": "This page has no content.",
     "previewNoText": "No text is available to preview.",
-    "previewUnavailable": "Page preview is unavailable."
+    "previewUnavailable": "Page preview is unavailable.",
+    "colorByProperty": "Color rows by",
+    "colorByNone": "No color",
+    "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
   },
   "databaseTimeline": {
     "name": "Timeline",
