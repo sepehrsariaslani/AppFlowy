@@ -685,6 +685,7 @@ class _ChartPageState extends State<ChartPage> {
                 onChanged: (value) => update(() => draft = draft.copyWith(
                   cumulative: value,
                   stacked: value ? false : draft.stacked,
+                  stackedArea: value ? false : draft.stackedArea,
                 )),
               ),
             if (draft.chartType == DatabaseChartType.bar &&
@@ -696,6 +697,19 @@ class _ChartPageState extends State<ChartPage> {
                 value: draft.stacked,
                 onChanged: (value) => update(() => draft = draft.copyWith(
                   stacked: value,
+                  cumulative: value ? false : draft.cumulative,
+                )),
+              ),
+            if (draft.chartType == DatabaseChartType.line &&
+                (draft.subgroupByFieldId != null ||
+                    (draft.valueFieldId == null ? 1 : 1 + draft.additionalMetrics.length) > 1))
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.stackedArea'.tr()),
+                subtitle: Text('databaseChart.stackedAreaDescription'.tr()),
+                value: draft.stackedArea,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  stackedArea: value,
                   cumulative: value ? false : draft.cumulative,
                 )),
               ),
@@ -1701,6 +1715,8 @@ class _ChartPageState extends State<ChartPage> {
                   showGridLines: _settings.showGridLines,
                   smoothLine: _settings.smoothLine,
                   gradientArea: _settings.gradientArea,
+                  stackedArea: _settings.stackedArea &&
+                      chartType == DatabaseChartType.line,
                   referenceLines: _settings.referenceLines, showValues: _settings.showValues,
                   showDonutTotalInCenter: _settings.showDonutTotalInCenter,
                 );
@@ -3092,6 +3108,9 @@ class _ChartPageState extends State<ChartPage> {
     if (nextSettings.cumulative && nextSettings.stacked) {
       nextSettings = nextSettings.copyWith(cumulative: false);
     }
+    if (nextSettings.cumulative && nextSettings.stackedArea) {
+      nextSettings = nextSettings.copyWith(cumulative: false);
+    }
     final latestState = _latestState;
     if (nextSettings.cumulative && latestState != null &&
         !_canUseCumulativeSettings(
@@ -3398,6 +3417,7 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.visibleDonutPointIndexes,
     required this.chartType,
     this.stacked = false,
+    this.stackedArea = false,
     required this.donutHoleSize,
     required this.colorByValue,
     required this.valueRange,
@@ -3431,6 +3451,7 @@ class _DatabaseChartPainter extends CustomPainter {
   final List<int> visibleDonutPointIndexes;
   final DatabaseChartType chartType;
   final bool stacked;
+  final bool stackedArea;
   final DatabaseChartDonutHoleSize donutHoleSize;
   final bool colorByValue;
   final ({double minimum, double maximum})? valueRange;
@@ -3537,7 +3558,8 @@ class _DatabaseChartPainter extends CustomPainter {
   }
 
   (double, double) _valueRange() {
-    if (stacked && chartType == DatabaseChartType.bar) {
+    if ((stacked && chartType == DatabaseChartType.bar) ||
+        (stackedArea && chartType == DatabaseChartType.line)) {
       var minimum = 0.0;
       var maximum = 0.0;
       for (final point in points) {
@@ -4064,55 +4086,83 @@ class _DatabaseChartPainter extends CustomPainter {
     final plotRect = _verticalPlot(size, top: 20, defaultBottom: 28);
     final (minimum, maximum) = _valueRange();
     _paintGrid(canvas, plotRect, minimum, maximum, size);
-    for (final series in visibleSeriesIndexes) {
-      final color = seriesColors[series] ?? colors[series % colors.length];
-      final runs = <List<Offset>>[];
-      var run = <Offset>[];
-      for (var index = 0; index < points.length; index++) {
-        final value = points[index].values[series];
-        if (value == null) {
-          if (run.isNotEmpty) runs.add(run);
-          run = <Offset>[];
-          continue;
-        }
-        final point = Offset(_categoryX(plotRect, index), _valueY(plotRect, value, minimum, maximum));
-        run.add(point);
-      }
-      if (run.isNotEmpty) runs.add(run);
-      for (final pointsInRun in runs) {
-        if (gradientArea && pointsInRun.length > 1) {
-          final area = Path()..moveTo(pointsInRun.first.dx, _valueY(plotRect, 0, minimum, maximum));
-          area.lineTo(pointsInRun.first.dx, pointsInRun.first.dy);
-          _appendLinePath(area, pointsInRun);
-          area.lineTo(pointsInRun.last.dx, _valueY(plotRect, 0, minimum, maximum));
-          area.close();
-          canvas.save();
-          canvas.clipRect(plotRect);
-          canvas.drawPath(
-            area,
-            Paint()
-              ..shader = LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [color.withValues(alpha: .3), color.withValues(alpha: .015)],
-              ).createShader(plotRect)
-              ..style = PaintingStyle.fill,
-          );
-          canvas.restore();
-        }
-        if (pointsInRun.length == 1) {
-          canvas.drawCircle(pointsInRun.single, 3.5, Paint()..color = color);
-        } else {
-          final path = Path()..moveTo(pointsInRun.first.dx, pointsInRun.first.dy);
-          _appendLinePath(path, pointsInRun);
-          canvas.save();
-          canvas.clipRect(plotRect);
-          canvas.drawPath(path, Paint()..color = color..style = PaintingStyle.stroke
-            ..strokeWidth = 2.5..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
-          for (final dot in pointsInRun) {
-            canvas.drawCircle(dot, 3.5, Paint()..color = color);
+    final stackedLabelValues = stackedArea
+        ? _paintStackedAreaSeries(canvas, plotRect, minimum, maximum)
+        : const <int, List<double?>>{};
+    if (!stackedArea) {
+      for (final series in visibleSeriesIndexes) {
+        final color = seriesColors[series] ?? colors[series % colors.length];
+        final runs = <List<Offset>>[];
+        var run = <Offset>[];
+        for (var index = 0; index < points.length; index++) {
+          final value = points[index].values[series];
+          if (value == null) {
+            if (run.isNotEmpty) runs.add(run);
+            run = <Offset>[];
+            continue;
           }
-          canvas.restore();
+          run.add(
+            Offset(
+              _categoryX(plotRect, index),
+              _valueY(plotRect, value, minimum, maximum),
+            ),
+          );
+        }
+        if (run.isNotEmpty) runs.add(run);
+        for (final pointsInRun in runs) {
+          if (gradientArea && pointsInRun.length > 1) {
+            final area = Path()
+              ..moveTo(
+                pointsInRun.first.dx,
+                _valueY(plotRect, 0, minimum, maximum),
+              )
+              ..lineTo(pointsInRun.first.dx, pointsInRun.first.dy);
+            _appendLinePath(area, pointsInRun);
+            area
+              ..lineTo(
+                pointsInRun.last.dx,
+                _valueY(plotRect, 0, minimum, maximum),
+              )
+              ..close();
+            canvas.save();
+            canvas.clipRect(plotRect);
+            canvas.drawPath(
+              area,
+              Paint()
+                ..shader = LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    color.withValues(alpha: .3),
+                    color.withValues(alpha: .015),
+                  ],
+                ).createShader(plotRect)
+                ..style = PaintingStyle.fill,
+            );
+            canvas.restore();
+          }
+          if (pointsInRun.length == 1) {
+            canvas.drawCircle(pointsInRun.single, 3.5, Paint()..color = color);
+          } else {
+            final path = Path()
+              ..moveTo(pointsInRun.first.dx, pointsInRun.first.dy);
+            _appendLinePath(path, pointsInRun);
+            canvas.save();
+            canvas.clipRect(plotRect);
+            canvas.drawPath(
+              path,
+              Paint()
+                ..color = color
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2.5
+                ..strokeCap = StrokeCap.round
+                ..strokeJoin = StrokeJoin.round,
+            );
+            for (final dot in pointsInRun) {
+              canvas.drawCircle(dot, 3.5, Paint()..color = color);
+            }
+            canvas.restore();
+          }
         }
       }
     }
@@ -4121,12 +4171,16 @@ class _DatabaseChartPainter extends CustomPainter {
         for (var index = 0; index < points.length; index++) {
           final value = points[index].values[series];
           if (value == null) continue;
+          final labelValue = stackedArea
+              ? stackedLabelValues[series]?[index]
+              : value;
+          if (labelValue == null) continue;
           _paintValueLabel(
             canvas,
             formatValue(value),
             Offset(
               _categoryX(plotRect, index),
-              _valueY(plotRect, value, minimum, maximum),
+              _valueY(plotRect, labelValue, minimum, maximum),
             ),
             size: size,
             maxWidth: math.max(1.0, plotRect.width / points.length * .9),
@@ -4137,6 +4191,105 @@ class _DatabaseChartPainter extends CustomPainter {
     }
     _paintCategoryLabels(canvas, plotRect);
     _paintAxisNames(canvas, plotRect, size);
+  }
+
+  Map<int, List<double?>> _paintStackedAreaSeries(
+    Canvas canvas,
+    Rect plotRect,
+    double minimum,
+    double maximum,
+  ) {
+    final positiveTotals = List<double>.filled(points.length, 0);
+    final negativeTotals = List<double>.filled(points.length, 0);
+    final hasAnyValueAtIndex = [
+      for (var index = 0; index < points.length; index++)
+        visibleSeriesIndexes.any((series) =>
+            series < points[index].values.length &&
+            points[index].values[series] != null),
+    ];
+    final labelValues = <int, List<double?>>{};
+    for (final series in visibleSeriesIndexes) {
+      final color = seriesColors[series] ?? colors[series % colors.length];
+      final runs = <List<(Offset, Offset)>>[];
+      var run = <(Offset, Offset)>[];
+      final seriesLabels = List<double?>.filled(points.length, null);
+      for (var index = 0; index < points.length; index++) {
+        if (!hasAnyValueAtIndex[index]) {
+          if (run.isNotEmpty) runs.add(run);
+          run = <(Offset, Offset)>[];
+          continue;
+        }
+
+        final value = series < points[index].values.length
+            ? points[index].values[series]
+            : null;
+        final positiveBase = positiveTotals[index];
+        final negativeBase = negativeTotals[index];
+        late final double lowerValue;
+        late final double upperValue;
+        if (value == null) {
+          lowerValue = positiveBase;
+          upperValue = positiveBase;
+        } else if (value >= 0) {
+          lowerValue = positiveBase;
+          upperValue = positiveBase + value;
+          positiveTotals[index] = upperValue;
+          seriesLabels[index] = (lowerValue + upperValue) / 2;
+        } else {
+          upperValue = negativeBase;
+          lowerValue = negativeBase + value;
+          negativeTotals[index] = lowerValue;
+          seriesLabels[index] = (lowerValue + upperValue) / 2;
+        }
+        run.add((
+          Offset(
+            _categoryX(plotRect, index),
+            _valueY(plotRect, upperValue, minimum, maximum),
+          ),
+          Offset(
+            _categoryX(plotRect, index),
+            _valueY(plotRect, lowerValue, minimum, maximum),
+          ),
+        ));
+      }
+      if (run.isNotEmpty) runs.add(run);
+      labelValues[series] = seriesLabels;
+
+      for (final bands in runs) {
+        final upper = [for (final band in bands) band.$1];
+        final lower = [for (final band in bands) band.$2];
+        if (upper.length == 1) {
+          canvas.drawCircle(upper.single, 3.5, Paint()..color = color);
+          continue;
+        }
+        final area = Path()..moveTo(upper.first.dx, upper.first.dy);
+        _appendLinePath(area, upper);
+        area.lineTo(lower.last.dx, lower.last.dy);
+        _appendLinePath(area, lower.reversed.toList());
+        area.close();
+        final outline = Path()..moveTo(upper.first.dx, upper.first.dy);
+        _appendLinePath(outline, upper);
+        canvas.save();
+        canvas.clipRect(plotRect);
+        canvas.drawPath(
+          area,
+          Paint()
+            ..color = color.withValues(alpha: .28)
+            ..style = PaintingStyle.fill,
+        );
+        canvas.drawPath(
+          outline,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+        canvas.restore();
+      }
+    }
+    return labelValues;
   }
 
   void _appendLinePath(Path path, List<Offset> pointsInRun) {
@@ -4337,6 +4490,7 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.textDirection != textDirection ||
       oldDelegate.labelFontFamily != labelFontFamily ||
       oldDelegate.chartType != chartType ||
+      oldDelegate.stackedArea != stackedArea ||
       oldDelegate.donutHoleSize != donutHoleSize ||
       oldDelegate.colorByValue != colorByValue ||
       oldDelegate.valueRange != valueRange ||

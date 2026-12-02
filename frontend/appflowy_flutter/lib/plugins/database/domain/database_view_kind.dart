@@ -137,6 +137,7 @@ class ChartViewSettings {
     this.colorByValue = false,
     this.cumulative = false,
     this.stacked = false,
+    this.stackedArea = false,
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
     this.horizontal = false,
@@ -267,6 +268,8 @@ class ChartViewSettings {
       colorByValue: settings['color_by_value'] == true,
       cumulative: settings['cumulative'] == true,
       stacked: settings['stacked'] == true && settings['cumulative'] != true,
+      stackedArea: settings['stacked_area'] == true &&
+          settings['cumulative'] != true,
     );
   }
 
@@ -297,6 +300,7 @@ class ChartViewSettings {
   final bool colorByValue;
   final bool cumulative;
   final bool stacked;
+  final bool stackedArea;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
   final bool horizontal;
@@ -348,6 +352,7 @@ class ChartViewSettings {
     bool? colorByValue,
     bool? cumulative,
     bool? stacked,
+    bool? stackedArea,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
     bool? horizontal,
@@ -414,6 +419,7 @@ class ChartViewSettings {
         colorByValue: colorByValue ?? this.colorByValue,
         cumulative: cumulative ?? this.cumulative,
         stacked: stacked ?? this.stacked,
+        stackedArea: stackedArea ?? this.stackedArea,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
         horizontal: horizontal ?? this.horizontal,
@@ -469,6 +475,7 @@ class ChartViewSettings {
         'color_by_value': colorByValue,
         'cumulative': cumulative,
         'stacked': stacked,
+        'stacked_area': stackedArea,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
         'horizontal': horizontal,

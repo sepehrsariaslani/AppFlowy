@@ -4358,6 +4358,8 @@
     "dataLabels": "Data labels",
     "stacked": "Stacked bars",
     "stackedDescription": "Combine series on a shared axis within each category.",
+    "stackedArea": "Stacked area",
+    "stackedAreaDescription": "Fill each line series from the previous series boundary.",
     "subgroupBy": "Split series by",
     "noSubgroup": "No subgroup",
     "subgroupDescription": "Split each metric by up to 50 categories. Remaining categories are combined as Other.",
