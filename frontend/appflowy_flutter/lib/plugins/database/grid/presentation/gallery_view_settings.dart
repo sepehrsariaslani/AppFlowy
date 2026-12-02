@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
@@ -5,6 +6,9 @@ import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/domain/group_service.dart';
+import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -34,17 +38,35 @@ class _GalleryViewSettingsPopoverState
   ListViewSettings _listSettings = const ListViewSettings();
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _groupSummariesLoading = false;
+  bool _groupSummariesFailed = false;
   bool _loaded = false;
   bool _editable = false;
   String _query = '';
   String? _error;
+  List<GroupSummaryPB> _groupSummaries = const [];
+  final Set<String> _savingGroupIds = {};
 
   bool get _disabled => _isSaving || !_loaded || !_editable;
   bool get _isList => isListDatabaseView(widget.databaseController.view);
+  bool get _hasGrouping => widget.databaseController.fieldController.fieldInfos
+      .any((field) => field.isGroupField);
   String get _loadFailedMessage =>
       (_isList ? 'databaseList.loadFailed' : 'databaseGallery.loadFailed').tr();
   String get _saveFailedMessage =>
       (_isList ? 'databaseList.saveFailed' : 'databaseGallery.saveFailed').tr();
+
+  String _groupName(GroupSummaryPB summary) {
+    final group = GroupPB.create()
+      ..fieldId = summary.fieldId
+      ..groupId = summary.groupId
+      ..isDefault = summary.isDefault
+      ..isVisible = summary.isVisible;
+    final name = group.generateGroupName(widget.databaseController);
+    if (name.isNotEmpty) return name;
+    final groupId = summary.groupId.trim();
+    return groupId.isEmpty ? 'databaseGallery.unknownGroup'.tr() : groupId;
+  }
 
   Future<bool> _canEdit() async {
     final id = widget.databaseController.viewId;
@@ -98,12 +120,91 @@ class _GalleryViewSettingsPopoverState
         _loaded = true;
         _isLoading = false;
       });
+      if (_hasGrouping) unawaited(_loadGroupSummaries());
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _error = _loadFailedMessage;
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadGroupSummaries() async {
+    if (!mounted || !_hasGrouping || _groupSummariesLoading) return;
+    if (widget.databaseController.hasUnsupportedGroupConfiguration ||
+        widget.databaseController.hasUnsupportedComputedQuery) {
+      if (mounted) {
+        setState(() {
+          _groupSummariesLoading = false;
+          _groupSummariesFailed = true;
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _groupSummariesLoading = true;
+      _groupSummariesFailed = false;
+    });
+    try {
+      final result = await DatabaseViewBackendService(
+        viewId: widget.databaseController.viewId,
+      ).loadGroupSummaries();
+      if (!mounted) return;
+      result.fold(
+        (summaries) => setState(() {
+          _groupSummaries = summaries.items;
+          _groupSummariesLoading = false;
+          _groupSummariesFailed = false;
+        }),
+        (_) => setState(() {
+          _groupSummariesLoading = false;
+          _groupSummariesFailed = true;
+        }),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _groupSummariesLoading = false;
+        _groupSummariesFailed = true;
+      });
+    }
+  }
+
+  Future<void> _setGroupVisibility(
+    GroupSummaryPB summary,
+    bool isVisible,
+  ) async {
+    if (_disabled ||
+        summary.isDefault ||
+        !_savingGroupIds.add(summary.groupId)) {
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      if (!await _canEdit()) {
+        if (mounted) setState(() => _editable = false);
+        throw StateError('Gallery group is read-only');
+      }
+      final result = await GroupBackendService(
+        widget.databaseController.viewId,
+      ).updateGroup(groupId: summary.groupId, visible: isVisible);
+      if (!mounted) return;
+      if (result.isFailure) throw StateError('Group visibility update failed');
+      await _loadGroupSummaries();
+    } catch (_) {
+      if (mounted) setState(() => _error = _saveFailedMessage);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _savingGroupIds.remove(summary.groupId);
+          _isSaving = false;
+        });
+      }
     }
   }
 
@@ -520,6 +621,62 @@ class _GalleryViewSettingsPopoverState
                   const Divider(height: 20),
                 ],
                 if (isGrouped) ...[
+                  Text(
+                    'databaseGallery.groupVisibility'.tr(),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  if (_groupSummariesLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Center(
+                        child: CircularProgressIndicator.adaptive(),
+                      ),
+                    )
+                  else if (_groupSummariesFailed)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(top: spacing.xs),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'databaseGallery.groupsLoadFailed'.tr(),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _loadGroupSummaries,
+                            child: Text('databaseGallery.retryGroupLoad'.tr()),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    for (final summary
+                        in _groupSummaries.where((group) => !group.isDefault))
+                      CheckboxListTile.adaptive(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          _groupName(summary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        secondary: _savingGroupIds.contains(summary.groupId)
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator.adaptive(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text('${summary.rowCount}'),
+                        value: summary.isVisible,
+                        onChanged: _disabled || _groupSummariesLoading
+                            ? null
+                            : (visible) => _setGroupVisibility(
+                                  summary,
+                                  visible ?? false,
+                                ),
+                      ),
                   CheckboxListTile.adaptive(
                     dense: true,
                     contentPadding: EdgeInsets.zero,

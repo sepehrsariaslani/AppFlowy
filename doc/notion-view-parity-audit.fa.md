@@ -1,7 +1,7 @@
 # ممیزی نماهای دیتابیس AppFlowy در برابر Notion
 
 تاریخ ممیزی: ۲ دسامبر ۲۰۲۶
-مبنای محلی: `origin/main` در `7f4d0d1`؛ شواهد کد و وضعیت‌ها از کاتالوگ ۳۲۶تایی و roadmap همین checkout گرفته شده‌اند.
+مبنای محلی: `origin/main=33e8292`؛ subtree مربوط به `frontend/appflowy_flutter` با `f225933` یکسان است، پس تفاوت تازهٔ monorepo وب/Cloud/Collab شواهد Flutter این ممیزی را عوض نکرده است. وضعیت‌ها از کاتالوگ ۳۲۶تایی و roadmap همین checkout گرفته شده‌اند.
 
 ## نماها و وضعیت فعلی
 
@@ -13,7 +13,7 @@ Notion تنظیمات view را per-view نگه می‌دارد و برای layo
 | Board | گروه‌بندی کارت‌ها، تنظیم property و انتخاب چند کارت دارد. | layout و query هنوز در بخش‌هایی Grid-backed است؛ color rules عمومی و QA بازند. |
 | Calendar | view تاریخ‌محور، تنظیم هفته و property کارت دارد؛ agenda موبایل از رویدادهای واقعی می‌آید. | Calendar یکپارچهٔ چندمنبعی و conditional color عمومی ندارد؛ چرخهٔ route و دسترسی نیازمند QA است. |
 | Timeline | بازهٔ شروع/پایان، مقیاس، جابه‌جایی/تغییر بازه، گروه و رنگ بر اساس property دارد. | مدل بومی database-wide و برخی گروه‌بندی/وابستگی‌ها و QA بازند. |
-| List | view فشردهٔ Grid-backed، density، property visibility، بازشدن صفحه و excerpt متن بدنه دارد. این commit رنگ ردیف را از گزینهٔ Select/Multi-select per-view می‌گیرد. | native List و conditional color عمومی با ruleهای چندگانه/انواع property بیشتر هنوز نیستند. |
+| List | view فشردهٔ Grid-backed، density، property visibility، بازشدن صفحه، excerpt متن بدنه و کنترل نمایش گروه‌های دارای مقدار در popover دارد. این commit رنگ ردیف را از گزینهٔ Select/Multi-select per-view می‌گیرد. | native List و conditional color عمومی با ruleهای چندگانه/انواع property بیشتر هنوز نیستند؛ `DatabasePB.rows` نیز همچنان eager-load است. |
 | Gallery | کارت کوچک/متوسط/بزرگ، cover، preview و property visibility دارد. | مدل native و preview کامل بلوک/رسانه و QA بازند. |
 | Chart | bar/line/donut/number، حداکثر چهار سری، filterهای تودرتو، grouped/stacked Bar و بازه‌های تاریخ با شکاف‌های خالی دارد. | subgroup دوویژگی، محور زمان با فاصلهٔ متناسب، بازهٔ تاریخ دلخواه، property محاسباتی و کنترل‌های تحلیلی بیشتر بازند. |
 | Dashboard | کارت‌های مستقل با منبع view و layout واکنش‌گرا دارد. | filter سراسری و ترکیب کامل چند منبع در یک ویجت هنوز نیست. |

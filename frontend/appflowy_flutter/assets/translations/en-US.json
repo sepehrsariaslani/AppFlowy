@@ -4212,6 +4212,8 @@
     "previewMode_image": "Page image",
     "imagePreviewHint": "Shows the first visible image in the preview area, or text if none is found.",
     "searchProperties": "Search properties",
+    "groupVisibility": "Group visibility",
+    "unknownGroup": "Unnamed group",
     "showUngrouped": "Show ungrouped items",
     "groupsLoadFailed": "Could not load groups for this view.",
     "retryGroupLoad": "Reload groups",

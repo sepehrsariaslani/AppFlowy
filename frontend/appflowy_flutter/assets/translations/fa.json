@@ -2509,6 +2509,8 @@
     "previewMode_image": "تصویر صفحه",
     "imagePreviewHint": "اولین تصویر قابل نمایش در پیش‌نمایش، یا در نبود آن متن صفحه نمایش داده می‌شود.",
     "searchProperties": "جست‌وجوی ویژگی‌ها",
+    "groupVisibility": "نمایش گروه‌ها",
+    "unknownGroup": "گروه بدون نام",
     "showUngrouped": "نمایش موارد بدون گروه",
     "groupsLoadFailed": "بارگیری گروه‌های این نما انجام نشد.",
     "retryGroupLoad": "بارگیری دوبارهٔ گروه‌ها",
