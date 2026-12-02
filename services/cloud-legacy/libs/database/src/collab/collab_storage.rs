@@ -14,6 +14,23 @@ pub const COLLAB_SNAPSHOT_LIMIT: i64 = 30;
 pub const SNAPSHOT_PER_HOUR: i64 = 6;
 pub type AppResult<T, E = AppError> = core::result::Result<T, E>;
 
+/// Captured before snapshot replay, not immediately before upload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapshotWriteCondition {
+  Legacy,
+  Missing,
+  Revision(i64),
+}
+
+impl SnapshotWriteCondition {
+  pub fn from_revision(revision: Option<i64>) -> Self {
+    match revision {
+      Some(revision) => Self::Revision(revision),
+      None => Self::Missing,
+    }
+  }
+}
+
 #[derive(Clone)]
 pub enum GetCollabOrigin {
   User { uid: i64 },
@@ -32,6 +49,30 @@ impl From<i64> for GetCollabOrigin {
 /// Implementors of this trait should provide the actual storage logic, be it in-memory, file-based, database-backed, etc.
 #[async_trait]
 pub trait CollabStore: Send + Sync + 'static {
+  /// Legacy implementations keep their existing behavior. A reference-aware
+  /// store returns a database condition that must survive the entire replay.
+  async fn snapshot_write_condition(
+    &self,
+    _workspace_id: &Uuid,
+    _object_id: &Uuid,
+    _collab_type: CollabType,
+  ) -> AppResult<SnapshotWriteCondition> {
+    Ok(SnapshotWriteCondition::Legacy)
+  }
+
+  async fn upsert_snapshot(
+    &self,
+    workspace_id: Uuid,
+    uid: &i64,
+    params: CollabParams,
+    condition: SnapshotWriteCondition,
+  ) -> AppResult<()> {
+    if condition != SnapshotWriteCondition::Legacy {
+      return Err(AppError::Internal(anyhow::anyhow!("Snapshot revision is not supported by this store")));
+    }
+    self.upsert_collab(workspace_id, uid, params).await
+  }
+
   async fn upsert_collab(
     &self,
     workspace_id: Uuid,

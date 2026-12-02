@@ -154,3 +154,15 @@ parser، بازپخش محدود، candidate و نقش workspace در یک مس�
 ## انتخاب منبع ذخیرهٔ ثبت‌شده
 
 خواندن تک‌موردی و گروهی disk اکنون ردیف PostgreSQL را با workspace/object/partition مقدم می‌داند؛ S3 فقط برای placeholder و پس از بازخوانی ردیف پذیرفته می‌شود. حذف دیرهنگام کلید mutable در bulk inline متوقف شده است؛ فایل قدیمی عمداً باقی می‌ماند. timestamp یکسان تضمین نسل نیست؛ migration خواننده‌ها، کلید immutable و pointer اتمیک، bulk upload/commit، cache، fencing، GC، ACL و QA بازند. سه تست واحد اضافه شدند ولی اجرا نشدند؛ build انجام نشده است.
+
+## مرجع نسخه‌دار و cache ثبت‌نشده
+
+مرجع UUID و revision در PostgreSQL با migration افزایشی اضافه شدند. خواندن disk و import مرجع را مصرف می‌کند؛ نوشتن نسخه‌دار در single/bulk/batch پشت flag خاموش قرار دارد. CAS revision فقط پنجرهٔ upload تا ثبت را پوشش می‌دهد، نه snapshot قدیمی پیش از مشاهدهٔ revision، lease یا cursor. فعال‌سازی production/نصب مختلط و rollback تأیید نشده است. batch cache فقط موارد commit‌شده، import cache پس از commit و وب readback واقعی تنظیمات را استفاده می‌کنند. قرارداد ACL/قفل و endpoint، پاک‌سازی و cache revision همچنان بازند؛ هیچ تست/build اجرا نشد.
+
+## شرط پیش از بازپخش snapshot
+
+در حالت آزمایشی versioned، Missing/Revision پیش از بازپخش گرفته و تا ثبت SQL حمل می‌شود. XDEL این مسیر عمداً متوقف است؛ XTRIM، نسل stream، lease مستقل و ACL هنوز بازند. existence از PostgreSQL و حذف با workspace scope انجام می‌شود؛ GC نسخه‌دار باز است. سه آزمون SQL و چهار آزمون واحد موجودند اما اجرا نشده‌اند. نسخهٔ production فعال نشود.
+
+## بازبینی revision و سازگاری metadata
+
+revision با sequence سراسری و بدون backfill محتوای legacy اختصاص می‌یابد؛ بازساخت ردیف revision را تکرار نمی‌کند. helper مشترک رفتار open_mode/side_peek در مسیر واقعی List وب مصرف می‌شود و آزمون Jest افزوده شد؛ تست و build اجرا نشده‌اند. flag آزمایشی همچنان خاموش است.

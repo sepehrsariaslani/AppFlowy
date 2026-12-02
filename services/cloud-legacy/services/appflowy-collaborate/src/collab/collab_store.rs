@@ -18,6 +18,7 @@ use collab_rt_entity::ClientCollabMessage;
 use collab_rt_protocol::validate_encode_collab;
 use database::collab::{
   insert_into_af_collab_bulk_for_user, AppResult, CollabMetadata, CollabStore, GetCollabOrigin,
+  SnapshotWriteCondition,
 };
 use database_entity::dto::{
   AFAccessLevel, AFSnapshotMeta, AFSnapshotMetas, CollabParams, InsertSnapshotParams,
@@ -149,6 +150,26 @@ impl CollabStoreImpl {
 
 #[async_trait]
 impl CollabStore for CollabStoreImpl {
+  async fn snapshot_write_condition(
+    &self,
+    workspace_id: &Uuid,
+    object_id: &Uuid,
+    collab_type: CollabType,
+  ) -> AppResult<SnapshotWriteCondition> {
+    self.cache.snapshot_write_condition(workspace_id, object_id, collab_type).await
+  }
+
+  async fn upsert_snapshot(
+    &self,
+    workspace_id: Uuid,
+    uid: &i64,
+    params: CollabParams,
+    condition: SnapshotWriteCondition,
+  ) -> AppResult<()> {
+    self.check_or_update_permission(uid, &workspace_id, &params.object_id).await?;
+    self.cache.upsert_snapshot(&workspace_id, uid, params, condition).await
+  }
+
   async fn upsert_collab(
     &self,
     workspace_id: Uuid,
@@ -195,9 +216,9 @@ impl CollabStore for CollabStoreImpl {
     }
 
     let pending = PendingCollabWrite::new(workspace_id, *uid, params);
-    if let Err(e) = self.queue.send(pending).await {
-      error!("Failed to queue insert collab doc state: {}", e);
-    }
+    self.queue.send(pending).await.map_err(|e| {
+      AppError::Internal(anyhow!("Failed to queue insert collab doc state: {}", e))
+    })?;
     Ok(())
   }
 

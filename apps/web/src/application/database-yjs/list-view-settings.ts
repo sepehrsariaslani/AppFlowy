@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 
 import { APP_EVENTS } from '@/application/constants';
 import { useDatabaseContext } from '@/application/database-yjs/context';
+import { resolveListOpenMode, type ListPageOpenMode } from '@/application/database-yjs/list-open-mode';
 import { EventType, on } from '@/application/session/event';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import type { View, ViewExtra } from '@/application/types';
 
 export type ListRowDensity = 'compact' | 'comfortable';
 export type ListCardPreviewMode = 'none' | 'cover' | 'content' | 'image';
-export type ListPageOpenMode = 'center' | 'side' | 'fullPage';
+export type { ListPageOpenMode } from '@/application/database-yjs/list-open-mode';
 
 export interface ListViewSettings {
   rowDensity: ListRowDensity;
@@ -96,15 +97,14 @@ function parseListViewSettings(extra: ViewExtra | null | undefined, locked = fal
     (rawProperties === undefined || (Array.isArray(rawProperties) && rawProperties.every((id) => typeof id === 'string')));
   const rawDensity = settings.row_density;
   const rawPreview = settings.card_preview;
+  const openMode = resolveListOpenMode(gallery);
 
   return {
     rowDensity: rawDensity === 'comfortable' ? 'comfortable' : 'compact',
     propertySelectionAvailable: validProperties,
     settingsEditable: !locked,
     ...(validProperties && Array.isArray(rawProperties) ? { visiblePropertyIds: rawProperties as string[] } : {}),
-    ...(gallery?.open_mode === 'center' || gallery?.open_mode === 'side' || gallery?.open_mode === 'fullPage'
-      ? { openMode: gallery.open_mode as ListPageOpenMode }
-      : typeof gallery?.open_mode !== 'string' && gallery?.side_peek === true ? { openMode: 'side' as const } : {}),
+    ...(openMode ? { openMode } : {}),
     cardPreview:
       rawPreview === 'none' || rawPreview === 'cover' || rawPreview === 'image' || rawPreview === 'content'
         ? rawPreview
@@ -263,17 +263,21 @@ export function useUpdateListViewSettings() {
     if (!loadViewMeta || !updatePage || !viewId || !workspaceId) throw new Error('List settings are unavailable');
     const witness = captureTokenSession();
     const expectedEpoch = accessEpoch.current;
+    const expectedSourceId = current.current.dataSource?.id ?? 'live';
     const assertCurrent = () => {
       const state = current.current;
       if (!mounted.current || accessEpoch.current !== expectedEpoch || !isTokenSessionCurrent(witness) ||
-          state.viewId !== viewId || state.workspaceId !== workspaceId || state.readOnly || state.canWrite === false || state.dataSource?.type === 'history') {
+          state.viewId !== viewId || state.workspaceId !== workspaceId ||
+          (state.dataSource?.id ?? 'live') !== expectedSourceId ||
+          state.readOnly || state.canWrite === false || state.dataSource?.type === 'history') {
         throw new Error('List settings access changed');
       }
     };
     assertCurrent();
     const queueKey = JSON.stringify([workspaceId, viewId]);
     // The display store also includes the data source to isolate history.
-    const displayStore = storeFor(JSON.stringify([witness.generation, witness.userId, workspaceId, viewId, 'live']));
+    const sourceId = current.current.dataSource?.id ?? 'live';
+    const displayStore = storeFor(JSON.stringify([witness.generation, witness.userId, workspaceId, viewId, sourceId]));
     const previous = updateQueues.get(queueKey) ?? Promise.resolve();
     const next = previous.catch(() => undefined).then(async () => {
       assertCurrent();
@@ -335,8 +339,19 @@ export function useUpdateListViewSettings() {
       };
       await updatePage(viewId, { name: latest.name, extra });
       assertCurrent();
-      const parsed = parseListViewSettings(extra);
-      if (displayStore.getRevision() === revision) displayStore.set(parsed);
+      // Read back authoritative metadata rather than publishing submitted
+      // data as if the server had atomically accepted the whole extra.
+      try {
+        const saved = await loadViewMeta(viewId, undefined, { authoritative: true });
+        assertCurrent();
+        if (!saved || saved.view_id !== viewId || (saved.workspace_id && saved.workspace_id !== workspaceId)) {
+          throw new Error('List settings readback is unavailable');
+        }
+        if (displayStore.getRevision() === revision) displayStore.set(parseListViewSettings(saved.extra, saved.is_locked));
+      } catch (error) {
+        if (displayStore.getRevision() === revision) displayStore.invalidate();
+        throw error;
+      }
     });
     updateQueues.set(queueKey, next);
     try {

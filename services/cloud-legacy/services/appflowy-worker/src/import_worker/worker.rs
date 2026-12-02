@@ -17,7 +17,9 @@ use collab_importer::imported_collab::ImportType;
 use collab_importer::notion::page::CollabResource;
 use collab_importer::notion::NotionImporter;
 use collab_importer::util::FileId;
-use database::collab::{insert_into_af_collab_bulk_for_user, select_blob_from_af_collab};
+use database::collab::{
+  insert_into_af_collab_bulk_for_user, select_collab_storage_record, versioned_collab_key,
+};
 use database::resource_usage::{insert_blob_metadata_bulk, BulkInsertMeta};
 use database::workspace::{
   delete_from_workspace, select_import_task, select_workspace_database_storage_id,
@@ -1003,32 +1005,7 @@ async fn process_unzip_file(
       ))
     })?;
 
-    match w_database_collab.encode_to_bytes() {
-      Ok(bytes) => {
-        if let Err(err) = redis_client
-          .set_ex::<String, Vec<u8>, Value>(
-            encode_collab_key(w_database_id.to_string()),
-            bytes,
-            2592000, // WorkspaceDatabase => 1 month
-          )
-          .await
-        {
-          warn!(
-            "[Import] Failed to insert workspace database to Redis: {}",
-            err
-          );
-        }
-      },
-      Err(err) => warn!(
-        "[Import] Failed to encode workspace database collab payload: {}",
-        err
-      ),
-    }
-
-    trace!(
-      "[Import]: {} did encode workspace database collab",
-      import_task.workspace_id
-    );
+    // Do not publish uncommitted import data into Redis.
     let w_database_collab_params = CollabParams {
       object_id: w_database_id,
       collab_type: CollabType::WorkspaceDatabase,
@@ -1054,22 +1031,7 @@ async fn process_unzip_file(
     .encode_collab_v1(|collab| CollabType::Folder.validate_require_data(collab))
     .map_err(|err| ImportError::Internal(err.into()))?;
 
-  match folder_collab.encode_to_bytes() {
-    Ok(bytes) => {
-      if let Err(err) = redis_client
-        .set_ex::<String, Vec<u8>, Value>(
-          encode_collab_key(&import_task.workspace_id),
-          bytes,
-          604800, // Folder => 1 week
-        )
-        .await
-      {
-        warn!("[Import] Failed to insert folder collab to Redis: {}", err);
-      }
-    },
-    Err(err) => warn!("[Import] Failed to encode folder collab payload: {}", err),
-  }
-
+  // Publish neither folder nor workspace database until the transaction commits.
   let folder_collab_params = CollabParams {
     object_id: workspace_id,
     collab_type: CollabType::Folder,
@@ -1191,13 +1153,14 @@ async fn process_unzip_file(
     ))
   });
 
-  if result.is_err() {
-    let _: RedisResult<Value> = redis_client.del(encode_collab_key(w_database_id)).await;
-    let _: RedisResult<Value> = redis_client
-      .del(encode_collab_key(&import_task.workspace_id))
-      .await;
-
-    return result;
+  result?;
+  // Invalidate only after a confirmed commit. Readers reload committed disk
+  // data instead of consuming the old pre-commit, unversioned cache payload.
+  for oid in [w_database_id.to_string(), import_task.workspace_id.to_string()] {
+    let invalidation: RedisResult<Value> = redis_client.del(encode_collab_key(oid)).await;
+    if let Err(err) = invalidation {
+      warn!("[Import] Failed to invalidate committed collab cache: {}", err);
+    }
   }
 
   // 9. after inserting all collabs, upload all files to S3
@@ -1361,35 +1324,50 @@ async fn get_encode_collab_from_bytes(
   pg_pool: &PgPool,
   s3: &Arc<dyn S3Client>,
 ) -> Result<EncodedCollab, ImportError> {
-  let key = collab_key(workspace_id, object_id);
-  match s3.get_blob_stream(&key).await {
-    Ok(mut resp) => {
-      let mut buf = Vec::with_capacity(resp.content_length.unwrap_or(1024) as usize);
-      resp
-        .stream
-        .read_to_end(&mut buf)
-        .await
-        .map_err(|err| ImportError::Internal(err.into()))?;
-      let decompressed = zstd::decode_all(&*buf).map_err(|e| ImportError::Internal(e.into()))?;
+  let initial = select_collab_storage_record(pg_pool, workspace_id, collab_type, object_id)
+    .await
+    .map_err(|err| ImportError::Internal(err.into()))?;
+  if initial.deleted_at.is_some() {
+    return Err(ImportError::Internal(anyhow!("Import collab is deleted")));
+  }
+  if !initial.blob.is_empty() {
+    return EncodedCollab::decode_from_bytes(&initial.blob)
+      .map_err(|err| ImportError::Internal(err.into()));
+  }
+  let key = match initial.s3_version {
+    Some(version) => versioned_collab_key(workspace_id, object_id, &version),
+    None => collab_key(workspace_id, object_id),
+  };
+  let external = async {
+    let mut response = s3.get_blob_stream(&key).await?;
+    let mut bytes = Vec::new();
+    response.stream.read_to_end(&mut bytes).await
+      .map_err(|err| ImportError::Internal(err.into()))?;
+    let decoded = zstd::decode_all(&*bytes).map_err(|err| ImportError::Internal(err.into()))?;
+    if initial.s3_version.is_some() {
+      EncodedCollab::decode_from_bytes(&decoded).map_err(|err| ImportError::Internal(err.into()))
+    } else {
       Ok(EncodedCollab {
         state_vector: Default::default(),
-        doc_state: decompressed.into(),
+        doc_state: decoded.into(),
         version: EncoderVersion::V1,
       })
-    },
-    Err(WorkerError::RecordNotFound(_)) => {
-      // fallback to postgres
-      let (_, bytes) = select_blob_from_af_collab(pg_pool, collab_type, object_id)
-        .await
-        .map_err(|err| ImportError::Internal(err.into()))?;
-
-      Ok(
-        EncodedCollab::decode_from_bytes(&bytes)
-          .map_err(|err| ImportError::Internal(err.into()))?,
-      )
-    },
-    Err(err) => Err(err.into()),
+    }
+  }.await;
+  let current = select_collab_storage_record(pg_pool, workspace_id, collab_type, object_id)
+    .await
+    .map_err(|err| ImportError::Internal(err.into()))?;
+  if current.deleted_at.is_some() {
+    return Err(ImportError::Internal(anyhow!("Import collab is deleted")));
   }
+  if !current.blob.is_empty() {
+    return EncodedCollab::decode_from_bytes(&current.blob)
+      .map_err(|err| ImportError::Internal(err.into()));
+  }
+  if !initial.same_external_revision(&current) {
+    return Err(ImportError::Internal(anyhow!("Import collab storage changed during read")));
+  }
+  external
 }
 
 /// Ensure the consumer group exists, if not, create it.

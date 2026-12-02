@@ -8,8 +8,9 @@ use chrono::{DateTime, Utc};
 use collab::entity::{EncodedCollab, EncoderVersion};
 use collab_entity::CollabType;
 use database::collab::{
-  insert_into_af_collab, insert_into_af_collab_bulk_for_user, is_collab_exists,
-  select_collab_storage_record, select_collabs_created_since, AppResult,
+  collab_write_revision, insert_into_af_collab, insert_into_af_collab_bulk_for_user,
+  select_collab_storage_record, select_collabs_created_since, versioned_collab_key,
+  write_versioned_collab, AppResult, CollabStorageRecord, SnapshotWriteCondition,
 };
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database::file::{BucketClient, ResponseBlob};
@@ -39,6 +40,14 @@ pub struct CollabDiskCache {
 }
 
 impl CollabDiskCache {
+  /// Deployment gate, OFF by default. Never enable with legacy readers or
+  /// writers, or before rehearsing migration/rollback and stream recovery.
+  pub(crate) fn versioned_writes_enabled() -> bool {
+    std::env::var("APPFLOWY_EXPERIMENTAL_VERSIONED_COLLAB_STORAGE")
+      .ok()
+      .as_deref() == Some("true")
+  }
+
   pub fn new(
     thread_pool: Arc<ThreadPoolNoAbort>,
     pg_pool: PgPool,
@@ -56,14 +65,73 @@ impl CollabDiskCache {
   }
 
   pub async fn is_exist(&self, workspace_id: &Uuid, object_id: &Uuid) -> AppResult<bool> {
-    let dir = collab_key_prefix(workspace_id, object_id);
-    let resp = self.s3.list_dir(&dir, 1).await?;
-    if resp.is_empty() {
-      // fallback to Postgres
-      Ok(is_collab_exists(object_id, &self.pg_pool).await?)
-    } else {
-      Ok(true)
+    // An unreferenced S3 upload does not prove a collab exists. A tombstone
+    // remains an existing identity, so callers cannot recreate its ACL.
+    let workspace: Option<Uuid> = sqlx::query_scalar(
+      "SELECT workspace_id FROM af_collab WHERE oid = $1",
+    )
+    .bind(object_id)
+    .fetch_optional(&self.pg_pool)
+    .await?;
+    match workspace {
+      None => Ok(false),
+      Some(owner) if owner == *workspace_id => Ok(true),
+      Some(_) => Err(AppError::Internal(anyhow!("Collab workspace scope conflict"))),
     }
+  }
+
+  pub async fn snapshot_write_condition(
+    &self,
+    workspace_id: &Uuid,
+    object_id: &Uuid,
+    collab_type: CollabType,
+  ) -> AppResult<SnapshotWriteCondition> {
+    if !Self::versioned_writes_enabled() {
+      return Ok(SnapshotWriteCondition::Legacy);
+    }
+    let revision = collab_write_revision(
+      &self.pg_pool, workspace_id, object_id, &collab_type, true,
+    ).await?;
+    Ok(SnapshotWriteCondition::from_revision(revision))
+  }
+
+  pub async fn upsert_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    uid: &i64,
+    params: CollabParams,
+    condition: SnapshotWriteCondition,
+  ) -> AppResult<()> {
+    if condition == SnapshotWriteCondition::Legacy {
+      if Self::versioned_writes_enabled() {
+        return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
+      }
+      return self.upsert_collab(workspace_id, uid, params).await;
+    }
+    if !Self::versioned_writes_enabled() {
+      return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
+    }
+
+    let expected = match condition {
+      SnapshotWriteCondition::Missing => None,
+      SnapshotWriteCondition::Revision(revision) => Some(revision),
+      SnapshotWriteCondition::Legacy => unreachable!(),
+    };
+    let mut tx = self.pg_pool.begin().await?;
+    let current = collab_write_revision(
+      tx.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
+    ).await?;
+    if current != expected {
+      return Err(AppError::Internal(anyhow!("Snapshot base changed during replay")));
+    }
+    Self::write_versioned_with_transaction(
+      workspace_id, uid, params, &mut tx, self.s3.clone(),
+      self.s3_collab_threshold, &self.metrics, expected,
+    ).await?;
+    tokio::time::timeout(Duration::from_secs(10), tx.commit())
+      .await
+      .map_err(|_| AppError::Internal(anyhow!("Snapshot commit outcome is unknown")))??;
+    Ok(())
   }
 
   pub async fn upsert_collab(
@@ -117,6 +185,20 @@ impl CollabDiskCache {
     s3_collab_threshold: usize,
     metrics: &CollabMetrics,
   ) -> AppResult<()> {
+    if Self::versioned_writes_enabled() {
+      let expected = collab_write_revision(
+        transaction.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
+      ).await?;
+      return Self::write_versioned_with_transaction(
+        workspace_id, uid, params, transaction, s3, s3_collab_threshold, metrics, expected,
+      ).await;
+    }
+
+    // Reject scope collisions or versioned rows before touching the legacy
+    // mutable S3 key. A mixed old-binary deployment is still unsupported.
+    collab_write_revision(
+      transaction.deref_mut(), workspace_id, &params.object_id, &params.collab_type, false,
+    ).await?;
     let key = collab_key(workspace_id, &params.object_id);
     if params.encoded_collab_v1.len() > s3_collab_threshold {
       // put collab into S3
@@ -133,6 +215,42 @@ impl CollabDiskCache {
 
     insert_into_af_collab(transaction, uid, workspace_id, &params).await?;
     Ok(())
+  }
+
+  async fn write_versioned_with_transaction(
+    workspace_id: &Uuid,
+    uid: &i64,
+    mut params: CollabParams,
+    transaction: &mut Transaction<'_, sqlx::Postgres>,
+    s3: AwsS3BucketClientImpl,
+    s3_collab_threshold: usize,
+    metrics: &CollabMetrics,
+    expected: Option<i64>,
+  ) -> AppResult<()> {
+    // Match the legacy path's validation before selecting an external blob.
+    // Preserve the full encoder payload rather than re-encoding it.
+    if params.encoded_collab_v1.is_empty() {
+      return Err(AppError::Internal(anyhow!("Cannot save an empty collab payload")));
+    }
+    let version = if params.encoded_collab_v1.len() > s3_collab_threshold {
+      EncodedCollab::decode_from_bytes(&params.encoded_collab_v1)
+        .map_err(|err| AppError::Internal(err.into()))?;
+      let version = Uuid::new_v4();
+      let key = versioned_collab_key(workspace_id, &params.object_id, &version);
+      // Keep the entire EncodedCollab, including encoder version and vector.
+      // Retry only the exact bytes under this upload's unique key.
+      let compressed = zstd::encode_all(
+        params.encoded_collab_v1.as_ref(), ZSTD_COMPRESSION_LEVEL,
+      )?;
+      Self::put_compressed_with_retries(s3, key, compressed.into(), 3).await?;
+      params.encoded_collab_v1 = Bytes::new();
+      metrics.s3_write_collab_count.inc();
+      Some(version)
+    } else {
+      metrics.pg_write_collab_count.inc();
+      None
+    };
+    write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await
   }
 
   #[instrument(level = "trace", skip_all)]
@@ -238,26 +356,38 @@ impl CollabDiskCache {
     workspace_id: &Uuid,
     query: QueryCollab,
   ) -> Result<(Rid, EncodedCollab), AppError> {
-    let (updated_at, data) = self.read_storage_record(workspace_id, &query).await?;
-    if !data.is_empty() {
-      return self.decode_postgres_snapshot(updated_at, data).await;
+    let initial = self.read_storage_record(workspace_id, &query).await?;
+    if !initial.blob.is_empty() {
+      return self.decode_postgres_snapshot(initial.updated_at, initial.blob).await;
     }
 
-    // Only a committed, non-deleted placeholder may select legacy S3.
-    // The key is mutable; a second read detects observable transitions,
-    // but does not prove that S3 belongs to this PostgreSQL revision.
-    let key = collab_key(workspace_id, &query.object_id);
-    let s3_result = Self::get_collab_from_s3(&self.s3, key).await;
-    let (current_updated_at, current_data) =
-      self.read_storage_record(workspace_id, &query).await?;
-
-    if let Some(data) = resolve_s3_read(&updated_at, &current_updated_at, current_data)? {
-      return self.decode_postgres_snapshot(current_updated_at, data).await;
+    let s3_result = match initial.s3_version {
+      Some(version) => self.read_versioned_s3(workspace_id, &query.object_id, &version).await,
+      None => Self::get_collab_from_s3(&self.s3, collab_key(workspace_id, &query.object_id)).await,
+    };
+    let current = self.read_storage_record(workspace_id, &query).await?;
+    if !current.blob.is_empty() {
+      return self.decode_postgres_snapshot(current.updated_at, current.blob).await;
     }
-
+    if !initial.same_external_revision(&current) {
+      return Err(AppError::Internal(anyhow!("Collab storage changed during S3 read; retry the read")));
+    }
     let result = s3_result?;
     self.metrics.s3_read_collab_count.inc();
     Ok(result)
+  }
+
+  async fn read_versioned_s3(
+    &self,
+    workspace_id: &Uuid,
+    object_id: &Uuid,
+    version: &Uuid,
+  ) -> AppResult<(Rid, EncodedCollab)> {
+    let response = self.s3.get_blob(&versioned_collab_key(workspace_id, object_id, version)).await?;
+    let decoded = zstd::decode_all(&*response.to_blob())?;
+    let encoded = encode_collab_from_bytes_with_thread_pool(&self.thread_pool, decoded).await?;
+    // A storage revision is not a Redis stream cursor; do not invent one.
+    Ok((Rid::default(), encoded))
   }
 
   async fn decode_postgres_snapshot(
@@ -274,7 +404,7 @@ impl CollabDiskCache {
     &self,
     workspace_id: &Uuid,
     query: &QueryCollab,
-  ) -> AppResult<(DateTime<Utc>, Vec<u8>)> {
+  ) -> AppResult<CollabStorageRecord> {
     const MAX_ATTEMPTS: usize = 3;
     let mut attempts = 0;
     loop {
@@ -286,14 +416,14 @@ impl CollabDiskCache {
       )
       .await
       {
-        Ok((updated_at, data, deleted_at)) => {
-          if deleted_at.is_some() {
+        Ok(record) => {
+          if record.deleted_at.is_some() {
             return Err(AppError::RecordDeleted(format!(
               "{}/{} is deleted from db",
               query.collab_type, query.object_id
             )));
           }
-          return Ok((updated_at, data));
+          return Ok(record);
         },
         Err(Error::RowNotFound) => {
           return Err(AppError::RecordNotFound(format!(
@@ -317,6 +447,25 @@ impl CollabDiskCache {
     mut params_list: Vec<CollabParams>,
   ) -> Result<(), AppError> {
     if params_list.is_empty() {
+      return Ok(());
+    }
+
+    // A duplicate object would otherwise select different payloads in the
+    // PostgreSQL and S3 maps. Reject rather than publish an ambiguous batch.
+    let mut seen = std::collections::HashSet::new();
+    if params_list.iter().any(|params| !seen.insert(params.object_id)) {
+      return Err(AppError::Internal(anyhow!("Duplicate collab object in bulk write")));
+    }
+
+    if Self::versioned_writes_enabled() {
+      let mut tx = self.pg_pool.begin().await?;
+      for params in params_list {
+        Self::upsert_collab_with_transaction(
+          &workspace_id, uid, params, &mut tx, self.s3.clone(),
+          self.s3_collab_threshold, &self.metrics,
+        ).await?;
+      }
+      tx.commit().await?;
       return Ok(());
     }
 
@@ -347,12 +496,14 @@ impl CollabDiskCache {
     Ok(())
   }
 
+  /// Returns exactly the input indices whose savepoints survived a confirmed
+  /// transaction commit. The cache must not publish failed/unknown writes.
   pub async fn batch_insert_collab(
     &self,
     records: Vec<PendingCollabWrite>,
-  ) -> Result<(), AppError> {
+  ) -> Result<Vec<usize>, AppError> {
     if records.is_empty() {
-      return Ok(());
+      return Ok(Vec::new());
     }
 
     let s3 = self.s3.clone();
@@ -367,6 +518,7 @@ impl CollabDiskCache {
 
     // Insert each record into the database within the transaction context
     let mut action_description = String::new();
+    let mut committed_indices = Vec::new();
     for (index, record) in records.into_iter().enumerate() {
       let params = record.params;
       action_description = format!("{}", params);
@@ -376,7 +528,7 @@ impl CollabDiskCache {
       sqlx::query(&format!("SAVEPOINT {}", savepoint_name))
         .execute(transaction.deref_mut())
         .await?;
-      if let Err(_err) = Self::upsert_collab_with_transaction(
+      if let Err(err) = Self::upsert_collab_with_transaction(
         &record.workspace_id,
         &record.uid,
         params,
@@ -387,10 +539,16 @@ impl CollabDiskCache {
       )
       .await
       {
+        tracing::warn!("Collab batch record {} was rejected: {}", index, err);
         sqlx::query(&format!("ROLLBACK TO SAVEPOINT {}", savepoint_name))
           .execute(transaction.deref_mut())
           .await?;
+      } else {
+        committed_indices.push(index);
       }
+      sqlx::query(&format!("RELEASE SAVEPOINT {}", savepoint_name))
+        .execute(transaction.deref_mut())
+        .await?;
     }
 
     // Commit the transaction to finalize all writes
@@ -409,7 +567,7 @@ impl CollabDiskCache {
         )));
       },
     }
-    Ok(())
+    Ok(committed_indices)
   }
 
   /// Batch retrieves collaboration data for multiple queries.
@@ -446,19 +604,25 @@ impl CollabDiskCache {
   }
 
   pub async fn delete_collab(&self, workspace_id: &Uuid, object_id: &Uuid) -> AppResult<()> {
-    sqlx::query!(
-      r#"
-        UPDATE af_collab
-        SET deleted_at = $2
-        WHERE oid = $1;
-        "#,
-      object_id,
-      chrono::Utc::now()
+    let row: Option<(Option<Uuid>,)> = sqlx::query_as(
+      "UPDATE af_collab SET deleted_at = $3 WHERE oid = $1 AND workspace_id = $2 RETURNING snapshot_s3_version",
     )
-    .execute(&self.pg_pool)
+    .bind(object_id)
+    .bind(workspace_id)
+    .bind(Utc::now())
+    .fetch_optional(&self.pg_pool)
     .await?;
+    let Some((version,)) = row else {
+      return Err(AppError::RecordNotFound("Collab not found in workspace".to_string()));
+    };
 
     trace!("record {}:{} marked as deleted", workspace_id, object_id);
+    // Keep immutable objects for audited GC. During the experimental mode
+    // keep the legacy object as well for a rehearsed rollback; no physical
+    // erasure of those versions is claimed.
+    if version.is_some() || Self::versioned_writes_enabled() {
+      return Ok(());
+    }
     let key = collab_key(workspace_id, object_id);
     match self.s3.delete_blob(&key).await {
       Ok(_) | Err(AppError::RecordNotFound(_)) => Ok(()),
@@ -517,11 +681,20 @@ impl CollabDiskCache {
     s3: AwsS3BucketClientImpl,
     key: String,
     blob: Bytes,
-    mut retries: usize,
+    retries: usize,
   ) -> Result<(), AppError> {
     let doc_state = Self::compress_encoded_collab(blob)?;
+    Self::put_compressed_with_retries(s3, key, doc_state, retries).await
+  }
+
+  async fn put_compressed_with_retries(
+    s3: AwsS3BucketClientImpl,
+    key: String,
+    compressed: Bytes,
+    mut retries: usize,
+  ) -> Result<(), AppError> {
     loop {
-      match s3.put_blob(&key, doc_state.clone().into(), None).await {
+      match s3.put_blob(&key, compressed.clone().into(), None).await {
         Ok(()) => {
           tracing::trace!("saved collab to S3: {}", key);
           return Ok(());
@@ -584,57 +757,6 @@ async fn batch_put_collab_to_s3(
   }
 
   Ok(())
-}
-
-/// After fetching S3, prefer a newly committed inline row even if the
-/// timestamp is unchanged. For placeholders, a changed timestamp invalidates
-/// the read; equal timestamps are only a best-effort check, not fencing.
-fn resolve_s3_read(
-  initial_updated_at: &DateTime<Utc>,
-  current_updated_at: &DateTime<Utc>,
-  current_blob: Vec<u8>,
-) -> AppResult<Option<Vec<u8>>> {
-  if !current_blob.is_empty() {
-    return Ok(Some(current_blob));
-  }
-  if initial_updated_at != current_updated_at {
-    return Err(AppError::Internal(anyhow!(
-      "Collab storage changed during S3 read; retry the read"
-    )));
-  }
-  Ok(None)
-}
-
-#[cfg(test)]
-mod storage_selection_tests {
-  use super::*;
-
-  #[test]
-  fn inline_commit_wins_over_s3_even_with_equal_timestamp() {
-    let time = DateTime::from_timestamp_millis(1000).unwrap();
-    let inline = vec![1, 2, 3];
-    assert_eq!(
-      resolve_s3_read(&time, &time, inline.clone()).unwrap(),
-      Some(inline)
-    );
-  }
-
-  #[test]
-  fn changed_placeholder_rejects_s3_result() {
-    let initial = DateTime::from_timestamp_millis(1000).unwrap();
-    let current = DateTime::from_timestamp_millis(2000).unwrap();
-    assert!(resolve_s3_read(&initial, &current, Vec::new()).is_err());
-  }
-
-  #[test]
-  fn unchanged_placeholder_preserves_legacy_read() {
-    let time = DateTime::from_timestamp_millis(1000).unwrap();
-    assert_eq!(resolve_s3_read(&time, &time, Vec::new()).unwrap(), None);
-  }
-}
-
-fn collab_key_prefix(workspace_id: &Uuid, object_id: &Uuid) -> String {
-  format!("collabs/{}/{}/", workspace_id, object_id)
 }
 
 fn collab_key(workspace_id: &Uuid, object_id: &Uuid) -> String {
