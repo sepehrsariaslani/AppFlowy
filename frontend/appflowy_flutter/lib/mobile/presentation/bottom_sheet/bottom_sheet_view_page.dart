@@ -31,7 +31,8 @@ enum MobileViewBottomSheetBodyAction {
   visitSite,
   copyShareLink,
   updatePathName,
-  lockPage;
+  lockPage,
+  versionHistory;
 
   static const disableInLockedView = [
     undo,
@@ -167,6 +168,17 @@ class MobileViewBottomSheetBody extends StatelessWidget {
                 },
               );
             },
+          ),
+          _divider(),
+        ],
+        if (view.layout.isDocumentView) ...[
+          MobileQuickActionButton(
+            text: LocaleKeys.versionHistory_title.tr(),
+            icon: FlowySvgs.restore_s,
+            iconSize: const Size.square(18),
+            onTap: () => onAction(
+              MobileViewBottomSheetBodyAction.versionHistory,
+            ),
           ),
           _divider(),
         ],

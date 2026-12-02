@@ -1,0 +1,457 @@
+import 'dart:async';
+
+import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
+import 'package:appflowy/workspace/application/view/view_listener.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+
+class DocumentCommentsButton extends StatelessWidget {
+  const DocumentCommentsButton({super.key, required this.documentId});
+
+  final String documentId;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = 'documentComments.title'.tr();
+    return IconButton(
+      tooltip: title,
+      icon: const Icon(Icons.mode_comment_outlined),
+      onPressed: () => unawaited(showDialog<void>(
+        context: context,
+        builder: (_) => DocumentCommentsPanel(documentId: documentId),
+      )),
+    );
+  }
+}
+
+class DocumentCommentsPanel extends StatefulWidget {
+  const DocumentCommentsPanel({super.key, required this.documentId});
+
+  final String documentId;
+
+  @override
+  State<DocumentCommentsPanel> createState() => _DocumentCommentsPanelState();
+}
+
+class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
+  late final _repository =
+      DocumentCommentRepository(documentId: widget.documentId);
+  late final _viewListener = ViewListener(viewId: widget.documentId);
+  final _draft = TextEditingController();
+  final _focus = FocusNode();
+  Timer? _timer;
+  DocumentDiscussionPage? _page;
+  DocumentDiscussionComment? _replyTo;
+  String? _pendingId;
+  String? _errorKey;
+  bool _loading = true;
+  bool _reading = false;
+  bool _saving = false;
+  bool _unavailable = false;
+  bool _invalidated = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewListener.start(
+      onViewUpdated: (_) => unawaited(_refresh()),
+      onViewDeleted: (_) => _invalidate(),
+      onViewMoveToTrash: (_) => _invalidate(),
+    );
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_page != null && !_saving) unawaited(_refresh());
+    });
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _timer?.cancel();
+    unawaited(_viewListener.stop());
+    _draft.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  String _failure(Object error) => switch (
+        error is DocumentCommentException
+            ? error.reason
+            : DocumentCommentFailure.unavailable
+      ) {
+        DocumentCommentFailure.forbidden => 'documentComments.forbidden',
+        DocumentCommentFailure.notSupported =>
+          'documentComments.cloudUnavailable',
+        DocumentCommentFailure.invalid => 'documentComments.invalid',
+        DocumentCommentFailure.limit => 'documentComments.limit',
+        DocumentCommentFailure.unavailable => 'documentComments.failed',
+      };
+
+  Future<void> _refresh() async {
+    if (!mounted ||
+        _invalidated ||
+        _reading ||
+        _loading && _page != null ||
+        _saving) {
+      return;
+    }
+    _reading = true;
+    final generation = ++_generation;
+    setState(() {
+      _loading = true;
+      _errorKey = null;
+    });
+    try {
+      final page = await _repository.list();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _page = page;
+        _loading = false;
+        _unavailable = false;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _page = null;
+        _loading = false;
+        _errorKey = _failure(error);
+        _unavailable = _errorKey == 'documentComments.cloudUnavailable' ||
+            _errorKey == 'documentComments.forbidden';
+        if (_unavailable) {
+          _replyTo = null;
+          _draft.clear();
+          _pendingId = null;
+        }
+      });
+    } finally {
+      _reading = false;
+    }
+  }
+
+  void _invalidate() {
+    if (!mounted) return;
+    _invalidated = true;
+    _generation++;
+    _timer?.cancel();
+    setState(() {
+      _page = null;
+      _loading = false;
+      _saving = false;
+      _unavailable = true;
+      _errorKey = 'documentComments.forbidden';
+      _replyTo = null;
+      _draft.clear();
+      _pendingId = null;
+    });
+  }
+
+  void _reply(DocumentDiscussionComment comment) {
+    if (_saving || _page?.canComment != true || comment.resolved) return;
+    setState(() {
+      _replyTo = comment;
+      _pendingId = null;
+      _errorKey = null;
+    });
+    _focus.requestFocus();
+  }
+
+  void _cancelReply() {
+    setState(() {
+      _replyTo = null;
+      _pendingId = null;
+      _draft.clear();
+      _errorKey = null;
+    });
+  }
+
+  Future<void> _send() async {
+    final page = _page;
+    final body = _draft.text.trim();
+    if (_saving || page?.canComment != true || body.isEmpty) return;
+    final replyTo = _replyTo;
+    final id = _pendingId ??= DocumentCommentRepository.newCommentId();
+    setState(() {
+      _saving = true;
+      _errorKey = null;
+    });
+    try {
+      await _repository.create(id: id, body: body, replyTo: replyTo?.id);
+      if (!mounted || _invalidated) return;
+      setState(() {
+        _draft.clear();
+        _replyTo = null;
+        _pendingId = null;
+      });
+    } catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() => _errorKey = _failure(error));
+      if (_errorKey == 'documentComments.forbidden') {
+        setState(() {
+          _page = null;
+          _draft.clear();
+          _replyTo = null;
+          _pendingId = null;
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _refresh();
+  }
+
+  Future<void> _resolve(DocumentDiscussionComment comment) async {
+    if (_saving || _page?.canComment != true ||
+        comment.id != comment.threadId ||
+        comment.authorId != _page?.currentUserId) {
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorKey = null;
+    });
+    try {
+      await _repository.resolve(comment.threadId, !comment.resolved);
+    } catch (error) {
+      if (!mounted || _invalidated) return;
+      setState(() => _errorKey = _failure(error));
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _refresh();
+  }
+
+  String _date(DateTime date) {
+    final local = date.toLocal();
+    if (context.locale.languageCode == 'fa') {
+      try {
+        final jalali = Jalali.fromDateTime(local);
+        String two(int value) => value.toString().padLeft(2, '0');
+        return '${jalali.year}/${two(jalali.month)}/${two(jalali.day)}  '
+            '${two(local.hour)}:${two(local.minute)}';
+      } catch (_) {
+        // Fall back to the device's locale formatter.
+      }
+    }
+    return DateFormat.yMMMd().add_Hm().format(local);
+  }
+
+  Widget _comment(DocumentDiscussionComment comment) {
+    final theme = Theme.of(context);
+    final isReply = comment.replyTo != null;
+    final isOwn = comment.authorId == _page?.currentUserId;
+    final canReply = _page?.canComment == true && !comment.resolved;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: isReply ? 28 : 0,
+        bottom: 8,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                    foregroundColor: theme.colorScheme.onSurfaceVariant,
+                    child: Text(comment.authorName.trim().isEmpty
+                        ? '?'
+                        : String.fromCharCodes(
+                            comment.authorName.trim().runes.take(1),
+                          )),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          comment.authorName.trim().isEmpty
+                              ? 'documentComments.unknownAuthor'.tr()
+                              : comment.authorName,
+                          style: theme.textTheme.titleSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(_date(comment.createdAt),
+                            style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                  if (comment.id == comment.threadId && isOwn)
+                    IconButton(
+                      tooltip: comment.resolved
+                          ? 'documentComments.reopen'.tr()
+                          : 'documentComments.resolve'.tr(),
+                      onPressed:
+                          _saving ? null : () => unawaited(_resolve(comment)),
+                      icon: Icon(comment.resolved
+                          ? Icons.refresh
+                          : Icons.check_circle_outline),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SelectableText(comment.body),
+              if (canReply && comment.id == comment.threadId)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : () => _reply(comment),
+                    icon: const Icon(Icons.reply, size: 18),
+                    label: Text('documentComments.reply'.tr()),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final page = _page;
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 620,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('documentComments.title'.tr(),
+                        style: theme.textTheme.titleLarge),
+                  ),
+                  IconButton(
+                    tooltip: 'documentComments.close'.tr(),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text('documentComments.localOnly'.tr(),
+                    style: theme.textTheme.bodySmall),
+              ),
+              const SizedBox(height: 12),
+              if (_loading && page == null)
+                const Expanded(
+                  child: Center(child: CircularProgressIndicator.adaptive()),
+                )
+              else if (_errorKey != null && page == null)
+                Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_errorKey!.tr(), textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        if (!_unavailable)
+                          TextButton.icon(
+                            onPressed: _refresh,
+                            icon: const Icon(Icons.refresh),
+                            label: Text('documentComments.retry'.tr()),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: page == null || page.comments.isEmpty
+                      ? Center(
+                          child: Text('documentComments.empty'.tr(),
+                              textAlign: TextAlign.center),
+                        )
+                      : ListView.builder(
+                          itemCount: page.comments.length,
+                          itemBuilder: (_, index) =>
+                              _comment(page.comments[index]),
+                        ),
+                ),
+              if (_errorKey != null && page != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(_errorKey!.tr(),
+                      style: TextStyle(color: theme.colorScheme.error)),
+                ),
+              if (page?.canComment == true) ...[
+                if (_replyTo != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('documentComments.replyingTo'.tr(
+                            args: [_replyTo!.authorName])),
+                      ),
+                      IconButton(
+                        tooltip: 'documentComments.cancel'.tr(),
+                        onPressed: _saving ? null : _cancelReply,
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                TextField(
+                  controller: _draft,
+                  focusNode: _focus,
+                  enabled: !_saving,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 4000,
+                  onChanged: (_) => setState(() {}),
+                  textInputAction: TextInputAction.newline,
+                  decoration: InputDecoration(
+                    hintText: 'documentComments.composerHint'.tr(),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FilledButton.icon(
+                    onPressed: _saving || _draft.text.trim().isEmpty
+                        ? null
+                        : _send,
+                    icon: _saving
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                    label: Text(_replyTo == null
+                        ? 'documentComments.send'.tr()
+                        : 'documentComments.reply'.tr()),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

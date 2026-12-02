@@ -2,7 +2,7 @@
 
 ## وضعیت checkout
 
-- comment محلی موجود به ردیف دیتابیس وصل است؛ discussion روی متن یا بلوک سند و anchor پایدار در Document UI پیدا نشد. افزونهٔ خصوصی `private-row-comments` فقط view و row را در مسیر می‌گیرد و برای comment سند API ندارد.
+- comment محلی موجود به ردیف دیتابیس وصل است؛ Document UI اکنون discussion صفحه‌ای Local با پاسخ و resolve/reopen دارد و فایل را به حساب/workspace/document محدود می‌کند، اما فقط ایجاد/reply/resolve/reopen را دارد، edit/delete پیام ندارد، به selection یا بلوک وصل نمی‌شود و sync ندارد. افزونهٔ خصوصی `private-row-comments` فقط view و row را در مسیر می‌گیرد و برای comment سند API ندارد.
 - editor mention صفحه و تاریخ دارد، نه شناسهٔ شخص. `DocumentAwarenessMetadata` نام، avatar و رنگ cursor/selection را حمل می‌کند؛ شناسهٔ کاربر در metadata نمایش داده‌شده نیست و state آن ephemeral است.
 - مرکز reminder موجود، inbox فعالیت comment/mention نیست. در checkout مسیر append-only audit log برای این رخدادها پیدا نشد.
 - این سند قرارداد اجرایی لازم را تعریف می‌کند؛ endpointهای زیر در backend فعلی پیاده نشده‌اند. تا استقرار آن‌ها، Cloud UI نباید با دادهٔ Local یا fallback نمایشی کاربر را گمراه کند.

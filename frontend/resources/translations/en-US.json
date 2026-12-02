@@ -3747,6 +3747,26 @@
     "resolved": "Resolved discussion",
     "showResolved": "Show resolved discussions"
   },
+  "documentComments": {
+    "title": "Page discussion",
+    "empty": "There are no comments on this page yet.",
+    "localOnly": "In a local workspace, this discussion is stored on this device and does not sync. Cloud document comments stay unavailable until server support is deployed.",
+    "cloudUnavailable": "This Cloud server does not support document discussions. No local fallback was created.",
+    "forbidden": "Current access to this page or workspace does not allow reading or writing this discussion.",
+    "failed": "Could not load or save the comment. Try again.",
+    "invalid": "Comments must contain 1–4000 characters and have a valid reply target.",
+    "limit": "Discussion storage has reached its limit.",
+    "unknownAuthor": "User",
+    "reply": "Reply",
+    "replyingTo": "Replying to {}",
+    "resolve": "Resolve discussion",
+    "reopen": "Reopen discussion",
+    "send": "Send comment",
+    "composerHint": "Write a comment…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Retry"
+  },
   "feedPlayback": {
     "title": "Media player",
     "play": "Play",

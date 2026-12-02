@@ -13,7 +13,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// A read-only list of the document's locally persisted snapshots.
+/// Opens the locally persisted snapshot history for a document.
 class SnapshotHistoryAction extends StatelessWidget {
   const SnapshotHistoryAction({
     super.key,
@@ -33,15 +33,7 @@ class SnapshotHistoryAction extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(6),
         onTap: () async {
-          final appearance = context.read<AppearanceSettingsCubit>().state;
-          final dialog = showDialog<void>(
-            context: context,
-            builder: (_) => _SnapshotHistoryDialog(
-              documentId: documentId,
-              dateFormat: appearance.dateFormat,
-              timeFormat: appearance.timeFormat,
-            ),
-          );
+          final dialog = showDocumentSnapshotHistory(context, documentId);
           mutex.close();
           await dialog;
         },
@@ -65,6 +57,22 @@ class SnapshotHistoryAction extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the same guarded history flow from desktop and mobile document UI.
+Future<void> showDocumentSnapshotHistory(
+  BuildContext context,
+  String documentId,
+) {
+  final appearance = context.read<AppearanceSettingsCubit>().state;
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _SnapshotHistoryDialog(
+      documentId: documentId,
+      dateFormat: appearance.dateFormat,
+      timeFormat: appearance.timeFormat,
+    ),
+  );
 }
 
 class _SnapshotHistoryDialog extends StatefulWidget {
@@ -119,8 +127,10 @@ class _SnapshotHistoryDialogState extends State<_SnapshotHistoryDialog> {
             }
 
             return result.fold(
-              (items) => items.isEmpty
-                  ? _snapshotContent(context, const [])
+              (items) => items.any(
+                (snapshot) => snapshot.objectId != widget.documentId,
+              )
+                  ? Center(child: Text(LocaleKeys.versionHistory_failed.tr()))
                   : _snapshotContent(context, items),
               (_) => Center(child: Text(LocaleKeys.versionHistory_failed.tr())),
             );
@@ -358,6 +368,11 @@ class _SnapshotPreviewDialogState extends State<_SnapshotPreviewDialog> {
   }
 
   Widget _previewContent(DocumentSnapshotPreviewPB snapshot) {
+    if (snapshot.objectId != widget.documentId) {
+      return Center(
+        child: Text(LocaleKeys.versionHistory_previewFailed.tr()),
+      );
+    }
     if (!snapshot.isAvailable) {
       return Center(
         child: Text(LocaleKeys.versionHistory_previewUnavailable.tr()),
@@ -553,6 +568,8 @@ class _SnapshotCompareDialog extends StatelessWidget {
             final older = pair.$1.fold((value) => value, (_) => null);
             final newer = pair.$2.fold((value) => value, (_) => null);
             if (older == null || newer == null ||
+                older.objectId != documentId ||
+                newer.objectId != documentId ||
                 !older.isAvailable || !newer.isAvailable ||
                 older.isTruncated || newer.isTruncated) {
               return Center(
