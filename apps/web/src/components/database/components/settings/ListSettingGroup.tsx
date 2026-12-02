@@ -15,13 +15,13 @@ import {
   useGroupableProperties,
 } from '@/components/database/components/settings/GridSettingGroup';
 import { useListGrouping } from '@/components/database/list/ListGroupingContext';
-import { useListShowIcon } from '@/components/database/list/useListShowIcon';
+import { useListDisplaySettings } from '@/components/database/list/useListDisplaySettings';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
 
 function ListSettingGroup() {
   const { t } = useTranslation();
-  const { showIcon, editable, setShowIcon } = useListShowIcon();
+  const { showIcon, showCover, editableIcon, editableCover, setShowIcon, setShowCover } = useListDisplaySettings();
   const grouping = useListGrouping();
   const groupBy = useGroupByFieldDispatch();
   const clearGrouping = useClearGroupByFieldDispatch();
@@ -38,7 +38,7 @@ function ListSettingGroup() {
         role='menuitemcheckbox'
         aria-checked={showIcon}
         data-testid='list-settings-show-icon'
-        disabled={!editable}
+        disabled={!editableIcon}
         onSelect={(event) => {
           event.preventDefault();
           setShowIcon(!showIcon);
@@ -49,7 +49,26 @@ function ListSettingGroup() {
           aria-hidden
           checked={showIcon}
           className='pointer-events-none ml-auto rtl:ml-0 rtl:mr-auto'
-          disabled={!editable}
+          disabled={!editableIcon}
+          tabIndex={-1}
+        />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        role='menuitemcheckbox'
+        aria-checked={showCover}
+        data-testid='list-settings-show-cover'
+        disabled={!editableCover}
+        onSelect={(event) => {
+          event.preventDefault();
+          setShowCover(!showCover);
+        }}
+      >
+        <span>{t('list.showPageCovers')}</span>
+        <Switch
+          aria-hidden
+          checked={showCover}
+          className='pointer-events-none ml-auto rtl:ml-0 rtl:mr-auto'
+          disabled={!editableCover}
           tabIndex={-1}
         />
       </DropdownMenuItem>

@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — جلد صفحه در List وب
+
+- وب: List بومی اکنون جلد موجود صفحه را با GalleryPreview و مسیر تصویر احراز‌شده به‌صورت thumbnail کنار عنوان نشان می‌دهد؛ show_cover در layout_settings[4] per-view فعال/غیرفعال می‌شود، غیبت کلید پیش‌فرض true است و metadata خراب، حالت فقط‌خواندنی و history جلوی نوشتن را می‌گیرند. تغییرها در undo و sync فعلی Yjs ثبت می‌شوند؛ اتصال تنظیمات به List سفارشی Flutter و QA اجرایی/مجوز هنوز باز است.
+- فایل‌های `List.tsx`، `ListRow.tsx`، `ListRowLayout.tsx`، `ListSettingGroup.tsx`، `useListDisplaySettings.ts` و localeهای وب تغییر کردند؛ hook آیکن قبلی به نام display settings تغییر نام داد. تست، analyze، build، sync و QA اجرایی انجام نشدند. گام بعد: ادامهٔ قرارداد مشترک List و به‌ویژه مسیر خواندن metadata view و کنترل هم‌زمانی.
+
+
 ## P04.01 — آیکن List وب و قرارداد سازگاری
 
 - وب: در List بومی، کنترل نمایش آیکن صفحه به تنظیمات نما متصل است و کلید show_icon در layout_settings[4] با تاریخچهٔ Yjs ثبت می‌شود؛ حالت فقط‌خواندنی و metadata خراب نوشتن را می‌بندند. این تنظیم با List سفارشی Flutter همگام نشده؛ قرارداد و معیارها در p04-list-web-flutter-compatibility.fa.md ثبت شده و runtime/QA باز است.

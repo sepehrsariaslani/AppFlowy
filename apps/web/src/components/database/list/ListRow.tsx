@@ -11,11 +11,13 @@ import {
   useRowMetaSelector,
 } from '@/application/database-yjs';
 import type { Column, Row } from '@/application/database-yjs';
+import { GalleryCardPreview } from '@/application/types';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/doc.svg';
 import { ReactComponent as CommentIcon } from '@/assets/icons/titlebar_comment.svg';
 import { Cell } from '@/components/database/components/cell/Cell';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
 import { type Edge, useRowDnd as useListRowDnd } from '@/components/database/components/drag-and-drop/useRowDnd';
+import GalleryPreview from '@/components/database/gallery/GalleryPreview';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
 
@@ -28,7 +30,7 @@ import {
 } from './list.utils';
 import { ListCell } from './ListCell';
 import { ListRowActions } from './ListRowActions';
-import { useListRowLayout, useListShowIconValue } from './ListRowLayout';
+import { useListRowLayout, useListShowCoverValue, useListShowIconValue } from './ListRowLayout';
 import { ListRowPeekButton } from './ListRowPeekButton';
 import { useListHasSorts } from './ListSortState';
 
@@ -87,14 +89,28 @@ function ListPrimaryField({ field, rowId }: { field: Column; rowId: string }) {
   const commentCount = useRowCommentCount(rowId);
   const isRowLoaded = useIsRowLoaded(rowId);
   const showIcon = useListShowIconValue();
+  const showCover = useListShowCoverValue();
+  const hasCover = showCover && Boolean(meta?.cover?.data);
   const indicator = showIcon ? resolveListPrimaryIndicator(meta) : 'none';
 
   return (
     <div
-      className='list-primary-field flex h-5 min-w-0 max-w-full shrink items-center overflow-hidden'
+      className={cn(
+        'list-primary-field flex min-w-0 max-w-full shrink items-center overflow-hidden',
+        hasCover ? 'min-h-8' : 'h-5'
+      )}
       data-primary-indicator={indicator}
       data-testid={`list-primary-cell-${rowId}`}
     >
+      {hasCover ? (
+        <div
+          aria-hidden='true'
+          className='mr-2 h-8 w-12 shrink-0 overflow-hidden rounded-200 rtl:mr-0 rtl:ml-2'
+          data-testid={`list-row-cover-${rowId}`}
+        >
+          <GalleryPreview fitImage={false} meta={meta} preview={GalleryCardPreview.PageCover} rowId={rowId} />
+        </div>
+      ) : null}
       {indicator === 'icon' ? (
         <span
           aria-hidden='true'
@@ -246,7 +262,7 @@ export const ListRow = memo(function ListRow({
         >
           {/* Wide: intrinsic width (desktop's non-flex title row); narrow: a full line. */}
           <div
-            className={cn('flex h-5 min-w-0 items-center', narrow ? 'w-full' : 'flex-initial')}
+            className={cn('flex min-h-5 min-w-0 items-center', narrow ? 'w-full' : 'flex-initial')}
             data-testid={`list-row-title-${rowId}`}
           >
             {fieldGroups.leading.length > 0 ? (

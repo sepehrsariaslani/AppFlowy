@@ -18,7 +18,9 @@ export const ListRowLayoutProvider = ListRowLayoutContext.Provider;
 export const useListRowLayout = () => useContext(ListRowLayoutContext);
 
 const ListShowIconContext = createContext(true);
+const ListShowCoverContext = createContext(true);
 export const useListShowIconValue = () => useContext(ListShowIconContext);
+export const useListShowCoverValue = () => useContext(ListShowCoverContext);
 
 /**
  * `rowWidth` is the row's full width, gutter included (the List content box).
@@ -75,8 +77,9 @@ export function useMeasuredListRowLayout(element: HTMLElement | null): ListRowLa
 export function ListRowLayoutScope({
   children,
   showIcon = true,
+  showCover = true,
   ...props
-}: ComponentPropsWithoutRef<'div'> & { showIcon?: boolean }) {
+}: ComponentPropsWithoutRef<'div'> & { showIcon?: boolean; showCover?: boolean }) {
   // Callback ref: the box mounts late (once the row orders resolve) and may remount.
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const layout = useMeasuredListRowLayout(element);
@@ -84,7 +87,9 @@ export function ListRowLayoutScope({
   return (
     <div {...props} ref={setElement}>
       <ListRowLayoutProvider value={layout}>
-        <ListShowIconContext.Provider value={showIcon}>{children}</ListShowIconContext.Provider>
+        <ListShowIconContext.Provider value={showIcon}>
+          <ListShowCoverContext.Provider value={showCover}>{children}</ListShowCoverContext.Provider>
+        </ListShowIconContext.Provider>
       </ListRowLayoutProvider>
     </div>
   );
