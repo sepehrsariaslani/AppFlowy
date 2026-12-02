@@ -487,7 +487,9 @@ class _PublishUrlState extends State<_PublishUrl> {
           alignment: Alignment.center,
           padding: const EdgeInsets.all(6),
           decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: Color(0x141F2329))),
+            border: BorderDirectional(
+              start: BorderSide(color: Color(0x141F2329)),
+            ),
           ),
           child: const FlowySvg(
             FlowySvgs.m_toolbar_link_m,

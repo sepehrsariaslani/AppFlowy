@@ -52,8 +52,8 @@ class DomainItem extends StatelessWidget {
 
   Widget _buildNamespace(BuildContext context, String namespaceUrl) {
     return Container(
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.only(right: 12.0),
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsetsDirectional.only(end: 12.0),
       child: FlowyTooltip(
         message: '${LocaleKeys.shareAction_visitSite.tr()}\n$namespaceUrl',
         child: FlowyButton(
@@ -85,8 +85,8 @@ class DomainItem extends StatelessWidget {
     final isFreePlan = plan == WorkspacePlanPB.FreePlan;
     if (isFreePlan) {
       return const Padding(
-        padding: EdgeInsets.only(
-          left: SettingsPageSitesConstants.alignPadding,
+        padding: EdgeInsetsDirectional.only(
+          start: SettingsPageSitesConstants.alignPadding,
         ),
         child: _FreePlanUpgradeButton(),
       );

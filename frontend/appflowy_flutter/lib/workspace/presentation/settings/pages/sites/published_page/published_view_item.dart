@@ -44,8 +44,8 @@ class PublishedViewItem extends StatelessWidget {
         Expanded(
           flex: flexes[2],
           child: Padding(
-            padding: const EdgeInsets.only(
-              left: SettingsPageSitesConstants.alignPadding,
+            padding: const EdgeInsetsDirectional.only(
+              start: SettingsPageSitesConstants.alignPadding,
             ),
             child: _buildPublishedAt(context),
           ),
@@ -93,8 +93,8 @@ class PublishedViewItem extends StatelessWidget {
 
   Widget _buildPublishedName(BuildContext context) {
     return Container(
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.only(right: 48.0),
+      alignment: AlignmentDirectional.centerStart,
+      padding: const EdgeInsetsDirectional.only(end: 48.0),
       child: FlowyButton(
         useIntrinsicWidth: true,
         onTap: () {
