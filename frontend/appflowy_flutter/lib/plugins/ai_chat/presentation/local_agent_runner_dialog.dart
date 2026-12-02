@@ -105,10 +105,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   String? _statusKey;
   List<String>? _statusArguments;
   String _output = '';
-  LocalAgentMemoryScope? _memoryOutputScope;
+  LocalAgentMemoryScope? _restrictedOutputScope;
 
-  bool get _canShowOutput => _memoryOutputScope == null ||
-      _memoryScopeMatches(_memoryOutputScope!);
+  bool get _canShowOutput => _restrictedOutputScope == null ||
+      _memoryScopeMatches(_restrictedOutputScope!);
   String? _insertStatusKey;
   bool _insertIsUncertain = false;
   bool _insertAccepted = false;
@@ -296,7 +296,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       }
       _confirmDataDisclosure = false;
       _output = '';
-      _memoryOutputScope = null;
+      _restrictedOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
@@ -312,7 +312,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _insertIsUncertain || !_isCurrentWorkspace()) return;
     setState(() {
       _output = entry.output;
-      _memoryOutputScope = null;
+      _restrictedOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = entry.operationId;
       _insertStatusKey = null;
@@ -368,7 +368,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.text = agent?.mcpServerUrl ?? '';
       _allowedTools.text = agent?.mcpAllowedTools.join(', ') ?? '';
       _output = '';
-      _memoryOutputScope = null;
+      _restrictedOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _statusKey = null;
@@ -394,7 +394,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _serverUrl.clear();
       _allowedTools.clear();
       _output = '';
-      _memoryOutputScope = null;
+      _restrictedOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _statusKey = null;
@@ -892,6 +892,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     }
     // A response can paraphrase notes; do not persist response text at all.
     final saveResponse = _saveResponseInHistory && memory == null && !catalogRun;
+    var documentText = '';
     Future<bool> connectionsValid() async {
       if (!catalogRun) return true;
       if (connectionScope == null || !_connectionScopeMatches(connectionScope, selectedAgent.id) ||
@@ -899,7 +900,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       if (includeDocument && !await _canReadCurrentPage()) return false;
       final current = await _connectionStore.load(connectionScope);
       return _connectionScopeMatches(connectionScope, selectedAgent.id) &&
-          !cancellation.isCancelled && currentLocalAgentConnections(
+          !cancellation.isCancelled &&
+          (!includeDocument || (_hasOpenDocument() && _currentDocumentText() == documentText)) &&
+          currentLocalAgentConnections(
             selectedConnections.map((item) => item.connection).toList(), current,
           );
     }
@@ -914,14 +917,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _statusKey = null;
       _statusArguments = null;
       _output = '';
-      _memoryOutputScope = null;
+      _restrictedOutputScope = null;
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
       _insertAccepted = false;
     });
     try {
-      var documentText = '';
       if (includeDocument) {
         if (widget.documentBloc.isClosing || widget.editorState.isDisposed) {
           _finishRunBeforeRequest('agentRunner.documentAccessDenied');
@@ -1037,7 +1039,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
               break;
             }
             _output = result.text;
-            _memoryOutputScope = memoryScope;
+            _restrictedOutputScope = memoryScope ?? (connectionScope == null ? null :
+              LocalAgentMemoryScope(accountId: connectionScope.accountId,
+                workspaceId: connectionScope.workspaceId, agentId: selectedAgent.id));
             _historyOutputPage = 0;
             _statusKey = 'agentRunner.responseReady';
             break;
@@ -1272,7 +1276,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     setState(() {
       if (_insertIsUncertain) {
         _output = '';
-        _memoryOutputScope = null;
+        _restrictedOutputScope = null;
         _historyOutputId = null;
         _historyOutputPage = 0;
       }
@@ -1380,7 +1384,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         if (_historyOutputId == entry.operationId) {
           _historyOutputId = null;
           _output = '';
-          _memoryOutputScope = null;
+          _restrictedOutputScope = null;
           _historyOutputPage = 0;
           _insertStatusKey = null;
         }
@@ -1435,7 +1439,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         if (removedOperationIds.contains(_historyOutputId)) {
           _historyOutputId = null;
           _output = '';
-          _memoryOutputScope = null;
+          _restrictedOutputScope = null;
           _historyOutputPage = 0;
           _insertStatusKey = null;
         }

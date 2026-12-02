@@ -473,6 +473,48 @@ bool validLocalAgentMcpGrants(List<LocalAgentMcpGrant> grants) =>
     grants.map((grant) => Uri.parse(grant.url).normalizePath().toString()).toSet().length
         == grants.length;
 
+/// Validate observed tool calls against this operation's approvals. This is
+/// detection after the provider responds, not a way to undo a remote action.
+bool localAgentObservedCallsMatch(
+  Map<String, dynamic> response,
+  Map<String, LocalAgentMcpApproval> approved,
+  List<LocalAgentMcpGrant> grants,
+) {
+  final output = response['output'];
+  if (output is! List) return false;
+  final seen = <String>{};
+  for (final item in output) {
+    if (item is! Map) return false;
+    if (item['type'] != 'mcp_call') continue;
+    final id = item['approval_request_id'];
+    final approval = id is String ? approved[id] : null;
+    if (approval == null || !seen.add(approval.requestId) ||
+        item['server_label'] != approval.serverLabel ||
+        item['name'] != approval.toolName ||
+        !grants.any((grant) => grant.permits(approval))) return false;
+    final raw = item['arguments'];
+    if (raw is! String || raw.length > 30000) return false;
+    try {
+      if (_canonicalMcpJson(jsonDecode(raw)) !=
+          _canonicalMcpJson(approval.arguments)) return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  return true;
+}
+
+String _canonicalMcpJson(Object? value) {
+  if (value is Map<String, dynamic>) {
+    final keys = value.keys.toList()..sort();
+    return '{${keys.map((key) => '${jsonEncode(key)}:${_canonicalMcpJson(value[key])}').join(',')}}';
+  }
+  if (value is List) {
+    return '[${value.map(_canonicalMcpJson).join(',')}]';
+  }
+  return jsonEncode(value);
+}
+
 typedef LocalAgentApprovalCallback = Future<bool?> Function(
   LocalAgentMcpApproval approval,
 );
@@ -596,7 +638,13 @@ class LocalAgentRuntime {
     var requestNumber = 1;
     var anApprovedToolMayHaveRun = false;
     final seenApprovalIds = <String>{};
+    final approvedToolCalls = <String, LocalAgentMcpApproval>{};
     while (true) {
+      if (!localAgentObservedCallsMatch(response.json!, approvedToolCalls, grants)) {
+        return LocalAgentRunResult(operationId: operationId,
+          status: LocalAgentRunStatus.uncertain,
+          inspectBeforeNextRun: true);
+      }
       final List<LocalAgentMcpApproval> pending;
       try {
         pending = parseLocalAgentMcpApprovals(response.json!);
@@ -655,6 +703,7 @@ class LocalAgentRuntime {
             inspectBeforeNextRun: anApprovedToolMayHaveRun,
           );
         }
+        if (approved) approvedToolCalls[approval.requestId] = approval;
         approvals.add({
           'type': 'mcp_approval_response',
           'approval_request_id': approval.requestId,

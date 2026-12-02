@@ -30,15 +30,18 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
 
   void _deselect(String id) {
     final controller = _selected.remove(id);
-    controller?.clear();
-    controller?.dispose();
+    if (controller == null) return;
+    controller.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
   }
 
   @override
   void dispose() {
-    for (final id in _selected.keys.toList()) {
-      _deselect(id);
+    for (final controller in _selected.values) {
+      controller.clear();
+      controller.dispose();
     }
+    _selected.clear();
     super.dispose();
   }
 

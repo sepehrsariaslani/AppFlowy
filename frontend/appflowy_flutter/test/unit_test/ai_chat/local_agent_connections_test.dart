@@ -49,6 +49,24 @@ void main() {
     expect(validLocalAgentMcpGrants([grant, profile('two').grant()]), isTrue);
   });
 
+  test('observed call must match approved server, tool and arguments', () {
+    final grant = profile('one').grant();
+    final approved = {'x': const LocalAgentMcpApproval(requestId: 'x',
+      serverLabel: 'one', toolName: 'read', arguments: {'a': 1, 'b': [2]})};
+    Map<String, dynamic> call({String id = 'x', String label = 'one',
+      String tool = 'read', String args = '{"b":[2],"a":1}'}) =>
+      {'type': 'mcp_call', 'approval_request_id': id, 'server_label': label,
+        'name': tool, 'arguments': args};
+    bool matches(Map<String, dynamic> item) =>
+      localAgentObservedCallsMatch({'output': [item]}, approved, [grant]);
+    expect(matches(call()), isTrue);
+    expect(matches(call(id: 'missing')), isFalse);
+    expect(matches(call(label: 'two')), isFalse);
+    expect(matches(call(tool: 'write')), isFalse);
+    expect(matches(call(args: '{"a":2,"b":[2]}')), isFalse);
+    expect(localAgentObservedCallsMatch({'output': [call()]}, {}, [grant]), isFalse);
+  });
+
   test('catalog grant without active scope is rejected before HTTP', () async {
     final cancellation = LocalAgentRunCancellation();
     final result = await const LocalAgentRuntime().run(
