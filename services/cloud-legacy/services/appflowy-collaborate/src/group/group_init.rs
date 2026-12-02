@@ -1134,17 +1134,28 @@ impl CollabPersister {
   }
 
   async fn save(&self) -> Result<(), RealtimeError> {
-    // load collab but only if there were pending updates in Redis
-    if let Some(snapshot) = self.load_if_changed().await? {
-      tracing::debug!("requesting save for collab {}", self.object_id);
-      if !snapshot.applied_messages.is_empty() {
-        // non-nil message_id means that we had to update the most recent collab state snapshot
-        // with new updates from Redis. This means that our snapshot state is newer than the last
-        // persisted one in the database
-        self.save_attempt(snapshot).await?;
+    // Load only after acquiring the same per-collab lease as other snapshot
+    // writers. This reduces stale-snapshot races with updated peers; the lease
+    // can still expire and older peers do not follow this ordering.
+    let Some(mut lease) = self
+      .collab_redis_stream
+      .lease(&self.workspace_id.to_string(), &self.object_id.to_string())
+      .await?
+    else {
+      return Ok(());
+    };
+    let result = async {
+      if let Some(snapshot) = self.load_if_changed().await? {
+        tracing::debug!("requesting save for collab {}", self.object_id);
+        if !snapshot.applied_messages.is_empty() {
+          self.save_attempt(snapshot).await?;
+        }
       }
+      Ok(())
     }
-    Ok(())
+    .await;
+    let _ = lease.release().await;
+    result
   }
 
   /// Tries to save provided `snapshot`. This snapshot is expected to have **GC turned off**, as
@@ -1152,21 +1163,24 @@ impl CollabPersister {
   /// will generate another (compact) snapshot variant that will be used as main one for loading
   /// for the sake of y-sync protocol.
   async fn save_attempt(&self, snapshot: CollabSnapshot) -> Result<(), RealtimeError> {
-    // try to acquire snapshot lease - it's possible that multiple web services will try to
-    // perform snapshot at the same time, so we'll use lease to let only one of them atm.
+    // The caller holds the best-effort snapshot lease; it is not a fencing token.
     let last_message_id = snapshot.applied_messages.last().cloned().ok_or_else(|| {
       RealtimeError::CreateSnapshotFailed(
         "only save snapshot after some updates were applied".into(),
       )
     })?;
-    if let Some(mut lease) = self
-      .collab_redis_stream
-      .lease(&self.workspace_id.to_string(), &self.object_id.to_string())
-      .await?
     {
       let collab = snapshot.collab;
-      // encode_diff doesn't include pending updates
+      // encode_diff omits pending updates and deletes. Never persist that
+      // incomplete state and remove its stream entries: missing dependencies
+      // may arrive later, when the next snapshot attempt can replay them.
       let tx = collab.transact();
+      if tx.store().pending_update().is_some() || tx.store().pending_ds().is_some() {
+        return Err(RealtimeError::CreateSnapshotFailed(format!(
+          "collab {} has unresolved updates or deletes",
+          self.object_id
+        )));
+      }
       let doc_state_light = tx.encode_diff_v1(&StateVector::default());
       let state_vector = tx.state_vector();
       let light_len = doc_state_light.len();
@@ -1200,8 +1214,6 @@ impl CollabPersister {
         .collab_redis_stream
         .delete_stream_messages(&stream_key, &snapshot.applied_messages)
         .await?;
-
-      let _ = lease.release().await;
     }
 
     Ok(())
