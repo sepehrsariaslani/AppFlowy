@@ -133,7 +133,8 @@
     "noMatchingProperties": "No matching properties",
     "showProperty": "Show property",
     "hideProperty": "Hide property",
-    "viewSettings": "View settings"
+    "viewSettings": "View settings",
+    "featureFlags": "Feature Flags"
   },
   "appName": "AppFlowy",
   "defaultUsername": "Me",

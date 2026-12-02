@@ -8,12 +8,12 @@
 
 | وضعیت پس از این مرحله | تعداد برگ‌های JSON |
 |---|---:|
-| en-US | 3,798 |
-| fa | 2,057 |
-| موجود در en-US و غایب در fa | 1,756 |
+| en-US runtime | 3,846 |
+| fa runtime | 2,417 |
+| موجود در en-US و غایب در fa | 1,444 |
 | فقط در fa | 15 |
 
-این شمارش روی JSONهای main محلی پس از ادغام بسته‌های ترجمهٔ P01، Calendar، Chart، Form، Map و Agent در ۲ دسامبر انجام شده است: ۲٬۰۴۲ مسیر از en-US در fa مقدار دارند؛ ۱٬۷۵۶ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. شمارش، برگ‌های JSON را می‌سنجد و کامل‌بودن متن قابل‌مشاهده یا QA runtime را ثابت نمی‌کند؛ مصرف پویا و RTL/LTR همچنان باید در call site و اجرا بررسی شوند.
+این شمارش فقط کاتالوگ runtime در `frontend/appflowy_flutter/assets/translations` را می‌سنجد: ۲٬۴۰۲ مسیر از en-US در fa مقدار دارند؛ ۱٬۴۴۴ کلید غایب و ۱۵ کلید فارسیِ بدون همتا باقی است. کاتالوگ منبع inlang در `frontend/resources/translations` ساختار قدیمی‌تری دارد و جداگانه با کلیدهای مشترک این بسته همگام شد؛ آن را با شمارش runtime جمع نزنید. شمارش برگ‌های JSON کامل‌بودن متن قابل‌مشاهده یا QA runtime را ثابت نمی‌کند.
 
 ### تطبیق با worktree قبلی و شاخهٔ main
 
@@ -62,9 +62,13 @@
 
 ۴۷ کلید `settings.workspacePage.*` از ۴۹ و ۱۴ کلید `settings.appearance.documentSettings.*` از ۱۵ منتقل شدند؛ هر ۶۱ کلید call site مستقیم Dart دارند و ساختار/placeholder با en-US برابر است. سه کلید `settings.workspacePage.appearance.description`، `settings.workspacePage.resetWidth.resetSuccess` و `settings.appearance.documentSettings.changeWidth` بدون ارجاع مستقیم باقی ماندند. تطبیق رشته‌های موجود نشان داد `workspace.failedToLoad` نام محصول را hardcode کرده بود؛ placeholder `@:appName` تکمیل شد و کلید حفظ شد (Workspace switcher, data row 324). تغییر رفتار یا رنگ انجام نشد. کاتالوگ تنظیمات: «Workspace settings»، data row 323 (CSV line 324). QA اجرایی باز است.
 
-### newSettings — ترجمهٔ ۳۷ کلید مستقیم؛ QA باز
+### تنظیمات `settings` و `newSettings` — همهٔ ارجاع‌های مستقیم فارسی شدند؛ QA بصری باز
 
-از ۶۹ کلید `newSettings.*` در en-US، ۳۴ کلید `newSettings.myAccount.*` و سه کلید `newSettings.syncState.*` که call site مستقیم داشتند ترجمه شدند. سه reference محلی `@:...` و placeholderهای `{min}`/`{max}` حفظ شدند؛ اعداد متغیر با FSI/PDI از متن RTL جدا هستند. متن تأیید حذف حساب به فارسی ترجمه شد؛ کد پذیرش متن محلی و عبارت‌های انگلیسی موجود را نگه می‌دارد. بازبینی تازهٔ کد Dart در `frontend/appflowy_flutter/lib` هیچ ارجاع `LocaleKeys` یا مسیر literal برای ۳۲ کلید باقی‌مانده پیدا نکرد؛ ۱۷ کلید حساب و ۱۵ کلید workplace زیر فهرست شده‌اند و فعلاً عمداً ترجمه نشده‌اند. این نتیجه ممیزی ایستا است و ساخت پویای کلید یا مصرف runtime را نمی‌سنجد. کاتالوگ: «Account settings»، data row 1 (CSV line 2). در `PasswordSuffixIcon` فاصلهٔ trailing از `EdgeInsetsDirectional.only(end: theme.spacing.m)` استفاده می‌کند. رفتار و رنگ دست‌نخورده‌اند؛ QA ورودی حذف حساب و RTL فرم رمز عبور باز است.
+در بستهٔ P01.08 حاضر، ۳۱۲ ترجمهٔ مستقیمِ باقی‌مانده در `settings.*` به کاتالوگ runtime افزوده و به فایل منبع inlang برای کلیدهای مشترک منتقل شد. این‌ها به‌همراه بسته‌های قبلی، تمام ۴۹۸ ارجاع مستقیم `LocaleKeys.settings_*` و `LocaleKeys.newSettings_*` در Dart را پوشش می‌دهند؛ بررسی ایستای مسیرهای رشته‌ای literal نیز ارجاع جاافتاده‌ای پیدا نکرد. پوشش جدید شامل تنظیمات حساب و برنامه، هوش مصنوعی، اعضا، ظاهر و جهت نوشتار، پرداخت و طرح‌ها، داده/فایل، Cloud/self-host، اعلان، صفحه‌های انتشار و منوهای موبایل است. تمام `{...}`/`{}` و `@:appName` این بسته با en-US تطبیق داده شدند. در کاتالوگ runtime، ۵۳۷/۷۰۹ برگ `settings` و ۳۷/۶۹ برگ `newSettings` فارسی‌اند؛ ۱۷۲ برگ `settings` و ۳۲ برگ `newSettings` بدون ارجاع مستقیم باقی‌اند و صرفاً برای شمارنده ترجمه نشدند. بررسی ساخت پویای کلید در runtime هنوز ممکن نیست.
+
+در صفحه‌های تنظیمات، chevronهای ورود به تنظیمات Cloud موبایل با جهت متن mirror می‌شوند؛ منوی کناری dialog، گوشه‌ها و فاصله‌هایش را از `Directional` می‌گیرد؛ padding انتهایی action افزودن عضو، slider عرض سند، حاشیه‌های مقایسهٔ طرح و فاصلهٔ راهنمای نشانی جهت‌دار شدند؛ پیام کپی داده در انتهای ردیف قرار می‌گیرد. chevron انتخاب سرور و عنوان‌های جدول Sites نیز جهت‌گیری مناسب متن را دارند. عنوان ثابت «Feature Flags» در منو و صفحهٔ موبایل به کلید fa/en متصل شد. URLها و نام مسیرهای منتشرشده همچنان LTR هستند. QA واقعی RTL/LTR، Light/Dark، اندازهٔ متن و عرض باریک انجام نشده است.
+
+کلیدهای غایب `newSettings` که ارجاع مستقیم ندارند: ۱۷ کلید حساب و ۱۵ کلید workplace در فهرست زیر. این نتیجه ممیزی ایستا است و ساخت پویای کلید یا مصرف runtime را نمی‌سنجد. کاتالوگ: «Account settings»، data row 1 (CSV line 2). QA ورودی حذف حساب و فرم رمز عبور باز است.
 
 کلیدهای غایب بدون call site مستقیم:
 
@@ -81,7 +85,7 @@
 
 | اولویت | بخش‌ها | برگ غایب | اقدام |
 |---|---|---:|---|
-| بالا | `settings`, `newSettings` | 516 | از ۷۷۸ کلید، ۲۷۲ برگ فارسی دارند. ۹۶ کلید shortcuts، ۶۱ کلید workspace/document settings و ۳۷ کلید newSettings مستقیم ترجمه شده‌اند؛ ۳۲ کلید newSettings بی‌ارجاع در فهرست بالا ثبت شدند. ۴۸۴ برگ settings و موارد دارای call site را اولویت‌بندی کن. |
+| بالا/ممیزی پویا | `settings`, `newSettings` | 204 | ۴۹۸ ارجاع مستقیم Dart اکنون ترجمه دارند. ۱۷۲ برگ `settings` و ۳۲ برگ `newSettings` غایب، در اسکن static ارجاع مستقیم نداشتند؛ مصرف پویا را runtime بررسی کن و فقط در صورت مشاهده ترجمه‌شان کن. |
 | بالا | `document`, `editor` | 356 | ۴۸ کلید دارای مصرف برای toolbar، پیوند و suggestion ترجمه شد؛ `resetToDefaultFont` بی‌ارجاع ماند. پیام‌ها و فرمان‌های دیگر را با call site اولویت‌بندی کن؛ code، URL و فرمول باید LTR بمانند. |
 | بالا | `grid`, `board` | 178 | property، گروه، فیلتر، کارت و مسیرهای موبایل دیتابیس؛ موارد Cloud جدا بمانند. |
 | متوسط | `signIn`, `autoUpdate`, `favorite`, `trash`, `pageStyle` | 82 | پیام‌های قابل‌مشاهدهٔ ورود، بازیابی، به‌روزرسانی و تنظیم صفحه. `error` و `errorDialog` از این بسته خارج شده‌اند. |
@@ -107,7 +111,7 @@
 
 ## گام‌های بعد
 
-1. ۵۱۶ کلید غایب `settings/newSettings` و سپس Editor/Database را با call site و row ID اولویت‌بندی کن؛ Cloud را تا صف پایانی نگه دار.
+1. مصرف پویای ۲۰۴ کلید غایبِ بدون ارجاع مستقیم `settings/newSettings` را در runtime بررسی کن؛ سپس Editor/Database را با call site و row ID اولویت‌بندی کن. رشته‌های Cloud هم ترجمه شدند، اما رفتار سرویس/سرور در صف جداگانه است.
 2. audit سبک Notion در RTL شروع شد: اصلاح ایستای overlay سوییچر Workspace ثبت شد؛ ادامهٔ صفحات workspace، editor، database، settings و dialogs و ثبت اختلاف‌ها باز است.
 3. در هر بسته، `fa.json` را با en-US هم‌ساخت نگه دار و رشته‌های عددی/متغیر، rich-text و کلیدهای fallback را بازبینی کن.
 4. پس از جمع‌شدن کدنویسی مطابق برنامهٔ اصلی، تست/build و QA تصویری را در فارسی RTL و انگلیسی LTR، موبایل/دسکتاپ و تم روشن/تیره اجرا و شاهد را اینجا ثبت کن.

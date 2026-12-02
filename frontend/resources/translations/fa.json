@@ -145,7 +145,8 @@
     "noMatchingProperties": "ویژگی مطابق جست‌وجو پیدا نشد",
     "showProperty": "نمایش ویژگی",
     "hideProperty": "پنهان کردن ویژگی",
-    "viewSettings": "تنظیمات نما"
+    "viewSettings": "تنظیمات نما",
+    "featureFlags": "پرچم‌های قابلیت"
   },
   "appName": "AppFlowy",
   "defaultUsername": "من",
@@ -407,13 +408,40 @@
       "enableSync": "فعال کردن همگام‌سازی",
       "historicalUserList": "سابقه ورود کاربر",
       "historicalUserListTooltip": "این لیست اکانت‌های ناشناس شما را نمایش می‌دهد. می‌توانید روی یک حساب برای مشاهده جزییات آن کلیک کنید. حساب‌های ناشناس با کلیک کردن روی دکمه شروع‌کنید ایجاد می‌شوند",
-      "openHistoricalUser": "برای باز کردن حساب ناشناس کلیک کنید"
+      "openHistoricalUser": "برای باز کردن حساب ناشناس کلیک کنید",
+      "appFlowyCloudUrlCanNotBeEmpty": "نشانی فضای ابری نمی‌تواند خالی باشد.",
+      "changeServerTip": "پس از تغییر سرور، برای اعمال تغییرها روی راه‌اندازی دوباره بزنید.",
+      "changeUrl": "تغییر نشانی میزبانی‌شده به {}",
+      "clickToCopy": "کپی در کلیپ‌بورد",
+      "cloudAppFlowy": "فضای ابری @:appName",
+      "cloudAppFlowySelfHost": "فضای ابری خودمیزبان @:appName",
+      "cloudLocal": "محلی",
+      "cloudServerType": "سرور ابری",
+      "cloudSettings": "تنظیمات فضای ابری",
+      "cloudURL": "نشانی پایه",
+      "cloudURLHint": "نشانی پایهٔ سرور را وارد کنید",
+      "customPathPrompt": "ذخیرهٔ پوشهٔ دادهٔ @:appName در پوشه‌ای همگام‌شده با فضای ابری، مانند Google Drive، ممکن است خطرساز باشد. اگر پایگاه داده از چند مکان هم‌زمان دسترسی یا تغییر داده شود، احتمال ناسازگاری همگام‌سازی و خرابی داده وجود دارد.",
+      "enableSyncLog": "فعال‌کردن گزارش همگام‌سازی",
+      "enableSyncLogWarning": "از کمک شما برای عیب‌یابی همگام‌سازی سپاسگزاریم. ویرایش‌های سند در یک فایل محلی ثبت می‌شوند. پس از فعال‌سازی، برنامه را ببندید و دوباره باز کنید.",
+      "importFailed": "درون‌ریزی پوشهٔ دادهٔ @:appName ناموفق بود.",
+      "importSuccess": "پوشهٔ دادهٔ @:appName با موفقیت درون‌ریزی شد.",
+      "invalidCloudURLScheme": "طرح نشانی معتبر نیست.",
+      "notifications": "اعلان‌ها",
+      "pleaseInputValidURL": "لطفاً یک نشانی معتبر وارد کنید.",
+      "restartApp": "راه‌اندازی دوباره",
+      "restartAppTip": "برای اعمال تغییرها برنامه را دوباره راه‌اندازی کنید. ممکن است از حساب فعلی خارج شوید.",
+      "selfHostContent": "سند",
+      "selfHostEnd": "را ببینید تا دربارهٔ میزبانی سرور خودتان راهنمایی بگیرید.",
+      "selfHostStart": "اگر سروری ندارید، برای راهنمایی به ",
+      "webURL": "نشانی وب",
+      "webURLHint": "نشانی پایهٔ وب‌سرور را وارد کنید"
     },
     "appearance": {
       "resetSetting": "تنظیم کردن از اول",
       "fontFamily": {
         "label": "خانواده فونت",
-        "search": "جستجو"
+        "search": "جستجو",
+        "defaultFont": "سیستم"
       },
       "themeMode": {
         "label": "حالت تم",
@@ -433,7 +461,51 @@
       },
       "theme": "تم قالب",
       "builtInsLabel": "قالب‌های پیش‌ساخته",
-      "pluginsLabel": "پلاگین‌ها"
+      "pluginsLabel": "پلاگین‌ها",
+      "displaySize": "اندازهٔ نمایش",
+      "members": {
+        "addMemberSuccess": "عضو با موفقیت اضافه شد.",
+        "adminPanel": "پنل مدیریت",
+        "clickToCopyLink": "برای کپی پیوند کلیک کنید",
+        "copyLink": "کپی پیوند",
+        "emailInvalidError": "ایمیل معتبر نیست؛ بررسی و دوباره تلاش کنید.",
+        "failedToAddMember": "افزودن عضو ناموفق بود.",
+        "failedToInviteMember": "دعوت از عضو ناموفق بود.",
+        "generateANewLink": "پیوند تازه بسازید",
+        "generatedLinkFailed": "ساخت پیوند ناموفق بود.",
+        "guest": "مهمان",
+        "inviteFailedDialogTitle": "ارتقا به طرح حرفه‌ای",
+        "inviteFailedMemberLimit": "این فضای کاری به سقف اعضای طرح رایگان رسیده است. برای افزودن اعضای بیشتر، به طرح حرفه‌ای ارتقا دهید.",
+        "inviteFailedMemberLimitMobile": "فضای کاری شما به سقف تعداد اعضا رسیده است.",
+        "inviteHint": "دعوت با ایمیل",
+        "inviteLinkToAddMember": "پیوند دعوت برای افزودن عضو",
+        "inviteMemberByEmail": "دعوت از عضو با ایمیل",
+        "inviteMemberSuccess": "دعوت با موفقیت ارسال شد.",
+        "label": "اعضا",
+        "member": "عضو",
+        "memberLimitExceeded": "سقف اعضا پر شده است؛ برای دعوت اعضای بیشتر، ",
+        "memberPageDescription1": "به ",
+        "memberPageDescription2": " بروید تا مهمان‌ها و کاربران پیشرفته را مدیریت کنید.",
+        "noInviteLink": "هنوز پیوند دعوتی نساخته‌اید.",
+        "or": "یا",
+        "owner": "مالک",
+        "removeFromWorkspace": "حذف از فضای کاری",
+        "removeMember": "حذف عضو",
+        "reset": "بازنشانی",
+        "resetInviteLink": "پیوند دعوت بازنشانی شود؟",
+        "resetLinkFailed": "بازنشانی پیوند ناموفق بود.",
+        "role": "نقش",
+        "sendInvite": "دعوت",
+        "title": "اعضا",
+        "user": "کاربر",
+        "workspaceMembersError": "مشکلی پیش آمد."
+      },
+      "textDirection": {
+        "auto": "خودکار",
+        "label": "جهت پیش‌فرض نوشتار",
+        "ltr": "چپ‌به‌راست (LTR)",
+        "rtl": "راست‌به‌چپ (RTL)"
+      }
     },
     "files": {
       "copy": "کپی",
@@ -469,7 +541,11 @@
       "recoverLocationTooltips": "بازنشانی به فهرست داده های پیش فرض @:appName",
       "exportFileSuccess": "خروجی گرفتن از فایل با موفقیت انجام شد.",
       "exportFileFail": "خروجی گرفتن از فایل انجام نشد!",
-      "export": "خروجی گرفتن"
+      "export": "خروجی گرفتن",
+      "areYouSureToClearCache": "مطمئنید که می‌خواهید حافظهٔ موقت را پاک کنید؟",
+      "clearCache": "پاک‌کردن حافظهٔ موقت",
+      "clearCacheDesc": "اگر تصویرها بارگیری نمی‌شوند یا قلم‌ها نمایش داده نمی‌شوند، حافظهٔ موقت را پاک کنید. این کار داده‌های شما را حذف نمی‌کند.",
+      "clearCacheSuccess": "حافظهٔ موقت با موفقیت پاک شد!"
     },
     "user": {
       "name": "نام",
@@ -487,6 +563,361 @@
       "resetToDefault": "بازگشت به میانبرهای پیش‌فرض",
       "couldNotLoadErrorMsg": "میانبرها بارگذاری نشد، دوباره امتحان کنید",
       "couldNotSaveErrorMsg": "میانبرها ذخیره نشد، دوباره امتحان کنید"
+    },
+    "accountPage": {
+      "email": {
+        "title": "ایمیل"
+      },
+      "general": {
+        "changeProfilePicture": "تغییر تصویر نمایه"
+      },
+      "isUpToDate": "@:appName به‌روز است!",
+      "login": {
+        "loginLabel": "ورود",
+        "logoutLabel": "خروج",
+        "title": "ورود به حساب"
+      },
+      "menuLabel": "حساب و برنامه",
+      "officialVersion": "نسخهٔ {version} (نسخهٔ رسمی)",
+      "title": "حساب من"
+    },
+    "aiPage": {
+      "keys": {
+        "aiSettingsDescription": "مدل دلخواهتان را برای هوش مصنوعی AppFlowy انتخاب کنید. مدل‌های GPT-4o، GPT-o3-mini، DeepSeek R1، Claude 3.5 Sonnet و مدل‌های در دسترس در Ollama نیز پشتیبانی می‌شوند.",
+        "disableLocalAIDescription": "می‌خواهید هوش مصنوعی محلی را غیرفعال کنید؟",
+        "disableLocalAITitle": "غیرفعال‌کردن هوش مصنوعی محلی",
+        "downloadModel": "برای دریافت آن‌ها.",
+        "enableAISearchTitle": "جست‌وجوی هوشمند",
+        "failToLoadLocalAI": "راه‌اندازی هوش مصنوعی محلی ناموفق بود.",
+        "globalLLMModel": "مدل زبانی سراسری",
+        "installOllamaLai": "برای راه‌اندازی Ollama و هوش مصنوعی محلی AppFlowy.",
+        "instructions": "راهنما",
+        "laiNotReady": "برنامهٔ هوش مصنوعی محلی به‌درستی نصب نشده است.",
+        "llmModelType": "نوع مدل زبانی",
+        "localAIDisabled": "از هوش مصنوعی محلی استفاده می‌کنید، اما غیرفعال است. آن را در تنظیمات فعال کنید یا مدل دیگری را امتحان کنید.",
+        "localAIDisabledTextFieldPrompt": "وقتی هوش مصنوعی محلی غیرفعال است، نمی‌توانید ویرایش کنید.",
+        "localAIInitializing": "هوش مصنوعی محلی در حال بارگیری است. بسته به دستگاه شما ممکن است چند ثانیه طول بکشد.",
+        "localAINotReadyRetryLater": "هوش مصنوعی محلی در حال آماده‌سازی است؛ کمی بعد دوباره تلاش کنید.",
+        "localAINotReadyTextFieldPrompt": "تا زمان بارگیری هوش مصنوعی محلی نمی‌توانید ویرایش کنید.",
+        "localAIRunning": "هوش مصنوعی محلی در حال اجراست.",
+        "localAIToggleSubTitle": "پیشرفته‌ترین مدل‌های هوش مصنوعی را به‌صورت محلی در AppFlowy اجرا کنید تا حریم خصوصی و امنیت بیشتری داشته باشید.",
+        "localAIToggleTitle": "هوش مصنوعی محلی AppFlowy (LAI)",
+        "modelsMissing": "مدل‌های لازم پیدا نشدند: ",
+        "ollamaNotReady": "سرور Ollama آماده نیست.",
+        "pleaseFollowThese": "این دستورالعمل‌ها را دنبال کنید",
+        "readOnlyField": "این فیلد فقط‌خواندنی است.",
+        "restartLocalAI": "راه‌اندازی دوباره"
+      },
+      "menuLabel": "تنظیمات هوش مصنوعی",
+      "title": "تنظیمات هوش مصنوعی"
+    },
+    "billingPage": {
+      "addons": {
+        "addLabel": "افزودن",
+        "aiMax": {
+          "label": "هوش مصنوعی نامحدود"
+        },
+        "aiOnDevice": {
+          "label": "هوش مصنوعی روی دستگاه برای Mac"
+        },
+        "removeDialog": {
+          "title": "حذف {}"
+        },
+        "removeLabel": "حذف",
+        "renewLabel": "تمدید",
+        "title": "افزونه‌ها"
+      },
+      "annualInterval": "سالانه",
+      "annualPriceInfo": "هزینهٔ هر صندلی با پرداخت سالانه",
+      "changePeriod": "تغییر دوره",
+      "menuLabel": "صورتحساب",
+      "monthlyInterval": "ماهانه",
+      "monthlyPriceInfo": "هزینهٔ هر صندلی با پرداخت ماهانه",
+      "plan": {
+        "periodButtonLabel": "ویرایش دوره",
+        "title": "طرح"
+      },
+      "planPeriod": "دورهٔ {}",
+      "title": "صورتحساب"
+    },
+    "cancelSurveyDialog": {
+      "commonOther": "سایر",
+      "description": "متأسفیم که می‌روید. برای بهترشدن @:appName، خوشحال می‌شویم نظرتان را بدانیم. لطفاً چند پرسش را پاسخ دهید.",
+      "otherHint": "پاسختان را اینجا بنویسید",
+      "questionFour": {
+        "answerFive": "ناراضی",
+        "answerFour": "کمتر از حد انتظار",
+        "answerOne": "عالی",
+        "answerThree": "معمولی",
+        "answerTwo": "خوب",
+        "question": "تجربهٔ کلی شما از @:appName چطور بود؟"
+      },
+      "questionOne": {
+        "answerFive": "مشکل سرویس یا دشواری فنی",
+        "answerFour": "به‌اندازه‌ای از آن استفاده نکردم که هزینه‌اش توجیه شود",
+        "answerOne": "هزینه خیلی زیاد بود",
+        "answerThree": "جایگزین بهتری پیدا کردم",
+        "answerTwo": "قابلیت‌ها مطابق انتظارم نبودند",
+        "question": "چه چیزی باعث شد اشتراک حرفه‌ای @:appName را لغو کنید؟"
+      },
+      "questionThree": {
+        "answerFour": "دسترسی به مدل‌های هوش مصنوعی محلی",
+        "answerOne": "همکاری چندکاربره",
+        "answerThree": "پاسخ‌های هوش مصنوعی نامحدود",
+        "answerTwo": "سابقهٔ نسخه‌ها برای مدت طولانی‌تر",
+        "question": "در طول اشتراکتان، کدام قابلیت حرفه‌ای برایتان ارزشمندتر بود؟"
+      },
+      "questionTwo": {
+        "answerFive": "اصلاً بعید",
+        "answerFour": "بعید",
+        "answerOne": "بسیار محتمل",
+        "answerThree": "مطمئن نیستم",
+        "answerTwo": "تا حدی محتمل",
+        "question": "چقدر احتمال دارد در آینده دوباره اشتراک حرفه‌ای @:appName را بگیرید؟"
+      },
+      "title": "از رفتنتان متأسفیم"
+    },
+    "common": {
+      "reset": "بازنشانی",
+      "uploadNotionSuccess": "فایل فشردهٔ Notion با موفقیت بارگذاری شد. پس از پایان درون‌ریزی، ایمیل تأیید دریافت می‌کنید.",
+      "uploadingFile": "بارگذاری فایل در حال انجام است. لطفاً برنامه را نبندید."
+    },
+    "comparePlanDialog": {
+      "actions": {
+        "upgrade": "ارتقا"
+      },
+      "current": "فعلی",
+      "freeLabels": {
+        "intelligentSearch": "جست‌وجوی هوشمند",
+        "itemFileUpload": "حداکثر ۷ مگابایت",
+        "itemFive": "بله",
+        "itemFour": "بله",
+        "itemOne": "هزینه برای هر فضای کاری",
+        "itemSeven": "۲ بار در طول عمر حساب",
+        "itemSix": "۱۰ بار در طول عمر حساب",
+        "itemThree": "۵ گیگابایت",
+        "itemTwo": "حداکثر ۲"
+      },
+      "paymentSuccess": {
+        "title": "اکنون از طرح {} استفاده می‌کنید!"
+      },
+      "planLabels": {
+        "customNamespace": "نام دامنهٔ سفارشی",
+        "intelligentSearch": "جست‌وجوی هوشمند",
+        "itemFileUpload": "بارگذاری فایل",
+        "itemFive": "ویرایشگر مهمان",
+        "itemFour": "همکاری هم‌زمان",
+        "itemOne": "فضاهای کاری",
+        "itemSeven": "تصویرهای هوش مصنوعی",
+        "itemSix": "پاسخ‌های هوش مصنوعی",
+        "itemThree": "فضای ذخیره‌سازی",
+        "itemTwo": "اعضا",
+        "tooltipFive": "همکاری با افراد غیرعضو در صفحه‌های مشخص",
+        "tooltipSix": "تعداد پاسخ‌های مادام‌العمر هیچ‌وقت بازنشانی نمی‌شود"
+      },
+      "proLabels": {
+        "intelligentSearch": "جست‌وجوی هوشمند",
+        "itemFileUpload": "نامحدود",
+        "itemFive": "حداکثر ۱۰۰",
+        "itemFour": "بله",
+        "itemOne": "هزینه برای هر فضای کاری",
+        "itemSeven": "۵۰ تصویر در ماه",
+        "itemSix": "نامحدود",
+        "itemThree": "نامحدود",
+        "itemTwo": "حداکثر ۱۰"
+      },
+      "title": "مقایسه و انتخاب طرح"
+    },
+    "manageDataPage": {
+      "cache": {
+        "description": "برای رفع مشکلاتی مانند بارگیری‌نشدن تصویرها، ناپدیدشدن صفحه‌ها از فضا یا بارگیری‌نشدن قلم‌ها کمک می‌کند. این کار روی داده‌های شما اثری ندارد.",
+        "title": "پاک‌کردن حافظهٔ موقت"
+      },
+      "data": {
+        "fixButton": "تعمیر",
+        "fixYourData": "تعمیر داده‌ها",
+        "fixYourDataDescription": "اگر در داده‌هایتان مشکلی وجود دارد، می‌توانید آن را از اینجا تعمیر کنید."
+      },
+      "dataStorage": {
+        "actions": {
+          "change": "تغییر مسیر"
+        },
+        "title": "محل ذخیرهٔ فایل‌ها",
+        "tooltip": "محل ذخیره‌شدن فایل‌ها"
+      },
+      "description": "مدیریت فضای ذخیره‌سازی محلی یا درون‌ریزی داده‌های موجود در @:appName.",
+      "encryption": {
+        "action": "رمزگذاری داده‌ها"
+      },
+      "importData": {
+        "action": "مرور فایل‌ها",
+        "description": "کپی داده‌ها از پوشهٔ دادهٔ خارجی @:appName",
+        "title": "درون‌ریزی داده‌ها",
+        "tooltip": "درون‌ریزی داده از نسخه‌های پشتیبان یا پوشه‌های دادهٔ @:appName"
+      },
+      "menuLabel": "مدیریت داده‌ها",
+      "title": "مدیریت داده‌ها"
+    },
+    "mobile": {
+      "about": "درباره",
+      "joinDiscord": "پیوستن به Discord",
+      "privacyPolicy": "سیاست حریم خصوصی",
+      "pushNotifications": "اعلان‌های فوری",
+      "support": "پشتیبانی",
+      "termsAndConditions": "شرایط و ضوابط",
+      "username": "نام کاربری",
+      "usernameEmptyError": "نام کاربری نمی‌تواند خالی باشد.",
+      "userprofileError": "بارگیری نمایهٔ کاربر ناموفق بود.",
+      "userprofileErrorDescription": "خارج شوید و دوباره وارد شوید تا ببینید مشکل همچنان وجود دارد یا نه.",
+      "version": "نسخه"
+    },
+    "notifications": {
+      "action": {
+        "archive": "بایگانی",
+        "markAsRead": "علامت‌گذاری به‌عنوان خوانده‌شده",
+        "multipleChoice": "انتخاب چندگانه"
+      },
+      "archiveNotifications": {
+        "allSuccess": "همهٔ اعلان‌ها با موفقیت بایگانی شدند.",
+        "success": "اعلان با موفقیت بایگانی شد."
+      },
+      "emptyArchived": {
+        "description": "اعلان‌های بایگانی‌شده اینجا نمایش داده می‌شوند.",
+        "title": "اعلان بایگانی‌شده‌ای نیست"
+      },
+      "emptyInbox": {
+        "description": "برای دریافت اعلان، یادآور تنظیم کنید.",
+        "title": "صندوق ورودی خالی است!"
+      },
+      "emptyUnread": {
+        "description": "همهٔ اعلان‌ها را خوانده‌اید!",
+        "title": "اعلان خوانده‌نشده‌ای نیست"
+      },
+      "enableNotifications": {
+        "hint": "برای جلوگیری از نمایش اعلان‌های محلی، این گزینه را خاموش کنید.",
+        "label": "فعال‌کردن اعلان‌ها"
+      },
+      "markAsReadNotifications": {
+        "success": "اعلان با موفقیت خوانده‌شده علامت خورد."
+      },
+      "refreshSuccess": "اعلان‌ها با موفقیت تازه شدند.",
+      "settings": {
+        "archiveAll": "بایگانی همه",
+        "markAllAsRead": "علامت‌گذاری همه به‌عنوان خوانده‌شده",
+        "settings": "تنظیمات"
+      },
+      "showNotificationsIcon": {
+        "hint": "برای پنهان‌کردن نماد اعلان در نوار کناری، این گزینه را خاموش کنید."
+      },
+      "tabs": {
+        "archived": "بایگانی‌شده",
+        "inbox": "صندوق ورودی",
+        "unread": "خوانده‌نشده"
+      },
+      "titles": {
+        "notifications": "اعلان‌ها",
+        "reminder": "یادآور"
+      }
+    },
+    "planPage": {
+      "menuLabel": "طرح",
+      "planUsage": {
+        "addons": {
+          "title": "افزونه‌ها"
+        },
+        "aiCredit": {
+          "info": "با افزودن ۱٬۰۰۰ اعتبار هوش مصنوعی به هر فضای کاری، هوش مصنوعی سفارشی را یکپارچه کنید و از گردش‌کار سریع‌تر و هوشمندتر با حداکثر این میزان بهره ببرید:",
+          "price": "{}",
+          "title": "اعتبار هوش مصنوعی @:appName"
+        },
+        "aiMaxToggle": "هوش مصنوعی نامحدود و دسترسی به مدل‌های پیشرفته",
+        "aiResponseLabel": "پاسخ‌های هوش مصنوعی",
+        "aiResponseUsage": "{} از {}",
+        "currentPlan": {
+          "bannerLabel": "طرح فعلی",
+          "freeInfo": "برای افراد و گروه‌های حداکثر دو نفره که می‌خواهند همه‌چیز را سامان دهند.",
+          "freeTitle": "رایگان",
+          "proInfo": "برای تیم‌های کوچک و متوسط با حداکثر ۱۰ عضو.",
+          "proTitle": "حرفه‌ای",
+          "teamInfo": "برای تیم‌هایی که بهره‌وری و نظم را در اولویت دارند.",
+          "teamTitle": "تیمی"
+        },
+        "deal": {
+          "bannerLabel": "پیشنهاد سال نو!",
+          "info": "با ارتقا، ۱۰٪ در طرح‌های حرفه‌ای و تیمی صرفه‌جویی کنید! با قابلیت‌های تازه، از جمله هوش مصنوعی @:appName، بهره‌وری فضای کاری را افزایش دهید.",
+          "title": "تیمتان را گسترش دهید!"
+        },
+        "memberProToggle": "اعضای بیشتر، هوش مصنوعی نامحدود و دسترسی مهمان",
+        "proBadge": "حرفه‌ای",
+        "storageLabel": "فضای ذخیره‌سازی",
+        "storageUsage": "{} از {} گیگابایت",
+        "title": "خلاصهٔ مصرف طرح"
+      },
+      "title": "طرح‌های قیمت‌گذاری"
+    },
+    "popupMenuItem": {
+      "getSupport": "دریافت پشتیبانی",
+      "helpAndDocumentation": "راهنما و مستندات",
+      "members": "اعضا",
+      "settings": "تنظیمات",
+      "trash": "سطل زباله"
+    },
+    "sites": {
+      "clearHomePage": "پاک‌کردن صفحهٔ اصلی این نام‌فضا",
+      "customUrl": "نشانی سفارشی",
+      "error": {
+        "failedToGeneratePaymentLink": "ساخت پیوند پرداخت طرح حرفه‌ای ناموفق بود.",
+        "failedToUpdateNamespace": "به‌روزرسانی نام‌فضا ناموفق بود.",
+        "invalidNamespace": "نام‌فضا معتبر نیست؛ نام دیگری را امتحان کنید.",
+        "namespaceAlreadyInUse": "این نام‌فضا قبلاً گرفته شده است؛ نام دیگری را امتحان کنید.",
+        "namespaceContainsInvalidCharacters": "نام‌فضا نویسهٔ نامعتبر دارد؛ نام دیگری را امتحان کنید.",
+        "namespaceIsReserved": "این نام‌فضا رزرو شده است؛ نام دیگری را امتحان کنید.",
+        "namespaceTooLong": "نام‌فضا بیش از حد طولانی است؛ نام دیگری را امتحان کنید.",
+        "namespaceTooShort": "نام‌فضا بیش از حد کوتاه است؛ نام دیگری را امتحان کنید.",
+        "proPlanLimitation": "برای تغییر نام‌فضا باید به طرح حرفه‌ای ارتقا دهید.",
+        "publishNameAlreadyInUse": "این نام مسیر قبلاً استفاده شده است؛ نام دیگری را امتحان کنید.",
+        "publishNameCannotBeEmpty": "نام مسیر نمی‌تواند خالی باشد.",
+        "publishNameTooLong": "نام مسیر بیش از حد طولانی است.",
+        "publishPermissionDenied": "فقط مالک فضای کاری یا منتشرکنندهٔ صفحه می‌تواند تنظیمات انتشار را مدیریت کند.",
+        "removeHomePageFailed": "حذف صفحهٔ اصلی ناموفق بود.",
+        "setHomepageFailed": "تنظیم صفحهٔ اصلی ناموفق بود.",
+        "updatePathNameFailed": "به‌روزرسانی نام مسیر ناموفق بود."
+      },
+      "homePage": {
+        "upgradeToPro": "برای تنظیم صفحهٔ اصلی به طرح حرفه‌ای ارتقا دهید."
+      },
+      "homepageHeader": "صفحهٔ اصلی",
+      "namespace": {
+        "description": "این تغییر روی همهٔ صفحه‌های منتشرشده در این نام‌فضا اعمال می‌شود.",
+        "redirectToPayment": "در حال انتقال به صفحهٔ پرداخت…",
+        "tooltip": "حق حذف نام‌فضاهای نامناسب برای خود محفوظ می‌داریم.",
+        "updateExistingNamespace": "به‌روزرسانی نام‌فضای فعلی",
+        "upgradeToPro": "برای ثبت نام‌فضای سفارشی به طرح حرفه‌ای ارتقا دهید."
+      },
+      "namespaceDescription": "مدیریت نام‌فضا و صفحهٔ اصلی",
+      "namespaceHeader": "نام‌فضا",
+      "publishedPage": {
+        "clickToOpenPageInApp": "بازکردن صفحه در برنامه",
+        "clickToOpenPageInBrowser": "بازکردن صفحه در مرورگر",
+        "date": "تاریخ انتشار",
+        "description": "مدیریت صفحه‌های منتشرشده",
+        "emptyHinText": "در این فضای کاری صفحهٔ منتشرشده‌ای ندارید.",
+        "noPublishedPages": "صفحهٔ منتشرشده‌ای نیست",
+        "page": "صفحه",
+        "pathName": "نام مسیر",
+        "settings": "تنظیمات انتشار",
+        "title": "همهٔ صفحه‌های منتشرشده"
+      },
+      "removeHomepage": "حذف صفحهٔ اصلی",
+      "selectHomePage": "انتخاب صفحه",
+      "success": {
+        "namespaceUpdated": "نام‌فضا با موفقیت به‌روز شد.",
+        "removeHomePageSuccess": "صفحهٔ اصلی با موفقیت حذف شد.",
+        "setHomepageSuccess": "صفحهٔ اصلی با موفقیت تنظیم شد.",
+        "updatePathNameSuccess": "نام مسیر با موفقیت به‌روز شد."
+      },
+      "title": "وب‌سایت‌ها",
+      "updateNamespace": "به‌روزرسانی نام‌فضا"
     }
   },
   "grid": {

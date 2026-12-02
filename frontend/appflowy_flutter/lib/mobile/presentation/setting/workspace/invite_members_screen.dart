@@ -48,7 +48,7 @@ class InviteMembersScreen extends StatelessWidget {
 
   Widget _buildAddMemberButton(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 20),
+      padding: const EdgeInsetsDirectional.only(end: 20),
       child: GestureDetector(
         onTap: () {
           context.push(AddMembersScreen.routeName);
