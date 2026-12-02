@@ -112,6 +112,7 @@ class ChartViewSettings {
     this.showDonutTotalInCenter = false,
     this.smoothLine = false,
     this.gradientArea = false,
+    this.colorByValue = false,
     this.additionalMetrics = const [],
     this.filters = const ChartFilterSettings(),
     this.horizontal = false,
@@ -205,6 +206,7 @@ class ChartViewSettings {
             settings['show_donut_total_in_center'] == true,
         smoothLine: settings['smooth_line'] == true,
         gradientArea: settings['gradient_area'] == true,
+        colorByValue: settings['color_by_value'] == true,
       );
   }
 
@@ -226,6 +228,7 @@ class ChartViewSettings {
   final bool showDonutTotalInCenter;
   final bool smoothLine;
   final bool gradientArea;
+  final bool colorByValue;
   final List<ChartMetric> additionalMetrics;
   final ChartFilterSettings filters;
   final bool horizontal;
@@ -265,6 +268,7 @@ class ChartViewSettings {
     bool? showDonutTotalInCenter,
     bool? smoothLine,
     bool? gradientArea,
+    bool? colorByValue,
     List<ChartMetric>? additionalMetrics,
     ChartFilterSettings? filters,
     bool? horizontal,
@@ -301,6 +305,7 @@ class ChartViewSettings {
             showDonutTotalInCenter ?? this.showDonutTotalInCenter,
         smoothLine: smoothLine ?? this.smoothLine,
         gradientArea: gradientArea ?? this.gradientArea,
+        colorByValue: colorByValue ?? this.colorByValue,
         additionalMetrics: additionalMetrics ?? this.additionalMetrics,
         filters: filters ?? this.filters,
         horizontal: horizontal ?? this.horizontal,
@@ -341,6 +346,7 @@ class ChartViewSettings {
         'show_donut_total_in_center': showDonutTotalInCenter,
         'smooth_line': smoothLine,
         'gradient_area': gradientArea,
+        'color_by_value': colorByValue,
         'additional_metrics': additionalMetrics.map((metric) => metric.toJson()).toList(),
         'filters': filters.toJson(),
         'horizontal': horizontal,

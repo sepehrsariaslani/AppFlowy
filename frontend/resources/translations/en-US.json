@@ -3954,6 +3954,8 @@
     "dataLabels": "Show value labels",
     "smoothLine": "Smooth line",
     "gradientArea": "Gradient area",
+    "colorByValue": "Color by value",
+    "colorByValueDescription": "Higher values use darker shades.",
     "showLegend": "Show legend",
     "sort": "Sort categories",
     "sort_manual": "Manual order",

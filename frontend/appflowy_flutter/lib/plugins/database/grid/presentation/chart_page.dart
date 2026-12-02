@@ -481,6 +481,17 @@ class _ChartPageState extends State<ChartPage> {
                 ),
               ],
             ],
+            if (draft.chartType == DatabaseChartType.bar ||
+                draft.chartType == DatabaseChartType.donut)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('databaseChart.colorByValue'.tr()),
+                subtitle: Text('databaseChart.colorByValueDescription'.tr()),
+                value: draft.colorByValue,
+                onChanged: (value) => update(() => draft = draft.copyWith(
+                  colorByValue: value,
+                )),
+              ),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseChart.showLegend'.tr()), value: draft.showLegend,
               onChanged: (v) => update(() => draft = draft.copyWith(showLegend: v))),
             if (draft.chartType == DatabaseChartType.donut) ...[
@@ -1020,10 +1031,14 @@ class _ChartPageState extends State<ChartPage> {
           ? _settings.donutPalette
           : DatabaseChartDonutPalette.primary,
     );
+    final valueRange = _chartPointValueRange(points);
     final resolvedDonutCategoryColors = _resolveDonutCategoryColors(
       colorScheme,
       points,
       chartType,
+      palette: colors,
+      valueRange: valueRange,
+      shadeColor: colorScheme.shadow,
     );
     final resolvedSeriesColors = _resolveChartSeriesColors(
       colorScheme,
@@ -1060,6 +1075,10 @@ class _ChartPageState extends State<ChartPage> {
                   visibleDonutPointIndexes: visibleDonutPointIndexes,
                   chartType: chartType,
                   donutHoleSize: _settings.donutHoleSize,
+                  colorByValue: _settings.colorByValue &&
+                      chartType == DatabaseChartType.bar,
+                  valueRange: valueRange,
+                  valueShadeColor: colorScheme.shadow,
                   donutCategoryColors: resolvedDonutCategoryColors,
                   seriesColors: seriesPalette,
                   donutDataLabelMode: _settings.donutDataLabelMode,
@@ -1765,8 +1784,11 @@ class _ChartPageState extends State<ChartPage> {
   Map<String, Color> _resolveDonutCategoryColors(
     ColorScheme colorScheme,
     List<_ChartPoint> points,
-    DatabaseChartType chartType,
-  ) {
+    DatabaseChartType chartType, {
+    required List<Color> palette,
+    required ({double minimum, double maximum})? valueRange,
+    required Color shadeColor,
+  }) {
     if (chartType != DatabaseChartType.donut) return const {};
     Color? colorFor(DatabaseChartDonutCategoryColor color) => switch (color) {
           DatabaseChartDonutCategoryColor.automatic => null,
@@ -1775,11 +1797,22 @@ class _ChartPageState extends State<ChartPage> {
           DatabaseChartDonutCategoryColor.tertiary => colorScheme.tertiary,
         };
     final colors = <String, Color>{};
-    for (final point in points) {
+    for (var index = 0; index < points.length; index++) {
+      final point = points[index];
       final selected = _settings.donutCategoryColors[point.categoryKey];
-      if (selected == null) continue;
-      final color = colorFor(selected);
-      if (color != null) colors[point.categoryKey] = color;
+      final color = selected == null ? null : colorFor(selected);
+      if (!_settings.colorByValue) {
+        if (color != null) colors[point.categoryKey] = color;
+        continue;
+      }
+      final baseColor =
+          color ?? palette[(point.colorIndex ?? index) % palette.length];
+      colors[point.categoryKey] = _shadeChartValue(
+        baseColor,
+        point.values.first,
+        valueRange,
+        shadeColor,
+      );
     }
     return Map.unmodifiable(colors);
   }
@@ -2386,6 +2419,39 @@ class _ChartPoint {
   final Set<String> rowIds;
 }
 
+const _maxChartValueShade = .32;
+
+({double minimum, double maximum})? _chartPointValueRange(
+  List<_ChartPoint> points,
+) {
+  double? minimum;
+  double? maximum;
+  for (final point in points) {
+    for (final value in point.values) {
+      if (value == null || !value.isFinite) continue;
+      minimum = minimum == null ? value : math.min(minimum, value).toDouble();
+      maximum = maximum == null ? value : math.max(maximum, value).toDouble();
+    }
+  }
+  if (minimum == null || maximum == null) return null;
+  return (minimum: minimum, maximum: maximum);
+}
+
+Color _shadeChartValue(
+  Color baseColor,
+  double? value,
+  ({double minimum, double maximum})? range,
+  Color shadeColor,
+) {
+  if (value == null || !value.isFinite || range == null) return baseColor;
+  final span = range.maximum - range.minimum;
+  if (span <= 0) return baseColor;
+  final progress =
+      ((value - range.minimum) / span).clamp(0.0, 1.0).toDouble();
+  return Color.lerp(baseColor, shadeColor, progress * _maxChartValueShade) ??
+      baseColor;
+}
+
 class _DatabaseChartPainter extends CustomPainter {
   const _DatabaseChartPainter({
     required this.points,
@@ -2394,6 +2460,9 @@ class _DatabaseChartPainter extends CustomPainter {
     required this.visibleDonutPointIndexes,
     required this.chartType,
     required this.donutHoleSize,
+    required this.colorByValue,
+    required this.valueRange,
+    required this.valueShadeColor,
     required this.donutCategoryColors,
     required this.seriesColors,
     required this.donutDataLabelMode,
@@ -2423,6 +2492,9 @@ class _DatabaseChartPainter extends CustomPainter {
   final List<int> visibleDonutPointIndexes;
   final DatabaseChartType chartType;
   final DatabaseChartDonutHoleSize donutHoleSize;
+  final bool colorByValue;
+  final ({double minimum, double maximum})? valueRange;
+  final Color valueShadeColor;
   final Map<String, Color> donutCategoryColors;
   final List<Color?> seriesColors;
   final DatabaseChartDonutDataLabelMode donutDataLabelMode;
@@ -2745,9 +2817,17 @@ class _DatabaseChartPainter extends CustomPainter {
             (visibleIndex - (visibleSeriesCount - 1) / 2) * width -
             width * .44;
         final rect = Rect.fromLTWH(math.min(x(0), x(value)), top, (x(value) - x(0)).abs(), width * .88);
-        final color = seriesCount == 1
+        final baseColor = seriesCount == 1
             ? seriesColors.first ?? colors[index % colors.length]
             : seriesColors[i] ?? colors[i % colors.length];
+        final color = colorByValue
+            ? _shadeChartValue(
+                baseColor,
+                value,
+                valueRange,
+                valueShadeColor,
+              )
+            : baseColor;
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)), Paint()..color = color);
         if (showValues) {
           final label = TextPainter(
@@ -2798,9 +2878,17 @@ class _DatabaseChartPainter extends CustomPainter {
             (textDirection == TextDirection.rtl ? -1 : 1);
         final rect = Rect.fromLTWH(centerX + offset - barWidth * .44,
           math.min(zeroY, valueY), barWidth * .88, (zeroY - valueY).abs());
-        final color = seriesCount == 1
+        final baseColor = seriesCount == 1
             ? seriesColors.first ?? colors[index % colors.length]
             : seriesColors[series] ?? colors[series % colors.length];
+        final color = colorByValue
+            ? _shadeChartValue(
+                baseColor,
+                value,
+                valueRange,
+                valueShadeColor,
+              )
+            : baseColor;
         canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(3)),
           Paint()..color = color);
         if (showValues) {
@@ -3114,6 +3202,9 @@ class _DatabaseChartPainter extends CustomPainter {
       oldDelegate.labelFontFamily != labelFontFamily ||
       oldDelegate.chartType != chartType ||
       oldDelegate.donutHoleSize != donutHoleSize ||
+      oldDelegate.colorByValue != colorByValue ||
+      oldDelegate.valueRange != valueRange ||
+      oldDelegate.valueShadeColor != valueShadeColor ||
       oldDelegate.donutDataLabelMode != donutDataLabelMode ||
       oldDelegate.donutCategoryColors != donutCategoryColors ||
       oldDelegate.seriesColors != seriesColors ||

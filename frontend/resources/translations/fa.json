@@ -1205,6 +1205,8 @@
     "dataLabels": "نمایش برچسب مقدار",
     "smoothLine": "خط نرم",
     "gradientArea": "ناحیهٔ گرادیانی",
+    "colorByValue": "رنگ بر اساس مقدار",
+    "colorByValueDescription": "با افزایش مقدار، رنگ تیره‌تر می‌شود.",
     "showLegend": "نمایش راهنما",
     "sort": "مرتب‌سازی دسته‌ها",
     "sort_manual": "ترتیب دستی",
