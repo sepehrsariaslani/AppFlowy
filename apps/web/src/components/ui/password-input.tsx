@@ -86,7 +86,6 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
       >
         <input
           ref={inputRef}
-          type={showPassword ? 'text' : 'password'}
           className={cn(
             'flex-1',
             baseInputStyles,
@@ -96,7 +95,9 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           )}
           {...props}
           {...inputProps}
+          type={showPassword ? 'text' : 'password'}
           disabled={isDisabled}
+          aria-invalid={variant === 'destructive' ? true : invalid}
           onFocus={(e) => {
             (inputProps?.onFocus ?? props.onFocus)?.(e);
           }}

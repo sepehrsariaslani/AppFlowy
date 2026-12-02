@@ -21,6 +21,72 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  test('custom Material palette reaches modern surface and accent tokens', () {
+    for (final dark in [false, true]) {
+      final base = dark ? AppFlowyDefaultTheme().dark(fontFamily: 'Peyda')
+          : AppFlowyDefaultTheme().light(fontFamily: 'Peyda');
+      final surface = dark ? const Color(0xff242035) : const Color(0xfff8efff);
+      final accent = dark ? const Color(0xffe6ceff) : const Color(0xff542080);
+      final material = ThemeData(colorScheme: ColorScheme.fromSeed(
+        seedColor: accent, brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(surface: surface, primary: accent, onSurface: surface, onPrimary: accent));
+      final adapted = adaptMaterialTheme(base, material);
+      expect(adapted.backgroundColorScheme.primary, surface);
+      expect(adapted.fillColorScheme.themeThick, accent);
+      expect(adapted.textColorScheme.primary, isNot(surface));
+      expect(adapted.textColorScheme.onFill, isNot(accent));
+      expect(adapted.textStyle, same(base.textStyle));
+      expect(adapted.spacing, same(base.spacing));
+      expect(adapted.fillColorScheme.errorThick, base.fillColorScheme.errorThick);
+    }
+  });
+
+  testWidgets('AFTextField preserves external value and distinguishes disabled and read-only',
+      (tester) async {
+    final controller = TextEditingController(text: 'متن');
+    Widget field({bool enabled = true, bool readOnly = false}) => MaterialApp(
+      home: AppFlowyTheme(
+        data: AppFlowyDefaultTheme().light(fontFamily: 'Peyda'),
+        child: Scaffold(body: AFTextField(
+          controller: controller, initialText: 'other', enabled: enabled, readOnly: readOnly,
+        )),
+      ),
+    );
+    await tester.pumpWidget(field(enabled: false));
+    expect(controller.text, 'متن');
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, false);
+    await tester.pumpWidget(field(readOnly: true));
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, true);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, true);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('AFTextField skips composing and selection-only validation', (tester) async {
+    final controller = TextEditingController();
+    var validations = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: AppFlowyTheme(data: AppFlowyDefaultTheme().light(),
+        child: Scaffold(body: AFTextField(controller: controller, validator: (_) {
+          validations++;
+          return (false, '');
+        })),
+      ),
+    ));
+    controller.value = const TextEditingValue(text: 'آ', selection: TextSelection.collapsed(offset: 1), composing: TextRange(start: 0, end: 1));
+    await tester.pump();
+    expect(validations, 0);
+    controller.clearComposing();
+    await tester.pump();
+    expect(validations, 1);
+    controller.selection = const TextSelection.collapsed(offset: 0);
+    await tester.pump();
+    expect(validations, 1);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+
   test('tag contrast preserves readable tokens and corrects low contrast',
       () {
     expect(readableTagForeground(Colors.black, Colors.white, Colors.white),

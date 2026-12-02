@@ -941,3 +941,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادامهٔ P01 — Badge و Tag (۳ دسامبر ۲۰۲۶)
 
 - ۳ دسامبر — P01.06b/07: run 46967173133 هر سه job سبز (Web ۳۰، appflowy_ui ۱۷، legacy ۵؛ جمع ۵۲). اکنون Tag مشترک وب radius معنایی و truncate، TagsInput حذف native با label فارسی/انگلیسی و focus، هدف coarse ۴۴، guard disabled/readOnly و IME، و حفظ handler شناسه‌های واقعی SelectOptionCellMenu دارد؛ badge فیلتر focus و RTL و هدف لمسی گرفت. Flutter محاسبهٔ contrast 4.5 برای Tag/GuestBadge به helper مشترک منتقل شد، remove دارای tooltip و درخواست هدف ۴۴ است؛ تست رنگ و تست TagsInput اضافه شد. CI مسیر select-option را هم پوشش می‌دهد. نتیجهٔ تست جدید و QA بصری/بیلد هنوز باز؛ اثر constraints والد در Flutter و تم‌های سفارشی وب نیازمند بررسی واقعی است. شمارش inventory ثابت.
+
+
+### ادامهٔ P01 — اتصال تم و دسترس‌پذیری فرم (۳ دسامبر ۲۰۲۶)
+
+- ۳ دسامبر — P01.06b/07 تم و فرم: run 46971077773 هر سه job سبز (وب ۴۰، appflowy_ui ۱۹، legacy ۵). مسیر واقعی appearance در app_widget برای تم غیرپیش‌فرض اکنون با adaptMaterialTheme رنگ‌های surface/text/outline/accent را از Material انتخابی به semantic tokens منتقل می‌کند؛ پیش‌فرض و font/spacing و status/badge palette حفظ می‌شوند. کنتراست متن اصلی/ثانویه و onFill بررسی می‌شود؛ همهٔ رنگ‌های status و hover یا تمام تم‌های سفارشی هنوز audit نشده‌اند. CustomTheme JSON stub مستقل و بدون consumer همچنان خارج این اتصال است. AFTextField enabled/readOnly، focus error، پیام live، هدف ارتفاع موبایل، مالکیت controller و validation بعد از IME و بدون selection-only اصلاح شد. وب: aria-invalid برای destructive، focus ghost، اندازه‌گیری textarea RTL و جلوگیری از override نوع password. سه تست Flutter و دو تست وب اضافه شد. اجرای جدید CI و کامپایل اپ کامل و QA بصری باز است؛ وضعیت inventory ثابت.

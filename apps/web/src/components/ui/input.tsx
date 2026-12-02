@@ -45,7 +45,7 @@ const inputVariants = cva(baseInputStyles, {
 
       // Ghost variant without visible borders
       ghost:
-        'border-none focus-visible:border-transparent focus-visible:ring-transparent disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
+        'border-none focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-border-theme-thick disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
     },
     size: {
       // Small size input
@@ -81,6 +81,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({ className, type, varia
       spellCheck='false'
       autoCorrect='off'
       {...props}
+      aria-invalid={variant === 'destructive' ? true : props['aria-invalid']}
     />
   );
 });

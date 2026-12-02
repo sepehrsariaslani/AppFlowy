@@ -252,10 +252,21 @@ class _ApplicationWidgetState extends State<ApplicationWidget> {
                           .orDefault(defaultFontFamily)
                           .fontFamilyName;
 
+                      final base = brightness == Brightness.light
+                          ? themeBuilder.light(fontFamily: fontFamily)
+                          : themeBuilder.dark(fontFamily: fontFamily);
+                      // Existing appearance settings own the validated legacy
+                      // theme. Preserve the default Notion palette.
+                      final modernTheme =
+                          state.appTheme.themeName == BuiltInTheme.defaultTheme
+                              ? base
+                              : adaptMaterialTheme(base, Theme.of(context));
+
                       return AnimatedAppFlowyTheme(
-                        data: brightness == Brightness.light
-                            ? themeBuilder.light(fontFamily: fontFamily)
-                            : themeBuilder.dark(fontFamily: fontFamily),
+                        data: modernTheme,
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : kThemeAnimationDuration,
                         child: MediaQuery(
                           // use the 1.0 as the textScaleFactor to avoid the text size
                           //  affected by the system setting.

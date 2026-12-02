@@ -102,6 +102,7 @@ const SearchInput = forwardRef<HTMLInputElement, InputProps>(({
         {...props}
         {...inputProps}
         disabled={isDisabled}
+        aria-invalid={variant === 'destructive' ? true : invalid}
         onFocus={inputProps?.onFocus ?? props.onFocus}
         onBlur={inputProps?.onBlur ?? props.onBlur}
       />
