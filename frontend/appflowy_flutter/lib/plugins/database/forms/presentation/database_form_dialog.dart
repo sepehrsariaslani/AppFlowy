@@ -17,6 +17,7 @@ import 'package:appflowy/plugins/database/widgets/formula/computed_property_dial
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/file/file_util.dart';
 import 'package:appflowy/shared/appflowy_network_image.dart';
+import 'package:appflowy/shared/custom_image_cache_manager.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -26,6 +27,7 @@ import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
@@ -167,6 +169,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isConfigured = false;
   bool _isEditing = true;
   bool _isSubmitted = false;
+  bool _submissionOutcomeUnresolved = false;
   String _submitButtonColor = 'primary';
   String _formIconEmoji = '';
   String _formCoverImageId = '';
@@ -457,7 +460,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 style: _isEditing && !_isPreview
                     ? null
                     : _submitButtonStyle(context),
-                onPressed: _isSaving || _isSubmitting
+                onPressed: _isSaving ||
+                        _isSubmitting ||
+                        _submissionOutcomeUnresolved
                     ? null
                     : _isPreview
                         ? _submitResponse
@@ -2583,7 +2588,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<void> _submitResponse() async {
     final formState = _responseFormKey.currentState;
-    if (formState == null || _isSubmitting) return;
+    if (formState == null || _isSubmitting || _submissionOutcomeUnresolved) {
+      return;
+    }
     if (_isPreview) {
       setState(() {
         _isSubmitting = true;
@@ -2679,9 +2686,14 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
+    final stagedSubmissionFiles = <MediaFilePB>[];
     try {
       for (final field in _activeFields) {
-        final result = await _writeAnswer(field, row.id);
+        final result = await _writeAnswer(
+          field,
+          row.id,
+          stagedSubmissionFiles,
+        );
         if (result != null) throw result;
       }
       if (!mounted) return;
@@ -2692,6 +2704,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       });
     } catch (error) {
       var rollbackFailed = false;
+      var fileCleanupFailed = false;
       try {
         final rollback = await RowBackendService.deleteRows(
           widget.controller.viewId,
@@ -2701,17 +2714,61 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       } catch (_) {
         rollbackFailed = true;
       }
-      if (!mounted) return;
+      if (!rollbackFailed) {
+        fileCleanupFailed =
+            !await _deleteStagedSubmissionFiles(stagedSubmissionFiles);
+      }
       _submissionFileBytes.clear();
+      if (!mounted) return;
       setState(() {
         _isSubmitting = false;
+        _submissionOutcomeUnresolved = rollbackFailed;
         _error = rollbackFailed
             ? 'databaseForm.rollbackFailed'.tr()
-            : error is _FormRelationAccessChangedException
-                ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
-                : 'databaseForm.submitFailed'.tr();
+            : fileCleanupFailed
+                ? 'databaseForm.responseFileCleanupFailed'.tr()
+                : error is _FormRelationAccessChangedException
+                    ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
+                    : 'databaseForm.submitFailed'.tr();
       });
     }
+  }
+
+  Future<bool> _deleteStagedSubmissionFiles(
+    List<MediaFilePB> stagedFiles,
+  ) async {
+    var succeeded = true;
+    for (final file in stagedFiles.reversed) {
+      try {
+        if (file.uploadType == FileUploadTypePB.CloudFile) {
+          final result =
+              await DocumentEventDeleteFile(DeleteFilePB(url: file.url)).send();
+          if (result.isFailure) {
+            succeeded = false;
+            Log.error(
+              'Failed to clean up staged form file: ${result.getFailure().msg}',
+            );
+          } else if (file.fileType == MediaFileTypePB.Image) {
+            await CustomImageCacheManager().removeFile(file.url);
+          }
+        } else if (file.uploadType == FileUploadTypePB.LocalFile && !kIsWeb) {
+          final dataDirectory = await getIt<ApplicationDataStorage>().getPath();
+          final filesDirectory = p.normalize(p.join(dataDirectory, 'files'));
+          final filePath = p.normalize(file.url);
+          if (!p.isWithin(filesDirectory, filePath)) {
+            succeeded = false;
+            Log.error('Refusing to delete a form file outside app storage.');
+            continue;
+          }
+          final localFile = File(filePath);
+          if (await localFile.exists()) await localFile.delete();
+        }
+      } catch (error) {
+        succeeded = false;
+        Log.error('Failed to clean up staged form file: $error');
+      }
+    }
+    return succeeded;
   }
 
   Future<String?> _validateRelationAnswers() async {
@@ -2811,7 +2868,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return null;
   }
 
-  Future<Object?> _writeAnswer(FieldInfo field, String rowId) async {
+  Future<Object?> _writeAnswer(
+    FieldInfo field,
+    String rowId,
+    List<MediaFilePB> stagedSubmissionFiles,
+  ) async {
     final cellContext = CellContext(fieldId: field.id, rowId: rowId);
     final required = field.fieldType != FieldType.Checkbox &&
         (_requiredByFieldId[field.id] ?? false);
@@ -2937,17 +2998,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             throw StateError(uploadError ?? 'The file could not be saved.');
           }
 
-          uploadedFiles.add(
-            MediaFilePB(
-              id: uuid(),
-              url: url,
-              name: file.name,
-              uploadType: isLocalMode
-                  ? FileUploadTypePB.LocalFile
-                  : FileUploadTypePB.CloudFile,
-              fileType: fileType,
-            ),
+          final uploadedFile = MediaFilePB(
+            id: uuid(),
+            url: url,
+            name: file.name,
+            uploadType: isLocalMode
+                ? FileUploadTypePB.LocalFile
+                : FileUploadTypePB.CloudFile,
+            fileType: fileType,
           );
+          uploadedFiles.add(uploadedFile);
+          stagedSubmissionFiles.add(uploadedFile);
         }
 
         final result = await DatabaseEventUpdateMediaCell(
