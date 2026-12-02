@@ -24,6 +24,7 @@ export const DEFAULT_LIST_VIEW_SETTINGS: ListViewSettings = {
 const EXTRA_KEY = 'appflowy_list_view_settings';
 const stores = new Map<string, ListViewSettingsStore>();
 const updateQueues = new Map<string, Promise<void>>();
+const refreshQueues = new Map<string, Promise<void>>();
 
 class ListViewSettingsStore {
   private value = DEFAULT_LIST_VIEW_SETTINGS;
@@ -119,6 +120,34 @@ export function useListViewSettings(): ListViewSettings {
 
     store.setLoad(loading);
   }, [loadViewMeta, store, viewId]);
+
+  useEffect(() => {
+    if (!loadViewMeta || !viewId || typeof window === 'undefined') return;
+
+    const refresh = () => {
+      if (document.visibilityState === 'hidden' || store.getLoad() || refreshQueues.has(key)) return;
+
+      const revision = store.getRevision();
+      const request = loadViewMeta(viewId, undefined, { authoritative: true })
+        .then((view) => {
+          if (view && store.getRevision() === revision) store.set(parseListViewSettings(view.extra));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (refreshQueues.get(key) === request) refreshQueues.delete(key);
+        });
+
+      refreshQueues.set(key, request);
+    };
+
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [key, loadViewMeta, store, viewId]);
 
   return settings;
 }

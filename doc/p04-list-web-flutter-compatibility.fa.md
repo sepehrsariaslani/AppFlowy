@@ -36,4 +36,5 @@
 
 - وب اکنون `appflowy_list_view_settings` را برای تراکم، پیش‌نمایش و `color_field_id` می‌خواند و ذخیره می‌کند؛ این سه مقدار با Flutter در `View.extra` مشترک‌اند. تنظیم رنگ فقط propertyهای غیرعنوان Select/Multi-select را پیشنهاد می‌دهد. نخستین option انتخاب‌شده از semantic tokenهای رنگ استفاده می‌کند؛ cell و schema تغییر نمی‌کنند.
 - ذخیرهٔ وب هنوز از PATCH معمولی extra استفاده می‌کند. queue محلی درخواست‌های همان view را سریالی و metadata تازه را حفظ می‌کند، اما CAS وب/سرور با Flutter نیست؛ تغییر هم‌زمان بین دو client می‌تواند تعارض داشته باشد. کلیدهای `show_icon` و `show_cover` در Yjs وب مستقل‌اند و با Flutter metadata sync نشده‌اند.
+- وقتی پنجره دوباره فعال یا نمایان می‌شود، وب metadata authoritative را دوباره می‌خواند تا تغییرات Flutter در تنظیمات باز List منعکس شود؛ درخواست‌های تکراری هر view یکی می‌شوند و پاسخ قدیمی تنظیم محلی تازه‌تر را بازنویسی نمی‌کند. این refresh زنده نیست و تضمین CAS یا اعلان فوری بین دو client ایجاد نمی‌کند.
 - تست/build و QA واقعی اجرا نشده‌اند؛ برای ادعای parity، تغییر هم‌زمان Web/Flutter، حالت read-only/revoke، fa/en، RTL/LTR و light/dark باید بررسی شود.
