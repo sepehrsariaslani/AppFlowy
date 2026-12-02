@@ -1,0 +1,58 @@
+# قرارداد پیشنهادی backend برای همکاری P10
+
+## وضعیت checkout
+
+- comment محلی موجود به ردیف دیتابیس وصل است؛ discussion روی متن یا بلوک سند و anchor پایدار در Document UI پیدا نشد. افزونهٔ خصوصی `private-row-comments` فقط view و row را در مسیر می‌گیرد و برای comment سند API ندارد.
+- editor mention صفحه و تاریخ دارد، نه شناسهٔ شخص. `DocumentAwarenessMetadata` نام، avatar و رنگ cursor/selection را حمل می‌کند؛ شناسهٔ کاربر در metadata نمایش داده‌شده نیست و state آن ephemeral است.
+- مرکز reminder موجود، inbox فعالیت comment/mention نیست. در checkout مسیر append-only audit log برای این رخدادها پیدا نشد.
+- این سند قرارداد اجرایی لازم را تعریف می‌کند؛ endpointهای زیر در backend فعلی پیاده نشده‌اند. تا استقرار آن‌ها، Cloud UI نباید با دادهٔ Local یا fallback نمایشی کاربر را گمراه کند.
+
+## مرز مشترک دسترسی
+
+هر درخواست با token معتبر، principal را از سرور تعیین می‌کند و workspace و object هدف را صریح می‌گیرد. سرور در همان عملیات ACL سند را بررسی می‌کند؛ `is_open`، cache کلاینت، ancestorهای واکشی‌شده یا شناسهٔ user فرستاده‌شده از Flutter مجوز نیستند. target غیرمجاز و ناموجود پاسخ هم‌شکل بدهند. Guest مستقیم و share ارثی فقط وقتی مجازند که ACL همان سند این سطح را اجازه دهد. revoke باید روی درخواست بعدی اعمال شود؛ هیچ fallback محلی برای Cloud وجود ندارد.
+
+مجوزها از هم جدا باشند: `read`, `comment`, `write`, `moderate`, و `read_audit`. `comment` اجازهٔ تغییر بدنهٔ سند نمی‌دهد. قفل سند و membership/share باید در هر mutation دوباره بررسی شوند. کلیدها و foreign keyها حداقل `(workspace_id, document_id, thread_id)` را مقید کنند.
+
+## سند نظر و anchor
+
+Thread روی `(workspace_id, document_id)` ساخته شود و anchor آن یکی از این دو نوع باشد:
+
+1. `block`: شناسهٔ پایدار بلوک؛ اگر بلوک حذف یا از سند جدا شد، thread orphan می‌ماند و خودکار به بلوک دیگری وصل نمی‌شود.
+2. `text_range`: شناسهٔ بلوک به‌علاوهٔ relative positionهای CRDT/Yrs در revision مشخص. offset عددی ساده بدون revision/relative-position برای anchor انتخاب متن کافی نیست، چون با edit جابه‌جا می‌شود.
+
+سرور quote کوتاه و hash اختیاری را فقط برای بازنمایی/ترمیم anchor نگه دارد؛ quote جای ACL یا anchor پایدار نیست. اگر relative position در نسخهٔ فعلی قابل‌تفسیر نباشد، UI باید thread را «anchor نیازمند بازبینی» نشان دهد، نه آنکه بی‌صدا آن را به محتوای تازه وصل کند.
+
+```text
+GET    /api/workspaces/{workspace_id}/documents/{document_id}/threads?cursor=…&resolved=…
+POST   /api/workspaces/{workspace_id}/documents/{document_id}/threads
+POST   /api/workspaces/{workspace_id}/documents/{document_id}/threads/{thread_id}/comments
+PATCH  /api/workspaces/{workspace_id}/documents/{document_id}/comments/{comment_id}
+PUT    /api/workspaces/{workspace_id}/documents/{document_id}/threads/{thread_id}/resolution
+```
+
+ایجاد/reply/edit/resolve باید `idempotency_key` بگیرد؛ author و زمان را سرور از token بسازد. کاربر فقط comment خود را ویرایش یا حذف نرم کند؛ moderator مجاز می‌تواند thread را resolve کند. حذف، comment یا audit را hard-delete نکند. فهرست cursor-based، صفحه‌بندی محدود، بدنهٔ محدود و فقط برای سند مجاز باشد.
+
+## mention و inbox
+
+درخواست comment، `mentioned_user_ids` را به‌عنوان user IDهای پایدار workspace می‌گیرد؛ نام نمایشی به‌تنهایی mention نیست. سرور membership/share جاری هر گیرنده را بررسی کند و comment و activity event را در یک transaction ثبت کند. گیرنده‌ای که دیگر target را نمی‌خواند نباید متن یا وجود thread را از inbox ببیند.
+
+```text
+GET   /api/me/inbox?cursor=…&unread_only=…
+PATCH /api/me/inbox/{activity_id}   { "read": true }
+```
+
+Activity حداقل `activity_id`, `kind`, `actor_id`, `target_workspace_id`, `target_document_id`, `thread_id`, `created_at`, و `read_at` دارد؛ محتوای کامل سند در notification کپی نشود. هنگام بازکردن مقصد، client و backend دسترسی را دوباره بررسی کنند. pagination و read receipt برای هر principal جدا باشند و retry با همان idempotency key notification تکراری نسازد.
+
+## presence و audit
+
+Presence موقت است: heartbeat احراز‌شده برای workspace/document و expiry سمت سرور (TTL کوتاه)، dedupe بر اساس `(principal, device)`, rate limit، حذف خودکار و پایان session. فهرست presence فقط برای کاربری برگردد که همان سند را اکنون می‌خواند؛ presence در audit history یا notification پایدار ذخیره نشود. شناسهٔ principal از سرور بیاید، نه `DocumentAwarenessMetadata`.
+
+Audit log append-only و server-generated باشد: actor, workspace, target, action, timestamp, request/idempotency id و revision قبل/بعد. رخدادهای ACL/share/revoke، restore، resolve/moderate و پذیرش پیشنهاد ثبت شوند. body متن سند/comment و token/secret در event عمومی قرار نگیرد. خواندن log به مجوز `read_audit` و cursor محدود نیاز دارد؛ retention و export سمت سرور تعریف شود.
+
+## suggested edits و restore
+
+پیشنهاد تغییر، محتوای فعلی را مستقیماً عوض نکند. proposal باید target، block/relative anchor، expected document revision، delta پیشنهادی، author و status را ثبت کند. پذیرش فقط با write ACL تازه و compare-and-swap همان revision انجام شود؛ stale revision بدون تغییر داده رد شود و پذیرش، restore یا ردکردن audit event بسازد. Restore تاریخچه نیز همان write ACL + CAS و safety snapshot اتمیک را لازم دارد؛ read ACL یا Local confirmation برای Server write کافی نیست.
+
+## شرط فعال‌سازی client
+
+Cloud UI را فقط وقتی فعال کن که schema/migration و endpointها روی backend هدف deploy شده باشند و integration QA این حالات را پوشش دهد: دو principal همزمان، writer/comment-only/guest، share مستقیم و ارثی، revoke هنگام بازبودن سند، workspace switch، anchor پس از edit/delete block، retry/idempotency، stale revision، عدم نشت بین workspace و پاسخ هم‌شکل برای target غیرمجاز/ناموجود. تا آن زمان Local row comments فقط در دامنهٔ فعلی خود باقی می‌مانند و ویژگی‌های document comment، people mention، collaboration inbox، workspace presence و audit به‌عنوان gap گزارش می‌شوند.
