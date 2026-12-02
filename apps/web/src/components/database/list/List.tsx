@@ -54,12 +54,12 @@ function ListContent() {
     () =>
       allFields.filter(
         (field) =>
-          (field.isPrimary || (listSettings.visiblePropertyIds
+          (field.isPrimary || (listSettings.propertySelectionAvailable && (listSettings.visiblePropertyIds
             ? listSettings.visiblePropertyIds.includes(field.fieldId)
-            : field.visibility !== FieldVisibility.AlwaysHidden)) &&
+            : field.visibility !== FieldVisibility.AlwaysHidden))) &&
           (aiEnabled || !isAIFieldType(field.fieldType))
       ),
-    [aiEnabled, allFields, listSettings.visiblePropertyIds]
+    [aiEnabled, allFields, listSettings.propertySelectionAvailable, listSettings.visiblePropertyIds]
   );
   const readOnly = useReadOnly();
   const { activeViewId, isDashboardWidget, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();

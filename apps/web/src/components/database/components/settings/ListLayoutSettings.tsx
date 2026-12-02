@@ -195,7 +195,7 @@ export function ListLayoutSettings() {
           className='h-8 gap-2 px-2 py-1.5'
           data-testid='list-card-properties-trigger'
           onPointerLeave={propertySubmenu.onTriggerPointerLeave}
-          disabled={!canEditProperties || savingProperties || !settings.propertySelectionAvailable}
+          disabled={!canEditProperties || !settings.propertySelectionAvailable}
         >
           <span>{t('list.settings.cardProperties', 'Card properties')}</span>
         </DropdownMenuSubTrigger>
