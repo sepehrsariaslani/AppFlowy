@@ -42,9 +42,18 @@ class LocalAgentEditDialog extends StatefulWidget {
     required DocumentBloc documentBloc,
     required EditorState editorState,
   }) async {
-    final target = LocalAgentEditTarget.capture(editorState);
+    final capture = LocalAgentEditTarget.capture(editorState);
+    final target = capture.target;
     if (target == null) {
-      showToastNotification(message: 'agentEdit.unsupportedTarget'.tr());
+      final messageKey = switch (capture.failure) {
+        LocalAgentEditCaptureFailure.noSelection => 'agentEdit.unsupportedTarget',
+        LocalAgentEditCaptureFailure.unsupportedStructure =>
+          'agentEdit.unsupportedStructure',
+        LocalAgentEditCaptureFailure.selectionTooLarge =>
+          'agentEdit.selectionTooLarge',
+        null => 'agentEdit.unsupportedTarget',
+      };
+      showToastNotification(message: messageKey.tr());
       return;
     }
     final workspaceId = context
@@ -88,13 +97,14 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   String? _selectedAgentId;
   bool _agentsLoaded = false;
   bool _agentsFailed = false;
-  bool _includeParagraphContext = false;
+  bool _includeBlockContext = false;
   bool _confirmDisclosure = false;
   bool _busy = false;
   bool _uncertain = false;
   bool _applied = false;
   String? _statusKey;
   String _output = '';
+  List<List<String>> _outputBlocks = const [];
   LocalAgentRunCancellation? _cancellation;
 
   LocalAgentDefinition? get _selectedAgent =>
@@ -176,7 +186,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   }
 
   String _contextForRequest() => widget.target.contextForRequest(
-        includeParagraphContext: _includeParagraphContext,
+        includeBlockContext: _includeBlockContext,
       );
 
   Future<void> _runEdit() async {
@@ -216,6 +226,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
       _cancellation = cancellation;
       _statusKey = null;
       _output = '';
+      _outputBlocks = const [];
       _applied = false;
     });
 
@@ -240,8 +251,17 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         return;
       }
 
-      const targetInstructions = 'Return only plain text for one paragraph. '
-          'Do not include an explanation or Markdown fences.';
+      final targetInstructions = widget.target.requiresStructuredOutput
+          ? 'The user-selected content is JSON with blocks and formatted text '
+              'runs. Return only compact JSON with the same blocks and the '
+              'same number and order of runs in each block, using this shape: '
+              '{"blocks":[{"runs":["replacement text"]}]}. Rewrite only '
+              'run text. Each run must stay one paragraph; do not insert line '
+              'breaks, change block/run counts, or include explanations or '
+              'Markdown fences. Formatting, links, and block order are kept '
+              'locally by the editor.'
+          : 'Return only plain text for one paragraph. Do not include an '
+              'explanation or Markdown fences.';
       final editAgent = LocalAgentDefinition(
         id: agent.id,
         name: agent.name,
@@ -256,21 +276,43 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         includeDocument: contextText.isNotEmpty,
         documentText: contextText,
         contextLabel: widget.target.isInsertion
-            ? 'Requested nearby paragraph context'
-            : 'Selected text and requested paragraph context',
+            ? 'Requested paragraph context'
+            : 'Selected blocks and formatting structure',
         mcpAuthorization: '',
         approveMcpCall: (_) async => false,
       );
+      List<List<String>>? generatedBlocks;
+      String? responseFailureKey;
+      if (result.status == LocalAgentRunStatus.completed) {
+        try {
+          generatedBlocks = widget.target.parseGeneratedResponse(result.text);
+        } on LocalAgentEditResponseException catch (error) {
+          responseFailureKey = switch (error.failure) {
+            LocalAgentEditResponseFailure.multipleParagraphs =>
+              'agentEdit.replacementMustBeSingleParagraph',
+            LocalAgentEditResponseFailure.unsupportedStructure =>
+              'agentEdit.responseFormatUnsupported',
+          };
+        }
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
         _cancellation = null;
         switch (result.status) {
           case LocalAgentRunStatus.completed:
-            _output = result.text.trim();
-            _statusKey = _output.isEmpty
-                ? 'agentEdit.emptyResponse'
-                : 'agentEdit.responseReady';
+            if (responseFailureKey != null || generatedBlocks == null) {
+              _output = '';
+              _outputBlocks = const [];
+              _statusKey = responseFailureKey ??
+                  'agentEdit.responseFormatUnsupported';
+            } else {
+              _outputBlocks = generatedBlocks;
+              _output = widget.target.previewText(generatedBlocks);
+              _statusKey = _output.trim().isEmpty
+                  ? 'agentEdit.emptyResponse'
+                  : 'agentEdit.responseReady';
+            }
             break;
           case LocalAgentRunStatus.uncertain:
             _uncertain = true;
@@ -303,11 +345,6 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
 
   Future<void> _applyChange() async {
     if (_busy || _output.trim().isEmpty || _uncertain || _applied) return;
-    final output = _output.trim();
-    if (RegExp(r'[\r\n]').hasMatch(output)) {
-      _setStatus('agentEdit.replacementMustBeSingleParagraph');
-      return;
-    }
 
     setState(() {
       _busy = true;
@@ -329,28 +366,9 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         return;
       }
 
-      final selection = widget.target.selection;
-      final node = widget.editorState.getNodeAtPath(selection.start.path);
-      if (node == null || node.delta == null) {
-        _finishBeforeApply('agentEdit.targetChanged');
-        return;
-      }
-      final transaction = widget.editorState.transaction;
-      if (selection.isCollapsed) {
-        transaction.insertText(node, selection.start.offset, output);
-      } else {
-        transaction.replaceText(
-          node,
-          selection.start.offset,
-          selection.length,
-          output,
-        );
-      }
-      transaction.afterSelection = Selection.collapsed(
-        Position(
-          path: node.path,
-          offset: selection.start.offset + output.length,
-        ),
+      final transaction = widget.target.buildApplyTransaction(
+        widget.editorState,
+        _outputBlocks,
       );
       await widget.editorState.apply(transaction);
       if (!mounted) return;
@@ -412,9 +430,12 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
     String title,
     String value, {
     bool insertionPoint = false,
+    List<List<LocalAgentEditRun>>? richBlocks,
   }) {
     final theme = AppFlowyTheme.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final bodyStyle = textTheme.bodyMedium ?? const TextStyle();
     return Card(
       child: Padding(
         padding: EdgeInsets.all(theme.spacing.m),
@@ -431,11 +452,86 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
               ),
               child: insertionPoint
                   ? Text('agentEdit.insertionPoint'.tr())
-                  : SelectableText(value),
+                  : richBlocks == null
+                      ? SelectableText(value)
+                      : SelectableText.rich(
+                          TextSpan(
+                            style: bodyStyle,
+                            children: [
+                              for (var blockIndex = 0;
+                                  blockIndex < richBlocks.length;
+                                  blockIndex++) ...[
+                                if (blockIndex > 0)
+                                  const TextSpan(text: '\n'),
+                                for (final run in richBlocks[blockIndex])
+                                  TextSpan(
+                                    text: run.text,
+                                    style: _previewStyle(
+                                      run,
+                                      bodyStyle,
+                                      colorScheme,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  TextStyle _previewStyle(
+    LocalAgentEditRun run,
+    TextStyle baseStyle,
+    ColorScheme colorScheme,
+  ) {
+    final attributes = run.attributes;
+    final isLink = (attributes[AppFlowyRichTextKeys.href] is String &&
+            (attributes[AppFlowyRichTextKeys.href] as String).isNotEmpty) ||
+        attributes['is_page_link'] == true;
+    final decorations = <TextDecoration>[
+      if (attributes[AppFlowyRichTextKeys.underline] == true || isLink)
+        TextDecoration.underline,
+      if (attributes[AppFlowyRichTextKeys.strikethrough] == true)
+        TextDecoration.lineThrough,
+    ];
+    final isCode = attributes[AppFlowyRichTextKeys.code] == true;
+    final textColor = attributes[AppFlowyRichTextKeys.textColor];
+    final backgroundColor = attributes[AppFlowyRichTextKeys.backgroundColor] ??
+        attributes[AppFlowyRichTextKeys.findBackgroundColor];
+    final fontFamily = attributes[AppFlowyRichTextKeys.fontFamily];
+    final fontSize = attributes[AppFlowyRichTextKeys.fontSize];
+    return baseStyle.copyWith(
+      fontWeight: attributes[AppFlowyRichTextKeys.bold] == true
+          ? FontWeight.bold
+          : null,
+      fontStyle: attributes[AppFlowyRichTextKeys.italic] == true
+          ? FontStyle.italic
+          : null,
+      decoration: decorations.isEmpty
+          ? null
+          : TextDecoration.combine(decorations),
+      color: attributes[AppFlowyRichTextKeys.transparent] == true
+          ? Colors.transparent
+          : textColor is String
+              ? textColor.tryToColor()
+              : isLink
+                  ? colorScheme.primary
+                  : null,
+      fontFamily: fontFamily is String
+          ? fontFamily
+          : isCode
+              ? 'monospace'
+              : null,
+      fontSize: fontSize is num ? fontSize.toDouble() : null,
+      backgroundColor: backgroundColor is String
+          ? backgroundColor.tryToColor()
+          : isCode
+              ? colorScheme.surfaceContainerHighest
+              : null,
     );
   }
 
@@ -527,6 +623,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                               : (id) => setState(() {
                                     _selectedAgentId = id;
                                     _output = '';
+                                    _outputBlocks = const [];
                                     _statusKey = null;
                                     _applied = false;
                                   }),
@@ -559,25 +656,32 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                         ),
                         onChanged: (_) => setState(() {
                           _output = '';
+                          _outputBlocks = const [];
                           _statusKey = null;
                           _applied = false;
                         }),
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        value: _includeParagraphContext,
+                        value: _includeBlockContext,
                         controlAffinity: ListTileControlAffinity.leading,
-                        title: Text('agentEdit.includeContext'.tr()),
+                        title: Text(
+                          (widget.target.isInsertion
+                                  ? 'agentEdit.includeContext'
+                                  : 'agentEdit.includeSelectedBlocksContext')
+                              .tr(),
+                        ),
                         subtitle: Text(
                           widget.target.isInsertion
                               ? 'agentEdit.insertionContextHint'.tr()
-                              : 'agentEdit.selectionContextHint'.tr(),
+                              : 'agentEdit.selectedBlocksContextHint'.tr(),
                         ),
                         onChanged: _busy
                             ? null
                             : (value) => setState(() {
-                                  _includeParagraphContext = value ?? false;
+                                  _includeBlockContext = value ?? false;
                                   _output = '';
+                                  _outputBlocks = const [];
                                   _statusKey = null;
                                   _applied = false;
                                 }),
@@ -621,9 +725,18 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                         'agentEdit.before',
                         widget.target.beforeText,
                         insertionPoint: widget.target.isInsertion,
+                        richBlocks: widget.target.isInsertion
+                            ? null
+                            : widget.target.beforeRuns,
                       ),
                       if (_output.isNotEmpty)
-                        _previewCard('agentEdit.after', _output),
+                        _previewCard(
+                          'agentEdit.after',
+                          _output,
+                          richBlocks: widget.target.isInsertion
+                              ? null
+                              : widget.target.previewRuns(_outputBlocks),
+                        ),
                       if (_statusKey != null) ...[
                         SizedBox(height: spacing.s),
                         Text(
