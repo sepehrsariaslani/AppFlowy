@@ -190,7 +190,7 @@ class ViewBackendService {
     bool? isFavorite,
     String? extra,
     String? expectedExtra,
-  }) {
+  }) async {
     final payload = UpdateViewPayloadPB.create()..viewId = viewId;
 
     if (name != null) {
@@ -208,6 +208,19 @@ class ViewBackendService {
       payload.expectedExtra = expectedExtra;
     }
 
+    if (expectedExtra != null) {
+      // Older backends do not implement this event and fail closed instead of
+      // silently ignoring the metadata precondition. Their dispatcher may
+      // return an internal error that the generated decoder cannot parse.
+      try {
+        return await FolderEventUpdateViewExtraIfUnchanged(payload).send();
+      } catch (error) {
+        Log.error('Conditional metadata update failed: $error');
+        return FlowyResult.failure(
+          FlowyError(msg: 'Conditional metadata update unavailable'),
+        );
+      }
+    }
     return FolderEventUpdateView(payload).send();
   }
 

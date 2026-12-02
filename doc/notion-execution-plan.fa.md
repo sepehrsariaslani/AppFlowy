@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — شناسایی مسیر ذخیرهٔ مشروط
+
+- برای جلوگیری از پذیرش بی‌صدای شرط توسط Rust قدیمی، مسیر ذخیرهٔ مشروط metadata از event مجزای UpdateViewExtraIfUnchanged=61 استفاده می‌کند؛ payload بدون expected_extra/extra یا دارای تغییرهای دیگر رد می‌شود و event قدیمی شرط را نمی‌پذیرد. dispatcher قدیمی handler این نام را ندارد؛ خطای decode آن نیز به failure تبدیل می‌شود. codegen هر دو binding/event، تست نسخهٔ مختلط و CAS سروری هنوز بازند.
+- فایل‌های `frontend/rust-lib/flowy-folder/src/event_map.rs` و `event_handler.rs` و `frontend/appflowy_flutter/lib/workspace/application/view/view_service.dart` تغییر کردند. بررسی نحو Dart/Rust و `git diff --check` انجام شد؛ تولید binding، تست، analyze، build، server و QA اجرا نشده‌اند. گام بعد: قرارداد و اجرای شرط اتمیک روی سرور و ارزیابی امن دادهٔ List میان کلاینت‌ها.
+
+
 ## P04.01 — شرط مقدار قبلی metadata در دستگاه
 
 - زیرساخت metadata: درخواست UpdateView یک precondition اختیاری expected_extra دریافت می‌کند؛ Flutter مقدار قبلی ViewPB.extra را می‌فرستد و Rust مقایسه و update را زیر همان folder write lock انجام می‌دهد؛ ناسازگاری، Conflict بازمی‌گرداند. این فقط مسیرهای manager با همان lock را پوشش می‌دهد؛ همگام‌سازی و CAS واقعی چنددستگاهی/Cloud و backend قدیمی هنوز ایمن فرض نمی‌شوند. کد generated protobuf باید در build بعدی دوباره تولید شود؛ تست/build/runtime اجرا نشده‌اند.

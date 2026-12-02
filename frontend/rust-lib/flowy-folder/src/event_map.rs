@@ -19,6 +19,7 @@ pub fn init(folder: Weak<FolderManager>) -> AFPlugin {
     .event(FolderEvent::GetView, get_view_handler)
     .event(FolderEvent::GetAllViews, get_all_views_handler)
     .event(FolderEvent::UpdateView, update_view_handler)
+    .event(FolderEvent::UpdateViewExtraIfUnchanged, update_view_extra_if_unchanged_handler)
     .event(FolderEvent::DeleteView, delete_view_handler)
     .event(FolderEvent::DuplicateView, duplicate_view_handler)
     .event(FolderEvent::SetLatestView, set_latest_view_handler)
@@ -246,4 +247,9 @@ pub enum FolderEvent {
 
   #[event(input = "ViewIdPB", output = "GetSharedViewSectionResponsePB")]
   GetSharedViewSection = 60,
+
+  /// Update metadata only when the locally observed previous value matches.
+  /// A separate event makes older backends reject, rather than ignore, the guard.
+  #[event(input = "UpdateViewPayloadPB", output = "ViewPB")]
+  UpdateViewExtraIfUnchanged = 61,
 }

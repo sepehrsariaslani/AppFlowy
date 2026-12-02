@@ -146,10 +146,42 @@ pub(crate) async fn update_view_handler(
   folder: AFPluginState<Weak<FolderManager>>,
 ) -> DataResult<ViewPB, FlowyError> {
   let folder = upgrade_folder(folder)?;
-  let params: UpdateViewParams = data.into_inner().try_into()?;
+  let payload = data.into_inner();
+  // A caller asking for a precondition must use the dedicated event. Older
+  // backends do not register that event and cannot silently ignore the guard.
+  if payload.expected_extra.is_some() {
+    return Err(FlowyError::invalid_data().with_context("Use conditional metadata update"));
+  }
+  let params: UpdateViewParams = payload.try_into()?;
   let view_id = params.view_id.clone();
   // Match the declared ViewPB response and reject inaccessible targets
   // before performing the update (including trashed/private pages).
+  folder.get_view_pb(&view_id).await?;
+  folder.update_view_with_params(params).await?;
+  data_result_ok(folder.get_view_pb(&view_id).await?)
+}
+
+/// Conditional updates deliberately use their own event so an older FFI
+/// backend cannot accept a request while ignoring its expected value.
+#[tracing::instrument(level = "debug", skip(data, folder), err)]
+pub(crate) async fn update_view_extra_if_unchanged_handler(
+  data: AFPluginData<UpdateViewPayloadPB>,
+  folder: AFPluginState<Weak<FolderManager>>,
+) -> DataResult<ViewPB, FlowyError> {
+  let folder = upgrade_folder(folder)?;
+  let payload = data.into_inner();
+  if payload.expected_extra.is_none()
+    || payload.extra.is_none()
+    || payload.name.is_some()
+    || payload.desc.is_some()
+    || payload.thumbnail.is_some()
+    || payload.layout.is_some()
+    || payload.is_favorite.is_some()
+  {
+    return Err(FlowyError::invalid_data().with_context("Invalid conditional metadata update"));
+  }
+  let params: UpdateViewParams = payload.try_into()?;
+  let view_id = params.view_id.clone();
   folder.get_view_pb(&view_id).await?;
   folder.update_view_with_params(params).await?;
   data_result_ok(folder.get_view_pb(&view_id).await?)
