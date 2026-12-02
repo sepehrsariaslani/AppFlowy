@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — رد وابستگی‌های ناتمام بازپخش پوشه
+
+- بازسازی آزمایشی پوشه پیش از encode، `pending_update` و `pending_ds` را در تراکنش Yjs بررسی می‌کند و در صورت وابستگی یا حذف ناتمام با خطا متوقف می‌شود؛ `encode_diff` به‌تنهایی دادهٔ pending را حفظ نمی‌کند. سیاست سخت‌گیر فقط روی candidate جدید اعمال می‌شود و مسیرهای بازپخش موجود بدون تغییر رفتار باقی می‌مانند.
+- منشأ snapshot، حذف/ساخت مجدد stream و مجوز صفحه هنوز تأیید نشده‌اند؛ مسیر candidate به endpoint یا ذخیرهٔ واقعی وصل نیست. فایل `services/cloud-legacy/services/appflowy-collaborate/src/collab/cache/collab_cache.rs` و اسناد P04 تغییر کردند. `rustfmt --check --edition 2021`، `git diff --check` و شمارش CSV بررسی شد؛ تست، build، Redis و QA اجرا نشده‌اند. گام بعد: قرارداد نسل stream و منشأ snapshot، بررسی مجوز و endpoint مشروط پیش از اتصال کلاینت‌ها.
+
+
 ## P04.01 — بازپخش آزمایشی جریان کامل پوشه
 
 - `CollabCache::replay_unverified_folder_candidate` در Cloud legacy فقط وقتی parser بازهٔ کامل incarnation فعلی را گزارش کند، updateهای پوشهٔ workspace را روی snapshot عرضه‌شده بازپخش و ساختار حاصل را با سازندهٔ Folder بررسی می‌کند؛ type ناسازگار برای خود workspace رد می‌شود. نتیجه صراحتاً candidate تأییدنشده است و هیچ endpoint آن را مصرف نمی‌کند. فیلدهای بازه خصوصی شدند تا ساخت آن از بیرون مسیر parser اعتبارسنجی‌شده دور زده نشود.

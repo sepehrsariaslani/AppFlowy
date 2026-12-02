@@ -254,8 +254,9 @@ impl CollabCache {
 
   /// Construct a *candidate* folder state by replaying a complete, bounded
   /// workspace stream over a supplied snapshot. This is deliberately not used
-  /// by any read or write endpoint: stream incarnation, snapshot provenance,
-  /// pending Yjs dependencies and page permissions are not established here.
+  /// by any read or write endpoint: stream incarnation, snapshot provenance
+  /// and page permissions are not established here. Pending Yjs updates and
+  /// deletes are rejected.
   /// Run this potentially expensive operation on a blocking worker.
   pub fn replay_unverified_folder_candidate(
     workspace_id: Uuid,
@@ -278,13 +279,14 @@ impl CollabCache {
       .into_iter()
       .filter(|entry| entry.object_id == workspace_id)
       .collect();
-    let candidate = replaying_updates(
+    let candidate = replaying_updates_with_pending_policy(
       EncoderVersion::V1,
       workspace_id,
       CollabType::Folder,
       Some(snapshot),
       folder_updates,
       &StateVector::default(),
+      true,
     )?
     .ok_or_else(|| AppError::Internal(anyhow!("folder replay produced no state")))?;
     Folder::from_collab_doc_state(
@@ -811,9 +813,30 @@ fn replaying_updates(
   encoding: EncoderVersion,
   object_id: Uuid,
   collab_type: CollabType,
+  encoded_collab: Option<EncodedCollab>,
+  updates: Vec<UpdateStreamMessage>,
+  from: &StateVector,
+) -> Result<Option<EncodedCollab>, AppError> {
+  replaying_updates_with_pending_policy(
+    encoding,
+    object_id,
+    collab_type,
+    encoded_collab,
+    updates,
+    from,
+    false,
+  )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn replaying_updates_with_pending_policy(
+  encoding: EncoderVersion,
+  object_id: Uuid,
+  collab_type: CollabType,
   mut encoded_collab: Option<EncodedCollab>,
   updates: Vec<UpdateStreamMessage>,
   from: &StateVector,
+  reject_pending: bool,
 ) -> Result<Option<EncodedCollab>, AppError> {
   tracing::trace!(
     "replaying {} updates for {}/{}, from: {:#?}",
@@ -861,6 +884,13 @@ fn replaying_updates(
     }
   }
   let tx = collab.transact();
+  // encode_diff omits pending data, so it must never become a write candidate.
+  if reject_pending && (tx.store().pending_update().is_some() || tx.store().pending_ds().is_some())
+  {
+    return Err(AppError::Internal(anyhow!(
+      "folder candidate has unresolved Yjs updates or deletes"
+    )));
+  }
   encoded_collab = Some(match encoding {
     EncoderVersion::V1 => {
       EncodedCollab::new_v1(tx.state_vector().encode_v1(), tx.encode_diff_v1(from))
