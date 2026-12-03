@@ -61,3 +61,5 @@
 - ۳ دسامبر — P11.01/03: UI مشترک desktop/mobile برای NumberCompare و SetNumber به موتور native کامیت bd288728 وصل شد؛ شش عملگر، نرمال‌سازی رقم فارسی/عربی و ممیز فارسی، اعتبارسنجی نوع، سقف ۱۸ رقم و ترجمه fa/en. فرمت‌های عددی که roundtrip دقیق ندارند fail-closed هستند. تست/build/codegen/QA اجرا نشده‌اند؛ scope دیتابیس، outbox، scheduler، Cloud/Web و سایر نوع‌ها بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - `number_compare` و `set_number` از Decimal و native number handler استفاده می‌کنند؛ قبل از تغییر هر سلول، مقدار تولیدشده باید دقیقاً با decimal ورودی برابر باشد. مقایسه روی raw NumberCellData بدون تبدیل floating point است. قالب‌های درصد/ارز یا دادهٔ قدیمی که raw را غیرقابل‌تفسیر یا گرد می‌کنند فعلاً رد می‌شوند. مقدار ثابت در journal محلی ذخیره می‌شود. محرک Number یا clear عدد اضافه نشده؛ قدم بعد Select و Date با اعتبارسنجی گزینه/تاریخ و scope دیتابیس. فقط بررسی ایستای anchor و JSON/CSV انجام شد.
+
+- ۳ دسامبر — P11: اصلاح خطای تولید patch رابط Number در کامیت d0d1090؛ رشتهٔ regex به‌علت تفسیر replacement و بخش تکراری فایل اصلاح شدند. بررسی ایستای یکتایی کلاس‌ها و validator انجام شد؛ analyzer و build و تست اجرا نشده‌اند.

@@ -833,3 +833,5 @@ flutter build macos --debug
 - ۳ دسامبر — P11.01/03: مقایسهٔ Number با شش عملگر و تعیین عدد ثابت از مسیر native EventBuilder، Decimal دقیق و سقف ۱۸ رقم، کنترل نوع و رد قالب‌بندی نامطمئن پیش از write و readback اضافه شد. UI هنوز این variant را نمی‌سازد؛ یک تست واحد و یک integration افزوده شده و اجرا نشده‌اند. سایر انواع، scope دیتابیس، outbox، scheduler و Cloud/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11.01/03: UI مشترک desktop/mobile برای NumberCompare و SetNumber به موتور native کامیت bd288728 وصل شد؛ شش عملگر، نرمال‌سازی رقم فارسی/عربی و ممیز فارسی، اعتبارسنجی نوع، سقف ۱۸ رقم و ترجمه fa/en. فرمت‌های عددی که roundtrip دقیق ندارند fail-closed هستند. تست/build/codegen/QA اجرا نشده‌اند؛ scope دیتابیس، outbox، scheduler، Cloud/Web و سایر نوع‌ها بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11: اصلاح خطای تولید patch رابط Number در کامیت d0d1090؛ رشتهٔ regex به‌علت تفسیر replacement و بخش تکراری فایل اصلاح شدند. بررسی ایستای یکتایی کلاس‌ها و validator انجام شد؛ analyzer و build و تست اجرا نشده‌اند.
