@@ -213,6 +213,17 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       isVisible: () => mounted && TickerMode.of(context) &&
           (ModalRoute.of(context)?.isCurrent ?? true),
     )..register();
+    final bloc = context.read<DocumentBloc>();
+    final profile = bloc.state.userProfilePB;
+    if (widget.useViewInfoBloc && bloc.databaseViewId == null &&
+        bloc.rowId == null && bloc.isLocalMode && profile != null) {
+      _discussionMarkers = DocumentDiscussionMarkers(
+        bloc: bloc,
+        editor: editor,
+        profile: profile,
+        isVisible: () => mounted && TickerMode.of(context),
+      );
+    }
 
     toolbarItemWhiteList.addAll([
       ToggleListBlockKeys.type,
@@ -238,19 +249,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       focusManager?.loseFocusNotifier.addListener(_loseFocus);
 
       _scrollToSelectionIfNeeded();
-      final bloc = context.read<DocumentBloc>();
-      final profile = bloc.state.userProfilePB;
-      if (widget.useViewInfoBloc && bloc.databaseViewId == null &&
-          bloc.rowId == null && bloc.isLocalMode && profile != null) {
-        final markers = DocumentDiscussionMarkers(
-          bloc: bloc,
-          editor: editor,
-          profile: profile,
-          isVisible: () => mounted && TickerMode.of(context),
-        );
-        setState(() => _discussionMarkers = markers);
-        markers.start();
-      }
+      _discussionMarkers?.start();
 
       widget.editorState.service.keyboardService?.registerInterceptor(
         editorKeyboardInterceptor,
@@ -418,8 +417,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         disableSelectionService: UniversalPlatform.isMobile && !isEditable,
         disableKeyboardService: UniversalPlatform.isMobile && !isEditable,
         editorScrollController: editorScrollController,
-        blockWrapper: _discussionMarkers == null ? null : (context, {required node, required child}) =>
-            _discussionMarkers!.wrap(context, node: node, child: child),
+        blockWrapper: _discussionMarkers?.wrap,
         // setup the auto focus parameters
         autoFocus: widget.autoFocus ?? autoFocus,
         focusedSelection: selection,

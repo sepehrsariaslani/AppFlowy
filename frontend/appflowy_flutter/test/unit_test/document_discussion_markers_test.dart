@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_markers.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
 
 DocumentDiscussionComment entry(String id, String thread, String? block, {
   bool resolved = false,
@@ -17,6 +18,33 @@ DocumentDiscussionComment entry(String id, String thread, String? block, {
 );
 
 void main() {
+  test('only unique live top-level IDs can display markers', () {
+    final page = DocumentDiscussionPage(
+      comments: [
+        entry('a', 'a', 'top'),
+        entry('b', 'b', 'duplicate'),
+        entry('c', 'c', 'nested'),
+      ],
+      currentUserId: '1',
+      canComment: true,
+      workspaceId: 'workspace',
+      anchorStatuses: {
+        'top': DocumentDiscussionAnchorStatus.attached,
+        'duplicate': DocumentDiscussionAnchorStatus.attached,
+        'nested': DocumentDiscussionAnchorStatus.attached,
+      },
+    );
+    final document = Document(root: Node(type: 'page', children: [
+      Node(type: 'paragraph', id: 'top'),
+      Node(type: 'paragraph', id: 'duplicate'),
+      Node(type: 'paragraph', children: [
+        Node(type: 'paragraph', id: 'duplicate'),
+        Node(type: 'paragraph', id: 'nested'),
+      ]),
+    ]));
+    expect(topLevelDiscussionCounts(page, document), {'top': 1});
+  });
+
   test('marker counts only open attached thread roots', () {
     final page = DocumentDiscussionPage(
       comments: [

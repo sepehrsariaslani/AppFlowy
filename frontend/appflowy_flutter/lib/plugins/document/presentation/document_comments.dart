@@ -1000,9 +1000,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: FilledButton.icon(
-                    onPressed: _saving || _draft.text.trim().isEmpty ||
-                            (_replyTo == null && _blockFilter != null &&
-                                page!.anchorStatuses[_blockFilter] != DocumentDiscussionAnchorStatus.attached)
+                    onPressed: _saving || _draft.text.trim().isEmpty
                         ? null
                         : _send,
                     icon: _saving

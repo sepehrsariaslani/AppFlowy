@@ -25,6 +25,33 @@ Map<String, int> openDiscussionCounts(DocumentDiscussionPage page) {
   return Map.unmodifiable(counts);
 }
 
+/// Only unique, live top-level nodes may receive markers. Scan the document
+/// once, not once per thread, and reject ambiguous IDs across nested nodes.
+Map<String, int> topLevelDiscussionCounts(DocumentDiscussionPage page, Document document) {
+  final counts = openDiscussionCounts(page);
+  if (counts.isEmpty) return const {};
+  final result = <String, int>{};
+  final duplicates = <String>{};
+  final seenIds = <String>{};
+  final seenNodes = <Node>{};
+  final pending = <Node>[...document.root.children];
+  while (pending.isNotEmpty) {
+    final node = pending.removeLast();
+    if (!seenNodes.add(node) || seenNodes.length > 100000) return const {};
+    if (counts.containsKey(node.id)) {
+      if (!seenIds.add(node.id)) duplicates.add(node.id);
+      if (node.id != document.root.id && node.path.length == 1) {
+        result[node.id] = counts[node.id]!;
+      }
+    }
+    pending.addAll(node.children);
+  }
+  for (final id in duplicates) {
+    result.remove(id);
+  }
+  return Map.unmodifiable(result);
+}
+
 /// One scoped reader per live editor, not one request per block. Only
 /// top-level wrappers are rendered by the current page renderer.
 class DocumentDiscussionMarkers {
@@ -51,6 +78,7 @@ class DocumentDiscussionMarkers {
   StreamSubscription<String>? _changes;
   Timer? _timer;
   bool _disposed = false;
+  bool _started = false;
   bool _invalidated = false;
   bool _reading = false;
   bool _queued = false;
@@ -64,6 +92,8 @@ class DocumentDiscussionMarkers {
       identical(DocumentBloc.findOpen(bloc.documentId), bloc);
 
   void start() {
+    if (_disposed || _started) return;
+    _started = true;
     _userListener.start(onProfileUpdated: (_) {
       // Includes workspace-open notifications. Never reuse cached counts
       // after a scope change; the repository remains pinned to its first scope.
@@ -114,7 +144,7 @@ class DocumentDiscussionMarkers {
     try {
       final page = await _repository.list();
       if (!_current || !isVisible() || generation != _generation) return;
-      _counts.value = openDiscussionCounts(page);
+      _counts.value = topLevelDiscussionCounts(page, editor.document);
     } catch (_) {
       if (!_disposed && generation == _generation) _counts.value = const {};
     } finally {
@@ -131,12 +161,14 @@ class DocumentDiscussionMarkers {
       identical(editor.getNodeAtPath(node.path), node);
 
   Future<void> _open(BuildContext context, Node node) async {
-    if (_opening || !_matches(node) || !isVisible()) return;
+    if (_opening || !_matches(node) || !isVisible() ||
+        ModalRoute.of(context)?.isCurrent == false) return;
     _opening = true;
     try {
       // The count is not an access token. Fetch again before presenting.
       final page = await _repository.list();
       if (!context.mounted || !_matches(node) || !isVisible() ||
+          ModalRoute.of(context)?.isCurrent == false ||
           !identical(findDiscussionBlock(editor.document, node.id), node) ||
           !openDiscussionCounts(page).containsKey(node.id)) return;
       await showDialog<void>(
@@ -163,33 +195,36 @@ class DocumentDiscussionMarkers {
       child: child,
       builder: (context, counts, content) {
         final count = counts[node.id] ?? 0;
-        if (!TickerMode.of(context) || !_matches(node) || count == 0) {
-          return content!;
-        }
+        final show = TickerMode.of(context) && _matches(node) && count > 0;
         final label = 'documentComments.openBlockThreads'.tr(args: [count.toString()]);
         final theme = Theme.of(context);
+        // Keep the actual editor child at a stable position in the widget tree
+        // even when the count changes. Do not remount a block on refresh.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Tooltip(
-                message: label,
-                child: Semantics(
-                  label: label,
-                  child: TextButton.icon(
-                onPressed: () => unawaited(_open(context, node)),
-                icon: const Icon(Icons.mode_comment_outlined, size: 16),
-                label: Text(count.toString()),
-                style: TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.primary,
-                  minimumSize: const Size(44, 44),
-                ),
+            if (show)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Tooltip(
+                  message: label,
+                  child: Semantics(
+                    label: label,
+                    child: TextButton.icon(
+                      onPressed: () => unawaited(_open(context, node)),
+                      icon: const Icon(Icons.mode_comment_outlined, size: 16),
+                      label: Text(count.toString()),
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.primary,
+                        minimumSize: const Size(44, 44),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              )
+            else
+              const SizedBox.shrink(),
             content!,
           ],
         );
@@ -202,8 +237,10 @@ class DocumentDiscussionMarkers {
     _generation++;
     _timer?.cancel();
     unawaited(_changes?.cancel());
-    unawaited(_userListener.stop());
-    unawaited(_viewListener.stop());
+    if (_started) {
+      unawaited(_userListener.stop());
+      unawaited(_viewListener.stop());
+    }
     _counts.dispose();
   }
 }
