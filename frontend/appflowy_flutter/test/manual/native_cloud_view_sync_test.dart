@@ -1,0 +1,218 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:appflowy/env/backend_env.dart';
+import 'package:appflowy/env/cloud_env.dart';
+import 'package:appflowy/startup/launch_configuration.dart';
+import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/startup/tasks/deeplink/login_deeplink_handler.dart';
+import 'package:appflowy/user/application/auth/backend_auth_service.dart';
+import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _RealHttpOverrides extends HttpOverrides {}
+
+class _TestApp implements EntryPoint {
+  @override
+  Widget create(LaunchConfiguration config) => const SizedBox.shrink();
+}
+
+// This test changes a deliberately marked disposable view. Never use real data.
+void main() {
+  test(
+    'native SDK and isolated Cloud exchange a view name',
+    () async {
+      final env = Platform.environment;
+      final fixtureDir = env['APPFLOWY_NATIVE_CLOUD_FIXTURE'];
+      final library = env['APPFLOWY_NATIVE_CLOUD_LIBRARY'];
+      final base = Uri.tryParse(env['APPFLOWY_NATIVE_CLOUD_URL'] ?? '');
+      if (fixtureDir == null ||
+          !Directory(fixtureDir).isAbsolute ||
+          library == null ||
+          !File(library).isAbsolute ||
+          base == null ||
+          base.scheme != 'http' ||
+          base.host != '127.0.0.1' ||
+          !base.hasPort ||
+          base.path.isNotEmpty ||
+          base.hasQuery ||
+          base.hasFragment ||
+          base.userInfo.isNotEmpty) {
+        fail(
+          'An absolute fixture, native library and literal loopback URL are required.',
+        );
+      }
+      final account =
+          jsonDecode(await File('$fixtureDir/owner.json').readAsString())
+              as Map<String, dynamic>;
+      final fixture =
+          jsonDecode(await File('$fixtureDir/fixture.json').readAsString())
+              as Map<String, dynamic>;
+      final email = account['email'];
+      final password = account['password'];
+      final workspace = fixture['workspace'];
+      final viewId = fixture['grid_view'];
+      final marker = fixture['marker'];
+      final uuid = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        caseSensitive: false,
+      );
+      if (email is! String ||
+          !email.endsWith('@example.invalid') ||
+          password is! String ||
+          workspace is! String ||
+          !uuid.hasMatch(workspace) ||
+          viewId is! String ||
+          !uuid.hasMatch(viewId) ||
+          marker is! String ||
+          !RegExp(r'^[0-9a-f]{32}$').hasMatch(marker)) {
+        fail('Invalid disposable fixture.');
+      }
+
+      final originalDirectory = Directory.current;
+      final session = await Directory(fixtureDir).createTemp('native-session-');
+      final sandbox = await Directory('${session.path}/.sandbox').create();
+      await Link('${sandbox.path}/libdart_ffi.dylib').create(library);
+      Directory.current = session;
+      addTearDown(() => Directory.current = originalDirectory);
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => session.path);
+      SharedPreferences.setMockInitialValues({});
+
+      await FlowyRunner.run(
+        _TestApp(),
+        IntegrationMode.unitTest,
+        didInitGetItCallback: () async {
+          await getIt.unregister<AppFlowyCloudSharedEnv>();
+          getIt.registerFactory<AppFlowyCloudSharedEnv>(
+            () => AppFlowyCloudSharedEnv(
+              authenticatorType: AuthenticatorType.appflowyCloud,
+              appflowyCloudConfig: AppFlowyCloudConfiguration(
+                base_url: base.toString(),
+                ws_base_url: 'ws://${base.host}:${base.port}/ws/v1',
+                gotrue_url: '$base/gotrue',
+                enable_sync_trace: false,
+                base_web_domain: base.toString(),
+              ),
+            ),
+          );
+        },
+        rustEnvsBuilder: () => {'RUST_LOG': 'error'},
+      );
+      final auth = BackendAuthService(AuthTypePB.Server);
+      final signIn =
+          await auth.signInWithEmailPassword(email: email, password: password);
+      expect(signIn.isSuccess, isTrue, reason: 'native test login');
+      final token = signIn.fold(
+        (value) => value,
+        (_) => throw StateError('Test login failed'),
+      );
+      final fragment = Uri(
+        queryParameters: {
+          'access_token': token.accessToken,
+          'refresh_token': token.refreshToken,
+          'expires_at': token.expiresAt.toString(),
+          'expires_in': token.expiresIn.toString(),
+          'token_type': token.tokenType,
+        },
+      ).query;
+      final login = await LoginDeepLinkHandler().handle(
+        uri: Uri.parse('appflowy-flutter://login-callback#$fragment'),
+        onStateChange: (_, __) {},
+      );
+      expect(login.isSuccess, isTrue, reason: 'native session initialization');
+      expect(
+        (await UserBackendService.getCurrentUserProfile()).isSuccess,
+        isTrue,
+      );
+
+      final uri = Uri.parse('$base/api/workspace/$workspace/page-view/$viewId');
+      final client = HttpOverrides.runWithHttpOverrides(
+        () => HttpClient(),
+        _RealHttpOverrides(),
+      );
+      addTearDown(() => client.close(force: true));
+      Future<Map<String, dynamic>> http(
+        String method, [
+        Map<String, dynamic>? body,
+      ]) async {
+        final request = await client.openUrl(method, uri);
+        request.headers.set('Authorization', 'Bearer ${token.accessToken}');
+        request.headers.contentType = ContentType.json;
+        if (body != null) request.write(jsonEncode(body));
+        final response = await request.close();
+        final data = jsonDecode(await response.transform(utf8.decoder).join())
+            as Map<String, dynamic>;
+        expect(response.statusCode, 200);
+        expect(data['code'], 0);
+        return data;
+      }
+
+      final initial = await http('GET');
+      final initialView = (initial['data'] as Map<String, dynamic>)['view']
+          as Map<String, dynamic>;
+      final extra = initialView['extra'];
+      if (extra is! Map || extra['p05_test_marker'] != marker) {
+        fail('Refusing to modify an unmarked view.');
+      }
+      var readable = false;
+      for (var attempt = 0; attempt < 100; attempt++) {
+        if ((await ViewBackendService.getView(viewId)).isSuccess) {
+          readable = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      expect(
+        readable,
+        isTrue,
+        reason: 'test view is visible to the native SDK',
+      );
+
+      final runId = session.path.split(Platform.pathSeparator).last;
+      final nativeName = 'P05 native $runId';
+      final webName = 'P05 web $runId';
+      expect(
+        (await ViewBackendService.updateView(
+          viewId: viewId,
+          name: nativeName,
+        ))
+            .isSuccess,
+        isTrue,
+      );
+      var cloudSawNative = false;
+      for (var attempt = 0; attempt < 100; attempt++) {
+        final result = await http('GET');
+        final view = (result['data'] as Map<String, dynamic>)['view']
+            as Map<String, dynamic>;
+        if (view['name'] == nativeName) {
+          cloudSawNative = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      expect(cloudSawNative, isTrue, reason: 'cloud receives native rename');
+      await http('PATCH', {'name': webName});
+      var nativeSawCloud = false;
+      for (var attempt = 0; attempt < 100; attempt++) {
+        final result = await ViewBackendService.getView(viewId);
+        if (result.isSuccess &&
+            result.fold((value) => value.name, (_) => '') == webName) {
+          nativeSawCloud = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      expect(nativeSawCloud, isTrue, reason: 'native receives cloud rename');
+    },
+    skip: Platform.environment['APPFLOWY_ALLOW_NATIVE_CLOUD_TEST'] != 'yes',
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+}
