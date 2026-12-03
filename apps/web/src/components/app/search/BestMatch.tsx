@@ -58,8 +58,8 @@ async function loadSearchResultView(
   item: SearchDocumentResponseItem,
   currentWorkspaceId: string
 ): Promise<View | undefined> {
-  if (item.workspace_id && item.workspace_id !== currentWorkspaceId) return;
-  const workspaceId = currentWorkspaceId;
+  // Shared pages may have a different authoritative workspace. Keep the existing server-validated lookup.
+  const workspaceId = item.workspace_id || currentWorkspaceId;
 
   for (const viewId of getSearchResultViewIdCandidates(item)) {
     try {
@@ -210,7 +210,6 @@ function BestMatch({
       const rowId = item.database_row_id || undefined;
 
       if (!view || isSpaceView(view) || view.deleted_at || view.extra?.is_hidden_space ||
-          (item.workspace_id && item.workspace_id !== currentWorkspaceId) ||
           (filtered && !matches(view))) continue;
       const targetId = `${view.view_id}:${rowId || ''}`;
 
@@ -244,7 +243,7 @@ function BestMatch({
         preview: previewLines(item.content || item.preview),
       };
     });
-  }, [currentResults, outline, resultViews, searchResults, t, currentWorkspaceId, filtered, filters, filterIndex]);
+  }, [currentResults, outline, resultViews, searchResults, t, filtered, filters, filterIndex]);
 
   const handleSearch = useCallback(
     async (searchTerm: string) => {

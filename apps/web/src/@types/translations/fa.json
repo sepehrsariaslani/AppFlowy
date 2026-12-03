@@ -1203,6 +1203,14 @@
     "placeholder": "برای جستجو تایپ کنید..."
   },
   "navigationSearch": {
+    "workspaceScope": "محدودهٔ فضای کاری",
+    "allWorkspaces": "همهٔ فضاهای کاری",
+    "currentWorkspace": "فضای کاری فعلی",
+    "crossWorkspacePrompt": "برای جست‌وجو در فضاهای کاری مجاز، عبارت را وارد کنید.",
+    "crossWorkspaceHint": "جست‌وجوی محتوا در فضاهای کاری عضو‌شده؛ فیلترهای صفحه و AI در این حالت غیرفعال‌اند.",
+    "crossWorkspacePartial": "دریافت بخشی از نتایج ممکن نشد",
+    "crossWorkspaceLegacy": "در بعضی فضاها سرور قدیمی فقط صفحهٔ نخست نتایج را ارائه می‌کند.",
+    "retry": "تلاش دوباره",
     "date_custom": "بازهٔ دلخواه",
     "calendar": "تقویم",
     "persian": "شمسی",

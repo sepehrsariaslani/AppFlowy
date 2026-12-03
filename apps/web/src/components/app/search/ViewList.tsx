@@ -38,6 +38,7 @@ function ViewList({
   query,
   selectionKey = query,
   onLoadMore,
+  onSelectResult,
 }: {
   title: string;
   items?: SearchViewListItem[];
@@ -51,6 +52,8 @@ function ViewList({
   /** Identifies a search session when the same query can belong to different workspaces. */
   selectionKey?: string;
   onLoadMore?: () => void;
+  /** Optional verified navigation for results in another workspace. */
+  onSelectResult?: (item: SearchViewListItem) => void;
 }) {
   const { t } = useTranslation();
   const [selection, setSelection] = useState<{ key?: string; id: string }>();
@@ -87,8 +90,11 @@ function ViewList({
         const selectedItem = listItems.find((item) => item.id === selectedItemId);
 
         if (selectedItem) {
-          void navigateToView(selectedItem.view.view_id, resultTarget(selectedItem));
-          onClose();
+          if (onSelectResult) onSelectResult(selectedItem);
+          else {
+            void navigateToView(selectedItem.view.view_id, resultTarget(selectedItem));
+            onClose();
+          }
         }
       } else if (
         createHotkey(HOT_KEY_NAME.DOWN)(e) ||
@@ -127,7 +133,7 @@ function ViewList({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [navigateToView, onClose, listItems, selectedItemId, selectionKey]);
+  }, [navigateToView, onClose, listItems, selectedItemId, selectionKey, onSelectResult]);
 
   return (
     <div ref={ref} className={'flex flex-col'}>
@@ -156,8 +162,11 @@ function ViewList({
             view={item.view}
             onClick={() => {
               setSelection({ key: selectionKey, id: item.id });
-              void navigateToView(item.view.view_id, resultTarget(item));
-              onClose();
+              if (onSelectResult) onSelectResult(item);
+              else {
+                void navigateToView(item.view.view_id, resultTarget(item));
+                onClose();
+              }
             }}
             onClose={onClose}
           />

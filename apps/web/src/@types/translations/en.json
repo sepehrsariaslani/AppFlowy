@@ -5753,6 +5753,14 @@
     }
   },
   "navigationSearch": {
+    "workspaceScope": "Workspace scope",
+    "allWorkspaces": "All workspaces",
+    "currentWorkspace": "Current workspace",
+    "crossWorkspacePrompt": "Enter a query to search accessible workspaces.",
+    "crossWorkspaceHint": "Content search in your member workspaces; page filters and AI are unavailable in this mode.",
+    "crossWorkspacePartial": "Some results could not be loaded",
+    "crossWorkspaceLegacy": "Some older servers return only the first result page.",
+    "retry": "Retry",
     "date_custom": "Custom range",
     "calendar": "Calendar",
     "persian": "Persian",

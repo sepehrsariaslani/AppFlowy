@@ -1,5 +1,5 @@
 import { Dialog, InputBase } from '@mui/material';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View, ViewLayout } from '@/application/types';
@@ -19,6 +19,7 @@ import {
   useToView,
 } from '@/components/app/app.hooks';
 import RecentViews from '@/components/app/search/RecentViews';
+import { AuthInternalContext } from '@/components/app/contexts/AuthInternalContext';
 import ViewList from '@/components/app/search/ViewList';
 import TitleMatch from '@/components/app/search/TitleMatch';
 import { SearchFilterControls } from './SearchFilterControls';
@@ -33,6 +34,7 @@ import { createHotkey, createHotKeyLabel, HOT_KEY_NAME } from '@/utils/hotkeys';
 
 const RecentOverviews = lazy(() => import('@/components/app/search/RecentOverviews'));
 const BestMatch = lazy(() => import('@/components/app/search/BestMatch'));
+const CrossWorkspaceSearch = lazy(() => import('@/components/app/search/CrossWorkspaceSearch'));
 
 function getFallbackAIChatParent(outline: View[] | undefined) {
   if (!outline?.length) return;
@@ -45,6 +47,10 @@ export function Search() {
   const { t } = useTranslation();
   const [searchValue, setSearchValue] = useState<string>('');
   const [searchMode, setSearchMode] = useState<'all' | 'title'>('all');
+  const [allWorkspaces, setAllWorkspaces] = useState(false);
+  const auth = useContext(AuthInternalContext);
+  const workspaces = useMemo(() => Array.from(new Map((auth?.userWorkspaceInfo?.workspaces ?? []).map(workspace => [workspace.id, workspace])).values()), [auth?.userWorkspaceInfo?.workspaces]);
+  const crossWorkspace = allWorkspaces && workspaces.length > 1 && Boolean(auth?.isAuthenticated);
   const [filters, setFilters] = useState<SearchFilters>(defaultSearchFilters);
   const filtered = hasSearchFilters(filters);
   const [queryStartedAt, setQueryStartedAt] = useState<number>();
@@ -63,6 +69,7 @@ export function Search() {
     setOpen(false);
     setSearchValue('');
     setSearchMode('all');
+    setAllWorkspaces(false);
     setFilters(defaultSearchFilters);
     setSubmittedWorkspace(undefined);
     setComposing(false);
@@ -72,7 +79,10 @@ export function Search() {
     setSubmittedWorkspace(undefined);
   }, [accountId, currentWorkspaceId, aiEnabled]);
 
-  useLayoutEffect(() => { setFilters(defaultSearchFilters); }, [accountId, currentWorkspaceId]);
+  useLayoutEffect(() => {
+    setFilters(defaultSearchFilters);
+    setAllWorkspaces(false);
+  }, [accountId, currentWorkspaceId]);
 
   const handleOverviewFailure = useCallback(() => setSubmittedWorkspace(undefined), []);
 
@@ -216,7 +226,7 @@ export function Search() {
           className='flex w-full gap-2 border-b border-line-default p-4'
           onSubmit={(event) => {
             event.preventDefault();
-            if (searchMode === 'all' && !filtered && !composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
+            if (searchMode === 'all' && !crossWorkspace && !filtered && !composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
           }}
           onCompositionStart={() => {
             setComposing(true);
@@ -265,12 +275,23 @@ export function Search() {
             >
               <CloseIcon className={'h-3 w-3'} />
             </button>
-            <Button type='submit' size='sm' disabled={searchMode === 'title' || filtered || !searchValue.trim() || composing}>
+            <Button type='submit' size='sm' disabled={searchMode === 'title' || crossWorkspace || filtered || !searchValue.trim() || composing}>
               {t('button.search')}
             </Button>
           </div>
         </form>
-        <div className='flex flex-wrap items-center gap-2 border-b border-line-default px-4 py-2' role='group' aria-label={t('navigationSearch.mode')}>
+        {workspaces.length > 1 && auth?.isAuthenticated && (
+          <div className='flex flex-wrap items-center gap-2 border-b border-line-default px-4 py-2' role='group' aria-label={t('navigationSearch.workspaceScope')}>
+            {[false, true].map(all => <Button key={String(all)} type='button' variant={crossWorkspace === all ? 'outline' : 'ghost'} size='sm'
+              aria-pressed={crossWorkspace === all} onClick={() => {
+                setAllWorkspaces(all);
+                setSearchMode('all');
+                setFilters(defaultSearchFilters);
+                setSubmittedWorkspace(undefined);
+              }}>{t(all ? 'navigationSearch.allWorkspaces' : 'navigationSearch.currentWorkspace')}</Button>)}
+          </div>
+        )}
+        {!crossWorkspace && <div className='flex flex-wrap items-center gap-2 border-b border-line-default px-4 py-2' role='group' aria-label={t('navigationSearch.mode')}>
           {(['all', 'title'] as const).map((mode) => (
             <Button key={mode} type='button' variant={searchMode === mode ? 'outline' : 'ghost'} size='sm'
               aria-pressed={searchMode === mode} className='max-sm:min-h-11 focus-visible:ring-2 focus-visible:ring-border-primary'
@@ -284,13 +305,18 @@ export function Search() {
           {searchMode === 'title' && (
             <span className='text-xs text-text-secondary'>{t('navigationSearch.loadedPagesHint')}</span>
           )}
-        </div>
-        <SearchFilterControls key={JSON.stringify([accountId, currentWorkspaceId])} filters={filters}
+        </div>}
+        {!crossWorkspace && <SearchFilterControls key={JSON.stringify([accountId, currentWorkspaceId])} filters={filters}
           outline={outline ?? []} workspace={currentWorkspaceId} onChange={next => {
             setSubmittedWorkspace(undefined);
             setFilters(next);
-          }} />
-        {composing ? null : searchMode === 'title' || (filtered && !searchValue.trim()) ? (
+          }} />}
+        {composing ? null : crossWorkspace ? (
+          <Suspense fallback={<ViewList loading title={t('navigationSearch.allWorkspaces')} onClose={handleClose} />}>
+            <CrossWorkspaceSearch key={JSON.stringify([accountId, currentWorkspaceId, searchValue.trim(), workspaces.map(workspace => workspace.id)])}
+              query={searchValue.trim()} workspaces={workspaces} onClose={handleClose} />
+          </Suspense>
+        ) : searchMode === 'title' || (filtered && !searchValue.trim()) ? (
           <TitleMatch key={JSON.stringify([accountId, currentWorkspaceId])} searchValue={searchValue} filters={filters} onClose={handleClose} />
         ) : !searchValue.trim() ? (
           <>
