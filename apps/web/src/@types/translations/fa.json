@@ -1164,6 +1164,15 @@
     }
   },
   "versionHistory": {
+    "snapshotCompareLayout": "چیدمان مقایسه",
+    "snapshotUnified": "یکپارچه",
+    "snapshotSplit": "کنار هم",
+    "snapshotChangesOnly": "فقط تغییرات",
+    "snapshotAddedLines": "خط‌های اضافه‌شده: {{count}}",
+    "snapshotRemovedLines": "خط‌های حذف‌شده: {{count}}",
+    "snapshotOlderVersion": "نسخهٔ قدیمی‌تر",
+    "snapshotNewerVersion": "نسخهٔ جدیدتر",
+    "snapshotNoTextChanges": "تفاوت متنی در پیش‌نمایش قابل‌مقایسه پیدا نشد؛ قالب‌بندی و محتوای خارجی بررسی نمی‌شوند.",
     "snapshotTextOnly": "فقط پیش‌نمایش متن؛ قالب‌بندی، ارجاع‌های درون‌متنی، رسانه و محتوای بلوک‌های خارجی بارگیری یا مقایسه نمی‌شوند.",
     "snapshotLimited": "پیش‌نمایش محدود به ۲۵۶ خط یا بلوک و ۲۰٬۰۰۰ نویسه است.",
     "snapshotDiffUnavailable": "مقایسه برای پیش‌نمایش ناقص در دسترس نیست.",

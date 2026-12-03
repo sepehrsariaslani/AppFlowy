@@ -62,6 +62,22 @@ describe('DocumentHistoryModal version preview', () => {
     expect(screen.getByLabelText('versionHistory.snapshotAdded')).toBeTruthy();
   });
 
+  it('supports split comparison and hiding unchanged lines', async () => {
+    previewCollabVersion.mockImplementation((_view: string, id: string) =>
+      Promise.resolve(makeSnapshot(id === 'new' ? 'new text\\nsame line' : 'old text\\nsame line')));
+    render(<DocumentHistoryModal open onOpenChange={jest.fn()} viewId='view-1' />);
+    await screen.findByText('new text');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'old' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'versionHistory.snapshotSplit' }));
+    expect(screen.getByTestId('snapshot-split-comparison')).toBeTruthy();
+    expect(screen.getAllByText('same line')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'versionHistory.snapshotChangesOnly' }));
+    expect(screen.queryByText('same line')).toBeNull();
+    expect(screen.getByText('old text')).toBeTruthy();
+    expect(screen.getByText('new text')).toBeTruthy();
+    expect(revertCollabVersion).not.toHaveBeenCalled();
+  });
+
   it('retries a failed history list and requests a fresh preview', async () => {
     getCollabHistory.mockRejectedValueOnce(new Error('temporary error'));
     previewCollabVersion.mockImplementation(() => Promise.resolve(makeSnapshot('fresh text')));

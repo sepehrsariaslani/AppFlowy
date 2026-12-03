@@ -1,9 +1,23 @@
 import * as Y from 'yjs';
 import { BlockType, YjsEditorKey as K } from '@/application/types';
-import { diffDocumentSnapshots, readDocumentSnapshot } from '../documentSnapshotText';
+import { alignSnapshotDiff, diffDocumentSnapshots, readDocumentSnapshot } from '../documentSnapshotText';
 import { makeSnapshot } from './documentSnapshotFixture';
 
 describe('document snapshot text', () => {
+  it('aligns changed hunks without losing lines or original numbering', () => {
+    const a = makeSnapshot('old\\nremoved\\nsame\\nlast');
+    const b = makeSnapshot('new\\nsame\\nlast\\nadded');
+    const diff = diffDocumentSnapshots(readDocumentSnapshot(a), readDocumentSnapshot(b))!;
+    const rows = alignSnapshotDiff(diff);
+    expect(rows.map((row) => [row.before?.number, row.after?.number, row.changed])).toEqual([
+      [1, 1, true], [2, undefined, true], [3, 2, false], [4, 3, false], [undefined, 4, true],
+    ]);
+    expect(rows.flatMap((row) => row.before ? [row.before.line.text] : [])).toEqual(['old', 'removed', 'same', 'last']);
+    expect(rows.flatMap((row) => row.after ? [row.after.line.text] : [])).toEqual(['new', 'same', 'last', 'added']);
+    a.destroy();
+    b.destroy();
+  });
+
   it('reads historical order, omits external blocks, and never modifies Yjs state', () => {
     const doc = makeSnapshot('سلام\nworld', BlockType.GridBlock);
     const before = Y.encodeStateAsUpdate(doc);

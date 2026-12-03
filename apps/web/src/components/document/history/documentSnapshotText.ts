@@ -100,3 +100,44 @@ export function diffDocumentSnapshots(older: SnapshotText, newer: SnapshotText):
   }
   return result;
 }
+
+export type SnapshotComparisonCell = { line: SnapshotDiffLine; number: number };
+export type SnapshotComparisonRow = {
+  before?: SnapshotComparisonCell;
+  after?: SnapshotComparisonCell;
+  changed: boolean;
+};
+
+/**
+ * Align unchanged LCS lines. Within each changed hunk, line numbers retain
+ * original order and empty cells are intentional. Pairing is for presentation
+ * only, never a claim that two lines share a stable block ID.
+ */
+export function alignSnapshotDiff(diff: SnapshotDiffLine[]): SnapshotComparisonRow[] {
+  const rows: SnapshotComparisonRow[] = [];
+  let beforeNumber = 0;
+  let afterNumber = 0;
+  let removed: SnapshotComparisonCell[] = [];
+  let added: SnapshotComparisonCell[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(removed.length, added.length); i++) {
+      rows.push({ before: removed[i], after: added[i], changed: true });
+    }
+    removed = [];
+    added = [];
+  };
+  for (const line of diff) {
+    if (line.kind === 'removed') removed.push({ line, number: ++beforeNumber });
+    else if (line.kind === 'added') added.push({ line, number: ++afterNumber });
+    else {
+      flush();
+      rows.push({
+        before: { line, number: ++beforeNumber },
+        after: { line, number: ++afterNumber },
+        changed: false,
+      });
+    }
+  }
+  flush();
+  return rows;
+}

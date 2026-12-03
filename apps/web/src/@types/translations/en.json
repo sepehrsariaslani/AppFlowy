@@ -5155,6 +5155,15 @@
     "comingSoonToWeb": "Coming soon to the web 👋. You can use this feature right now on our desktop or mobile app."
   },
   "versionHistory": {
+    "snapshotCompareLayout": "Comparison layout",
+    "snapshotUnified": "Unified",
+    "snapshotSplit": "Side by side",
+    "snapshotChangesOnly": "Changes only",
+    "snapshotAddedLines": "Added lines: {{count}}",
+    "snapshotRemovedLines": "Removed lines: {{count}}",
+    "snapshotOlderVersion": "Older version",
+    "snapshotNewerVersion": "Newer version",
+    "snapshotNoTextChanges": "No text differences found in the comparable preview; formatting and external content are not compared.",
     "snapshotTextOnly": "Text preview only. Formatting, inline references, media and external block contents are not compared or loaded.",
     "snapshotLimited": "Preview limited to 256 lines or blocks and 20,000 characters.",
     "snapshotDiffUnavailable": "Comparison is unavailable for incomplete previews.",
