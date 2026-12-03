@@ -12,6 +12,7 @@ import {
   openGridDatabaseByName,
   openRelationCellMenu,
   selectRelationRowById,
+  waitForDatabaseTestContext,
   type DatabaseFixtureInfo,
   type RelationPickerRow,
 } from '../../support/relation-test-helpers';
@@ -242,6 +243,81 @@ Then('the mounted rollup shows {string} without refreshing', async ({ page }, ex
     )
     .toBe(state.documentToken);
 });
+
+async function changeSecondTarget(page: Page, mode: 'add' | 'remove') {
+  const state = stateFor(page);
+  const target = state.targetRows[1];
+
+  if (!target) throw new Error('Second relation target is unavailable');
+
+  await openRelationCellMenu(page, state.relationFieldId, 0);
+  if (mode === 'remove') {
+    await page.getByTestId(`relation-remove-${target.id}`).click();
+  } else {
+    await selectRelationRowById(page, target.id, target.label);
+  }
+  await closeRelationMenu(page);
+}
+
+When('a second target is linked to the source row', async ({ page }) => {
+  await changeSecondTarget(page, 'add');
+});
+
+When('the second target is unlinked from the source row', async ({ page }) => {
+  const state = stateFor(page);
+
+  state.documentToken = `rollup-unlink-${Date.now()}`;
+  await page.evaluate((token) => {
+    (window as typeof window & { __ROLLUP_BDD_DOCUMENT_TOKEN__?: string }).__ROLLUP_BDD_DOCUMENT_TOKEN__ = token;
+  }, state.documentToken);
+  await changeSecondTarget(page, 'remove');
+});
+
+Then('the source relation contains {int} targets and Count all is {string}', async ({ page }, count: number, value: string) => {
+  const state = stateFor(page);
+  const rowId = state.source?.rowIds[0];
+
+  if (!rowId) throw new Error('Rollup source row is unavailable');
+
+  const expected = state.targetRows.slice(0, count).map(({ id }) => id).sort();
+
+  await expect
+    .poll(() => getRelationCellRowIdsDirect(page, state.relationFieldId, rowId).then((ids) => [...ids].sort()), {
+      timeout: 20_000,
+    })
+    .toEqual(expected);
+  await expect(rollupCell(page, state)).toHaveText(value, { timeout: 20_000 });
+});
+
+Then(
+  'the same grid has just the first link and Count all {string} in a fresh browser session',
+  async ({ browser, page }, value: string) => {
+    const state = stateFor(page);
+    const rowId = state.source?.rowIds[0];
+    const firstTarget = state.targetRows[0];
+
+    if (!rowId || !firstTarget) throw new Error('Rollup source relation fixture is incomplete');
+
+    const url = new URL(page.url());
+    const context = await browser.newContext({ baseURL: url.origin, viewport: { width: 1600, height: 900 } });
+
+    try {
+      const freshPage = await context.newPage();
+
+      setupPageErrorHandling(freshPage);
+      await signInWithPasswordViaUi(freshPage, NATHAN_EMAIL, NATHAN_PASSWORD, 2000);
+      await expect.poll(() => currentSessionEmail(freshPage), { timeout: 10_000 }).toBe(NATHAN_EMAIL);
+      await freshPage.goto(url.href, { waitUntil: 'domcontentloaded' });
+      await waitForDatabaseTestContext(freshPage);
+      await expect
+        .poll(() => getRelationCellRowIdsDirect(freshPage, state.relationFieldId, rowId), { timeout: 30_000 })
+        .toEqual([firstTarget.id]);
+      await expect(rollupCell(freshPage, state)).toHaveText(value, { timeout: 20_000 });
+    } finally {
+      await context.close();
+    }
+  }
+);
 
 interface WorkspaceSummary {
   workspace_id?: string;

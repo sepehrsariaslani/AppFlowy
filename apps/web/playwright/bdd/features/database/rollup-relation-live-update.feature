@@ -13,3 +13,16 @@ Feature: Rollup values update when their relation changes
     When the source relation is expanded to all six targets without refreshing
     Then the source relation contains six targets
     And the mounted rollup shows "6" without refreshing
+
+  Scenario: Unlinking changes Count all from two to one and survives a fresh session
+    Given Nathan is signed in to the Nathan workspace for rollup testing
+    And the existing database "employees" is the rollup target
+    And a new rollup database with one row "Project One"
+    And a relation property "Employees" and count-all rollup "Employee Count" are configured
+    And the source row initially links one target
+    When a second target is linked to the source row
+    Then the source relation contains 2 targets and Count all is "2"
+    When the second target is unlinked from the source row
+    Then the mounted rollup shows "1" without refreshing
+    And the source relation contains 1 targets and Count all is "1"
+    And the same grid has just the first link and Count all "1" in a fresh browser session

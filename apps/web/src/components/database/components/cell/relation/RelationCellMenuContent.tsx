@@ -466,8 +466,10 @@ function RelationCellMenuContentForTarget({
                 }}
                 variant={'ghost'}
                 size={'icon'}
+                aria-label={isRelated ? t('grid.relation.removeRelation') : t('grid.relation.addRelation')}
+                data-testid={isRelated ? `relation-remove-${id}` : undefined}
                 className={cn(
-                  'shrink-0 opacity-0 transition-opacity',
+                  'shrink-0 opacity-0 transition-opacity focus-visible:opacity-100',
                   selectedId === id && 'opacity-100',
                   'group-hover:opacity-100'
                 )}
