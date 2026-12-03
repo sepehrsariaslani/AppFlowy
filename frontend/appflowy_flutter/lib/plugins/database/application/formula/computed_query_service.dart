@@ -413,10 +413,7 @@ class ComputedQueryService {
         null => const ['null'],
         String text => ['text', text],
         bool boolean => ['boolean', boolean],
-        num number => [
-            'number',
-            (number == 0 ? 0.0 : number.toDouble()).toString(),
-          ],
+        num number => ['number', _canonicalNumber(number)],
         DateTime date => ['date', date.toUtc().toIso8601String()],
         FormulaDateRangeValue range => [
             'dateRange',
@@ -445,6 +442,18 @@ class ComputedQueryService {
           ],
         _ => ['value', FormulaExpressionEvaluator.formulaText(value)],
       };
+
+  static String _canonicalNumber(num value) {
+    // Converting an int to double loses bits above 2^53 and merges distinct
+    // groups. Retain the previous representation where it was lossless so
+    // existing saved collapsed-group IDs keep working.
+    if (value is int &&
+        (value.toDouble() >= 9223372036854775808.0 ||
+            value.toDouble().toInt() != value)) {
+      return 'exact-int:$value';
+    }
+    return (value == 0 ? 0.0 : value.toDouble()).toString();
+  }
 
   static String _stableHash(String value) {
     final bytes = utf8.encode(value);
