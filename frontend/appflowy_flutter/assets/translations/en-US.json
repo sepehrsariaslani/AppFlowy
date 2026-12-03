@@ -3286,6 +3286,13 @@
     "save": "Save template"
   },
   "wikiIndex": {
+    "dueSoon": "Expires in the next 7 days",
+    "unassigned": "No review owner",
+    "resultCount": "{} pages",
+    "sort": "Sort",
+    "sortHierarchy": "Page hierarchy",
+    "sortTitle": "Page title",
+    "sortExpiration": "Expiration date",
     "title": "Wiki",
     "enable": "Turn into wiki",
     "disable": "Turn off wiki index",

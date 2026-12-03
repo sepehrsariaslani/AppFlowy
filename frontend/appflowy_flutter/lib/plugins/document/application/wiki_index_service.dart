@@ -1,6 +1,7 @@
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/document/application/backlinks_service.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
+import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 
@@ -11,6 +12,80 @@ class WikiIndexEntry {
   final int depth;
 
   WikiPageSettings? get settings => WikiPageSettings.read(view.extra);
+
+  DateTime? get expiration {
+    final metadata = WikiVerificationMetadata.readFromExtra(view.extra);
+    return metadata['status'] == wikiVerificationVerifiedStatus
+        ? WikiVerificationMetadata.expirationDate(metadata)
+        : null;
+  }
+
+  bool isDueSoon(DateTime now) {
+    final date = expiration;
+    if (date == null || WikiVerificationMetadata.isExpired(date, now: now)) {
+      return false;
+    }
+    // Calendar arithmetic, not a 7*24-hour duration across DST changes.
+    final lastDay = DateTime(now.year, now.month, now.day + 7);
+    return !date.isAfter(lastDay);
+  }
+}
+
+enum WikiIndexFilter { all, needsReview, verified, mine, dueSoon, unassigned }
+
+enum WikiIndexSort { hierarchy, title, expiration }
+
+String normalizeWikiSearch(String value) => value.trim().toLowerCase()
+    .replaceAll('ي', 'ی').replaceAll('ك', 'ک')
+    .replaceAll('ى', 'ی').replaceAll('\u200c', '')
+    .replaceAll(RegExp(r'\s+'), ' ');
+
+/// Filter only already authorized entries; sorting never fetches extra data.
+List<WikiIndexEntry> selectWikiEntries(
+  WikiIndexResult result, {
+  required WikiIndexFilter filter,
+  required WikiIndexSort sort,
+  required String query,
+  DateTime? now,
+}) {
+  final today = now ?? DateTime.now();
+  final normalized = normalizeWikiSearch(query);
+  final entries = result.entries.where((entry) {
+    final owner = entry.settings;
+    if (normalized.isNotEmpty &&
+        !normalizeWikiSearch(entry.view.name).contains(normalized) &&
+        !normalizeWikiSearch(owner?.reviewOwnerName ?? '').contains(normalized)) {
+      return false;
+    }
+    final status = wikiPageReviewState(entry.view.extra, now: today);
+    return switch (filter) {
+      WikiIndexFilter.all => true,
+      WikiIndexFilter.needsReview => status != WikiPageReviewState.verified,
+      WikiIndexFilter.verified => status == WikiPageReviewState.verified,
+      WikiIndexFilter.mine => owner?.reviewOwnerId == result.scope.userId,
+      WikiIndexFilter.dueSoon => entry.isDueSoon(today),
+      WikiIndexFilter.unassigned => owner?.reviewOwnerId == null,
+    };
+  }).toList();
+  int compareTitle(WikiIndexEntry a, WikiIndexEntry b) {
+    final title = normalizeWikiSearch(a.view.name)
+        .compareTo(normalizeWikiSearch(b.view.name));
+    return title != 0 ? title : a.view.id.compareTo(b.view.id);
+  }
+
+  if (sort == WikiIndexSort.title) {
+    entries.sort(compareTitle);
+  } else if (sort == WikiIndexSort.expiration) {
+    entries.sort((a, b) {
+      final left = a.expiration;
+      final right = b.expiration;
+      if (left == null && right != null) return 1;
+      if (left != null && right == null) return -1;
+      final date = left == null || right == null ? 0 : left.compareTo(right);
+      return date != 0 ? date : compareTitle(a, b);
+    });
+  }
+  return entries;
 }
 
 class WikiIndexResult {

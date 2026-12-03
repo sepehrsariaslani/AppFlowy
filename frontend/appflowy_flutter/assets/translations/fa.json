@@ -2729,6 +2729,13 @@
     "save": "ذخیره قالب"
   },
   "wikiIndex": {
+    "dueSoon": "انقضا تا ۷ روز آینده",
+    "unassigned": "بدون مسئول بازبینی",
+    "resultCount": "{} صفحه",
+    "sort": "مرتب‌سازی",
+    "sortHierarchy": "ترتیب درخت صفحات",
+    "sortTitle": "عنوان صفحه",
+    "sortExpiration": "تاریخ انقضا",
     "title": "ویکی",
     "enable": "تبدیل به ویکی",
     "disable": "غیرفعال‌کردن نمای ویکی",

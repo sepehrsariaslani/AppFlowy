@@ -69,6 +69,26 @@ void main() {
     await expectLater(service.load('root', expectedScope: scope), throwsStateError);
   });
 
+  test('review queue filters by civil expiry and sorts dates deterministically', () {
+    final a = page('a', 'root')..name = 'كاربرد';
+    a.extra = '{"wiki_verification":{"status":"verified","verified_until":"2026-12-10"}}';
+    final b = page('b', 'root');
+    b.extra = '{"wiki_verification":{"status":"verified","verified_until":"2026-12-02"}}';
+    final c = page('c', 'root');
+    final result = WikiIndexResult(scope, [
+      WikiIndexEntry(a, 1), WikiIndexEntry(c, 1), WikiIndexEntry(b, 1),
+    ], false);
+    final now = DateTime(2026, 12, 3, 23, 59);
+    List<String> select(WikiIndexFilter filter, WikiIndexSort sort, [String query = '']) =>
+        selectWikiEntries(result, filter: filter, sort: sort, query: query, now: now)
+            .map((entry) => entry.view.id).toList();
+    expect(select(WikiIndexFilter.dueSoon, WikiIndexSort.expiration), ['a']);
+    expect(select(WikiIndexFilter.needsReview, WikiIndexSort.expiration), ['b', 'c']);
+    expect(select(WikiIndexFilter.all, WikiIndexSort.expiration), ['b', 'a', 'c']);
+    expect(select(WikiIndexFilter.all, WikiIndexSort.title, 'کاربرد'), ['a']);
+    expect(select(WikiIndexFilter.unassigned, WikiIndexSort.hierarchy), ['a', 'c', 'b']);
+  });
+
   test('navigation rejects a move during permission lookup', () async {
     var views = [
       page('root', 'local', wiki: true), page('parent', 'root'),

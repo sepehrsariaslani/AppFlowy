@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/document/application/local_page_index_refresh.d
 import 'package:appflowy/plugins/document/application/wiki_index_service.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
+import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy/workspace/application/view/prelude.dart';
@@ -28,8 +29,6 @@ class WikiIndexPanel extends StatelessWidget {
     return _WikiIndexContents(key: ValueKey(viewId), viewId: viewId);
   }
 }
-
-enum _WikiFilter { all, needsReview, verified, mine }
 
 class _WikiIndexContents extends StatefulWidget {
   const _WikiIndexContents({super.key, required this.viewId});
@@ -55,7 +54,8 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
   int _generation = 0;
   int _limit = 20;
   String _query = '';
-  _WikiFilter _filter = _WikiFilter.all;
+  WikiIndexFilter _filter = WikiIndexFilter.all;
+  WikiIndexSort _sort = WikiIndexSort.hierarchy;
   Timer? _timer;
 
   @override
@@ -145,23 +145,6 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
     );
   }
 
-  bool _matches(WikiIndexEntry entry, WikiIndexResult result) {
-    final status = wikiPageReviewState(entry.view.extra);
-    final owner = entry.settings;
-    final query = _query.trim().toLowerCase();
-    if (query.isNotEmpty &&
-        !entry.view.name.toLowerCase().contains(query) &&
-        !(owner?.reviewOwnerName?.toLowerCase().contains(query) ?? false)) {
-      return false;
-    }
-    return switch (_filter) {
-      _WikiFilter.all => true,
-      _WikiFilter.needsReview => status != WikiPageReviewState.verified,
-      _WikiFilter.verified => status == WikiPageReviewState.verified,
-      _WikiFilter.mine => owner?.reviewOwnerId == result.scope.userId,
-    };
-  }
-
   String _statusLabel(WikiPageReviewState status) => switch (status) {
     WikiPageReviewState.unreviewed => 'wikiIndex.unreviewed',
     WikiPageReviewState.verified => 'wikiVerification.verified',
@@ -175,7 +158,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
     final result = _result;
     final filtered = result == null
         ? const <WikiIndexEntry>[]
-        : result.entries.where((e) => _matches(e, result)).toList();
+        : selectWikiEntries(result, filter: _filter, sort: _sort, query: _query);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
@@ -209,10 +192,12 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                     runSpacing: 4,
                     children: [
                       for (final (filter, label) in [
-                        (_WikiFilter.all, 'wikiIndex.all'),
-                        (_WikiFilter.needsReview, 'wikiVerification.needsReview'),
-                        (_WikiFilter.verified, 'wikiVerification.verified'),
-                        (_WikiFilter.mine, 'wikiIndex.mine'),
+                        (WikiIndexFilter.all, 'wikiIndex.all'),
+                        (WikiIndexFilter.needsReview, 'wikiVerification.needsReview'),
+                        (WikiIndexFilter.verified, 'wikiVerification.verified'),
+                        (WikiIndexFilter.mine, 'wikiIndex.mine'),
+                        (WikiIndexFilter.dueSoon, 'wikiIndex.dueSoon'),
+                        (WikiIndexFilter.unassigned, 'wikiIndex.unassigned'),
                       ])
                         ChoiceChip(
                           label: Text(label.tr()),
@@ -236,6 +221,39 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       prefixIcon: const Icon(Icons.search, size: 18),
                     ),
                   ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'wikiIndex.resultCount'.tr(args: [
+                            filtered.length.toString(),
+                          ]),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      PopupMenuButton<WikiIndexSort>(
+                        tooltip: 'wikiIndex.sort'.tr(),
+                        initialValue: _sort,
+                        onSelected: (value) => setState(() {
+                          _sort = value;
+                          _limit = 20;
+                        }),
+                        itemBuilder: (_) => [
+                          for (final (sort, label) in [
+                            (WikiIndexSort.hierarchy, 'wikiIndex.sortHierarchy'),
+                            (WikiIndexSort.title, 'wikiIndex.sortTitle'),
+                            (WikiIndexSort.expiration, 'wikiIndex.sortExpiration'),
+                          ])
+                            CheckedPopupMenuItem(
+                              value: sort,
+                              checked: _sort == sort,
+                              child: Text(label.tr()),
+                            ),
+                        ],
+                        icon: const Icon(Icons.sort, size: 20),
+                      ),
+                    ],
+                  ),
                   if (_loading) const LinearProgressIndicator(),
                   if (_failed)
                     Padding(
@@ -254,7 +272,9 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsetsDirectional.only(
-                          start: 8.0 + (entry.depth.clamp(1, 4).toDouble() - 1.0) * 8.0,
+                          start: _sort == WikiIndexSort.hierarchy
+                              ? 8.0 + (entry.depth.clamp(1, 4).toDouble() - 1.0) * 8.0
+                              : 8.0,
                           end: 4,
                         ),
                         leading: const Icon(Icons.description_outlined, size: 18),
@@ -265,6 +285,10 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                           if (entry.settings?.reviewOwnerId != null)
                             'wikiIndex.owner'.tr(args: [
                               entry.settings?.reviewOwnerName ?? '',
+                            ]),
+                          if (entry.expiration != null)
+                            'wikiVerification.expiresOn'.tr(args: [
+                              formatAppFlowyDate(context, entry.expiration!),
                             ]),
                         ].join(' · ')),
                         onTap: () => _open(entry),
