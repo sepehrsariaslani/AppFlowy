@@ -99,6 +99,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   bool _showAllHistory = false;
   int _historyOutputPage = 0;
   late final Future<void> _historyLoadFuture;
+  late final String? _dialogAccountId;
   String? _selectedAgentId;
   bool _includeDocument = false;
   LocalAgentMemoryScope? _loadedMemoryScope;
@@ -114,8 +115,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   String _output = '';
   LocalAgentMemoryScope? _restrictedOutputScope;
 
-  bool get _canShowOutput => _restrictedOutputScope == null ||
-      _memoryScopeMatches(_restrictedOutputScope!);
+  bool get _canShowOutput => _isCurrentWorkspace() &&
+      (_restrictedOutputScope == null || _memoryScopeMatches(_restrictedOutputScope!));
   String? _insertStatusKey;
   bool _insertIsUncertain = false;
   bool _insertAccepted = false;
@@ -143,6 +144,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   @override
   void initState() {
     super.initState();
+    _dialogAccountId = context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
     _loadAgents();
     _historyLoadFuture = _loadRunHistory();
   }
@@ -208,6 +210,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     bool saveResponse = false,
   }) async {
     await _historyLoadFuture;
+    if (!_isCurrentWorkspace()) return;
     // Retry context is memory-only. The persisted history deliberately omits
     // task text, document text, API keys, MCP authorization, and tool args.
     if (mounted) {
@@ -569,7 +572,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   LocalAgentMemoryScope? _memoryScopeFor(String? agentId) {
-    if (!mounted || agentId == null || agentId.isEmpty || kIsWeb) return null;
+    if (!_isCurrentWorkspace() || agentId == null || agentId.isEmpty || kIsWeb) return null;
     final state = context.read<UserWorkspaceBloc?>()?.state;
     if (state == null ||
         state.currentWorkspace?.workspaceId != widget.workspaceId) return null;
@@ -730,11 +733,18 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       mcpServerUrl: serverUrl,
       mcpAllowedTools: tools,
     );
-    final next = [..._agents.where((item) => item.id != agent.id), agent];
+    final expected = List<LocalAgentDefinition>.unmodifiable(_agents);
+    final selectedId = _selectedAgentId;
+    final next = [...expected.where((item) => item.id != agent.id), agent];
     setState(() => _busy = true);
     var saved = false;
     try {
-      saved = await _store.save(widget.workspaceId, next);
+      saved = await _store.replace(
+        workspaceId: widget.workspaceId,
+        expected: expected,
+        definitions: next,
+        stillValid: () => _isCurrentWorkspace() && _selectedAgentId == selectedId,
+      );
     } catch (_) {
       saved = false;
     }
@@ -790,30 +800,30 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _setStatus('agentMemory.unavailable');
       return;
     }
-    final next = _agents.where((agent) => agent.id != id).toList();
+    final expected = List<LocalAgentDefinition>.unmodifiable(_agents);
+    final next = expected.where((agent) => agent.id != id).toList();
     setState(() => _busy = true);
     var saved = false;
+    var memoryCleanupFailed = false;
     try {
-      if (memoryScope != null) {
-        final note = await _memoryStore.load(memoryScope);
-        if (!await _memoryStore.replace(
-          scope: memoryScope, expected: note, note: '',
-          stillValid: () => _memoryScopeMatches(memoryScope),
-        )) {
-          _finishRunBeforeRequest('agentMemory.changed');
-          return;
+      saved = await _store.replace(
+        workspaceId: widget.workspaceId,
+        expected: expected,
+        definitions: next,
+        stillValid: () => _isCurrentWorkspace() && _selectedAgentId == id,
+      );
+      // Never delete memory for a definition whose removal was rejected.
+      if (saved && memoryScope != null) {
+        try {
+          final note = await _memoryStore.load(memoryScope);
+          memoryCleanupFailed = !await _memoryStore.replace(
+            scope: memoryScope, expected: note, note: '',
+            stillValid: () => _memoryScopeMatches(memoryScope),
+          );
+        } catch (_) {
+          memoryCleanupFailed = true;
         }
-        if (!_memoryScopeMatches(memoryScope)) {
-          _finishRunBeforeRequest('agentMemory.unavailable');
-          return;
-        }
-        setState(_resetMemorySelection);
       }
-      if (!_isCurrentWorkspace()) {
-        _finishRunBeforeRequest('agentRunner.workspaceChanged');
-        return;
-      }
-      saved = await _store.save(widget.workspaceId, next);
     } catch (_) {
       saved = false;
     }
@@ -832,7 +842,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     } else {
       _selectAgent(next.first.id);
     }
-    _setStatus('agentRunner.deleted');
+    _setStatus(memoryCleanupFailed ? 'agentMemory.changed' : 'agentRunner.deleted');
   }
 
   Future<void> _openApiKeys() async {
@@ -847,7 +857,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     }
   }
 
-  bool _isCurrentWorkspace() => mounted &&
+  bool _isCurrentWorkspace() => mounted && _dialogAccountId != null &&
+      _dialogAccountId != '0' &&
+      context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString() == _dialogAccountId &&
       context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceId ==
           widget.workspaceId;
 

@@ -852,3 +852,7 @@ flutter build macos --debug
 
 ### ۳ دسامبر ۲۰۲۶ — P13: بازاعتبارسنجی پیش از ارسال
 - guard اختیاری `requestStillAuthorized` در runtime پیش از درخواست اولیه و ادامهٔ approval، روی Runner، pipeline، edit و Autofill متصل شد. Runner هویت حساب/workspace را از backend و bloc و متن سند را پس از lookup مجوز دوباره بررسی می‌کند؛ پیش‌نمایش اجرای معمولی نیز به حساب/عامل محدود شد. edit و autofill target را پیش از ارسال دوباره بررسی می‌کنند؛ edit حساب را در طول dialog نگه می‌دارد. دو تست رد مجوز/خطای lookup پیش از HTTP اضافه شد. این guard client-side است؛ storage history/definitions همچنان workspace-based، CAS سروری و revoke پس از ارسال بازند. بررسی ایستای anchor و Git tree انجام شد؛ تست، analyze، build و provider اجرا نشده‌اند. گام بعد: جلوگیری از lost update تعریف عامل و مهاجرت امن scope ذخیره‌سازی.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: ذخیرهٔ تعریف عامل با کنترل تغییر هم‌زمان
+- `LocalAgentDefinitionStore` پیش از خواندن reload و پیش از replace snapshot را در صف per-workspace تطبیق می‌دهد؛ stale write و شناسهٔ تکراری رد می‌شوند. Runner ذخیره/حذف را به همین مسیر و هویت حساب dialog متصل کرد. حذف حافظه تنها پس از تأیید حذف تعریف انجام می‌شود؛ شکست پاک‌سازی جداگانه گزارش می‌شود و ممکن است یادداشت یتیم باقی بماند (تراکنش بین دو کلید نداریم). چهار تست رگرسیون storage افزوده شد. کلیدهای v1 بدون migration حفظ شده‌اند؛ حساب‌بندی کامل history/definitions، CAS بین پردازه‌ها، Cloud و QA بازند. بررسی ایستای anchor و Git tree انجام شد؛ Flutter test/analyze/build و provider اجرا نشده‌اند.

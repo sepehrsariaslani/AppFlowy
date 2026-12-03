@@ -73,33 +73,70 @@ class LocalAgentDefinition {
 class LocalAgentDefinitionStore {
   const LocalAgentDefinitionStore();
 
+  static final _writeQueues = <String, Future<void>>{};
+
   String _key(String workspaceId) => '$_agentDefinitionsKey.$workspaceId';
 
-  Future<List<LocalAgentDefinition>> load(String workspaceId) async {
-    final preferences = await SharedPreferences.getInstance();
-    final encoded = preferences.getString(_key(workspaceId));
+  List<LocalAgentDefinition> _read(SharedPreferences preferences, String key) {
+    final encoded = preferences.getString(key);
     if (encoded == null) return const [];
     final decoded = jsonDecode(encoded);
     if (decoded is! List) {
       throw const FormatException('Invalid local agent definition list');
     }
-    return decoded.map((item) {
+    final definitions = decoded.map((item) {
       if (item is! Map<Object?, Object?>) {
         throw const FormatException('Invalid local agent definition');
       }
       return LocalAgentDefinition.fromJson(item);
     }).toList(growable: false);
+    if (!_uniqueIds(definitions)) throw const FormatException('Duplicate agent ID');
+    return definitions;
   }
 
-  Future<bool> save(
-    String workspaceId,
-    List<LocalAgentDefinition> definitions,
-  ) async {
+  bool _uniqueIds(List<LocalAgentDefinition> definitions) =>
+      definitions.every((agent) => agent.id.trim().isNotEmpty) &&
+      definitions.map((agent) => agent.id).toSet().length == definitions.length;
+
+  String snapshot(List<LocalAgentDefinition> definitions) =>
+      jsonEncode(definitions.map((definition) => definition.toJson()).toList());
+
+  Future<List<LocalAgentDefinition>> load(String workspaceId) async {
     final preferences = await SharedPreferences.getInstance();
-    return preferences.setString(
-      _key(workspaceId),
-      jsonEncode(definitions.map((definition) => definition.toJson()).toList()),
-    );
+    await preferences.reload();
+    return _read(preferences, _key(workspaceId));
+  }
+
+  /// Detect concurrent edits within this client. Preferences are not an
+  /// atomic compare-and-swap across devices, processes or accounts.
+  Future<bool> replace({
+    required String workspaceId,
+    required List<LocalAgentDefinition> expected,
+    required List<LocalAgentDefinition> definitions,
+    required bool Function() stillValid,
+  }) async {
+    if (workspaceId.trim().isEmpty || !_uniqueIds(definitions)) {
+      throw ArgumentError('Invalid agent definitions');
+    }
+    final key = _key(workspaceId);
+    final before = snapshot(expected);
+    final after = snapshot(definitions);
+    final previous = _writeQueues[key] ?? Future<void>.value();
+    final done = Completer<void>();
+    _writeQueues[key] = done.future;
+    try {
+      await previous;
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.reload();
+      if (!stillValid() || snapshot(_read(preferences, key)) != before) return false;
+      if (before == after) return true;
+      if (!await preferences.setString(key, after)) return false;
+      await preferences.reload();
+      return snapshot(_read(preferences, key)) == after;
+    } finally {
+      done.complete();
+      if (identical(_writeQueues[key], done.future)) _writeQueues.remove(key);
+    }
   }
 }
 
