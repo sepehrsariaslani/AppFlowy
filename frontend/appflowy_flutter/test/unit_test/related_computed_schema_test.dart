@@ -244,4 +244,89 @@ void main() {
       );
     });
   });
+
+  group('database-scoped computed definition writes', () {
+    test('a valid draft preserves unrelated view metadata', () {
+      final original = {'layout': {'width': 300}, ...formula('1')};
+      final before = snapshot([view('a', original), view('b', {})]);
+      final current = Map<String, dynamic>.from(jsonDecode(jsonEncode(original)) as Map);
+      before.applyViewUpdate(
+        viewId: 'a',
+        extra: current,
+        update: (extra) => extra['databaseFormulaFields'] = {'price': '2'},
+      );
+      expect(current['layout'], {'width': 300});
+      expect(current['databaseFormulaFields'], {'price': '2'});
+      expect(before.formulas['price'], '1');
+    });
+
+    test('conflicting sibling definitions cannot be introduced by a save', () {
+      final original = formula('1');
+      final before = snapshot([view('a', original), view('b', original)]);
+      final current = Map<String, dynamic>.from(original);
+      expect(() => before.applyViewUpdate(
+        viewId: 'a',
+        extra: current,
+        update: (extra) {
+          (extra['databaseFormulaFields'] as Map)['price'] = '2';
+        },
+      ), throwsFormatException);
+      expect(current, formula('1'));
+      expect(original, formula('1'));
+    });
+
+    test('a stale source view rejects even a nonconflicting draft', () {
+      final before = snapshot([view('a', formula('1')), view('b', {})]);
+      final current = <String, dynamic>{...formula('3')};
+      var invoked = false;
+      expect(() => before.applyViewUpdate(
+        viewId: 'a', extra: current,
+        update: (_) { invoked = true; },
+      ), throwsFormatException);
+      expect(invoked, isFalse);
+      expect(current, formula('3'));
+    });
+
+    test('unregistered destination and malformed draft leave input untouched', () {
+      final before = snapshot([view('a', formula('1')), view('b', {})]);
+      final current = <String, dynamic>{...formula('1')};
+      expect(() => before.applyViewUpdate(
+        viewId: 'missing', extra: current, update: (_) {},
+      ), throwsFormatException);
+      expect(() => before.applyViewUpdate(
+        viewId: 'a', extra: current,
+        update: (extra) => extra['databaseComputedFieldsVersion'] = 999,
+      ), throwsFormatException);
+      expect(current, formula('1'));
+    });
+
+    test('same database writes serialize while independent databases proceed', () async {
+      final queue = ComputedDefinitionWriteQueue();
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final events = <String>[];
+      final first = queue.run('db', () async {
+        events.add('first');
+        started.complete();
+        await release.future;
+        events.add('finished');
+      });
+      await started.future;
+      final second = queue.run('db', () async { events.add('second'); });
+      await queue.run('other', () async { events.add('other'); });
+      expect(events, ['first', 'other']);
+      release.complete();
+      await Future.wait([first, second]);
+      expect(events, ['first', 'other', 'finished', 'second']);
+    });
+
+    test('failed write releases the database queue for the next caller', () async {
+      final queue = ComputedDefinitionWriteQueue();
+      final first = queue.run<int>('db', () async => throw StateError('failed'));
+      final failed = expectLater(first, throwsStateError);
+      final next = queue.run('db', () async => 42);
+      await failed;
+      expect(await next, 42);
+    });
+  });
 }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:appflowy/plugins/database/application/formula/computed_field_migration_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -170,6 +173,43 @@ class RelatedComputedSchema {
     );
   }
 
+  /// Validate a hypothetical edit against the definitions in every registered
+  /// view. Only replace the caller's map after the full analysis succeeds.
+  /// The caller still needs a backend compare-and-set on the source view.
+  void applyViewUpdate({
+    required String viewId,
+    required Map<String, dynamic> extra,
+    required void Function(Map<String, dynamic>) update,
+  }) {
+    final raw = viewExtras[viewId];
+    if (raw == null) _invalidIndex();
+    final expected = raw!.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
+    if (!const DeepCollectionEquality().equals(expected, extra)) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+
+    // Deep-copy nested objects: a rejected draft must not mutate the caller's
+    // old metadata through a shared List or Map.
+    final proposed = Map<String, dynamic>.from(jsonDecode(jsonEncode(extra)) as Map);
+    update(proposed);
+    final nextExtra = jsonEncode(proposed);
+    RelatedComputedSchema.fromViews(
+      databaseId: databaseId,
+      anchorViewId: anchorViewId,
+      registeredViewIds: viewExtras.keys.toList(growable: false),
+      views: [
+        for (final entry in viewExtras.entries)
+          ComputedFieldViewSnapshot(
+            viewId: entry.key,
+            extraJson: entry.key == viewId ? nextExtra : entry.value,
+          ),
+      ],
+    );
+    extra
+      ..clear()
+      ..addAll(proposed);
+  }
+
   /// Conservative comparison: even a change to unrelated view metadata
   /// invalidates this generation. Do not retain potentially stale data.
   bool sameSnapshot(RelatedComputedSchema other) =>
@@ -179,4 +219,27 @@ class RelatedComputedSchema {
 
   static Never _invalidIndex() =>
       throw FormatException('databaseFormulaGraph.relatedViewIndexInvalid'.tr());
+}
+
+/// Serialize computed-definition writes for the same database in this Dart
+/// isolate, including edits initiated in different linked views. This does
+/// not serialize other devices or replace backend/server CAS.
+class ComputedDefinitionWriteQueue {
+  final _pending = <String, Future<void>>{};
+
+  Future<T> run<T>(String databaseId, Future<T> Function() write) async {
+    final previous = _pending[databaseId];
+    final gate = Completer<void>();
+    final pending = gate.future;
+    _pending[databaseId] = pending;
+    try {
+      if (previous != null) await previous;
+      return await write();
+    } finally {
+      gate.complete();
+      if (identical(_pending[databaseId], pending)) {
+        _pending.remove(databaseId);
+      }
+    }
+  }
 }

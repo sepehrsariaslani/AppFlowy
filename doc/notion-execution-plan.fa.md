@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.02/03 — جلوگیری از تعارض تعریف هنگام ذخیره (ایجنت ۵، نوبت ششم، بستهٔ چهارم)
+
+- مسیر مشترک `RollupFieldService.writeComputedDefinition` برای Formula/Rollup، مجوز read/write، backing RichText غیر primary، تازگی تعریف مبدأ و همهٔ نماهای ثبت‌شده را قبل از تغییر بررسی می‌کند. `RelatedComputedSchema.applyViewUpdate` روی کپی عمیق draft تعارض بین نماها را پیش از CAS رد می‌کند؛ metadata نامرتبط حفظ می‌شود. `ComputedDefinitionWriteQueue` عملیات یک دیتابیس را در یک isolate سری می‌کند. CAS موجود `ViewBackendService.updateViewExtra` حفظ شده؛ بین دستگاه‌ها/دیتابیس‌ها تراکنش اتمیک نیست. اگر یکی از نماهای مبدأ قابل خواندن نباشد، save محافظه‌کارانه رد می‌شود.
+- ۶ تست جدید برای حفظ metadata، رد draft متعارض/قدیمی/ناخوانا، serialization و آزادسازی queue پس از خطا نوشته شدند؛ test/analyze/build اجرا نشده‌اند. مدل داده و CSV تغییر نکرده‌اند. گام بعد: QA نوشتن در linked views و هم‌زمانی Cloud؛ نمایش خطای ذخیره و کنترل ورودی Relation مبدأ.
+
 ## P05.02/03 — اتصال رول‌آپ تودرتو به مسیر واقعی محلی (ایجنت ۵، نوبت ششم، بستهٔ سوم)
 
 - `RollupFieldService` ارزیاب بازگشتی را به `loadRelatedPages` وصل می‌کند؛ Rollup cell، Formula Relation و computed Grid Query از همین مسیر مصرف می‌کنند. Property picker نوع منطقی را جدا از FieldPB نشان می‌دهد، مقصد Rollup معتبر را برچسب می‌زند و aggregation نامتناسب/چرخهٔ draft را هنگام انتخاب و save رد می‌کند. کنترل write guard قبل/بعد validation اضافه شد؛ فرمت ذخیره‌سازی و CSV حفظ شدند.
