@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
+import 'package:appflowy/plugins/document/application/discussion_text_anchor.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_highlight.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_component.dart' as app_toggle;
@@ -40,9 +41,33 @@ void main() {
     final other = tester.renderObject<RenderBox>(find.byKey(unrelated));
     expect(discussionHighlightRect(box, host), const Rect.fromLTWH(20, 10, 80, 30));
     expect(discussionHighlightRect(other, host), isNull);
+    expect(discussionTextHighlightRects(box, host, [
+      const Rect.fromLTWH(5, 2, 20, 12),
+      const Rect.fromLTWH(65, 20, 40, 15),
+      const Rect.fromLTWH(90, 0, 10, 10),
+    ]), [const Rect.fromLTWH(25, 12, 20, 12), const Rect.fromLTWH(85, 30, 15, 10)]);
+    expect(discussionTextHighlightRects(other, host, [const Rect.fromLTWH(0, 0, 10, 10)]), isEmpty);
     expect(discussionHighlightRect(host, host), isNull);
     await tester.pumpWidget(const SizedBox());
     expect(discussionHighlightRect(box, host), isNull);
+  });
+
+  test('text highlight uses saved range without changing editor selection', () {
+    final node = Node(id: 'target', type: 'paragraph',
+      attributes: {'delta': [{'insert': 'سلام دنیا'}]});
+    final editor = EditorState(document: Document(root: Node(type: 'page', children: [node])));
+    final anchor = DiscussionTextAnchor.capture(blockType: 'paragraph', text: 'سلام دنیا', start: 5, end: 9)!;
+    final original = editor.selection;
+    final target = DiscussionBlockHighlightTarget(node: node, editor: editor,
+      isCurrent: () => true, textAnchor: anchor);
+    expect(target.textSelection?.start.offset, 5);
+    expect(target.textSelection?.end.offset, 9);
+    expect(editor.selection, original);
+    final stale = DiscussionBlockHighlightTarget(node: node, editor: editor,
+      isCurrent: () => true, textAnchor: DiscussionTextAnchor.capture(
+        blockType: 'paragraph', text: 'سلام زمین', start: 5, end: 9));
+    expect(stale.textSelection, isNull);
+    editor.dispose();
   });
 
   test('finds a moved nested block by ID rather than its old path', () {

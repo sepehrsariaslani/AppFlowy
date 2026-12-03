@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:appflowy_editor/appflowy_editor.dart';
 
 /// Return only geometry belonging to this viewport. Detached, off-screen or
 /// unrelated render objects must not produce an outline in another editor.
@@ -23,7 +24,30 @@ Rect? discussionHighlightRect(RenderBox target, RenderBox viewport) {
   return rect;
 }
 
-/// A paint-only, two-second outline. It follows actual layout rather than
+/// Map selection boxes from the actual text block into its own viewport.
+/// Reject unrelated render trees and invalid geometry; clip to the block and
+/// viewport so text marks cannot bleed over neighbouring blocks.
+List<Rect> discussionTextHighlightRects(
+  RenderBox target,
+  RenderBox viewport,
+  Iterable<Rect> localRects,
+) {
+  final block = discussionHighlightRect(target, viewport);
+  if (block == null) return const [];
+  final bounds = block.intersect(Offset.zero & viewport.size);
+  final transform = target.getTransformTo(viewport);
+  final result = <Rect>[];
+  for (final local in localRects) {
+    if (!local.isFinite || local.isEmpty) continue;
+    final rect = MatrixUtils.transformRect(transform, local);
+    if (!rect.isFinite || !rect.overlaps(bounds)) continue;
+    final clipped = rect.intersect(bounds);
+    if (!clipped.isEmpty) result.add(clipped);
+  }
+  return result;
+}
+
+/// A paint-only, two-second outline or text-range mark. It follows actual layout rather than
 /// storing document decoration, moving the caret, or intercepting gestures.
 class DiscussionBlockHighlight extends StatefulWidget {
   const DiscussionBlockHighlight({
@@ -128,6 +152,34 @@ class _DiscussionOutlinePainter extends CustomPainter {
     if (object is! RenderBox || viewportObject is! RenderBox) return;
     final rect = discussionHighlightRect(object, viewportObject);
     if (rect == null) return;
+
+    if (request.textAnchor != null) {
+      // Use the same coordinates as the editor's native selection renderer,
+      // but never assign editor.selection, focus, or modify document data.
+      try {
+        final selection = request.textSelection;
+        final selectable = request.node.selectable;
+        final renderBox = request.node.renderBox;
+        if (selection == null || selectable == null || renderBox == null) return;
+        final boxes = discussionTextHighlightRects(
+          renderBox, viewportObject,
+          selectable.getRectsInSelection(selection, shiftWithBaseOffset: true),
+        );
+        canvas.save();
+        canvas.clipRect(Offset.zero & size);
+        for (final box in boxes) {
+          canvas.drawRect(box, Paint()..color = color.withValues(alpha: 0.20));
+          canvas.drawLine(box.bottomLeft, box.bottomRight, Paint()
+            ..color = color
+            ..strokeWidth = 2);
+        }
+        canvas.restore();
+      } catch (_) {
+        // A virtualized or replaced rich-text widget may lack current layout.
+        // Never substitute a different range or an approximate position.
+      }
+      return;
+    }
 
     final outline = RRect.fromRectAndRadius(rect.deflate(1), const Radius.circular(4));
     if (outline.width <= 0 || outline.height <= 0) return;

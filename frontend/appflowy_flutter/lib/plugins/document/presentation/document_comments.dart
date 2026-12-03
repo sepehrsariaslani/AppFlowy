@@ -31,6 +31,14 @@ bool _containsAttachedDiscussion(
     comment.id == commentId && comment.anchorBlockId == blockId) &&
     page.anchorStatuses[blockId] == DocumentDiscussionAnchorStatus.attached;
 
+bool _canRevealDiscussion(
+  DocumentDiscussionPage page, String commentId, String blockId,
+  DiscussionTextAnchor? textAnchor,
+) => _containsAttachedDiscussion(page, commentId, blockId) &&
+    (textAnchor == null ||
+        (page.textAnchorStatuses[commentId] == DiscussionTextAnchorStatus.matchesSnapshot &&
+         page.comments.any((comment) => comment.id == commentId && comment.textAnchor == textAnchor)));
+
 /// The dialog may be disposed when this continuation runs. Retain the same
 /// scoped repository, document ID and editor, not the dialog BuildContext.
 Future<void> _highlightDiscussionAfterClose({
@@ -40,6 +48,7 @@ Future<void> _highlightDiscussionAfterClose({
   required EditorState editor,
   required String commentId,
   required String blockId,
+  DiscussionTextAnchor? textAnchor,
 }) async {
   try {
     await routeCompleted;
@@ -49,8 +58,9 @@ Future<void> _highlightDiscussionAfterClose({
       editor,
       blockId,
       isCurrent: isCurrent,
-      confirmAccess: () async => _containsAttachedDiscussion(
-        await repository.list(), commentId, blockId,
+      textAnchor: textAnchor,
+      confirmAccess: () async => _canRevealDiscussion(
+        await repository.list(), commentId, blockId, textAnchor,
       ),
     );
   } catch (_) {
@@ -679,9 +689,11 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     return _isCurrentLocalDiscussionEditor(widget.documentId, editor);
   }
 
-  Future<void> _goToAnchor(DocumentDiscussionComment comment) async {
+  Future<void> _goToAnchor(DocumentDiscussionComment comment, {bool text = false}) async {
     final editor = widget.sourceEditor;
     final id = comment.anchorBlockId;
+    final textAnchor = text ? comment.textAnchor : null;
+    if (text && textAnchor == null) return;
     if (_saving || _reading || editor == null || id == null ||
         !_isCurrentNavigation(editor)) return;
     setState(() {
@@ -692,7 +704,8 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       // Read the current scoped discussion and target, not the cached card.
       final page = await _repository.list();
       if (!_isCurrentNavigation(editor)) return;
-      if (!_containsAttachedDiscussion(page, comment.id, id)) {
+      if (!_canRevealDiscussion(page, comment.id, id, textAnchor) ||
+          (textAnchor != null && !_liveTextMatches(editor, id, textAnchor))) {
         setState(() {
           _page = page;
           _errorKey = 'documentComments.anchorUnavailable';
@@ -713,6 +726,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           editor: editor,
           commentId: comment.id,
           blockId: id,
+          textAnchor: textAnchor,
         ));
         return;
       }
@@ -732,7 +746,8 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       // while the viewport was being materialized.
       final latest = await _repository.list();
       if (!_isCurrentNavigation(editor)) return;
-      if (!_containsAttachedDiscussion(latest, comment.id, id)) {
+      if (!_canRevealDiscussion(latest, comment.id, id, textAnchor) ||
+          (textAnchor != null && !_liveTextMatches(editor, id, textAnchor))) {
         setState(() {
           _page = latest;
           _errorKey = 'documentComments.anchorUnavailable';
@@ -743,8 +758,9 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         await DiscussionBlockViewport.revealAndHighlight(
           editor, id,
           isCurrent: () => _isCurrentNavigation(editor),
-          confirmAccess: () async => _containsAttachedDiscussion(
-            await _repository.list(), comment.id, id,
+          textAnchor: textAnchor,
+          confirmAccess: () async => _canRevealDiscussion(
+            await _repository.list(), comment.id, id, textAnchor,
           ),
         );
         return;
@@ -761,6 +777,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         editor: editor,
         commentId: comment.id,
         blockId: id,
+        textAnchor: textAnchor,
       ));
     } catch (error) {
       if (mounted && !_invalidated) {
@@ -833,6 +850,13 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           Text(label.tr(), style: Theme.of(context).textTheme.labelSmall),
           const SizedBox(height: 4),
           SelectableText(text.quote),
+          if (matches && widget.sourceEditor != null)
+            TextButton.icon(
+              onPressed: _saving || _reading || _hasUnsentDiscussion
+                  ? null : () => unawaited(_goToAnchor(comment, text: true)),
+              icon: const Icon(Icons.format_color_text, size: 16),
+              label: Text('documentComments.goToText'.tr()),
+            ),
         ],
       ),
     );

@@ -3820,6 +3820,7 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "goToText": "Go to selected text",
     "attachSelectedText": "Comment on selected text",
     "textSelectionChanged": "The selected text changed. Keep or discard the draft and select the text again.",
     "textSnapshotMatches": "Saved quote; text matches the captured snapshot",

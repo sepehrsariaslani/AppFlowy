@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:appflowy/plugins/document/application/discussion_text_anchor.dart';
+
 import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_component.dart' as app_toggle;
 
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -99,6 +101,7 @@ class DiscussionBlockViewport {
     String id, {
     required bool Function() isCurrent,
     required Future<bool> Function() confirmAccess,
+    DiscussionTextAnchor? textAnchor,
   }) async {
     final candidates = _viewports[editor]?.where((v) => v.isMounted()).toList();
     if (candidates == null || candidates.length != 1) return;
@@ -115,13 +118,15 @@ class DiscussionBlockViewport {
     final node = findDiscussionBlock(editor.document, id);
     if (node == null || node.path.isEmpty ||
         discussionBlockIsHidden(editor.document, node) ||
-        node.key.currentContext == null) return;
+        node.key.currentContext == null ||
+        (textAnchor != null && !textAnchor.matches(node.type, discussionPlainText(node.delta?.toJson())))) return;
 
     viewport._highlightExpiry?.cancel();
     viewport.highlight.value = DiscussionBlockHighlightTarget(
       node: node,
       editor: editor,
       isCurrent: isCurrent,
+      textAnchor: textAnchor,
     );
     viewport._highlightExpiry = Timer(const Duration(seconds: 2), () {
       viewport.highlight.value = null;
@@ -188,12 +193,25 @@ class DiscussionBlockHighlightTarget {
     required this.node,
     required this.editor,
     required this.isCurrent,
+    this.textAnchor,
   }) : path = List<int>.unmodifiable(node.path);
 
   final Node node;
   final EditorState editor;
   final bool Function() isCurrent;
   final List<int> path;
+  final DiscussionTextAnchor? textAnchor;
+
+  /// Rechecked on every paint; text changes immediately invalidate the range.
+  Selection? get textSelection {
+    final anchor = textAnchor;
+    if (anchor == null || !isValid ||
+        !anchor.matches(node.type, discussionPlainText(node.delta?.toJson()))) return null;
+    return Selection(
+      start: Position(path: path, offset: anchor.start),
+      end: Position(path: path, offset: anchor.end),
+    );
+  }
 
   bool get isValid => !editor.isDisposed && isCurrent() &&
       identical(editor.getNodeAtPath(path), node) &&
