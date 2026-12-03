@@ -1146,6 +1146,15 @@ impl CollabPersister {
       return Ok(());
     };
     let result = async {
+      if UpdateStreamMessage::generation_tags_enabled() {
+        if !lease.is_held().await? {
+          return Err(RealtimeError::CreateSnapshotFailed("Snapshot lease expired".into()));
+        }
+        self.storage.save_generation_snapshot(
+          &self.workspace_id, &self.uid, &self.object_id, self.collab_type,
+        ).await.map_err(|err| RealtimeError::Internal(err.into()))?;
+        return Ok(());
+      }
       let condition = self.storage.snapshot_write_condition(
         &self.workspace_id, &self.object_id, self.collab_type,
       ).await.map_err(|err| RealtimeError::Internal(err.into()))?;

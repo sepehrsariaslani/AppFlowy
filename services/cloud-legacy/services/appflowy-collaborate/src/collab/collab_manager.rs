@@ -365,6 +365,16 @@ impl CollabManager {
     if updates.iter().any(|u| u.object_id != object_id || u.collab_type != collab_type) {
       return Err(anyhow!("Mixed object or collab type in snapshot"));
     }
+    if UpdateStreamMessage::generation_tags_enabled() {
+      if !lease.is_held().await? {
+        return Err(anyhow!("Object snapshot lease expired"));
+      }
+      // The scheduler's up_to is a discovery watermark, not a durable cursor.
+      // Capture the actual full bounded workspace history for this object.
+      return self.collab_cache.save_generation_snapshot(
+        &workspace_id, &uid, &object_id, collab_type,
+      ).await.map_err(Into::into);
+    }
     let condition = self.collab_cache.snapshot_write_condition(
       &workspace_id, &object_id, collab_type,
     ).await?;

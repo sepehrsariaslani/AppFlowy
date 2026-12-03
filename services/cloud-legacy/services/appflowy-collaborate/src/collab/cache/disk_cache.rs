@@ -11,7 +11,8 @@ use database::collab::{
   claim_collab_snapshot, collab_write_revision, insert_into_af_collab,
   insert_into_af_collab_bulk_for_user, lock_collab_snapshot_claim,
   select_collab_storage_record, select_collabs_created_since, versioned_collab_key,
-  write_versioned_collab, AppResult, CollabStorageRecord, SnapshotWriteCondition,
+  read_replay_coverage, record_replay_coverage, write_versioned_collab, AppResult,
+  CollabStorageRecord, ReplayCoverage, SnapshotWriteCondition,
 };
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database::file::{BucketClient, ResponseBlob};
@@ -93,6 +94,15 @@ impl CollabDiskCache {
     claim_collab_snapshot(&self.pg_pool, workspace_id, object_id, &collab_type).await
   }
 
+  pub async fn replay_coverage(
+    &self,
+    workspace_id: &Uuid,
+    object_id: &Uuid,
+    collab_type: &CollabType,
+  ) -> AppResult<(Option<i64>, Option<ReplayCoverage>)> {
+    read_replay_coverage(&self.pg_pool, workspace_id, object_id, collab_type).await
+  }
+
   pub async fn upsert_snapshot(
     &self,
     workspace_id: &Uuid,
@@ -110,10 +120,11 @@ impl CollabDiskCache {
       return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
     }
 
-    let (expected, token) = match condition {
-      SnapshotWriteCondition::Claimed { revision, token } => (revision, token),
-      _ => return Err(AppError::Internal(anyhow!("Snapshot has no database claim"))),
+    let (expected, token, coverage) = match condition {
+      SnapshotWriteCondition::Covered { revision, token, coverage } => (revision, token, coverage),
+      _ => return Err(AppError::Internal(anyhow!("Snapshot has no claim with replay coverage"))),
     };
+    let object_id = params.object_id;
     let mut tx = self.pg_pool.begin().await?;
     let current = collab_write_revision(
       tx.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
@@ -125,6 +136,8 @@ impl CollabDiskCache {
       workspace_id, uid, params, &mut tx, self.s3.clone(),
       self.s3_collab_threshold, &self.metrics, expected, Some(token),
     ).await?;
+    record_replay_coverage(&mut tx, workspace_id, &object_id, coverage).await?;
+    lock_collab_snapshot_claim(&mut tx, workspace_id, &object_id, &token).await?;
     tokio::time::timeout(Duration::from_secs(10), tx.commit())
       .await
       .map_err(|_| AppError::Internal(anyhow!("Snapshot commit outcome is unknown")))??;

@@ -9,7 +9,7 @@ use appflowy_proto::Rid;
 use bytes::Bytes;
 use collab::entity::EncodedCollab;
 use collab_entity::CollabType;
-use collab_stream::model::UpdateStreamMessage;
+use collab_stream::model::{BoundedStreamRead, UpdateStreamMessage};
 use collab_stream::stream_router::FromRedisStream;
 use infra::thread_pool::ThreadPoolNoAbort;
 use rayon::prelude::*;
@@ -246,6 +246,24 @@ impl CollabMemCache {
   }
 
   /// Retrieves a range of updates from the Redis stream for a given workspace ID.
+  /// Fetch witness and every retained entry in one bounded Redis operation.
+  /// Missing/oversized/trimmed streams are errors, never an empty history.
+  pub async fn get_tagged_history(
+    &self,
+    workspace_id: &Uuid,
+  ) -> Result<(Uuid, Rid, Vec<UpdateStreamMessage>), AppError> {
+    let key = UpdateStreamMessage::stream_key(workspace_id);
+    let command = UpdateStreamMessage::prepare_bounded_stream_read(
+      &key, Rid::default(), 512, 8 * 1024 * 1024,
+    ).ok_or_else(|| AppError::Internal(anyhow!("Invalid replay bounds")))?;
+    let mut conn = self.connection_manager.clone();
+    let reply: redis::Value = command.query_async(&mut conn).await
+      .map_err(|err| AppError::Internal(err.into()))?;
+    let history = BoundedStreamRead::from_tagged_redis_reply(&reply)?
+      .ok_or_else(|| AppError::Internal(anyhow!("Tagged history unavailable or exceeds bounds")))?;
+    history.into_tagged_history().map_err(AppError::from)
+  }
+
   pub async fn get_workspace_updates(
     &self,
     workspace_id: &Uuid,

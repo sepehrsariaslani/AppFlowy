@@ -159,6 +159,17 @@ impl CollabStore for CollabStoreImpl {
     self.cache.snapshot_write_condition(workspace_id, object_id, collab_type).await
   }
 
+  async fn save_generation_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    uid: &i64,
+    object_id: &Uuid,
+    collab_type: CollabType,
+  ) -> AppResult<()> {
+    self.check_or_update_permission(uid, workspace_id, object_id).await?;
+    self.cache.save_generation_snapshot(workspace_id, uid, object_id, collab_type).await
+  }
+
   async fn upsert_snapshot(
     &self,
     workspace_id: Uuid,
