@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, type LoginProviders } from '@/application/types';
 import Login from '@/components/login/Login';
 import { getLoginProvidersCacheKey, writeCachedLoginProviders } from '@/components/login/loginProvidersCache';
+import * as runtimeConfig from '@/utils/runtime-config';
 
 const mockGetAuthProviders = jest.fn<Promise<LoginProviders>, []>();
 
@@ -68,5 +69,22 @@ describe('Login provider first paint', () => {
 
     await waitFor(() => expect(screen.getByTestId('login-providers').textContent).toBe('google'));
     expect(JSON.parse(localStorage.getItem(getLoginProvidersCacheKey()) ?? 'null')).toEqual(refreshedProviders);
+  });
+
+  it('links to the configured website instead of the hosted default', async () => {
+    mockGetAuthProviders.mockResolvedValue({ providers: [], customProviders: [], ldapProviders: [] });
+    const config = jest.spyOn(runtimeConfig, 'getConfigValue').mockImplementation((key, fallback) =>
+      key === 'APPFLOWY_WEBSITE_URL' ? 'http://127.0.0.1:8004/' : fallback
+    );
+
+    try {
+      render(<Login redirectTo='/app' />);
+      expect(screen.getByRole('link', { name: 'web.visitOurWebsite' }).getAttribute('href')).toBe(
+        'http://127.0.0.1:8004/'
+      );
+      await waitFor(() => expect(mockGetAuthProviders).toHaveBeenCalled());
+    } finally {
+      config.mockRestore();
+    }
   });
 });

@@ -13,6 +13,7 @@ import { readCachedLoginProviders, writeCachedLoginProviders } from '@/component
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { getPlatform } from '@/utils/platform';
+import { getConfigValue } from '@/utils/runtime-config';
 
 /** Providers the email form already covers, so they do not imply an SSO block. */
 const EMAIL_FIRST_PROVIDERS: LoginProviderId[] = [AuthProvider.EMAIL, AuthProvider.PASSWORD, AuthProvider.MAGIC_LINK];
@@ -146,17 +147,15 @@ export function Login({ redirectTo }: { redirectTo: string }) {
         className={'flex w-full flex-col gap-5'}
       >
         <Separator className={'w-[320px] max-w-full'} />
-        <div
-          onClick={() => {
-            window.location.href = 'https://appflowy.com';
-          }}
+        <a
+          href={getConfigValue('APPFLOWY_WEBSITE_URL', 'https://appflowy.com')}
           className={
             'flex w-full cursor-pointer items-center justify-center gap-2 text-xs font-medium text-text-secondary'
           }
         >
           <span>{t('web.visitOurWebsite')}</span>
           <ArrowRight className={'h-5 w-5'} />
-        </div>
+        </a>
       </div>
     </div>
   );
