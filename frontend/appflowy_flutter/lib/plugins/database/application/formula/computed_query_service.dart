@@ -682,6 +682,13 @@ class ComputedQueryService {
     if (identical(left, right)) return 0;
     if (left == null) return -1;
     if (right == null) return 1;
+    // A Formula can return different types on different rows. Comparing two
+    // numbers numerically but comparing a number and text by their display
+    // strings creates cycles (2 < 10 < "11" < 2), so Dart's sort depends on
+    // the incoming row order. Rank types first, then compare within each rank.
+    final rankComparison =
+        _sortValueRank(left).compareTo(_sortValueRank(right));
+    if (rankComparison != 0) return rankComparison;
     if (left is num && right is num) return left.compareTo(right);
     final leftDate = switch (left) {
       DateTime value => value,
@@ -701,6 +708,13 @@ class ComputedQueryService {
       FormulaExpressionEvaluator.displayValue(right),
     );
   }
+
+  static int _sortValueRank(Object value) => switch (value) {
+        num() => 0,
+        DateTime() || FormulaDateRangeValue() => 1,
+        bool() => 2,
+        _ => 3,
+      };
 }
 
 class ComputedQueryResult {
