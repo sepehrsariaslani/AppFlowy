@@ -120,46 +120,65 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location, canRead, navigation?.viewNoAccess, navigation?.viewHasBeenDeleted, rootLoading, route?.databaseViewId]);
 
-  const open = async (next: PageTabSession) => {
-    const tab = activePageTab(next);
-    const target = currentTabRoute(tab);
-    if (!target || !tab || blocked) return;
+  const open = async (next: PageTabSession, historyStep?: -1 | 1) => {
+    const initialTab = activePageTab(next);
+    if (!initialTab || !currentTabRoute(initialTab) || blocked) return;
     const intent = ++request.current;
     const origin = locationRef.current;
     const snapshot = sessionRef.current;
+    const originalRoute = currentTabRoute(activePageTab(snapshot));
     const stillCurrent = () => mounted.current && request.current === intent && locationRef.current === origin && sessionRef.current === snapshot;
+    let cleaned = snapshot;
+    let candidate = next;
     setBusy(true);
     try {
-      // Do not trust a saved route as an access grant. The existing route
-      // permission gate still runs after this fresh metadata validation.
-      const view = await ViewService.refresh(workspace, target.viewId);
-      if (!stillCurrent()) return;
-      if (!view || view.view_id !== target.viewId || view.deleted_at || isSpaceView(view) ||
-          view.extra?.is_hidden_space || (view.workspace_id && view.workspace_id !== workspace)) {
-        commit(discardPageFromSession(sessionRef.current, target.viewId));
-        notify.error(t('pageTabs.unavailable'));
-        return;
+      while (stillCurrent()) {
+        const tab = activePageTab(candidate);
+        const target = currentTabRoute(tab);
+        if (!tab || !target) break;
+        // A saved route is not an access grant. Validate each candidate using
+        // current metadata, and keep the existing route permission gate.
+        let view: Awaited<ReturnType<typeof ViewService.refresh>> | undefined;
+        try {
+          view = await ViewService.refresh(workspace, target.viewId);
+        } catch (error) {
+          if (!stillCurrent()) return;
+          if (!isRecordNotFoundError(error) && !isPermissionDeniedError(error) &&
+              (error as { code?: number } | null)?.code !== ERROR_CODE.RECORD_DELETED) {
+            if (cleaned !== snapshot) commit(cleaned);
+            notify.error(t('pageTabs.openFailed'));
+            return;
+          }
+        }
+        if (!stillCurrent()) return;
+        if (view && view.view_id === target.viewId && !view.deleted_at && !isSpaceView(view) &&
+            !view.extra?.is_hidden_space && (!view.workspace_id || view.workspace_id === workspace)) {
+          const safeTarget = target.databaseViewId && !isDatabaseContainer(view) && !isDatabaseLayout(view.layout)
+            ? { viewId: target.viewId } : target;
+          const safeSession = sameTabRoute(safeTarget, target) ? candidate : {
+            ...candidate, tabs: candidate.tabs.map((item) => item.id === tab.id ? {
+              ...item, history: item.history.map((entry, index) => index === item.cursor ? safeTarget : entry),
+            } : item),
+          };
+          commit(safeSession);
+          navigate(pageTabHref(workspace, safeTarget), { state: { [markerKey]: tab.id } });
+          return;
+        }
+
+        // Prune confirmed unavailable destinations, not transient network
+        // failures. Retry in the requested direction from the original page,
+        // never from a cursor that was not actually visited.
+        cleaned = discardPageFromSession(cleaned, target.viewId);
+        const current = activePageTab(cleaned);
+        if (!historyStep || !current || current.id !== initialTab.id ||
+            !sameTabRoute(currentTabRoute(current), originalRoute)) break;
+        const cursor = current.cursor + historyStep;
+        if (cursor < 0 || cursor >= current.history.length) break;
+        candidate = setPageTabCursor(cleaned, current.id, cursor);
       }
-      // A stale v parameter is never applied to a document. DatabaseView also
-      // resolves v against its actual visible views, not arbitrary IDs.
-      const safeTarget = target.databaseViewId && !isDatabaseContainer(view) && !isDatabaseLayout(view.layout)
-        ? { viewId: target.viewId } : target;
-      const safeSession = sameTabRoute(safeTarget, target) ? next : {
-        ...next, tabs: next.tabs.map((item) => item.id === tab.id ? {
-          ...item, history: item.history.map((entry, index) => index === item.cursor ? safeTarget : entry),
-        } : item),
-      };
-      commit(safeSession);
-      navigate(pageTabHref(workspace, safeTarget), { state: { [markerKey]: tab.id } });
-    } catch (error) {
       if (!stillCurrent()) return;
-      if (isRecordNotFoundError(error) || isPermissionDeniedError(error) ||
-          (error as { code?: number } | null)?.code === ERROR_CODE.RECORD_DELETED) {
-        commit(discardPageFromSession(sessionRef.current, target.viewId));
-        notify.error(t('pageTabs.unavailable'));
-      } else {
-        notify.error(t('pageTabs.openFailed'));
-      }
+      if (cleaned !== snapshot) commit(cleaned);
+      notify.error(t('pageTabs.unavailable'));
     } finally {
       if (mounted.current && request.current === intent) setBusy(false);
     }
@@ -198,9 +217,9 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
   return (
     <nav dir={rtl ? 'rtl' : 'ltr'} aria-label={t('pageTabs.label')} className='flex min-h-9 w-full items-center gap-1 border-b border-border-primary bg-background-primary px-2 py-1 text-sm max-sm:min-h-11 md:sticky md:top-[48px] md:z-[90]'>
       <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-label={t('pageTabs.back')} title={t('pageTabs.back')}
-        disabled={blocked || !active || active.cursor === 0} onClick={() => active && void open(setPageTabCursor(sessionRef.current, active.id, active.cursor - 1))}><Back /></Button>
+        disabled={blocked || !active || active.cursor === 0} onClick={() => active && void open(setPageTabCursor(sessionRef.current, active.id, active.cursor - 1), -1)}><Back /></Button>
       <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-label={t('pageTabs.forward')} title={t('pageTabs.forward')}
-        disabled={blocked || !active || active.cursor >= active.history.length - 1} onClick={() => active && void open(setPageTabCursor(sessionRef.current, active.id, active.cursor + 1))}><Forward /></Button>
+        disabled={blocked || !active || active.cursor >= active.history.length - 1} onClick={() => active && void open(setPageTabCursor(sessionRef.current, active.id, active.cursor + 1), 1)}><Forward /></Button>
       <div className='flex min-w-0 flex-1 items-center gap-1 overflow-x-auto' role='group' aria-label={t('pageTabs.label')}>
         {session.tabs.map((tab) => {
           const title = label(currentTabRoute(tab));
@@ -215,7 +234,7 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
                 setDropTarget(tab.id);
               }}
               onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
                   setDropTarget((previous) => previous === tab.id ? null : previous);
                 }
               }}
