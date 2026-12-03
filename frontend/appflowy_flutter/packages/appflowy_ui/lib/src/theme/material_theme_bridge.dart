@@ -13,7 +13,9 @@ AppFlowyThemeData adaptMaterialTheme(AppFlowyThemeData base, ThemeData material)
   final accent = Color.alphaBlend(colors.primary, surface);
   final accentHover = Color.alphaBlend(text.withValues(alpha: .08), accent);
   final onFill = readableTagForeground(accent, surface, colors.onPrimary);
-  final action = readableTagForeground(surface, surface, accent);
+  final action = readableSemanticForeground(surface, surface, accent);
+  Color readableStatus(Color preferred) =>
+      readableSemanticForeground(surface, surface, preferred);
   final hover = text.withValues(alpha: .06);
   final hoverStrong = text.withValues(alpha: .12);
   final surfaceHover = Color.alphaBlend(hover, surface);
@@ -34,11 +36,11 @@ AppFlowyThemeData adaptMaterialTheme(AppFlowyThemeData base, ThemeData material)
       primary: text, secondary: secondary, tertiary: secondary,
       quaternary: textBase.quaternary, onFill: onFill,
       action: action, actionHover: action,
-      info: textBase.info, infoHover: textBase.infoHover,
-      success: textBase.success, successHover: textBase.successHover,
-      warning: textBase.warning, warningHover: textBase.warningHover,
-      error: textBase.error, errorHover: textBase.errorHover,
-      featured: textBase.featured, featuredHover: textBase.featuredHover,
+      info: readableStatus(textBase.info), infoHover: readableStatus(textBase.infoHover),
+      success: readableStatus(textBase.success), successHover: readableStatus(textBase.successHover),
+      warning: readableStatus(textBase.warning), warningHover: readableStatus(textBase.warningHover),
+      error: readableStatus(textBase.error), errorHover: readableStatus(textBase.errorHover),
+      featured: readableStatus(textBase.featured), featuredHover: readableStatus(textBase.featuredHover),
     ),
     iconColorScheme: AppFlowyIconColorScheme(
       primary: text, secondary: secondary, tertiary: secondary,

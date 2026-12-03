@@ -21,6 +21,59 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  test('custom surfaces preserve readable status colors', () {
+    for (final surface in [Colors.white, Colors.black, const Color(0xff9d743f)]) {
+      final material = ThemeData(colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.deepPurple,
+      ).copyWith(surface: surface));
+      final adapted = adaptMaterialTheme(AppFlowyDefaultTheme().light(), material);
+      for (final text in [
+        adapted.textColorScheme.info,
+        adapted.textColorScheme.success,
+        adapted.textColorScheme.warning,
+        adapted.textColorScheme.error,
+        adapted.textColorScheme.featured,
+      ]) {
+        expect(semanticContrastRatio(surface, surface, text), greaterThanOrEqualTo(4.5));
+      }
+    }
+  });
+
+  testWidgets('filled text and destructive labels use their own contrast', (tester) async {
+    final surface = Colors.white;
+    final adapted = adaptMaterialTheme(AppFlowyDefaultTheme().light(),
+      ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.yellow)
+        .copyWith(surface: surface, primary: Colors.yellow, onPrimary: Colors.white)));
+    await tester.pumpWidget(MaterialApp(
+      home: AppFlowyTheme(data: adapted,
+        child: Scaffold(body: Column(children: [
+          AFFilledTextButton.primary(text: 'Save', onTap: () {}),
+          AFFilledTextButton.destructive(text: 'Delete', onTap: () {}),
+        ])),
+      ),
+    ));
+    final save = tester.widget<Text>(find.text('Save')).style!.color!;
+    final delete = tester.widget<Text>(find.text('Delete')).style!.color!;
+    expect(semanticContrastRatio(adapted.fillColorScheme.themeThick, surface, save), greaterThanOrEqualTo(4.5));
+    expect(semanticContrastRatio(adapted.fillColorScheme.errorThick, surface, delete), greaterThanOrEqualTo(4.5));
+  });
+
+  testWidgets('disabled filled icon text is not an actionable focus target', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: AppFlowyTheme(
+      data: AppFlowyDefaultTheme().light(),
+      child: Scaffold(body: Center(child: SizedBox(width: 180,
+        child: AFFilledIconTextButton.disabled(text: 'غیرفعال',
+          iconBuilder: (_, __, ___) => const Icon(Icons.save)),
+      ))),
+    )));
+    final button = tester.widget<AFBaseButton>(find.byType(AFBaseButton));
+    expect(button.disabled, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.tap(find.text('غیرفعال'));
+    expect(tester.takeException(), isNull);
+  });
+
+
   testWidgets('action menu keyboard skips disabled items and reveals End', (tester) async {
     var selected = -1;
     await tester.pumpWidget(MaterialApp(

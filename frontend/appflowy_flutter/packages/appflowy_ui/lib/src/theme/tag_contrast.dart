@@ -16,3 +16,33 @@ Color readableTagForeground(Color fill, Color surface, Color preferred) {
       ? Colors.black
       : Colors.white;
 }
+
+
+/// WCAG contrast after compositing the foreground onto the visible fill.
+double semanticContrastRatio(Color fill, Color surface, Color foreground) {
+  final background = Color.alphaBlend(fill, surface);
+  final bg = background.computeLuminance();
+  final fg = Color.alphaBlend(foreground, background).computeLuminance();
+  return fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05);
+}
+
+/// Keep the semantic hue as much as possible by mixing towards the readable
+/// black/white endpoint only when the preferred color fails contrast.
+Color readableSemanticForeground(Color fill, Color surface, Color preferred) {
+  double contrast(Color color) => semanticContrastRatio(fill, surface, color);
+  if (contrast(preferred) >= 4.5) return preferred;
+  final endpoint = readableTagForeground(fill, surface, preferred);
+  var low = 0.0;
+  var high = 1.0;
+  for (var i = 0; i < 16; i++) {
+    final t = (low + high) / 2;
+    final candidate = Color.lerp(preferred, endpoint, t)!;
+    if (contrast(candidate) >= 4.5) {
+      high = t;
+    } else {
+      low = t;
+    }
+  }
+  final result = Color.lerp(preferred, endpoint, high)!;
+  return contrast(result) >= 4.5 ? result : endpoint;
+}

@@ -137,3 +137,6 @@ open appflowy_flutter/build/macos/Build/Products/Debug/AppFlowy.app
 
 
 - ۳ دسامبر — P01: AFMenu حالت keyboardNavigation اختیاری برای منوهای صرفاً عملیاتی با FocusScope، Home/End/Arrow، skip disabled و reveal دارد؛ به دو consumer واقعی access-level و shared-page actions وصل شد، منوهای مختلط و context menu مستقل دست‌نخورده. Radix Dropdown/Tabs جهت را از زبان جاری یا dir صریح می‌گیرند تا رفتار کلیدها هم RTL باشد؛ تست واقعی menu و دو تست جهت اضافه شد. CI و QA اپ کامل باز.
+
+
+- ۳ دسامبر — P01: اصلاح کنتراست متن status روی سطح تم سفارشی با حفظ رنگ تا حد ممکن (ترکیب با endpoint خوانا) و رنگ مستقل متن دکمهٔ primary/destructive بر اساس fill واقعی؛ AFFilledIconTextButton.disabled به AFBaseButton disabled واقعی وصل شد و label در عرض محدود wrap می‌شود. تصحیح نوع indexOf در پیمایش menu. سه تست Flutter افزوده شد؛ مصرف‌کنندگان filled text در dialog/share/account موجودند، نسخهٔ icon-text فعلاً مصرف‌کنندهٔ production یافت نشد. QA رنگ hover/pressed و تست CI جدید باز؛ inventory تغییر نکرد.

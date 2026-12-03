@@ -1,5 +1,6 @@
 import 'package:appflowy_ui/src/component/component.dart';
 import 'package:appflowy_ui/src/theme/appflowy_theme.dart';
+import 'package:appflowy_ui/src/theme/tag_contrast.dart';
 import 'package:flutter/material.dart';
 
 typedef AFFilledIconBuilder = Widget Function(
@@ -19,6 +20,7 @@ class AFFilledIconTextButton extends StatelessWidget {
     this.size = AFButtonSize.m,
     this.padding,
     this.borderRadius,
+    this.disabled = false,
   });
 
   /// Primary filled text button.
@@ -105,6 +107,7 @@ class AFFilledIconTextButton extends StatelessWidget {
       text: text,
       iconBuilder: iconBuilder,
       onTap: () {},
+      disabled: true,
       size: size,
       padding: padding,
       borderRadius: borderRadius,
@@ -159,6 +162,7 @@ class AFFilledIconTextButton extends StatelessWidget {
 
   final String text;
   final VoidCallback onTap;
+  final bool disabled;
   final AFButtonSize size;
   final EdgeInsetsGeometry? padding;
   final double? borderRadius;
@@ -173,6 +177,7 @@ class AFFilledIconTextButton extends StatelessWidget {
     final theme = AppFlowyTheme.of(context);
 
     return AFBaseButton(
+      disabled: disabled,
       backgroundColor: backgroundColor,
       padding: padding ?? size.buildPadding(context),
       borderRadius: borderRadius ?? size.buildBorderRadius(context),
@@ -180,19 +185,26 @@ class AFFilledIconTextButton extends StatelessWidget {
       builder: (context, isHovering, disabled) {
         final textColor = this.textColor?.call(context, isHovering, disabled) ??
             theme.textColorScheme.onFill;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            iconBuilder(context, isHovering, disabled),
-            SizedBox(width: theme.spacing.s),
-            Text(
-              text,
-              style: size.buildTextStyle(context).copyWith(
-                    color: textColor,
-                  ),
-            ),
-          ],
+        final fill = backgroundColor?.call(context, isHovering, disabled) ??
+            theme.fillColorScheme.content;
+        final foreground = disabled ? textColor : readableSemanticForeground(
+          fill, theme.surfaceColorScheme.primary, textColor,
         );
+        return LayoutBuilder(builder: (context, constraints) {
+          final label = Text(text, textAlign: TextAlign.center,
+            style: size.buildTextStyle(context).copyWith(color: foreground),
+          );
+          return Row(
+            mainAxisSize: constraints.hasBoundedWidth ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconTheme.merge(data: IconThemeData(color: foreground),
+                child: iconBuilder(context, isHovering, disabled)),
+              SizedBox(width: theme.spacing.s),
+              if (constraints.hasBoundedWidth) Flexible(child: label) else label,
+            ],
+          );
+        });
       },
     );
   }

@@ -1,5 +1,6 @@
 import 'package:appflowy_ui/src/component/component.dart';
 import 'package:appflowy_ui/src/theme/appflowy_theme.dart';
+import 'package:appflowy_ui/src/theme/tag_contrast.dart';
 import 'package:flutter/material.dart';
 
 class AFFilledTextButton extends AFBaseTextButton {
@@ -141,10 +142,18 @@ class AFFilledTextButton extends AFBaseTextButton {
           final textColor =
               this.textColor?.call(context, isHovering, disabled) ??
                   AppFlowyTheme.of(context).textColorScheme.onFill;
+          final theme = AppFlowyTheme.of(context);
+          final preferred = textStyle?.color ?? textColor;
+          final fill = backgroundColor?.call(context, isHovering, disabled) ??
+              theme.fillColorScheme.content;
+          // Primary and destructive fills can have different luminance in
+          // a custom theme. Do not reuse the primary onFill blindly.
+          final foreground = disabled ? textColor : readableSemanticForeground(
+            fill, theme.surfaceColorScheme.primary, preferred,
+          );
           Widget child = Text(
             text,
-            style: textStyle ??
-                size.buildTextStyle(context).copyWith(color: textColor),
+            style: (textStyle ?? size.buildTextStyle(context)).copyWith(color: foreground),
             textAlign: TextAlign.center,
           );
 

@@ -96,7 +96,7 @@ class _MenuKeyboardScopeState extends State<_MenuKeyboardScope> {
     final actions = _scope.descendants.whereType<AFMenuItemFocusNode>()
         .where((item) => item.canRequestFocus && !item.skipTraversal).toList();
     if (actions.isEmpty) return KeyEventResult.ignored;
-    final index = actions.indexOf(current is AFMenuItemFocusNode ? current : _scope);
+    final index = current is AFMenuItemFocusNode ? actions.indexOf(current) : -1;
     final next = key == LogicalKeyboardKey.home ? 0
         : key == LogicalKeyboardKey.end ? actions.length - 1
         : key == LogicalKeyboardKey.arrowDown ? (index + 1) % actions.length
