@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/form_question_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
@@ -38,6 +39,7 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
     }
     final before = await ViewBackendService.getView(viewId);
     if (before.isFailure) throw StateError('Could not read form metadata');
+    if (!await canUseFormSource(before.getOrThrow(), write: false)) throw StateError('Linked source unavailable');
     final raw = before.getOrThrow().extra;
     final decoded = raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
     if (decoded is! Map) throw const FormatException('Invalid view metadata');
@@ -53,6 +55,7 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
     if (!await access.canReadPage(viewId)) {
       throw StateError('Form response report access changed');
     }
+    if (!await canUseFormSource(after.getOrThrow(), write: false)) throw StateError('Linked source changed');
     return receipts.matchingRows(rows.getOrThrow().items.map((row) => row.id));
   }
 

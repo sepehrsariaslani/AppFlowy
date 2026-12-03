@@ -2,6 +2,7 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -10,15 +11,20 @@ import 'package:flutter/material.dart';
 
 /// Creates a separate native database, not a linked view of the source.
 class CreateStandaloneFormDialog extends StatefulWidget {
-  const CreateStandaloneFormDialog({super.key, required this.sourceViewId});
-  final String sourceViewId;
+  const CreateStandaloneFormDialog({super.key, this.sourceViewId, this.parentViewId, this.linked = false, this.initialName})
+      : assert((sourceViewId == null) != (parentViewId == null)),
+        assert(!linked || sourceViewId != null);
+  final String? sourceViewId;
+  final String? parentViewId;
+  final bool linked;
+  final String? initialName;
 
   @override
   State<CreateStandaloneFormDialog> createState() => _CreateStandaloneFormDialogState();
 }
 
 class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog> {
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.initialName);
   late final String _newViewId = uuid();
   bool _busy = false;
   bool _outcomeUnknown = false;
@@ -40,32 +46,41 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
     setState(() { _busy = true; _error = null; });
     var requested = false;
     try {
-      final sourceResult = await ViewBackendService.getView(widget.sourceViewId);
-      if (sourceResult.isFailure) throw StateError('Source unavailable');
-      final source = sourceResult.getOrThrow();
-      final parentId = source.parentViewId;
-      if (parentId.isEmpty || parentId == source.id) {
+      final access = RustPageAccessLevelRepositoryImpl();
+      final sourceId = widget.sourceViewId;
+      ViewPB? source;
+      if (sourceId != null) {
+        final result = await ViewBackendService.getView(sourceId);
+        if (result.isFailure || !await access.canReadPage(sourceId) ||
+            !await canWriteView(sourceId)) throw StateError('Source unavailable');
+        source = result.getOrThrow();
+      }
+      final parentId = widget.linked ? source!.id : (widget.parentViewId ?? source!.parentViewId);
+      if (parentId.isEmpty || (!widget.linked && parentId == source?.id)) {
         throw StateError('Parent unavailable');
       }
       final parentResult = await ViewBackendService.getView(parentId);
-      if (parentResult.isFailure) throw StateError('Parent unavailable');
-      final parent = parentResult.getOrThrow();
-      // A child of a database would be interpreted as a linked database tab.
-      // Only a document/space parent is supported for this creation entry.
-      if (parent.layout != ViewLayoutPB.Document ||
-          !await RustPageAccessLevelRepositoryImpl().canReadPage(parentId) ||
-          !await canWriteView(parentId) ||
-          !await canWriteView(source.id)) {
-        throw StateError('Creation permission unavailable');
+      if (parentResult.isFailure || !await access.canReadPage(parentId) ||
+          !await canWriteView(parentId)) throw StateError('Parent unavailable');
+      if (!widget.linked && parentResult.getOrThrow().layout != ViewLayoutPB.Document) {
+        throw StateError('Parent must be a document or space');
       }
-      final fresh = await ViewBackendService.getView(source.id);
-      if (fresh.isFailure || fresh.getOrThrow().parentViewId != parentId) {
-        throw StateError('Source moved');
+      String? sourceDatabaseId;
+      if (source != null) {
+        final database = await DatabaseViewBackendService(viewId: source.id).getDatabaseId();
+        if (database.isFailure || database.getOrThrow().isEmpty) {
+          throw StateError('Source database unavailable');
+        }
+        sourceDatabaseId = database.getOrThrow();
+        final fresh = await ViewBackendService.getView(source.id);
+        if (fresh.isFailure || fresh.getOrThrow().parentViewId != source.parentViewId) {
+          throw StateError('Source moved');
+        }
       }
-      if (!mounted) return;
-      if (!await canWriteView(parentId) || !mounted) {
-        throw StateError('Parent permission changed');
+      if (widget.linked && !await canUseLinkedFormSource(parentId, write: true)) {
+        throw StateError('Linked form source unavailable');
       }
+      if (!mounted || !await canWriteView(parentId) || !mounted) return;
 
       requested = true;
       // Use the ordinary create path without database_id. Keep the requested
@@ -75,7 +90,8 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
           layoutType: ViewLayoutPB.Grid,
           parentViewId: parentId,
           name: title,
-          extra: standaloneFormViewExtra(),
+          ext: widget.linked ? {'database_id': sourceDatabaseId!} : const {},
+          extra: standaloneFormViewExtra(linkedSourceId: widget.linked ? parentId : null),
           viewId: _newViewId,
         );
       } catch (_) {
@@ -88,13 +104,14 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
           !isStandaloneFormView(created)) {
         throw StateError('Unexpected created view');
       }
-      final originalDatabase = await DatabaseViewBackendService(viewId: source.id).getDatabaseId();
       final newDatabase = await DatabaseViewBackendService(viewId: created.id).getDatabaseId();
-      if (originalDatabase.isFailure || newDatabase.isFailure ||
-          newDatabase.getOrThrow().isEmpty ||
-          originalDatabase.getOrThrow() == newDatabase.getOrThrow() ||
-          !await RustPageAccessLevelRepositoryImpl().canReadPage(created.id)) {
-        throw StateError('Independent database could not be verified');
+      if (newDatabase.isFailure || newDatabase.getOrThrow().isEmpty ||
+          (widget.linked
+              ? newDatabase.getOrThrow() != sourceDatabaseId || linkedFormSourceId(created) != parentId
+              : newDatabase.getOrThrow() == sourceDatabaseId || linkedFormSourceId(created) != null) ||
+          !await access.canReadPage(created.id) ||
+          !await canUseFormSource(created, write: true)) {
+        throw StateError('Database identity could not be verified');
       }
       if (mounted) Navigator.of(context).pop(created);
     } catch (_) {
@@ -102,7 +119,7 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
         _outcomeUnknown = requested;
         _error = (requested
             ? 'databaseForm.standaloneOutcomeUnknown'
-            : 'databaseForm.standaloneParentUnavailable').tr();
+            : widget.linked ? 'databaseForm.linkedFormUnavailable' : 'databaseForm.standaloneParentUnavailable').tr();
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -113,14 +130,14 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AlertDialog(
-      title: Text('databaseForm.createStandalone'.tr()),
+      title: Text((widget.linked ? 'databaseForm.createLinkedForm' : 'databaseForm.createStandalone').tr()),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('databaseForm.standaloneCreateDescription'.tr()),
+            Text((widget.linked ? 'databaseForm.linkedFormDescription' : 'databaseForm.standaloneCreateDescription').tr()),
             const SizedBox(height: 12),
             TextField(
               controller: _name,
@@ -145,7 +162,7 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
           onPressed: _busy || _outcomeUnknown ? null : _create,
           child: _busy
               ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text('databaseForm.createStandalone'.tr()),
+              : Text((widget.linked ? 'databaseForm.createLinkedForm' : 'databaseForm.createStandalone').tr()),
         ),
       ],
     ),

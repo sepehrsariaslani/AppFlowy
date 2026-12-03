@@ -2,6 +2,7 @@ import 'package:appflowy/features/page_access_level/data/repositories/rust_page_
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/database_form_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -49,6 +50,7 @@ class _StandaloneFormPageState extends State<StandaloneFormPage> {
           !await canWriteView(widget.view.id)) return false;
       final latest = await ViewBackendService.getView(widget.view.id);
       if (latest.isFailure || !isStandaloneFormView(latest.getOrThrow()) ||
+          !await canUseFormSource(latest.getOrThrow(), write: true) ||
           !mounted || controller.isDisposed) return false;
       // The form needs actual database fields before reading configuration.
       // The GridPage itself opens the controller when table mode is selected.

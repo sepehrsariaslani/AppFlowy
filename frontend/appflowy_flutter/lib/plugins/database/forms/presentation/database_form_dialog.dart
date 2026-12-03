@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
 import 'package:appflowy/plugins/database/forms/presentation/form_response_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
@@ -290,7 +291,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       final view = (await ViewBackendService.getView(widget.controller.viewId))
           .toNullable();
       if (!mounted) return;
-      if (view == null) throw const FormatException('View unavailable');
+      if (view == null || !await canUseFormSource(view, write: true)) {
+        throw const FormatException('View unavailable');
+      }
+      if (!mounted) return;
       final form = readDatabaseFormMetadata(view.extra);
       final computed = ComputedFieldMetadata.readViewExtra(view.extra);
       _protectAllRichText = computed.mustProtectRichText;
@@ -317,7 +321,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     try {
       final view = (await ViewBackendService.getView(widget.controller.viewId))
           .toNullable();
-      if (view == null) return false;
+      if (view == null || !await canUseFormSource(view, write: true)) return false;
       final form = readDatabaseFormMetadata(view.extra);
       if (jsonEncode(form) != _loadedFormJson) return false;
       return !_hasProtectedFieldsInExtra(view.extra);
@@ -2540,6 +2544,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<bool> _canWriteFormView() async {
     final viewId = widget.controller.viewId;
+    if (isStandaloneFormView(widget.controller.view)) {
+      final current = await ViewBackendService.getView(viewId);
+      if (current.isFailure || !isStandaloneFormView(current.getOrThrow()) ||
+          !await canUseFormSource(current.getOrThrow(), write: true)) return false;
+      return canWriteView(viewId);
+    }
     if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
 
     // Match PageAccessLevelBloc's legacy behavior when fine-grained sharing is

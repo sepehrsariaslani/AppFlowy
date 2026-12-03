@@ -21,6 +21,7 @@ class AddDatabaseViewButton extends StatefulWidget {
     required this.onChartTap,
     this.onDashboardTap,
     this.onFeedTap,
+    this.onFormTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -31,6 +32,7 @@ class AddDatabaseViewButton extends StatefulWidget {
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
   final VoidCallback? onFeedTap;
+  final VoidCallback? onFormTap;
 
   @override
   State<AddDatabaseViewButton> createState() => _AddDatabaseViewButtonState();
@@ -98,6 +100,10 @@ class _AddDatabaseViewButtonState extends State<AddDatabaseViewButton> {
                   popoverController.close();
                   widget.onFeedTap!();
                 },
+          onFormTap: widget.onFormTap == null ? null : () {
+            popoverController.close();
+            widget.onFormTap!();
+          },
           onDashboardTap: widget.onDashboardTap == null
               ? null
               : () {
@@ -121,6 +127,7 @@ class TabBarAddButtonAction extends StatelessWidget {
     required this.onChartTap,
     this.onDashboardTap,
     this.onFeedTap,
+    this.onFormTap,
   });
 
   final Function(DatabaseLayoutPB) onTap;
@@ -131,6 +138,7 @@ class TabBarAddButtonAction extends StatelessWidget {
   final VoidCallback onChartTap;
   final VoidCallback? onDashboardTap;
   final VoidCallback? onFeedTap;
+  final VoidCallback? onFormTap;
 
   @override
   Widget build(BuildContext context) {
@@ -145,9 +153,14 @@ class TabBarAddButtonAction extends StatelessWidget {
       shrinkWrap: true,
       itemCount: cells.length +
           (onDashboardTap == null ? 5 : 6) +
-          (onFeedTap == null ? 0 : 1),
+          (onFeedTap == null ? 0 : 1) + (onFormTap == null ? 0 : 1),
       itemBuilder: (BuildContext context, int index) {
         if (index < cells.length) return cells[index];
+        if (onFormTap != null && index == cells.length +
+            (onDashboardTap == null ? 5 : 6) + (onFeedTap == null ? 0 : 1)) {
+          return _customViewCell(context, label: 'databaseForm.createLinkedForm'.tr(),
+            icon: Icons.dynamic_form_outlined, onTap: onFormTap!);
+        }
         if (onFeedTap != null &&
             index == cells.length + (onDashboardTap == null ? 5 : 6)) {
           return _customViewCell(

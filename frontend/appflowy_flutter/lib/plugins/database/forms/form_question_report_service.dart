@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/formula/computed_field_met
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
+import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/form_report_values.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -60,6 +61,7 @@ class FormQuestionReportService {
     await authorize();
     final before = await ViewBackendService.getView(viewId);
     if (before.isFailure) throw StateError('View unavailable');
+    if (!await canUseFormSource(before.getOrThrow(), write: false)) throw StateError('Linked source unavailable');
     final extra = before.getOrThrow().extra;
     final form = readDatabaseFormMetadata(extra);
     if (form == null) throw StateError('Form is not configured');
@@ -90,6 +92,7 @@ class FormQuestionReportService {
       throw StateError('Form changed during reporting');
     }
     await authorize();
+    if (!await canUseFormSource(after.getOrThrow(), write: false)) throw StateError('Linked source changed');
     return FormReportScope(
       extra, List.unmodifiable(questions),
       List.unmodifiable(index.matchingRows(rows.getOrThrow().items.map((r) => r.id))),

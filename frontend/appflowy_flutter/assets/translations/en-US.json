@@ -3143,6 +3143,10 @@
     }
   },
   "databaseForm": {
+    "createLinkedForm": "Add form view",
+    "formViewName": "Form",
+    "linkedFormDescription": "Creates a form view connected to the existing database. Responses are saved in that database; form settings and reports belong to this view.",
+    "linkedFormUnavailable": "Cannot create a linked form; check source access, lock status, or computed properties.",
     "createStandalone": "Create standalone form",
     "standaloneName": "New form name",
     "standaloneNameRequired": "Enter a form name (up to 200 characters).",

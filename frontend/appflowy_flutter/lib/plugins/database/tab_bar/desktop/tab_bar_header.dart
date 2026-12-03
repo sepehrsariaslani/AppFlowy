@@ -1,3 +1,6 @@
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'dart:async';
@@ -164,6 +167,19 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                     unawaited(context.read<DatabaseTabBarBloc>().createMapView(
                           'databaseMap.name'.tr(),
                         ));
+                  },
+                  onFormTap: () async {
+                    final bloc = context.read<DatabaseTabBarBloc>();
+                    final created = await showDatabaseFeatureDialog<ViewPB>(
+                      context: context,
+                      builder: (_) => CreateStandaloneFormDialog(
+                        sourceViewId: state.parentView.id, linked: true,
+                        initialName: 'databaseForm.formViewName'.tr(),
+                      ),
+                    );
+                    if (created != null && !bloc.isClosed) {
+                      bloc.add(DatabaseTabBarEvent.selectView(created.id));
+                    }
                   },
                   onDashboardTap: () {
                     unawaited(
@@ -409,6 +425,8 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         size: 14,
         color: Theme.of(context).iconTheme.color,
       );
+    } else if (isStandaloneFormView(widget.view)) {
+      icon = Icon(Icons.dynamic_form_outlined, size: 14, color: Theme.of(context).iconTheme.color);
     } else if (isDashboardDatabaseView(widget.view)) {
       icon = Icon(Icons.dashboard_outlined,
           size: 14, color: Theme.of(context).iconTheme.color);
