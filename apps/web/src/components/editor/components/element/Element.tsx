@@ -1,4 +1,5 @@
 import { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
+import { warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
 import { DropIndicator } from '@atlaskit/pragmatic-drag-and-drop-react-drop-indicator/box';
 import React, { FC, useCallback, useEffect, useLayoutEffect, useMemo } from 'react';
 import { ErrorBoundary, FallbackProps } from 'react-error-boundary';
@@ -39,7 +40,7 @@ import SimpleTableRow from '@/components/editor/components/blocks/simple-table/S
 import { TableBlock, TableCellBlock } from '@/components/editor/components/blocks/table';
 import { Text } from '@/components/editor/components/blocks/text';
 import { VideoBlock } from '@/components/editor/components/blocks/video';
-import { handleBlockDrop } from '@/components/editor/components/drag-drop/handleBlockDrop';
+import { BlockDragSnapshot, handleBlockDrop } from '@/components/editor/components/drag-drop/handleBlockDrop';
 import { useBlockDrop } from '@/components/editor/components/drag-drop/useBlockDrop';
 import { usePopoverMountSignal } from '@/components/editor/components/block-popover/BlockPopoverContext';
 import { BlockNotFound } from '@/components/editor/components/element/BlockNotFound';
@@ -152,15 +153,13 @@ export const Element = ({
   }, [allowBlockDrop, editor, node]);
 
   const onDropBlock = useCallback(
-    ({ sourceBlockId, targetBlockId, edge }: { sourceBlockId: string; targetBlockId: string; edge: Edge }) => {
+    ({ sourceBlockId, targetBlockId, edge, snapshot }: {
+      sourceBlockId: string; targetBlockId: string; edge: Edge; snapshot: BlockDragSnapshot;
+    }) => {
       if (!allowBlockDrop) return;
-
-      handleBlockDrop({
-        editor: editor as YjsEditor,
-        sourceBlockId,
-        targetBlockId,
-        edge,
-      });
+      if (!handleBlockDrop({
+        editor: editor as YjsEditor, sourceBlockId, targetBlockId, edge, snapshot,
+      })) warnUnsafeSelection();
     },
     [allowBlockDrop, editor]
   );

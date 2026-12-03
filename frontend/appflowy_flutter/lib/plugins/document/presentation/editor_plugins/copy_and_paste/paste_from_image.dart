@@ -20,6 +20,9 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import '../undo_redo/notion_history.dart';
+import 'clipboard_selection_snapshot.dart';
+
 extension PasteFromImage on EditorState {
   Future<void> dropImages(
     List<int> dropPath,
@@ -64,10 +67,20 @@ extension PasteFromImage on EditorState {
     Selection? selection,
   }) async {
     final context = document.root.context;
+    final snapshot = ClipboardSelectionSnapshot.capture(this);
 
-    if (context == null) {
+    if (context == null || !context.mounted || snapshot == null ||
+        !snapshot.selection.isCollapsed || !snapshot.isCurrent(this) ||
+        (selection != null && selection != snapshot.selection)) {
       return false;
     }
+
+    final bloc = context.read<DocumentBloc>();
+    if (bloc.documentId != documentId) return false;
+    bool targetIsCurrent() => context.mounted &&
+        snapshot.isCurrent(this) &&
+        identical(context.read<DocumentBloc>(), bloc) &&
+        bloc.documentId == documentId;
 
     if (!defaultImageExtensions.contains(format)) {
       Log.info('unsupported format: $format');
@@ -79,9 +92,10 @@ extension PasteFromImage on EditorState {
       return false;
     }
 
-    final isLocalMode = context.read<DocumentBloc>().isLocalMode;
+    final isLocalMode = bloc.isLocalMode;
 
     final path = await getIt<ApplicationDataStorage>().getPath();
+    if (!targetIsCurrent()) return false;
     final imagePath = p.join(
       path,
       'images',
@@ -98,6 +112,7 @@ extension PasteFromImage on EditorState {
         'tmp_${uuid()}.$format',
       );
       await File(copyToPath).writeAsBytes(imageBytes);
+      if (!targetIsCurrent()) return false;
       final String? path;
 
       CustomImageType type;
@@ -120,11 +135,8 @@ extension PasteFromImage on EditorState {
         type = CustomImageType.internal;
       }
 
-      if (path != null) {
-        await insertImageNode(path, selection: selection, type: type);
-      }
-
-      return true;
+      if (path == null || !targetIsCurrent()) return false;
+      return insertImageNode(path, selection: snapshot.selection, type: type);
     } catch (e) {
       Log.error('cannot copy image file', e);
       if (context.mounted) {
@@ -137,23 +149,26 @@ extension PasteFromImage on EditorState {
     return false;
   }
 
-  Future<void> insertImageNode(
+  Future<bool> insertImageNode(
     String src, {
     Selection? selection,
     required CustomImageType type,
   }) async {
     selection ??= this.selection;
-    if (selection == null || !selection.isCollapsed) {
-      return;
+    if (isDisposed || !editable || selection == null ||
+        !selection.isCollapsed || selection != this.selection) {
+      return false;
     }
     final node = getNodeAtPath(selection.end.path);
     if (node == null) {
-      return;
+      return false;
     }
     final transaction = this.transaction;
-    // if the current node is empty paragraph, replace it with image node
-    if (node.type == ParagraphBlockKeys.type &&
-        (node.delta?.isEmpty ?? false)) {
+    // A paragraph with descendants is not empty structure.
+    final replace = node.type == ParagraphBlockKeys.type &&
+        (node.delta?.isEmpty ?? false) && node.children.isEmpty;
+    final insertedPath = replace ? node.path : node.path.next;
+    if (replace) {
       transaction
         ..insertNode(
           node.path,
@@ -175,10 +190,13 @@ extension PasteFromImage on EditorState {
 
     transaction.afterSelection = Selection.collapsed(
       Position(
-        path: node.path.next,
+        path: insertedPath,
       ),
     );
 
-    return apply(transaction);
+    sealEditorHistory(this);
+    await apply(transaction, skipHistoryDebounce: true);
+    sealEditorHistory(this);
+    return true;
   }
 }

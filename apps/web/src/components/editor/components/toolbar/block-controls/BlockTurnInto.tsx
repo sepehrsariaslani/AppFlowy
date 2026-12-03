@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
+import { convertSiblingSelection, warnUnsafeSelection, writableBlockPath } from '@/components/editor/utils/structural-selection';
 import { useTranslation } from 'react-i18next';
 import { useReadOnly, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
+import { CONTAINER_BLOCK_TYPES } from '@/application/slate-yjs/command/const';
 import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { BlockData, BlockType } from '@/application/types';
 import { ReactComponent as ChevronRightIcon } from '@/assets/icons/block-menu-chevron-right.svg';
@@ -51,13 +53,14 @@ const anchorOrigin = { vertical: 'top', horizontal: 'right' } as const;
 const transformOrigin = { vertical: 'top', horizontal: 'left' } as const;
 
 /** Shared text-block conversion menu; tables and media retain their specialized actions. */
-export function BlockTurnInto({ node, onClose }: { node: BlockNode; onClose: () => void }) {
+export function BlockTurnInto({ node, blockIds, onClose }: { node: BlockNode; blockIds?: string[]; onClose: () => void }) {
   const editor = useSlateStatic() as YjsEditor;
   const readOnly = useReadOnly();
   const { t } = useTranslation();
   const context = useEditorContext();
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const multiple = (blockIds?.length ?? 0) > 1;
 
   if (readOnly || editor.isElementReadOnly(node) || !convertibleTypes.has(node.type)) return null;
 
@@ -66,7 +69,7 @@ export function BlockTurnInto({ node, onClose }: { node: BlockNode; onClose: () 
       <Button ref={ref} variant='ghost' className='justify-start' onClick={() => setOpen(true)}>
         <TurnIntoIcon className='h-5 w-5' />
         {t('document.plugins.optionAction.turnInto')}
-        <ChevronRightIcon className='ml-auto h-5 w-5 shrink-0 text-icon-tertiary [&_path]:stroke-current' />
+        <ChevronRightIcon className='ms-auto h-5 w-5 shrink-0 text-icon-tertiary [&_path]:stroke-current rtl:rotate-180' />
       </Button>
       <Popover
         PaperProps={{ className: 'block-turn-into-paper' }}
@@ -80,7 +83,7 @@ export function BlockTurnInto({ node, onClose }: { node: BlockNode; onClose: () 
         <div className='block-turn-into-menu flex w-[200px] flex-col p-2' data-testid='turn-into-menu'>
           {choices.map((choice) => {
             const current =
-              choice.type === node.type &&
+              !multiple && choice.type === node.type &&
               (choice.type !== BlockType.HeadingBlock || (node as HeadingNode).data.level === choice.data.level);
 
             return (
@@ -91,14 +94,19 @@ export function BlockTurnInto({ node, onClose }: { node: BlockNode; onClose: () 
                 disabled={current}
                 onClick={() => {
                   // Resolve by identity at click time: collaborators may move or remove the block.
-                  const currentNode = findSlateEntryByBlockId(editor, node.blockId)?.[0];
+                  const currentEntry = findSlateEntryByBlockId(editor, node.blockId);
+                  const currentNode = currentEntry?.[0];
 
-                  if (
-                    currentNode &&
+                  if (multiple) {
+                    if (!convertSiblingSelection(editor, blockIds!, choice.type, choice.data as BlockData)) warnUnsafeSelection();
+                  } else if (
+                    currentEntry && currentNode &&
                     convertibleTypes.has(currentNode.type as BlockType) &&
-                    !editor.isElementReadOnly(currentNode)
+                    writableBlockPath(editor, currentEntry)
                   ) {
-                    CustomEditor.turnToBlock(editor, node.blockId, choice.type, choice.data as BlockData);
+                    const hasNestedBlocks = currentNode.children.some((child) => 'blockId' in child && !!child.blockId);
+                    if (hasNestedBlocks && !CONTAINER_BLOCK_TYPES.includes(choice.type)) warnUnsafeSelection();
+                    else CustomEditor.turnToBlock(editor, node.blockId, choice.type, choice.data as BlockData);
                   }
 
                   setOpen(false);
@@ -109,7 +117,7 @@ export function BlockTurnInto({ node, onClose }: { node: BlockNode; onClose: () 
               </Button>
             );
           })}
-          {node.type === BlockType.CalloutBlock && context.addPage && (
+          {!multiple && node.type === BlockType.CalloutBlock && context.addPage && (
             <Button
               variant='ghost'
               className='justify-start'

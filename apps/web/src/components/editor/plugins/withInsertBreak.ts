@@ -1,4 +1,5 @@
 import { Range } from 'slate';
+import { guardTextRange, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 import { ReactEditor } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
@@ -8,12 +9,12 @@ import { getBlockEntry } from '@/application/slate-yjs/utils/editor';
 import { BlockType } from '@/application/types';
 
 export function withInsertBreak(editor: ReactEditor) {
-  const { insertBreak, insertSoftBreak } = editor;
+  const { insertSoftBreak } = editor;
 
   editor.insertSoftBreak = () => {
     const { selection } = editor;
 
-    if (!selection) return;
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
     const entry = getBlockEntry(editor as YjsEditor);
 
@@ -38,14 +39,11 @@ export function withInsertBreak(editor: ReactEditor) {
   };
 
   editor.insertBreak = () => {
-    if ((editor as YjsEditor).readOnly) {
-      insertBreak();
-      return;
-    }
+    if ((editor as YjsEditor).readOnly) return;
 
     const { selection } = editor;
 
-    if (!selection) return;
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
     if (Range.isCollapsed(selection)) {
       const entry = getBlockEntry(editor as YjsEditor);
@@ -62,7 +60,7 @@ export function withInsertBreak(editor: ReactEditor) {
       }
     }
 
-    CustomEditor.insertBreak(editor as YjsEditor);
+    runStructuralEdit(editor as YjsEditor, () => CustomEditor.insertBreak(editor as YjsEditor));
   };
 
   return editor;

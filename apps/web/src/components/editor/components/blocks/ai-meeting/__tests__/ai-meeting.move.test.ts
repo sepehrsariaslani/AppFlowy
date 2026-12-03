@@ -5,7 +5,8 @@ import { YjsEditor } from '@/application/slate-yjs';
 import { traverseBlock } from '@/application/slate-yjs/utils/convert';
 import { createBlock, deepCopyBlock, deepCopyChildren, getBlock, getChildrenArray, getChildrenMap, getPageId, initializeDocumentStructure, updateBlockParent } from '@/application/slate-yjs/utils/yjs';
 import { BlockType, CollabOrigin, YjsEditorKey, YSharedRoot } from '@/application/types';
-import { handleBlockDrop } from '@/components/editor/components/drag-drop/handleBlockDrop';
+import { moveSiblingRange } from '@/application/slate-yjs/utils/move-sibling-range';
+import { getBlockIndex } from '@/application/slate-yjs/utils/yjs';
 import { parseInlineReference } from '@/components/editor/components/leaf/reference/utils';
 
 import { applyAudioTranscript, initializeMeetingSections } from '../ai-meeting.import';
@@ -89,18 +90,25 @@ function expectWorkingReferences(sharedRoot: YSharedRoot, meeting = currentMeeti
   expect(meeting.data).toMatchObject({ title: 'Meeting with sources', speaker_info_map: '{"A":{"name":"Annie"}}' });
 }
 
+function move(f: ReturnType<typeof fixture>, source: string, target: string, edge: 'top' | 'bottom') {
+  return moveSiblingRange(f.sharedRoot, {
+    sourceIds: [source], sourceParentId: getBlock(source, f.sharedRoot).get(YjsEditorKey.block_parent),
+    sourceIndex: getBlockIndex(source, f.sharedRoot), targetId: target, edge,
+  });
+}
+
 describe('AI transcript references after dragging or duplicating', () => {
-  it('remaps summary references when the whole transcript block is dragged, including repeated moves', () => {
+  it('preserves original summary references and IDs across repeated moves', () => {
     const f = fixture();
 
     expectWorkingReferences(f.sharedRoot);
-    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: f.meetingId, targetBlockId: f.afterId, edge: 'bottom' })).toBe(true);
+    expect(move(f, f.meetingId, f.afterId, 'bottom')).toBe(true);
     expectWorkingReferences(f.sharedRoot);
-    expect(getBlock(f.meetingId, f.sharedRoot)).toBeUndefined();
-    f.sourceIds.forEach((id) => expect(getBlock(id, f.sharedRoot)).toBeUndefined());
+    expect(getBlock(f.meetingId, f.sharedRoot)).toBeDefined();
+    f.sourceIds.forEach((id) => expect(getBlock(id, f.sharedRoot)).toBeDefined());
     const moved = currentMeeting(f.sharedRoot);
 
-    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: moved.blockId!, targetBlockId: f.beforeId, edge: 'top' })).toBe(true);
+    expect(move(f, moved.blockId!, f.beforeId, 'top')).toBe(true);
     expectWorkingReferences(f.sharedRoot);
     // References remain valid after saving and reopening the collaborative document.
     const reopened = new Y.Doc();
@@ -113,9 +121,9 @@ describe('AI transcript references after dragging or duplicating', () => {
   it('keeps references when dragging an ancestor containing the transcript block', () => {
     const f = fixture(true);
 
-    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: f.containerId, targetBlockId: f.afterId, edge: 'bottom' })).toBe(true);
+    expect(move(f, f.containerId, f.afterId, 'bottom')).toBe(true);
     expectWorkingReferences(f.sharedRoot);
-    expect(getBlock(f.meetingId, f.sharedRoot)).toBeUndefined();
+    expect(getBlock(f.meetingId, f.sharedRoot)).toBeDefined();
   });
 
   it('preserves imported sections whose child relation ID differs from their block ID', () => {
@@ -130,7 +138,7 @@ describe('AI transcript references after dragging or duplicating', () => {
     getChildrenMap(f.sharedRoot).delete(previousId);
     block.set(YjsEditorKey.block_children, 'imported-transcript-relation');
     expectWorkingReferences(f.sharedRoot);
-    expect(handleBlockDrop({ editor: f.editor, sourceBlockId: f.meetingId, targetBlockId: f.afterId, edge: 'bottom' })).toBe(true);
+    expect(move(f, f.meetingId, f.afterId, 'bottom')).toBe(true);
     expectWorkingReferences(f.sharedRoot);
   });
 
@@ -138,14 +146,14 @@ describe('AI transcript references after dragging or duplicating', () => {
     const f = fixture();
     const undo = new Y.UndoManager(f.sharedRoot, { trackedOrigins: new Set([CollabOrigin.LocalManual]) });
 
-    handleBlockDrop({ editor: f.editor, sourceBlockId: f.meetingId, targetBlockId: f.afterId, edge: 'bottom' });
+    move(f, f.meetingId, f.afterId, 'bottom');
     expectWorkingReferences(f.sharedRoot);
     undo.undo();
     expectWorkingReferences(f.sharedRoot);
     expect(currentMeeting(f.sharedRoot).blockId).toBe(f.meetingId);
     undo.redo();
     expectWorkingReferences(f.sharedRoot);
-    expect(currentMeeting(f.sharedRoot).blockId).not.toBe(f.meetingId);
+    expect(currentMeeting(f.sharedRoot).blockId).toBe(f.meetingId);
     undo.destroy();
   });
 

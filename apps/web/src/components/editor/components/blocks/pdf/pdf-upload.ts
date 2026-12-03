@@ -4,6 +4,12 @@ import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
 import { BlockType, FieldURLType, PDFBlockData } from '@/application/types';
 import { FileHandler } from '@/utils/file';
 import { createPendingUploadId } from '@/utils/pending-upload';
+import { watchAttachmentSource } from '../image/image-upload-ownership';
+
+const pdfSource = (value: unknown) => {
+  const data = value as PDFBlockData;
+  return JSON.stringify([data.url, data.retry_local_url, data.pending_upload_id]);
+};
 
 /** Retry progress is local UI state: never persist a pending marker that could
  * become stuck when write access is revoked while the request is in flight. */
@@ -18,20 +24,25 @@ export async function retryPDFUpload({
 }) {
   const original = findSlateEntryByBlockId(editor, blockId)?.[0];
   const retryLocalUrl = (original?.data as PDFBlockData | undefined)?.retry_local_url;
+  const ownership = watchAttachmentSource(editor, blockId, pdfSource);
   const writableTarget = () => {
     const live = findSlateEntryByBlockId(editor, blockId)?.[0];
     const data = live?.data as PDFBlockData | undefined;
 
     return live?.type === BlockType.PDFBlock &&
       data?.retry_local_url === retryLocalUrl && !data?.url && !data?.pending_upload_id &&
-      !editor.readOnly && !editor.isElementReadOnly(live) ? live : undefined;
+      ownership.valid() && !editor.isElementReadOnly(live) ? live : undefined;
   };
 
-  if (!retryLocalUrl || !writableTarget()) return;
+  if (!retryLocalUrl || !writableTarget()) {
+    ownership.dispose();
+    return;
+  }
   const handler = new FileHandler();
-  const stored = await handler.getStoredFile(retryLocalUrl);
+  let stored: Awaited<ReturnType<FileHandler['getStoredFile']>> | undefined;
 
   try {
+    stored = await handler.getStoredFile(retryLocalUrl);
     if (!writableTarget()) return;
     if (!stored) throw new Error('The local PDF is no longer available.');
     const uploaded = await uploadFile(stored.file);
@@ -46,12 +57,10 @@ export async function retryPDFUpload({
       upload_error: false,
       uploaded_at: Date.now(),
     } as PDFBlockData);
-    const committed = findSlateEntryByBlockId(editor, blockId)?.[0];
-    const data = committed?.data as PDFBlockData | undefined;
-
-    if (committed?.type === BlockType.PDFBlock && data?.url === uploaded && data.retry_local_url === '')
-      await handler.cleanup(retryLocalUrl);
+    editor.flushLocalChanges();
+    // Published recovery snapshots may still be referenced by undo or remote history.
   } finally {
+    ownership.dispose();
     if (stored?.url) URL.revokeObjectURL(stored.url);
   }
 }
@@ -79,11 +88,14 @@ export async function uploadPDFFiles({
     !files.length ||
     !original ||
     original.type !== BlockType.PDFBlock ||
+    !YjsEditor.connected(editor) ||
     editor.readOnly ||
+    (editor.firstBody && !editor.firstBody.allowSlateMutation()) ||
     editor.isElementReadOnly(original)
   )
     return;
   const originalData = original.data;
+  const staging = watchAttachmentSource(editor, blockId, pdfSource);
   const handler = new FileHandler();
   const pending = await Promise.all(
     files.map(async (file): Promise<PDFBlockData> => {
@@ -108,8 +120,11 @@ export async function uploadPDFFiles({
     })
   );
   const current = target();
+  const unchanged = staging.valid();
+  staging.dispose();
 
   if (
+    !unchanged ||
     !current ||
     current.type !== BlockType.PDFBlock ||
     current.data !== originalData ||
@@ -153,10 +168,14 @@ export async function uploadPDFFiles({
       void handler.cleanup(pending[index].retry_local_url!).catch(() => undefined);
   }
 
+  editor.flushLocalChanges();
+  const ownerships = uploads.map(({ id }) => watchAttachmentSource(editor, id, pdfSource));
   onStarted?.();
   await Promise.all(
-    uploads.map(async ({ id, index, type }) => {
+    uploads.map(async ({ id, index, type }, targetIndex) => {
+      const ownership = ownerships[targetIndex];
       const data = pending[index];
+      try {
       let url: string | undefined;
 
       try {
@@ -169,7 +188,7 @@ export async function uploadPDFFiles({
       const live = findSlateEntryByBlockId(editor, id)?.[0];
       const stillOwned =
         live?.type === type && (live.data as PDFBlockData)?.pending_upload_id === data.pending_upload_id;
-      const canCommit = stillOwned && !editor.readOnly && !editor.isElementReadOnly(live);
+      const canCommit = stillOwned && ownership.valid() && !editor.isElementReadOnly(live);
 
       if (canCommit) {
         CustomEditor.setBlockData(
@@ -186,8 +205,11 @@ export async function uploadPDFFiles({
         );
       }
 
-      if (((url && canCommit) || !stillOwned) && data.retry_local_url)
-        await handler.cleanup(data.retry_local_url).catch(() => undefined);
+      if (canCommit) editor.flushLocalChanges();
+      // Keep referenced recovery until durable history GC is available.
+      } finally {
+        ownership.dispose();
+      }
     })
   );
 }

@@ -1,4 +1,6 @@
 import { EditorFragmentDeletionOptions, Range, TextUnit } from 'slate';
+import { canDeleteBoundary } from '@/components/editor/utils/boundary-delete';
+import { guardTextRange, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 import { TextDeleteOptions } from 'slate/dist/interfaces/transforms/text';
 import { ReactEditor } from 'slate-react';
 
@@ -19,7 +21,7 @@ export function withDelete(editor: ReactEditor) {
   editor.delete = (options?: TextDeleteOptions) => {
     const { selection } = editor;
 
-    if (!selection) return;
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
     const entry = getBlockEntry(editor as YjsEditor);
 
@@ -53,20 +55,17 @@ export function withDelete(editor: ReactEditor) {
       return;
     }
 
-    CustomEditor.deleteBlockBackward(editor as YjsEditor, selection);
+    runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockBackward(editor as YjsEditor, selection));
   };
 
   editor.deleteFragment = (options?: EditorFragmentDeletionOptions) => {
-    const deleteEntireDocument = isEntireDocumentSelected(editor as YjsEditor);
+    const { selection } = editor;
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
-    if (deleteEntireDocument) {
-      CustomEditor.deleteEntireDocument(editor as YjsEditor);
+    if (isEntireDocumentSelected(editor as YjsEditor)) {
+      runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteEntireDocument(editor as YjsEditor));
       return;
     }
-
-    const { selection } = editor;
-
-    if (!selection) return;
 
     // Check if selection is within a single block
     const [start, end] = Range.edges(selection);
@@ -90,9 +89,9 @@ export function withDelete(editor: ReactEditor) {
 
     // Only use custom block deletion for cross-block selections
     if (options?.direction === 'backward') {
-      CustomEditor.deleteBlockBackward(editor as YjsEditor, selection);
+      runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockBackward(editor as YjsEditor, selection));
     } else {
-      CustomEditor.deleteBlockForward(editor as YjsEditor, selection);
+      runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockForward(editor as YjsEditor, selection));
     }
   };
 
@@ -100,9 +99,7 @@ export function withDelete(editor: ReactEditor) {
   editor.deleteForward = (unit: TextUnit) => {
     const { selection } = editor;
 
-    if (!selection) {
-      return;
-    }
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
     // For collapsed selections, check if we're at block boundary
     if (Range.isCollapsed(selection)) {
@@ -113,23 +110,10 @@ export function withDelete(editor: ReactEditor) {
         return;
       }
 
-      // At block end, check next block
-      const after = editor.after(editor.end(selection), { unit: 'block' });
+      // Preflight the exact merge neighbor; embeds require explicit selection.
+      if (!canDeleteBoundary(editor as YjsEditor, selection.anchor, 'forward')) return;
 
-      if (!after) {
-        return;
-      }
-
-      const nextBlock = getBlockEntry(editor as YjsEditor, after)?.[0];
-
-      if (!nextBlock) return;
-
-      if (isEmbedBlockTypes(nextBlock.type as BlockType) && nextBlock.blockId) {
-        CustomEditor.deleteBlock(editor as YjsEditor, nextBlock.blockId);
-        return;
-      }
-
-      CustomEditor.deleteBlockForward(editor as YjsEditor, selection);
+      runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockForward(editor as YjsEditor, selection));
       return;
     }
 
@@ -154,16 +138,14 @@ export function withDelete(editor: ReactEditor) {
     }
 
     // Only use custom block deletion for cross-block selections
-    CustomEditor.deleteBlockForward(editor as YjsEditor, selection);
+    runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockForward(editor as YjsEditor, selection));
   };
 
   // Handle `backspace` key press
   editor.deleteBackward = (unit: TextUnit) => {
     const { selection } = editor;
 
-    if (!selection) {
-      return;
-    }
+    if (!selection || !guardTextRange(editor as YjsEditor, selection)) return;
 
     // For collapsed selections, check if we're at block boundary
     if (Range.isCollapsed(selection)) {
@@ -174,8 +156,9 @@ export function withDelete(editor: ReactEditor) {
         return;
       }
 
-      // At block start, use custom block backward deletion
-      CustomEditor.deleteBlockBackward(editor as YjsEditor, selection);
+      // Reject unsafe implicit merges or lifts before touching Yjs.
+      if (!canDeleteBoundary(editor as YjsEditor, selection.anchor, 'backward')) return;
+      runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockBackward(editor as YjsEditor, selection));
       return;
     }
 
@@ -200,7 +183,7 @@ export function withDelete(editor: ReactEditor) {
     }
 
     // Only use custom block deletion for cross-block selections
-    CustomEditor.deleteBlockBackward(editor as YjsEditor, selection);
+    runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockBackward(editor as YjsEditor, selection));
   };
 
   return editor;

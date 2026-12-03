@@ -11,7 +11,7 @@ import { isImageUploading, setImageUploading } from './image-upload-state';
 import { imageUploadSource, watchImageUploadSource } from './image-upload-ownership';
 
 export function writableImage(editor: YjsEditor, blockId: string) {
-  if (!YjsEditor.connected(editor)) return;
+  if (!YjsEditor.connected(editor) || (editor.firstBody && !editor.firstBody.allowSlateMutation())) return;
   const node = findSlateEntryByBlockId(editor, blockId)?.[0];
 
   return node?.type === BlockType.ImageBlock &&
@@ -23,7 +23,7 @@ export function writableImage(editor: YjsEditor, blockId: string) {
 }
 
 type Upload = (file: File) => Promise<string | undefined>;
-/** A persisted retry snapshot belongs to its placeholder until a successful commit. */
+/** Retain published retry snapshots until durable persistence and history GC can be proven. */
 export async function uploadImageBlocks({
   editor,
   blockId,
@@ -130,18 +130,10 @@ export async function uploadImageBlocks({
               ? { url, retry_local_url: '', pending_upload_id: '', upload_error: false, upload_error_code: null }
               : { pending_upload_id: '', upload_error: true, upload_error_code: imageUploadLimitCode(failure) }
           );
-          // A Slate-only update is not a saved upload. Flush into the document
-          // before releasing the recovery file, while this editor still owns it.
           editor.flushLocalChanges();
         }
-
-        const committed = findSlateEntryByBlockId(editor, id)?.[0] as ImageBlockNode | undefined;
-
-        if (
-          YjsEditor.connected(editor) &&
-          (!owned || (url && writable && committed?.data.url === url && !committed.data.retry_local_url))
-        )
-          await cleanup(data);
+        // Undo or a remote client may still refer to the recovery snapshot.
+        // A local flush is not a durable storage acknowledgement.
         if (failure && writable) onError?.(failure);
       } finally {
         ownership.dispose();
@@ -191,10 +183,7 @@ export async function retryImageUpload(editor: YjsEditor, blockId: string, uploa
       upload_error_code: null,
     });
     editor.flushLocalChanges();
-    const committed = findSlateEntryByBlockId(editor, blockId)?.[0] as ImageBlockNode | undefined;
-
-    if (YjsEditor.connected(editor) && committed?.data.url === url && !committed.data.retry_local_url)
-      await handler.cleanup(id).catch(() => undefined);
+    // Keep recovery for history and unacknowledged remote persistence.
   } catch (error) {
     if (target()) {
       CustomEditor.setBlockData(editor, blockId, { upload_error: true, upload_error_code: imageUploadLimitCode(error) });

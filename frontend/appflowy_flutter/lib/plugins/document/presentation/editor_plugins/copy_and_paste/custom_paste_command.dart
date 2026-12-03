@@ -9,6 +9,8 @@ import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_p
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/paste_from_plain_text.dart';
 import 'package:appflowy/shared/clipboard_state.dart';
 import 'package:appflowy/startup/startup.dart';
+import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:appflowy/util/default_extensions.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -75,6 +77,12 @@ CommandShortcutEventHandler _pastePlainCommandHandler = (editorState) {
 };
 
 Future<void> doPaste(EditorState editorState) async {
+  if (!canReplaceClipboardSelection(editorState)) {
+    if (editorState.editable && !editorState.isDisposed) {
+      showToastNotification(message: 'notionUi.unsafeBlockSelection'.tr());
+    }
+    return;
+  }
   final snapshot = ClipboardSelectionSnapshot.capture(editorState);
   if (snapshot == null || !editorState.editable) return;
   final selection = snapshot.selection;
@@ -134,7 +142,12 @@ Future<void> doPaste(EditorState editorState) async {
       return;
     }
 
-    await editorState.deleteSelectionIfNeeded();
+    // Never delete text before an asynchronous image save. The supported
+    // image paste is a collapsed selection; leave unsupported ranges intact.
+    if (!selection.isCollapsed || !snapshot.isCurrent(editorState)) {
+      showToastNotification(message: 'notionUi.unsafeBlockSelection'.tr());
+      return;
+    }
     final result = await editorState.pasteImage(
       image.$1,
       image.$2!,
@@ -144,6 +157,8 @@ Future<void> doPaste(EditorState editorState) async {
     if (result) {
       return Log.info('Pasted image');
     }
+    // Do not reinterpret a failed image upload as an HTML/text mutation.
+    return;
   }
 
   if (html != null && html.isNotEmpty) {
@@ -238,6 +253,12 @@ Future<bool> _pasteAsLinkPreview(
 }
 
 Future<void> doPlainPaste(EditorState editorState) async {
+  if (!canReplaceClipboardSelection(editorState)) {
+    if (editorState.editable && !editorState.isDisposed) {
+      showToastNotification(message: 'notionUi.unsafeBlockSelection'.tr());
+    }
+    return;
+  }
   final snapshot = ClipboardSelectionSnapshot.capture(editorState);
   if (snapshot == null || !editorState.editable) return;
   final data = await getIt<ClipboardService>().getData();

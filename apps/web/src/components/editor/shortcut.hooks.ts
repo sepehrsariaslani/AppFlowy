@@ -1,4 +1,6 @@
 import { isHotkey } from 'is-hotkey';
+import { guardTextRange, writableBlockPath } from '@/components/editor/utils/structural-selection';
+import { pastePlainTextFromClipboard } from '@/components/editor/utils/paste-plain-text';
 import { KeyboardEvent, useCallback } from 'react';
 import { BasePoint, Editor, Element, NodeEntry, Path, Range, Text, Transforms } from 'slate';
 import { ReactEditor, useReadOnly } from 'slate-react';
@@ -49,7 +51,7 @@ export function useShortcuts(editor: ReactEditor) {
     (event: KeyboardEvent<HTMLDivElement>) => {
       const e = event.nativeEvent;
 
-      if ((event.target as HTMLElement).closest('[contenteditable="false"]')) return;
+      if (e.isComposing || (event.target as HTMLElement).closest('[contenteditable="false"]')) return;
       if (!readOnly && isHotkey('mod+shift+e', e)) {
         // Keyboard selection can reach the DOM before Slate's selectionchange
         // handler. Use the current browser range for this formatting command.
@@ -136,9 +138,10 @@ export function useShortcuts(editor: ReactEditor) {
           }
 
           case createHotkey(HOT_KEY_NAME.BACKSPACE)(e): {
-            const [node] = getBlockEntry(yjsEditor) as NodeEntry<Element>;
+            const entry = getBlockEntry(yjsEditor);
 
-            if (!node) return;
+            if (!entry || readOnly || !writableBlockPath(yjsEditor, entry)) return;
+            const [node] = entry;
             const type = node.type as BlockType;
 
             if (type !== BlockType.Paragraph) {
@@ -151,7 +154,8 @@ export function useShortcuts(editor: ReactEditor) {
             if (
               editor.children.length > 1 &&
               (editor.children[0] as Element).blockId === node.blockId &&
-              currentLineText === ''
+              currentLineText === '' &&
+              node.children.length === 1
             ) {
               CustomEditor.deleteBlock(yjsEditor, node.blockId as string);
             }
@@ -298,7 +302,7 @@ export function useShortcuts(editor: ReactEditor) {
             break;
           }
 
-          CustomEditor.tabEvent(yjsEditor, e);
+          if (guardTextRange(yjsEditor, selection)) CustomEditor.tabEvent(yjsEditor, e);
           break;
         /**
          * Outdent block: Shift+Tab
@@ -314,7 +318,7 @@ export function useShortcuts(editor: ReactEditor) {
             break;
           }
 
-          CustomEditor.tabEvent(yjsEditor, e);
+          if (guardTextRange(yjsEditor, selection)) CustomEditor.tabEvent(yjsEditor, e);
           break;
         /**
          * Split block: Enter
@@ -432,9 +436,7 @@ export function useShortcuts(editor: ReactEditor) {
          */
         case createHotkey(HOT_KEY_NAME.PASTE_PLAIN_TEXT)(e):
           event.preventDefault();
-          void navigator.clipboard.readText().then((text) => {
-            CustomEditor.pastedText(yjsEditor, text);
-          });
+          void pastePlainTextFromClipboard(yjsEditor, () => navigator.clipboard.readText());
           break;
         /**
          * Scroll to top: control+ Home

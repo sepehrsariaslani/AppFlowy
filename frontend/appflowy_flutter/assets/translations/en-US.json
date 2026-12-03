@@ -175,7 +175,8 @@
     "syncedBlockEditInvalid": "Only a single plain-text paragraph without line breaks is supported.",
     "syncedBlockEditUnavailable": "The page or edit access changed. Copy your draft and try again.",
     "syncedBlockEditConflict": "The source or synced reference changed. Copy your draft and reopen the editor to review the latest version.",
-    "syncedBlockEditNotVerified": "The editor changed, but saving could not be verified. Keep your draft and check the page."
+    "syncedBlockEditNotVerified": "The editor changed, but saving could not be verified. Keep your draft and check the page.",
+    "unsafeBlockSelection": "This selection cannot be edited safely. Select contiguous sibling text blocks or edit separately."
   },
   "appName": "AppFlowy",
   "defaultUsername": "Me",

@@ -63,6 +63,7 @@ Future<bool> cutCurrentSelection(
   final blocks = snapshot.type == SelectionType.block || selection.isCollapsed;
   final nodes = ClipboardSelectionSnapshot.selectedNodes(state, selection);
   if (blocks && buildSiblingDeletion(state, nodes) == null) return false;
+  if (!blocks && !canReplaceClipboardSelection(state)) return false;
   final data = buildNotionClipboardData(state, isCut: true);
   if (data == null || !await write(data)) return false;
 
@@ -75,6 +76,7 @@ Future<bool> cutCurrentSelection(
     onBeforeDelete?.call();
     sealEditorHistory(state);
     await state.apply(transaction, skipHistoryDebounce: true);
+    sealEditorHistory(state);
   } else {
     onBeforeDelete?.call();
     await state.deleteSelection(selection);
