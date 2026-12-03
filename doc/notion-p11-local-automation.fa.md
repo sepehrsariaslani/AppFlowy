@@ -37,3 +37,9 @@
 ## رگرسیون مسیر واقعی و محدودیت history
 
 - `tests/database/automation_test.rs`: سه سناریوی native EventBuilder برای AND/OR و چند action و readback، invalid target بدون تغییر، replay و payload conflict؛ تعریف غیرفعال/فعال و trigger واقعی/no-op/disable و provenance و stale CAS؛ scope owner غلط و view lock. تست‌ها هنوز اجرا نشده‌اند. برای اجرا: `cd frontend/rust-lib && cargo test -p flowy-database2 --test main automation_`؛ تست واحد `cargo test -p flowy-database2 --lib automation`. Flutter/Rust/codegen در محیط این نوبت نصب نبودند. محدودیت history در UI روشن است و disable در سقف history مجاز می‌ماند؛ شمارش directory ناقص rule store اصلاح شد. هیچ ادعای QA یا parity کامل نیست.
+
+## شرط اختیاری صریح
+
+- ۳ دسامبر — P11.01/02: حالت صریح بدون شرط اضافی (kind: always) در تعریف v2، قواعد ذخیره‌شده و builder مشترک Flutter اضافه شد. شرط تهی، ترکیب Always با شرط دیگر و OR با Always رد می‌شوند؛ مجوز، journal، تأیید فعال‌سازی، اعتبارسنجی هدف و عدم recursion حفظ شدند. دو آزمون واحد و یک آزمون EventBuilder افزوده شد؛ تست، codegen، build و QA اجرا نشده‌اند. نسخه‌های قدیمی شرط جدید را نمی‌خوانند (fail-closed). scheduler، outbox، server ACL و Web همچنان بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- انتخاب بدون شرط اضافی در UI به یک شرط `{"kind":"always"}` و mode `all` تبدیل می‌شود؛ لیست تهی یا نوع ناشناخته معادل آن نیست. مسیر native واقعی دستی و direct edit از همان preflight و journal استفاده می‌کند. قرارداد v1 اجرای دستی تغییر نکرده است. فایل‌های تغییرکرده: automation.rs، automation_rules.rs، manager.rs، database_editor.rs، automation_test.rs، local_automation_dialog.dart و ترجمه‌های fa/en-US. بررسی ایستای anchor و JSON و تعداد خطوط CSV انجام شد؛ compile و اجرای تست در این مسیر انجام نشد. قدم بعد: outbox پایدار با مجوز تازه و زمان‌بندی server پس از بررسی deployment.

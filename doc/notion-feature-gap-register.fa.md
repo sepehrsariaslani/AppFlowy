@@ -820,3 +820,5 @@
 - ۳ دسامبر — P11: انتخاب محرک تغییر مستقیم Checkbox در UI desktop/mobile و تأیید enable جدا و disable؛ قاعدهٔ خودکار فقط به native UpdateCell مستقیم وصل است و manual dispatch ندارد. محدودیت foreground/نبود delivery پایدار روشن است؛ codegen و QA، sync/bulk/import و scheduler و Cloud/Web همچنان بازند. [جزئیات](notion-p11-local-automation.fa.md).
 
 - ۳ دسامبر — P11: سه تست integration مسیر EventBuilder برای تغییر واقعی چند action، replay، trigger/no-op/disable، scope و lock اضافه شد؛ سقف journal و directory ناقص کنترل شدند. تست‌ها اجرا نشده و codegen/build/QA، outbox و scheduler و Cloud/Web بازند. [جزئیات](notion-p11-local-automation.fa.md).
+
+- ۳ دسامبر — P11.01/02: حالت صریح بدون شرط اضافی (kind: always) در تعریف v2، قواعد ذخیره‌شده و builder مشترک Flutter اضافه شد. شرط تهی، ترکیب Always با شرط دیگر و OR با Always رد می‌شوند؛ مجوز، journal، تأیید فعال‌سازی، اعتبارسنجی هدف و عدم recursion حفظ شدند. دو آزمون واحد و یک آزمون EventBuilder افزوده شد؛ تست، codegen، build و QA اجرا نشده‌اند. نسخه‌های قدیمی شرط جدید را نمی‌خوانند (fail-closed). scheduler، outbox، server ACL و Web همچنان بازند. [جزئیات](notion-p11-local-automation.fa.md).

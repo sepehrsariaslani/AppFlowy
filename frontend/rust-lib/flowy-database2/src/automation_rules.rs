@@ -41,6 +41,7 @@ impl SavedAutomationRule {
       && !self.name.trim().is_empty() && self.name == self.name.trim()
       && self.name.chars().count() <= 80 && !self.name.chars().any(char::is_control)
       && self.trigger.valid() && valid_steps(&self.conditions, &self.actions)
+      && (!self.conditions.contains(&AutomationCondition::Always) || self.condition_mode == ConditionMode::All)
   }
   fn same_plan(&self, other: &Self) -> bool {
     self.name == other.name && self.trigger == other.trigger
@@ -243,6 +244,26 @@ mod tests {
     assert!(store.list().is_err());
     fs::remove_dir_all(root).unwrap();
   }
+  #[test]
+  fn unconditional_rule_is_explicit_and_survives_reopen() {
+    let root = temp();
+    let mut rule = draft();
+    let store = RuleStore::new(&root, rule.scope.clone()).unwrap();
+    rule.conditions.clear();
+    assert!(store.save(rule.clone()).is_err());
+    rule.conditions.push(AutomationCondition::Always);
+    rule.condition_mode = ConditionMode::Any;
+    assert!(store.save(rule.clone()).is_err());
+    rule.condition_mode = ConditionMode::All;
+    let mut saved = store.save(rule).unwrap();
+    saved.enabled = true;
+    let saved = store.save(saved).unwrap();
+    let reopened = RuleStore::new(&root, saved.scope.clone()).unwrap();
+    let definition = reopened.get(&saved.rule_id).unwrap().unwrap().definition(id(10)).unwrap();
+    assert_eq!(definition.condition, AutomationCondition::Always);
+    fs::remove_dir_all(root).unwrap();
+  }
+
   #[test]
   fn cross_scope_and_unsupported_trigger_are_rejected() {
     let root = temp();

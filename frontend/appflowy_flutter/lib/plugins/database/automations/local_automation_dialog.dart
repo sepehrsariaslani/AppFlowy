@@ -150,11 +150,17 @@ class _Rule {
       }
       triggerStep = _Step(step['field_id'] as String, step['checked'] as bool);
     }
-    final conditions = (json['conditions'] as List)
+    final rawConditions = json['conditions'] as List;
+    final always = rawConditions.length == 1 &&
+        rawConditions.first is Map<String, dynamic> &&
+        (rawConditions.first as Map<String, dynamic>).length == 1 &&
+        rawConditions.first['kind'] == 'always';
+    if (always && json['condition_mode'] != 'all') throw const FormatException();
+    final conditions = always ? <_Step>[] : rawConditions
         .map((step) => _Step.fromJson(step, 'checkbox_equals')).toList();
     final actions = (json['actions'] as List)
         .map((step) => _Step.fromJson(step, 'set_checkbox')).toList();
-    if (conditions.isEmpty || actions.isEmpty || conditions.length > 8 ||
+    if ((!always && conditions.isEmpty) || actions.isEmpty || conditions.length > 8 ||
         actions.length > 8 || (json['revision'] as int) <= 0) {
       throw const FormatException();
     }
@@ -163,7 +169,7 @@ class _Rule {
       revision: json['revision'] as int,
       name: json['name'] as String,
       enabled: json['enabled'] as bool,
-      mode: json['condition_mode'] as String,
+      mode: always ? 'always' : json['condition_mode'] as String,
       triggerStep: triggerStep,
       conditions: conditions,
       actions: actions,
@@ -289,7 +295,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       return ids.isNotEmpty && ids.length <= 8 && ids.toSet().length == ids.length &&
           ids.every((id) => id != null && known.contains(id));
     }
-    return validList(_conditions) && validList(_actions) &&
+    return (_mode == 'always' ? _conditions.isEmpty : validList(_conditions)) && validList(_actions) &&
         (!_automatic || known.contains(_triggerStep.fieldId));
   }
 
@@ -311,6 +317,12 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     _confirmed = false;
     _notice = null;
   });
+
+  List<Map<String, Object>> _conditionPayload() => _mode == 'always'
+      ? [<String, Object>{'kind': 'always'}]
+      : _conditions.map((step) => step.json('checkbox_equals')).toList();
+
+  String get _nativeMode => _mode == 'always' ? 'all' : _mode;
 
   bool _historyFull(_Prepared data) => (_newHistory ?? data.history).length >= 500;
 
@@ -354,8 +366,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       'trigger': _automatic
           ? {'checkbox_changed': {'field_id': _triggerStep.fieldId!, 'checked': _triggerStep.checked}}
           : 'manual',
-      'condition_mode': _mode,
-      'conditions': _conditions.map((step) => step.json('checkbox_equals')).toList(),
+      'condition_mode': _nativeMode,
+      'conditions': _conditionPayload(),
       'actions': _actions.map((step) => step.json('set_checkbox')).toList(),
     };
     setState(() {
@@ -432,7 +444,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
   Future<void> _run(_Prepared data) async {
     if (!_canRun(data)) return;
     final selected = _selected;
-    final conditions = _conditions.map((step) => step.json('checkbox_equals')).toList();
+    final conditions = _conditionPayload();
     final actions = _actions.map((step) => step.json('set_checkbox')).toList();
     setState(() {
       _submitted = true;
@@ -454,7 +466,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
           'scope': data.scope,
           'enabled': true,
           'trigger': 'manual',
-          'condition_mode': _mode,
+          'condition_mode': _nativeMode,
           'condition': conditions.first,
           'action': actions.first,
           'additional_conditions': conditions.skip(1).toList(),
@@ -681,11 +693,23 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
           items: [
             DropdownMenuItem(value: 'all', child: Text('databaseAutomation.matchAll'.tr())),
             DropdownMenuItem(value: 'any', child: Text('databaseAutomation.matchAny'.tr())),
+            DropdownMenuItem(value: 'always', child: Text('databaseAutomation.matchAlways'.tr())),
           ],
-          onChanged: _locked ? null : (mode) => _changed(() => _mode = mode ?? 'all'),
+          onChanged: _locked ? null : (mode) => _changed(() {
+            if (mode == 'always') {
+              _conditions = [];
+            } else if (_mode == 'always') {
+              _conditions = [const _Step(null, true)];
+            }
+            _mode = mode ?? 'all';
+          }),
         ),
         const SizedBox(height: 8),
-        _steps(data, condition: true),
+        if (_mode == 'always')
+          Text('databaseAutomation.alwaysNote'.tr(),
+              style: TextStyle(color: colors.onSurfaceVariant))
+        else
+          _steps(data, condition: true),
         const Divider(),
         Text('databaseAutomation.action'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),

@@ -1281,12 +1281,16 @@ impl DatabaseEditor {
       if !database.contains_row(&scope.view_id, &row_id) { return RunStatus::Rejected; }
       let mut results = Vec::new();
       for condition in definition.conditions() {
-        let AutomationCondition::CheckboxEquals { field_id, checked } = condition;
-        let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
-        if FieldType::from(field.field_type) != FieldType::Checkbox { return RunStatus::Rejected; }
-        let cell = database.get_cell(field_id, &row_id).await.cell;
-        let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
-        results.push(actual == *checked);
+        match condition {
+          AutomationCondition::Always => results.push(true),
+          AutomationCondition::CheckboxEquals { field_id, checked } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::Checkbox { return RunStatus::Rejected; }
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+            results.push(actual == *checked);
+          },
+        }
       }
       let condition_met = match definition.condition_mode {
         ConditionMode::All => results.iter().all(|result| *result),

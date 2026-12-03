@@ -159,8 +159,11 @@ impl DatabaseManager {
     if rule.enabled {
       let db = editor.database.read().await;
       let valid = rule.conditions.iter().all(|condition| {
-        let AutomationCondition::CheckboxEquals { field_id, .. } = condition;
-        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)
+        match condition {
+          AutomationCondition::Always => true,
+          AutomationCondition::CheckboxEquals { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+        }
       }) && rule.actions.iter().all(|action| {
         let AutomationAction::SetCheckbox { field_id, .. } = action;
         db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)

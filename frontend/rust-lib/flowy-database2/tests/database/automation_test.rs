@@ -188,3 +188,41 @@ async fn automation_rejects_wrong_owner_and_locked_view() {
   assert!(!checked(&test, &scope, &field).await);
   assert!(history(&test, &scope).await.is_empty());
 }
+
+#[tokio::test]
+async fn automation_unconditional_manual_and_direct_edit_use_real_cells() {
+  let test = DatabaseEditorTest::new_grid().await;
+  let scope = scope(&test).await;
+  let trigger = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  let target = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  edit(&test, &scope, &trigger, false).await;
+  edit(&test, &scope, &target, false).await;
+  let mut plan = manual(&scope, json!({"kind":"always"}), action(&target, true));
+  plan["condition_mode"] = json!("any");
+  assert!(run(&test, &plan).await.is_err());
+  assert!(!checked(&test, &scope, &target).await);
+  plan["condition_mode"] = json!("all");
+  assert_eq!(run(&test, &plan).await.unwrap().status, "accepted");
+  assert!(checked(&test, &scope, &target).await);
+  edit(&test, &scope, &target, false).await;
+  let draft = json!({
+    "schema_version":1,"rule_id":Uuid::new_v4().to_string(),"revision":0,
+    "scope":scope,"name":"Unconditional edit","enabled":false,
+    "trigger":{"checkbox_changed":{"field_id":trigger,"checked":true}},
+    "condition_mode":"all","conditions":[{"kind":"always"}],
+    "actions":[action(&target,true)]
+  });
+  let mut enabled = save(&test, &draft).await.unwrap();
+  enabled["enabled"] = json!(true);
+  let mut enabled = save(&test, &enabled).await.unwrap();
+  edit(&test, &scope, &trigger, true).await;
+  assert!(checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 2);
+  enabled["enabled"] = json!(false);
+  save(&test, &enabled).await.unwrap();
+  edit(&test, &scope, &target, false).await;
+  edit(&test, &scope, &trigger, false).await;
+  edit(&test, &scope, &trigger, true).await;
+  assert!(!checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 2);
+}

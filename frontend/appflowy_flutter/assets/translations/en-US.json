@@ -4685,6 +4685,8 @@
     "conditionMode": "Match conditions",
     "matchAll": "All conditions (AND)",
     "matchAny": "Any condition (OR)",
+    "matchAlways": "No additional condition",
+    "alwaysNote": "When the trigger occurs, actions run without an additional condition. Access and target validation still apply.",
     "missingProperty": "Property was removed or changed type.",
     "removeStep": "Remove step",
     "addCondition": "Add condition",

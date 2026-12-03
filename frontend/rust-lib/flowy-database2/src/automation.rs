@@ -74,6 +74,8 @@ impl AutomationTrigger {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AutomationCondition {
+  /// Explicit unconditional execution; never infer it from missing conditions.
+  Always,
   CheckboxEquals { field_id: String, checked: bool },
 }
 
@@ -104,17 +106,25 @@ pub(crate) fn valid_steps<'a>(
 ) -> bool {
   let mut condition_ids = std::collections::HashSet::new();
   let mut action_ids = std::collections::HashSet::new();
+  let mut unconditional = false;
   for condition in conditions {
-    let AutomationCondition::CheckboxEquals { field_id, .. } = condition;
-    if !field_id_valid(field_id) || !condition_ids.insert(field_id.as_str())
-      || condition_ids.len() > MAX_STEPS { return false; }
+    match condition {
+      AutomationCondition::Always => {
+        if unconditional || !condition_ids.is_empty() { return false; }
+        unconditional = true;
+      },
+      AutomationCondition::CheckboxEquals { field_id, .. } => {
+        if unconditional || !field_id_valid(field_id) || !condition_ids.insert(field_id.as_str())
+          || condition_ids.len() > MAX_STEPS { return false; }
+      },
+    }
   }
   for action in actions {
     let AutomationAction::SetCheckbox { field_id, .. } = action;
     if !field_id_valid(field_id) || !action_ids.insert(field_id.as_str())
       || action_ids.len() > MAX_STEPS { return false; }
   }
-  !condition_ids.is_empty() && !action_ids.is_empty()
+  (unconditional || !condition_ids.is_empty()) && !action_ids.is_empty()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,7 +168,8 @@ impl LocalAutomationDefinition {
     let version_ok = match self.version {
       VERSION => self.additional_conditions.is_empty()
         && self.additional_actions.is_empty() && self.condition_mode == ConditionMode::All
-        && self.source_rule.is_none() && self.trigger == AutomationTrigger::Manual,
+        && self.source_rule.is_none() && self.trigger == AutomationTrigger::Manual
+        && self.condition != AutomationCondition::Always,
       PLAN_VERSION => self.source_rule.as_ref().map_or(
         self.trigger == AutomationTrigger::Manual,
         |origin| canonical_uuid(&origin.rule_id) && origin.revision > 0),
@@ -166,6 +177,7 @@ impl LocalAutomationDefinition {
     };
     version_ok && self.enabled && canonical_uuid(&self.run_id)
       && self.scope.valid() && self.trigger.valid() && valid_steps(self.conditions(), self.actions())
+      && (self.condition != AutomationCondition::Always || self.condition_mode == ConditionMode::All)
   }
 }
 
@@ -453,6 +465,27 @@ mod tests {
     definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
     assert!(definition.valid());
     assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());
+  }
+
+  #[test]
+  fn unconditional_requires_explicit_v2_and_cannot_mix_conditions() {
+    let mut definition = rule();
+    definition.condition = AutomationCondition::Always;
+    assert!(!definition.valid());
+    definition.version = 2;
+    assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_some());
+    definition.condition_mode = ConditionMode::Any;
+    assert!(!definition.valid());
+    definition.condition_mode = ConditionMode::All;
+    definition.additional_conditions.push(AutomationCondition::Always);
+    assert!(!definition.valid());
+    definition.additional_conditions = vec![AutomationCondition::CheckboxEquals {
+      field_id: "check1".into(), checked: true,
+    }];
+    assert!(!definition.valid());
+    definition.condition = definition.additional_conditions[0].clone();
+    definition.additional_conditions = vec![AutomationCondition::Always];
+    assert!(!definition.valid());
   }
 
   #[test]
