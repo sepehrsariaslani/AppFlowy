@@ -716,6 +716,13 @@ class LocalAgentRuntime {
     final seenApprovalIds = <String>{};
     final approvedToolCalls = <String, LocalAgentMcpApproval>{};
     while (true) {
+      final items = response.json!['output'];
+      if (!approvedPublicWebSearch && items is List &&
+          items.whereType<Map>().any((item) => item['type'] == 'web_search_call')) {
+        // Unexpected external search is not an authorized result.
+        return LocalAgentRunResult(operationId: operationId,
+          status: LocalAgentRunStatus.uncertain, inspectBeforeNextRun: true);
+      }
       if (!localAgentObservedCallsMatch(response.json!, approvedToolCalls, grants)) {
         return LocalAgentRunResult(operationId: operationId,
           status: LocalAgentRunStatus.uncertain,

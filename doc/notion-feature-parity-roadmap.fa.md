@@ -983,3 +983,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### ۳ دسامبر ۲۰۲۶ — P13: فیلتر دامنه در پژوهش عمومی
 - حداکثر ۱۰ hostname صریح و نرمال‌شده، بدون scheme/port/IP/wildcard، به `web_search.filters.allowed_domains` واقعی متصل شد؛ ارجاع خارج از دامنه یا زیردامنهٔ مجاز رد می‌شود، نه با تطبیق suffix ناامن. ورودی fa/en و تغییر رضایت اضافه شد. دو تست فیلتر و payload افزوده و fixture تست انتقال فارسی به خروجی استاندارد Responses اصلاح شد. وضعیت CSV با واژگان استاندارد ناتمام هماهنگ شد. این فیلتر کنترل client/provider است و تضمین عدم fetch بیرونی نیست. JSON parse و بررسی ایستا انجام شد؛ تست، analyze، build و provider واقعی بازند.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: کپی پژوهش همراه ارجاع و رد ابزار نامنتظره
+- پاسخ بازبینی‌شده با شمارهٔ ارجاع درون متن و URL واقعی هر منبع، فقط با کلیک کاربر و کنترل account/workspace به clipboard کپی می‌شود. هیچ ذخیرهٔ history/document یا fetch منبع انجام نمی‌شود. runtime اجرای عادی بدون opt-in در صورت مشاهدهٔ web_search_call نامنتظره نتیجه را uncertain و نیازمند بررسی اعلام می‌کند؛ این rollback عمل provider نیست. دو تست اضافه و تست privacy مستقل از خطای مجوز اصلاح شد. fa/en و بررسی JSON انجام شد؛ تست، analyze، build و provider/UI QA اجرا نشده‌اند.

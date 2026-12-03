@@ -1,5 +1,8 @@
 {
   "agentWeb": {
+    "copyWithSources": "Copy answer with sources",
+    "copied": "Answer and sources copied.",
+    "copyFailed": "Could not copy the answer.",
     "domains": "Allowed domains (optional)",
     "domainsHint": "Up to 10 hostnames without a scheme, separated by commas. Blank searches the public web.",
     "invalidDomains": "Domains are invalid or duplicated.",

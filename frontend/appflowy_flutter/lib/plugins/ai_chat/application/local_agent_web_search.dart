@@ -112,3 +112,29 @@ LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response, {
   citations.sort((a, b) => a.end.compareTo(b.end));
   return LocalAgentWebAnswer(text, citations);
 }
+
+/// Preserve the citation numbers and destination URLs when the user explicitly
+/// copies a reviewed response. This does not fetch or persist any source.
+String exportLocalAgentWebAnswer(LocalAgentWebAnswer answer, {
+  required String sourcesLabel,
+}) {
+  final buffer = StringBuffer();
+  var cursor = 0;
+  for (var index = 0; index < answer.citations.length; index++) {
+    final citation = answer.citations[index];
+    if (citation.end < cursor || citation.end > answer.text.length) {
+      throw const FormatException('Invalid citation range');
+    }
+    buffer.write(answer.text.substring(cursor, citation.end));
+    buffer.write(' [${index + 1}]');
+    cursor = citation.end;
+  }
+  buffer.write(answer.text.substring(cursor));
+  buffer.write('\n\n$sourcesLabel\n');
+  for (var index = 0; index < answer.citations.length; index++) {
+    final citation = answer.citations[index];
+    // The full URL is authoritative; titles are untrusted metadata.
+    buffer.writeln('[${index + 1}] ${citation.url}');
+  }
+  return buffer.toString();
+}

@@ -62,6 +62,29 @@ void main() {
     expect(result.webAnswer?.citations.length, 1);
   });
 
+  test('copy preserves inline citation numbers and full source URL', () {
+    final answer = parseLocalAgentWebAnswer(response());
+    final copied = exportLocalAgentWebAnswer(answer, sourcesLabel: 'منابع');
+    expect(copied, contains('😀س [1] فارسی'));
+    expect(copied, contains('منابع\n[1] https://example.com/article'));
+  });
+
+  test('ordinary runs reject an unexpected external search response', () async {
+    final result = await LocalAgentRuntime(clientFactory: () => MockClient((req) async {
+      final body = jsonDecode(req.body) as Map;
+      expect(body.containsKey('tools'), isFalse);
+      return http.Response.bytes(utf8.encode(jsonEncode(response())), 200);
+    })).run(
+      agent: const LocalAgentDefinition(id: 'a', name: 'a', instructions: 'test', model: 'test'),
+      cancellation: LocalAgentRunCancellation(), apiKey: 'test-only',
+      task: 'test', includeDocument: false, documentText: '',
+      mcpAuthorization: '', approveMcpCall: (_) async => false,
+    );
+    expect(result.status, LocalAgentRunStatus.uncertain);
+    expect(result.inspectBeforeNextRun, isTrue);
+    expect(result.text, isEmpty);
+  });
+
   test('domain filters reject malformed values and suffix spoofing', () {
     expect(parseLocalAgentSearchDomains(' Example.com, NEWS.example.org '),
       ['example.com', 'news.example.org']);
@@ -88,10 +111,10 @@ void main() {
   });
 
   test('private context or revoked authorization never reaches search provider', () async {
-    for (final document in [true, false]) {
+    for (final (document, allowed) in [(true, true), (false, false)]) {
       final result = await run(MockClient((_) async {
         fail('Unexpected HTTP request');
-      }), document: document, allowed: false);
+      }), document: document, allowed: allowed);
       expect(result.status, isNot(LocalAgentRunStatus.completed));
     }
   });

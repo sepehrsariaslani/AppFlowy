@@ -7,6 +7,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -73,6 +74,21 @@ class _WebSearchState extends State<LocalAgentWebSearchDialog> {
     _consent = false;
     _clearAnswer();
   });
+
+  Future<void> _copyAnswer(LocalAgentWebAnswer answer) async {
+    if (!await _authorized() || !mounted || !identical(answer, _answer)) return;
+    try {
+      final text = exportLocalAgentWebAnswer(answer, sourcesLabel: 'agentWeb.sources'.tr());
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted && identical(answer, _answer)) {
+        setState(() => _status = 'agentWeb.copied');
+      }
+    } catch (_) {
+      if (mounted && identical(answer, _answer)) {
+        setState(() => _status = 'agentWeb.copyFailed');
+      }
+    }
+  }
 
   Future<void> _openSource(LocalAgentWebCitation citation) async {
     if (!await _authorized() || !mounted) return;
@@ -217,6 +233,10 @@ class _WebSearchState extends State<LocalAgentWebSearchDialog> {
               if (answer != null) ...[
                 const Divider(),
                 SelectableText.rich(_answerSpan(answer, colors.primary)),
+                Align(alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(onPressed: () => _copyAnswer(answer),
+                    icon: const Icon(Icons.copy_outlined),
+                    label: Text('agentWeb.copyWithSources'.tr()))),
                 const Divider(),
                 Text('agentWeb.sources'.tr(), style: Theme.of(context).textTheme.titleSmall),
                 for (var i = 0; i < answer.citations.length; i++)
