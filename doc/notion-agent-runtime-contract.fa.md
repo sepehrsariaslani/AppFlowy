@@ -108,3 +108,7 @@
 
 ### ۳ دسامبر ۲۰۲۶ — P13: زیرساخت جست‌وجوی عمومی عامل
 - Responses API با ابزار واقعی `web_search` و `store:false` فقط در opt-in مستقل و با guard مجوز فعال می‌شود؛ ترکیب با سند، حافظه، skill و MCP ممنوع است. parser پاسخ completed و web_search_call واقعی و annotation معتبر URL را الزام می‌کند؛ متن بدون منبع یا range نامعتبر به‌عنوان پژوهش مستند پذیرفته نمی‌شود. سقف متن ۳۰هزار و ۱۰۰ ارجاع؛ چهار تست رگرسیون افزوده شد. مرجع https://developers.openai.com/api/docs/guides/tools-web-search?api-mode=responses . در این کامیت هنوز مصرف UI ندارد؛ گام بعد اتصال پنجرهٔ پژوهش عمومی و ارجاع clickable. اجرای تست/analyze/build/provider انجام نشده است.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: پنجرهٔ پژوهش عمومی و منابع
+- Runner به پنجرهٔ واقعی `LocalAgentWebSearchDialog` وصل شد؛ task عمومی جداگانه با مدل انتخابی و کلید موقت و رضایت مستقل ارسال می‌شود. متن سند، دستور خصوصی Agent، Skill، Memory و MCP ارسال نمی‌شوند؛ متن و ارجاع‌ها در history/document ذخیره نمی‌شوند. ارجاعات provider در جایگاه متن و فهرست منابع clickable هستند؛ بازکردن URL با تأیید و نمایش مقصد انجام می‌شود. حساب/workspace پیش از درخواست و پیش از نمایش/بازکردن منبع بررسی می‌شوند. نسخهٔ Web و Cloud runtime مستقل ندارند؛ این قابلیت BYOK native و partial است. fa/en و inventory به‌روز شدند؛ JSON parse و anchor/static review انجام شد؛ تست، analyze، build و provider/UI QA اجرا نشده‌اند.

@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/ai_chat/application/local_agent_connections.dar
 import 'package:appflowy/plugins/ai_chat/application/local_agent_skill_service.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_skill_picker.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_pipeline_dialog.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_web_search_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_connections_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
@@ -418,6 +419,29 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _insertStatusKey = null;
       _insertAccepted = false;
     });
+  }
+
+  Future<void> _openPublicResearch() async {
+    if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
+        kIsWeb || !_isCurrentWorkspace()) return;
+    final accountId = _dialogAccountId;
+    if (accountId == null) return;
+    setState(() {
+      _busy = true;
+      _confirmDataDisclosure = false;
+    });
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LocalAgentWebSearchDialog(
+          accountId: accountId, workspaceId: widget.workspaceId,
+          initialModel: _model.text.trim(), stillValid: _isCurrentWorkspace,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _openPipeline() async {
@@ -1867,6 +1891,18 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                           icon: const Icon(Icons.account_tree_outlined),
                           label: Text('agentPipeline.title'.tr()),
                         )),
+                    if (!kIsWeb)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || _historyMutationBusy ||
+                                  _runIsUncertain || _insertIsUncertain ||
+                                  !_isCurrentWorkspace()
+                              ? null : _openPublicResearch,
+                          icon: const Icon(Icons.travel_explore),
+                          label: Text('agentWeb.title'.tr()),
+                        ),
+                      ),
                     SizedBox(height: spacing.s),
                     Row(
                       children: [

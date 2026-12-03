@@ -1,4 +1,18 @@
 {
+  "agentWeb": {
+    "title": "Public web research",
+    "hint": "Only the public question you type here is sent for web research. Document text, agent instructions, skills, memory and connections are not included. Do not enter private information. Search and citations are not saved to history or inserted into a document.",
+    "consent": "I approve sending this public question to OpenAI and its web search service.",
+    "run": "Search the web",
+    "inputsRequired": "Enter a public question, model and API key.",
+    "ready": "Research response with provider citations is ready.",
+    "noAnswer": "No verified cited response was returned. Check model support, access and billing.",
+    "uncertain": "The request outcome is uncertain. Check provider usage before starting another search.",
+    "sources": "Sources",
+    "openSource": "Open this external source?",
+    "open": "Open",
+    "linkFailed": "Could not open this source."
+  },
   "notionUi": {
     "chatSaveUncertain": "The result is uncertain and the page may have changed. Check the page before trying again.",
     "chatSaveAccepted": "The document accepted the insert request. Check the page; local persistence and sync are not confirmed.",
