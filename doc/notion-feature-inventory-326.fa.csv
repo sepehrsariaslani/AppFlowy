@@ -86,7 +86,7 @@ Dashboard widgets,D,ناتمام یا فقط بخشی,حداکثر ۸ کارت �
 Data loss prevention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data residency,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data retention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Database automations,D,ناتمام یا فقط بخشی,قواعد محلی ذخیره‌شده نسخه‌دار و چندشرط/action Checkbox؛ native direct Checkbox edit trigger بدون recursion و UI تأیید enable و disable؛ delivery پایدار و scheduler و Cloud/Web و QA بازند.
+Database automations,D,ناتمام یا فقط بخشی,قواعد محلی ذخیره‌شده نسخه‌دار و چندشرط/action Checkbox؛ native direct Checkbox (جهت مشخص یا هر تغییر) و RichText edit trigger بدون recursion و UI تأیید enable و disable؛ delivery پایدار و scheduler و Cloud/Web و QA بازند.
 Database events,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Database export to CSV,D,موجود/معادل در کد,گزینهٔ CSV در Share از export backend استفاده می‌کند؛ runtime/QA پلتفرم هنوز لازم است.
 Database performance optimization,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

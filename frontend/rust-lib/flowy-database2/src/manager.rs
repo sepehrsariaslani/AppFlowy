@@ -170,8 +170,10 @@ impl DatabaseManager {
       });
       let trigger_valid = match &rule.trigger {
         AutomationTrigger::Manual => true,
-        AutomationTrigger::CheckboxChanged { field_id, .. } =>
+        AutomationTrigger::CheckboxChanged { field_id, .. } | AutomationTrigger::CheckboxToggled { field_id } =>
           db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+        AutomationTrigger::TextChanged { field_id } =>
+          db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::RichText),
       };
       if !valid || !trigger_valid { return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams)); }
     }
@@ -216,7 +218,7 @@ impl DatabaseManager {
   }
 
   /// Preserve the normal editor path except when an enabled rule explicitly
-  /// listens to this checkbox in this local row/view. Automatic writes use a
+  /// listens to this property in this local row/view. Automatic writes use a
   /// separate native path and never recursively dispatch direct-edit triggers.
   /// This is foreground delivery, not a durable event outbox.
   pub(crate) async fn update_cell_with_local_automation(
@@ -228,11 +230,16 @@ impl DatabaseManager {
     let row = RowId::from(row_id.to_owned());
     let ordinary = || editor.update_cell_with_changeset(
       view_id, &row, field_id, BoxAny::new(changeset.clone()));
-    // Only canonical checkbox changes from the direct UI event can trigger.
-    if !matches!(changeset.as_str(), "Yes" | "No")
-      || !editor.get_field(field_id).await.is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox) {
-      return ordinary().await;
-    }
+    // Limit automatic execution to supported direct edits. The text itself
+    // remains in the cell editor and is never part of a run definition.
+    let Some(field) = editor.get_field(field_id).await else { return ordinary().await; };
+    let field_type = FieldType::from(field.field_type);
+    let supported = match field_type {
+      FieldType::Checkbox => matches!(changeset.as_str(), "Yes" | "No"),
+      FieldType::RichText => true,
+      _ => false,
+    };
+    if !supported { return ordinary().await; }
     let (Ok(uid), Ok(workspace)) = (self.user.user_id(), self.user.workspace_id()) else {
       return ordinary().await;
     };
@@ -255,19 +262,38 @@ impl DatabaseManager {
         return ordinary().await;
       },
     };
-    let candidates: Vec<_> = rules.into_iter().filter(|rule|
-      rule.enabled && matches!(&rule.trigger,
-        AutomationTrigger::CheckboxChanged { field_id: target, .. } if target == field_id)
-    ).collect();
+    let candidates: Vec<_> = rules.into_iter().filter(|rule| {
+      rule.enabled && match &rule.trigger {
+        AutomationTrigger::CheckboxChanged { field_id: target, .. }
+        | AutomationTrigger::CheckboxToggled { field_id: target } =>
+          field_type == FieldType::Checkbox && target == field_id,
+        AutomationTrigger::TextChanged { field_id: target } =>
+          field_type == FieldType::RichText && target == field_id,
+        AutomationTrigger::Manual => false,
+      }
+    }).collect();
     if candidates.is_empty() { return ordinary().await; }
 
-    let desired = changeset == "Yes";
-    let transition = editor.apply_direct_checkbox_edit(&scope, field_id, desired).await?;
-    let Some((before, after)) = transition else { return Ok(()); };
+    let (transition, text_changed) = match field_type {
+      FieldType::Checkbox => (
+        editor.apply_direct_checkbox_edit(&scope, field_id, changeset == "Yes").await?,
+        false,
+      ),
+      FieldType::RichText => (
+        None,
+        editor.apply_direct_text_edit(&scope, field_id, &changeset).await?,
+      ),
+      _ => return ordinary().await,
+    };
+    if transition.is_none() && !text_changed { return Ok(()); }
     // Sequential in a stable order; later rules see previous rule effects.
     // The original edit succeeded even if a rule fails. Never retry that edit.
     for rule in candidates {
-      if !rule.trigger.matches_direct_edit(field_id, before, after) { continue; }
+      let matches = match transition {
+        Some((before, after)) => rule.trigger.matches_direct_edit(field_id, before, after),
+        None => rule.trigger.matches_text_edit(field_id, text_changed),
+      };
+      if !matches { continue; }
       let Some(definition) = rule.definition(Uuid::new_v4().to_string()) else { continue; };
       match self.execute_local_automation(definition).await {
         Ok(record) if record.status != RunStatus::StorageError => {},

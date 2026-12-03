@@ -52,21 +52,29 @@ pub enum AutomationTrigger {
   Manual,
   /// Only a direct native checkbox edit; not sync, import, bulk, or replay.
   CheckboxChanged { field_id: String, checked: bool },
+  CheckboxToggled { field_id: String },
+  TextChanged { field_id: String },
 }
 
 impl AutomationTrigger {
   pub(crate) fn valid(&self) -> bool {
     match self {
       Self::Manual => true,
-      Self::CheckboxChanged { field_id, .. } => field_id_valid(field_id),
+      Self::CheckboxChanged { field_id, .. } | Self::CheckboxToggled { field_id }
+      | Self::TextChanged { field_id } => field_id_valid(field_id),
     }
+  }
+
+  pub(crate) fn matches_text_edit(&self, id: &str, changed: bool) -> bool {
+    changed && matches!(self, Self::TextChanged { field_id } if field_id == id)
   }
 
   pub(crate) fn matches_direct_edit(&self, id: &str, before: bool, after: bool) -> bool {
     match self {
-      Self::Manual => false,
+      Self::Manual | Self::TextChanged { .. } => false,
       Self::CheckboxChanged { field_id, checked } =>
         field_id == id && before != after && *checked == after,
+      Self::CheckboxToggled { field_id } => field_id == id && before != after,
     }
   }
 }
@@ -410,6 +418,27 @@ mod tests {
     definition.version = 2;
     definition.trigger = trigger;
     assert!(!definition.valid());
+    definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
+    assert!(definition.valid());
+    assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());
+  }
+
+  #[test]
+  fn additional_direct_triggers_match_only_their_own_transitions() {
+    let toggled = AutomationTrigger::CheckboxToggled { field_id: "check1".into() };
+    assert!(toggled.matches_direct_edit("check1", false, true));
+    assert!(toggled.matches_direct_edit("check1", true, false));
+    assert!(!toggled.matches_direct_edit("check1", false, false));
+    assert!(!toggled.matches_direct_edit("other", false, true));
+    assert!(!toggled.matches_text_edit("check1", true));
+    let text = AutomationTrigger::TextChanged { field_id: "text1".into() };
+    assert!(text.matches_text_edit("text1", true));
+    assert!(!text.matches_text_edit("text1", false));
+    assert!(!text.matches_text_edit("other", true));
+    assert!(!text.matches_direct_edit("text1", false, true));
+    let mut definition = rule();
+    definition.version = 2;
+    definition.trigger = text;
     definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
     assert!(definition.valid());
     assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());

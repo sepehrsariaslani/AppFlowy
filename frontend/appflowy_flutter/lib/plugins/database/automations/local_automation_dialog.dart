@@ -115,6 +115,7 @@ class _Rule {
     required this.name,
     required this.enabled,
     required this.mode,
+    required this.triggerKind,
     required this.triggerStep,
     required this.conditions,
     required this.actions,
@@ -124,6 +125,7 @@ class _Rule {
   final String name;
   final bool enabled;
   final String mode;
+  final String triggerKind;
   final _Step? triggerStep;
   final List<_Step> conditions;
   final List<_Step> actions;
@@ -139,16 +141,21 @@ class _Rule {
     }
     final trigger = json['trigger'];
     _Step? triggerStep;
+    var triggerKind = 'manual';
     if (trigger != 'manual') {
       final raw = trigger as Map<String, dynamic>;
-      if (raw.length != 1 || !raw.containsKey('checkbox_changed')) {
+      if (raw.length != 1) throw const FormatException();
+      triggerKind = raw.keys.single;
+      if (!['checkbox_changed', 'checkbox_toggled', 'text_changed'].contains(triggerKind)) {
         throw const FormatException();
       }
-      final step = raw['checkbox_changed'] as Map<String, dynamic>;
-      if (step.length != 2 || step['field_id'] is! String || step['checked'] is! bool) {
+      final step = raw[triggerKind] as Map<String, dynamic>;
+      final directed = triggerKind == 'checkbox_changed';
+      if (step.length != (directed ? 2 : 1) || step['field_id'] is! String ||
+          (directed && step['checked'] is! bool)) {
         throw const FormatException();
       }
-      triggerStep = _Step(step['field_id'] as String, step['checked'] as bool);
+      triggerStep = _Step(step['field_id'] as String, directed ? step['checked'] as bool : true);
     }
     final rawConditions = json['conditions'] as List;
     final always = rawConditions.length == 1 &&
@@ -170,6 +177,7 @@ class _Rule {
       name: json['name'] as String,
       enabled: json['enabled'] as bool,
       mode: always ? 'always' : json['condition_mode'] as String,
+      triggerKind: triggerKind,
       triggerStep: triggerStep,
       conditions: conditions,
       actions: actions,
@@ -181,6 +189,7 @@ class _Prepared {
   const _Prepared(this.scope, this.fields, this.history, this.rules);
   final Map<String, String> scope;
   final List<FieldPB> fields;
+  Iterable<FieldPB> get checkboxFields => fields.where((field) => field.fieldType == FieldType.Checkbox);
   final List<LocalAutomationRunPB> history;
   final List<_Rule> rules;
 }
@@ -206,7 +215,10 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
   String _draftId = const Uuid().v4();
   _Rule? _selected;
   String _mode = 'all';
-  bool _automatic = false;
+  String _triggerKind = 'manual';
+  bool get _automatic => _triggerKind != 'manual';
+  FieldType get _triggerFieldType => _triggerKind == 'text_changed' ? FieldType.RichText : FieldType.Checkbox;
+  Iterable<FieldPB> _triggerFields(_Prepared data) => data.fields.where((field) => field.fieldType == _triggerFieldType);
   _Step _triggerStep = const _Step(null, true);
   List<_Step> _conditions = [const _Step(null, true)];
   List<_Step> _actions = [const _Step(null, true)];
@@ -266,7 +278,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     final history = await _history(scope);
     final rules = await _loadRules(scope);
     final fields = (await BulkCellService.editableFields(widget.viewId))
-        .where((field) => field.fieldType == FieldType.Checkbox)
+        .where((field) => field.fieldType == FieldType.Checkbox || field.fieldType == FieldType.RichText)
         .toList(growable: false);
     return _Prepared(scope, fields, history, rules);
   }
@@ -281,22 +293,22 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
   bool get _dirty {
     final rule = _selected;
     return rule != null && (_name.text.trim() != rule.name ||
-        _mode != rule.mode || _automatic != (rule.triggerStep != null) ||
+        _mode != rule.mode || _triggerKind != rule.triggerKind ||
         (_automatic && (_triggerStep.fieldId != rule.triggerStep?.fieldId ||
-            _triggerStep.checked != rule.triggerStep?.checked)) ||
+            (_triggerKind == 'checkbox_changed' && _triggerStep.checked != rule.triggerStep?.checked))) ||
         !_sameSteps(_conditions, rule.conditions) ||
         !_sameSteps(_actions, rule.actions));
   }
 
   bool _valid(_Prepared data) {
-    final known = data.fields.map((field) => field.id).toSet();
+    final known = data.checkboxFields.map((field) => field.id).toSet();
     bool validList(List<_Step> steps) {
       final ids = steps.map((step) => step.fieldId).toList();
       return ids.isNotEmpty && ids.length <= 8 && ids.toSet().length == ids.length &&
           ids.every((id) => id != null && known.contains(id));
     }
     return (_mode == 'always' ? _conditions.isEmpty : validList(_conditions)) && validList(_actions) &&
-        (!_automatic || known.contains(_triggerStep.fieldId));
+        (!_automatic || _triggerFields(data).any((field) => field.id == _triggerStep.fieldId));
   }
 
   void _select(_Rule? rule) {
@@ -304,7 +316,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     _draftId = rule?.id ?? const Uuid().v4();
     _name.text = rule?.name ?? '';
     _mode = rule?.mode ?? 'all';
-    _automatic = rule?.triggerStep != null;
+    _triggerKind = rule?.triggerKind ?? 'manual';
     _triggerStep = rule?.triggerStep ?? const _Step(null, true);
     _conditions = rule?.conditions.toList() ?? [const _Step(null, true)];
     _actions = rule?.actions.toList() ?? [const _Step(null, true)];
@@ -340,14 +352,14 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         currentWorkspace.id != data.scope['workspace_id']) return false;
     if (!checkFields) return true;
     final fresh = await BulkCellService.editableFields(widget.viewId);
-    bool sameField(String? id) {
+    bool sameField(String? id, FieldType expected) {
       final before = data.fields.where((field) => field.id == id).firstOrNull;
       final now = fresh.where((field) => field.id == id).firstOrNull;
       return before != null && now != null &&
-          now.fieldType == FieldType.Checkbox && now.name == before.name;
+          before.fieldType == expected && now.fieldType == expected && now.name == before.name;
     }
-    return [..._conditions, ..._actions, if (_automatic) _triggerStep]
-        .every((step) => sameField(step.fieldId));
+    return [..._conditions, ..._actions].every((step) => sameField(step.fieldId, FieldType.Checkbox)) &&
+        (!_automatic || sameField(_triggerStep.fieldId, _triggerFieldType));
   }
 
   Future<void> _save(_Prepared data, {required bool enabled, required bool toggle}) async {
@@ -364,7 +376,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       'name': _name.text.trim(),
       'enabled': enabled,
       'trigger': _automatic
-          ? {'checkbox_changed': {'field_id': _triggerStep.fieldId!, 'checked': _triggerStep.checked}}
+          ? {_triggerKind: {'field_id': _triggerStep.fieldId!,
+              if (_triggerKind == 'checkbox_changed') 'checked': _triggerStep.checked}}
           : 'manual',
       'condition_mode': _nativeMode,
       'conditions': _conditionPayload(),
@@ -542,17 +555,17 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   key: ValueKey('$condition-$i-${steps[i].fieldId}'),
-                  value: data.fields.any((field) => field.id == steps[i].fieldId)
+                  value: data.checkboxFields.any((field) => field.id == steps[i].fieldId)
                       ? steps[i].fieldId : null,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: (condition ? 'databaseAutomation.conditionField' :
                         'databaseAutomation.actionField').tr(),
                     errorText: steps[i].fieldId != null &&
-                            !data.fields.any((field) => field.id == steps[i].fieldId)
+                            !data.checkboxFields.any((field) => field.id == steps[i].fieldId)
                         ? 'databaseAutomation.missingProperty'.tr() : null,
                   ),
-                  items: data.fields.map((field) => DropdownMenuItem(
+                  items: data.checkboxFields.map((field) => DropdownMenuItem(
                     value: field.id,
                     child: Text(field.name, overflow: TextOverflow.ellipsis),
                   )).toList(),
@@ -637,32 +650,38 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
           Text('databaseAutomation.revision'.tr(args: ['${selected.revision}'])),
         Text('databaseAutomation.trigger'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
-        DropdownButtonFormField<bool>(
-          key: ValueKey('trigger-$_automatic'),
-          value: _automatic,
+        DropdownButtonFormField<String>(
+          key: ValueKey('trigger-$_triggerKind'),
+          value: _triggerKind,
           isExpanded: true,
           items: [
-            DropdownMenuItem(value: false, child: Text('databaseAutomation.manual'.tr())),
-            DropdownMenuItem(value: true, child: Text('databaseAutomation.checkboxChanged'.tr())),
+            DropdownMenuItem(value: 'manual', child: Text('databaseAutomation.manual'.tr())),
+            DropdownMenuItem(value: 'checkbox_changed', child: Text('databaseAutomation.checkboxChanged'.tr())),
+            DropdownMenuItem(value: 'checkbox_toggled', child: Text('databaseAutomation.checkboxToggled'.tr())),
+            DropdownMenuItem(value: 'text_changed', child: Text('databaseAutomation.textChanged'.tr())),
           ],
           onChanged: _locked ? null : (value) => _changed(() {
-            _automatic = value ?? false;
+            final previousType = _triggerFieldType;
+            _triggerKind = value ?? 'manual';
+            if (previousType != _triggerFieldType) {
+              _triggerStep = const _Step(null, true);
+            }
           }),
         ),
         if (_automatic) ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            key: ValueKey('trigger-field-${_triggerStep.fieldId}'),
-            value: data.fields.any((field) => field.id == _triggerStep.fieldId)
+            key: ValueKey('trigger-field-$_triggerKind-${_triggerStep.fieldId}'),
+            value: _triggerFields(data).any((field) => field.id == _triggerStep.fieldId)
                 ? _triggerStep.fieldId : null,
             isExpanded: true,
             decoration: InputDecoration(
               labelText: 'databaseAutomation.triggerProperty'.tr(),
               errorText: _triggerStep.fieldId != null &&
-                      !data.fields.any((field) => field.id == _triggerStep.fieldId)
+                      !_triggerFields(data).any((field) => field.id == _triggerStep.fieldId)
                   ? 'databaseAutomation.missingProperty'.tr() : null,
             ),
-            items: data.fields.map((field) => DropdownMenuItem(
+            items: _triggerFields(data).map((field) => DropdownMenuItem(
               value: field.id,
               child: Text(field.name, overflow: TextOverflow.ellipsis),
             )).toList(),
@@ -670,7 +689,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               _triggerStep = _Step(id, _triggerStep.checked);
             }),
           ),
-          SwitchListTile(
+          if (_triggerKind == 'checkbox_changed') SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text('databaseAutomation.triggerBecomesChecked'.tr()),
             value: _triggerStep.checked,
@@ -682,7 +701,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               style: TextStyle(color: colors.onSurfaceVariant)),
         ],
         const SizedBox(height: 12),
-        if (data.fields.isEmpty)
+        if (data.checkboxFields.isEmpty)
           Text('databaseAutomation.noCheckbox'.tr()),
         Text('databaseAutomation.condition'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),

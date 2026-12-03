@@ -1261,6 +1261,56 @@ impl DatabaseEditor {
     Ok(after.filter(|after| *after == desired && *after != before).map(|after| (before, after)))
   }
 
+  /// Capture a direct RichText edit under the same write lock as its
+  /// readback. Only a boolean transition leaves this method; no cell text
+  /// is included in the automation definition or its journal.
+  pub(crate) async fn apply_direct_text_edit(
+    &self, scope: &crate::automation::LocalAutomationScope, field_id: &str, desired: &str,
+  ) -> FlowyResult<bool> {
+    if !scope.valid() || self.database_id.to_string() != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    self.user.authorize_local_automation(scope).await?;
+    let row_id = RowId::from(scope.row_id.clone());
+    self.init_database_row(&row_id).await?;
+    self.user.authorize_local_automation(scope).await?;
+    let (old_row, changed) = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      if FieldType::from(field.field_type) != FieldType::RichText {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+      }
+      let cell = database.get_cell(field_id, &row_id).await.cell;
+      // Use the ordinary type handler and its existing length validation.
+      // stringify_cell also handles previously converted property types.
+      let before = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default();
+      let new_cell = apply_cell_changeset(
+        BoxAny::new(desired.to_owned()), cell, &field, Some(self.cell_cache.clone()),
+      )?;
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          cells.insert(field_id, new_cell);
+        });
+      }).await;
+      let readback = database.get_cell(field_id, &row_id).await.cell;
+      let changed = before != desired && readback.as_ref().is_some_and(|cell|
+        collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::RichText)
+          && StringCellData::from(cell).0 == desired
+      );
+      (old_row, changed)
+    };
+    self.did_update_row(&scope.view_id, &row_id, field_id, Some(old_row)).await;
+    Ok(changed)
+  }
+
   /// Evaluate conditions on one row snapshot and preflight every action
   /// under the same database lock. Native readback is not a durable flush.
   pub(crate) async fn apply_local_automation(

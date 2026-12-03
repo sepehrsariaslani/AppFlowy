@@ -226,3 +226,69 @@ async fn automation_unconditional_manual_and_direct_edit_use_real_cells() {
   assert!(!checked(&test, &scope, &target).await);
   assert_eq!(history(&test, &scope).await.len(), 2);
 }
+
+async fn edit_text(test: &DatabaseEditorTest, scope: &Value, id: &str, text: &str) {
+  assert!(test.sdk.update_cell(CellChangesetPB {
+    view_id: test.view_id.clone(), row_id: row_id(scope).to_owned(), field_id: id.to_owned(),
+    cell_changeset: text.to_owned(),
+  }).await.is_none());
+}
+
+#[tokio::test]
+async fn automation_text_and_checkbox_toggle_triggers_use_direct_edit_only() {
+  let test = DatabaseEditorTest::new_grid().await;
+  let scope = scope(&test).await;
+  let text = test.sdk.create_field(&test.view_id, FieldType::RichText).await.id;
+  let checkbox = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  let target = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  edit_text(&test, &scope, &text, "").await;
+  edit(&test, &scope, &checkbox, false).await;
+  edit(&test, &scope, &target, false).await;
+  let mut draft = json!({
+    "schema_version":1,"rule_id":Uuid::new_v4().to_string(),"revision":0,
+    "scope":scope,"name":"Text edit","enabled":false,
+    "trigger":{"text_changed":{"field_id":text}},
+    "condition_mode":"all","conditions":[{"kind":"always"}],
+    "actions":[action(&target,true)]
+  });
+  // A text trigger cannot be enabled on a checkbox.
+  draft["trigger"]["text_changed"]["field_id"] = json!(checkbox);
+  let mut wrong = save(&test, &draft).await.unwrap();
+  wrong["enabled"] = json!(true);
+  assert!(save(&test, &wrong).await.is_err());
+  draft["rule_id"] = json!(Uuid::new_v4().to_string());
+  draft["trigger"]["text_changed"]["field_id"] = json!(text);
+  let mut enabled = save(&test, &draft).await.unwrap();
+  enabled["enabled"] = json!(true);
+  let mut enabled = save(&test, &enabled).await.unwrap();
+  edit_text(&test, &scope, &text, "متن آزمایشی").await;
+  assert!(checked(&test, &scope, &target).await);
+  edit(&test, &scope, &target, false).await;
+  edit_text(&test, &scope, &text, "متن آزمایشی").await;
+  assert!(!checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 1);
+  edit_text(&test, &scope, &text, "").await;
+  assert!(checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 2);
+  enabled["enabled"] = json!(false);
+  save(&test, &enabled).await.unwrap();
+  edit(&test, &scope, &target, false).await;
+  edit_text(&test, &scope, &text, "بعد از توقف").await;
+  assert!(!checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 2);
+
+  draft["rule_id"] = json!(Uuid::new_v4().to_string());
+  draft["name"] = json!("Either direction");
+  draft["trigger"] = json!({"checkbox_toggled":{"field_id":checkbox}});
+  let mut toggle = save(&test, &draft).await.unwrap();
+  toggle["enabled"] = json!(true);
+  save(&test, &toggle).await.unwrap();
+  edit(&test, &scope, &checkbox, true).await;
+  assert!(checked(&test, &scope, &target).await);
+  edit(&test, &scope, &target, false).await;
+  edit(&test, &scope, &checkbox, true).await;
+  assert!(!checked(&test, &scope, &target).await);
+  edit(&test, &scope, &checkbox, false).await;
+  assert!(checked(&test, &scope, &target).await);
+  assert_eq!(history(&test, &scope).await.len(), 4);
+}
