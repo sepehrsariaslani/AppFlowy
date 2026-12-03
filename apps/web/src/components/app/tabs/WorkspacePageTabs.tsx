@@ -18,10 +18,11 @@ import { AppNavigationContext } from '@/components/app/contexts/AppNavigationCon
 import { AppOutlineContext } from '@/components/app/contexts/AppOutlineContext';
 import { AuthInternalContext } from '@/components/app/contexts/AuthInternalContext';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 import {
-  activePageTab, addPageTab, closePageTab, currentTabRoute, discardPageFromSession,
-  emptyTabSession, MAX_PAGE_TABS, PAGE_TAB_STATE_KEY, observePageRoute, pageTabHref, pinPageTab,
+  activePageTab, addPageTab, adjacentPageTabId, closePageTab, currentTabRoute, discardPageFromSession,
+  emptyTabSession, MAX_PAGE_TABS, movePageTab, PAGE_TAB_STATE_KEY, observePageRoute, pageTabHref, pinPageTab,
   readTabSession, reopenPageTab, routeFromLocation, sameTabRoute, selectPageTab,
   setPageTabCursor, writeTabSession, type PageTabSession, type TabRoute,
 } from './pageTabSession';
@@ -50,6 +51,8 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
   locationRef.current = location;
   const mounted = useRef(true);
   const request = useRef(0);
+  const draggingTab = useRef<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const rawRoute = routeFromLocation(workspace, location.pathname, location.search);
   const routeView = rawRoute && (findView(outline?.outline ?? [], rawRoute.viewId) ??
@@ -71,6 +74,8 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
 
   useEffect(() => {
     request.current += 1;
+    draggingTab.current = null;
+    setDropTarget(null);
     setBusy(false);
   }, [location]);
 
@@ -160,6 +165,22 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
     }
   };
 
+  const move = (id: string, targetId?: string) => {
+    if (blocked || !targetId) return;
+    const next = movePageTab(sessionRef.current, id, targetId);
+    if (next !== sessionRef.current) commit(next);
+  };
+  const moveBy = (id: string, step: -1 | 1) =>
+    move(id, adjacentPageTabId(sessionRef.current, id, step));
+  const clearDrag = () => {
+    draggingTab.current = null;
+    setDropTarget(null);
+  };
+  const canDrop = (targetId: string) => {
+    const sourceId = draggingTab.current;
+    return !blocked && !!sourceId && movePageTab(sessionRef.current, sourceId, targetId) !== sessionRef.current;
+  };
+
   const active = activePageTab(session);
   const label = (entry?: TabRoute) => {
     const view = entry && (findView(outline?.outline ?? [], entry.viewId) ??
@@ -175,7 +196,7 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
   if (!session.tabs.length && !route) return null;
 
   return (
-    <nav aria-label={t('pageTabs.label')} className='flex min-h-9 w-full items-center gap-1 border-b border-border-primary bg-background-primary px-2 py-1 text-sm max-sm:min-h-11 md:sticky md:top-[48px] md:z-[90]'>
+    <nav dir={rtl ? 'rtl' : 'ltr'} aria-label={t('pageTabs.label')} className='flex min-h-9 w-full items-center gap-1 border-b border-border-primary bg-background-primary px-2 py-1 text-sm max-sm:min-h-11 md:sticky md:top-[48px] md:z-[90]'>
       <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-label={t('pageTabs.back')} title={t('pageTabs.back')}
         disabled={blocked || !active || active.cursor === 0} onClick={() => active && void open(setPageTabCursor(sessionRef.current, active.id, active.cursor - 1))}><Back /></Button>
       <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-label={t('pageTabs.forward')} title={t('pageTabs.forward')}
@@ -185,9 +206,56 @@ function ScopedPageTabs({ account, workspace }: { account: string; workspace: st
           const title = label(currentTabRoute(tab));
           const selected = tab.id === session.activeId && sameTabRoute(route, currentTabRoute(tab));
           return (
-            <div key={tab.id} className={`flex min-w-[100px] max-w-[220px] shrink-0 items-center gap-0.5 rounded-300 px-1 ${selected ? 'bg-fill-content-hover text-text-primary' : 'text-text-secondary'}`}>
-              <Button type='button' variant='ghost' size='sm' className='min-w-0 flex-1 justify-start max-sm:min-h-11' title={title} aria-pressed={selected}
+            <div key={tab.id}
+              className={`flex min-w-[100px] max-w-[250px] shrink-0 items-center gap-0.5 rounded-300 px-1 ${selected ? 'bg-fill-content-hover text-text-primary' : 'text-text-secondary'} ${dropTarget === tab.id ? 'ring-2 ring-border-primary' : ''}`}
+              onDragOver={(event) => {
+                if (!canDrop(tab.id)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                setDropTarget(tab.id);
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDropTarget((previous) => previous === tab.id ? null : previous);
+                }
+              }}
+              onDrop={(event) => {
+                if (!canDrop(tab.id)) return;
+                event.preventDefault();
+                if (draggingTab.current) move(draggingTab.current, tab.id);
+                clearDrag();
+              }}>
+              <Button type='button' variant='ghost' size='sm' className='min-w-0 flex-1 justify-start focus-visible:ring-2 focus-visible:ring-border-primary max-sm:min-h-11' title={title} aria-pressed={selected}
+                draggable={!blocked} aria-keyshortcuts='Alt+Shift+ArrowLeft Alt+Shift+ArrowRight'
+                onDragStart={(event) => {
+                  if (blocked) { event.preventDefault(); return; }
+                  draggingTab.current = tab.id;
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('application/x-appflowy-page-tab', tab.id);
+                }}
+                onDragEnd={clearDrag}
+                onKeyDown={(event) => {
+                  if (blocked || event.nativeEvent.isComposing || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
+                    (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  moveBy(tab.id, (event.key === 'ArrowLeft') === rtl ? 1 : -1);
+                }}
                 disabled={blocked} onClick={() => !selected && void open(selectPageTab(sessionRef.current, tab.id))}><span className='truncate'>{title}</span></Button>
+              <DropdownMenu dir={rtl ? 'rtl' : 'ltr'}>
+                <DropdownMenuTrigger asChild>
+                  <Button type='button' variant='ghost' size='icon-sm' className='focus-visible:ring-2 focus-visible:ring-border-primary max-sm:h-11 max-sm:w-11'
+                    disabled={blocked} aria-label={t('pageTabs.actions', { title })} title={t('pageTabs.actions', { title })}>…</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' className='z-[100]'>
+                  <DropdownMenuItem disabled={blocked || !adjacentPageTabId(session, tab.id, -1)} onSelect={() => moveBy(tab.id, -1)}>
+                    <Back />{t('pageTabs.moveEarlier')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={blocked || !adjacentPageTabId(session, tab.id, 1)} onSelect={() => moveBy(tab.id, 1)}>
+                    <Forward />{t('pageTabs.moveLater')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-pressed={tab.pinned} aria-label={t(tab.pinned ? 'pageTabs.unpin' : 'pageTabs.pin')} title={t(tab.pinned ? 'pageTabs.unpin' : 'pageTabs.pin')}
                 disabled={blocked} onClick={() => commit(pinPageTab(sessionRef.current, tab.id))}><PinIcon className={tab.pinned ? 'text-text-action' : 'text-icon-secondary'} /></Button>
               <Button type='button' variant='ghost' size='icon-sm' className='max-sm:h-11 max-sm:w-11' aria-label={t('pageTabs.close')} title={t('pageTabs.close')}

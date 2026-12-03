@@ -78,6 +78,19 @@ describe('workspace page tabs', () => {
     expect(readTabSession(account, workspace)?.tabs.find((tab) => tab.id === 'first')?.history).toEqual([{ viewId: first }]);
   });
 
+  it('reorders focused tabs with logical RTL shortcuts and persists without navigation', async () => {
+    setup();
+    const firstTab = screen.getByRole('button', { name: 'First' });
+    firstTab.focus();
+    fireEvent.keyDown(firstTab, { key: 'ArrowRight', altKey: true, shiftKey: true });
+    await waitFor(() => expect(readTabSession(account, workspace)?.tabs.map((tab) => tab.id)).toEqual(['first', 'second']));
+    expect(screen.getByTestId('route').textContent).toBe(href(first));
+    expect(readTabSession(account, workspace)?.activeId).toBe('first');
+    expect(ViewService.refresh).not.toHaveBeenCalled();
+    fireEvent.keyDown(firstTab, { key: 'ArrowLeft', altKey: true, shiftKey: true });
+    await waitFor(() => expect(readTabSession(account, workspace)?.tabs.map((tab) => tab.id)).toEqual(['second', 'first']));
+  });
+
   it('does not navigate on a delayed tab lookup after a different page is chosen', async () => {
     let resolve!: (value: View) => void;
     const pending = new Promise<View>((done) => { resolve = done; });

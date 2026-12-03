@@ -117,6 +117,24 @@ export function pinPageTab(session: PageTabSession, id: string): PageTabSession 
   return updateTab(session, id, (tab) => ({ ...tab, pinned: !tab.pinned }));
 }
 
+/** Move within the pinned or unpinned group without changing the active page or history. */
+export function movePageTab(session: PageTabSession, id: string, targetId: string): PageTabSession {
+  const from = session.tabs.findIndex((tab) => tab.id === id);
+  const to = session.tabs.findIndex((tab) => tab.id === targetId);
+  if (from < 0 || to < 0 || from === to || session.tabs[from].pinned !== session.tabs[to].pinned) return session;
+  const tabs = [...session.tabs];
+  const [moved] = tabs.splice(from, 1);
+  tabs.splice(to, 0, moved);
+  return { ...session, tabs };
+}
+
+export function adjacentPageTabId(session: PageTabSession, id: string, step: -1 | 1): string | undefined {
+  const index = session.tabs.findIndex((tab) => tab.id === id);
+  if (index < 0) return;
+  const target = session.tabs[index + step];
+  return target && target.pinned === session.tabs[index].pinned ? target.id : undefined;
+}
+
 export function closePageTab(session: PageTabSession, id: string): PageTabSession {
   const index = session.tabs.findIndex((tab) => tab.id === id);
   if (index < 0 || session.tabs.length <= 1) return session;

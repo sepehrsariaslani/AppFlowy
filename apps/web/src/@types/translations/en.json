@@ -4510,6 +4510,9 @@
   },
   "pageTabs": {
     "label": "Page tabs",
+    "actions": "Tab actions: {{title}}",
+    "moveEarlier": "Move tab earlier",
+    "moveLater": "Move tab later",
     "back": "Previous page in this tab",
     "forward": "Next page in this tab",
     "newTab": "Open current page in a new tab",

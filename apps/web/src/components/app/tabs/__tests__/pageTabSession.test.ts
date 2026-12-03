@@ -1,5 +1,5 @@
-import { activePageTab, addPageTab, closePageTab, currentTabRoute, decodeTabSession, discardPageFromSession,
-  emptyTabSession, observePageRoute, pageTabHref, pageTabSessionKey, pinPageTab,
+import { activePageTab, addPageTab, adjacentPageTabId, closePageTab, currentTabRoute, decodeTabSession, discardPageFromSession,
+  emptyTabSession, movePageTab, observePageRoute, pageTabHref, pageTabSessionKey, pinPageTab,
   reopenPageTab, routeFromLocation, selectPageTab, setPageTabCursor } from '../pageTabSession';
 
 const workspace = '00000000-0000-4000-8000-000000000001';
@@ -60,6 +60,27 @@ describe('page tab session', () => {
     const duplicate = { ...state, tabs: [...state.tabs, ...state.tabs], activeId: 'unknown' };
     expect(decodeTabSession(JSON.stringify(duplicate)).tabs).toHaveLength(1);
     expect(decodeTabSession(JSON.stringify(duplicate)).activeId).toBe('a');
+  });
+
+  it('reorders within pin groups without changing identity, history or closed tabs', () => {
+    let state = addPageTab(addPageTab(addPageTab(emptyTabSession(), 'a', a), 'b', b), 'c', c);
+    state = observePageRoute(state, a, 'unused');
+    state = pinPageTab(state, 'a');
+    const before = state;
+    expect(movePageTab(state, 'b', 'a')).toBe(state);
+    expect(movePageTab(state, 'unknown', 'c')).toBe(state);
+    expect(movePageTab(state, 'c', 'c')).toBe(state);
+    expect(adjacentPageTabId(state, 'b', -1)).toBeUndefined();
+    expect(adjacentPageTabId(state, 'c', -1)).toBe('b');
+    state = movePageTab(state, 'c', 'b');
+    expect(state.tabs.map((tab) => tab.id)).toEqual(['a', 'c', 'b']);
+    expect(before.tabs.map((tab) => tab.id)).toEqual(['a', 'b', 'c']);
+    expect(state.activeId).toBe('c');
+    expect(activePageTab(state)?.history).toEqual([c, a]);
+    expect(state.closed).toBe(before.closed);
+    expect(decodeTabSession(JSON.stringify(state))).toEqual(state);
+    state = pinPageTab(state, 'c');
+    expect(movePageTab(state, 'c', 'a').tabs.map((tab) => tab.id)).toEqual(['c', 'a', 'b']);
   });
 
   it('removes confirmed inaccessible pages from open and closed history', () => {
