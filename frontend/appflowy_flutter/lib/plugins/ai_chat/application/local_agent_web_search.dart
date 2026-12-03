@@ -1,0 +1,84 @@
+/// Provider-supplied citations, never links inferred from model prose.
+class LocalAgentWebCitation {
+  const LocalAgentWebCitation({required this.url, required this.title,
+    required this.start, required this.end});
+  final Uri url;
+  final String title;
+  /// UTF-16 offsets for use with Dart substring, converted from code points.
+  final int start, end;
+}
+
+class LocalAgentWebAnswer {
+  LocalAgentWebAnswer(this.text, List<LocalAgentWebCitation> citations)
+      : citations = List.unmodifiable(citations);
+  final String text;
+  final List<LocalAgentWebCitation> citations;
+}
+
+Uri? localAgentCitationUrl(String value) {
+  if (value.length > 4096 || value.contains(RegExp(r'[\s\x00-\x1f\x7f]'))) return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') ||
+      uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+  return uri;
+}
+
+/// A public research response is only shown as sourced when the provider
+/// actually returned a completed search and at least one valid annotation.
+/// Invalid annotation ranges fail closed, not as invented citations.
+LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response) {
+  final output = response['output'];
+  if (response['status'] != 'completed' || output is! List) {
+    throw const FormatException('Incomplete web response');
+  }
+  var searched = false;
+  final chunks = <String>[];
+  final citations = <LocalAgentWebCitation>[];
+  var offset = 0;
+  for (final item in output) {
+    if (item is! Map) throw const FormatException('Invalid output');
+    if (item['type'] == 'web_search_call' && item['status'] == 'completed') {
+      searched = true;
+    }
+    if (item['type'] != 'message' || item['role'] != 'assistant') continue;
+    final content = item['content'];
+    if (content is! List) throw const FormatException('Invalid message');
+    for (final part in content) {
+      if (part is! Map || part['type'] != 'output_text') continue;
+      final text = part['text'];
+      final annotations = part['annotations'];
+      if (text is! String || annotations is! List) {
+        throw const FormatException('Invalid search text');
+      }
+      if (chunks.isNotEmpty) offset++;
+      final boundaries = <int>[0];
+      for (final rune in text.runes) {
+        boundaries.add(boundaries.last + (rune > 0xffff ? 2 : 1));
+      }
+      for (final annotation in annotations) {
+        if (annotation is! Map || annotation['type'] != 'url_citation') continue;
+        final rawUrl = annotation['url'];
+        final title = annotation['title'];
+        final start = annotation['start_index'];
+        final end = annotation['end_index'];
+        final url = rawUrl is String ? localAgentCitationUrl(rawUrl) : null;
+        if (url == null || title is! String || title.length > 1000 ||
+            start is! int || end is! int || start < 0 || end <= start ||
+            end >= boundaries.length || citations.length >= 100) {
+          throw const FormatException('Invalid search citation');
+        }
+        citations.add(LocalAgentWebCitation(url: url, title: title,
+          start: offset + boundaries[start], end: offset + boundaries[end]));
+      }
+      chunks.add(text);
+      offset += text.length;
+      if (offset > 30000) throw const FormatException('Web response too large');
+    }
+  }
+  final text = chunks.join('\n');
+  if (!searched || text.trim().isEmpty || citations.isEmpty) {
+    throw const FormatException('Missing web search evidence');
+  }
+  citations.sort((a, b) => a.end.compareTo(b.end));
+  return LocalAgentWebAnswer(text, citations);
+}

@@ -971,3 +971,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### ۳ دسامبر ۲۰۲۶ — P13: مهلت و محدودیت انتقال OAuth
 - `local_agent_device_oauth.dart` برای درخواست device/token/revoke مهلت کلی ۲۰ ثانیه و سقف ۶۵۵۳۶ بایت را قبل و حین خواندن پاسخ اعمال می‌کند؛ client پس از timeout/پاسخ نامعتبر بسته می‌شود تا همان عملیات خودکار تکرار نشود. OAuth transport timeout اثبات رد سمت provider نیست. سه تست redirect/اندازه/deadline اضافه شدند. endpoint واقعی، refresh/revoke واقعی، TLS/redirect سمت provider و QA هنوز تأیید نشده‌اند. بررسی ایستای anchor و Git tree انجام شد؛ Flutter test/analyze/build اجرا نشده‌اند.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: زیرساخت جست‌وجوی عمومی عامل
+- Responses API با ابزار واقعی `web_search` و `store:false` فقط در opt-in مستقل و با guard مجوز فعال می‌شود؛ ترکیب با سند، حافظه، skill و MCP ممنوع است. parser پاسخ completed و web_search_call واقعی و annotation معتبر URL را الزام می‌کند؛ متن بدون منبع یا range نامعتبر به‌عنوان پژوهش مستند پذیرفته نمی‌شود. سقف متن ۳۰هزار و ۱۰۰ ارجاع؛ چهار تست رگرسیون افزوده شد. مرجع https://developers.openai.com/api/docs/guides/tools-web-search?api-mode=responses . در این کامیت هنوز مصرف UI ندارد؛ گام بعد اتصال پنجرهٔ پژوهش عمومی و ارجاع clickable. اجرای تست/analyze/build/provider انجام نشده است.

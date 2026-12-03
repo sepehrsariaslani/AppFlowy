@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
+import 'package:appflowy/plugins/ai_chat/application/local_agent_web_search.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:nanoid/nanoid.dart';
@@ -198,6 +199,7 @@ class LocalAgentRunResult {
     this.text = '',
     this.httpStatus,
     this.inspectBeforeNextRun = false,
+    this.webAnswer,
   });
 
   final String operationId;
@@ -205,6 +207,7 @@ class LocalAgentRunResult {
   final String text;
   final int? httpStatus;
   final bool inspectBeforeNextRun;
+  final LocalAgentWebAnswer? webAnswer;
 }
 
 @immutable
@@ -580,6 +583,7 @@ class LocalAgentRuntime {
     required bool includeDocument,
     required String documentText,
     String contextLabel = 'Current document context',
+    bool approvedPublicWebSearch = false,
     String? approvedMemory,
     String? approvedSkillInstructions,
     List<LocalAgentMcpGrant> approvedConnections = const [],
@@ -623,7 +627,11 @@ class LocalAgentRuntime {
       ],
     );
     final hasMcp = grants.isNotEmpty;
-    if ((catalogRun && (mcpUrl.isNotEmpty || mcpAuthorization.trim().isNotEmpty ||
+    if ((approvedPublicWebSearch && (includeDocument || documentText.isNotEmpty ||
+            approvedMemory != null || approvedSkillInstructions != null || hasMcp ||
+            mcpAuthorization.trim().isNotEmpty || requestStillAuthorized == null ||
+            cleanTask.length > 8000)) ||
+        (catalogRun && (mcpUrl.isNotEmpty || mcpAuthorization.trim().isNotEmpty ||
             connectionsStillAuthorized == null)) ||
         !validLocalAgentMcpGrants(grants) ||
         (approvedSkillInstructions != null && (hasMcp || approvedMemory != null ||
@@ -677,6 +685,7 @@ class LocalAgentRuntime {
         'input': userContent,
         'store': hasMcp,
         if (hasMcp) 'tools': tools,
+        if (approvedPublicWebSearch) 'tools': [{'type': 'web_search'}],
       },
     );
     if (cancellation.isCancelled) {
@@ -818,6 +827,17 @@ class LocalAgentRuntime {
         operationId: operationId,
         status: LocalAgentRunStatus.uncertain,
       );
+    }
+    if (approvedPublicWebSearch) {
+      try {
+        final answer = parseLocalAgentWebAnswer(json);
+        return LocalAgentRunResult(operationId: operationId,
+          status: LocalAgentRunStatus.completed, text: answer.text,
+          webAnswer: answer);
+      } on FormatException {
+        return LocalAgentRunResult(operationId: operationId,
+          status: LocalAgentRunStatus.rejected);
+      }
     }
     final outputText = _assistantOutputText(json);
     if (outputText == null || outputText.trim().isEmpty) {
