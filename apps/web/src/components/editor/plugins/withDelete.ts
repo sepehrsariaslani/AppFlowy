@@ -1,4 +1,5 @@
 import { EditorFragmentDeletionOptions, Range, TextUnit } from 'slate';
+import { canDeleteBoundary } from '@/components/editor/utils/boundary-delete';
 import { guardTextRange, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 import { TextDeleteOptions } from 'slate/dist/interfaces/transforms/text';
 import { ReactEditor } from 'slate-react';
@@ -109,21 +110,8 @@ export function withDelete(editor: ReactEditor) {
         return;
       }
 
-      // At block end, check next block
-      const after = editor.after(editor.end(selection), { unit: 'block' });
-
-      if (!after) {
-        return;
-      }
-
-      const nextBlock = getBlockEntry(editor as YjsEditor, after)?.[0];
-
-      if (!nextBlock) return;
-
-      if (isEmbedBlockTypes(nextBlock.type as BlockType) && nextBlock.blockId) {
-        CustomEditor.deleteBlock(editor as YjsEditor, nextBlock.blockId);
-        return;
-      }
+      // Preflight the exact merge neighbor; embeds require explicit selection.
+      if (!canDeleteBoundary(editor as YjsEditor, selection.anchor, 'forward')) return;
 
       runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockForward(editor as YjsEditor, selection));
       return;
@@ -168,7 +156,8 @@ export function withDelete(editor: ReactEditor) {
         return;
       }
 
-      // At block start, use custom block backward deletion
+      // Reject unsafe implicit merges or lifts before touching Yjs.
+      if (!canDeleteBoundary(editor as YjsEditor, selection.anchor, 'backward')) return;
       runStructuralEdit(editor as YjsEditor, () => CustomEditor.deleteBlockBackward(editor as YjsEditor, selection));
       return;
     }

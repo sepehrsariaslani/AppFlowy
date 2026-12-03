@@ -1,5 +1,6 @@
 import { t } from 'i18next';
-import { guardTextRange } from '@/components/editor/utils/structural-selection';
+import { guardTextRange, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
+import { pasteTableCells } from '@/components/editor/utils/paste-table-cells';
 import { Element, Node } from 'slate';
 import { ReactEditor } from 'slate-react';
 
@@ -11,7 +12,7 @@ import { BlockType, YjsEditorKey } from '@/application/types';
 import { notify } from '@/components/_shared/notify';
 import { extractAppFlowyClipboardFragment } from '@/components/editor/clipboard/appflowy-fragment';
 import { stripInlineCommentIds } from '@/components/editor/clipboard/inline-comment-metadata';
-import { containsSimpleTableBlocks, extractTSVFromTableFragment } from '@/components/editor/clipboard/table-fragment';
+import { containsSimpleTableBlocks, extractTableFragmentRows } from '@/components/editor/clipboard/table-fragment';
 import { insertFirstBodyFiles } from '@/components/editor/plugins/insert-first-body-files';
 import { pasteAttachments } from '@/components/editor/plugins/paste-attachments';
 import { convertSlateFragmentTo } from '@/components/editor/utils/fragment';
@@ -57,56 +58,24 @@ export const withInsertData = (editor: ReactEditor) => {
     const tableCheckBlockId = entry ? (entry[0] as BlockElement).blockId : undefined;
 
     if (tableCheckBlockId && isInsideSimpleTableCell(e, tableCheckBlockId)) {
-      // Check plain text for TSV (tab-separated values)
-      const plainText = data.getData('text/plain')?.trim();
+      // Prefer structured internal copies over their lossy plain-text fallback.
+      const raw = data.getData('application/x-slate-fragment') ||
+        extractSlateFragmentFromHTML(data.getData('text/html'));
+      const parsed = richFragment?.fragment ?? (raw ? decodeSlateFragment(raw) : null);
+
+      if (parsed && containsSimpleTableBlocks(parsed)) {
+        const matrix = extractTableFragmentRows(parsed);
+        if (!matrix || !pasteTableCells(e, matrix)) warnUnsafeSelection();
+        return;
+      }
+
+      if (data.getData('text/plain').includes('\t') || /<table\b/i.test(data.getData('text/html'))) {
+        editor.insertTextData(data);
+        return;
+      }
+
       const singleURLText = getSingleURLTextFromClipboard(data);
-
-      if (plainText && plainText.includes('\t')) {
-        // Delegate to insertTextData which has our TSV handler
-        const handled = editor.insertTextData(data);
-
-        if (handled) return;
-      }
-
-      if (singleURLText) {
-        const handled = editor.insertTextData(createTextDataTransfer(singleURLText, data.getData('text/html')));
-
-        if (handled) return;
-      }
-
-      // Check for Slate fragment containing table blocks
-      const fragment = data.getData('application/x-slate-fragment');
-      const parsedFragment = richFragment?.fragment;
-
-      if (fragment) {
-        try {
-          const decoded = decodeURIComponent(window.atob(fragment));
-          const parsed = JSON.parse(decoded) as Node[];
-
-          if (containsSimpleTableBlocks(parsed)) {
-            // Extract text from table cells and paste as TSV
-            const texts = extractTSVFromTableFragment(parsed);
-
-            if (texts) {
-              const handled = editor.insertTextData(createTextDataTransfer(texts));
-
-              if (handled) return;
-            }
-          }
-        } catch {
-          // Fall through to default handling
-        }
-      }
-
-      if (parsedFragment && containsSimpleTableBlocks(parsedFragment)) {
-        const texts = extractTSVFromTableFragment(parsedFragment);
-
-        if (texts) {
-          const handled = editor.insertTextData(createTextDataTransfer(texts));
-
-          if (handled) return;
-        }
-      }
+      if (singleURLText && editor.insertTextData(createTextDataTransfer(singleURLText, data.getData('text/html')))) return;
     }
 
     if (richFragment) {

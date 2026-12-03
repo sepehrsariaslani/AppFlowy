@@ -386,6 +386,12 @@
 
 ## P03 — Block Editor
 
+### P03.02 — محافظ حذف مرزی و Paste اتمیک جدول وب (ایجنت ۴)
+
+- `withDelete.ts` قبل از merge مرزی، `utils/boundary-delete.ts` را صدا می‌زند؛ تطبیق هم‌والد و ترتیب واقعی Slate/Yjs، leaf متنی، writable ancestor و عدم مصرف embed/subtree. حذف خودکار embed و lift ناپایدار ID در Backspace آخرین child فعلاً رد می‌شوند؛ حذف صریح از منوی بلوک باقی است. Backspace تبدیل بلوک متنی غیرپاراگراف سطح اول حفظ شد. پوشش حذف word/range و lift پایدار مستقل باز است.
+- `withPasted.ts` و `withInsertData.ts` به `utils/paste-table-cells.ts` متصل شدند: ماتریس مستطیلی TSV/HTML/fragment داخلی، حداکثر ۱۰۰۰ سلول، حفظ فاصله و خانه خالی، اعتبارسنجی پیش از هر تغییر برای همهٔ مقصدها، lock/ancestor، projection و Y.Text، رد overflow/ragged/merged/first-body/expanded و سلول دارای متن قالب‌دار یا فرزند پیچیده. اولین سلول نیز مثل بقیه کامل جایگزین می‌شود. هیچ افزایش خودکار اندازهٔ جدول و هیچ fallback تخریبی در مسیر شناخته‌شده. تراکنش LocalManual واحد با history boundary؛ این تضمین ماندگاری Cloud نیست. `clipboard/table-fragment.ts` مسیر matrix محدود و مستقل از API قدیمی TSV دارد.
+- تست‌های واقعی plugin در `boundary-and-table-paste.test.ts` برای lock/merge/subtree، TSV و Undo/Redo، رد overflow/ragged/merged و parsing اضافه شدند. تست و type-check اجرا نشده؛ CI کامیت پیشین فقط lint پیام کامیت موفق بود. دستور: `cd apps/web && pnpm exec jest boundary-and-table-paste.test.ts paste-plain-text.test.ts structural-selection.test.ts table-fragment.test.ts --runInBand --no-coverage && pnpm type-check`. هماهنگی P09/P10: مصرف `structural-selection.ts`، `application/slate-yjs/utils/editor.ts` و LocalManual/withHistory؛ هیچ تغییر bridge/schema یا Flutter. main در شروع یک commit جلوتر در Cloud و سندهای مشترک بود؛ بدون merge به شاخه اختصاصی commit شد. قدم بعد: تست اجرایی، lift پایدار و بهبود Slash Menu/Floating Toolbar؛ P03 باز است.
+
 ### P03.02 — اعتبارسنجی Paste as plain text و کنترل قفل (ایجنت ۴)
 
 - مسیر واقعی میانبر وب در `shortcut.hooks.ts` به `utils/paste-plain-text.ts` متصل شد: پیش و پس از خواندن غیرهمزمان clipboard، همان root، first-body، focus، range، شناسه و محتوای بلوک‌ها و مجوز دوباره بررسی می‌شود؛ مقصد تغییرکرده رد می‌شود. درج با plugin موجود Slate و انتخاب expanded دست‌نخورده، بدون parser، و مرز تاریخچهٔ موجود انجام می‌شود. خطای خواندن پیام en/fa دارد. تغییر گذرا که به همان snapshot برگردد لزوماً شناسایی نمی‌شود؛ ack شبکه ادعا نشده است.
