@@ -1,5 +1,11 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P05.04 — ذخیرهٔ امن Formula و Rollup
+
+- orchestration ذخیره به `ComputedDefinitionWriteCoordinator` منتقل شد و مسیر واقعی `RollupFieldService.writeComputedDefinition` آن را با permission guard، صف محلی هر دیتابیس و CAS موجود backend اجرا می‌کند. قرارداد metadata و داده تغییر نکرده است.
+- شش تست مسیر write/CAS افزوده شد؛ تست coordinator و مجموعهٔ هدفمند P05 پس از اجرا موفق شدند. analyzer خطای کد نداشت و هشت مورد info قالب‌بندی موجود در Rollup service باقی است. بیلد اجرا نشد.
+- این پوشش atomicity سرور، چند کاربر یا چند دستگاه را اثبات نمی‌کند؛ P05 باز می‌ماند. گام بعد integration test با backend واقعی برای ACL و CAS هم‌زمان است.
+
 ## P05 — بازاعتبارسنجی مقصد Rollup
 
 - مقصد فیزیکی Rollup پس از خواندن اول مجدداً خوانده و با مقادیر نوع‌دار مقایسه می‌شود؛ membership و schema نیز دوباره بررسی می‌شوند. این کار snapshot اتمیک سروری نیست و تست اجرایی و سنجش هزینه باز است.

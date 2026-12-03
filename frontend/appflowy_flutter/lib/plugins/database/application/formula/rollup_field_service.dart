@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_definition_write_coordinator.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_migration_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/related_computed_schema.dart';
@@ -82,93 +83,50 @@ class RollupFieldService {
     required void Function() onSaved,
   }) async {
     final viewId = databaseController.viewId;
-    Never denied() => throw FormatException('databaseFormulaGraph.relatedAccessDenied'.tr());
-    Never changed() => throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
-
     Future<void> requireWritable() async {
       if (databaseController.isDisposed ||
           databaseController.viewId != viewId ||
-          !await canWriteView(viewId)) denied();
+          !await canWriteView(viewId)) {
+        throw FormatException('databaseFormulaGraph.relatedAccessDenied'.tr());
+      }
       await _requireReadAccess(viewId);
     }
 
-    try {
-      await requireWritable();
-      final databaseId = await _databaseIdForView(viewId);
-      return await _definitionWrites.run<FlowyResult<void, FlowyError>>(
-        databaseId,
-        () async {
-          await requireWritable();
-          if (await _databaseIdForView(viewId) != databaseId) changed();
-          final source = await _readRelatedComputedSchema(
-            databaseId: databaseId, anchorViewId: viewId,
-          );
-          final raw = source.viewExtras[viewId]!;
-          final definitions = ComputedFieldMetadata.readViewExtra(raw).definitions!;
-          final oldFormula = databaseController.formulaForField(fieldId);
-          final oldRollup = databaseController.rollupForField(fieldId);
-          if (definitions.formulas[fieldId] != oldFormula ||
-              !const DeepCollectionEquality().equals(
-                definitions.rollups[fieldId]?.toJson(), oldRollup?.toJson(),
-              )) changed();
-
-          final fields = await _targetFields(viewId);
-          final field = fields.where((field) => field.id == fieldId).firstOrNull;
-          if (field == null || field.isPrimary ||
-              field.fieldType != FieldType.RichText) changed();
-
-          if (validate != null) {
-            final error = await validate();
-            if (error != null) throw FormatException(error);
-          }
-          // Validate the draft before starting the CAS so a conflicting
-          // sibling definition yields a localized error instead of a partial
-          // edit or a generic transport failure.
-          final preview = raw.isEmpty
-              ? <String, dynamic>{}
-              : Map<String, dynamic>.from(jsonDecode(raw) as Map);
-          source.applyViewUpdate(viewId: viewId, extra: preview, update: update);
-
-          await requireWritable();
-          final fresh = await _readRelatedComputedSchema(
-            databaseId: databaseId, anchorViewId: viewId,
-          );
-          if (!source.sameSnapshot(fresh)) changed();
-          final freshFields = await _targetFields(viewId);
-          _requireSameFields(fields, freshFields, [fieldId]);
-          // A Rollup's relation and destination may have changed while the
-          // source and linked-view metadata were being read. Revalidate the
-          // destination after those awaits, as close to the write as possible.
-          // This narrows the race; only a server-side transaction can close it.
-          if (validate != null) {
-            final error = await validate();
-            if (error != null) throw FormatException(error);
-          }
-          await requireWritable();
-
-          final result = await ViewBackendService.updateViewExtra(
-            viewId: viewId,
-            update: (extra) => fresh.applyViewUpdate(
-              viewId: viewId, extra: extra, update: update,
-            ),
-          );
-          return result.fold(
-            (_) {
-              if (!databaseController.isDisposed &&
-                  databaseController.viewId == viewId) onSaved();
-              return FlowyResult<void, FlowyError>.success(null);
-            },
-            FlowyResult<void, FlowyError>.failure,
-          );
-        },
-      );
-    } on FormatException catch (error) {
-      return FlowyResult.failure(FlowyError(msg: error.message.toString()));
-    } catch (_) {
-      return FlowyResult.failure(FlowyError(
-        msg: 'databaseFormulaGraph.relatedReadFailed'.tr(),
-      ));
-    }
+    final coordinator = ComputedDefinitionWriteCoordinator(
+      writeQueue: _definitionWrites,
+    );
+    return coordinator.write(
+      viewId: viewId,
+      fieldId: fieldId,
+      requireWritable: requireWritable,
+      databaseIdForView: _databaseIdForView,
+      readSchema: ({required databaseId, required anchorViewId}) =>
+          _readRelatedComputedSchema(
+        databaseId: databaseId,
+        anchorViewId: anchorViewId,
+      ),
+      readFields: _targetFields,
+      formulaForField: databaseController.formulaForField,
+      rollupForField: databaseController.rollupForField,
+      validate: validate,
+      update: update,
+      updateViewExtra: ({required viewId, required update}) async {
+        final result = await ViewBackendService.updateViewExtra(
+          viewId: viewId,
+          update: update,
+        );
+        return result.fold(
+          (_) => FlowyResult<void, FlowyError>.success(null),
+          FlowyResult<void, FlowyError>.failure,
+        );
+      },
+      onSaved: () {
+        if (!databaseController.isDisposed &&
+            databaseController.viewId == viewId) {
+          onSaved();
+        }
+      },
+    );
   }
 
   static Future<String?> _definitionValidationError({

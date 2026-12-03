@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.04 — آزمون مسیر واقعی ذخیرهٔ Formula و Rollup (۲۰۲۶-۱۲-۰۳)
+
+- ترتیب ذخیرهٔ محاسباتی در `ComputedDefinitionWriteCoordinator` از transport جدا شد و `RollupFieldService.writeComputedDefinition` همان مسیر تولید را با مجوزهای فعلی، صف نوشتن هر دیتابیس و CAS موجود `ViewBackendService.updateViewExtra` فراخوانی می‌کند. قرارداد metadata، شناسهٔ فیلدها و مدل ذخیره تغییر نکردند.
+- شش تست از مسیر coordinator اضافه شد: ذخیره و نگه‌داری metadata نامرتبط، تغییر Relation پیش از CAS، لغو مجوز، تعارض نمای مرتبط، تغییر metadata هنگام بازاعتبارسنجی و تعارض دیرهنگام CAS بدون اعلام ذخیرهٔ موفق.
+- مجموعهٔ هدفمند P05 با فایل‌های `computed_definition_write_coordinator_test.dart`، `related_computed_schema_test.dart`، `computed_dependency_integrity_test.dart`، `computed_relation_schema_test.dart`، `nested_rollup_read_test.dart` و `formula_editor_dialog_save_test.dart` موفق شد؛ پس از اصلاح قالب‌بندی نیز هر شش تست coordinator جداگانه موفق شدند. `dart analyze` روی coordinator، سرویس و تست بدون خطای analyzer پایان یافت؛ هشت مورد info قالب‌بندی در بخش‌های موجود `rollup_field_service.dart` باقی ماند. `git diff --check` موفق شد.
+- فایل‌های کد: `frontend/appflowy_flutter/lib/plugins/database/application/formula/computed_definition_write_coordinator.dart`، `frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart` و `frontend/appflowy_flutter/test/unit_test/computed_definition_write_coordinator_test.dart`. هیچ بیلد برنامه‌ای انجام نشد. تست‌ها orchestration کلاینت و adapter CAS موجود را می‌پوشانند، نه atomicity بین Cloud/چند کاربر یا رقابت بین دستگاه‌ها؛ P05 همچنان باز است. قدم بعد: آزمون integration روی backend واقعی برای ACL و CAS هم‌زمان، سپس QA روی workspace چنددیتابیسی.
+
 ## P05 — بازاعتبارسنجی مقصد Rollup پیش از ذخیره
 
 - مسیر خواندن مقصد فیزیکی در `RollupFieldService.loadRelatedPages` مقدار هر فیلد را بار دوم می‌خواند و نوع/مقدار و ترتیب آن را با خواندن نخست مقایسه می‌کند؛ سپس membership، دسترسی و schema دوباره بررسی می‌شوند. تغییر یا پاسخ ناقص نتیجه را رد می‌کند؛ این روش optimistic است و snapshot اتمیک یا تضمین بین دستگاه‌ها ایجاد نمی‌کند و هزینهٔ خواندن را بالا می‌برد. آزمون مقایسهٔ مقدار، فهرست و بازهٔ تاریخ در `computed_relation_schema_test.dart` افزوده شد؛ تست اجرایی مسیر کامل و عملکرد دیتابیس بزرگ باز است.
