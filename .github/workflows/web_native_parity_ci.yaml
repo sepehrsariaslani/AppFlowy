@@ -1,0 +1,49 @@
+name: Web Native Parity CI
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/src/application/database-yjs/relation/**'
+      - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
+      - 'apps/web/src/components/database/components/cell/relation/**'
+      - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - '.github/workflows/web_native_parity_ci.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-native-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relation-rollup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Resolve locked web dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check relation membership and Rollup calculation
+        run: >-
+          pnpm exec jest --runInBand --no-coverage
+          src/application/database-yjs/__tests__/relation-count-membership.test.ts
+          src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
