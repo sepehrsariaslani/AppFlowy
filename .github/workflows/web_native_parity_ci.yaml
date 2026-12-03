@@ -14,6 +14,9 @@ on:
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
+      - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
+      - 'apps/web/src/components/database/components/filters/advanced/**'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -47,7 +50,7 @@ jobs:
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - name: Resolve locked web dependencies
         run: pnpm install --frozen-lockfile
-      - name: Check Relation, Rollup and native sub-item contracts
+      - name: Check Relation, Rollup, native sub-items and filter structure
         run: >-
           pnpm exec jest --runInBand --no-coverage
           src/application/database-yjs/__tests__/relation-count-membership.test.ts
@@ -55,3 +58,4 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
+          src/application/database-yjs/__tests__/advanced-filter-move.test.ts

@@ -1,4 +1,5 @@
 {
+  "advancedFilterStructure": {"title":"جابه‌جایی شرط‌ها و گروه‌ها","root":"گروه اصلی","group":"گروه {{number}} · {{operator}}","unnamed":"ویژگی بی‌نام","destination":"گروه مقصد برای {{name}}","up":"بردن {{name}} به بالا","down":"بردن {{name}} به پایین","changed":"ساختار فیلتر تغییر کرده؛ دوباره تلاش کنید."},
   "nativeSubItems": { "expand": "باز کردن زیرتسک‌ها", "collapse": "جمع کردن زیرتسک‌ها" },
   "showPassword": "نمایش رمز عبور",
   "hidePassword": "پنهان کردن رمز عبور",
