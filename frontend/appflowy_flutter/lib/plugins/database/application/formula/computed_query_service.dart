@@ -197,6 +197,12 @@ class ComputedQueryService {
       filters: computedFilters,
       sorts: computedSorts,
       groupByFieldId: groupByFieldId,
+      percentageFieldIds: {
+        for (final entry in rollupPlans.entries)
+          if (entry.value.aggregation.resultKind ==
+              RollupResultKind.percentage)
+            entry.key,
+      },
     );
   }
 
@@ -268,6 +274,7 @@ class ComputedQueryService {
     required List<DatabaseFilter> filters,
     required List<DatabaseSort> sorts,
     String? groupByFieldId,
+    Set<String> percentageFieldIds = const {},
   }) {
     final requested = <String>{
       ...filters.map((filter) => filter.fieldId),
@@ -288,7 +295,11 @@ class ComputedQueryService {
       return filters.every((filter) {
         return switch (filter) {
           TextFilter() => _matchesTextFilter(values[filter.fieldId], filter),
-          NumberFilter() => _matchesNumberFilter(values[filter.fieldId], filter),
+          NumberFilter() => _matchesNumberFilter(
+            values[filter.fieldId],
+            filter,
+            percentage: percentageFieldIds.contains(filter.fieldId),
+          ),
           DateTimeFilter() => _matchesDateFilter(values[filter.fieldId], filter),
           _ => throw StateError(
               'Unsupported computed filter ${filter.runtimeType}',
@@ -324,6 +335,7 @@ class ComputedQueryService {
             rows: orderedRows,
             valuesByRow: valuesByRow,
             sorts: sorts,
+            percentageFieldIds: percentageFieldIds,
           );
     final resultRows = groupByFieldId == null
         ? orderedRows
@@ -341,6 +353,7 @@ class ComputedQueryService {
     required List<RowMetaPB> rows,
     required Map<String, Map<String, Object?>> valuesByRow,
     required List<DatabaseSort> sorts,
+    required Set<String> percentageFieldIds,
   }) {
     final valuesByKey = <String, Object?>{};
     final rowIdsByKey = <String, List<RowMetaPB>>{};
@@ -384,7 +397,12 @@ class ComputedQueryService {
         ComputedQueryGroup(
           id: idByKey[key]!,
           fieldId: fieldId,
-          name: FormulaExpressionEvaluator.displayValue(valuesByKey[key]),
+          name: percentageFieldIds.contains(fieldId) &&
+                  valuesByKey[key] is num
+              ? '${FormulaExpressionEvaluator.displayValue(
+                  (valuesByKey[key]! as num) * 100,
+                )}%'
+              : FormulaExpressionEvaluator.displayValue(valuesByKey[key]),
           isEmpty: key == 'empty',
           rows: List.unmodifiable(rowIdsByKey[key]!),
         ),
@@ -518,7 +536,11 @@ class ComputedQueryService {
     };
   }
 
-  static bool _matchesNumberFilter(Object? value, NumberFilter filter) {
+  static bool _matchesNumberFilter(
+    Object? value,
+    NumberFilter filter, {
+    bool percentage = false,
+  }) {
     if (filter.condition == NumberFilterConditionPB.NumberIsEmpty) {
       return value == null;
     }
@@ -526,8 +548,9 @@ class ComputedQueryService {
       return value is num && value.isFinite;
     }
     if (filter.content.trim().isEmpty) return true;
-    final expected = _parseFilterNumber(filter.content);
-    if (expected == null || !expected.isFinite) return false;
+    final parsed = _parseFilterNumber(filter.content);
+    if (parsed == null || !parsed.isFinite) return false;
+    final expected = percentage ? parsed / 100 : parsed;
     if (value is! num || !value.isFinite) return false;
     final actual = value.toDouble();
     return switch (filter.condition) {

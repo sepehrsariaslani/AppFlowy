@@ -190,13 +190,16 @@ class DatabaseController {
       isFormulaField(fieldId) || isRollupField(fieldId);
 
   /// Returns a computed field's scalar query type when its Rollup aggregation
-  /// guarantees one. Formula, percent-formatted, and list/range Rollup values
-  /// remain text-queryable until their result type and display scale are known.
+  /// guarantees one. Percentage results are stored as fractions but queried on
+  /// the displayed 0..100 scale; Formula and list/range Rollups remain text
+  /// queryable until their result type is known.
   FieldType? computedScalarQueryType(String fieldId) {
     final aggregation = _rollupFields[fieldId]?.aggregation;
     if (aggregation == null) return null;
     return switch (aggregation.resultKind) {
-      RollupResultKind.number => FieldType.Number,
+      RollupResultKind.number ||
+      RollupResultKind.percentage =>
+        FieldType.Number,
       RollupResultKind.date => FieldType.DateTime,
       _ => null,
     };

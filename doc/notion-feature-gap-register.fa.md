@@ -1,5 +1,17 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.07 — فیلتر عددی Rollup درصدی در Grid (۲۰۲۶-۱۲-۰۳)
+
+- Rollupهای `percentEmpty` و `percentNotEmpty` همچنان به شکل fraction نوع‌دار (۰ تا ۱) محاسبه می‌شوند؛ `computedScalarQueryType` اکنون آن‌ها را Number Filter قابل‌انتخاب می‌کند و Filter ورودی را در مقیاس درصد نمایشی تفسیر می‌کند (۵۰ یعنی ۰٫۵). sort از ترتیب عددی fraction استفاده می‌کند و عنوان group درصد خوانا می‌سازد.
+- تست projection با آستانهٔ فارسی ۵۰، مقدارهای ۵۰٪ و ۷۵٪ و null اجرا شد: `flutter test --no-pub test/unit_test/computed_query_projection_test.dart`، ۷ موفق. در تست‌های خطای موجود هشدار localization برای `databaseFormulaGraph.relatedSchemaChanged` دیده شد. تغییر دادهٔ ذخیره‌شده/metadata یا قرارداد wire ندارد؛ query فقط Grid محلی است.
+- موارد باز: Formula typed number/date inference، خواندن query در سایر نماها، مدل native در Rust/Collab، snapshot revision اتمیک و CAS Cloud فعال. این slice به‌تنهایی مورد inventory را کامل نمی‌کند. یادداشت قبلی P05.03 که درصد را TextFilter می‌دانست، برای Grid محلی با این تغییر supersede شده است.
+
+## P05.06 — CAS اتمیک Formula/Rollup در Cloud فعال (باز)
+
+- رویداد `UpdateViewExtraIfUnchanged` مقدار metadata را زیر قفل محلی `FolderManager` مقایسه و تغییر می‌دهد؛ آزمون‌های فعلی فقط همین مسیر محلی را پوشش می‌دهند. این سازوکار به‌تنهایی رقابت بین دستگاه‌ها، کاربرها یا replicaهای سرور را حل نمی‌کند.
+- کلاینت از API مشترک `AppFlowy-Cloud` با revision `592f644` استفاده می‌کند، اما `services/cloud-legacy` طبق README خودش آرشیو شده و برای Cloud فعلی SaaS/self-host به کار نمی‌رود. backend فعال تجاری در checkout حاضر نیست؛ تغییر مسیر legacy یا تست محلی، اثبات CAS سرور فعال نخواهد بود.
+- وضعیت: باز و نیازمند دسترسی به کد/قرارداد backend فعال و محیط integration با دو نویسنده و تغییر هم‌زمان ACL. تا آن زمان ذخیرهٔ Formula/Rollup فقط با تضمین‌های محلی و بازاعتبارسنجی خوش‌بینانه توصیف می‌شود؛ parity اتمیک Cloud ادعا نمی‌شود.
+
 ## P05.02/03 — نگه‌داری پیش‌نویس هنگام خطای ذخیره
 
 - ویرایش فرمول و Rollup از مسیر مشخص‌شدهٔ ذخیره در خود دیالوگ استفاده می‌کند: تا پایان درخواست، ورودی‌ها و بستن دیالوگ مسدود می‌شوند؛ پیام خطای سرویس (و در صورت خالی‌بودن، پیام جایگزین ترجمه‌شده) داخل دیالوگ نشان داده می‌شود و پیش‌نویس برای اصلاح یا تلاش دوباره باقی می‌ماند. ویرایش از سلول و ویرایشگر ویژگی هر دو از همین مسیر عبور می‌کنند.

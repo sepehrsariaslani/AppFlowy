@@ -1,10 +1,22 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.07 — فیلتر عددی Rollup درصدی در Grid (۲۰۲۶-۱۲-۰۳)
+
+- `DatabaseController.computedScalarQueryType` اکنون Rollup درصدی را عددی می‌شناسد؛ مسیر موجود ساخت Filter، `NumberFilter` می‌سازد. در query محلی، مقدار داخلی fraction حفظ می‌شود اما مقدار فیلتر با مقیاس نمایشی درصد تفسیر می‌شود؛ مثلاً ۵۰ معادل ۰٫۵ است. عنوان گروه نیز ۵۰٪ را نشان می‌دهد و sort همچنان بر ترتیب fraction کار می‌کند.
+- تست `computed_query_projection_test.dart` مرز ۵۰٪ با ارقام فارسی، مقدارهای ۵۰/۷۵٪، گروه‌بندی درصدی و حذف مقدار خالی را پوشش می‌دهد. `flutter test --no-pub test/unit_test/computed_query_projection_test.dart`: هفت تست موفق؛ هشدار localization برای کلید `databaseFormulaGraph.relatedSchemaChanged` در سناریوهای موجودِ خطا ظاهر شد. `dart analyze` روی سه فایل خطای analyzer نداشت و ۳۰ lint از نوع info گزارش کرد؛ `git diff --check` پاک است. بیلد برنامه اجرا نشد.
+- این تغییر فقط query محلی Grid است؛ Formula عددی/تاریخی همچنان type inference ندارد و Formula/ درصد در Collab/Rust یا سایر نماها native نشده‌اند. قدم بعد P05.08: بررسی و پیاده‌سازی inference محدود و fail-closed برای Formula عددی/تاریخی در query Grid؛ CAS سرور فعال همچنان به backend قابل‌دسترسی نیاز دارد.
+
+## P05.06 — ممیزی امکان CAS در Cloud فعال (۲۰۲۶-۱۲-۰۳)
+
+- مسیر sync کلاینت از `client-api` و `client-api-entity` در revision `592f644` مخزن `AppFlowy-Cloud` استفاده می‌کند (`frontend/rust-lib/Cargo.toml` و `flowy-server/src/af_cloud/server.rs`). پوشهٔ `services/cloud-legacy` در README خودش صریحاً آرشیوشده و خارج از مسیر ساخت/توزیع Cloud فعلی معرفی شده؛ README می‌گوید SaaS و self-host فعلی از کد تجاری بسته استفاده می‌کنند. بنابراین افزودن CAS به این پوشه، CAS سرور فعال را پیاده نمی‌کند.
+- CAS موجود و چهار آزمون P05.05 فقط قفل محلی `FolderManager` را پوشش می‌دهند. در این مخزن endpoint یا کد قابل‌تغییر برای نوشتن اتمیک metadata در سرور فعال پیدا نشد؛ تست دو دستگاه/replica و رقابت ACL نیز قابل اجرا نیست. هیچ تغییر در مسیر Cloud legacy انجام نشد تا قابلیت ظاهری یا تضمین نادرست ساخته نشود.
+- P05 همچنان باز و بدون ادعای parity سروری است. ادامهٔ CAS چنددستگاهی به مخزن/قرارداد API سرور فعال و محیط اجرای آن نیاز دارد؛ تا آن زمان این مورد یک محدودیت ثبت‌شده است و تست محلی مدرک atomicity Cloud محسوب نمی‌شود.
+
 ## P05.05 — آزمون رویداد CAS در backend محلی (۲۰۲۶-۱۲-۰۳)
 
 - چهار آزمون یکپارچه در `frontend/rust-lib/event-integration-test/tests/folder/local_test/test.rs` از رویداد واقعی `UpdateViewExtraIfUnchanged` استفاده می‌کنند: snapshot برابر پذیرفته می‌شود، snapshot کهنه با `Conflict` رد می‌شود، در دو درخواست هم‌زمان دقیقاً یک درخواست برنده می‌شود و مقدار برنده حفظ می‌گردد؛ رویداد عادی `UpdateView` نیز precondition را نادیده نمی‌گیرد و رد می‌شود.
 - موانع کامپایل مسیر تست در `flowy-storage/src/manager.rs`، `flowy-database2/src/entities/row_entities.rs`، `flowy-database2/src/services/database/database_editor.rs` و `flowy-folder/src/manager.rs` اصلاح شدند: import ماکرو/سلول، مقدار wire type، مصرف builder سلول‌ها و تبدیل شناسهٔ workspace. فرمان `cargo test -p event-integration-test --test main folder::local_test::test:: -- --nocapture` اجرا شد: ۱۷ موفق، صفر شکست. هشدارهای قبلی unused import و dead code باقی‌اند؛ `git diff --check` پاک است.
-- این تست مسیر event و قفل محلی `FolderManager` را تأیید می‌کند، نه CAS میان دستگاه‌ها یا چند replica Cloud؛ کامنت backend هم این مرز را تصریح می‌کند. بیلد برنامه اجرا نشد و P05 باز است. قدم بعد: تعریف و آزمون قرارداد CAS در مسیر sync/Cloud با دو replica و ACL هم‌زمان، یا ثبت محدودیت backend در gap register اگر سرور قابل تغییر/اجرا در این مخزن نیست.
+- این تست مسیر event و قفل محلی `FolderManager` را تأیید می‌کند، نه CAS میان دستگاه‌ها یا چند replica Cloud؛ کامنت backend هم این مرز را تصریح می‌کند. بیلد برنامه اجرا نشد و P05 باز است. ممیزی P05.06 تأیید کرد کد Cloud موجود در مخزن آرشیوی و خارج از مسیر استقرار فعلی است؛ CAS واقعی Cloud تا دسترسی به backend فعال و محیط چند replica باز می‌ماند.
 
 ## P05.04 — آزمون مسیر واقعی ذخیرهٔ Formula و Rollup (۲۰۲۶-۱۲-۰۳)
 

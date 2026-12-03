@@ -131,6 +131,42 @@ void main() {
       expect(project({'a': {'total': null}}).rows.single.id, 'a');
     });
 
+    test(
+        'percentage Rollup filters and groups use the displayed percent scale',
+        () {
+      final rows = [
+        RowMetaPB(id: 'half'),
+        RowMetaPB(id: 'three-quarters'),
+        RowMetaPB(id: 'empty'),
+      ];
+      final values = <String, Map<String, Object?>>{
+        'half': {'completion': 0.5},
+        'three-quarters': {'completion': 0.75},
+        'empty': {'completion': null},
+      };
+      final percentageFilter = NumberFilter(
+        filterId: 'percent',
+        fieldId: 'completion',
+        fieldType: FieldType.Number,
+        condition: NumberFilterConditionPB.GreaterThanOrEqualTo,
+        content: '۵۰',
+      );
+
+      final result = ComputedQueryService.projectRows(
+        revision: 'r',
+        candidateRows: rows,
+        valuesByRow: values,
+        filters: [percentageFilter],
+        sorts: const [],
+        groupByFieldId: 'completion',
+        percentageFieldIds: const {'completion'},
+      );
+
+      expect(result.rows.map((row) => row.id), ['half', 'three-quarters']);
+      expect(result.groups.map((group) => group.name), ['50%', '75%']);
+      expect(result.groups.expand((group) => group.rows).length, 2);
+    });
+
     test('a missing sort or group value fails before filtering', () {
       final rows = [RowMetaPB(id: 'a')];
       final values = <String, Map<String, Object?>>{
