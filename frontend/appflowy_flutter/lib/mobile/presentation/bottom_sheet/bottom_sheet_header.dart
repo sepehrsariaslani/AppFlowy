@@ -1,5 +1,5 @@
 import 'package:appflowy/mobile/presentation/bottom_sheet/bottom_sheet_buttons.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
 
 class BottomSheetHeader extends StatelessWidget {
@@ -18,33 +18,17 @@ class BottomSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(height: 44, child: Stack(
-      alignment: Alignment.center,
-      children: [
-        if (onClose != null)
-          PositionedDirectional(
-            start: 0,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: BottomSheetCloseButton(
-                onTap: onClose,
-              ),
-            ),
-          ),
-        if (title != null)
-          Align(
-            child: FlowyText.medium(
-              title!,
-              fontSize: 16,
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        if (onDone != null || confirmButton != null)
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: confirmButton ?? BottomSheetDoneButton(onDone: onDone),
-          ),
+    return AFMobileSheetHeader(
+      title: title == null ? null : Text(title!, textAlign: TextAlign.center),
+      leading: [
+        if (onClose != null) BottomSheetCloseButton(onTap: onClose),
       ],
-    ));
+      trailing: [
+        if (confirmButton != null)
+          confirmButton!
+        else if (onDone != null)
+          BottomSheetDoneButton(onDone: onDone),
+      ],
+    );
   }
 }

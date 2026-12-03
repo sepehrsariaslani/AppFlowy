@@ -37,9 +37,7 @@ Future<T?> showTransitionMobileBottomSheet<T>(
   );
   assert(!(showCloseButton && showBackButton));
 
-  backgroundColor ??= Theme.of(context).brightness == Brightness.light
-      ? const Color(0xFFF7F8FB)
-      : const Color(0xFF23262B);
+  backgroundColor ??= Theme.of(context).colorScheme.surface;
 
   return Navigator.of(
     context,

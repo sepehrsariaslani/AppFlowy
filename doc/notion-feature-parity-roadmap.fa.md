@@ -946,3 +946,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادامهٔ P01 — اتصال تم و دسترس‌پذیری فرم (۳ دسامبر ۲۰۲۶)
 
 - ۳ دسامبر — P01.06b/07 تم و فرم: run 46971077773 هر سه job سبز (وب ۴۰، appflowy_ui ۱۹، legacy ۵). مسیر واقعی appearance در app_widget برای تم غیرپیش‌فرض اکنون با adaptMaterialTheme رنگ‌های surface/text/outline/accent را از Material انتخابی به semantic tokens منتقل می‌کند؛ پیش‌فرض و font/spacing و status/badge palette حفظ می‌شوند. کنتراست متن اصلی/ثانویه و onFill بررسی می‌شود؛ همهٔ رنگ‌های status و hover یا تمام تم‌های سفارشی هنوز audit نشده‌اند. CustomTheme JSON stub مستقل و بدون consumer همچنان خارج این اتصال است. AFTextField enabled/readOnly، focus error، پیام live، هدف ارتفاع موبایل، مالکیت controller و validation بعد از IME و بدون selection-only اصلاح شد. وب: aria-invalid برای destructive، focus ghost، اندازه‌گیری textarea RTL و جلوگیری از override نوع password. سه تست Flutter و دو تست وب اضافه شد. اجرای جدید CI و کامپایل اپ کامل و QA بصری باز است؛ وضعیت inventory ثابت.
+
+
+### ادامهٔ P01 — چیدمان واکنش‌گرای موبایل (۳ دسامبر ۲۰۲۶)
+
+- ۳ دسامبر — P01.08: run 46971857016 سه job سبز (وب ۴۲، modern ۲۲، legacy ۵؛ جمع ۶۹). هر دو BottomSheetHeader واقعی موبایل به AFMobileSheetHeader در modal مشترک وصل شدند؛ title/actions بدون Stack هم‌پوشان، جهت RTL و wrap مستقل، در عرض کوچک یا text scale بالا چیدمان دو ردیف. Modal sheet استاندارد reduced motion و transition sheet رنگ سطح تم را رعایت می‌کنند. MobileQuickActionButton حداقل ارتفاع به‌جای ارتفاع ثابت، فاصله و رنگ معنایی و متن چندخطی؛ MobileSettingItem محدودیت trailing و عنوان چندخطی؛ Tabs وب focus و هدف coarse. یک تست widget برای header با RTL/scale 2 و دو callback واقعی و تست وب اضافه شد. CI تازه و app-level build/QA صفحات و تمام اندازه‌های والد هنوز باز است. CSV تغییر نکرد.

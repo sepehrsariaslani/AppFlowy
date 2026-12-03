@@ -207,3 +207,94 @@ class AFModalBody extends StatelessWidget {
     );
   }
 }
+
+/// Shared header layout for mobile modal sheets. Separate action groups from
+/// the title on narrow screens and at large text scales, without overlays.
+class AFMobileSheetHeader extends StatelessWidget {
+  const AFMobileSheetHeader({
+    super.key,
+    this.title,
+    this.leading = const [],
+    this.trailing = const [],
+  });
+
+  final Widget? title;
+  final List<Widget> leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppFlowyTheme.of(context);
+    final gap = theme.spacing.xs;
+    final heading = title == null
+        ? const SizedBox.shrink()
+        : Semantics(
+            header: true,
+            child: DefaultTextStyle(
+              style: theme.textStyle.heading4.prominent(
+                color: theme.textColorScheme.primary,
+              ).copyWith(fontSize: 16),
+              textAlign: TextAlign.center,
+              child: title!,
+            ),
+          );
+
+    Widget group(List<Widget> children, WrapAlignment alignment) => Wrap(
+          alignment: alignment,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: gap,
+          runSpacing: gap,
+          children: children,
+        );
+
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(gap, 0, gap, gap),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final stacked = constraints.maxWidth < 320 || scale > 1.3;
+          final hasActions = leading.isNotEmpty || trailing.isNotEmpty;
+          final actions = Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: group(leading, WrapAlignment.start)),
+              if (leading.isNotEmpty && trailing.isNotEmpty)
+                SizedBox(width: gap),
+              Expanded(child: group(trailing, WrapAlignment.end)),
+            ],
+          );
+          if (stacked || title == null) {
+            return ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (title != null)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: gap),
+                      child: heading,
+                    ),
+                  if (hasActions) actions,
+                ],
+              ),
+            );
+          }
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: group(leading, WrapAlignment.start)),
+                SizedBox(width: gap),
+                Expanded(flex: 2, child: heading),
+                SizedBox(width: gap),
+                Expanded(child: group(trailing, WrapAlignment.end)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

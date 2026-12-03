@@ -26,16 +26,19 @@ class MobileSettingItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: padding,
-      child: ListTile(
+      child: LayoutBuilder(builder: (context, constraints) => ListTile(
         title: title ?? _buildDefaultTitle(context, name),
         subtitle: subtitle,
-        trailing: trailing,
+        trailing: trailing == null ? null : ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: constraints.hasBoundedWidth ? constraints.maxWidth * .45 : 160),
+          child: trailing!,
+        ),
         onTap: onTap,
         // Settings are navigation controls; keep a reliable mobile touch
         // target even when the rest of the settings layout is compact.
         minTileHeight: 48,
         contentPadding: EdgeInsets.zero,
-      ),
+      )),
     );
   }
 
@@ -53,6 +56,7 @@ class MobileSettingItem extends StatelessWidget {
             style: theme.textStyle.heading4.standard(
               color: theme.textColorScheme.primary,
             ),
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
         ),

@@ -21,6 +21,43 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  testWidgets('mobile sheet header keeps RTL title and actions separate at scale two', (tester) async {
+    var closed = 0;
+    var saved = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: AppFlowyTheme(
+        data: AppFlowyDefaultTheme().dark(fontFamily: 'Peyda'),
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(body: Center(child: SizedBox(
+              width: 280,
+              child: AFMobileSheetHeader(
+                title: const Text('تنظیمات پیشرفته و عنوان طولانی'),
+                leading: [TextButton(onPressed: () => closed++, child: const Text('بستن'))],
+                trailing: [TextButton(onPressed: () => saved++, child: const Text('ذخیره'))],
+              ),
+            ))),
+          ),
+        ),
+      ),
+    ));
+    final title = tester.getRect(find.text('تنظیمات پیشرفته و عنوان طولانی'));
+    final close = tester.getRect(find.text('بستن'));
+    final save = tester.getRect(find.text('ذخیره'));
+    expect(close.top, greaterThanOrEqualTo(title.bottom));
+    expect(save.top, greaterThanOrEqualTo(title.bottom));
+    expect(close.overlaps(save), isFalse);
+    expect(close.left, greaterThan(save.left));
+    await tester.tap(find.text('بستن'));
+    await tester.tap(find.text('ذخیره'));
+    expect(closed, 1);
+    expect(saved, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+
   test('custom Material palette reaches modern surface and accent tokens', () {
     for (final dark in [false, true]) {
       final base = dark ? AppFlowyDefaultTheme().dark(fontFamily: 'Peyda')
