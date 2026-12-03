@@ -28,7 +28,7 @@ class _TestApp implements EntryPoint {
 // This test changes a deliberately marked disposable view. Never use real data.
 void main() {
   test(
-    'native SDK and isolated Cloud exchange a view name',
+    'native SDK preserves offline view edits across logout and login',
     () async {
       final env = Platform.environment;
       final fixtureDir = env['APPFLOWY_NATIVE_CLOUD_FIXTURE'];
@@ -165,12 +165,13 @@ void main() {
         _RealHttpOverrides(),
       );
       addTearDown(() => client.close(force: true));
+      var accessToken = token.accessToken;
       Future<Map<String, dynamic>> http(
         String method, [
         Map<String, dynamic>? body,
       ]) async {
         final request = await client.openUrl(method, uri);
-        request.headers.set('Authorization', 'Bearer ${token.accessToken}');
+        request.headers.set('Authorization', 'Bearer $accessToken');
         request.headers.contentType = ContentType.json;
         if (body != null) request.write(jsonEncode(body));
         final response = await request.close();
@@ -241,6 +242,13 @@ void main() {
       expect(nativeSawCloud, isTrue, reason: 'native receives cloud rename');
 
       if (env['APPFLOWY_NATIVE_CLOUD_TEST_LOGOUT'] == 'yes') {
+        final controlToken =
+            (await File('$fixtureDir/.proxy-control-token').readAsString())
+                .trim();
+        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(controlToken)) {
+          fail('Invalid local proxy control token.');
+        }
+
         Future<int> socketCount() async {
           final request =
               await client.getUrl(Uri.parse('$base/__test_socket_count'));
@@ -252,11 +260,63 @@ void main() {
           return data['open'] as int;
         }
 
+        Future<void> setSocketBlocked(bool value) async {
+          final request = await client.postUrl(
+            Uri.parse('$base/__test_set_websocket_block'),
+          );
+          request.headers.set('x-appflowy-test-token', controlToken);
+          request.headers.contentType = ContentType.json;
+          request.write(jsonEncode({'blocked': value}));
+          final response = await request.close();
+          final data = jsonDecode(await response.transform(utf8.decoder).join())
+              as Map<String, dynamic>;
+          expect(response.statusCode, 200);
+          expect(data['blocked'], value);
+        }
+
         expect(
           await socketCount(),
           greaterThan(0),
           reason: 'socket open before sign out',
         );
+        await setSocketBlocked(true);
+        var disconnected = false;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          if (await socketCount() == 0) {
+            disconnected = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(disconnected, isTrue, reason: 'test proxy blocks websocket');
+
+        final offlineName = 'P05 offline $runId';
+        expect(
+          (await ViewBackendService.updateView(
+            viewId: viewId,
+            name: offlineName,
+          ))
+              .isSuccess,
+          isTrue,
+          reason: 'save view metadata locally while disconnected',
+        );
+        final localOffline = await ViewBackendService.getView(viewId);
+        expect(
+          localOffline.isSuccess &&
+              localOffline.fold((value) => value.name, (_) => '') ==
+                  offlineName,
+          isTrue,
+          reason: 'offline metadata is readable locally',
+        );
+        final remoteOffline = await http('GET');
+        final remoteView = (remoteOffline['data']
+            as Map<String, dynamic>)['view'] as Map<String, dynamic>;
+        expect(
+          remoteView['name'],
+          webName,
+          reason: 'offline metadata has not reached Cloud yet',
+        );
+
         expect((await UserBackendService.signOut()).isSuccess, isTrue);
         var closed = false;
         for (var attempt = 0; attempt < 50; attempt++) {
@@ -269,6 +329,7 @@ void main() {
         expect(closed, isTrue, reason: 'socket closes after local sign out');
         await Future<void>.delayed(const Duration(seconds: 12));
         expect(await socketCount(), 0, reason: 'old socket stays closed');
+        await setSocketBlocked(false);
 
         final nextLogin = await auth.signInWithEmailPassword(
           email: email,
@@ -279,6 +340,7 @@ void main() {
           (value) => value,
           (_) => throw StateError('Test login failed'),
         );
+        accessToken = nextToken.accessToken;
         final nextFragment = Uri(
           queryParameters: {
             'access_token': nextToken.accessToken,
@@ -293,6 +355,36 @@ void main() {
           onStateChange: (_, __) {},
         );
         expect(nextSession.isSuccess, isTrue, reason: 'new native session');
+        var nextProfileReady = false;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          if ((await UserBackendService.getCurrentUserProfile()).isSuccess) {
+            nextProfileReady = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(nextProfileReady, isTrue, reason: 'new user session is ready');
+
+        String? recoveredName;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          final localRecovered = await ViewBackendService.getView(viewId);
+          if (localRecovered.isSuccess) {
+            recoveredName = localRecovered.fold(
+              (value) => value.name,
+              (_) => null,
+            );
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        states.add(
+          '${stopwatch.elapsedMilliseconds}ms:post-login-view=$recoveredName',
+        );
+        expect(
+          recoveredName,
+          offlineName,
+          reason: 'unsent local metadata survives sign out and re-login',
+        );
         var reopened = false;
         for (var attempt = 0; attempt < 150; attempt++) {
           if (await socketCount() > 0) {
@@ -302,6 +394,22 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 200));
         }
         expect(reopened, isTrue, reason: 'new session reconnects');
+        var cloudRecovered = false;
+        for (var attempt = 0; attempt < 450; attempt++) {
+          final result = await http('GET');
+          final view = (result['data'] as Map<String, dynamic>)['view']
+              as Map<String, dynamic>;
+          if (view['name'] == offlineName) {
+            cloudRecovered = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(
+          cloudRecovered,
+          isTrue,
+          reason: 'unsent metadata syncs after the next login',
+        );
       }
     },
     skip: Platform.environment['APPFLOWY_ALLOW_NATIVE_CLOUD_TEST'] != 'yes',
