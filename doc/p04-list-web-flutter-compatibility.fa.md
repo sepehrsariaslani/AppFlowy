@@ -220,3 +220,11 @@ revision با sequence سراسری و بدون backfill محتوای legacy ا�
 - فایل‌های `collab_db_ops.rs` و `disk_cache.rs` و migration؛ آزمون SQL قبلی با بررسی شکست commit SQL قدیمی و موفقیت مسیر claim توسعه یافت و یک آزمون جدید برای bulk/unclaimed و پاک‌کردن marker اضافه شد. هیچ آزمون یا migration اجرا نشده؛ بررسی ایستای مصرف و شمار CSV انجام شد. دستور بعدی `cargo test versioned_collab_` (نیازمند DB/کامپایل؛ اجرا نشد). checkout/rustfmt و build در دسترس نبودند.
 - قدم بعد: append generation-aware، rollout و recovery واقعی و ادغام import، GC/retention و ACL سطح صفحه. List ناقص است.
 
+
+## P04.01 — اتصال append به نسل enroll‌شدهٔ فضای کاری
+
+- هر دو مسیر واقعی `CollabManager::publish_update` و `CollabPersister::send_update` در حالت آزمایشی anchor تازهٔ PostgreSQL را می‌گیرند و به script تک‌کلیدی Redis می‌دهند. script نبود جریان، first متفاوت، نبود high-water دقیق، tag متفاوت در first/last/boundary، تاریخ trim شده و tail نامعتبر را قبل از XADD رد می‌کند؛ ایجاد نسل جدید یا adoption خودکار و append بدون anchor دیگر ممکن نیست. مسیر legacy بدون flag همان XADD است. sequence tail اشباع به‌صورت محافظه‌کارانه رد می‌شود.
+- بررسی first/last/boundary اثبات همهٔ entryهای میانی نیست؛ replay کامل آن‌ها را بررسی می‌کند. کنترل PostgreSQL تا Redis یک تراکنش نیست؛ re-enrollment/restore باید با توقف همهٔ writerها انجام شود و Redis failover/تاریخ legacy و writer قدیمی هنوز نیازمند ممیزی‌اند. bootstrap generation و baseline عملیاتی همچنان دستی و اجرا نشده‌اند؛ flag خاموش بماند. هیچ پیام Redis پاک نشده است.
+- فایل‌های `collab-stream/src/model.rs` و `collab_update_sink.rs`، trait `collab_storage.rs`، cache/store/manager و `group_init.rs` تغییر کردند. آزمون واقعی Redis با کلید تست یکتا برای missing/mismatch/trim و append معتبر اضافه شد، اجرا نشد. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، build و آزمون‌ها اجرا نشدند. دستور بعدی: `cargo test -p collab-stream anchored_append` در Cloud legacy با Redis محلی.
+- قدم بعد: تمرین bootstrap/restore و قرارداد writerهای قدیمی، recovery برای snapshot و cache/import، retention و GC و ACL سطح صفحه و endpoint List. مرحله ناقص است.
+

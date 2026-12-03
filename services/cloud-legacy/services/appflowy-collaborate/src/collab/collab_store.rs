@@ -18,7 +18,7 @@ use collab_rt_entity::ClientCollabMessage;
 use collab_rt_protocol::validate_encode_collab;
 use database::collab::{
   insert_into_af_collab_bulk_for_user, AppResult, CollabMetadata, CollabStore, GetCollabOrigin,
-  SnapshotWriteCondition,
+  SnapshotWriteCondition, WorkspaceReplayAnchor,
 };
 use database_entity::dto::{
   AFAccessLevel, AFSnapshotMeta, AFSnapshotMetas, CollabParams, InsertSnapshotParams,
@@ -166,6 +166,10 @@ impl CollabStore for CollabStoreImpl {
     collab_type: CollabType,
   ) -> AppResult<SnapshotWriteCondition> {
     self.cache.snapshot_write_condition(workspace_id, object_id, collab_type).await
+  }
+
+  async fn workspace_replay_anchor(&self, workspace_id: &Uuid) -> AppResult<WorkspaceReplayAnchor> {
+    self.cache.workspace_replay_anchor(workspace_id).await
   }
 
   async fn save_generation_snapshot(

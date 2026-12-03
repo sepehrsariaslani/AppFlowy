@@ -987,6 +987,72 @@ impl UpdateStreamMessage {
     cmd
   }
 
+  /// Append only to the generation enrolled in PostgreSQL. This script
+  /// does not authorize users or atomically lock PostgreSQL; maintenance
+  /// must stop every writer before changing enrollment.
+  #[allow(clippy::too_many_arguments)]
+  pub fn prepare_anchored_append(
+    stream_key: &str,
+    generation: Uuid,
+    first: Rid,
+    high_water: Rid,
+    object_id: &Uuid,
+    collab_type: CollabType,
+    sender: &CollabOrigin,
+    update: Vec<u8>,
+    flag: UpdateFlags,
+  ) -> Cmd {
+    const APPEND: &str = r#"
+      if redis.call('EXISTS', KEYS[1]) ~= 1 then
+        return redis.error_reply('Enrolled update stream missing; recovery required')
+      end
+      local info = redis.call('XINFO', 'STREAM', KEYS[1])
+      local values = {}
+      for i = 1, #info, 2 do values[info[i]] = info[i + 1] end
+      local first = values['first-entry']
+      local last = values['last-entry']
+      if not first or not last or not values['entries-added'] or not values['length'] or
+         values['entries-added'] ~= values['length'] or
+         values['max-deleted-entry-id'] ~= '0-0' or
+         values['last-generated-id'] ~= last[1] or first[1] ~= ARGV[2] then
+        return redis.error_reply('Enrolled stream boundary invalid; recovery required')
+      end
+      local function generation_matches(entry)
+        local fields = entry[2]
+        local found = nil
+        for i = 1, #fields, 2 do
+          if fields[i] == 'stream_generation' then
+            if found then return false end
+            found = fields[i + 1]
+          end
+        end
+        return found == ARGV[1]
+      end
+      local boundary = redis.call('XRANGE', KEYS[1], ARGV[3], ARGV[3], 'COUNT', 1)
+      if #boundary ~= 1 or boundary[1][1] ~= ARGV[3] or
+         not generation_matches(first) or not generation_matches(last) or
+         not generation_matches(boundary[1]) then
+        return redis.error_reply('Enrolled stream generation or high-water mismatch')
+      end
+      local seq = string.match(last[1], '^%d+%-(%d+)$')
+      if not seq or tonumber(seq) >= 65535 then
+        return redis.error_reply('Update stream sequence exceeds protocol budget')
+      end
+      return redis.call('XADD', KEYS[1], '*',
+        'oid', ARGV[4], 'ct', ARGV[5], 'sender', ARGV[6],
+        'data', ARGV[7], 'flags', ARGV[8], 'stream_generation', ARGV[1])
+    "#;
+    let mut command = cmd("EVAL");
+    if generation.is_nil() || first == Rid::default() || high_water < first {
+      command.arg("return redis.error_reply('Invalid workspace replay anchor')").arg(0);
+      return command;
+    }
+    command.arg(APPEND).arg(1).arg(stream_key)
+      .arg(generation.to_string()).arg(first.to_string()).arg(high_water.to_string())
+      .arg(object_id).arg(collab_type as i32).arg(sender.to_string()).arg(update).arg(flag);
+    command
+  }
+
   pub fn prepare_command(
     stream_key: &str,
     object_id: &Uuid,
@@ -996,37 +1062,9 @@ impl UpdateStreamMessage {
     flag: UpdateFlags,
   ) -> Cmd {
     if Self::generation_tags_enabled() {
-      // Use one stream key only. A UUID is chosen on creation, then copied
-      // from the actual tail entry on each append. An old writer's untagged
-      // tail or an existing empty stream is not a valid generation.
-      const TAGGED_APPEND: &str = r#"
-        local generation = ARGV[1]
-        if redis.call('EXISTS', KEYS[1]) == 1 then
-          local tail = redis.call('XREVRANGE', KEYS[1], '+', '-', 'COUNT', 1)
-          if #tail ~= 1 then
-            return redis.error_reply('Existing update stream has no generation tail')
-          end
-          local fields = tail[1][2]
-          local found = nil
-          for i = 1, #fields, 2 do
-            if fields[i] == 'stream_generation' then
-              if found then return redis.error_reply('Duplicate update stream generation') end
-              found = fields[i + 1]
-            end
-          end
-          if not found or string.len(found) ~= 36 then
-            return redis.error_reply('Existing update stream requires generation migration')
-          end
-          generation = found
-        end
-        return redis.call('XADD', KEYS[1], '*',
-          'oid', ARGV[2], 'ct', ARGV[3], 'sender', ARGV[4],
-          'data', ARGV[5], 'flags', ARGV[6], 'stream_generation', generation)
-      "#;
+      // Unanchored callers must not create or adopt a generation.
       let mut command = cmd("EVAL");
-      command.arg(TAGGED_APPEND).arg(1).arg(stream_key)
-        .arg(Uuid::new_v4().to_string()).arg(object_id).arg(collab_type as i32)
-        .arg(sender.to_string()).arg(update).arg(flag);
+      command.arg("return redis.error_reply('Workspace replay anchor required')").arg(0);
       return command;
     }
     let mut cmd = cmd("XADD");
@@ -1225,5 +1263,42 @@ mod tagged_history_tests {
       let parsed = BoundedStreamRead::from_tagged_redis_reply(&value).unwrap().unwrap();
       assert!(parsed.into_tagged_history().is_err());
     }
+  }
+}
+
+#[cfg(test)]
+mod anchored_append_tests {
+  use super::*;
+
+  // Unique test key; requires local Redis with XINFO entries-added and max-deleted.
+  #[tokio::test]
+  async fn anchored_append_rejects_recreated_or_trimmed_stream() {
+    let redis = redis::Client::open("redis://localhost:6379").unwrap();
+    let mut conn = redis.get_connection_manager().await.unwrap();
+    let key = format!("af:test:anchored:{}", Uuid::new_v4());
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    let first = Rid::new(1000, 1);
+    let command = |g, f, high| UpdateStreamMessage::prepare_anchored_append(
+      &key, g, f, high, &oid, CollabType::Document,
+      &CollabOrigin::Server, vec![0, 0], UpdateFlags::default(),
+    );
+    let absent: redis::RedisResult<String> = command(generation, first, first).query_async(&mut conn).await;
+    assert!(absent.is_err());
+    let exists: bool = cmd("EXISTS").arg(&key).query_async(&mut conn).await.unwrap();
+    assert!(!exists);
+    let _: String = cmd("XADD").arg(&key).arg(first.to_string())
+      .arg("stream_generation").arg(generation.to_string())
+      .query_async(&mut conn).await.unwrap();
+    let wrong: redis::RedisResult<String> = command(Uuid::new_v4(), first, first).query_async(&mut conn).await;
+    assert!(wrong.is_err());
+    let future: redis::RedisResult<String> = command(generation, first, Rid::new(1000, 2)).query_async(&mut conn).await;
+    assert!(future.is_err());
+    let appended: String = command(generation, first, first).query_async(&mut conn).await.unwrap();
+    assert!(Rid::from_str(&appended).unwrap() > first);
+    let _: i64 = cmd("XDEL").arg(&key).arg(first.to_string()).query_async(&mut conn).await.unwrap();
+    let trimmed: redis::RedisResult<String> = command(generation, first, first).query_async(&mut conn).await;
+    assert!(trimmed.is_err());
+    let _: i64 = cmd("DEL").arg(&key).query_async(&mut conn).await.unwrap();
   }
 }

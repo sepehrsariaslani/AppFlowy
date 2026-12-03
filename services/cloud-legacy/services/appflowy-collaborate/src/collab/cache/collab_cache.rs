@@ -16,7 +16,7 @@ use collab_entity::CollabType;
 use collab_folder::Folder;
 use collab_stream::model::{BoundedStreamRead, StreamWitness, UpdateStreamMessage};
 use dashmap::DashMap;
-use database::collab::{ReplayCoverage, SnapshotWriteCondition};
+use database::collab::{ReplayCoverage, SnapshotWriteCondition, WorkspaceReplayAnchor};
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database_entity::dto::{
   CollabParams, CollabUpdateData, PendingCollabWrite, QueryCollab, QueryCollabResult,
@@ -231,6 +231,10 @@ impl CollabCache {
     // storage revision. It cannot prove workspace, type, deletion, or that
     // the bytes belong to the current lifetime of this identity.
     self.get_persisted_snapshot(workspace_id, query).await
+  }
+
+  pub async fn workspace_replay_anchor(&self, workspace_id: &Uuid) -> Result<WorkspaceReplayAnchor, AppError> {
+    self.disk_cache.workspace_replay_anchor(workspace_id).await
   }
 
   /// Snapshot writers must start from a committed disk record, not from an

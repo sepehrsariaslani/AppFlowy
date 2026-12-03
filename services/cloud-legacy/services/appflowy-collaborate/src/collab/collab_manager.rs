@@ -224,16 +224,18 @@ impl CollabManager {
 
     let key = UpdateStreamMessage::stream_key(&workspace_id);
     let mut conn = self.connection_manager.clone();
-    let rid: String = UpdateStreamMessage::prepare_command(
-      &key,
-      &object_id,
-      collab_type,
-      sender,
-      update,
-      UpdateFlags::Lib0v1.into(),
-    )
-    .query_async(&mut conn)
-    .await?;
+    let command = if UpdateStreamMessage::generation_tags_enabled() {
+      let anchor = self.collab_cache.workspace_replay_anchor(&workspace_id).await?;
+      UpdateStreamMessage::prepare_anchored_append(
+        &key, anchor.generation, anchor.first, anchor.high_water,
+        &object_id, collab_type, sender, update, UpdateFlags::Lib0v1.into(),
+      )
+    } else {
+      UpdateStreamMessage::prepare_command(
+        &key, &object_id, collab_type, sender, update, UpdateFlags::Lib0v1.into(),
+      )
+    };
+    let rid: String = command.query_async(&mut conn).await?;
     let rid = Rid::from_str(&rid).map_err(|err| anyhow!("failed to parse rid: {}", err))?;
     self
       .collab_cache

@@ -135,6 +135,11 @@ pub trait CollabStore: Send + Sync + 'static {
     Ok(SnapshotWriteCondition::Legacy)
   }
 
+  /// Obtain a fresh enrolled boundary before each experimental append.
+  async fn workspace_replay_anchor(&self, _workspace_id: &Uuid) -> AppResult<WorkspaceReplayAnchor> {
+    Err(AppError::Internal(anyhow::anyhow!("Workspace replay enrollment unsupported")))
+  }
+
   /// The experimental saver must use the same bounded replay and coverage
   /// contract as the workspace saver. Other implementations fail closed.
   async fn save_generation_snapshot(

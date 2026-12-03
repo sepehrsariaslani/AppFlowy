@@ -1,5 +1,12 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P04.01 — اتصال append به نسل enroll‌شدهٔ فضای کاری
+
+- هر دو مسیر واقعی `CollabManager::publish_update` و `CollabPersister::send_update` در حالت آزمایشی anchor تازهٔ PostgreSQL را می‌گیرند و به script تک‌کلیدی Redis می‌دهند. script نبود جریان، first متفاوت، نبود high-water دقیق، tag متفاوت در first/last/boundary، تاریخ trim شده و tail نامعتبر را قبل از XADD رد می‌کند؛ ایجاد نسل جدید یا adoption خودکار و append بدون anchor دیگر ممکن نیست. مسیر legacy بدون flag همان XADD است. sequence tail اشباع به‌صورت محافظه‌کارانه رد می‌شود.
+- بررسی first/last/boundary اثبات همهٔ entryهای میانی نیست؛ replay کامل آن‌ها را بررسی می‌کند. کنترل PostgreSQL تا Redis یک تراکنش نیست؛ re-enrollment/restore باید با توقف همهٔ writerها انجام شود و Redis failover/تاریخ legacy و writer قدیمی هنوز نیازمند ممیزی‌اند. bootstrap generation و baseline عملیاتی همچنان دستی و اجرا نشده‌اند؛ flag خاموش بماند. هیچ پیام Redis پاک نشده است.
+- فایل‌های `collab-stream/src/model.rs` و `collab_update_sink.rs`، trait `collab_storage.rs`، cache/store/manager و `group_init.rs` تغییر کردند. آزمون واقعی Redis با کلید تست یکتا برای missing/mismatch/trim و append معتبر اضافه شد، اجرا نشد. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، build و آزمون‌ها اجرا نشدند. دستور بعدی: `cargo test -p collab-stream anchored_append` در Cloud legacy با Redis محلی.
+- قدم بعد: تمرین bootstrap/restore و قرارداد writerهای قدیمی، recovery برای snapshot و cache/import، retention و GC و ACL سطح صفحه و endpoint List. مرحله ناقص است.
+
 ## P04.01 — حفاظت payload دارای replay coverage در برابر writer عادی
 
 - migration `20261203000500_collab_replay_protection.sql` علامت replay_protected و constraint trigger مؤخر تا commit می‌افزاید. ثبت coverage در همان transaction علامت را فعال می‌کند؛ پاک‌کردن علامت رد می‌شود. در ردیف زندهٔ protected، تغییر SQL قدیمی که revision تازه بدون coverage هم‌نسخه ایجاد کند هنگام commit رد می‌شود. ردیف‌های دارای coverage از قبل علامت می‌گیرند؛ migration دادهٔ ناسازگار را تعمیر نمی‌کند. حذف فیزیکی و دستکاری مدیریتی DB و writerهای S3 قدیمی همچنان خارج از تضمین‌اند.
