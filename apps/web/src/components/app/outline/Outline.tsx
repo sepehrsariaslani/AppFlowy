@@ -628,6 +628,7 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
             <TooltipTrigger asChild>
               <Button
                 data-testid='page-more-actions'
+                aria-label={t('menuAppHeader.moreButtonToolTip')}
                 variant={'ghost'}
                 size={'icon-sm'}
                 onClick={(e) => {
@@ -644,6 +645,7 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
               <TooltipTrigger asChild>
                 <Button
                   data-testid='inline-add-page'
+                  aria-label={t('menuAppHeader.addPageTooltip')}
                   variant={'ghost'}
                   size={'icon-sm'}
                   onClick={(e) => {
@@ -686,7 +688,8 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
             <DirectoryStructure />
           </div>
         ) : (
-          visibleSpaces.map((view) => (
+          <div data-sidebar-keyboard-tree className='flex w-full flex-col'>
+          {visibleSpaces.map((view) => (
             <SpaceItem
               view={view}
               key={view.view_id}
@@ -701,7 +704,8 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
               dragInstanceId={spaceDragInstanceId}
               pageTreeScopeId={pageTreeScopeId}
             />
-          ))
+          ))}
+          </div>
         )}
       </div>
       {menuProps &&

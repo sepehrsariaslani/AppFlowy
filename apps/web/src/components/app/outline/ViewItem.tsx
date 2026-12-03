@@ -24,6 +24,7 @@ import {
 } from '@/components/app/app.hooks';
 import { useReorderableItem } from '@/components/_shared/reorder/useReorderableItem';
 import AnimatedCollapse from '@/components/app/outline/AnimatedCollapse';
+import { handleSidebarTitleKey } from './sidebar-keyboard';
 import { useReorderableSidebarList } from '@/components/app/outline/reorder/useReorderableSidebarList';
 import DropRowLine from '@/components/database/components/drag-and-drop/DropRowLine';
 import { cn } from '@/lib/utils';
@@ -89,6 +90,7 @@ function ViewItem({
 
   const isExpanded = expandIds.includes(viewId);
   const [hovered, setHovered] = React.useState<boolean>(false);
+  const [focused, setFocused] = React.useState(false);
   const isContainer = isDatabaseContainer(view);
   const visibleChildren = useMemo(() => {
     // A database container's dashboard-owned views are widget data, not sidebar rows (WP05 §1.2).
@@ -206,7 +208,8 @@ function ViewItem({
 
   // Calculate left padding based on icon presence
   const showLeftIcon = isRefDatabaseView || hasChildren;
-  const leftPadding = showLeftIcon ? level * 16 : level * 16 + 24;
+  const indent = Math.min(level, 6) * SIDEBAR_INDENT_PER_LEVEL;
+  const leftPadding = showLeftIcon ? indent : indent + 24;
   const dropInstruction =
     dragState.type === 'over' && dragState.instruction?.type !== 'instruction-blocked'
       ? dragState.instruction?.type
@@ -241,7 +244,11 @@ function ViewItem({
         style={{
           backgroundColor: selected ? 'var(--fill-content-hover)' : undefined,
           cursor: 'pointer',
-          paddingLeft: leftPadding + 'px',
+          paddingInlineStart: leftPadding + 'px',
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
         }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => {
@@ -292,18 +299,29 @@ function ViewItem({
             >
               <PageIcon
                 view={view}
-                className={'mr-1 flex h-5 w-5 items-center justify-center text-base text-text-secondary'}
+                className={'me-1 flex h-5 w-5 items-center justify-center text-base text-text-secondary'}
               />
             </div>
           </CustomIconPopover>
         ) : null}
 
         <div className={'flex flex-1 items-center gap-1 overflow-hidden text-sm'}>
-          <div data-testid='page-name' className={'w-full truncate'}>
-            {view.name.trim() || t('menuAppHeader.defaultNewPageName')}
-          </div>
+          {pageTreeScopeId ? (
+            <button type='button' data-testid='page-name' data-sidebar-keyboard-row={viewId}
+              data-sidebar-parent={parentView?.view_id} aria-current={selected ? 'page' : undefined}
+              aria-expanded={hasChildren && !isRefDatabaseView ? isExpanded : undefined}
+              className='w-full truncate rounded-100 text-start focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+              onKeyDown={event => handleSidebarTitleKey(event, {
+                expanded: isExpanded, canExpand: hasChildren && !isRefDatabaseView,
+                toggle: expanded => toggleExpand(viewId, expanded),
+              })}>
+              {view.name.trim() || t('menuAppHeader.defaultNewPageName')}
+            </button>
+          ) : (
+            <div data-testid='page-name' className='w-full truncate'>{view.name.trim() || t('menuAppHeader.defaultNewPageName')}</div>
+          )}
         </div>
-        {renderExtra && renderExtra({ hovered, view })}
+        {renderExtra && renderExtra({ hovered: hovered || focused, view })}
       </div>
     );
   }, [
@@ -320,6 +338,11 @@ function ViewItem({
     t,
     renderExtra,
     hovered,
+    focused,
+    pageTreeScopeId,
+    parentView?.view_id,
+    isExpanded,
+    toggleExpand,
     onClickView,
     viewId,
     handleChangeIcon,
@@ -350,8 +373,8 @@ function ViewItem({
     // slides in via AnimatedCollapse once it's ready.
     return (
       <AnimatedCollapse expanded={isExpanded && childrenPresent} className={'w-full'}>
-        <div className={'flex w-full flex-col'}>
-          {orderedChildren.map((child) => (
+        <div aria-hidden={!isExpanded || undefined} className={'flex w-full flex-col'}>
+          {orderedChildren.filter(child => !childAncestorIds.includes(child.view_id)).map((child) => (
             <ViewItem
               level={level + 1}
               key={child.view_id}

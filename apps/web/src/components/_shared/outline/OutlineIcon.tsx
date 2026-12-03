@@ -12,9 +12,10 @@ function OutlineIcon({
   if (isExpanded) {
     return (
       <button
-        data-testid="outline-toggle-collapse"
+        type="button"
+      data-testid="outline-toggle-collapse"
         style={{
-          paddingLeft: 1.125 * level + 'em',
+          paddingInlineStart: 1.125 * level + 'em',
         }}
         onClick={(e) => {
           e.stopPropagation();
@@ -29,9 +30,10 @@ function OutlineIcon({
 
   return (
     <button
+      type="button"
       data-testid="outline-toggle-expand"
       style={{
-        paddingLeft: 1.125 * level + 'em',
+        paddingInlineStart: 1.125 * level + 'em',
       }}
       className={'opacity-50 hover:opacity-100'}
       onClick={(e) => {
@@ -39,7 +41,7 @@ function OutlineIcon({
         setIsExpanded(true);
       }}
     >
-      <ToggleListIcon className={'rounded-[2px] hover:bg-fill-content-hover'} />
+      <ToggleListIcon className={'rounded-[2px] hover:bg-fill-content-hover rtl:rotate-180'} />
     </button>
   );
 }
