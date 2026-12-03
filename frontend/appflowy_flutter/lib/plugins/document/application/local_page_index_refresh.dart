@@ -48,6 +48,7 @@ class LocalPageIndexRefresh {
     required this.onInvalidate,
     required this.reload,
     required this.documents,
+    this.onChange,
     this.debounce = const Duration(milliseconds: 350),
     Stream<SubscribeObject>? events,
   }) : _events = events;
@@ -55,6 +56,7 @@ class LocalPageIndexRefresh {
   final void Function() onInvalidate;
   final Future<void> Function() reload;
   final bool documents;
+  final void Function(SubscribeObject?)? onChange;
   final Duration debounce;
   final Stream<SubscribeObject>? _events;
 
@@ -69,13 +71,16 @@ class LocalPageIndexRefresh {
     _active = true;
     final events = _events ?? RustStreamReceiver.shared.observable.stream;
     _subscription = events.listen((event) {
-      if (invalidatesLocalPageIndex(event, documents: documents)) request();
+      if (invalidatesLocalPageIndex(event, documents: documents)) {
+        request(event: event);
+      }
     });
     request(immediate: true);
   }
 
-  void request({bool immediate = false}) {
+  void request({bool immediate = false, SubscribeObject? event}) {
     if (!_active) return;
+    onChange?.call(event);
     onInvalidate();
     _dirty = true;
     _timer?.cancel();

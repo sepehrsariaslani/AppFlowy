@@ -91,6 +91,46 @@ void main() {
     expect(enumerated, isFalse);
   });
 
+  test('incremental cache rereads only changed document and expires', () async {
+    var now = DateTime(2026, 12, 3);
+    final cache = BacklinkCountCache(now: () => now);
+    final reads = <String>[];
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => [page('target'), page('a'), page('b')],
+      canReadPage: (_) async => true,
+      readDocument: (id) async { reads.add(id); return document(id); },
+    );
+    Future<BacklinkScanResult> scan() =>
+        service.findForPage(targetViewId: 'target', cache: cache);
+    expect((await scan()).references.length, 2);
+    expect(reads.toSet(), {'a', 'b'});
+    reads.clear();
+    cache.invalidate('a');
+    expect((await scan()).references.length, 2);
+    expect(reads, ['a']);
+    reads.clear();
+    now = now.add(const Duration(seconds: 16));
+    await scan();
+    expect(reads.toSet(), {'a', 'b'});
+  });
+
+  test('cached counts never bypass a new access denial', () async {
+    final cache = BacklinkCountCache();
+    var allowed = true;
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => [page('target'), page('source')],
+      canReadPage: (id) async => id != 'source' || allowed,
+      readDocument: (_) async => document('root'),
+    );
+    expect((await service.findForPage(targetViewId: 'target', cache: cache))
+        .references.length, 1);
+    allowed = false;
+    expect((await service.findForPage(targetViewId: 'target', cache: cache))
+        .references, isEmpty);
+  });
+
   test('rejects nonlocal context before reading pages', () async {
     final service = BacklinksService(
       readScope: () async => null,

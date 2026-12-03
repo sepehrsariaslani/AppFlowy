@@ -32,8 +32,12 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
   BacklinkScope? _scope;
   int _generation = 0;
   BacklinkScope? _boundScope;
+  final _cache = BacklinkCountCache();
   late final _refresh = LocalPageIndexRefresh(
     documents: true,
+    onChange: (event) => _cache.invalidate(
+      event?.source == 'Document' && event!.id.isNotEmpty ? event.id : null,
+    ),
     onInvalidate: _invalidate,
     reload: _loadBacklinks,
   );
@@ -55,6 +59,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
   void dispose() {
     _generation++;
     _refresh.stop();
+    _cache.invalidate();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -84,6 +89,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewId != widget.viewId) {
       _refresh.stop();
+      _cache.invalidate();
       _clearResults();
       _boundScope = null;
       if (_isExpanded) {
@@ -121,6 +127,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
       final result = await BacklinksService().findForPage(
         targetViewId: targetViewId,
         expectedScope: scope,
+        cache: _cache,
         shouldCancel: () => !isCurrent(),
         onProgress: (scanned, total) {
           if (!isCurrent()) return;
@@ -182,6 +189,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
                     _refresh.start();
                   } else {
                     _refresh.stop();
+                    _cache.invalidate();
                   }
                 },
                 children: [

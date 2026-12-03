@@ -9,6 +9,52 @@ import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 
 typedef BacklinkScope = ({String workspaceId, String userId});
+typedef _CachedCount = ({int count, DateTime readAt});
+
+/// Session-only optimization. A full invalidation is required for unknown
+/// notifications, scope changes, manual refresh, resume and panel closure.
+class BacklinkCountCache {
+  BacklinkCountCache({DateTime Function()? now})
+      : _now = now ?? DateTime.now;
+
+  final DateTime Function() _now;
+  static const maxAge = Duration(seconds: 15);
+  static const maxEntries = 2000;
+  BacklinkScope? _scope;
+  String? _target;
+  int _epoch = 0;
+  Map<String, _CachedCount> _counts = {};
+
+  void invalidate([String? documentId]) {
+    _epoch++;
+    if (documentId == null || !_counts.containsKey(documentId)) {
+      _counts.clear();
+    } else {
+      _counts.remove(documentId);
+    }
+  }
+
+  int _begin(BacklinkScope scope, String target) {
+    if (_scope != scope || _target != target) {
+      invalidate();
+      _scope = scope;
+      _target = target;
+    }
+    return _epoch;
+  }
+
+  _CachedCount? _get(String id) {
+    final entry = _counts[id];
+    if (entry == null) return null;
+    final age = _now().difference(entry.readAt);
+    return age.isNegative || age >= maxAge ? null : entry;
+  }
+
+  void _publish(int epoch, Map<String, _CachedCount> entries) {
+    if (epoch != _epoch) return;
+    _counts = Map.fromEntries(entries.entries.take(maxEntries));
+  }
+}
 
 class BacklinkReference {
   const BacklinkReference({
@@ -97,12 +143,15 @@ class BacklinksService {
     void Function(int scanned, int total)? onProgress,
     bool Function()? shouldCancel,
     BacklinkScope? expectedScope,
+    BacklinkCountCache? cache,
   }) async {
     final scope = await _readScope();
     if (scope == null || (expectedScope != null && scope != expectedScope)) {
       throw StateError('Local page index context changed');
     }
 
+    final cacheEpoch = cache?._begin(scope, targetViewId);
+    final nextCounts = <String, _CachedCount>{};
     var invalidated = false;
     Future<void> checkScope() async {
       if (invalidated || shouldCancel?.call() == true) {
@@ -148,17 +197,23 @@ class BacklinksService {
             unavailableCount++;
           } else {
             await checkScope();
-            final document = await _readDocument(view.id);
+            final cached = cache?._get(view.id);
+            // Capture the read start, not its completion, for cache expiry.
+            final readAt = cache?._now();
+            final document = cached == null ? await _readDocument(view.id) : null;
             await checkScope();
-            // pageId is the root block ID of the returned document, not
-            // necessarily the folder view ID used to request the document.
-            if (document == null || !await _canReadPage(view.id)) {
+            // pageId is the root block ID, not the folder view ID.
+            if ((cached == null && document == null) ||
+                !await _canReadPage(view.id)) {
               unavailableCount++;
             } else {
               await checkScope();
-              final count = countReferencingBlocks(
-                document, targetViewId, workspaceId: scope.workspaceId,
+              final count = cached?.count ?? countReferencingBlocks(
+                document!, targetViewId, workspaceId: scope.workspaceId,
               );
+              if (readAt != null) {
+                nextCounts[view.id] = cached ?? (count: count, readAt: readAt);
+              }
               if (count > 0) blockCounts[view.id] = count;
             }
           }
@@ -186,7 +241,14 @@ class BacklinksService {
     final currentViews = await _readViews();
     await checkScope();
     final references = <BacklinkReference>[];
+    final retained = <String, _CachedCount>{};
     for (final view in currentViews) {
+      final entry = nextCounts[view.id];
+      if (entry != null && view.layout == ViewLayoutPB.Document &&
+          await _canReadPage(view.id)) {
+        await checkScope();
+        retained[view.id] = entry;
+      }
       final count = blockCounts.remove(view.id);
       if (count == null) continue;
       if (view.layout != ViewLayoutPB.Document ||
@@ -208,6 +270,7 @@ class BacklinksService {
             .compareTo(right.view.name.toLowerCase()),
       );
 
+    if (cacheEpoch != null) cache?._publish(cacheEpoch, retained);
     return BacklinkScanResult(
       scope: scope,
       references: references,
