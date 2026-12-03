@@ -53,3 +53,5 @@ jobs:
           src/application/database-yjs/__tests__/relation-count-membership.test.ts
           src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
           src/application/database-yjs/__tests__/native-sub-items.test.ts
+          src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
+          src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx

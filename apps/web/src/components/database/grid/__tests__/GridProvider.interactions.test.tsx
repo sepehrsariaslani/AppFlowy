@@ -1,12 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 
 import { DatabaseContext } from '@/application/database-yjs';
 import type { DatabaseContextState, GridGrouping } from '@/application/database-yjs';
-import type { YDoc } from '@/application/types';
+import type { View, YDoc } from '@/application/types';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { useIsDatabaseHistoryScopeActive } from '@/components/database/databaseHistoryScopeCoordinator';
+import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
+import { RenderRowType } from '@/components/database/components/grid/grid-row/useRenderRows';
 import { GridProvider } from '@/components/database/grid/GridProvider';
 import {
   createGridInteractionStore,
@@ -54,6 +57,50 @@ describe('GridProvider interaction isolation', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('reads native sub-items for the active Grid and collapses without a server write', async () => {
+    const view = {
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View;
+    const loadViewMeta = jest.fn().mockResolvedValue(view);
+    const updatePage = jest.fn();
+
+    function Probe() {
+      const state = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+
+      return (
+        <>
+          <output data-testid='sub-items-grid-order'>
+            {state.rows.filter(({ type }) => type === RenderRowType.Row).map(({ rowId }) => rowId).join(',')}
+          </output>
+          <button type='button' onClick={() => toggle?.('parent')}>Toggle parent</button>
+        </>
+      );
+    }
+
+    render(
+      <DatabaseContext.Provider value={{ ...createContextValue(), loadViewMeta, updatePage }}>
+        <GridProvider grouping={{
+          ...grouping,
+          rowOrders: [{ id: 'child', height: 36 }, { id: 'parent', height: 36 }, { id: 'other', height: 36 }],
+        }}>
+          <Probe />
+        </GridProvider>
+      </DatabaseContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other'));
+    expect(loadViewMeta).toHaveBeenCalledWith('view-id', undefined, { authoritative: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,other');
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other');
+    expect(updatePage).not.toHaveBeenCalled();
+    expect(view.extra).toEqual({ databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } });
   });
 
   it('notifies only the interaction channel that changed', () => {
