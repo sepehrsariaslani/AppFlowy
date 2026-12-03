@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
+import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
@@ -156,6 +157,118 @@ void main() {
         controller,
         present: [yesRow.id, noRow.id],
         absent: [],
+      );
+
+      final concurrent = await Future.wait([
+        controller.saveComputedFilter(
+          NumberFilter(
+            filterId: 'number-filter',
+            fieldId: numberField.id,
+            fieldType: FieldType.Number,
+            condition: NumberFilterConditionPB.GreaterThanOrEqualTo,
+            content: '5',
+          ),
+        ),
+        controller.saveComputedFilter(
+          DateTimeFilter(
+            filterId: 'date-filter',
+            fieldId: dateField.id,
+            fieldType: FieldType.DateTime,
+            condition: DateFilterConditionPB.DateStartsOn,
+            timestamp: DateTime(2026, 1, 2),
+          ),
+        ),
+        controller.saveComputedSort(
+          DatabaseSort(
+            sortId: 'number-sort',
+            fieldId: numberField.id,
+            condition: SortConditionPB.Descending,
+          ),
+        ),
+      ]);
+      for (final result in concurrent) {
+        result.getOrThrow();
+      }
+      expect(
+        controller.fieldController.computedFilters.map((f) => f.filterId),
+        containsAll(['number-filter', 'date-filter']),
+      );
+      expect(
+        controller.fieldController.computedSorts.single.sortId,
+        'number-sort',
+      );
+
+      (await controller.saveComputedSort(
+        DatabaseSort(
+          sortId: 'date-sort',
+          fieldId: dateField.id,
+          condition: SortConditionPB.Ascending,
+        ),
+      ))
+          .getOrThrow();
+      final staleOrder =
+          controller.fieldController.computedSorts.reversed.toList();
+      final edits = await Future.wait([
+        controller.saveComputedSort(
+          DatabaseSort(
+            sortId: 'number-sort',
+            fieldId: numberField.id,
+            condition: SortConditionPB.Ascending,
+          ),
+        ),
+        controller.reorderComputedSorts(staleOrder),
+      ]);
+      for (final result in edits) {
+        result.getOrThrow();
+      }
+      expect(
+        controller.fieldController.computedSorts.map((s) => s.sortId),
+        ['date-sort', 'number-sort'],
+      );
+      expect(
+        controller.fieldController.computedSorts.last.condition,
+        SortConditionPB.Ascending,
+      );
+      final additions = await Future.wait([
+        controller.saveComputedSort(
+          DatabaseSort(
+            sortId: 'extra-sort',
+            fieldId: numberField.id,
+            condition: SortConditionPB.Descending,
+          ),
+        ),
+        controller.reorderComputedSorts(staleOrder),
+      ]);
+      for (final result in additions) {
+        result.getOrThrow();
+      }
+      expect(
+        controller.fieldController.computedSorts.map((s) => s.sortId),
+        ['date-sort', 'number-sort', 'extra-sort'],
+      );
+      final deletion = await Future.wait([
+        controller.deleteComputedSort('number-sort'),
+        controller.reorderComputedSorts(staleOrder),
+      ]);
+      for (final result in deletion) {
+        result.getOrThrow();
+      }
+      expect(
+        controller.fieldController.computedSorts.map((s) => s.sortId),
+        ['date-sort', 'extra-sort'],
+      );
+
+      await controller.dispose();
+      view = (await ViewBackendService.getView(context.viewId)).getOrThrow();
+      controller = DatabaseController(view: view);
+      (await controller.open()).getOrThrow();
+      expect(
+        controller.fieldController.computedFilters.map((f) => f.filterId),
+        containsAll(['number-filter', 'date-filter']),
+      );
+      expect(
+        controller.fieldController.computedSorts.map((s) => s.sortId),
+        ['date-sort', 'extra-sort'],
       );
     } finally {
       await controller.dispose();

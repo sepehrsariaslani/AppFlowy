@@ -25,7 +25,11 @@ class ComputedQueryMetadata {
     }
     final root = jsonDecode(rawExtra);
     if (root is! Map) throw const FormatException('Invalid view metadata');
-    final value = root[key];
+    return readExtra(Map<String, dynamic>.from(root));
+  }
+
+  static ComputedQueryMetadata readExtra(Map<String, dynamic> extra) {
+    final value = extra[key];
     if (value == null) {
       return ComputedQueryMetadata(filters: const [], sorts: const []);
     }

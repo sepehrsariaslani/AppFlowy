@@ -367,20 +367,28 @@ class DatabaseController {
         FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
       );
     }
-    final filters = [
-      ..._computedFilters.where((item) => item.filterId != filter.filterId),
-      filter,
-    ];
-    return _saveComputedQueries(filters: filters, sorts: _computedSorts);
+    return _saveComputedQueries(
+      (current) => ComputedQueryMetadata(
+        filters: [
+          ...current.filters.where((item) => item.filterId != filter.filterId),
+          filter,
+        ],
+        sorts: current.sorts,
+      ),
+    );
   }
 
   Future<FlowyResult<void, FlowyError>> deleteComputedFilter(
     String filterId,
   ) {
-    final filters = _computedFilters
-        .where((filter) => filter.filterId != filterId)
-        .toList(growable: false);
-    return _saveComputedQueries(filters: filters, sorts: _computedSorts);
+    return _saveComputedQueries(
+      (current) => ComputedQueryMetadata(
+        filters: current.filters
+            .where((filter) => filter.filterId != filterId)
+            .toList(growable: false),
+        sorts: current.sorts,
+      ),
+    );
   }
 
   Future<FlowyResult<void, FlowyError>> saveComputedSort(
@@ -391,27 +399,51 @@ class DatabaseController {
         FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
       );
     }
-    final sorts = [
-      ..._computedSorts.where((item) => item.sortId != sort.sortId),
-      sort,
-    ];
-    return _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+    return _saveComputedQueries(
+      (current) => ComputedQueryMetadata(
+        filters: current.filters,
+        sorts: [
+          ...current.sorts.where((item) => item.sortId != sort.sortId),
+          sort,
+        ],
+      ),
+    );
   }
 
   Future<FlowyResult<void, FlowyError>> deleteComputedSort(String sortId) {
-    final sorts = _computedSorts
-        .where((sort) => sort.sortId != sortId)
-        .toList(growable: false);
-    return _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+    return _saveComputedQueries(
+      (current) => ComputedQueryMetadata(
+        filters: current.filters,
+        sorts: current.sorts
+            .where((sort) => sort.sortId != sortId)
+            .toList(growable: false),
+      ),
+    );
   }
 
   Future<FlowyResult<void, FlowyError>> deleteAllComputedSorts() =>
-      _saveComputedQueries(filters: _computedFilters, sorts: const []);
+      _saveComputedQueries(
+        (current) => ComputedQueryMetadata(
+          filters: current.filters,
+          sorts: const [],
+        ),
+      );
 
   Future<FlowyResult<void, FlowyError>> reorderComputedSorts(
     List<DatabaseSort> sorts,
   ) =>
-      _saveComputedQueries(filters: _computedFilters, sorts: sorts);
+      _saveComputedQueries((current) {
+        // A reorder can arrive after another write. Retain newly added sorts,
+        // updated conditions, and deletions rather than restoring a stale list.
+        final remaining = {for (final sort in current.sorts) sort.sortId: sort};
+        final ordered = <DatabaseSort>[];
+        for (final sort in sorts) {
+          final latest = remaining.remove(sort.sortId);
+          if (latest != null) ordered.add(latest);
+        }
+        ordered.addAll(remaining.values);
+        return ComputedQueryMetadata(filters: current.filters, sorts: ordered);
+      });
 
   Future<FlowyResult<void, FlowyError>> setComputedGroupByField(
     String? fieldId,
@@ -495,23 +527,34 @@ class DatabaseController {
     );
   }
 
-  Future<FlowyResult<void, FlowyError>> _saveComputedQueries({
-    required List<DatabaseFilter> filters,
-    required List<DatabaseSort> sorts,
-  }) async {
-    final hadComputedQuery = hasComputedQuery;
+  int _computedQueryWriteSequence = 0;
+  int _lastAppliedComputedQueryWrite = 0;
+
+  Future<FlowyResult<void, FlowyError>> _saveComputedQueries(
+    ComputedQueryMetadata Function(ComputedQueryMetadata) change,
+  ) async {
+    final sequence = ++_computedQueryWriteSequence;
     final result = await ViewBackendService.updateViewExtra(
       viewId: viewId,
-      update: (extra) => ComputedQueryMetadata.write(
-        extra,
-        filters: filters,
-        sorts: sorts,
-      ),
+      update: (extra) {
+        final updated = change(ComputedQueryMetadata.readExtra(extra));
+        ComputedQueryMetadata.write(
+          extra,
+          filters: updated.filters,
+          sorts: updated.sorts,
+        );
+      },
     );
     return result.fold(
-      (_) async {
-        _computedFilters = List.unmodifiable(filters);
-        _computedSorts = List.unmodifiable(sorts);
+      (view) async {
+        if (_disposed || sequence < _lastAppliedComputedQueryWrite) {
+          return FlowyResult.success(null);
+        }
+        _lastAppliedComputedQueryWrite = sequence;
+        final hadComputedQuery = hasComputedQuery;
+        final saved = ComputedQueryMetadata.read(view.extra);
+        _computedFilters = List.unmodifiable(saved.filters);
+        _computedSorts = List.unmodifiable(saved.sorts);
         fieldController.setComputedQueries(
           filters: _computedFilters,
           sorts: _computedSorts,
