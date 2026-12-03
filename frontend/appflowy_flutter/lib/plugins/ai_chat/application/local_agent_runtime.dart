@@ -547,6 +547,7 @@ class LocalAgentRuntime {
     String? approvedSkillInstructions,
     List<LocalAgentMcpGrant> approvedConnections = const [],
     Future<bool> Function()? connectionsStillAuthorized,
+    Future<bool> Function()? requestStillAuthorized,
     required String mcpAuthorization,
     required LocalAgentApprovalCallback approveMcpCall,
   }) async {
@@ -599,9 +600,12 @@ class LocalAgentRuntime {
     }
     Future<bool> currentGrant() async {
       if (cancellation.isCancelled || grants.any((grant) => !grant.authorizationCurrent)) return false;
-      if (!catalogRun) return true;
       try {
-        return await connectionsStillAuthorized!() && !cancellation.isCancelled &&
+        if (requestStillAuthorized != null && !await requestStillAuthorized()) {
+          return false;
+        }
+        if (catalogRun && !await connectionsStillAuthorized!()) return false;
+        return !cancellation.isCancelled &&
             grants.every((grant) => grant.authorizationCurrent);
       } catch (_) {
         return false;

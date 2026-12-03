@@ -6,12 +6,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  Future<LocalAgentRunResult> run(http.Client client) =>
+  Future<LocalAgentRunResult> run(http.Client client, {
+    Future<bool> Function()? authorized,
+  }) =>
       LocalAgentRuntime(clientFactory: () => client).run(
         agent: const LocalAgentDefinition(
           id: 'a', name: 'Agent', instructions: 'Summarize', model: 'test-model',
         ),
         cancellation: LocalAgentRunCancellation(),
+        requestStillAuthorized: authorized,
         apiKey: 'test-only-key',
         task: 'Hello',
         includeDocument: false,
@@ -19,6 +22,23 @@ void main() {
         mcpAuthorization: '',
         approveMcpCall: (_) async => false,
       );
+
+  test('revoked permission prevents any HTTP request', () async {
+    var calls = 0;
+    final result = await run(MockClient((_) async {
+      calls++;
+      return http.Response('', 500);
+    }), authorized: () async => false);
+    expect(calls, 0);
+    expect(result.status, LocalAgentRunStatus.permissionRejected);
+  });
+
+  test('permission lookup error fails closed before HTTP', () async {
+    final result = await run(MockClient((_) async {
+      fail('Request must not be sent');
+    }), authorized: () async => throw StateError('permission unavailable'));
+    expect(result.status, LocalAgentRunStatus.permissionRejected);
+  });
 
   test('redirect is rejected without following or resending the request', () async {
     var calls = 0;

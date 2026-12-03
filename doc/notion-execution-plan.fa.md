@@ -848,3 +848,7 @@ flutter build macos --debug
 
 ### ۳ دسامبر ۲۰۲۶ — P13: محدودسازی انتقال HTTP عامل
 - `local_agent_runtime.dart`: درخواست Responses API دیگر redirect را دنبال نمی‌کند؛ deadline مشترک ۱۲۰ ثانیه برای header/body و سقف ۲ MiB پاسخ پیش از JSON/UTF-8 اعمال می‌شود. پاسخ ناقص/بزرگ/UTF-8 نامعتبر نتیجهٔ نامشخص است و retry خودکار ندارد. چهار تست transport در `local_agent_transport_test.dart` اضافه شد. این کنترل client-side است و redirect/DNS سمت سرویس MCP، Cloud و Web را پوشش نمی‌دهد. بررسی ایستای anchor و Git tree انجام شد؛ Flutter test/analyze/build و provider واقعی اجرا نشده‌اند. گام بعد: بازاعتبارسنجی scope پیش از هر درخواست و جلوگیری از بازنویسی تعریف‌های هم‌زمان.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: بازاعتبارسنجی پیش از ارسال
+- guard اختیاری `requestStillAuthorized` در runtime پیش از درخواست اولیه و ادامهٔ approval، روی Runner، pipeline، edit و Autofill متصل شد. Runner هویت حساب/workspace را از backend و bloc و متن سند را پس از lookup مجوز دوباره بررسی می‌کند؛ پیش‌نمایش اجرای معمولی نیز به حساب/عامل محدود شد. edit و autofill target را پیش از ارسال دوباره بررسی می‌کنند؛ edit حساب را در طول dialog نگه می‌دارد. دو تست رد مجوز/خطای lookup پیش از HTTP اضافه شد. این guard client-side است؛ storage history/definitions همچنان workspace-based، CAS سروری و revoke پس از ارسال بازند. بررسی ایستای anchor و Git tree انجام شد؛ تست، analyze، build و provider اجرا نشده‌اند. گام بعد: جلوگیری از lost update تعریف عامل و مهاجرت امن scope ذخیره‌سازی.

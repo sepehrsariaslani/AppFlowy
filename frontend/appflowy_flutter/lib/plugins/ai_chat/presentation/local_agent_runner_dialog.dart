@@ -11,6 +11,7 @@ import 'package:appflowy/plugins/ai_chat/presentation/local_agent_pipeline_dialo
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_connections_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -962,6 +963,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       return;
     }
 
+    final runScope = _memoryScopeFor(selectedAgent.id);
+    if (runScope == null) {
+      _setStatus('agentRunner.workspaceChanged');
+      return;
+    }
     final cancellation = LocalAgentRunCancellation();
     final task = _task.text;
     final includeDocument = _includeDocument;
@@ -985,6 +991,17 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     // A response can paraphrase notes; do not persist response text at all.
     final saveResponse = _saveResponseInHistory && memory == null && !catalogRun && skill == null;
     var documentText = '';
+    Future<bool> requestValid() async {
+      if (!_memoryScopeMatches(runScope) || cancellation.isCancelled) return false;
+      final user = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
+      if (!_memoryScopeMatches(runScope) || cancellation.isCancelled ||
+          user?.id.toString() != runScope.accountId ||
+          workspace?.id != runScope.workspaceId) return false;
+      if (includeDocument && !await _canReadCurrentPage()) return false;
+      return _memoryScopeMatches(runScope) && !cancellation.isCancelled &&
+          (!includeDocument || (_hasOpenDocument() && _currentDocumentText() == documentText));
+    }
     Future<bool> connectionsValid() async {
       if (!catalogRun) return true;
       if (connectionScope == null || !_connectionScopeMatches(connectionScope, selectedAgent.id) ||
@@ -1111,6 +1128,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         approvedSkillInstructions: skill?.instructions,
         approvedConnections: selectedConnections.map((item) => item.grant).toList(),
         connectionsStillAuthorized: catalogRun ? connectionsValid : null,
+        requestStillAuthorized: requestValid,
         cancellation: cancellation,
         apiKey: apiKey,
         task: task,
@@ -1128,7 +1146,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         },
       );
       if (mounted) setState(() => _activeCancellation = null);
-      await _recordRun(
+      if (_memoryScopeMatches(runScope)) await _recordRun(
         agent,
         result,
         task: task,
@@ -1148,7 +1166,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _activeCancellation = null;
         switch (result.status) {
           case LocalAgentRunStatus.completed:
-            if (!_isCurrentWorkspace() ||
+            if (!_memoryScopeMatches(runScope) ||
                 (memoryScope != null && !_memoryScopeMatches(memoryScope)) ||
                 (skillScope != null && !_skillScopeMatches(skillScope)) ||
                 (catalogRun && (connectionScope == null ||
@@ -1157,9 +1175,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
               break;
             }
             _output = result.text;
-            _restrictedOutputScope = skillScope ?? memoryScope ?? (connectionScope == null ? null :
-              LocalAgentMemoryScope(accountId: connectionScope.accountId,
-                workspaceId: connectionScope.workspaceId, agentId: selectedAgent.id));
+            _restrictedOutputScope = runScope;
             _historyOutputPage = 0;
             _statusKey = 'agentRunner.responseReady';
             break;
@@ -1208,7 +1224,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
             ? LocalAgentRunStatus.uncertain
             : LocalAgentRunStatus.rejected,
       );
-      await _recordRun(
+      if (_memoryScopeMatches(runScope)) await _recordRun(
         agent,
         result,
         task: task,

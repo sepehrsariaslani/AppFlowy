@@ -50,6 +50,7 @@ class LocalAgentPipeline {
     }
     return const LocalAgentRuntime().run(
       agent: stages[index],
+      requestStillAuthorized: stillAuthorized,
       cancellation: cancellation,
       apiKey: apiKey, task: task,
       includeDocument: approvedPreviousOutput != null,

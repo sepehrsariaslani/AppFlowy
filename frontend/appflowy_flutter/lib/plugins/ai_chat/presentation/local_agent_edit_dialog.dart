@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/ai_chat/application/local_agent_edit_target.dar
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_runner_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -106,6 +107,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   String _output = '';
   List<List<String>> _outputBlocks = const [];
   LocalAgentRunCancellation? _cancellation;
+  late final String? _accountId;
 
   LocalAgentDefinition? get _selectedAgent =>
       _agents.where((agent) => agent.id == _selectedAgentId).firstOrNull;
@@ -113,6 +115,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   @override
   void initState() {
     super.initState();
+    _accountId = context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
     _loadAgents();
   }
 
@@ -157,9 +160,15 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         ?.state
         .currentWorkspace
         ?.workspaceId;
-    if (activeWorkspace != widget.workspaceId) return false;
+    if (activeWorkspace != widget.workspaceId || _accountId == null ||
+        _accountId == '0') return false;
 
     try {
+      final user = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
+      if (user?.id.toString() != _accountId || workspace?.id != widget.workspaceId) {
+        return false;
+      }
       final view = (await ViewBackendService.getView(
         widget.documentBloc.documentId,
       ))
@@ -175,6 +184,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
           widget.documentBloc.isClosing ||
           widget.editorState.isDisposed ||
           !widget.editorState.editable ||
+          context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString() != _accountId ||
           context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceId !=
               widget.workspaceId) {
         return false;
@@ -276,6 +286,8 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
       );
       final result = await _runtime.run(
         agent: editAgent,
+        requestStillAuthorized: () async => await _canEditDocument() &&
+            !cancellation.isCancelled && widget.target.isFresh(widget.editorState),
         cancellation: cancellation,
         apiKey: apiKey,
         task: request,
