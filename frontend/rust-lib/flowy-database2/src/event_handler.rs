@@ -964,6 +964,27 @@ pub(crate) async fn get_default_database_view_id_handler(
   data_result_ok(data)
 }
 
+/// Enumerate registered view identities for computed-property reads. Unlike
+/// GetDatabases, this never chooses just the first or last linked view.
+#[tracing::instrument(level = "debug", skip_all, err)]
+pub(crate) async fn get_database_view_ids_handler(
+  data: AFPluginData<DatabaseViewIdPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<RepeatedDatabaseDescriptionPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let view_id = data.into_inner().value;
+  let (database_id, views) = manager.get_registered_database_views(&view_id).await?;
+  data_result_ok(RepeatedDatabaseDescriptionPB {
+    items: views
+      .into_iter()
+      .map(|view_id| DatabaseMetaPB {
+        database_id: database_id.clone(),
+        view_id,
+      })
+      .collect(),
+  })
+}
+
 #[tracing::instrument(level = "debug", skip(manager), err)]
 pub(crate) async fn get_databases_handler(
   manager: AFPluginState<Weak<DatabaseManager>>,

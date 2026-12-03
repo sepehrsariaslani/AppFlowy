@@ -6,6 +6,8 @@ import 'package:appflowy/plugins/database/application/cell/cell_controller.dart'
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/computed_field_migration_plan.dart';
+import 'package:appflowy/plugins/database/application/formula/related_computed_schema.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
@@ -102,15 +104,12 @@ class RollupFieldService {
     required DatabaseController databaseController,
     required String relationFieldId,
   }) async {
-    final relationField =
-        databaseController.fieldController.getField(relationFieldId);
-    if (relationField == null ||
-        relationField.fieldType != FieldType.Relation) {
-      throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
-    }
-
+    await _requireReadAccess(databaseController.viewId);
+    final relationField = await _checkedRelationField(
+      databaseController, relationFieldId,
+    );
     final relationOption =
-        RelationTypeOptionPB.fromBuffer(relationField.field.typeOptionData);
+        RelationTypeOptionPB.fromBuffer(relationField.typeOptionData);
     if (relationOption.databaseId.isEmpty) {
       throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
@@ -120,10 +119,37 @@ class RollupFieldService {
       throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
     }
     await _requireReadAccess(targetViewId);
+    final schema = await _readRelatedComputedSchema(
+      databaseId: relationOption.databaseId,
+      anchorViewId: targetViewId,
+    );
     final fields = await _targetFields(targetViewId);
-    final computedFieldIds = await _computedPropertyIds(targetViewId);
-    return fields
-        .where((field) => !computedFieldIds.contains(field.id))
+    await _requireReadAccess(databaseController.viewId);
+    final currentSource = await _checkedRelationField(
+      databaseController, relationFieldId,
+    );
+    if (!const ListEquality<int>().equals(
+          currentSource.typeOptionData, relationField.typeOptionData,
+        ) ||
+        await _targetViewId(relationOption.databaseId) != targetViewId) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+    final latest = await _readRelatedComputedSchema(
+      databaseId: relationOption.databaseId,
+      anchorViewId: targetViewId,
+    );
+    if (!schema.sameSnapshot(latest)) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+    final latestFields = await _targetFields(targetViewId);
+    _requireSameFields(fields, latestFields, fields.map((field) => field.id));
+    if (fields.length != latestFields.length) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+    await _requireReadAccess(targetViewId);
+    await _requireReadAccess(databaseController.viewId);
+    return latestFields
+        .where((field) => !latest.computedFieldIds.contains(field.id))
         .map(FieldInfo.initial)
         .toList(growable: false);
   }
@@ -322,8 +348,13 @@ class RollupFieldService {
     watch?.watchView(targetViewId);
     watch?.watchFieldsAndCells(targetFieldIds, const []);
     await _requireReadAccess(targetViewId);
+    final schema = await _readRelatedComputedSchema(
+      databaseId: relationOption.databaseId,
+      anchorViewId: targetViewId,
+      watch: watch,
+    );
     final fields = await _targetFields(targetViewId);
-    final computedFieldIds = await _computedPropertyIds(targetViewId);
+    final computedFieldIds = schema.computedFieldIds;
     if (targetFieldIds.any(computedFieldIds.contains)) {
       throw FormatException('databaseFormulaGraph.nestedTargetUnsupported'.tr());
     }
@@ -368,8 +399,8 @@ class RollupFieldService {
 
     // Recheck access, row membership and the schema after asynchronous reads.
     // These are client checks, not an atomic server snapshot.
-    await _requireRows(targetViewId, ids);
     await _requireReadAccess(targetViewId);
+    await _requireRows(targetViewId, ids);
     await databaseController.requireCurrentComputedReadContext();
     final currentSource = await _checkedRelationField(
       databaseController, relationFieldId,
@@ -380,17 +411,20 @@ class RollupFieldService {
         await _targetViewId(relationOption.databaseId) != targetViewId) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
+    final latestSchema = await _readRelatedComputedSchema(
+      databaseId: relationOption.databaseId,
+      anchorViewId: targetViewId,
+      watch: watch,
+    );
+    if (!schema.sameSnapshot(latestSchema) ||
+        fieldIds.any(latestSchema.computedFieldIds.contains)) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
     final latestFields = await _targetFields(targetViewId);
-    final latestComputedIds = await _computedPropertyIds(targetViewId);
-    if (fieldIds.any(latestComputedIds.contains) ||
-        fieldIds.any((id) {
-          final before = fields.where((field) => field.id == id).firstOrNull;
-          final after = latestFields.where((field) => field.id == id).firstOrNull;
-          return before == null || after == null ||
-              before.fieldType != after.fieldType ||
-              before.isPrimary != after.isPrimary ||
-              !const ListEquality<int>().equals(before.typeOptionData, after.typeOptionData);
-        })) {
+    _requireSameFields(fields, latestFields, fieldIds);
+    await _requireReadAccess(targetViewId);
+    await databaseController.requireCurrentComputedReadContext();
+    if (watch != null && !watch.canPublish) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
 
@@ -671,23 +705,75 @@ class RollupFieldService {
   static Future<List<FieldPB>> _targetFields(String viewId) async {
     final result = await FieldBackendService.getFields(viewId: viewId);
     return result.fold(
-      (fields) => fields,
+      (fields) {
+        final ids = <String>{};
+        if (fields.any((field) =>
+            field.id.isEmpty || !ids.add(field.id))) {
+          throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+        }
+        return fields;
+      },
       (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
     );
   }
 
-  static Future<Set<String>> _computedPropertyIds(String viewId) async {
-    final result = await ViewBackendService.getView(viewId);
-    final view = result.fold(
-      (value) => value,
-      (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
-    );
-    final metadata = ComputedFieldMetadata.readViewExtra(view.extra);
-    if (!metadata.isReadable) {
-      throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+  static void _requireSameFields(
+    List<FieldPB> beforeFields,
+    List<FieldPB> afterFields,
+    Iterable<String> fieldIds,
+  ) {
+    final beforeById = {for (final field in beforeFields) field.id: field};
+    final afterById = {for (final field in afterFields) field.id: field};
+    for (final id in fieldIds) {
+      final before = beforeById[id];
+      final after = afterById[id];
+      if (before == null ||
+          after == null ||
+          before.fieldType != after.fieldType ||
+          before.isPrimary != after.isPrimary ||
+          !const ListEquality<int>().equals(
+            before.typeOptionData, after.typeOptionData,
+          )) {
+        throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+      }
     }
-    return metadata.definitions!.fieldIds;
   }
+
+  static Future<RelatedComputedSchema> _readRelatedComputedSchema({
+    required String databaseId,
+    required String anchorViewId,
+    RelatedDataWatch? watch,
+  }) =>
+      RelatedComputedSchema.read(
+        databaseId: databaseId,
+        anchorViewId: anchorViewId,
+        requireReadAccess: _requireReadAccess,
+        readRegistrations: () async {
+          final result = await DatabaseEventGetDatabaseViewIds(
+            DatabaseViewIdPB(value: anchorViewId),
+          ).send();
+          return result.fold(
+            (registrations) => registrations.items,
+            (_) => throw FormatException(
+              'databaseFormulaGraph.relatedViewIndexInvalid'.tr(),
+            ),
+          );
+        },
+        readView: (id) async {
+          final result = await ViewBackendService.getView(id);
+          return result.fold(
+            (view) => ComputedFieldViewSnapshot(
+              viewId: view.id,
+              extraJson: view.extra,
+            ),
+            (_) => throw FormatException(
+              'databaseFormulaGraph.relatedReadFailed'.tr(),
+            ),
+          );
+        },
+        watchView: watch?.watchView,
+        canPublish: watch == null ? null : () => watch.canPublish,
+      );
 }
 
 /// Structural list equality for typed Rollup values, including nested lists.

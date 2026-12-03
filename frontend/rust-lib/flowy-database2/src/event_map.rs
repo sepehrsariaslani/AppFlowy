@@ -71,6 +71,7 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          // Database
          .event(DatabaseEvent::GetDefaultDatabaseViewId, get_default_database_view_id_handler)
          .event(DatabaseEvent::GetDatabases, get_databases_handler)
+         .event(DatabaseEvent::GetDatabaseViewIds, get_database_view_ids_handler)
          // Calendar
          .event(DatabaseEvent::GetAllCalendarEvents, get_calendar_events_handler)
          .event(DatabaseEvent::GetNoDateCalendarEvents, get_no_date_calendar_events_handler)
@@ -418,6 +419,11 @@ pub enum DatabaseEvent {
   /// Returns a revisioned, unfiltered snapshot containing every row's typed raw cells.
   #[event(input = "DatabaseViewIdPB", output = "RawDatabaseRowsPB")]
   GetAllRawRows = 179,
+
+  /// Registered view IDs of the database containing the supplied view.
+  /// This is a local workspace index read; not a server authorization check.
+  #[event(input = "DatabaseViewIdPB", output = "RepeatedDatabaseDescriptionPB")]
+  GetDatabaseViewIds = 180,
 
   #[event(input = "DatabaseViewIdPB", output = "DatabaseExportDataPB")]
   ExportRawDatabaseData = 178,

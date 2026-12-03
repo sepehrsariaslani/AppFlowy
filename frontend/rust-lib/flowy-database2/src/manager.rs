@@ -219,6 +219,34 @@ impl DatabaseManager {
     })
   }
 
+  /// Returns the registered views of the database containing `view_id`.
+  /// Both directions of the workspace index are checked under one read lock.
+  /// This is a local registry snapshot, not an authorization or Cloud
+  /// completeness guarantee. Callers must authorize each view separately.
+  pub async fn get_registered_database_views(
+    &self,
+    view_id: &str,
+  ) -> FlowyResult<(String, Vec<String>)> {
+    let lock = self.workspace_database()?;
+    let wdb = lock.read().await;
+    let database_id = wdb
+      .get_database_id_with_view_id(view_id)
+      .ok_or_else(FlowyError::record_not_found)?;
+    let meta = wdb
+      .get_database_meta(&database_id)
+      .ok_or_else(FlowyError::record_not_found)?;
+    if meta.database_id != database_id {
+      return Err(FlowyError::internal().with_context("Database index identity mismatch"));
+    }
+    let views = checked_registered_view_ids(view_id, meta.linked_views)?;
+    for registered in &views {
+      if wdb.get_database_id_with_view_id(registered).as_deref() != Some(database_id.as_str()) {
+        return Err(FlowyError::internal().with_context("Database view index mismatch"));
+      }
+    }
+    Ok((database_id, views))
+  }
+
   pub async fn encode_database(&self, view_id: &Uuid) -> FlowyResult<EncodedDatabase> {
     let editor = self
       .get_database_editor_with_view_id(view_id.to_string().as_str())
@@ -1223,4 +1251,49 @@ async fn open_database_with_retry(
     "Exhausted retries to open database: {}",
     database_id
   )))
+}
+
+/// Preserve all registered IDs or reject the index. Never deduplicate a
+/// malformed response into an apparently complete metadata snapshot.
+fn checked_registered_view_ids(anchor: &str, mut views: Vec<String>) -> FlowyResult<Vec<String>> {
+  if views.is_empty() || views.len() > 64 {
+    return Err(FlowyError::internal().with_context("Invalid registered database view count"));
+  }
+  if views.iter().any(|id| id.is_empty() || id.trim() != id) {
+    return Err(FlowyError::internal().with_context("Invalid registered database view id"));
+  }
+  views.sort();
+  if views.windows(2).any(|pair| pair[0] == pair[1]) || !views.iter().any(|id| id == anchor) {
+    return Err(FlowyError::internal().with_context("Incomplete or duplicate database view index"));
+  }
+  Ok(views)
+}
+
+#[cfg(test)]
+mod registered_database_view_tests {
+  use super::checked_registered_view_ids;
+
+  #[test]
+  fn preserves_complete_registered_view_set_in_stable_order() {
+    let ids = vec!["z".to_owned(), "a".to_owned()];
+    assert_eq!(
+      checked_registered_view_ids("z", ids).unwrap(),
+      vec!["a".to_owned(), "z".to_owned()]
+    );
+  }
+
+  #[test]
+  fn rejects_missing_anchor_duplicate_and_invalid_ids() {
+    for ids in [vec![], vec!["other"], vec!["a", "a"], vec!["a", ""], vec!["a", " b"]] {
+      assert!(
+        checked_registered_view_ids("a", ids.into_iter().map(str::to_owned).collect()).is_err()
+      );
+    }
+  }
+
+  #[test]
+  fn rejects_over_budget_view_sets_without_truncating() {
+    let ids = (0..65).map(|i| i.to_string()).collect();
+    assert!(checked_registered_view_ids("0", ids).is_err());
+  }
 }
