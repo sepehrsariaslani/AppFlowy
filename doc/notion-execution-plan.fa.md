@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.09 — نتیجهٔ واقعی فیلترهای عدد و تاریخ Formula (۲۰۲۶-۱۲-۰۴)
+
+- `test/bloc_test/grid_test/computed_filter_controller_integration_test.dart` با backend محلی و checkout مستقل، Formula عدد و تاریخ وابسته به Checkbox و دو ردیف متفاوت می‌سازد. فیلتر عددی، ترکیب AND با فیلتر تاریخی متناقض و سپس منطبق، ذخیره و بازگشایی نما، تغییر سلول وابسته، حذف فیلتر و بازگشت ردیف‌ها بررسی می‌شوند؛ این آزمون به تغییرات ثبت‌نشدهٔ FilterEditor وابسته نیست.
+- `flutter test --no-pub --concurrency=1 test/bloc_test/grid_test/computed_filter_controller_integration_test.dart test/bloc_test/grid_test/computed_group_controller_integration_test.dart --reporter expanded`: هر دو تست موفق، بدون خطای lock در خروجی. `dart analyze` روی تست تازه بدون مورد بود. در اجرای اولیهٔ هم‌زمان هر دو تست با وجود خروجی موفق، خطای `RocksdbIOError ... LOCK: Resource temporarily unavailable` در `.sandbox` مشترک ثبت شد؛ از آن اجرا به‌عنوان تأیید استفاده نمی‌شود و تست‌های backend باید سریالی یا با data directory مستقل اجرا شوند.
+- مانند گزارش بعدی، این آزمون از dylib ساخته‌شده با لینک آرشیو release موجود Rust در محیط جدا استفاده کرد، نه بیلد رسمی تازه. Date range/endpoints در Controller، UX و locale در UI، ACL و sync چندنشستی هنوز بازند؛ P05.09 کامل اعلام نمی‌شود. گام بعد آزمون Date range/endpoints روی دادهٔ واقعی و ارزیابی امن مجوز و sync است.
+
 ## P05.09 — آزمون یکپارچهٔ گروه‌بندی Formula در Grid (۲۰۲۶-۱۲-۰۴)
 
 - `test/bloc_test/grid_test/computed_group_controller_integration_test.dart` با workspace و دیتابیس تست مستقل، سلول Checkbox، Formula وابسته به آن، مرتب‌سازی نزولی و دو گروه واقعی را می‌سازد. پس از ذخیره و بازکردن دوبارهٔ view، ترتیب، عضویت ردیف‌ها، شناسه و حالت بستهٔ گروه را بررسی می‌کند؛ سپس با تغییر سلول وابسته، انتقال ردیف و باقی‌ماندن حالت بسته را می‌سنجد. آزمون در checkout جدا با نسخهٔ ثبت‌شدهٔ کد موفق شد؛ `dart analyze` روی فایل جدید بدون مورد بود.
