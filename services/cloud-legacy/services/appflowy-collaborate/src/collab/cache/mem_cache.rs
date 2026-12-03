@@ -9,7 +9,7 @@ use appflowy_proto::Rid;
 use bytes::Bytes;
 use collab::entity::EncodedCollab;
 use collab_entity::CollabType;
-use collab_stream::model::{BoundedStreamRead, UpdateStreamMessage};
+use collab_stream::model::{BoundedStreamRead, TaggedHistoryCollector, UpdateStreamMessage};
 use collab_stream::stream_router::FromRedisStream;
 use infra::thread_pool::ThreadPoolNoAbort;
 use rayon::prelude::*;
@@ -253,15 +253,22 @@ impl CollabMemCache {
     workspace_id: &Uuid,
   ) -> Result<(Uuid, Rid, Vec<UpdateStreamMessage>), AppError> {
     let key = UpdateStreamMessage::stream_key(workspace_id);
-    let command = UpdateStreamMessage::prepare_bounded_stream_read(
-      &key, Rid::default(), 512, 8 * 1024 * 1024,
-    ).ok_or_else(|| AppError::Internal(anyhow!("Invalid replay bounds")))?;
     let mut conn = self.connection_manager.clone();
-    let reply: redis::Value = command.query_async(&mut conn).await
-      .map_err(|err| AppError::Internal(err.into()))?;
-    let history = BoundedStreamRead::from_tagged_redis_reply(&reply)?
-      .ok_or_else(|| AppError::Internal(anyhow!("Tagged history unavailable or exceeds bounds")))?;
-    history.into_tagged_history().map_err(AppError::from)
+    let mut collector = TaggedHistoryCollector::default();
+    // Bound round trips as well as payload size. A changed witness aborts
+    // this attempt rather than mixing pages from different observations.
+    let max_pages = (TaggedHistoryCollector::MAX_ENTRIES + TaggedHistoryCollector::PAGE_SIZE - 1) / TaggedHistoryCollector::PAGE_SIZE;
+    for _ in 0..max_pages {
+      let command = UpdateStreamMessage::prepare_tagged_history_page(&key, collector.after());
+      let reply: redis::Value = command.query_async(&mut conn).await
+        .map_err(|err| AppError::Internal(err.into()))?;
+      let page = BoundedStreamRead::from_tagged_redis_reply(&reply)?
+        .ok_or_else(|| AppError::Internal(anyhow!("Tagged history page unavailable or exceeds bounds")))?;
+      if collector.push_page(page)? {
+        return collector.finish().map_err(AppError::from);
+      }
+    }
+    Err(AppError::Internal(anyhow!("Tagged history exceeded page budget")))
   }
 
   pub async fn get_workspace_updates(

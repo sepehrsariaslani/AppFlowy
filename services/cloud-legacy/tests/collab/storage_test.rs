@@ -520,3 +520,48 @@ fn pool() -> Arc<ThreadPoolNoAbort> {
     .expect("Failed to create collab thread pool");
   Arc::new(thread_pool)
 }
+
+#[tokio::test]
+async fn batch_read_rejects_foreign_cached_object() {
+  let (owner, _) = generate_unique_registered_user_client().await;
+  let (other, _) = generate_unique_registered_user_client().await;
+  let owner_workspace = workspace_id_from_client(&owner).await;
+  let other_workspace = workspace_id_from_client(&other).await;
+  let oid = Uuid::new_v4();
+  let encoded = test_encode_collab_v1(&oid, "title", "private data").encode_to_bytes().unwrap();
+  owner.create_collab(CreateCollabParams {
+    workspace_id: owner_workspace, object_id: oid,
+    collab_type: CollabType::Unknown, encoded_collab_v1: encoded,
+  }).await.unwrap();
+  let queries = vec![QueryCollab::new(oid, CollabType::Unknown)];
+  let allowed = owner.batch_get_collab(&owner_workspace, queries.clone()).await.unwrap().0;
+  assert!(matches!(allowed.get(&oid), Some(QueryCollabResult::Success { .. })));
+
+  // Even a member of the requested workspace must not be able to read an
+  // object belonging to another workspace using a cached global object ID.
+  let wrong_scope = other.batch_get_collab(&other_workspace, queries.clone()).await.unwrap().0;
+  assert!(matches!(wrong_scope.get(&oid), Some(QueryCollabResult::Failed { .. })));
+  assert!(other.get_collab(QueryCollabParams::new(oid, CollabType::Unknown, other_workspace)).await.is_err());
+  // The actual owner's workspace also denies a non-member. Middleware may
+  // reject the request before the per-object result is produced.
+  if let Ok(result) = other.batch_get_collab(&owner_workspace, queries).await {
+    assert!(matches!(result.0.get(&oid), Some(QueryCollabResult::Failed { .. })));
+  }
+}
+
+#[tokio::test]
+async fn batch_read_rejects_conflicting_types() {
+  let (owner, _) = generate_unique_registered_user_client().await;
+  let workspace = workspace_id_from_client(&owner).await;
+  let oid = Uuid::new_v4();
+  let encoded = test_encode_collab_v1(&oid, "title", "test").encode_to_bytes().unwrap();
+  owner.create_collab(CreateCollabParams {
+    workspace_id: workspace, object_id: oid,
+    collab_type: CollabType::Unknown, encoded_collab_v1: encoded,
+  }).await.unwrap();
+  let result = owner.batch_get_collab(&workspace, vec![
+    QueryCollab::new(oid, CollabType::Unknown),
+    QueryCollab::new(oid, CollabType::DatabaseRow),
+  ]).await.unwrap().0;
+  assert!(matches!(result.get(&oid), Some(QueryCollabResult::Failed { .. })));
+}

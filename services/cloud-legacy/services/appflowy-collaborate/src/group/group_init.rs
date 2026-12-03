@@ -989,7 +989,15 @@ impl CollabPersister {
     let len = update.len();
     // send updates to redis queue
     let update = CollabStreamUpdate::new(update, sender, UpdateFlags::default());
-    let msg_id = self.update_sink.send(&update).await?;
+    let msg_id = if UpdateStreamMessage::generation_tags_enabled() {
+      let anchor = self.storage.workspace_replay_anchor(&self.workspace_id).await
+        .map_err(|err| StreamError::Internal(err.into()))?;
+      self.update_sink.send_anchored(
+        &update, anchor.generation, anchor.first, anchor.high_water,
+      ).await?
+    } else {
+      self.update_sink.send(&update).await?
+    };
     self.storage.mark_as_editing(self.object_id);
     tracing::trace!(
       "persisted update for {} from {} ({} bytes) - msg id: {}",

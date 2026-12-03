@@ -66,6 +66,7 @@ pub async fn insert_into_af_collab(
         AND excluded.partition_key = af_collab.partition_key
         AND af_collab.deleted_at IS NULL
         AND af_collab.snapshot_s3_version IS NULL
+        AND NOT af_collab.replay_protected
     "#,
   )
   .bind(params.object_id)
@@ -168,14 +169,16 @@ pub async fn insert_into_af_collab_bulk_for_user(
   let now = Utc::now();
   for params in collab_params_list.iter() {
     let oid = params.object_id;
-    if visited.insert(oid) {
-      let partition_key = partition_key_from_collab_type(&params.collab_type);
-      object_ids.push(oid);
-      blobs.push(params.encoded_collab_v1.to_vec());
-      lengths.push(params.encoded_collab_v1.len() as i32);
-      partition_keys.push(partition_key);
-      updated_at.push(params.updated_at.unwrap_or(now));
+    if !visited.insert(oid) {
+      return Err(AppError::InvalidRequest("Duplicate collab object in bulk write".to_string()));
     }
+    let partition_key = partition_key_from_collab_type(&params.collab_type);
+    object_ids.push(oid);
+    blobs.push(params.encoded_collab_v1.to_vec());
+    lengths.push(i32::try_from(params.encoded_collab_v1.len())
+      .map_err(|_| AppError::InvalidRequest("Collab inline length exceeds database limit".to_string()))?);
+    partition_keys.push(partition_key);
+    updated_at.push(params.updated_at.unwrap_or(now));
   }
 
   let uids: Vec<i64> = vec![*uid; object_ids.len()];
@@ -191,6 +194,7 @@ pub async fn insert_into_af_collab_bulk_for_user(
           AND af_collab.partition_key = excluded.partition_key
           AND af_collab.deleted_at IS NULL
           AND af_collab.snapshot_s3_version IS NULL
+          AND NOT af_collab.replay_protected
       "#,
     )
       .bind(&object_ids)
@@ -436,6 +440,71 @@ pub async fn lock_collab_snapshot_claim(
   Ok(())
 }
 
+/// Return only a maintenance-enrolled workspace generation. A missing row
+/// is an explicit recovery requirement, not permission to adopt Redis.
+pub async fn read_workspace_replay_anchor(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+) -> AppResult<crate::collab::WorkspaceReplayAnchor> {
+  let row: Option<(Uuid, i64, i32, i64, i32)> = sqlx::query_as(
+    "SELECT generation, first_ms, first_seq, high_water_ms, high_water_seq FROM af_workspace_replay_anchor WHERE workspace_id = $1",
+  )
+  .bind(workspace_id)
+  .fetch_optional(pool)
+  .await?;
+  let (generation, first_ms, first_seq, high_ms, high_seq) =
+    row.ok_or_else(|| AppError::Internal(anyhow!("Workspace replay enrollment required")))?;
+  fn rid(ms: i64, seq: i32) -> AppResult<appflowy_proto::Rid> {
+    Ok(appflowy_proto::Rid::new(
+      u64::try_from(ms).map_err(|_| AppError::Internal(anyhow!("Invalid workspace cursor")))?,
+      u16::try_from(seq).map_err(|_| AppError::Internal(anyhow!("Invalid workspace sequence")))?,
+    ))
+  }
+  let anchor = crate::collab::WorkspaceReplayAnchor {
+    generation, first: rid(first_ms, first_seq)?, high_water: rid(high_ms, high_seq)?,
+  };
+  if !anchor.accepts(anchor.first, &crate::collab::ReplayCoverage {
+    generation: anchor.generation, cursor: anchor.high_water,
+  }) {
+    return Err(AppError::Internal(anyhow!("Invalid workspace replay anchor")));
+  }
+  Ok(anchor)
+}
+
+/// Advance the observed high-water in the same transaction as the payload
+/// and object coverage. Do not silently adopt a generation after restore.
+/// A concurrent commit with a newer observation rejects an older attempt.
+pub async fn advance_workspace_replay_anchor(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  first: appflowy_proto::Rid,
+  coverage: crate::collab::ReplayCoverage,
+) -> AppResult<()> {
+  let first_ms = i64::try_from(first.timestamp)
+    .map_err(|_| AppError::Internal(anyhow!("Workspace first cursor exceeds storage range")))?;
+  let ms = i64::try_from(coverage.cursor.timestamp)
+    .map_err(|_| AppError::Internal(anyhow!("Workspace high-water exceeds storage range")))?;
+  if coverage.generation.is_nil() || first == appflowy_proto::Rid::default() || coverage.cursor < first {
+    return Err(AppError::Internal(anyhow!("Invalid workspace replay boundary")));
+  }
+  let result = sqlx::query(
+    r#"
+      UPDATE af_workspace_replay_anchor SET high_water_ms = $5, high_water_seq = $6
+      WHERE workspace_id = $1 AND generation = $2
+        AND (first_ms, first_seq) = ($3, $4)
+        AND (high_water_ms, high_water_seq) <= ($5, $6)
+    "#,
+  )
+  .bind(workspace_id).bind(coverage.generation)
+  .bind(first_ms).bind(i32::from(first.seq_no))
+  .bind(ms).bind(i32::from(coverage.cursor.seq_no))
+  .execute(tx.deref_mut()).await?;
+  if result.rows_affected() != 1 {
+    return Err(AppError::Internal(anyhow!("Workspace replay anchor conflict; recovery required")));
+  }
+  Ok(())
+}
+
 /// Read coverage and the current storage revision in a single query.
 /// A previous certificate with a different revision must never be treated
 /// as an unbound legacy row: a non-replay writer changed its bytes.
@@ -445,10 +514,10 @@ pub async fn read_replay_coverage(
   object_id: &Uuid,
   collab_type: &CollabType,
 ) -> AppResult<(Option<i64>, Option<crate::collab::ReplayCoverage>)> {
-  type Row = (i64, Option<i64>, Option<Uuid>, Option<i64>, Option<i32>);
+  type Row = (i64, bool, Option<i64>, Option<Uuid>, Option<i64>, Option<i32>);
   let row: Option<Row> = sqlx::query_as(
     r#"
-      SELECT a.storage_revision, c.storage_revision, c.generation, c.cursor_ms, c.cursor_seq
+      SELECT a.storage_revision, a.replay_protected, c.storage_revision, c.generation, c.cursor_ms, c.cursor_seq
       FROM af_collab a LEFT JOIN af_collab_replay_coverage c
         ON a.oid = c.object_id AND a.workspace_id = c.workspace_id
       WHERE a.workspace_id = $1 AND a.oid = $2 AND a.partition_key = $3
@@ -469,8 +538,8 @@ pub async fn read_replay_coverage(
       }
       Ok((None, None))
     },
-    Some((revision, None, None, None, None)) => Ok((Some(revision), None)),
-    Some((revision, Some(cert_revision), Some(generation), Some(ms), Some(seq)))
+    Some((revision, false, None, None, None, None)) => Ok((Some(revision), None)),
+    Some((revision, true, Some(cert_revision), Some(generation), Some(ms), Some(seq)))
       if revision == cert_revision && !generation.is_nil() => {
         let ms = u64::try_from(ms).map_err(|_| AppError::Internal(anyhow!("Invalid replay cursor")))?;
         let seq = u16::try_from(seq).map_err(|_| AppError::Internal(anyhow!("Invalid replay sequence")))?;
@@ -495,6 +564,15 @@ pub async fn record_replay_coverage(
     .map_err(|_| AppError::Internal(anyhow!("Replay cursor exceeds storage range")))?;
   if coverage.generation.is_nil() || coverage.cursor == appflowy_proto::Rid::default() {
     return Err(AppError::Internal(anyhow!("Invalid replay coverage")));
+  }
+  // Mark the current payload as protected in the same transaction.
+  // Updating only this marker does not bump the storage revision.
+  let marked = sqlx::query(
+    "UPDATE af_collab SET replay_protected = true WHERE workspace_id = $1 AND oid = $2 AND deleted_at IS NULL",
+  )
+  .bind(workspace_id).bind(object_id).execute(tx.deref_mut()).await?;
+  if marked.rows_affected() != 1 {
+    return Err(AppError::Internal(anyhow!("Cannot protect missing replay payload")));
   }
   let affected = sqlx::query(
     r#"
@@ -536,6 +614,51 @@ pub async fn write_versioned_collab(
   version: Option<Uuid>,
   expected_revision: Option<i64>,
 ) -> AppResult<()> {
+  write_versioned_collab_inner(tx, uid, workspace_id, params, version, expected_revision, false).await
+}
+
+/// Only the snapshot writer with a valid claim may update a protected row.
+/// The deferred database guard still requires matching coverage at commit.
+pub async fn write_claimed_versioned_collab(
+  tx: &mut Transaction<'_, Postgres>,
+  uid: &i64,
+  workspace_id: &Uuid,
+  params: &CollabParams,
+  version: Option<Uuid>,
+  expected_revision: Option<i64>,
+  token: &Uuid,
+) -> AppResult<()> {
+  lock_collab_snapshot_claim(tx, workspace_id, &params.object_id, token).await?;
+  write_versioned_collab_inner(tx, uid, workspace_id, params, version, expected_revision, true).await?;
+  lock_collab_snapshot_claim(tx, workspace_id, &params.object_id, token).await
+}
+
+/// Reject a non-replay writer before any S3 upload; SQL's row predicate and
+/// deferred constraint still protect against a concurrent coverage commit.
+pub async fn reject_protected_collab_write(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+) -> AppResult<()> {
+  let protected: Option<bool> = sqlx::query_scalar(
+    "SELECT replay_protected FROM af_collab WHERE workspace_id = $1 AND oid = $2",
+  )
+  .bind(workspace_id).bind(object_id).fetch_optional(tx.deref_mut()).await?;
+  if protected == Some(true) {
+    return Err(AppError::Internal(anyhow!("Protected collab requires a claimed replay writer")));
+  }
+  Ok(())
+}
+
+async fn write_versioned_collab_inner(
+  tx: &mut Transaction<'_, Postgres>,
+  uid: &i64,
+  workspace_id: &Uuid,
+  params: &CollabParams,
+  version: Option<Uuid>,
+  expected_revision: Option<i64>,
+  allow_protected: bool,
+) -> AppResult<()> {
   let partition = partition_key_from_collab_type(&params.collab_type);
   if version.is_some() != params.encoded_collab_v1.is_empty() {
     return Err(AppError::Internal(anyhow!("Invalid versioned collab storage shape")));
@@ -550,6 +673,7 @@ pub async fn write_versioned_collab(
             updated_at = COALESCE($4, NOW()), snapshot_s3_version = $5
         WHERE oid = $6 AND workspace_id = $7 AND partition_key = $8
           AND deleted_at IS NULL AND storage_revision = $9
+          AND ($10 OR NOT replay_protected)
       "#,
     )
     .bind(params.encoded_collab_v1.as_ref())
@@ -561,6 +685,7 @@ pub async fn write_versioned_collab(
     .bind(workspace_id)
     .bind(partition)
     .bind(revision)
+    .bind(allow_protected)
     .execute(tx.deref_mut())
     .await?
     .rows_affected(),

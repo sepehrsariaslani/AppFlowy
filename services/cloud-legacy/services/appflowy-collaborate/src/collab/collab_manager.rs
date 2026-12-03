@@ -125,12 +125,9 @@ impl CollabManager {
     uid: &i64,
     object_id: &ObjectId,
   ) -> AppResult<()> {
-    let collab_exists = self.collab_cache.is_exist(workspace_id, object_id).await?;
-    if !collab_exists {
-      // If the collab does not exist, we should not enforce the access control. We consider the user
-      // has the permission to read the collab
-      return Ok(());
-    }
+    // A stream-only object still belongs to a workspace. Do not bypass
+    // access control just because its first snapshot has not been written.
+    self.collab_cache.is_exist(workspace_id, object_id).await?;
     self
       .access_control
       .enforce_action(workspace_id, uid, object_id, Action::Read)
@@ -143,12 +140,7 @@ impl CollabManager {
     uid: &i64,
     object_id: &ObjectId,
   ) -> AppResult<()> {
-    let collab_exists = self.collab_cache.is_exist(workspace_id, object_id).await?;
-    if !collab_exists {
-      // If the collab does not exist, we should not enforce the access control. we consider the user
-      // has the permission to write the collab
-      return Ok(());
-    }
+    self.collab_cache.is_exist(workspace_id, object_id).await?;
     self
       .access_control
       .enforce_action(workspace_id, uid, object_id, Action::Write)
@@ -178,16 +170,7 @@ impl CollabManager {
     state_vector: StateVector,
   ) -> AppResult<CollabState> {
     let params = QueryCollab::new(object_id, collab_type);
-    let collab_exists = self
-      .collab_cache
-      .is_exist(&workspace_id, &object_id)
-      .await?;
-    if collab_exists {
-      self
-        .access_control
-        .enforce_action(&workspace_id, &user_id, &object_id, Action::Read)
-        .await?;
-    }
+    self.enforce_read_collab(&workspace_id, &user_id, &object_id).await?;
 
     let TimestampedEncodedCollab {
       encoded_collab,
@@ -202,6 +185,7 @@ impl CollabManager {
       )
       .await?;
 
+    self.enforce_read_collab(&workspace_id, &user_id, &object_id).await?;
     Ok(CollabState {
       rid,
       flags: UpdateFlags::Lib0v1,
@@ -240,16 +224,18 @@ impl CollabManager {
 
     let key = UpdateStreamMessage::stream_key(&workspace_id);
     let mut conn = self.connection_manager.clone();
-    let rid: String = UpdateStreamMessage::prepare_command(
-      &key,
-      &object_id,
-      collab_type,
-      sender,
-      update,
-      UpdateFlags::Lib0v1.into(),
-    )
-    .query_async(&mut conn)
-    .await?;
+    let command = if UpdateStreamMessage::generation_tags_enabled() {
+      let anchor = self.collab_cache.workspace_replay_anchor(&workspace_id).await?;
+      UpdateStreamMessage::prepare_anchored_append(
+        &key, anchor.generation, anchor.first, anchor.high_water,
+        &object_id, collab_type, sender, update, UpdateFlags::Lib0v1.into(),
+      )
+    } else {
+      UpdateStreamMessage::prepare_command(
+        &key, &object_id, collab_type, sender, update, UpdateFlags::Lib0v1.into(),
+      )
+    };
+    let rid: String = command.query_async(&mut conn).await?;
     let rid = Rid::from_str(&rid).map_err(|err| anyhow!("failed to parse rid: {}", err))?;
     self
       .collab_cache

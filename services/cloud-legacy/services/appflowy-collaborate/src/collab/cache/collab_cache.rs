@@ -16,14 +16,12 @@ use collab_entity::CollabType;
 use collab_folder::Folder;
 use collab_stream::model::{BoundedStreamRead, StreamWitness, UpdateStreamMessage};
 use dashmap::DashMap;
-use database::collab::{ReplayCoverage, SnapshotWriteCondition};
+use database::collab::{ReplayCoverage, SnapshotWriteCondition, WorkspaceReplayAnchor};
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database_entity::dto::{
   CollabParams, CollabUpdateData, PendingCollabWrite, QueryCollab, QueryCollabResult,
 };
-use futures_util::{stream, StreamExt};
 use infra::thread_pool::ThreadPoolNoAbort;
-use itertools::{Either, Itertools};
 use rayon::prelude::*;
 use sqlx::{PgPool, Transaction};
 use std::collections::HashMap;
@@ -229,36 +227,14 @@ impl CollabCache {
     workspace_id: &Uuid,
     query: QueryCollab,
   ) -> Result<(Rid, EncodedCollab), AppError> {
-    if CollabDiskCache::versioned_writes_enabled() {
-      return self.disk_cache.get_encoded_collab_from_disk(workspace_id, query).await;
-    }
-    // Attempt to retrieve encoded collab from memory cache, falling back to disk cache if necessary.
-    if let Some((rid, encoded_collab)) = self.mem_cache.get_encode_collab(&query.object_id).await {
-      debug!(
-        "Did get encode collab: {} from cache at {}",
-        query.object_id, rid,
-      );
-      return Ok((rid, encoded_collab));
-    }
+    // The legacy Redis cache is keyed by object ID and has no committed
+    // storage revision. It cannot prove workspace, type, deletion, or that
+    // the bytes belong to the current lifetime of this identity.
+    self.get_persisted_snapshot(workspace_id, query).await
+  }
 
-    // Retrieve from disk cache as fallback. After retrieval, the value is inserted into the memory cache.
-    let object_id = query.object_id;
-    let expiration_secs = cache_exp_secs_from_collab_type(&query.collab_type);
-    let (rid, encode_collab) = self
-      .disk_cache
-      .get_encoded_collab_from_disk(workspace_id, query)
-      .await?;
-
-    self
-      .mem_cache
-      .insert_encode_collab(
-        &object_id,
-        encode_collab.clone(),
-        MillisSeconds::from(&rid),
-        expiration_secs,
-      )
-      .await;
-    Ok((rid, encode_collab))
+  pub async fn workspace_replay_anchor(&self, workspace_id: &Uuid) -> Result<WorkspaceReplayAnchor, AppError> {
+    self.disk_cache.workspace_replay_anchor(workspace_id).await
   }
 
   /// Snapshot writers must start from a committed disk record, not from an
@@ -281,7 +257,8 @@ impl CollabCache {
     collab_type: CollabType,
     encoding: EncoderVersion,
     from: &StateVector,
-  ) -> Result<(Option<i64>, ReplayCoverage, Option<EncodedCollab>, bool), AppError> {
+  ) -> Result<(Option<i64>, ReplayCoverage, Rid, Option<EncodedCollab>, bool), AppError> {
+    let anchor = self.disk_cache.workspace_replay_anchor(workspace_id).await?;
     let initial = self.disk_cache.replay_coverage(workspace_id, &object_id, &collab_type).await?;
     let base = match self.get_persisted_snapshot(workspace_id, QueryCollab::new(object_id, collab_type)).await {
       Ok((_, encoded)) if initial.0.is_some() => Some(encoded),
@@ -291,6 +268,15 @@ impl CollabCache {
     };
     let (generation, cursor, updates) = self.mem_cache.get_tagged_history(workspace_id).await?;
     let coverage = ReplayCoverage { generation, cursor };
+    let first = updates.first().ok_or_else(|| AppError::Internal(anyhow!("Missing history first entry")))?.last_message_id;
+    if !anchor.accepts(first, &coverage) {
+      return Err(AppError::Internal(anyhow!("Workspace replay enrollment does not match observed history")));
+    }
+    let current_anchor = self.disk_cache.workspace_replay_anchor(workspace_id).await?;
+    if current_anchor.generation != anchor.generation || current_anchor.first != anchor.first
+      || !current_anchor.accepts(first, &coverage) {
+      return Err(AppError::Internal(anyhow!("Workspace replay anchor changed during read")));
+    }
     if let Some(previous) = initial.1 {
       if !previous.can_advance_to(&coverage)
         || !updates.iter().any(|entry| entry.last_message_id == previous.cursor) {
@@ -323,7 +309,7 @@ impl CollabCache {
         encoding, object_id, collab_type, base, object_updates, from, true,
       )
     }).map_err(|err| AppError::Internal(err.into()))??;
-    Ok((initial.0, coverage, replayed, changed))
+    Ok((initial.0, coverage, first, replayed, changed))
   }
 
   /// Shared real persistence path for both group and workspace snapshotting.
@@ -340,7 +326,7 @@ impl CollabCache {
     let SnapshotWriteCondition::Claimed { revision, token } = condition else {
       return Err(AppError::Internal(anyhow!("Generation snapshot mode unavailable")));
     };
-    let (observed, coverage, encoded, changed) = self.generation_replay(
+    let (observed, coverage, first, encoded, changed) = self.generation_replay(
       workspace_id, *object_id, collab_type, EncoderVersion::V1, &StateVector::default(),
     ).await?;
     if observed != revision {
@@ -357,7 +343,7 @@ impl CollabCache {
       updated_at: i64::try_from(coverage.cursor.timestamp).ok().and_then(DateTime::<Utc>::from_timestamp_millis),
     };
     self.upsert_snapshot(workspace_id, uid, params,
-      SnapshotWriteCondition::Covered { revision, token, coverage }).await
+      SnapshotWriteCondition::Covered { revision, token, coverage, first }).await
   }
 
   /// Construct a *candidate* folder state by replaying a complete, bounded
@@ -478,7 +464,7 @@ impl CollabCache {
     let object_id = query.object_id;
     let collab_type = query.collab_type;
     if CollabDiskCache::versioned_writes_enabled() {
-      let (_, coverage, encoded, _) = self.generation_replay(
+      let (_, coverage, _, encoded, _) = self.generation_replay(
         workspace_id, object_id, collab_type, encoding, &from.unwrap_or_default(),
       ).await?;
       return Ok(TimestampedEncodedCollab {
@@ -623,118 +609,10 @@ impl CollabCache {
     workspace_id: &Uuid,
     queries: Vec<T>,
   ) -> HashMap<Uuid, QueryCollabResult> {
+    // Use the same committed, scoped selector for all snapshot reads.
+    // The disk batch implementation limits I/O concurrency to 16.
     let queries = queries.into_iter().map(Into::into).collect::<Vec<_>>();
-    if CollabDiskCache::versioned_writes_enabled() {
-      return self.disk_cache.batch_get_collab(workspace_id, queries).await;
-    }
-    let mut results = HashMap::new();
-
-    // Group queries by collab_type for optimal batch sizing
-    let mut db_row_queries = Vec::new();
-    let mut other_queries = Vec::new();
-
-    for query in queries {
-      if matches!(query.collab_type, CollabType::DatabaseRow) {
-        db_row_queries.push(query);
-      } else {
-        other_queries.push(query);
-      }
-    }
-
-    if !db_row_queries.is_empty() {
-      let size = get_env_var("APPFLOWY_REDIS_BATCH_DB_ROW_COLLAB_SIZE", "50")
-        .parse::<usize>()
-        .unwrap_or(50);
-      for chunk in db_row_queries.chunks(size) {
-        let batch_results = self.process_query_batch(workspace_id, chunk.to_vec()).await;
-        results.extend(batch_results);
-      }
-    }
-
-    // Process other queries in batches of 20
-    if !other_queries.is_empty() {
-      let size = get_env_var("APPFLOWY_REDIS_BATCH_COLLAB_SIZE", "10")
-        .parse::<usize>()
-        .unwrap_or(10);
-      for chunk in other_queries.chunks(size) {
-        let batch_results = self.process_query_batch(workspace_id, chunk.to_vec()).await;
-        results.extend(batch_results);
-      }
-    }
-
-    results
-  }
-
-  async fn process_query_batch(
-    &self,
-    workspace_id: &Uuid,
-    queries: Vec<QueryCollab>,
-  ) -> HashMap<Uuid, QueryCollabResult> {
-    let mut results = HashMap::new();
-    let object_ids: Vec<Uuid> = queries.iter().map(|q| q.object_id).collect();
-    let (disk_queries, values_from_mem_cache) =
-      match self.mem_cache.batch_get_data(&object_ids).await {
-        Ok(mem_cache_results) => {
-          let mem_cache_map: HashMap<Uuid, QueryCollabResult> = mem_cache_results
-            .into_iter()
-            .map(|(object_id, data)| {
-              (
-                object_id,
-                QueryCollabResult::Success {
-                  encode_collab_v1: data,
-                },
-              )
-            })
-            .collect();
-
-          let found_in_cache: std::collections::HashSet<Uuid> =
-            mem_cache_map.keys().copied().collect();
-          let disk_queries: Vec<QueryCollab> = queries
-            .into_iter()
-            .filter(|q| !found_in_cache.contains(&q.object_id))
-            .collect();
-
-          (disk_queries, mem_cache_map)
-        },
-        Err(err) => {
-          error!(
-            "Batch get from memory cache failed: {}, falling back to individual calls",
-            err
-          );
-          let (disk_queries, values_from_mem_cache): (Vec<_>, HashMap<_, _>) =
-            stream::iter(queries)
-              .then(|params| async move {
-                match self
-                  .mem_cache
-                  .get_data_with_timestamp(&params.object_id)
-                  .await
-                {
-                  Ok(Some((_ts, data))) => Either::Right((
-                    params.object_id,
-                    QueryCollabResult::Success {
-                      encode_collab_v1: data,
-                    },
-                  )),
-                  _ => Either::Left(params),
-                }
-              })
-              .collect::<Vec<_>>()
-              .await
-              .into_iter()
-              .partition_map(|either| either);
-          (disk_queries, values_from_mem_cache)
-        },
-      };
-
-    results.extend(values_from_mem_cache);
-
-    // 2. Retrieves remaining values from the disk cache for queries not satisfied by the memory cache.
-    let values_from_disk_cache = self
-      .disk_cache
-      .batch_get_collab(workspace_id, disk_queries)
-      .await;
-    results.extend(values_from_disk_cache);
-    results
+    self.disk_cache.batch_get_collab(workspace_id, queries).await
   }
 
   /// Batch get the FULL/CURRENT collab data (applying pending updates for dirty collabs).

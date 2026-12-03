@@ -11,8 +11,10 @@ use database::collab::{
   claim_collab_snapshot, collab_write_revision, insert_into_af_collab,
   insert_into_af_collab_bulk_for_user, lock_collab_snapshot_claim,
   select_collab_storage_record, select_collabs_created_since, versioned_collab_key,
-  read_replay_coverage, record_replay_coverage, write_versioned_collab, AppResult,
-  CollabStorageRecord, ReplayCoverage, SnapshotWriteCondition,
+  advance_workspace_replay_anchor, read_workspace_replay_anchor,
+  read_replay_coverage, record_replay_coverage, reject_protected_collab_write,
+  write_claimed_versioned_collab, write_versioned_collab, AppResult,
+  CollabStorageRecord, ReplayCoverage, SnapshotWriteCondition, WorkspaceReplayAnchor,
 };
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database::file::{BucketClient, ResponseBlob};
@@ -94,6 +96,12 @@ impl CollabDiskCache {
     claim_collab_snapshot(&self.pg_pool, workspace_id, object_id, &collab_type).await
   }
 
+  pub async fn workspace_replay_anchor(
+    &self, workspace_id: &Uuid,
+  ) -> AppResult<WorkspaceReplayAnchor> {
+    read_workspace_replay_anchor(&self.pg_pool, workspace_id).await
+  }
+
   pub async fn replay_coverage(
     &self,
     workspace_id: &Uuid,
@@ -120,8 +128,8 @@ impl CollabDiskCache {
       return Err(AppError::Internal(anyhow!("Storage mode changed during snapshot replay")));
     }
 
-    let (expected, token, coverage) = match condition {
-      SnapshotWriteCondition::Covered { revision, token, coverage } => (revision, token, coverage),
+    let (expected, token, coverage, first) = match condition {
+      SnapshotWriteCondition::Covered { revision, token, coverage, first } => (revision, token, coverage, first),
       _ => return Err(AppError::Internal(anyhow!("Snapshot has no claim with replay coverage"))),
     };
     let object_id = params.object_id;
@@ -136,6 +144,7 @@ impl CollabDiskCache {
       workspace_id, uid, params, &mut tx, self.s3.clone(),
       self.s3_collab_threshold, &self.metrics, expected, Some(token),
     ).await?;
+    advance_workspace_replay_anchor(&mut tx, workspace_id, first, coverage).await?;
     record_replay_coverage(&mut tx, workspace_id, &object_id, coverage).await?;
     lock_collab_snapshot_claim(&mut tx, workspace_id, &object_id, &token).await?;
     tokio::time::timeout(Duration::from_secs(10), tx.commit())
@@ -195,6 +204,7 @@ impl CollabDiskCache {
     s3_collab_threshold: usize,
     metrics: &CollabMetrics,
   ) -> AppResult<()> {
+    reject_protected_collab_write(transaction, workspace_id, &params.object_id).await?;
     if Self::versioned_writes_enabled() {
       let expected = collab_write_revision(
         transaction.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
@@ -262,16 +272,10 @@ impl CollabDiskCache {
       None
     };
     if let Some(token) = snapshot_claim {
-      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
+      write_claimed_versioned_collab(transaction, uid, workspace_id, &params, version, expected, &token).await
+    } else {
+      write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await
     }
-    write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await?;
-    if let Some(token) = snapshot_claim {
-      // The payload CAS may have waited for a conflicting row lock. Check
-      // the deadline once more while the claim is still locked; on failure
-      // the caller rolls back the entire snapshot transaction.
-      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
-    }
-    Ok(())
   }
 
   #[instrument(level = "trace", skip_all)]
@@ -452,8 +456,13 @@ impl CollabDiskCache {
           return Ok(record);
         },
         Err(Error::RowNotFound) => {
+          // A scoped miss may be a foreign object or a type mismatch.
+          // Only a genuinely missing identity may fall back to stream replay.
+          if self.is_exist(workspace_id, &query.object_id).await? {
+            return Err(AppError::InvalidRequest("Collab type or storage scope changed".to_string()));
+          }
           return Err(AppError::RecordNotFound(format!(
-            "Can't find the row for query: {:?}", query
+            "Collab not found for object_id: {}", query.object_id
           )));
         },
         Err(Error::PoolTimedOut) if attempts < MAX_ATTEMPTS - 1 => {

@@ -188,3 +188,43 @@ revision با sequence سراسری و بدون backfill محتوای legacy ا�
 
 - قدم بعد: تعریف enrollment و migration صریح نسل workspace از baseline تأییدشده، reader/writer عمومی و import با قرارداد revision و pagination، سپس پاک‌سازی مشروط دقیق بر اساس اثبات پوشش و ACL endpoint List. List ناقص است.
 
+
+## P04.01 — بازپخش صفحه‌بندی‌شدهٔ تاریخ جریان
+
+- مسیر واقعی `get_tagged_history` اکنون صفحه‌های exclusive با حداکثر ۱۲۸ پیام و ۸ MiB دادهٔ خام در هر درخواست می‌خواند؛ مجموع ۸۱۹۲ پیام/۳۲ MiB payload و ۶۴ درخواست محدود است. هر صفحه witness اتمیک همان عملیات Redis را دارد. collector ترتیب سخت‌گیرانه، نسل مشترک، شمار کل، first/last و حذف‌نشدن تاریخ را کنترل می‌کند؛ هر تغییر witness حتی append هم‌زمان موجب خطا و تلاش مجدد از ابتداست. cursor فقط بعد از دریافت کل تاریخ برگردانده می‌شود. هیچ حذف یا پرش بر اساس cursor فعال نشده است.
+- مسیر مشترک snapshot و full read به‌طور مستقیم این API را مصرف می‌کند. هزینهٔ نگه‌داری کل تاریخ و starvation در جریان پرترافیک هنوز باز است؛ این bounded pagination جایگزین retention یا اثبات تاریخ legacy نیست. flag آزمایشی خاموش بماند.
+- فایل‌های `collab-stream/src/model.rs` و `collab/cache/mem_cache.rs`، سه آزمون collector برای مرز exclusive، تکرار/اختلاف نسل/trim و رد تاریخ ناقص اضافه شدند. بررسی ایستای anchor و مسیر مصرف انجام شد؛ آزمون Rust، Redis، migration، rustfmt و build اجرا نشده‌اند (checkout محلی در دسترس نبود). دستور بعدی: `cargo test -p collab-stream tagged_pages` در Cloud legacy.
+- قدم بعد: binding صریح generation در workspace از baseline تأییدشده، کنترل همهٔ نویسنده‌ها، مسیر بازیابی legacy و پاک‌سازی مشروط؛ List ناقص است.
+
+
+## P04.01 — اتصال نسل به enrollment صریح Workspace
+
+- migration `20261203000400_workspace_replay_anchor.sql` جدول generation، first cursor، high-water کامل و baseline_reference در سطح workspace می‌سازد. هیچ backfill یا enrollment خودکار وجود ندارد؛ مسیر آزمایشی full read و saver بدون ردیف تأییدشده رد می‌شوند. حتی object بدون coverage قبلی باید با generation، first و high-water فضای کاری تطبیق داشته باشد. snapshot CAS، افزایش high-water و object coverage در همان transaction هستند؛ تغییر نسل، first یا عقب‌رفت مرز workspace حتی در رقابت objectهای متفاوت رد می‌شود.
+- این migration ثبت baseline را خودکار یا امن نمی‌کند: فقط در محیط نگهداری پس از توقف writer/cleanup، backup سازگار PG/S3/Redis، بررسی تاریخ و بازسازی قابل‌اثبات، ثبت دستی مجاز است. هیچ workspace در این نوبت enroll نشده، هیچ داده‌ای migrate نشده و flag عملیاتی خاموش است. Redis append هنوز به جدول anchor متصل نیست؛ نسل recreate ممکن است پیام بپذیرد ولی reader/saver آزمایشی آن را رد می‌کند. failover با بازگردانی هم‌زمان PG/Redis و retention/GC و recovery واقعی همچنان بازند.
+- فایل‌های `collab_storage.rs`، `collab_db_ops.rs`، `disk_cache.rs`، `collab_cache.rs`، migration و آزمون SQL تغییر کردند. یک آزمون مدل و یک آزمون SQL برای فقدان enrollment، rollback، sequence عقب‌تر و نسل/first نامعتبر اضافه شدند. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، test، migration، Redis/S3 و build اجرا نشدند. دستور بعدی: `cargo test versioned_collab_workspace_anchor`.
+- قدم بعد: قرارداد append و baseline migration/restore هماهنگ، حفاظت writerهای عمومی و import، سپس retention و ACL. List همچنان ناقص است.
+
+
+## P04.01 — حفاظت خواندن گروهی و دامنهٔ snapshot
+
+- مسیر واقعی `CollabStoreImpl::batch_get_collab` قبلاً uid را نادیده می‌گرفت؛ اکنون عضویت و Action::Read و دامنهٔ object را قبل از خواندن و مجدداً پیش از بازگرداندن دادهٔ موفق بررسی می‌کند. خطا به نتیجهٔ همان object تبدیل می‌شود؛ نوع‌های متعارض برای یک OID و پاسخ ناقص batch رد می‌شوند. همین بررسی در خواندن تک‌موردی user انجام می‌شود، حتی برای object تازه که هنوز snapshot ندارد. مسیر realtime manager نیز برای object بدون ردیف دیگر اجازهٔ پیش‌فرض Read/Write نمی‌دهد. بررسی مجدد revoke یک fence اتمیک نیست و Casbin فعلی فقط workspace را بررسی می‌کند؛ ACL سطح صفحه و قفل List بازند.
+- cache قدیمی Redis فقط OID دارد و revision/workspace/type/deletion را اثبات نمی‌کند؛ خواندن snapshot تک‌موردی و گروهی به selector مشترک disk منتقل شد (batch با ۱۶ I/O هم‌زمان). دادهٔ cache همچنان در مسیرهای قدیمی نوشته می‌شود ولی این خوانندگان از آن استفاده نمی‌کنند. هزینهٔ DB/S3 ممکن است بیشتر شود؛ cache revision-aware و اندازه‌گیری performance بازند. scoped miss از نوع اشتباه یا object متعلق به workspace دیگر به‌عنوان object تازه برای replay پذیرفته نمی‌شود.
+- فایل‌های `collab_cache.rs`، `disk_cache.rs`، `collab_store.rs` و `collab_manager.rs` و دو آزمون واقعی API در `tests/collab/storage_test.rs` تغییر کردند. آزمون‌های cross-workspace/nonmember و type conflict افزوده شدند؛ اجرا نشده‌اند. بررسی ایستا، شمار CSV و اتصال به endpoint موجود انجام شد. تست/بیلد، rustfmt، checkout محلی و سرور در دسترس نبودند؛ دستور بعدی: `cargo test batch_read_rejects_` در Cloud legacy.
+- قدم بعد: ACL سطح صفحه، append با anchor معتبر، recovery و import revision-aware و retention؛ flag آزمایشی خاموش و List ناقص بماند.
+
+
+## P04.01 — حفاظت payload دارای replay coverage در برابر writer عادی
+
+- migration `20261203000500_collab_replay_protection.sql` علامت replay_protected و constraint trigger مؤخر تا commit می‌افزاید. ثبت coverage در همان transaction علامت را فعال می‌کند؛ پاک‌کردن علامت رد می‌شود. در ردیف زندهٔ protected، تغییر SQL قدیمی که revision تازه بدون coverage هم‌نسخه ایجاد کند هنگام commit رد می‌شود. ردیف‌های دارای coverage از قبل علامت می‌گیرند؛ migration دادهٔ ناسازگار را تعمیر نمی‌کند. حذف فیزیکی و دستکاری مدیریتی DB و writerهای S3 قدیمی همچنان خارج از تضمین‌اند.
+- نوشتن عادی single/bulk/import و CAS بدون claim روی payload protected با predicate SQL رد می‌شود؛ پیش از upload تک‌موردی نیز کنترل انجام می‌شود. مسیر snapshot واقعی فقط با claim معتبر از helper مخصوص عبور می‌کند؛ پس از CAS claim دوباره بررسی و coverage/anchor در همان transaction ثبت می‌شود. خواننده protected بدون coverage یا coverage نامعتبر را legacy تلقی نمی‌کند. bulk تکرار OID و طول خارج از محدودهٔ i32 را رد می‌کند. مسیر import هنوز قادر به ادغام امن تغییر با snapshot دارای coverage نیست؛ به‌جای overwrite خطا می‌گیرد. flag آزمایشی خاموش بماند.
+- فایل‌های `collab_db_ops.rs` و `disk_cache.rs` و migration؛ آزمون SQL قبلی با بررسی شکست commit SQL قدیمی و موفقیت مسیر claim توسعه یافت و یک آزمون جدید برای bulk/unclaimed و پاک‌کردن marker اضافه شد. هیچ آزمون یا migration اجرا نشده؛ بررسی ایستای مصرف و شمار CSV انجام شد. دستور بعدی `cargo test versioned_collab_` (نیازمند DB/کامپایل؛ اجرا نشد). checkout/rustfmt و build در دسترس نبودند.
+- قدم بعد: append generation-aware، rollout و recovery واقعی و ادغام import، GC/retention و ACL سطح صفحه. List ناقص است.
+
+
+## P04.01 — اتصال append به نسل enroll‌شدهٔ فضای کاری
+
+- هر دو مسیر واقعی `CollabManager::publish_update` و `CollabPersister::send_update` در حالت آزمایشی anchor تازهٔ PostgreSQL را می‌گیرند و به script تک‌کلیدی Redis می‌دهند. script نبود جریان، first متفاوت، نبود high-water دقیق، tag متفاوت در first/last/boundary، تاریخ trim شده و tail نامعتبر را قبل از XADD رد می‌کند؛ ایجاد نسل جدید یا adoption خودکار و append بدون anchor دیگر ممکن نیست. مسیر legacy بدون flag همان XADD است. sequence tail اشباع به‌صورت محافظه‌کارانه رد می‌شود.
+- بررسی first/last/boundary اثبات همهٔ entryهای میانی نیست؛ replay کامل آن‌ها را بررسی می‌کند. کنترل PostgreSQL تا Redis یک تراکنش نیست؛ re-enrollment/restore باید با توقف همهٔ writerها انجام شود و Redis failover/تاریخ legacy و writer قدیمی هنوز نیازمند ممیزی‌اند. bootstrap generation و baseline عملیاتی همچنان دستی و اجرا نشده‌اند؛ flag خاموش بماند. هیچ پیام Redis پاک نشده است.
+- فایل‌های `collab-stream/src/model.rs` و `collab_update_sink.rs`، trait `collab_storage.rs`، cache/store/manager و `group_init.rs` تغییر کردند. آزمون واقعی Redis با کلید تست یکتا برای missing/mismatch/trim و append معتبر اضافه شد، اجرا نشد. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، build و آزمون‌ها اجرا نشدند. دستور بعدی: `cargo test -p collab-stream anchored_append` در Cloud legacy با Redis محلی.
+- قدم بعد: تمرین bootstrap/restore و قرارداد writerهای قدیمی، recovery برای snapshot و cache/import، retention و GC و ACL سطح صفحه و endpoint List. مرحله ناقص است.
+
