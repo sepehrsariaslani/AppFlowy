@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — بازپخش صفحه‌بندی‌شدهٔ تاریخ جریان
+
+- مسیر واقعی `get_tagged_history` اکنون صفحه‌های exclusive با حداکثر ۱۲۸ پیام و ۸ MiB دادهٔ خام در هر درخواست می‌خواند؛ مجموع ۸۱۹۲ پیام/۳۲ MiB payload و ۶۴ درخواست محدود است. هر صفحه witness اتمیک همان عملیات Redis را دارد. collector ترتیب سخت‌گیرانه، نسل مشترک، شمار کل، first/last و حذف‌نشدن تاریخ را کنترل می‌کند؛ هر تغییر witness حتی append هم‌زمان موجب خطا و تلاش مجدد از ابتداست. cursor فقط بعد از دریافت کل تاریخ برگردانده می‌شود. هیچ حذف یا پرش بر اساس cursor فعال نشده است.
+- مسیر مشترک snapshot و full read به‌طور مستقیم این API را مصرف می‌کند. هزینهٔ نگه‌داری کل تاریخ و starvation در جریان پرترافیک هنوز باز است؛ این bounded pagination جایگزین retention یا اثبات تاریخ legacy نیست. flag آزمایشی خاموش بماند.
+- فایل‌های `collab-stream/src/model.rs` و `collab/cache/mem_cache.rs`، سه آزمون collector برای مرز exclusive، تکرار/اختلاف نسل/trim و رد تاریخ ناقص اضافه شدند. بررسی ایستای anchor و مسیر مصرف انجام شد؛ آزمون Rust، Redis، migration، rustfmt و build اجرا نشده‌اند (checkout محلی در دسترس نبود). دستور بعدی: `cargo test -p collab-stream tagged_pages` در Cloud legacy.
+- قدم بعد: binding صریح generation در workspace از baseline تأییدشده، کنترل همهٔ نویسنده‌ها، مسیر بازیابی legacy و پاک‌سازی مشروط؛ List ناقص است.
+
 ## P04.01 — ثبت مرز مشاهده‌شدهٔ replay همراه snapshot
 
 - migration `20261203000300_collab_replay_coverage.sql` جدول coverage با workspace/object، storage_revision، generation و هر دو جزء Rid اضافه می‌کند. مسیر ثبت آزمایشی فقط Covered claim می‌پذیرد و پس از CAS همان transaction، مرز replay را ثبت می‌کند. rollback هر دو را برمی‌گرداند؛ generation متفاوت و cursor عقب‌تر رد می‌شوند. نوشتن عادی revision را تغییر می‌دهد و certificate قبلی عمداً invalid باقی می‌ماند تا به‌عنوان legacy بدون certificate تفسیر نشود. محدوده sequence مطابق پروتکل فعلی u16 است و ID خارج از آن رد می‌شود.

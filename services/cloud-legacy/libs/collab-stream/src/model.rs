@@ -685,6 +685,88 @@ impl BoundedStreamRead {
   }
 }
 
+/// Accumulate a bounded number of pages of a single immutable observation.
+/// A new append, deletion or different generation invalidates this attempt.
+/// No cursor is exposed until the count, first and last IDs all agree.
+#[derive(Default)]
+pub struct TaggedHistoryCollector {
+  witness: Option<StreamWitness>,
+  generation: Option<Uuid>,
+  updates: Vec<UpdateStreamMessage>,
+  payload_bytes: usize,
+}
+
+impl TaggedHistoryCollector {
+  pub const PAGE_SIZE: usize = 128;
+  pub const PAGE_BYTES: usize = 8 * 1024 * 1024;
+  pub const MAX_ENTRIES: usize = 8192;
+  pub const MAX_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
+
+  pub fn after(&self) -> Option<Rid> {
+    self.updates.last().map(|entry| entry.last_message_id)
+  }
+
+  /// Return true only after every entry of the observed generation has
+  /// been received in strict order. An empty page is never progress.
+  pub fn push_page(&mut self, page: BoundedStreamRead) -> anyhow::Result<bool> {
+    let count = page.witness.length.parse::<usize>()?;
+    if !page.witness.has_untrimmed_current_history()
+      || count == 0 || count > Self::MAX_ENTRIES
+      || page.updates.is_empty() || page.updates.len() > Self::PAGE_SIZE
+    {
+      return Err(anyhow!("Invalid tagged history page or total size"));
+    }
+    let generation = page.generation.ok_or_else(|| anyhow!("Missing page generation"))?;
+    if let Some(witness) = &self.witness {
+      if witness != &page.witness || self.generation != Some(generation) {
+        return Err(anyhow!("Stream changed between pages; retry observation"));
+      }
+    } else if page.updates[0].last_message_id.to_string() != page.witness.first_entry_id {
+      return Err(anyhow!("History does not start at the first entry"));
+    }
+
+    let mut previous = self.after();
+    let mut bytes = self.payload_bytes;
+    for entry in &page.updates {
+      if previous.is_some_and(|id| id >= entry.last_message_id) {
+        return Err(anyhow!("Repeated or unordered stream page"));
+      }
+      previous = Some(entry.last_message_id);
+      bytes = bytes.checked_add(entry.update.len())
+        .ok_or_else(|| anyhow!("History size overflow"))?;
+      if bytes > Self::MAX_PAYLOAD_BYTES {
+        return Err(anyhow!("Tagged history exceeds total payload budget"));
+      }
+    }
+
+    let new_count = self.updates.len().checked_add(page.updates.len())
+      .ok_or_else(|| anyhow!("History count overflow"))?;
+    if new_count > count {
+      return Err(anyhow!("Stream page count exceeds witness"));
+    }
+    let last = previous.ok_or_else(|| anyhow!("Empty stream page"))?;
+    let high_water = Rid::from_str(&page.witness.last_generated_id)
+      .map_err(|err| anyhow!("Invalid high-water cursor: {}", err))?;
+    if (new_count == count) != (last == high_water) || last > high_water {
+      return Err(anyhow!("Stream page boundary disagrees with witness count"));
+    }
+
+    self.witness = Some(page.witness);
+    self.generation = Some(generation);
+    self.payload_bytes = bytes;
+    self.updates.extend(page.updates);
+    Ok(new_count == count)
+  }
+
+  pub fn finish(self) -> anyhow::Result<(Uuid, Rid, Vec<UpdateStreamMessage>)> {
+    BoundedStreamRead {
+      witness: self.witness.ok_or_else(|| anyhow!("No observed stream"))?,
+      generation: self.generation,
+      updates: self.updates,
+    }.into_tagged_history()
+  }
+}
+
 impl UpdateStreamMessage {
   /// Only the experimental storage rollout writes and requires generation
   /// tags. Legacy streams are not silently promoted to proven generations.
@@ -801,6 +883,45 @@ impl UpdateStreamMessage {
       .arg(max_updates)
       .arg(max_bytes);
     Some(cmd)
+  }
+
+  /// Read one exclusive page and its witness atomically. Unlike the
+  /// original bounded read, a full page does not mean the stream is too
+  /// large. The caller must compare witnesses and finish the entire range.
+  pub fn prepare_tagged_history_page(stream_key: &str, after: Option<Rid>) -> Cmd {
+    const READ_PAGE: &str = r#"
+      if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
+      local info = redis.call('XINFO', 'STREAM', KEYS[1])
+      local values = {}
+      local found_first = false
+      for i = 1, #info, 2 do
+        values[info[i]] = info[i + 1]
+        if info[i] == 'first-entry' then found_first = true end
+      end
+      if not found_first or not values['last-generated-id'] or
+         not values['entries-added'] or not values['max-deleted-entry-id'] or
+         not values['length'] then return false end
+      local first = values['first-entry']
+      if not first or values['length'] > tonumber(ARGV[4]) then return false end
+      local entries = redis.call('XRANGE', KEYS[1], ARGV[1], '+', 'COUNT', tonumber(ARGV[2]))
+      local total = 0
+      for _, entry in ipairs(entries) do
+        total = total + string.len(entry[1])
+        for _, part in ipairs(entry[2]) do
+          total = total + string.len(part)
+          if total > tonumber(ARGV[3]) then return false end
+        end
+      end
+      return { { values['last-generated-id'], tostring(values['entries-added']),
+        tostring(values['length']), values['max-deleted-entry-id'], first[1] }, entries }
+    "#;
+    let start = after.map(|id| format!("({}", id)).unwrap_or_else(|| "-".to_string());
+    let mut command = cmd("EVAL");
+    command.arg(READ_PAGE).arg(1).arg(stream_key).arg(start)
+      .arg(TaggedHistoryCollector::PAGE_SIZE)
+      .arg(TaggedHistoryCollector::PAGE_BYTES)
+      .arg(TaggedHistoryCollector::MAX_ENTRIES);
+    command
   }
 
   /// Compare the stream witness and append atomically. Nil means the stream is
@@ -1043,6 +1164,53 @@ mod tagged_history_tests {
       ], 2, 2, "0-0");
       assert!(BoundedStreamRead::from_tagged_redis_reply(&value).is_err());
     }
+  }
+
+  #[test]
+  fn tagged_pages_collect_exclusive_boundaries() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    let mut collector = TaggedHistoryCollector::default();
+    let first = reply(vec![message("1000-1", Some(generation), oid)], 2, 2, "0-0");
+    let last = reply(vec![message("1000-2", Some(generation), oid)], 2, 2, "0-0");
+    assert!(!collector.push_page(BoundedStreamRead::from_tagged_redis_reply(&first)
+      .unwrap().unwrap()).unwrap());
+    assert_eq!(collector.after(), Some(Rid::new(1000, 1)));
+    assert!(collector.push_page(BoundedStreamRead::from_tagged_redis_reply(&last)
+      .unwrap().unwrap()).unwrap());
+    let (observed, cursor, entries) = collector.finish().unwrap();
+    assert_eq!(observed, generation);
+    assert_eq!(cursor, Rid::new(1000, 2));
+    assert_eq!(entries.len(), 2);
+  }
+
+  #[test]
+  fn tagged_pages_reject_repeat_and_generation_change() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    let first = reply(vec![message("1000-1", Some(generation), oid)], 2, 2, "0-0");
+    for invalid in [
+      first.clone(),
+      reply(vec![message("1000-2", Some(Uuid::new_v4()), oid)], 2, 2, "0-0"),
+      reply(vec![message("1000-2", Some(generation), oid)], 3, 2, "999-0"),
+    ] {
+      let mut collector = TaggedHistoryCollector::default();
+      collector.push_page(BoundedStreamRead::from_tagged_redis_reply(&first)
+        .unwrap().unwrap()).unwrap();
+      assert!(collector.push_page(BoundedStreamRead::from_tagged_redis_reply(&invalid)
+        .unwrap().unwrap()).is_err());
+    }
+  }
+
+  #[test]
+  fn tagged_pages_cannot_finish_partial_observation() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    let mut collector = TaggedHistoryCollector::default();
+    let first = reply(vec![message("1000-1", Some(generation), oid)], 2, 2, "0-0");
+    collector.push_page(BoundedStreamRead::from_tagged_redis_reply(&first)
+      .unwrap().unwrap()).unwrap();
+    assert!(collector.finish().is_err());
   }
 
   #[test]
