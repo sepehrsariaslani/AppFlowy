@@ -12,7 +12,8 @@ use database::collab::{
   insert_into_af_collab_bulk_for_user, lock_collab_snapshot_claim,
   select_collab_storage_record, select_collabs_created_since, versioned_collab_key,
   advance_workspace_replay_anchor, read_workspace_replay_anchor,
-  read_replay_coverage, record_replay_coverage, write_versioned_collab, AppResult,
+  read_replay_coverage, record_replay_coverage, reject_protected_collab_write,
+  write_claimed_versioned_collab, write_versioned_collab, AppResult,
   CollabStorageRecord, ReplayCoverage, SnapshotWriteCondition, WorkspaceReplayAnchor,
 };
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
@@ -203,6 +204,7 @@ impl CollabDiskCache {
     s3_collab_threshold: usize,
     metrics: &CollabMetrics,
   ) -> AppResult<()> {
+    reject_protected_collab_write(transaction, workspace_id, &params.object_id).await?;
     if Self::versioned_writes_enabled() {
       let expected = collab_write_revision(
         transaction.deref_mut(), workspace_id, &params.object_id, &params.collab_type, true,
@@ -270,16 +272,10 @@ impl CollabDiskCache {
       None
     };
     if let Some(token) = snapshot_claim {
-      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
+      write_claimed_versioned_collab(transaction, uid, workspace_id, &params, version, expected, &token).await
+    } else {
+      write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await
     }
-    write_versioned_collab(transaction, uid, workspace_id, &params, version, expected).await?;
-    if let Some(token) = snapshot_claim {
-      // The payload CAS may have waited for a conflicting row lock. Check
-      // the deadline once more while the claim is still locked; on failure
-      // the caller rolls back the entire snapshot transaction.
-      lock_collab_snapshot_claim(transaction, workspace_id, &params.object_id, &token).await?;
-    }
-    Ok(())
   }
 
   #[instrument(level = "trace", skip_all)]

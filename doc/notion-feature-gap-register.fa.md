@@ -1,5 +1,12 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P04.01 — حفاظت payload دارای replay coverage در برابر writer عادی
+
+- migration `20261203000500_collab_replay_protection.sql` علامت replay_protected و constraint trigger مؤخر تا commit می‌افزاید. ثبت coverage در همان transaction علامت را فعال می‌کند؛ پاک‌کردن علامت رد می‌شود. در ردیف زندهٔ protected، تغییر SQL قدیمی که revision تازه بدون coverage هم‌نسخه ایجاد کند هنگام commit رد می‌شود. ردیف‌های دارای coverage از قبل علامت می‌گیرند؛ migration دادهٔ ناسازگار را تعمیر نمی‌کند. حذف فیزیکی و دستکاری مدیریتی DB و writerهای S3 قدیمی همچنان خارج از تضمین‌اند.
+- نوشتن عادی single/bulk/import و CAS بدون claim روی payload protected با predicate SQL رد می‌شود؛ پیش از upload تک‌موردی نیز کنترل انجام می‌شود. مسیر snapshot واقعی فقط با claim معتبر از helper مخصوص عبور می‌کند؛ پس از CAS claim دوباره بررسی و coverage/anchor در همان transaction ثبت می‌شود. خواننده protected بدون coverage یا coverage نامعتبر را legacy تلقی نمی‌کند. bulk تکرار OID و طول خارج از محدودهٔ i32 را رد می‌کند. مسیر import هنوز قادر به ادغام امن تغییر با snapshot دارای coverage نیست؛ به‌جای overwrite خطا می‌گیرد. flag آزمایشی خاموش بماند.
+- فایل‌های `collab_db_ops.rs` و `disk_cache.rs` و migration؛ آزمون SQL قبلی با بررسی شکست commit SQL قدیمی و موفقیت مسیر claim توسعه یافت و یک آزمون جدید برای bulk/unclaimed و پاک‌کردن marker اضافه شد. هیچ آزمون یا migration اجرا نشده؛ بررسی ایستای مصرف و شمار CSV انجام شد. دستور بعدی `cargo test versioned_collab_` (نیازمند DB/کامپایل؛ اجرا نشد). checkout/rustfmt و build در دسترس نبودند.
+- قدم بعد: append generation-aware، rollout و recovery واقعی و ادغام import، GC/retention و ACL سطح صفحه. List ناقص است.
+
 ## P04.01 — حفاظت خواندن گروهی و دامنهٔ snapshot
 
 - مسیر واقعی `CollabStoreImpl::batch_get_collab` قبلاً uid را نادیده می‌گرفت؛ اکنون عضویت و Action::Read و دامنهٔ object را قبل از خواندن و مجدداً پیش از بازگرداندن دادهٔ موفق بررسی می‌کند. خطا به نتیجهٔ همان object تبدیل می‌شود؛ نوع‌های متعارض برای یک OID و پاسخ ناقص batch رد می‌شوند. همین بررسی در خواندن تک‌موردی user انجام می‌شود، حتی برای object تازه که هنوز snapshot ندارد. مسیر realtime manager نیز برای object بدون ردیف دیگر اجازهٔ پیش‌فرض Read/Write نمی‌دهد. بررسی مجدد revoke یک fence اتمیک نیست و Casbin فعلی فقط workspace را بررسی می‌کند؛ ACL سطح صفحه و قفل List بازند.

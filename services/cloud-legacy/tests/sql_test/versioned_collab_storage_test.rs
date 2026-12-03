@@ -216,9 +216,29 @@ async fn versioned_collab_replay_coverage_tracks_committed_revision(pool: PgPool
   }).await.is_err());
   tx.rollback().await.unwrap();
   let mut tx = pool.begin().await.unwrap();
-  insert_into_af_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"ordinary write")).await.unwrap();
+  assert!(insert_into_af_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"ordinary write")).await.is_err());
+  tx.rollback().await.unwrap();
+  assert_eq!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap(), (new_revision, Some(coverage)));
+
+  // An old binary bypassing the application predicates still fails at
+  // transaction commit because the payload revision no longer matches.
+  let mut raw = pool.begin().await.unwrap();
+  sqlx::query("UPDATE af_collab SET blob = $1, len = $2 WHERE oid = $3")
+    .bind(b"old writer".as_slice()).bind(10i32).bind(oid)
+    .execute(&mut *raw).await.unwrap();
+  assert!(raw.commit().await.is_err());
+  assert_eq!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap(), (new_revision, Some(coverage)));
+
+  // The actual claimed path can advance the payload and its coverage.
+  use database::collab::{claim_collab_snapshot, write_claimed_versioned_collab, SnapshotWriteCondition};
+  let condition = claim_collab_snapshot(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  let SnapshotWriteCondition::Claimed { revision, token } = condition else { panic!("missing claim") };
+  let advanced = ReplayCoverage { generation: coverage.generation, cursor: Rid::new(1000, 8) };
+  let mut tx = pool.begin().await.unwrap();
+  write_claimed_versioned_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"replayed"), None, revision, &token).await.unwrap();
+  record_replay_coverage(&mut tx, &workspace, &oid, advanced).await.unwrap();
   tx.commit().await.unwrap();
-  assert!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.is_err());
+  assert_eq!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap().1, Some(advanced));
 }
 
 #[sqlx::test(migrations = false)]
@@ -254,4 +274,37 @@ async fn versioned_collab_workspace_anchor_requires_explicit_enrollment(pool: Pg
   }
   tx.rollback().await.unwrap();
   assert_eq!(read_workspace_replay_anchor(&pool, &workspace).await.unwrap().high_water, observed.cursor);
+}
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_protected_bulk_and_unclaimed_write_fail(pool: PgPool) {
+  use database::collab::{read_replay_coverage, record_replay_coverage, ReplayCoverage};
+  use appflowy_proto::Rid;
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "protected@appflowy.io", "protected").await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let fresh = Uuid::new_v4();
+  let coverage = ReplayCoverage { generation: Uuid::new_v4(), cursor: Rid::new(1000, 1) };
+  let mut tx = pool.begin().await.unwrap();
+  insert_into_af_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"base")).await.unwrap();
+  record_replay_coverage(&mut tx, &workspace, &oid, coverage).await.unwrap();
+  tx.commit().await.unwrap();
+  let (revision, _) = read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+
+  let mut tx = pool.begin().await.unwrap();
+  assert!(write_versioned_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"unclaimed"), None, revision).await.is_err());
+  tx.rollback().await.unwrap();
+
+  let mut tx = pool.begin().await.unwrap();
+  assert!(insert_into_af_collab_bulk_for_user(&mut tx, &user.uid, workspace,
+    &[inline(fresh, b"fresh"), inline(oid, b"import overwrite")]).await.is_err());
+  tx.rollback().await.unwrap();
+  assert!(select_collab_storage_record(&pool, &workspace, &CollabType::Document, &fresh).await.is_err());
+  assert_eq!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap(), (revision, Some(coverage)));
+
+  let mut tx = pool.begin().await.unwrap();
+  assert!(sqlx::query("UPDATE af_collab SET replay_protected = false WHERE oid = $1")
+    .bind(oid).execute(&mut *tx).await.is_err());
+  tx.rollback().await.unwrap();
 }
