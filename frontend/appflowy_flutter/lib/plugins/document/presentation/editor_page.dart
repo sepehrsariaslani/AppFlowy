@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/document/presentation/editor_configuration.dart
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_highlight.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_markers.dart';
+import 'package:appflowy/plugins/document/presentation/document_comments.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/background_color/theme_background_color.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/i18n/editor_i18n.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -57,6 +58,7 @@ class AppFlowyEditorPage extends StatefulWidget {
     this.placeholderText,
     this.initialSelection,
     this.useViewInfoBloc = true,
+    this.discussionSidebar,
   });
 
   final Widget? header;
@@ -72,6 +74,7 @@ class AppFlowyEditorPage extends StatefulWidget {
   final Selection? initialSelection;
 
   final bool useViewInfoBloc;
+  final DiscussionSidebarController? discussionSidebar;
 
   @override
   State<AppFlowyEditorPage> createState() => _AppFlowyEditorPageState();
@@ -221,6 +224,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         bloc: bloc,
         editor: editor,
         profile: profile,
+        sidebar: widget.discussionSidebar,
         isVisible: () => mounted && TickerMode.of(context),
       );
     }

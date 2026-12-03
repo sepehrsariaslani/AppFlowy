@@ -2813,6 +2813,7 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "finishDraftBeforeClose": "ابتدا پیش‌نویس را ارسال یا لغو کنید، سپس پنل را ببندید.",
     "openBlockThreads": "{} گفت‌وگوی باز برای این بلوک",
     "blockDiscussions": "گفت‌وگوهای این بلوک",
     "showAllBlocks": "نمایش همهٔ گفت‌وگوها",

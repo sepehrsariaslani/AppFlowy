@@ -60,6 +60,7 @@ class DocumentDiscussionMarkers {
     required this.editor,
     required UserProfilePB profile,
     required this.isVisible,
+    this.sidebar,
   }) : _accountId = profile.id.toString(),
        _repository = DocumentCommentRepository(
          documentId: bloc.documentId, expectedAccountId: profile.id.toString(),
@@ -70,6 +71,7 @@ class DocumentDiscussionMarkers {
   final DocumentBloc bloc;
   final EditorState editor;
   final bool Function() isVisible;
+  final DiscussionSidebarController? sidebar;
   final String _accountId;
   final DocumentCommentRepository _repository;
   final UserListener _userListener;
@@ -171,6 +173,12 @@ class DocumentDiscussionMarkers {
           ModalRoute.of(context)?.isCurrent == false ||
           !identical(findDiscussionBlock(editor.document, node.id), node) ||
           !openDiscussionCounts(page).containsKey(node.id)) return;
+      if (sidebar?.open(
+        editor: editor,
+        selectedBlockId: node.id,
+        blockFilter: node.id,
+        repository: _repository,
+      ) == true) return;
       await showDialog<void>(
         context: context,
         builder: (_) => DocumentCommentsPanel(

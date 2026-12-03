@@ -5,6 +5,8 @@ import 'package:appflowy/plugins/document/application/document_appearance_cubit.
 import 'package:appflowy/plugins/document/application/page_width.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/banner.dart';
+import 'package:appflowy/plugins/document/presentation/document_comments.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_sidebar.dart';
 import 'package:appflowy/plugins/document/presentation/editor_drop_handler.dart';
 import 'package:appflowy/plugins/document/presentation/editor_page.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/ai/widgets/ai_writer_scroll_wrapper.dart';
@@ -40,6 +42,7 @@ class DocumentPage extends StatefulWidget {
     this.initialSelection,
     this.initialBlockId,
     this.fixedTitle,
+    this.discussionSidebar,
   });
 
   final ViewPB view;
@@ -48,6 +51,7 @@ class DocumentPage extends StatefulWidget {
   final String? initialBlockId;
   final String? fixedTitle;
   final List<PickerTabType> tabs;
+  final DiscussionSidebarController? discussionSidebar;
 
   @override
   State<DocumentPage> createState() => _DocumentPageState();
@@ -131,6 +135,21 @@ class _DocumentPageState extends State<DocumentPage>
                 return const SizedBox.shrink();
               }
 
+              final editorPage = AiWriterScrollWrapper(
+                viewId: widget.view.id,
+                editorState: editorState,
+                child: buildEditorPage(context, state),
+              );
+              final sidebar = widget.discussionSidebar;
+              final child = sidebar != null && !UniversalPlatform.isMobile
+                  ? DocumentDiscussionSidebar(
+                      key: ValueKey((editorState, state.userProfilePB?.id)),
+                      controller: sidebar,
+                      bloc: documentBloc,
+                      editor: editorState,
+                      child: editorPage,
+                    )
+                  : editorPage;
               return MultiBlocListener(
                 listeners: [
                   BlocListener<PageAccessLevelBloc, PageAccessLevelState>(
@@ -143,11 +162,7 @@ class _DocumentPageState extends State<DocumentPage>
                     listener: onNotificationAction,
                   ),
                 ],
-                child: AiWriterScrollWrapper(
-                  viewId: widget.view.id,
-                  editorState: editorState,
-                  child: buildEditorPage(context, state),
-                ),
+                child: child,
               );
             },
           );
@@ -206,6 +221,7 @@ class _DocumentPageState extends State<DocumentPage>
           ),
           header: buildPageHeader(context, state),
           initialSelection: initialSelection,
+          discussionSidebar: widget.discussionSidebar,
           placeholderText: (node) =>
               node.type == ParagraphBlockKeys.type && !node.isInTable
                   ? LocaleKeys.editor_slashPlaceHolder.tr()

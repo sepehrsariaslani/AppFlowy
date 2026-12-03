@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/document/application/document_comment_repositor
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
+import 'package:appflowy/user/application/user_listener.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -56,10 +57,43 @@ Future<void> _highlightDiscussionAfterClose({
   }
 }
 
+/// Owned by one DocumentPlugin, never shared across tabs or workspaces.
+typedef DiscussionSidebarOpen = bool Function(
+  EditorState editor,
+  String? selectedBlockId,
+  String? blockFilter,
+  DocumentCommentRepository? repository,
+);
+
+class DiscussionSidebarController {
+  Object? _owner;
+  DiscussionSidebarOpen? _open;
+
+  void attach(Object owner, DiscussionSidebarOpen open) {
+    _owner = owner;
+    _open = open;
+  }
+
+  void detach(Object owner) {
+    if (identical(_owner, owner)) {
+      _owner = null;
+      _open = null;
+    }
+  }
+
+  bool open({
+    required EditorState editor,
+    String? selectedBlockId,
+    String? blockFilter,
+    DocumentCommentRepository? repository,
+  }) => _open?.call(editor, selectedBlockId, blockFilter, repository) ?? false;
+}
+
 class DocumentCommentsButton extends StatelessWidget {
-  const DocumentCommentsButton({super.key, required this.documentId});
+  const DocumentCommentsButton({super.key, required this.documentId, this.sidebar});
 
   final String documentId;
+  final DiscussionSidebarController? sidebar;
 
   @override
   Widget build(BuildContext context) {
@@ -76,12 +110,15 @@ class DocumentCommentsButton extends StatelessWidget {
             ? state.getNodeAtPath(selection.start.path)
             : null;
         final blockId = node?.id;
+        final selected = blockId != null && isValidDiscussionBlockId(blockId) ? blockId : null;
+        if (state != null && !state.isDisposed &&
+            sidebar?.open(editor: state, selectedBlockId: selected) == true) return;
         unawaited(showDialog<void>(
           context: context,
           builder: (_) => DocumentCommentsPanel(
             documentId: documentId,
             sourceEditor: state,
-            selectedBlockId: blockId != null && isValidDiscussionBlockId(blockId) ? blockId : null,
+            selectedBlockId: selected,
           ),
         ));
       },
@@ -97,6 +134,8 @@ class DocumentCommentsPanel extends StatefulWidget {
     this.sourceEditor,
     this.initialAnchorBlockId,
     this.repository,
+    this.onClose,
+    this.canRevealInPlace,
   });
 
   final String documentId;
@@ -104,20 +143,28 @@ class DocumentCommentsPanel extends StatefulWidget {
   final EditorState? sourceEditor;
   final String? initialAnchorBlockId;
   final DocumentCommentRepository? repository;
+  final VoidCallback? onClose;
+  final bool Function()? canRevealInPlace;
 
   @override
-  State<DocumentCommentsPanel> createState() => _DocumentCommentsPanelState();
+  DocumentCommentsPanelState createState() => DocumentCommentsPanelState();
 }
 
-class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
+class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   late final _repository =
-      widget.repository ?? DocumentCommentRepository(documentId: widget.documentId);
+      widget.repository ?? DocumentCommentRepository(
+        documentId: widget.documentId,
+        expectedAccountId: DocumentBloc.findOpen(widget.documentId)?.state.userProfilePB?.id.toString(),
+      );
   late final _viewListener = ViewListener(viewId: widget.documentId);
   final _draft = TextEditingController();
   final _editingDraft = TextEditingController();
   final _focus = FocusNode();
   final _editFocus = FocusNode();
   Timer? _timer;
+  UserListener? _userListener;
+  bool _visible = true;
+  bool _refreshQueued = false;
   DocumentDiscussionPage? _page;
   DocumentDiscussionComment? _replyTo;
   String? _editingCommentId;
@@ -133,24 +180,78 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   int _generation = 0;
   _DiscussionFilter _discussionFilter = _DiscussionFilter.all;
   late String? _blockFilter = widget.initialAnchorBlockId;
+  late String? _selectedBlockId = widget.selectedBlockId;
+
+  bool get _embedded => widget.onClose != null;
+
+  /// Reuse the live composer; never silently replace a draft with a new target.
+  void requestTarget(String? selectedBlockId, String? blockFilter) {
+    if (!mounted || _invalidated) return;
+    if (_saving || _hasUnsentDiscussion) {
+      setState(() => _errorKey = 'documentComments.finishDraftBeforeNavigation');
+      return;
+    }
+    setState(() {
+      _selectedBlockId = selectedBlockId;
+      _blockFilter = blockFilter;
+      _attachSelectedBlock = false;
+      _discussionFilter = _DiscussionFilter.all;
+      _errorKey = null;
+    });
+    unawaited(_refresh());
+  }
+
+  void _requestClose() {
+    if (_saving || _hasUnsentDiscussion) {
+      setState(() => _errorKey = 'documentComments.finishDraftBeforeClose');
+      return;
+    }
+    if (_embedded) {
+      widget.onClose!();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final profile = DocumentBloc.findOpen(widget.documentId)?.state.userProfilePB;
+    if (profile != null) {
+      _userListener = UserListener(userProfile: profile)
+        ..start(onProfileUpdated: (_) => _invalidate());
+    }
     _viewListener.start(
       onViewUpdated: (_) => unawaited(_refresh()),
       onViewDeleted: (_) => _invalidate(),
       onViewMoveToTrash: (_) => _invalidate(),
     );
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_page != null && !_saving) unawaited(_refresh());
+      if (!_saving) unawaited(_refresh());
     });
     unawaited(_refresh());
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = !_embedded || TickerMode.of(context);
+    if (visible == _visible) return;
+    _visible = visible;
+    _generation++;
+    _page = null;
+    _loading = !_invalidated;
+    if (visible && !_invalidated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refresh());
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _generation++;
+    unawaited(_userListener?.stop());
     _timer?.cancel();
     unawaited(_viewListener.stop());
     _draft.dispose();
@@ -175,13 +276,12 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       };
 
   Future<void> _refresh() async {
-    if (!mounted ||
-        _invalidated ||
-        _reading ||
-        _loading && _page != null ||
-        _saving) {
+    if (!mounted || _invalidated || !_visible) return;
+    if (_reading || _saving) {
+      _refreshQueued = true;
       return;
     }
+    _refreshQueued = false;
     _reading = true;
     final generation = ++_generation;
     setState(() {
@@ -215,12 +315,17 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       });
     } finally {
       _reading = false;
+      if (_refreshQueued && mounted && _visible && !_invalidated && !_saving) {
+        _refreshQueued = false;
+        unawaited(_refresh());
+      }
     }
   }
 
   void _invalidate() {
     if (!mounted) return;
     _invalidated = true;
+    _refreshQueued = false;
     _generation++;
     _timer?.cancel();
     setState(() {
@@ -294,7 +399,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     final replyTo = _replyTo;
     final id = _pendingId ??= DocumentCommentRepository.newCommentId();
     final anchor = replyTo == null
-        ? (_blockFilter ?? (_attachSelectedBlock ? widget.selectedBlockId : null))
+        ? (_blockFilter ?? (_attachSelectedBlock ? _selectedBlockId : null))
         : null;
     setState(() {
       _saving = true;
@@ -493,7 +598,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
 
   bool _isCurrentNavigation(EditorState editor) {
     if (!mounted || _invalidated || editor.isDisposed ||
-        _hasUnsentDiscussion || ModalRoute.of(context)?.isCurrent != true) {
+        !_visible || _hasUnsentDiscussion || ModalRoute.of(context)?.isCurrent != true) {
       return false;
     }
     return _isCurrentLocalDiscussionEditor(widget.documentId, editor);
@@ -520,6 +625,22 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         return;
       }
 
+      if (_embedded && widget.canRevealInPlace?.call() == false) {
+        // A narrow window presents the panel over the editor. Close only
+        // after authorization and with no draft, then reveal in the page.
+        final repository = _repository;
+        final documentId = widget.documentId;
+        widget.onClose!();
+        unawaited(_highlightDiscussionAfterClose(
+          routeCompleted: WidgetsBinding.instance.endOfFrame,
+          repository: repository,
+          documentId: documentId,
+          editor: editor,
+          commentId: comment.id,
+          blockId: id,
+        ));
+        return;
+      }
       final result = await DiscussionBlockViewport.reveal(
         editor,
         id,
@@ -541,6 +662,16 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           _page = latest;
           _errorKey = 'documentComments.anchorUnavailable';
         });
+        return;
+      }
+      if (_embedded) {
+        await DiscussionBlockViewport.revealAndHighlight(
+          editor, id,
+          isCurrent: () => _isCurrentNavigation(editor),
+          confirmAccess: () async => _containsAttachedDiscussion(
+            await _repository.list(), comment.id, id,
+          ),
+        );
         return;
       }
       final route = ModalRoute.of(context);
@@ -806,16 +937,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         ],
     ];
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    return Dialog(
-      alignment: wide ? AlignmentDirectional.centerEnd : Alignment.center,
-      insetPadding: EdgeInsets.symmetric(horizontal: wide ? 16 : 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: wide ? 420 : 620,
-          maxHeight: MediaQuery.sizeOf(context).height * (wide ? 0.9 : 0.82),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
+    final content = Padding(
+          padding: EdgeInsets.all(_embedded ? 12 : 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -827,7 +950,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   ),
                   IconButton(
                     tooltip: 'documentComments.close'.tr(),
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: _requestClose,
                     icon: const Icon(Icons.close),
                   ),
                 ],
@@ -951,7 +1074,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   ),
                 ),
               if (page?.canComment == true) ...[
-                if (_replyTo == null && _blockFilter == null && widget.selectedBlockId != null)
+                if (_replyTo == null && _blockFilter == null && _selectedBlockId != null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: FilterChip(
@@ -1017,7 +1140,17 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
               ],
             ],
           ),
+    );
+    if (_embedded) return content;
+    return Dialog(
+      alignment: wide ? AlignmentDirectional.centerEnd : Alignment.center,
+      insetPadding: EdgeInsets.symmetric(horizontal: wide ? 16 : 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: wide ? 420 : 620,
+          maxHeight: MediaQuery.sizeOf(context).height * (wide ? 0.9 : 0.82),
         ),
+        child: content,
       ),
     );
   }
