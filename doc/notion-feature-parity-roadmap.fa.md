@@ -967,3 +967,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### ۳ دسامبر ۲۰۲۶ — P13: ذخیرهٔ تعریف عامل با کنترل تغییر هم‌زمان
 - `LocalAgentDefinitionStore` پیش از خواندن reload و پیش از replace snapshot را در صف per-workspace تطبیق می‌دهد؛ stale write و شناسهٔ تکراری رد می‌شوند. Runner ذخیره/حذف را به همین مسیر و هویت حساب dialog متصل کرد. حذف حافظه تنها پس از تأیید حذف تعریف انجام می‌شود؛ شکست پاک‌سازی جداگانه گزارش می‌شود و ممکن است یادداشت یتیم باقی بماند (تراکنش بین دو کلید نداریم). چهار تست رگرسیون storage افزوده شد. کلیدهای v1 بدون migration حفظ شده‌اند؛ حساب‌بندی کامل history/definitions، CAS بین پردازه‌ها، Cloud و QA بازند. بررسی ایستای anchor و Git tree انجام شد؛ Flutter test/analyze/build و provider اجرا نشده‌اند.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: مهلت و محدودیت انتقال OAuth
+- `local_agent_device_oauth.dart` برای درخواست device/token/revoke مهلت کلی ۲۰ ثانیه و سقف ۶۵۵۳۶ بایت را قبل و حین خواندن پاسخ اعمال می‌کند؛ client پس از timeout/پاسخ نامعتبر بسته می‌شود تا همان عملیات خودکار تکرار نشود. OAuth transport timeout اثبات رد سمت provider نیست. سه تست redirect/اندازه/deadline اضافه شدند. endpoint واقعی، refresh/revoke واقعی، TLS/redirect سمت provider و QA هنوز تأیید نشده‌اند. بررسی ایستای anchor و Git tree انجام شد؛ Flutter test/analyze/build اجرا نشده‌اند.

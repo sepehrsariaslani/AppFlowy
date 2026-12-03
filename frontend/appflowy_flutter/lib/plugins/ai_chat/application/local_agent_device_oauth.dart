@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:http/http.dart' as http;
@@ -70,15 +71,18 @@ class LocalAgentOAuthToken {
 }
 
 class LocalAgentOAuthClient {
-  LocalAgentOAuthClient(this.config, {http.Client? client})
-      : _client = client ?? http.Client() {
-    if (!config.isValid) {
+  LocalAgentOAuthClient(this.config, {
+    http.Client? client,
+    this.requestDeadline = const Duration(seconds: 20),
+  }) : _client = client ?? http.Client() {
+    if (!config.isValid || requestDeadline <= Duration.zero) {
       _client.close();
       throw const LocalAgentOAuthError('invalid');
     }
   }
   final LocalAgentOAuthConfig config;
   final http.Client _client;
+  final Duration requestDeadline;
   bool _closed = false;
   void close() {
     if (_closed) return;
@@ -100,23 +104,43 @@ class LocalAgentOAuthClient {
       ..followRedirects = false
       ..headers['Accept'] = 'application/json'
       ..bodyFields = fields;
-    final response = await _client.send(request).timeout(const Duration(seconds: 20));
-    if (response.statusCode >= 300 && response.statusCode < 400) {
+    try {
+      // A single deadline includes headers and the entire body, rather than
+      // allowing an endpoint to keep the request alive by trickling bytes.
+      return await (() async {
+        final response = await _client.send(request);
+        _check(valid);
+        if (response.statusCode >= 300 && response.statusCode < 400 ||
+            (response.contentLength ?? 0) > 65536) {
+          throw const LocalAgentOAuthError('invalid');
+        }
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in response.stream) {
+          _check(valid);
+          if (chunk.length > 65536 - bytes.length) {
+            throw const LocalAgentOAuthError('invalid');
+          }
+          bytes.add(chunk);
+        }
+        _check(valid);
+        if (emptySuccess && response.statusCode == 200) {
+          return (200, <String, dynamic>{});
+        }
+        final json = jsonDecode(utf8.decode(bytes.takeBytes()));
+        if (json is! Map<String, dynamic>) throw const LocalAgentOAuthError('invalid');
+        return (response.statusCode, json);
+      })().timeout(requestDeadline);
+    } on TimeoutException {
+      close();
+      // The endpoint may have accepted the request. Do not retry it here.
+      throw const LocalAgentOAuthError('timeout');
+    } on LocalAgentOAuthError {
+      close();
+      rethrow;
+    } catch (_) {
+      close();
       throw const LocalAgentOAuthError('invalid');
     }
-    final bytes = <int>[];
-    await for (final chunk in response.stream.timeout(const Duration(seconds: 20))) {
-      _check(valid);
-      if (bytes.length + chunk.length > 65536) {
-        throw const LocalAgentOAuthError('invalid');
-      }
-      bytes.addAll(chunk);
-    }
-    _check(valid);
-    if (emptySuccess && response.statusCode == 200) return (200, {});
-    final json = jsonDecode(utf8.decode(bytes));
-    if (json is! Map<String, dynamic>) throw const LocalAgentOAuthError('invalid');
-    return (response.statusCode, json);
   }
 
   Future<LocalAgentDeviceChallenge> start(bool Function() valid) async {

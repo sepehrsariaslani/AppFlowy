@@ -29,6 +29,44 @@ void main() {
     addTearDown(client.close);
     await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
   });
+  test('redirect is rejected without sending credentials to another endpoint', () async {
+    var calls = 0;
+    final client = LocalAgentOAuthClient(config, client: MockClient((req) async {
+      calls++;
+      expect(req.followRedirects, isFalse);
+      return http.Response('', 307, headers: {
+        'location': 'https://other.example.com/device',
+      });
+    }));
+    addTearDown(client.close);
+    await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
+    expect(calls, 1);
+  });
+
+  test('large OAuth responses are rejected', () async {
+    final client = LocalAgentOAuthClient(config, client: MockClient((_) async =>
+      http.Response(List.filled(65537, 'x').join(), 200)));
+    addTearDown(client.close);
+    await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
+  });
+
+  test('a deadline ends the operation and disables further requests', () async {
+    var calls = 0;
+    final client = LocalAgentOAuthClient(config,
+      requestDeadline: const Duration(milliseconds: 5),
+      client: MockClient((_) async {
+        calls++;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return http.Response('{}', 200);
+      }));
+    addTearDown(client.close);
+    await expectLater(client.start(() => true), throwsA(
+      isA<LocalAgentOAuthError>().having((error) => error.code, 'code', 'timeout'),
+    ));
+    await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
+    expect(calls, 1);
+  });
+
   test('refresh uses provider token endpoint and rotation; revoke sends both tokens', () async {
     final requests = <http.Request>[];
     final client = LocalAgentOAuthClient(config, client: MockClient((req) async {
