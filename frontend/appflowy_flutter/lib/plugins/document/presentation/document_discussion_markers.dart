@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
@@ -25,32 +26,78 @@ Map<String, int> openDiscussionCounts(DocumentDiscussionPage page) {
   return Map.unmodifiable(counts);
 }
 
-/// Only unique, live top-level nodes may receive markers. Scan the document
-/// once, not once per thread, and reject ambiguous IDs across nested nodes.
-Map<String, int> topLevelDiscussionCounts(DocumentDiscussionPage page, Document document) {
+/// A nested anchor is grouped under the top-level rendered block, not
+/// rewritten to the parent's ID. The relative path is presentation only.
+class DiscussionMarkerTarget {
+  const DiscussionMarkerTarget({
+    required this.blockId,
+    required this.relativePath,
+    required this.count,
+  });
+
+  final String blockId;
+  final List<int> relativePath;
+  final int count;
+}
+
+Map<String, List<DiscussionMarkerTarget>> discussionMarkerGroups(
+  DocumentDiscussionPage page,
+  Document document,
+) {
   final counts = openDiscussionCounts(page);
   if (counts.isEmpty) return const {};
-  final result = <String, int>{};
-  final duplicates = <String>{};
-  final seenIds = <String>{};
-  final seenNodes = <Node>{};
-  final pending = <Node>[...document.root.children];
+  final occurrences = <String, int>{};
+  final seen = HashSet<Node>.identity();
+  final candidates = <({String parentId, DiscussionMarkerTarget target})>[];
+  final pending = <({Node node, String parentId, List<int> path})>[
+    for (var i = document.root.children.length - 1; i >= 0; i--)
+      (node: document.root.children[i], parentId: document.root.children[i].id, path: [i]),
+  ];
   while (pending.isNotEmpty) {
-    final node = pending.removeLast();
-    if (!seenNodes.add(node) || seenNodes.length > 100000) return const {};
-    if (counts.containsKey(node.id)) {
-      if (!seenIds.add(node.id)) duplicates.add(node.id);
-      if (node.id != document.root.id && node.path.length == 1) {
-        result[node.id] = counts[node.id]!;
-      }
+    final item = pending.removeLast();
+    final node = item.node;
+    if (!seen.add(node) || seen.length > 100000 || item.path.length > 128) {
+      return const {};
     }
-    pending.addAll(node.children);
+    occurrences.update(node.id, (value) => value + 1, ifAbsent: () => 1);
+    final count = counts[node.id];
+    if (count != null && node.id != document.root.id &&
+        item.parentId != document.root.id) {
+      candidates.add((
+        parentId: item.parentId,
+        target: DiscussionMarkerTarget(
+          blockId: node.id,
+          relativePath: List.unmodifiable(item.path.skip(1)),
+          count: count,
+        ),
+      ));
+    }
+    for (var i = node.children.length - 1; i >= 0; i--) {
+      pending.add((
+        node: node.children[i],
+        parentId: item.parentId,
+        path: [...item.path, i],
+      ));
+    }
   }
-  for (final id in duplicates) {
-    result.remove(id);
+  final groups = <String, List<DiscussionMarkerTarget>>{};
+  for (final item in candidates) {
+    if (occurrences[item.parentId] != 1 ||
+        occurrences[item.target.blockId] != 1) continue;
+    (groups[item.parentId] ??= []).add(item.target);
   }
-  return Map.unmodifiable(result);
+  return Map.unmodifiable({
+    for (final entry in groups.entries) entry.key: List.unmodifiable(entry.value),
+  });
 }
+
+/// Direct markers are a subset of the grouped model.
+Map<String, int> topLevelDiscussionCounts(DocumentDiscussionPage page, Document document) =>
+    Map.unmodifiable({
+      for (final entry in discussionMarkerGroups(page, document).entries)
+        for (final target in entry.value)
+          if (target.relativePath.isEmpty) entry.key: target.count,
+    });
 
 /// One scoped reader per live editor, not one request per block. Only
 /// top-level wrappers are rendered by the current page renderer.
@@ -76,7 +123,7 @@ class DocumentDiscussionMarkers {
   final DocumentCommentRepository _repository;
   final UserListener _userListener;
   final ViewListener _viewListener;
-  final _counts = ValueNotifier<Map<String, int>>(const {});
+  final _counts = ValueNotifier<Map<String, List<DiscussionMarkerTarget>>>(const {});
   StreamSubscription<String>? _changes;
   Timer? _timer;
   bool _disposed = false;
@@ -146,7 +193,7 @@ class DocumentDiscussionMarkers {
     try {
       final page = await _repository.list();
       if (!_current || !isVisible() || generation != _generation) return;
-      _counts.value = topLevelDiscussionCounts(page, editor.document);
+      _counts.value = discussionMarkerGroups(page, editor.document);
     } catch (_) {
       if (!_disposed && generation == _generation) _counts.value = const {};
     } finally {
@@ -162,7 +209,7 @@ class DocumentDiscussionMarkers {
       node.path.length == 1 &&
       identical(editor.getNodeAtPath(node.path), node);
 
-  Future<void> _open(BuildContext context, Node node) async {
+  Future<void> _open(BuildContext context, Node node, String blockId) async {
     if (_opening || !_matches(node) || !isVisible() ||
         ModalRoute.of(context)?.isCurrent == false) return;
     _opening = true;
@@ -171,12 +218,15 @@ class DocumentDiscussionMarkers {
       final page = await _repository.list();
       if (!context.mounted || !_matches(node) || !isVisible() ||
           ModalRoute.of(context)?.isCurrent == false ||
-          !identical(findDiscussionBlock(editor.document, node.id), node) ||
-          !openDiscussionCounts(page).containsKey(node.id)) return;
+          !identical(findDiscussionBlock(editor.document, node.id), node)) return;
+      final target = findDiscussionBlock(editor.document, blockId);
+      final group = discussionMarkerGroups(page, editor.document)[node.id];
+      if (target == null || target.path.isEmpty || target.path.first != node.path.first ||
+          group?.any((entry) => entry.blockId == blockId) != true) return;
       if (sidebar?.open(
         editor: editor,
-        selectedBlockId: node.id,
-        blockFilter: node.id,
+        selectedBlockId: blockId,
+        blockFilter: blockId,
         repository: _repository,
       ) == true) return;
       await showDialog<void>(
@@ -184,8 +234,8 @@ class DocumentDiscussionMarkers {
         builder: (_) => DocumentCommentsPanel(
           documentId: bloc.documentId,
           sourceEditor: editor,
-          selectedBlockId: node.id,
-          initialAnchorBlockId: node.id,
+          selectedBlockId: blockId,
+          initialAnchorBlockId: blockId,
           repository: _repository,
         ),
       );
@@ -198,13 +248,16 @@ class DocumentDiscussionMarkers {
   }
 
   Widget wrap(BuildContext context, {required Node node, required Widget child}) {
-    return ValueListenableBuilder<Map<String, int>>(
+    return ValueListenableBuilder<Map<String, List<DiscussionMarkerTarget>>>(
       valueListenable: _counts,
       child: child,
       builder: (context, counts, content) {
-        final count = counts[node.id] ?? 0;
+        final targets = counts[node.id] ?? const <DiscussionMarkerTarget>[];
+        final count = targets.fold<int>(0, (total, target) => total + target.count);
         final show = TickerMode.of(context) && _matches(node) && count > 0;
-        final label = 'documentComments.openBlockThreads'.tr(args: [count.toString()]);
+        final label = (targets.any((target) => target.relativePath.isNotEmpty)
+            ? 'documentComments.openGroupedThreads' : 'documentComments.openBlockThreads')
+            .tr(args: [count.toString()]);
         final theme = Theme.of(context);
         // Keep the actual editor child at a stable position in the widget tree
         // even when the count changes. Do not remount a block on refresh.
@@ -219,16 +272,47 @@ class DocumentDiscussionMarkers {
                   message: label,
                   child: Semantics(
                     label: label,
-                    child: TextButton.icon(
-                      onPressed: () => unawaited(_open(context, node)),
-                      icon: const Icon(Icons.mode_comment_outlined, size: 16),
-                      label: Text(count.toString()),
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.primary,
-                        minimumSize: const Size(44, 44),
-                      ),
-                    ),
-                  ),
+                    child: targets.length == 1
+                      ? TextButton.icon(
+                          onPressed: () => unawaited(_open(context, node, targets.single.blockId)),
+                          icon: const Icon(Icons.mode_comment_outlined, size: 16),
+                          label: Text(count.toString()),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.primary,
+                            minimumSize: const Size(44, 44),
+                          ),
+                        )
+                      : PopupMenuButton<String>(
+                          tooltip: label,
+                          onSelected: (id) => unawaited(_open(context, node, id)),
+                          itemBuilder: (_) => [
+                            for (final target in targets)
+                              PopupMenuItem(
+                                value: target.blockId,
+                                child: Text(target.relativePath.isEmpty
+                                    ? 'documentComments.parentBlockThreads'.tr(
+                                        args: [target.count.toString()])
+                                    : 'documentComments.nestedBlockThreads'.tr(
+                                        args: [
+                                          target.relativePath.map((i) => i + 1).join('.'),
+                                          target.count.toString(),
+                                        ])),
+                              ),
+                          ],
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.mode_comment_outlined, size: 16,
+                                    color: theme.colorScheme.primary),
+                                const SizedBox(width: 4),
+                                Text(count.toString(), style: TextStyle(color: theme.colorScheme.primary)),
+                                const Icon(Icons.arrow_drop_down, size: 16),
+                              ],
+                            ),
+                          ),
+                        ),
                 ),
               )
             else

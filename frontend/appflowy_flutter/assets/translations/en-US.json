@@ -4027,6 +4027,9 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "openGroupedThreads": "{} open discussions in this block and its descendants",
+    "parentBlockThreads": "Parent block ({})",
+    "nestedBlockThreads": "Nested block {} ({})",
     "finishDraftBeforeClose": "Send or discard the draft before closing the panel.",
     "openBlockThreads": "{} open discussions on this block",
     "blockDiscussions": "Discussions on this block",

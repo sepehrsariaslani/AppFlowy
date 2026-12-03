@@ -2813,6 +2813,9 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "openGroupedThreads": "{} گفت‌وگوی باز در این بلوک و زیرمجموعه‌های آن",
+    "parentBlockThreads": "بلوک اصلی ({})",
+    "nestedBlockThreads": "زیر‌بلوک {} ({})",
     "finishDraftBeforeClose": "ابتدا پیش‌نویس را ارسال یا لغو کنید، سپس پنل را ببندید.",
     "openBlockThreads": "{} گفت‌وگوی باز برای این بلوک",
     "blockDiscussions": "گفت‌وگوهای این بلوک",

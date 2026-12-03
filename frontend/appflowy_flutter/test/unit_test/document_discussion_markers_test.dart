@@ -18,6 +18,39 @@ DocumentDiscussionComment entry(String id, String thread, String? block, {
 );
 
 void main() {
+  test('nested anchors retain their own IDs under the rendered parent', () {
+    final page = DocumentDiscussionPage(
+      comments: [
+        entry('p', 'p', 'parent'),
+        entry('a', 'a', 'child'),
+        entry('b', 'b', 'child'),
+        entry('c', 'c', 'deep'),
+        entry('d', 'd', 'duplicate'),
+      ],
+      currentUserId: '1',
+      canComment: true,
+      workspaceId: 'workspace',
+      anchorStatuses: {
+        for (final id in ['parent', 'child', 'deep', 'duplicate'])
+          id: DocumentDiscussionAnchorStatus.attached,
+      },
+    );
+    final document = Document(root: Node(type: 'page', children: [
+      Node(type: 'paragraph', id: 'parent', children: [
+        Node(type: 'paragraph', id: 'child', children: [
+          Node(type: 'paragraph', id: 'deep'),
+        ]),
+        Node(type: 'paragraph', id: 'duplicate'),
+      ]),
+      Node(type: 'paragraph', id: 'duplicate'),
+    ]));
+    final groups = discussionMarkerGroups(page, document);
+    expect(groups.keys, ['parent']);
+    expect(groups['parent']!.map((target) => target.blockId), ['parent', 'child', 'deep']);
+    expect(groups['parent']!.map((target) => target.count), [1, 2, 1]);
+    expect(groups['parent']!.last.relativePath, [0, 0]);
+  });
+
   test('only unique live top-level IDs can display markers', () {
     final page = DocumentDiscussionPage(
       comments: [

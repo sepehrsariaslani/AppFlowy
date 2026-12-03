@@ -345,6 +345,10 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
 
   void _reply(DocumentDiscussionComment comment) {
     if (_saving || _page?.canComment != true || comment.resolved) return;
+    if (_hasUnsentDiscussion) {
+      setState(() => _errorKey = 'documentComments.finishDraftBeforeNavigation');
+      return;
+    }
     setState(() {
       _replyTo = comment;
       _attachSelectedBlock = false;
@@ -361,6 +365,10 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     if (_saving ||
         _page?.canComment != true ||
         comment.authorId != _page?.currentUserId) {
+      return;
+    }
+    if (_hasUnsentDiscussion) {
+      setState(() => _errorKey = 'documentComments.finishDraftBeforeNavigation');
       return;
     }
     setState(() {
@@ -1072,6 +1080,14 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                       ),
                     ],
                   ),
+                ),
+              if (page?.canComment != true && _hasUnsentDiscussion)
+                TextButton(
+                  onPressed: _saving ? null : () {
+                    _cancelComposer();
+                    _cancelEdit();
+                  },
+                  child: Text('documentComments.discardDraft'.tr()),
                 ),
               if (page?.canComment == true) ...[
                 if (_replyTo == null && _blockFilter == null && _selectedBlockId != null)

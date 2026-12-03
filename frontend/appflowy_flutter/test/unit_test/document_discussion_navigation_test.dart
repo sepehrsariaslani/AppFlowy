@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_highlight.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_component.dart' as app_toggle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 
@@ -71,8 +72,8 @@ void main() {
   test('collapsed ancestor is detected without modifying document state', () {
     final target = block('target');
     final toggle = Node(
-      type: ToggleListBlockKeys.type,
-      attributes: {ToggleListBlockKeys.collapsed: true},
+      type: app_toggle.ToggleListBlockKeys.type,
+      attributes: {app_toggle.ToggleListBlockKeys.collapsed: true},
       children: [target],
     );
     final doc = Document(root: Node(type: 'page', children: [toggle]));

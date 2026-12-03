@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:collection';
+
+import 'package:appflowy/plugins/document/presentation/editor_plugins/toggle/toggle_block_component.dart' as app_toggle;
 
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +13,7 @@ enum DiscussionBlockRevealResult { revealed, hidden, unavailable }
 Node? findDiscussionBlock(Document document, String id) {
   if (id.isEmpty || id == document.root.id) return null;
   final pending = <Node>[...document.root.children];
-  final seen = <Node>{};
+  final seen = HashSet<Node>.identity();
   Node? match;
   while (pending.isNotEmpty) {
     final node = pending.removeLast();
@@ -30,8 +33,8 @@ bool discussionBlockIsHidden(Document document, Node node) {
   for (var depth = 1; depth < path.length; depth++) {
     final ancestor = document.nodeAtPath(path.sublist(0, depth));
     if (ancestor == null ||
-        (ancestor.type == ToggleListBlockKeys.type &&
-            ancestor.attributes[ToggleListBlockKeys.collapsed] == true)) {
+        (ancestor.type == app_toggle.ToggleListBlockKeys.type &&
+            ancestor.attributes[app_toggle.ToggleListBlockKeys.collapsed] == true)) {
       return true;
     }
   }
