@@ -252,6 +252,44 @@ class SamePageSyncedTextEdit {
 
 enum SamePageSyncedEditResult { applied, unchanged, conflict, unavailable, invalid }
 
+/// Distinguish an absent source from a corrupt or ambiguous editor tree.
+({Node? node, bool valid}) findLiveSyncedSource(
+  EditorState editor, String sourceId,
+) {
+  if (editor.isDisposed || sourceId.isEmpty) return (node: null, valid: false);
+  final pending = <Node>[editor.document.root];
+  final seen = Set<Node>.identity();
+  Node? live;
+  while (pending.isNotEmpty) {
+    final current = pending.removeLast();
+    if (!seen.add(current) || seen.length > 50000) {
+      return (node: null, valid: false);
+    }
+    if (current.id == sourceId) {
+      if (live != null || identical(current, editor.document.root)) {
+        return (node: null, valid: false);
+      }
+      live = current;
+    }
+    pending.addAll(current.children);
+  }
+  return (node: live, valid: true);
+}
+
+/// The source was already authorized by the caller. A supported live subtree
+/// takes priority over persisted data; unsupported content is not disguised
+/// as an older snapshot. A missing source may be shown as a stale recovery.
+({Node? snapshot, bool stale}) samePageSyncedPreview(
+  EditorState editor, String sourceId, Node? authorizedSnapshot,
+) {
+  if (authorizedSnapshot == null) return (snapshot: null, stale: true);
+  final live = findLiveSyncedSource(editor, sourceId);
+  if (!live.valid) return (snapshot: null, stale: true);
+  if (live.node == null) return (snapshot: authorizedSnapshot, stale: true);
+  final copy = independentSyncedSnapshot(live.node!);
+  return (snapshot: copy, stale: copy == null);
+}
+
 /// Compare the live same-document source with the persisted snapshot before
 /// detaching. Cached recovery requires confirmed deletion in both models.
 Node? samePageSyncedUnlinkSnapshot(
@@ -261,19 +299,10 @@ Node? samePageSyncedUnlinkSnapshot(
   required bool persistedMissing,
   required Node? fallback,
 }) {
-  if (editor.isDisposed || !editor.editable || sourceId.isEmpty) return null;
-  final pending = <Node>[editor.document.root];
-  final seen = Set<Node>.identity();
-  Node? live;
-  while (pending.isNotEmpty) {
-    final current = pending.removeLast();
-    if (!seen.add(current)) return null;
-    if (current.id == sourceId) {
-      if (live != null || identical(current, editor.document.root)) return null;
-      live = current;
-    }
-    pending.addAll(current.children);
-  }
+  if (editor.isDisposed || !editor.editable) return null;
+  final found = findLiveSyncedSource(editor, sourceId);
+  if (!found.valid) return null;
+  final live = found.node;
   if (live == null) {
     return persistedMissing && persisted == null && fallback != null
         ? independentSyncedSnapshot(fallback)
@@ -929,15 +958,16 @@ class _SyncedBlockComponentState
               }
 
               final editorState = context.read<EditorState>();
-              // For the first write-through slice, render the actual same-page
-              // source editor text instead of lagging persisted snapshots.
-              final live = _isSameLocalDocument()
+              // Render supported live subtrees, including formatting and
+              // nested blocks, without expanding the write-through policy.
+              final sameDocument = _isSameLocalDocument();
+              final live = sameDocument
                   ? _uniqueTopLevelNode(editorState, blockId) : null;
               final liveText = syncedPlainText(live);
-              final liveSnapshot = liveText != null && live != null
-                  ? independentSyncedSnapshot(live) : null;
-              final sourceSnapshot = _sourceSnapshot == null
-                  ? null : liveSnapshot ?? _sourceSnapshot;
+              final preview = sameDocument
+                  ? samePageSyncedPreview(editorState, blockId, _sourceSnapshot)
+                  : (snapshot: _sourceSnapshot, stale: _sourceUnavailable);
+              final sourceSnapshot = preview.snapshot;
               if (sourceSnapshot == null) {
                 if (_sourceLoading) {
                   return _wrapSelectable(context, const SizedBox(height: 52));
@@ -1029,7 +1059,7 @@ class _SyncedBlockComponentState
                           ),
                         ),
                         SizedBox(height: spacing.s),
-                        if (_sourceUnavailable) ...[
+                        if (_sourceUnavailable || preview.stale) ...[
                           Text(
                             'notionUi.syncedBlockSourceChanged'.tr(),
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -1040,7 +1070,7 @@ class _SyncedBlockComponentState
                         ],
                         _SyncedBlockSnapshotView(
                           key: ValueKey((node.id, _snapshotGeneration,
-                              liveSnapshot == null ? null : encodeSyncedSnapshot(liveSnapshot))),
+                              sameDocument ? encodeSyncedSnapshot(sourceSnapshot) : null)),
                           sourceNode: sourceSnapshot,
                         ),
                         if (_canEditSameDocument(editorState) && liveText != null) ...[
@@ -1296,7 +1326,7 @@ class _SyncedBlockComponentState
               persistedMissing: read.missing,
               fallback: _sourceSnapshot,
             )
-          : read.snapshot ?? _sourceSnapshot?.deepCopy();
+          : read.snapshot ?? (read.missing ? _sourceSnapshot?.deepCopy() : null);
       if (sourceSnapshot == null) {
         setState(() => _unlinkFailed = true);
         return;

@@ -60,6 +60,33 @@ void main() {
     expect(edit.matchesPersistedBase(baseline), isFalse);
   });
 
+  test('live preview preserves formatting without authorizing write-through', () async {
+    final (editor, source, mirror) = fixture(
+      source: paragraphNode(delta: Delta()..insert('bold', attributes: {'bold': true})),
+    );
+    final old = paragraphNode(text: 'old');
+    final preview = samePageSyncedPreview(editor, source.id, old);
+    expect(preview.stale, isFalse);
+    expect(preview.snapshot?.delta?.toJson(), source.delta?.toJson());
+    expect(preview.snapshot?.id, isNot(source.id));
+    expect(capture(editor, mirror), isNull);
+    expect(samePageSyncedPreview(editor, source.id, null).snapshot, isNull);
+    await editor.apply(editor.transaction..deleteNode(source));
+    final deleted = samePageSyncedPreview(editor, source.id, old);
+    expect(deleted.stale, isTrue);
+    expect(deleted.snapshot?.delta?.toPlainText(), 'old');
+  });
+
+  test('live preview refuses unsupported source instead of stale content', () {
+    final (editor, source, _) = fixture(
+      source: Node(type: 'unsupported_source', attributes: {}),
+    );
+    final preview = samePageSyncedPreview(
+        editor, source.id, paragraphNode(text: 'old'));
+    expect(preview.snapshot, isNull);
+    expect(preview.stale, isTrue);
+  });
+
   test('same-page unlink refuses stale persisted content and keeps mirror', () async {
     final (editor, source, mirror) = fixture();
     final old = paragraphNode(text: 'before');
