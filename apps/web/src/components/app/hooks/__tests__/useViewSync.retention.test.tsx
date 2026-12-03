@@ -13,6 +13,10 @@ import { useViewOperations } from '../useViewOperations';
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
+  useLocation: (() => {
+    const location = { pathname: '/app/workspace-id', search: '', hash: '', state: null, key: 'test' };
+    return () => location;
+  })(),
   useNavigate: () => jest.fn(),
 }));
 jest.mock('../useDatabaseIdentity', () => ({

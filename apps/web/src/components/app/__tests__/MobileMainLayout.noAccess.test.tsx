@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ErrorType } from '@/application/utils/error-utils';
 import MobileMainLayout from '@/components/app/MobileMainLayout';
 
+jest.mock('@/components/app/tabs/WorkspacePageTabs', () => ({ WorkspacePageTabs: () => null }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

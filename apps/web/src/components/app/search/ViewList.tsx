@@ -38,6 +38,7 @@ function ViewList({
   query,
   selectionKey = query,
   onLoadMore,
+  onSelectResult,
 }: {
   title: string;
   items?: SearchViewListItem[];
@@ -51,6 +52,8 @@ function ViewList({
   /** Identifies a search session when the same query can belong to different workspaces. */
   selectionKey?: string;
   onLoadMore?: () => void;
+  /** Optional verified navigation for results in another workspace. */
+  onSelectResult?: (item: SearchViewListItem) => void;
 }) {
   const { t } = useTranslation();
   const [selection, setSelection] = useState<{ key?: string; id: string }>();
@@ -77,15 +80,21 @@ function ViewList({
   useLayoutEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!listItems?.length || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
-      if (e.target instanceof Element && e.target.closest('button')) return;
+      if (e.target instanceof Element && e.target.closest('button, select, textarea, [contenteditable=true]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // Tab from a real input must reach mode/filter controls and dialog focus management.
+      if (e.key === 'Tab' && e.target instanceof HTMLInputElement) return;
       if (createHotkey(HOT_KEY_NAME.ENTER)(e) && selectedItemId) {
         e.preventDefault();
         e.stopPropagation();
         const selectedItem = listItems.find((item) => item.id === selectedItemId);
 
         if (selectedItem) {
-          void navigateToView(selectedItem.view.view_id, resultTarget(selectedItem));
-          onClose();
+          if (onSelectResult) onSelectResult(selectedItem);
+          else {
+            void navigateToView(selectedItem.view.view_id, resultTarget(selectedItem));
+            onClose();
+          }
         }
       } else if (
         createHotkey(HOT_KEY_NAME.DOWN)(e) ||
@@ -107,7 +116,8 @@ function ViewList({
         }
 
         setSelection({ key: selectionKey, id: nextItemId });
-        const el = ref.current?.querySelector(`[data-item-id="${nextItemId}"]`);
+        const el = Array.from(ref.current?.querySelectorAll('[data-item-id]') ?? [])
+          .find(node => node.getAttribute('data-item-id') === nextItemId);
 
         if (el) {
           el.scrollIntoView({
@@ -123,7 +133,7 @@ function ViewList({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [navigateToView, onClose, listItems, selectedItemId, selectionKey]);
+  }, [navigateToView, onClose, listItems, selectedItemId, selectionKey, onSelectResult]);
 
   return (
     <div ref={ref} className={'flex flex-col'}>
@@ -138,7 +148,7 @@ function ViewList({
           </>
         )}
       </div>
-      <div className={'appflowy-scroller flex max-h-[360px]  min-h-[280px] flex-col overflow-y-auto'}>
+      <div className={'appflowy-scroller flex max-h-[min(360px,45dvh)] min-h-[min(280px,30dvh)] flex-col overflow-y-auto'}>
         {listItems?.map((item) => (
           <ListItem
             key={item.id}
@@ -152,8 +162,11 @@ function ViewList({
             view={item.view}
             onClick={() => {
               setSelection({ key: selectionKey, id: item.id });
-              void navigateToView(item.view.view_id, resultTarget(item));
-              onClose();
+              if (onSelectResult) onSelectResult(item);
+              else {
+                void navigateToView(item.view.view_id, resultTarget(item));
+                onClose();
+              }
             }}
             onClose={onClose}
           />
@@ -179,8 +192,8 @@ function ViewList({
         )}
       </div>
       <div className={'flex w-full items-center gap-2 p-4 text-xs text-text-secondary'}>
-        <span className={'rounded bg-fill-content-hover p-1'}>TAB</span>
-        to navigate
+        <span dir='ltr' className={'rounded bg-fill-content-hover p-1'}>↑ ↓</span>
+        {t('navigationSearch.navigateHint')}
       </div>
     </div>
   );

@@ -43,19 +43,18 @@ function BreadcrumbMoreModal({
         {crumbs.map((crumb, index) => (
           <div
             key={crumb.view_id}
-            onClick={() => {
-              if (index === 0) return;
-              onClose();
-            }}
-            className={`flex items-center gap-2 ${
-              index !== 0 ? 'cursor-pointer hover:bg-fill-content-hover' : ''
-            } rounded-[8px] py-1.5`}
-            style={{
-              paddingLeft: (index + 1) * 16,
-            }}
+            className='flex min-w-0 items-center gap-2 rounded-[8px] py-1.5'
+            style={{ paddingInlineStart: Math.min(index + 1, 5) * 16 }}
           >
-            {index !== 0 && <div className={'text-text-secondary'}> {'-'} </div>}
-            <BreadcrumbItem crumb={crumb} toView={toView} variant={variant} />
+            {index !== 0 && <div aria-hidden='true' className='text-text-secondary'>-</div>}
+            <BreadcrumbItem
+              crumb={crumb}
+              toView={toView}
+              variant={variant}
+              disableClick={index === crumbs.length - 1}
+              current={index === crumbs.length - 1}
+              onNavigate={onClose}
+            />
           </div>
         ))}
       </div>

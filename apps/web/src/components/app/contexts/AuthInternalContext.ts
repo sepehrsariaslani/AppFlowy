@@ -54,6 +54,9 @@ export interface AuthInternalContextType {
   onChangeWorkspace: (workspaceId: string) => Promise<void>;
   /** Error from loading workspace info — allows consumers to show error/retry UI. */
   workspaceInfoError?: Error;
+  /** Failure confirming the URL workspace. Scoped to that workspace. */
+  workspaceSelectionError?: Error;
+  retryWorkspaceSelection?: () => void;
   /** Retry loading workspace info after a failure. */
   retryLoadWorkspaceInfo?: () => Promise<UserWorkspaceInfo | undefined>;
   /**

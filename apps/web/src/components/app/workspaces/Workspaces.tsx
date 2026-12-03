@@ -82,12 +82,12 @@ export function Workspaces() {
         await handleSelectedWorkspace?.(selectedId);
         setOpen(false);
       } catch (e) {
-        notify.error('Failed to change workspace');
+        notify.error(t('workspaceNavigation.switchFailed'));
       }
 
       setChangeLoading(null);
     },
-    [handleSelectedWorkspace]
+    [handleSelectedWorkspace, t]
   );
   const [, setSearchParams] = useSearchParams();
 

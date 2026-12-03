@@ -5,7 +5,7 @@ import React, { useMemo, useState } from 'react';
 
 import { APP_EVENTS } from '@/application/constants';
 import { View, ViewLayout } from '@/application/types';
-import { getOutlineExpands, setOutlineExpands } from '@/components/_shared/outline/utils';
+import { getOutlineExpands, outlineExpansionKey, setOutlineExpands } from '@/components/_shared/outline/utils';
 import Outline from '@/components/app/outline/Outline';
 
 declare global {
@@ -47,6 +47,7 @@ jest.mock('@/components/app/app.hooks', () => ({
   useSidebarSelectedViewId: () => global.__outlineNavigationTestSelectedViewId,
   useToView: () => global.__outlineNavigationTestToView,
   useUserWorkspaceInfo: () => ({
+    userId: 'account-a',
     selectedWorkspace: {
       id: 'workspace-id',
       role: 'Owner',
@@ -285,7 +286,7 @@ describe('Outline navigation context hydration', () => {
     global.__outlineNavigationTestSelectedViewId = databaseViewId;
     global.__outlineNavigationTestEnsureViewVisible = jest.fn().mockResolvedValue([spaceId, containerId]);
     global.__outlineNavigationTestToView = jest.fn().mockResolvedValue(undefined);
-    setOutlineExpands(spaceId, true);
+    setOutlineExpands(spaceId, true, outlineExpansionKey('account-a', 'workspace-id'));
 
     const { unmount } = render(<Outline width={280} />);
 
@@ -303,7 +304,7 @@ describe('Outline navigation context hydration', () => {
 
     // DatabaseView persists the hydrated path and asks the mounted sidebar to reveal it.
     await act(async () => {
-      [spaceId, containerId].forEach((id) => setOutlineExpands(id, true));
+      [spaceId, containerId].forEach((id) => setOutlineExpands(id, true, outlineExpansionKey('account-a', 'workspace-id')));
       global.__outlineNavigationTestEventEmitter?.emit(APP_EVENTS.OUTLINE_EXPAND_PATH, {
         workspaceId: 'workspace-id',
         ancestorIds: [spaceId, containerId],
@@ -311,7 +312,8 @@ describe('Outline navigation context hydration', () => {
     });
 
     expect(screen.getByTestId(`page-${databaseViewId}`).getAttribute('data-selected')).toBe('true');
-    expect(getOutlineExpands()).toEqual({ [spaceId]: true, [containerId]: true });
+    expect(getOutlineExpands(outlineExpansionKey('account-a', 'workspace-id'))).toEqual({ [spaceId]: true, [containerId]: true });
+    expect(getOutlineExpands(outlineExpansionKey('account-b', 'workspace-id'))).toEqual({});
     unmount();
     expect(global.__outlineNavigationTestEventEmitter?.listenerCount(APP_EVENTS.OUTLINE_EXPAND_PATH)).toBe(0);
 

@@ -9,6 +9,7 @@ import {
 import { CreateOrphanedViewPayload, View } from '@/application/types';
 
 import { APIResponse, executeAPIRequest, getAxios } from './core';
+import { parseFolderAttributionResponse } from './folder-attribution-response';
 
 const MAX_WORKSPACE_VIEW_SUBTREES_GET_URL_BYTES = 4096;
 const WORKSPACE_VIEW_SUBTREES_BATCH_CHUNK_SIZE = 50;
@@ -17,7 +18,7 @@ const WORKSPACE_DATABASE_LIST_PAGE_SIZE = 200;
 export async function getAppOutline(workspaceId: string): Promise<AppOutlineResponse> {
   const url = `/api/workspace/${workspaceId}/view/${workspaceId}?depth=6`;
 
-  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url)).then((data) => ({
+  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url, { transformResponse: [parseFolderAttributionResponse] })).then((data) => ({
     outline: Array.isArray(data.children) ? data.children : [],
     folderRid: data.folder_rid,
   }));
@@ -26,13 +27,13 @@ export async function getAppOutline(workspaceId: string): Promise<AppOutlineResp
 export async function getView(workspaceId: string, viewId: string, depth: number = 1) {
   const url = `/api/workspace/${workspaceId}/view/${viewId}?depth=${depth}`;
 
-  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url));
+  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url, { transformResponse: [parseFolderAttributionResponse] }));
 }
 
 export async function getViewNavigation(workspaceId: string, viewId: string, depth: number = 0) {
   const url = `/api/workspace/${workspaceId}/view/${viewId}/navigation?depth=${depth}`;
 
-  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url));
+  return executeAPIRequest<View>(() => getAxios()?.get<APIResponse<View>>(url, { transformResponse: [parseFolderAttributionResponse] }));
 }
 
 export async function getWorkspaceDatabaseListPage(
@@ -109,7 +110,7 @@ async function getViewsByGet(url: string, viewIds: string[], depth: number): Pro
   const query = workspaceViewSubtreesQuery(viewIds, depth);
 
   return executeAPIRequest<{ views: View[] }>(() =>
-    getAxios()?.get<APIResponse<{ views: View[] }>>(`${url}?${query}`)
+    getAxios()?.get<APIResponse<{ views: View[] }>>(`${url}?${query}`, { transformResponse: [parseFolderAttributionResponse] })
   ).then((data) => data.views ?? []);
 }
 
@@ -118,7 +119,7 @@ async function getViewsByPost(url: string, viewIds: string[], depth: number): Pr
     getAxios()?.post<APIResponse<{ views: View[] }>>(url, {
       depth,
       view_ids: viewIds,
-    })
+    }, { transformResponse: [parseFolderAttributionResponse] })
   ).then((data) => data.views ?? []);
 }
 

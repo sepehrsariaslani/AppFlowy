@@ -59,6 +59,7 @@ function SpaceSidebarActions({
           <TooltipTrigger asChild>
             <Button
               data-testid='inline-more-actions'
+              aria-label={t('space.manage')}
               variant='ghost'
               size='icon-sm'
               onClick={(event) => onActionClick(event, 'more')}
@@ -74,6 +75,7 @@ function SpaceSidebarActions({
           <TooltipTrigger asChild>
             <Button
               data-testid='inline-add-page'
+              aria-label={t('sideBar.addAPage')}
               variant='ghost'
               size='icon-sm'
               onClick={(event) => onActionClick(event, 'add')}
