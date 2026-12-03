@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05 — بازاعتبارسنجی مقصد Rollup پیش از ذخیره
+
+- مسیر خواندن مقصد فیزیکی در `RollupFieldService.loadRelatedPages` مقدار هر فیلد را بار دوم می‌خواند و نوع/مقدار و ترتیب آن را با خواندن نخست مقایسه می‌کند؛ سپس membership، دسترسی و schema دوباره بررسی می‌شوند. تغییر یا پاسخ ناقص نتیجه را رد می‌کند؛ این روش optimistic است و snapshot اتمیک یا تضمین بین دستگاه‌ها ایجاد نمی‌کند و هزینهٔ خواندن را بالا می‌برد. آزمون مقایسهٔ مقدار، فهرست و بازهٔ تاریخ در `computed_relation_schema_test.dart` افزوده شد؛ تست اجرایی مسیر کامل و عملکرد دیتابیس بزرگ باز است.
+- `rollup_field_service.dart` پس از بازخوانی schema نماهای مرتبط و فیلد مبدأ، اعتبار Relation و مقصد Rollup را بار دیگر بررسی می‌کند؛ خطا مانع نوشتن می‌شود. این بررسی اتمیک با ذخیره نیست و تغییر پس از آن همچنان ممکن است؛ پشتیبانی سرور و تست هم‌زمانی باز است.
+- دو آزمون در `nested_rollup_read_test.dart` برای لغو مجوز هنگام خواندن و هنگام تأیید نتیجه اضافه شد. اجرای قبلی با SDK موقت به دلیل منع ساخت socket روی 127.0.0.1 شکست خورد؛ اجرای مجدد با Flutter محلی موفق شد: `flutter test --no-pub test/unit_test/related_computed_schema_test.dart test/unit_test/computed_dependency_integrity_test.dart test/unit_test/computed_relation_schema_test.dart test/unit_test/nested_rollup_read_test.dart` — ۸۳ تست موفق. `dart analyze` روی `rollup_field_service.dart` و دو فایل تست، بدون خطای analyzer و با ۴۲ مورد info پایان یافت؛ `git diff --check` موفق است. فایل‌های این بسته: `frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart`، `frontend/appflowy_flutter/test/unit_test/computed_relation_schema_test.dart`، `frontend/appflowy_flutter/test/unit_test/nested_rollup_read_test.dart` و همین دو سند. تست اختصاصی write/CAS و QA چندکاربره هنوز لازم است؛ P05 تکمیل نشده است.
+
 ## P05.02/03 — رفع موانع بررسی و تأیید تست‌های هدفمند (۲۰۲۶-۱۲-۰۳)
 
 - موانع کامپایل سراسری که مانع اجرای تست‌های P05 بودند اصلاح شدند: importها و انواع ناسازگار، سازنده‌ها و APIهای بسته‌های فعلی، و مسیرهای Flutter در چند بخش برنامه. رفتار حفظ دید تقویم نیز با قرارداد واقعی `InsertedRowPB.isHiddenInView` هماهنگ شد؛ ردیف مخفی از رویدادهای تقویم حذف می‌شود و خطای واکشی باعث حذف دادهٔ قبلی نمی‌شود. تست تلاش دوبارهٔ ذخیرهٔ Formula/Rollup همچنان پیش‌نویس را پس از خطا نگه می‌دارد.

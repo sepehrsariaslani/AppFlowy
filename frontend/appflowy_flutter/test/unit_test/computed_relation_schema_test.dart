@@ -13,6 +13,31 @@ import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show UserNot
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('physical rollup values are revalidated by typed value and position', () {
+    final start = DateTime.utc(2026, 1, 1);
+    final end = DateTime.utc(2026, 1, 2);
+    final before = <Object?>[
+      1, null, ['a', 'b'], FormulaDateRangeValue(start: start, end: end),
+    ];
+    expect(
+      () => RollupFieldService.requireSameRelatedValues(before, [
+        1.0, null, ['a', 'b'], FormulaDateRangeValue(start: start, end: end),
+      ]),
+      returnsNormally,
+    );
+    for (final changed in <List<Object?>>[
+      [1, null, ['a', 'b']],
+      [1, null, ['b', 'a'], FormulaDateRangeValue(start: start, end: end)],
+      [1, null, ['a', 'b'], FormulaDateRangeValue(start: start)],
+      [null, 1, ['a', 'b'], FormulaDateRangeValue(start: start, end: end)],
+    ]) {
+      expect(
+        () => RollupFieldService.requireSameRelatedValues(before, changed),
+        throwsFormatException,
+      );
+    }
+  });
+
   group('Relation payload integrity', () {
     test('a typed empty relation is valid, null is not', () {
       expect(RollupFieldService.parseCellValue(FieldType.Relation, []), isEmpty);

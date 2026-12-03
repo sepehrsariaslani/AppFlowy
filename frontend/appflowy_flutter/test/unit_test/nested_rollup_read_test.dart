@@ -176,6 +176,49 @@ void main() {
     await expectLater(read.verify(), throwsFormatException);
   });
 
+  test('revocation during a cell read prevents publishing a nested result', () async {
+    final read = NestedRollupRead(
+      loadDatabase: (id) async => schemas[id]!,
+      readCells: (db, property, ids) async {
+        if (db.databaseId == 'items') current = false;
+        return [for (final id in ids) cells[(db.databaseId, property.id, id)]];
+      },
+      aggregate: (operation, values) => RollupFieldService.aggregate(
+        aggregation: operation,
+        values: values,
+        totalRelatedRows: values.length,
+        typed: true,
+      ),
+      sameValue: const DeepCollectionEquality().equals,
+      canPublish: () => current,
+    );
+    final plan = await read.plan('orders', 'total');
+    await expectLater(read.evaluate(plan, ['o1']), throwsFormatException);
+  });
+
+  test('revocation during verification rejects the computed result', () async {
+    var verifying = false;
+    final read = NestedRollupRead(
+      loadDatabase: (id) async => schemas[id]!,
+      readCells: (db, property, ids) async {
+        if (verifying) current = false;
+        return [for (final id in ids) cells[(db.databaseId, property.id, id)]];
+      },
+      aggregate: (operation, values) => RollupFieldService.aggregate(
+        aggregation: operation,
+        values: values,
+        totalRelatedRows: values.length,
+        typed: true,
+      ),
+      sameValue: const DeepCollectionEquality().equals,
+      canPublish: () => current,
+    );
+    final plan = await read.plan('orders', 'total');
+    await read.evaluate(plan, ['o1']);
+    verifying = true;
+    await expectLater(read.verify(), throwsFormatException);
+  });
+
   test('definition change is caught before re-reading cell values', () async {
     final read = session();
     final plan = await read.plan('orders', 'total');

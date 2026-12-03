@@ -136,6 +136,14 @@ class RollupFieldService {
           if (!source.sameSnapshot(fresh)) changed();
           final freshFields = await _targetFields(viewId);
           _requireSameFields(fields, freshFields, [fieldId]);
+          // A Rollup's relation and destination may have changed while the
+          // source and linked-view metadata were being read. Revalidate the
+          // destination after those awaits, as close to the write as possible.
+          // This narrows the race; only a server-side transaction can close it.
+          if (validate != null) {
+            final error = await validate();
+            if (error != null) throw FormatException(error);
+          }
           await requireWritable();
 
           final result = await ViewBackendService.updateViewExtra(
@@ -661,6 +669,29 @@ class RollupFieldService {
     if (session != null) {
       await session.verify();
       await _requireLocalIdentity(identity!);
+    } else {
+      // Physical targets must be checked too: a row may change while the
+      // other fields and linked-view metadata are being loaded.
+      for (final entry in valuesByField.entries) {
+        final field = fields.firstWhere((field) => field.id == entry.key);
+        final current = await _loadValues(
+          viewId: targetViewId,
+          field: field,
+          rowIds: ids,
+        );
+        requireSameRelatedValues(entry.value, current);
+      }
+      await _requireReadAccess(targetViewId);
+      await _requireRows(targetViewId, ids);
+      final verifiedSchema = await _readRelatedComputedSchema(
+        databaseId: relationOption.databaseId,
+        anchorViewId: targetViewId,
+        watch: watch,
+      );
+      if (!schema.sameSnapshot(verifiedSchema)) {
+        throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+      }
+      _requireSameFields(fields, await _targetFields(targetViewId), fieldIds);
     }
     await _requireReadAccess(targetViewId);
     await verifySource?.call();
@@ -683,6 +714,18 @@ class RollupFieldService {
           },
         ),
     };
+  }
+
+  /// Compares physical values without depending on localized display text.
+  static void requireSameRelatedValues(List<Object?> before, List<Object?> after) {
+    if (before.length != after.length) {
+      throw FormatException('databaseFormulaGraph.incompleteAggregation'.tr());
+    }
+    for (var index = 0; index < before.length; index++) {
+      if (_distinctKey(before[index]) != _distinctKey(after[index])) {
+        throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+      }
+    }
   }
 
   /// Resolve every requested ID, preserving its first occurrence and order.
