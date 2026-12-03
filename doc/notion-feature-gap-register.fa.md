@@ -14,6 +14,8 @@
 
 ## P05.06 — CAS اتمیک Formula/Rollup در Cloud فعال (باز)
 
+- ۴ دسامبر: روی توزیع تجاری محلی و view آزمایشی، دو حساب مالک و مهمان editor از snapshot مشترک استفاده کردند. PATCH قدیمی مهمان حتی با `If-Match` نامعتبر پذیرفته شد و `databaseComputedQueries` ثبت‌شدهٔ مالک را از `extra` حذف کرد. `apps/web/scripts/check-cloud-view-extra-cas.mjs` با fixture و opt-in محلی این نقص را بازتولید و با exit 1 گزارش می‌کند. این اثبات برای endpoint HTTP است؛ مسیر desktop/CRDT هنوز نیازمند آزمون مستقل است. همچنین read-only، ارتقا و revoke روی یک سند آزمایشی با دو حساب و درخواست HTTP بررسی شدند، نه روی Formula واقعی یا sync realtime.
+
 - رویداد `UpdateViewExtraIfUnchanged` مقدار metadata را زیر قفل محلی `FolderManager` مقایسه و تغییر می‌دهد؛ آزمون‌های فعلی فقط همین مسیر محلی را پوشش می‌دهند. این سازوکار به‌تنهایی رقابت بین دستگاه‌ها، کاربرها یا replicaهای سرور را حل نمی‌کند.
 - کلاینت از API مشترک `AppFlowy-Cloud` با revision `592f644` استفاده می‌کند، اما `services/cloud-legacy` طبق README خودش آرشیو شده و برای Cloud فعلی SaaS/self-host به کار نمی‌رود. backend فعال تجاری در checkout حاضر نیست؛ تغییر مسیر legacy یا تست محلی، اثبات CAS سرور فعال نخواهد بود.
 - وضعیت: باز و نیازمند دسترسی به کد/قرارداد backend فعال و محیط integration با دو نویسنده و تغییر هم‌زمان ACL. تا آن زمان ذخیرهٔ Formula/Rollup فقط با تضمین‌های محلی و بازاعتبارسنجی خوش‌بینانه توصیف می‌شود؛ parity اتمیک Cloud ادعا نمی‌شود.
