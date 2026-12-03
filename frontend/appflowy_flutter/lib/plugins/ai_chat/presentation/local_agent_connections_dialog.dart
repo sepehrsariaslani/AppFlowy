@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/ai_chat/application/local_agent_connections.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_device_oauth_dialog.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -26,9 +27,11 @@ class LocalAgentConnectionsDialog extends StatefulWidget {
 class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
   late final _entries = [...widget.initial];
   final _selected = <String, TextEditingController>{};
+  final _oauthAccess = <String, LocalAgentOAuthAccess>{};
   String? _error;
 
   void _deselect(String id) {
+    _oauthAccess.remove(id);
     final controller = _selected.remove(id);
     if (controller == null) return;
     controller.clear();
@@ -42,6 +45,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
       controller.dispose();
     }
     _selected.clear();
+    _oauthAccess.clear();
     super.dispose();
   }
 
@@ -90,13 +94,35 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
     });
   }
 
+  Future<void> _authorize(LocalAgentConnection entry) async {
+    if (!widget.stillValid() || !_selected.containsKey(entry.id)) return;
+    final access = await showDialog<LocalAgentOAuthAccess>(
+      context: context,
+      builder: (_) => LocalAgentDeviceOAuthDialog(
+        connection: entry,
+        stillValid: () => mounted && widget.stillValid() &&
+            _selected.containsKey(entry.id) && _entries.any((item) => identical(item, entry)),
+      ),
+    );
+    if (!mounted || !widget.stillValid() || access == null ||
+        !_selected.containsKey(entry.id) || !_entries.any((item) => identical(item, entry))) return;
+    setState(() {
+      _selected[entry.id]!.clear();
+      _oauthAccess[entry.id] = access;
+      _error = null;
+    });
+  }
+
   void _submit({required bool select}) {
     if (!widget.stillValid() || !validLocalAgentCatalog(_entries)) return;
     final picked = <LocalAgentConnectionSelection>[
       if (select)
         for (final entry in _entries)
           if (entry.enabled && _selected.containsKey(entry.id))
-            LocalAgentConnectionSelection(entry, entry.grant(_selected[entry.id]!.text)),
+            LocalAgentConnectionSelection(entry, entry.grant(
+              _oauthAccess[entry.id]?.token ?? _selected[entry.id]!.text,
+              _oauthAccess[entry.id]?.expiresAt,
+            )),
     ];
     if ((select && picked.isEmpty) ||
         !validLocalAgentMcpGrants(picked.map((item) => item.grant).toList())) {
@@ -172,8 +198,10 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
                       icon: const Icon(Icons.delete_outline), onPressed: () => _remove(entry)),
                   ],
                 ),
-                if (_selected.containsKey(entry.id))
-                  TextField(
+                if (_selected.containsKey(entry.id)) ...[
+                  if (_oauthAccess.containsKey(entry.id))
+                    Text('agentOAuth.selected'.tr())
+                  else TextField(
                     key: ValueKey(entry.id),
                     controller: _selected[entry.id],
                     obscureText: true,
@@ -181,6 +209,13 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
                     autocorrect: false,
                     decoration: InputDecoration(labelText: 'agentConnections.token'.tr()),
                   ),
+                  Wrap(spacing: 8, children: [
+                    OutlinedButton(onPressed: () => _authorize(entry), child: Text('agentOAuth.title'.tr())),
+                    if (_oauthAccess.containsKey(entry.id))
+                      TextButton(onPressed: () => setState(() => _oauthAccess.remove(entry.id)),
+                        child: Text('agentOAuth.forget'.tr())),
+                  ]),
+                ],
               ],
               if (_error != null) Text(_error!.tr(),
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),

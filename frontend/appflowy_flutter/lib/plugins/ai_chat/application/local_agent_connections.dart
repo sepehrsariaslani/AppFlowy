@@ -20,8 +20,9 @@ class LocalAgentConnection {
   final List<String> allowedTools;
   final bool enabled;
 
-  LocalAgentMcpGrant grant([String authorization = '']) => LocalAgentMcpGrant(
+  LocalAgentMcpGrant grant([String authorization = '', DateTime? expiresAt]) => LocalAgentMcpGrant(
     label: label, url: url, allowedTools: allowedTools, authorization: authorization,
+    authorizationExpiresAt: expiresAt,
   );
 
   bool get isValid => id.isNotEmpty && id.length <= 128 &&

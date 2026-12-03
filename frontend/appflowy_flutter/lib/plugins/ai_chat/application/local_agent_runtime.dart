@@ -437,12 +437,17 @@ class LocalAgentMcpGrant {
     required this.url,
     required List<String> allowedTools,
     this.authorization = '',
+    this.authorizationExpiresAt,
   }) : allowedTools = List.unmodifiable(allowedTools);
 
   final String label;
   final String url;
   final List<String> allowedTools;
   final String authorization;
+  final DateTime? authorizationExpiresAt;
+
+  bool get authorizationCurrent => authorizationExpiresAt == null ||
+      DateTime.now().add(const Duration(seconds: 15)).isBefore(authorizationExpiresAt!);
 
   bool get isValid => label == label.trim() && isValidMcpServerLabel(label) &&
       url == url.trim() && url.length <= 2048 &&
@@ -450,6 +455,7 @@ class LocalAgentMcpGrant {
       allowedTools.length <= 64 &&
       allowedTools.toSet().length == allowedTools.length &&
       allowedTools.every((tool) => tool == tool.trim() && isValidMcpToolName(tool)) &&
+      authorizationCurrent &&
       authorization.length <= 8192 &&
       !RegExp(r'[\r\n\x00]').hasMatch(authorization);
 
@@ -583,10 +589,11 @@ class LocalAgentRuntime {
         status: LocalAgentRunStatus.rejected);
     }
     Future<bool> currentGrant() async {
-      if (cancellation.isCancelled) return false;
+      if (cancellation.isCancelled || grants.any((grant) => !grant.authorizationCurrent)) return false;
       if (!catalogRun) return true;
       try {
-        return await connectionsStillAuthorized!() && !cancellation.isCancelled;
+        return await connectionsStillAuthorized!() && !cancellation.isCancelled &&
+            grants.every((grant) => grant.authorizationCurrent);
       } catch (_) {
         return false;
       }
