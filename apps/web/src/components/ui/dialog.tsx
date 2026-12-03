@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva } from 'class-variance-authority';
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import { forwardRef } from 'react';
 
 import { ReactComponent as XIcon } from '@/assets/icons/close.svg';
@@ -58,7 +59,7 @@ const dialogVariants = cva(
     'fixed top-[50%] left-[50%] z-50',
     'translate-x-[-50%] translate-y-[-50%]', // Center perfectly
     'max-w-[calc(100%-2rem)] sm:max-w-lg', // Responsive width
-    'max-h-[85vh]',
+    'max-h-[85dvh]',
     'focus:outline-hidden focus-visible:outline-none',
 
     // Internal layout
@@ -98,7 +99,7 @@ function DialogContent({
   children,
   size,
   showCloseButton = true,
-  closeLabel = 'Close',
+  closeLabel,
   closeButtonClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -108,17 +109,18 @@ function DialogContent({
   closeLabel?: string;
   closeButtonClassName?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <DialogPortal data-slot='dialog-portal' container={container}>
       <DialogOverlay />
       <DialogPrimitive.Content data-slot='dialog-content' className={cn(dialogVariants({ size, className }))} {...props}>
         {children}
         <DialogPrimitive.Close
-          aria-label={closeLabel}
+          aria-label={closeLabel ?? t('button.close', { defaultValue: 'Close' })}
           className={cn(
             buttonVariants({ size: 'icon-lg', variant: 'ghost' }),
             // Positioning
-            'absolute end-5 top-3.5',
+            'absolute end-5 top-3.5 [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]',
             showCloseButton ? 'visible' : 'invisible',
 
             // Base styling
@@ -154,7 +156,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot='dialog-footer'
-      className={cn('mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn('mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end', className)}
       {...props}
     />
   );

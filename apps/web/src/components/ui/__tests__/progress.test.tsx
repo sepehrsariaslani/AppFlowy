@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 import { Progress } from '@/components/ui/progress';
 
@@ -7,6 +7,17 @@ function rootOf(container: HTMLElement) {
 }
 
 describe('Progress', () => {
+  it('exposes determinate progress and clamps invalid ranges', () => {
+    const { rerender } = render(<Progress value={120} aria-label='Upload' />);
+    const progress = screen.getByRole('progressbar', { name: 'Upload' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('100');
+    rerender(<Progress value={-2} aria-label='Upload' />);
+    expect(progress.getAttribute('aria-valuenow')).toBe('0');
+    rerender(<Progress value={NaN} role='progressbar' aria-label='Upload' />);
+    expect(progress.getAttribute('aria-valuenow')).toBeNull();
+    expect(progress.className).toContain('animate-progress-container');
+  });
+
   // The indeterminate spinner rotates its root element. A full-width block root
   // would swing the circle around the centre of the surrounding container
   // instead of spinning it in place, throwing it across the layout.

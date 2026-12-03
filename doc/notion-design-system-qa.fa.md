@@ -131,3 +131,6 @@ open appflowy_flutter/build/macos/Build/Products/Debug/AppFlowy.app
 
 
 - ۳ دسامبر — P01.08: run 46971857016 سه job سبز (وب ۴۲، modern ۲۲، legacy ۵؛ جمع ۶۹). هر دو BottomSheetHeader واقعی موبایل به AFMobileSheetHeader در modal مشترک وصل شدند؛ title/actions بدون Stack هم‌پوشان، جهت RTL و wrap مستقل، در عرض کوچک یا text scale بالا چیدمان دو ردیف. Modal sheet استاندارد reduced motion و transition sheet رنگ سطح تم را رعایت می‌کنند. MobileQuickActionButton حداقل ارتفاع به‌جای ارتفاع ثابت، فاصله و رنگ معنایی و متن چندخطی؛ MobileSettingItem محدودیت trailing و عنوان چندخطی؛ Tabs وب focus و هدف coarse. یک تست widget برای header با RTL/scale 2 و دو callback واقعی و تست وب اضافه شد. CI تازه و app-level build/QA صفحات و تمام اندازه‌های والد هنوز باز است. CSV تغییر نکرد.
+
+
+- ۳ دسامبر — P01: CI 47075892525 هر سه job سبز. Popover عرض viewport و reduced motion؛ Dialog/AlertDialog نام بستن با i18n و هدف coarse 44 و wrap footer؛ Progress مقدار finite/clamp و semantics برای حالت determinate، SVG تزئینی. spinner بدون مقدار همچنان تزئینی است مگر consumer نقش/نام بدهد، چون بسیاری داخل button هستند. تست progress افزوده شد؛ QA مرورگر و CI جدید باز.

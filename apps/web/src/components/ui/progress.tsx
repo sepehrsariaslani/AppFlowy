@@ -82,12 +82,14 @@ export function Progress ({
 
   const radius = dimensions / 2 - strokeWidth;
   const circumference = Math.ceil(2 * Math.PI * radius);
-  const isIndeterminate = value === undefined;
+  const normalizedValue = typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(100, Math.max(0, value)) : undefined;
+  const isIndeterminate = normalizedValue === undefined;
 
   // Calculate percentage offset for the progress circle
   const offset = isIndeterminate
     ? circumference * 0.25 // 25% offset for indeterminate state
-    : Math.ceil(circumference * ((100 - Math.min(Math.max(0, value || 0), 100)) / 100));
+    : Math.ceil(circumference * ((100 - (normalizedValue ?? 0)) / 100));
 
   // Calculate viewBox to add padding around the circles
   const viewBox = `-${dimensions * 0.125} -${dimensions * 0.125} ${dimensions * 1.25} ${
@@ -97,9 +99,15 @@ export function Progress ({
   return (
     <div
       className={cn(progressVariants({ variant, isIndeterminate, className }))}
+      role={props.role ?? (isIndeterminate ? undefined : 'progressbar')}
+      aria-valuemin={isIndeterminate ? undefined : 0}
+      aria-valuemax={isIndeterminate ? undefined : 100}
+      aria-valuenow={normalizedValue}
       {...props}
     >
       <svg
+        aria-hidden='true'
+        focusable='false'
         width={dimensions}
         height={dimensions}
         viewBox={viewBox}

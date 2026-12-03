@@ -1,5 +1,6 @@
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as XIcon } from '@/assets/icons/close.svg';
 import { buttonVariants } from '@/components/ui/button';
@@ -39,13 +40,14 @@ function AlertDialogContent({
   container,
   children,
   showCloseButton = false,
-  closeLabel = 'Close',
+  closeLabel,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   container?: React.ComponentProps<typeof AlertDialogPrimitive.Portal>['container'];
   showCloseButton?: boolean;
   closeLabel?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <AlertDialogPortal container={container}>
       <AlertDialogOverlay />
@@ -60,10 +62,10 @@ function AlertDialogContent({
         {children}
         {showCloseButton && (
           <AlertDialogPrimitive.Cancel
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t('button.close', { defaultValue: 'Close' })}
             className={cn(
               buttonVariants({ size: 'icon', variant: 'ghost' }),
-              'absolute end-5 top-5 focus-visible:ring-1 focus-visible:ring-border-theme-thick'
+              'absolute end-5 top-5 focus-visible:ring-2 focus-visible:ring-border-theme-thick [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]'
             )}
           >
             <XIcon aria-hidden='true' className='h-5 w-5' />
@@ -88,7 +90,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot='alert-dialog-footer'
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end', className)}
       {...props}
     />
   );
