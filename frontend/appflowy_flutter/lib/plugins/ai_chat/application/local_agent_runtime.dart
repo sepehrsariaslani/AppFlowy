@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,7 @@ const _agentRunHistoryKey = 'appflowy.localAgentRuns.v1';
 const _responsesEndpoint = 'https://api.openai.com/v1/responses';
 const _maxDocumentCharacters = 30000;
 const _maxApprovalRequests = 8;
+const maxLocalAgentResponseBytes = 2 * 1024 * 1024;
 const _maxRunHistoryEntries = 100;
 const _maxRunHistoryEntriesPerAgent = 20;
 const maxLocalAgentRunOutputCharacters = 20000;
@@ -528,7 +530,10 @@ typedef LocalAgentApprovalCallback = Future<bool?> Function(
 /// A one-shot BYOK client for the official OpenAI Responses API.
 /// Credentials are arguments and are never placed in preferences or logs.
 class LocalAgentRuntime {
-  const LocalAgentRuntime();
+  const LocalAgentRuntime({this.clientFactory});
+
+  /// Each request owns its client. The factory allows transport regression tests.
+  final http.Client Function()? clientFactory;
 
   Future<LocalAgentRunResult> run({
     required LocalAgentDefinition agent,
@@ -797,32 +802,46 @@ class LocalAgentRuntime {
     required LocalAgentRunCancellation cancellation,
     required Map<String, Object?> body,
   }) async {
-    final client = http.Client();
+    final client = clientFactory?.call() ?? http.Client();
     cancellation._attach(client);
     try {
       if (cancellation.isCancelled) {
         return const _OpenAiResponse();
       }
+      final request = http.Request('POST', Uri.parse(_responsesEndpoint))
+        ..followRedirects = false
+        ..headers.addAll({
+          'Authorization': 'Bearer $apiKey',
+          'Content-Type': 'application/json',
+          'X-Client-Request-Id': '$operationId-$requestNumber',
+        })
+        ..body = jsonEncode(body);
       cancellation._markRequestStarted();
-      final response = await client
-          .post(
-            Uri.parse(_responsesEndpoint),
-            headers: {
-              'Authorization': 'Bearer $apiKey',
-              'Content-Type': 'application/json',
-              'X-Client-Request-Id': '$operationId-$requestNumber',
-            },
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 120));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return _OpenAiResponse(status: response.statusCode);
-      }
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        return const _OpenAiResponse();
-      }
-      return _OpenAiResponse(json: decoded);
+      // One deadline covers headers and body. Never forward a credential or
+      // payload to a redirect target, and bound bytes before decoding JSON.
+      return await (() async {
+        final response = await client.send(request);
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          return _OpenAiResponse(status: response.statusCode);
+        }
+        final length = response.contentLength;
+        if (length != null && length > maxLocalAgentResponseBytes) {
+          return const _OpenAiResponse();
+        }
+        final bytes = BytesBuilder(copy: false);
+        await for (final chunk in response.stream) {
+          if (cancellation.isCancelled ||
+              chunk.length > maxLocalAgentResponseBytes - bytes.length) {
+            return const _OpenAiResponse();
+          }
+          bytes.add(chunk);
+        }
+        final decoded = jsonDecode(utf8.decode(bytes.takeBytes()));
+        if (decoded is! Map<String, dynamic>) {
+          return const _OpenAiResponse();
+        }
+        return _OpenAiResponse(json: decoded);
+      })().timeout(const Duration(seconds: 120));
     } catch (_) {
       // The service may have accepted the request before the connection failed.
       // The caller must not retry this operation automatically.
