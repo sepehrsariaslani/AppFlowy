@@ -6,6 +6,7 @@ import MobileMainLayout from '@/components/app/MobileMainLayout';
 
 let mockViewId = 'broken-page';
 
+jest.mock('@/components/app/tabs/WorkspacePageTabs', () => ({ WorkspacePageTabs: () => null }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/components/app/app.hooks', () => ({
   useAppViewId: () => mockViewId,

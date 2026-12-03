@@ -2190,6 +2190,9 @@ export interface View {
   /** Whether the page is locked (read-only) for everyone until unlocked. Synced via the folder. */
   is_locked?: boolean;
   last_edited_time?: string;
+  /** Folder attribution IDs may be exact decimal strings on modern clients. */
+  created_by?: string | number | null;
+  last_edited_by?: string | number | null;
   favorited_at?: string;
   /** Server timestamp of this trash entry, distinct from the page's edit time. */
   deleted_at?: string;

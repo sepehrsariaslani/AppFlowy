@@ -1,5 +1,6 @@
-import { IconButton } from '@mui/material';
-import { memo, useMemo, useState } from 'react';
+import { IconButton, useMediaQuery } from '@mui/material';
+import { memo, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { UIVariant, View } from '@/application/types';
 import { ReactComponent as RightIcon } from '@/assets/icons/alt_arrow_right.svg';
@@ -14,87 +15,76 @@ export interface BreadcrumbProps {
   variant?: UIVariant;
 }
 
+function Separator() {
+  return <RightIcon aria-hidden='true' className='h-5 w-5 shrink-0 rtl:rotate-180' />;
+}
+
 export function Breadcrumb({ crumbs, toView, variant }: BreadcrumbProps) {
+  const { t } = useTranslation();
+  const narrow = useMediaQuery('(max-width: 640px)');
   const [openMore, setOpenMore] = useState(false);
-  const renderCrumb = useMemo(() => {
-    const tailCount = getPlatform().isMobile ? 1 : 2;
+  // Hidden workspace containers must not appear in the overflow menu either.
+  const visible = crumbs.filter((crumb) => !crumb.extra?.is_hidden_space && crumb.view_id !== crumb.workspace_id);
+  const pathKey = JSON.stringify(visible.map((crumb) => crumb.view_id));
+  const tailCount = narrow || getPlatform().isMobile ? 1 : 2;
+  const compact = visible.length > tailCount + 1;
+  const lastIndex = visible.length - 1;
 
-    if (crumbs.length > tailCount + 1) {
-      const firstCrumb = crumbs[0];
-      const lastCrumbs = crumbs.slice(-tailCount);
+  useEffect(() => {
+    setOpenMore(false);
+  }, [pathKey, compact]);
 
-      return (
-        <>
-          {firstCrumb.extra?.is_hidden_space ? null : (
-            <div className={'flex min-w-0 items-center gap-2 truncate text-text-primary'}>
-              <BreadcrumbItem variant={variant} toView={toView} crumb={firstCrumb} disableClick={true} />
-              <RightIcon className={'h-5 w-5 shrink-0'} />
-            </div>
-          )}
-          <div className={'flex min-w-0 shrink-0 items-center gap-2 truncate text-text-primary'}>
-            <IconButton
-              onClick={() => {
-                setOpenMore(true);
-              }}
-            >
-              <MoreIcon className={'h-5 w-5 shrink-0'} />
-            </IconButton>
+  if (!visible.length) return null;
 
-            <RightIcon className={'h-5 w-5 shrink-0'} />
-          </div>
-          {lastCrumbs.map((crumb, index) => {
-            const key = `${crumb.view_id}-${index}`;
-
-            return (
-              <div className={'flex min-w-0 items-center gap-2 truncate text-text-primary'} key={key}>
-                <BreadcrumbItem
-                  variant={variant}
-                  toView={toView}
-                  crumb={crumb}
-                  disableClick={index === lastCrumbs.length - 1}
-                />
-                {index === lastCrumbs.length - 1 ? null : <RightIcon className={'h-5 w-5 shrink-0'} />}
-              </div>
-            );
-          })}
-        </>
-      );
-    }
-
-    return crumbs?.map((crumb, index) => {
-      const isLast = index === crumbs.length - 1;
-      const key = `${crumb.view_id}-${index}`;
-
-      if (crumb.extra?.is_hidden_space) {
-        return null;
-      }
-
-      return (
-        <div
-          className={`${isLast ? 'text-text-primary' : 'text-text-secondary'} flex min-w-0 items-center gap-2 truncate`}
-          key={key}
-        >
-          <BreadcrumbItem toView={toView} crumb={crumb} disableClick={isLast} variant={variant} />
-          {!isLast && <RightIcon className={'h-5 w-5 shrink-0'} />}
-        </div>
-      );
-    });
-  }, [crumbs, toView, variant]);
+  const renderItem = (crumb: View, index: number) => (
+    <div
+      className={`${index === lastIndex ? 'text-text-primary' : 'text-text-secondary'} flex min-w-0 items-center gap-2 truncate`}
+      key={crumb.view_id}
+    >
+      <BreadcrumbItem
+        variant={variant}
+        toView={toView}
+        crumb={crumb}
+        disableClick={index === lastIndex}
+        current={index === lastIndex}
+      />
+      {index !== lastIndex && <Separator />}
+    </div>
+  );
 
   return (
-    <div
+    <nav
+      aria-label={t('breadcrumbs.label')}
       data-testid='breadcrumb-navigation'
-      className={'relative flex h-full w-full flex-1 items-center gap-2 overflow-hidden'}
+      className='relative flex h-full w-full flex-1 items-center gap-2 overflow-hidden'
     >
-      {renderCrumb}
-      <BreadcrumbMoreModal
-        open={openMore}
-        onClose={() => setOpenMore(false)}
-        crumbs={crumbs}
-        toView={toView}
-        variant={variant}
-      />
-    </div>
+      {compact ? (
+        <>
+          {renderItem(visible[0], 0)}
+          <div className='flex shrink-0 items-center gap-2 text-text-primary'>
+            <IconButton
+              aria-label={t('breadcrumbs.label')}
+              aria-haspopup='dialog'
+              aria-expanded={openMore}
+              onClick={() => setOpenMore(true)}
+            >
+              <MoreIcon aria-hidden='true' className='h-5 w-5 shrink-0' />
+            </IconButton>
+            <Separator />
+          </div>
+          {visible.slice(-tailCount).map((crumb, index) => renderItem(crumb, visible.length - tailCount + index))}
+        </>
+      ) : visible.map(renderItem)}
+      {compact && (
+        <BreadcrumbMoreModal
+          open={openMore}
+          onClose={() => setOpenMore(false)}
+          crumbs={visible}
+          toView={toView}
+          variant={variant}
+        />
+      )}
+    </nav>
   );
 }
 

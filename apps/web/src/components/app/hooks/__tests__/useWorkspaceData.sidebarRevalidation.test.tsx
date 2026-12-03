@@ -2,7 +2,7 @@ import EventEmitter from 'events';
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { type ReactNode } from 'react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 
 import { APP_EVENTS, ERROR_CODE } from '@/application/constants';
 import { deleteCollabDB } from '@/application/db';
@@ -19,6 +19,7 @@ import { MAX_SIDEBAR_OUTLINE_REVALIDATION_EXPANDED_IDS } from '@/components/app/
 import { AFConfigContext } from '@/components/main/app.hooks';
 
 import { useWorkspaceData } from '../useWorkspaceData';
+import { addPageTab, emptyTabSession, pageTabSessionKey, readTabSession, writeTabSession } from '@/components/app/tabs/pageTabSession';
 
 jest.mock('lodash-es', () => ({
   sortBy: (items: Record<string, unknown>[], key: string) =>
@@ -95,7 +96,8 @@ function createWrapper(
   getWorkspaceId = () => workspaceId,
   getSelectedWorkspaceId = getWorkspaceId,
   currentUserEmail: string | (() => string) = 'current-user@appflowy.io',
-  getUserId = () => 'user-id'
+  getUserId = () => 'user-id',
+  initialEntries?: string[]
 ) {
   const authContext: AuthInternalContextType = {
     currentWorkspaceId: getWorkspaceId(),
@@ -160,7 +162,7 @@ function createWrapper(
           email: typeof currentUserEmail === 'function' ? currentUserEmail() : currentUserEmail,
         },
       }}>
-        <MemoryRouter initialEntries={[window.location.pathname]} future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
+        <MemoryRouter initialEntries={initialEntries ?? [window.location.pathname + window.location.search]} future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
           <AuthInternalContext.Provider value={activeAuthContext}>
             <SyncInternalContext.Provider value={syncContext}>{children}</SyncInternalContext.Provider>
           </AuthInternalContext.Provider>
@@ -2974,7 +2976,133 @@ describe('useWorkspaceData sidebar outline revalidation', () => {
     }
   });
 
+  it.each([
+    ['missing', { code: ERROR_CODE.RECORD_NOT_FOUND }, true],
+    ['forbidden', { code: ERROR_CODE.NOT_HAS_PERMISSION, sourceDomain: 'appflowy.server' }, true],
+    ['temporary', new Error('network unavailable'), false],
+  ])('restores a saved page safely when lookup is %s', async (_label, error, remove) => {
+    const saved = 'aac9c92a-5cee-4bea-a363-390b0492ec38';
+    const fallback = 'aac9c92a-5cee-4bea-a363-390b0492ec39';
+    const previousPath = window.location.href;
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const key = `last_view_id_${workspace}_user-id`;
+
+    window.history.replaceState(null, '', `/app/${workspace}`);
+    localStorage.setItem(key, saved);
+    (ViewService.getOutline as jest.Mock).mockResolvedValue({ outline: [createView(fallback)], folderRid: '1-1' });
+    (ViewService.refresh as jest.Mock).mockRejectedValueOnce(error);
+    try {
+      const { result } = renderHook(() => {
+        const data = useWorkspaceData();
+        return { pathname: useLocation().pathname, status: data.rootNavigationStatus };
+      }, { wrapper: createWrapper(new EventEmitter(), () => workspace) });
+
+      await waitFor(() => {
+        expect(result.current.pathname).toBe(remove ? `/app/${workspace}/${fallback}` : `/app/${workspace}`);
+        if (!remove) expect(result.current.status).toBe('error');
+      });
+      expect(localStorage.getItem(key)).toBe(remove ? null : saved);
+    } finally {
+      localStorage.removeItem(key);
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+
+  it('replaces the workspace root in history and preserves the previous page', async () => {
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const page = 'aac9c92a-5cee-4bea-a363-390b0492ec38';
+    const previousPage = 'aac9c92a-5cee-4bea-a363-390b0492ec39';
+    const root = `/app/${workspace}`;
+    const previous = `${root}/${previousPage}`;
+    const key = `last_view_id_${workspace}_user-id`;
+    localStorage.setItem(key, page);
+    (ViewService.getOutline as jest.Mock).mockResolvedValue({ outline: [createView(page)], folderRid: '1-1' });
+    (ViewService.refresh as jest.Mock).mockResolvedValueOnce(createView(page));
+    try {
+      const { result } = renderHook(() => {
+        useWorkspaceData();
+        return { pathname: useLocation().pathname, search: useLocation().search, navigate: useNavigate() };
+      }, { wrapper: createWrapper(new EventEmitter(), () => workspace, () => workspace,
+        'current-user@appflowy.io', () => 'user-id', [previous, `${root}?setting=AI_APPS&v=stale`]) });
+
+      await waitFor(() => expect(result.current.pathname).toBe(`${root}/${page}`));
+      expect(result.current.search).toBe('?setting=AI_APPS');
+      act(() => result.current.navigate(-1));
+      await waitFor(() => expect(result.current.pathname).toBe(previous));
+      act(() => result.current.navigate(1));
+      await waitFor(() => expect(result.current.pathname).toBe(`${root}/${page}`));
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it('restores another saved tab when the active tab was deleted', async () => {
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const deleted = 'aac9c92a-5cee-4bea-a363-390b0492ec38';
+    const surviving = 'aac9c92a-5cee-4bea-a363-390b0492ec39';
+    const databaseView = 'aac9c92a-5cee-4bea-a363-390b0492ec40';
+    const root = `/app/${workspace}`;
+    const key = pageTabSessionKey('user-id', workspace);
+    const previousPath = window.location.href;
+    window.history.replaceState(null, '', root);
+    writeTabSession('user-id', workspace, addPageTab(
+      addPageTab(emptyTabSession(), 'surviving', { viewId: surviving, databaseViewId: databaseView }),
+      'deleted', { viewId: deleted }
+    ));
+    (ViewService.getOutline as jest.Mock).mockResolvedValue({ outline: [createView(surviving)], folderRid: '1-1' });
+    (ViewService.refresh as jest.Mock)
+      .mockRejectedValueOnce({ code: ERROR_CODE.RECORD_NOT_FOUND, sourceDomain: 'appflowy.server' })
+      .mockResolvedValueOnce(createView(surviving, { layout: ViewLayout.Grid }));
+    try {
+      const { result } = renderHook(() => {
+        useWorkspaceData();
+        const location = useLocation();
+        return { pathname: location.pathname, search: location.search, state: location.state };
+      }, { wrapper: createWrapper(new EventEmitter(), () => workspace) });
+      await waitFor(() => expect(result.current.pathname).toBe(`${root}/${surviving}`));
+      expect(result.current.search).toBe('?v=' + databaseView);
+      expect(result.current.state).toMatchObject({ workspacePageTabId: 'surviving' });
+      expect(readTabSession('user-id', workspace)?.tabs.map((tab) => tab.id)).toEqual(['surviving']);
+    } finally {
+      localStorage.removeItem(key);
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+
+  it('does not replace a page chosen while the saved-page lookup is pending', async () => {
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const saved = 'aac9c92a-5cee-4bea-a363-390b0492ec38';
+    const chosen = 'aac9c92a-5cee-4bea-a363-390b0492ec39';
+    const root = `/app/${workspace}`;
+    const key = `last_view_id_${workspace}_user-id`;
+    const previousPath = window.location.href;
+    const deferred = createDeferred<View>();
+    window.history.replaceState(null, '', root);
+    localStorage.setItem(key, saved);
+    (ViewService.getOutline as jest.Mock).mockResolvedValue({ outline: [createView(chosen)], folderRid: '1-1' });
+    (ViewService.refresh as jest.Mock).mockReturnValueOnce(deferred.promise);
+    try {
+      const { result } = renderHook(() => {
+        useWorkspaceData();
+        return { pathname: useLocation().pathname, navigate: useNavigate() };
+      }, { wrapper: createWrapper(new EventEmitter(), () => workspace) });
+
+      await waitFor(() => expect(ViewService.refresh).toHaveBeenCalledWith(workspace, saved));
+      act(() => result.current.navigate(`${root}/${chosen}`));
+      await waitFor(() => expect(result.current.pathname).toBe(`${root}/${chosen}`));
+      await act(async () => { deferred.resolve(createView(saved)); await deferred.promise; });
+      expect(result.current.pathname).toBe(`${root}/${chosen}`);
+      expect(localStorage.getItem(key)).toBe(saved);
+    } finally {
+      localStorage.removeItem(key);
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+
   it('keeps forced navigation active when a newer background outline request starts', async () => {
+    const workspace = '00000000-0000-4000-8000-000000000001';
+    const previousPath = window.location.href;
+    window.history.replaceState(null, '', `/app/${workspace}`);
     const eventEmitter = new EventEmitter();
     const initialForcedResponse = createDeferred<{ outline: View[]; folderRid: string }>();
     let outlineCalls = 0;
@@ -3004,7 +3132,7 @@ describe('useWorkspaceData sidebar outline revalidation', () => {
         };
       },
       {
-        wrapper: createWrapper(eventEmitter),
+        wrapper: createWrapper(eventEmitter, () => workspace),
       }
     );
 
@@ -3013,7 +3141,7 @@ describe('useWorkspaceData sidebar outline revalidation', () => {
     });
 
     await act(async () => {
-      await result.current.loadOutline?.(workspaceId, false);
+      await result.current.loadOutline?.(workspace, false);
     });
 
     expect(result.current.outline?.[0]?.name).toBe('background outline');
@@ -3028,9 +3156,10 @@ describe('useWorkspaceData sidebar outline revalidation', () => {
     });
 
     await waitFor(() => {
-      expect(result.current.pathname).toBe(`/app/${workspaceId}/forced-view`);
+      expect(result.current.pathname).toBe(`/app/${workspace}/background-view`);
     });
     expect(result.current.outline?.[0]?.name).toBe('background outline');
+    window.history.replaceState(null, '', previousPath);
   });
 
   it('ignores an older same-workspace revalidation after a newer outline load', async () => {

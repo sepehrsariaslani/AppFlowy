@@ -82,7 +82,7 @@ const SEARCH_RESULT_LIMIT = 10;
 const SEARCH_PREVIEW_SIZE = 80;
 const SEARCH_SCORE_THRESHOLD = 0.2;
 
-export async function searchWorkspaceDocuments(workspaceId: string, query: string) {
+export async function searchWorkspaceDocuments(workspaceId: string, query: string, signal?: AbortSignal) {
   const url = `/api/search/${workspaceId}`;
 
   return executeAPIRequest<SearchDocumentResponseItem[]>(() =>
@@ -94,6 +94,7 @@ export async function searchWorkspaceDocuments(workspaceId: string, query: strin
         score: SEARCH_SCORE_THRESHOLD,
       },
       headers: { 'x-request-time': Date.now().toString() },
+      ...(signal ? { signal } : {}),
     })
   );
 }

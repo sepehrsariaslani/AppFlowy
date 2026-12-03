@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -7,7 +7,7 @@ import { Role, View, ViewLayout } from '@/application/types';
 import { isSpaceView } from '@/application/view-utils';
 import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
-import { findView, getOutlineExpands, setOutlineExpands } from '@/components/_shared/outline/utils';
+import { findView, getOutlineExpands, outlineExpansionKey, setOutlineExpands } from '@/components/_shared/outline/utils';
 import DirectoryStructure from '@/components/_shared/skeleton/DirectoryStructure';
 import {
   useAppOutline,
@@ -70,8 +70,21 @@ function collectSubtreeViewIds(rootView: View): string[] {
 }
 
 export function Outline({ width }: { width: number }) {
+  const workspace = useCurrentWorkspaceId();
+  const account = useUserWorkspaceInfo()?.userId;
+  const expansionKey = outlineExpansionKey(account, workspace);
+  // Remount all local state, popovers and requests on a workspace/account change.
+  return <ScopedOutline key={JSON.stringify([account, workspace])} width={width} expansionKey={expansionKey} />;
+}
+
+function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: string }) {
   const outline = useAppOutline();
   const currentWorkspaceId = useCurrentWorkspaceId();
+  const lifetime = useRef(0);
+  useLayoutEffect(() => {
+    lifetime.current += 1;
+    return () => { lifetime.current += 1; };
+  }, []);
   const loadedViewIds = useLoadedViewIds();
   const loadViewChildren = useLoadViewChildren();
   const loadViewChildrenBatch = useLoadViewChildrenBatch();
@@ -141,8 +154,8 @@ export function Outline({ width }: { width: number }) {
   const [loadingRevision, setLoadingRevision] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const loadingViewIds = useMemo(() => loadingViewIdsRef.current, [loadingRevision]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [expandViewIds, setExpandViewIds] = React.useState<string[]>(() => Object.keys(getOutlineExpands()));
-  const [pendingAutoLoadIds, setPendingAutoLoadIds] = useState<string[]>(() => Object.keys(getOutlineExpands()));
+  const [expandViewIds, setExpandViewIds] = React.useState<string[]>(() => Object.keys(getOutlineExpands(expansionKey)));
+  const [pendingAutoLoadIds, setPendingAutoLoadIds] = useState<string[]>(() => Object.keys(getOutlineExpands(expansionKey)));
   const expandViewIdsRef = useRef(expandViewIds);
   const sidebarRevalidationStateRef = useRef(createSidebarOutlineRevalidationScheduleState());
   const rescheduleSidebarRevalidationRef = useRef<() => void>(() => undefined);
@@ -167,6 +180,7 @@ export function Outline({ width }: { width: number }) {
   useEffect(() => {
     const handleExpandPath = ({ workspaceId, ancestorIds }: { workspaceId: string; ancestorIds: string[] }) => {
       if (workspaceId !== currentWorkspaceId) return;
+      ancestorIds.forEach((id) => setOutlineExpands(id, true, expansionKey));
       expandHydratedPath(ancestorIds);
     };
 
@@ -174,7 +188,7 @@ export function Outline({ width }: { width: number }) {
     return () => {
       eventEmitter.off(APP_EVENTS.OUTLINE_EXPAND_PATH, handleExpandPath);
     };
-  }, [currentWorkspaceId, eventEmitter, expandHydratedPath]);
+  }, [currentWorkspaceId, eventEmitter, expandHydratedPath, expansionKey]);
 
   useEffect(() => {
     if (!selectedViewId || !outline || !ensureViewVisibleInOutline) return;
@@ -183,9 +197,11 @@ export function Outline({ width }: { width: number }) {
     if ((navigationHydrationRetryAfterRef.current.get(selectedViewId) ?? 0) > Date.now()) return;
 
     navigationHydrationInFlightRef.current.add(selectedViewId);
+    const generation = lifetime.current;
 
     void ensureViewVisibleInOutline(selectedViewId)
       .then((ancestorIds) => {
+        if (lifetime.current !== generation) return;
         if (ancestorIds.length === 0) {
           // Either the view resolved at the sidebar root (it's now in the
           // outline, so findView short-circuits on the next run) or it could
@@ -196,10 +212,11 @@ export function Outline({ width }: { width: number }) {
         }
 
         navigationHydrationRetryAfterRef.current.delete(selectedViewId);
-        ancestorIds.forEach((id) => setOutlineExpands(id, true));
+        ancestorIds.forEach((id) => setOutlineExpands(id, true, expansionKey));
         expandHydratedPath(ancestorIds);
       })
       .catch((error) => {
+        if (lifetime.current !== generation) return;
         navigationHydrationRetryAfterRef.current.set(selectedViewId, Date.now() + NAVIGATION_HYDRATION_RETRY_DELAY_MS);
         Log.warn('[Outline] [navigation-context] failed to hydrate selected view', {
           viewId: selectedViewId,
@@ -207,28 +224,14 @@ export function Outline({ width }: { width: number }) {
         });
       })
       .finally(() => {
-        navigationHydrationInFlightRef.current.delete(selectedViewId);
+        if (lifetime.current === generation) navigationHydrationInFlightRef.current.delete(selectedViewId);
       });
-  }, [ensureViewVisibleInOutline, expandHydratedPath, outline, selectedViewId]);
+  }, [ensureViewVisibleInOutline, expandHydratedPath, expansionKey, outline, selectedViewId]);
 
   useEffect(() => {
     sidebarRevalidationStateRef.current = createSidebarOutlineRevalidationScheduleState();
     rescheduleSidebarRevalidationRef.current();
   }, [outline]);
-
-  useEffect(() => {
-    const restoredExpandedIds = Object.keys(getOutlineExpands());
-
-    setExpandViewIds(restoredExpandedIds);
-    setPendingAutoLoadIds(restoredExpandedIds);
-    loadingViewIdsRef.current = new Set();
-    navigationHydrationInFlightRef.current = new Set();
-    navigationHydrationRetryAfterRef.current = new Map();
-    autoLoadRetryAfterRef.current = new Map();
-    validatingRestoreIdsRef.current = new Set();
-    validatedExistingRestoreIdsRef.current = new Set();
-    setLoadingRevision((r) => r + 1);
-  }, [currentWorkspaceId]);
 
   useEffect(() => {
     if (!currentWorkspaceId || !revalidateSidebarOutline) return;
@@ -378,9 +381,11 @@ export function Outline({ width }: { width: number }) {
     if (unknownIds.length === 0) return;
 
     unknownIds.forEach((id) => validatingRestoreIdsRef.current.add(id));
+    const generation = lifetime.current;
 
     void loadViewChildrenBatch(unknownIds)
       .then((views) => {
+        if (lifetime.current !== generation) return;
         const existingIds = new Set((views || []).map((view) => view.view_id));
         const staleIds = unknownIds.filter((id) => !existingIds.has(id));
 
@@ -391,7 +396,7 @@ export function Outline({ width }: { width: number }) {
         const staleSet = new Set(staleIds);
 
         staleIds.forEach((id) => {
-          setOutlineExpands(id, false);
+          setOutlineExpands(id, false, expansionKey);
           loadingViewIdsRef.current.delete(id);
           autoLoadRetryAfterRef.current.delete(id);
         });
@@ -412,9 +417,9 @@ export function Outline({ width }: { width: number }) {
         // Keep restored expand ids on transient failures; do not prune.
       })
       .finally(() => {
-        unknownIds.forEach((id) => validatingRestoreIdsRef.current.delete(id));
+        if (lifetime.current === generation) unknownIds.forEach((id) => validatingRestoreIdsRef.current.delete(id));
       });
-  }, [outline, pendingAutoLoadIds, loadViewChildrenBatch]);
+  }, [outline, pendingAutoLoadIds, loadViewChildrenBatch, expansionKey]);
 
   // Drop startup pending ids as soon as they are confirmed loaded.
   useEffect(() => {
@@ -534,10 +539,10 @@ export function Outline({ width }: { width: number }) {
       if (isExpanded) {
         sidebarRevalidationStateRef.current = createSidebarOutlineRevalidationScheduleState();
         rescheduleSidebarRevalidationRef.current();
-        setOutlineExpands(id, true);
+        setOutlineExpands(id, true, expansionKey);
         setExpandViewIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       } else {
-        collapsedSubtreeIds.forEach((viewId) => setOutlineExpands(viewId, false));
+        collapsedSubtreeIds.forEach((viewId) => setOutlineExpands(viewId, false, expansionKey));
         setExpandViewIds((prev) => {
           const next = prev.filter((viewId) => !collapsedSubtreeSet.has(viewId));
 
@@ -578,7 +583,7 @@ export function Outline({ width }: { width: number }) {
         setLoadingRevision((r) => r + 1);
       }
     },
-    [loadViewChildren, loadedViewIds, markViewChildrenStale, outline]
+    [loadViewChildren, loadedViewIds, markViewChildrenStale, outline, expansionKey]
   );
   const { t } = useTranslation();
 
@@ -623,6 +628,7 @@ export function Outline({ width }: { width: number }) {
             <TooltipTrigger asChild>
               <Button
                 data-testid='page-more-actions'
+                aria-label={t('menuAppHeader.moreButtonToolTip')}
                 variant={'ghost'}
                 size={'icon-sm'}
                 onClick={(e) => {
@@ -639,6 +645,7 @@ export function Outline({ width }: { width: number }) {
               <TooltipTrigger asChild>
                 <Button
                   data-testid='inline-add-page'
+                  aria-label={t('menuAppHeader.addPageTooltip')}
                   variant={'ghost'}
                   size={'icon-sm'}
                   onClick={(e) => {
@@ -681,7 +688,8 @@ export function Outline({ width }: { width: number }) {
             <DirectoryStructure />
           </div>
         ) : (
-          visibleSpaces.map((view) => (
+          <div data-sidebar-keyboard-tree className='flex w-full flex-col'>
+          {visibleSpaces.map((view) => (
             <SpaceItem
               view={view}
               key={view.view_id}
@@ -696,7 +704,8 @@ export function Outline({ width }: { width: number }) {
               dragInstanceId={spaceDragInstanceId}
               pageTreeScopeId={pageTreeScopeId}
             />
-          ))
+          ))}
+          </div>
         )}
       </div>
       {menuProps &&
