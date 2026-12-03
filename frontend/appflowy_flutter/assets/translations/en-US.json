@@ -4031,6 +4031,7 @@
     }
   },
   "autoUpdate": {
+    "dismissUpdate": "Dismiss update notification",
     "criticalUpdateTitle": "Update required to continue",
     "criticalUpdateDescription": "We've made improvements to enhance your experience! Please update from {currentVersion} to {newVersion} to keep using the app.",
     "criticalUpdateButton": "Update",

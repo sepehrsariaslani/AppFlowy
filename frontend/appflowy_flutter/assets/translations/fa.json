@@ -11,6 +11,15 @@
     "pinTab": "پین کردن تب",
     "unpinTab": "برداشتن پین تب"
   },
+  "template": {
+    "label": "قالب‌ها"
+  },
+  "autoUpdate": {
+    "dismissUpdate": "بستن اعلان به‌روزرسانی",
+    "bannerUpdateTitle": "نسخهٔ جدید در دسترس است",
+    "bannerUpdateDescription": "برای دریافت قابلیت‌ها و اصلاحات جدید، برنامه را به‌روزرسانی کنید.",
+    "settingsUpdateButton": "به‌روزرسانی"
+  },
   "notionUi": {
     "sharedSectionEmptyTitle": "هنوز صفحه‌ای با شما به اشتراک گذاشته نشده است",
     "sharedSectionEmptyDescription": "صفحه‌هایی که با شما به اشتراک گذاشته می‌شوند، اینجا نمایش داده خواهند شد.",
@@ -1530,6 +1539,7 @@
     }
   },
   "grid": {
+    "calculate": "محاسبه",
     "deleteView": "آیا مطمئن هستید که می خواهید این نما را حذف کنید؟",
     "createView": "جدید",
     "settings": {

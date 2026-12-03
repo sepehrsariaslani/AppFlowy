@@ -75,8 +75,8 @@ function insertValidatedBlocks(
     if (!beforeId) return false;
     const root = getSharedRoot(editor);
     const anchor = getBlock(beforeId, root);
-    const parent = anchor && getBlock(anchor.get(YjsEditorKey.block_parent), root);
-    const siblings = parent && getChildrenArray(parent.get(YjsEditorKey.block_children), root);
+    const anchorParent = anchor && getBlock(anchor.get(YjsEditorKey.block_parent), root);
+    const siblings = anchorParent && getChildrenArray(anchorParent.get(YjsEditorKey.block_children), root);
     if (!siblings || !siblings.toArray().includes(beforeId)) return false;
     // Match Slate's default `insertFragment`: a paste over an expanded
     // selection replaces it.
