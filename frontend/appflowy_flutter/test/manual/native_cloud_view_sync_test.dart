@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
+
 import 'package:appflowy/core/notification/folder_notification.dart';
 import 'package:appflowy/env/backend_env.dart';
 import 'package:appflowy/env/cloud_env.dart';
@@ -279,6 +282,24 @@ void main() {
           greaterThan(0),
           reason: 'socket open before sign out',
         );
+        final created = await ViewBackendService.createView(
+          layoutType: ViewLayoutPB.Document,
+          parentViewId: workspace,
+          name: 'P05 disposable document $runId',
+        );
+        expect(created.isSuccess, isTrue, reason: 'create isolated document');
+        final documentId = created.fold((value) => value.id, (_) => '');
+        final docs = DocumentService();
+        final opened = await docs.openDocument(documentId: documentId);
+        expect(opened.isSuccess, isTrue, reason: 'open isolated document');
+        final document = opened.fold(
+          (value) => value,
+          (_) => throw StateError('Document unavailable'),
+        );
+        final textId = document.blocks.values
+            .firstWhere((b) => b.externalId.isNotEmpty)
+            .externalId;
+        await Future<void>.delayed(const Duration(seconds: 20));
         await setSocketBlocked(true);
         var disconnected = false;
         for (var attempt = 0; attempt < 50; attempt++) {
@@ -290,6 +311,36 @@ void main() {
         }
         expect(disconnected, isTrue, reason: 'test proxy blocks websocket');
 
+        final offlineText = 'P05 offline document $runId';
+        final probeFile = File('${session.path}/document-probe.json');
+        await probeFile.create(exclusive: true);
+        await probeFile.writeAsString(
+          jsonEncode({
+            'document': documentId,
+            'text': textId,
+            'value': offlineText,
+          }),
+        );
+        debugPrint('Document probe: ${probeFile.path}');
+        expect(
+          (await docs.updateExternalText(
+            documentId: documentId,
+            textId: textId,
+            delta: jsonEncode([
+              {'insert': offlineText},
+            ]),
+          ))
+              .isSuccess,
+          isTrue,
+        );
+        final docOffline = await docs.getDocument(documentId: documentId);
+        expect(
+          docOffline
+              .fold((d) => d.meta.textMap[textId] ?? '', (_) => '')
+              .contains(offlineText),
+          isTrue,
+          reason: 'document text saved locally offline',
+        );
         final offlineName = 'P05 offline $runId';
         expect(
           (await ViewBackendService.updateView(
@@ -384,6 +435,19 @@ void main() {
           recoveredName,
           offlineName,
           reason: 'unsent local metadata survives sign out and re-login',
+        );
+        final reopenedDoc = await docs.openDocument(documentId: documentId);
+        expect(
+          reopenedDoc.isSuccess,
+          isTrue,
+          reason: 'document opens after login',
+        );
+        expect(
+          reopenedDoc
+              .fold((d) => d.meta.textMap[textId] ?? '', (_) => '')
+              .contains(offlineText),
+          isTrue,
+          reason: 'offline document text survives login',
         );
         var reopened = false;
         for (var attempt = 0; attempt < 150; attempt++) {

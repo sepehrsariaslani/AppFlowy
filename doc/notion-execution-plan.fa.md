@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.06/09 — آزمون محتوای سند آفلاین (۲۰۲۶-۱۲-۰۴)
+
+- `native_cloud_view_sync_test.dart` در حساب ساختگی یک Document تازه می‌سازد، WebSocket proxy اختصاصی را قطع می‌کند و متن یک بلوک را ویرایش می‌کند. پس از خروج و ورود مجدد متن از همان data directory خوانده شد. آزمون `native_cloud_document_reader_test.dart` با session و data directory تازه و همان حساب، سند و متن را از Cloud آزمایشی خواند. هر دو اجرا موفق بودند؛ این اثبات یک ویرایش متن سند و یک نشست مستقل است، نه همهٔ عملیات و داده‌ها.
+- تست اول با setup و دستور ثبت‌شده در بخش بعد اجرا شد (`00:58 +1: All tests passed`) و مسیر فایل `Document probe` را در خروجی می‌دهد. سپس با همان متغیرهای محیطی و با افزودن `APPFLOWY_NATIVE_CLOUD_DOCUMENT_PROBE=<مسیر خروجی Document probe>`، دستور `flutter test --no-pub --concurrency=1 test/manual/native_cloud_document_reader_test.dart --reporter expanded` در checkout جدا اجرا شد (`00:00 +1: All tests passed`). `dart analyze` هر دو فایل بدون مورد بود. dylib همان build debug پیشین است؛ بیلد رسمی macOS اجرا نشد.
+- باز: آزمون محتوای Database و وضعیت ACK/قطع برق، conflict و مجوز؛ همچنین مسیر `DocumentManager::create_document_instance` در خطای `invalid_data` سند محلی را حذف می‌کند و پیش از اصلاح باید سناریوی خطا، بازیابی و سازگاری آن با sync بررسی شود. گام بعد: بازتولید ایمن این حذف روی دادهٔ ساختگی و جلوگیری از ازبین‌رفتن دادهٔ ارسال‌نشده، سپس تست Database با دو نشست مستقل. سرویس تجاری و P05 باز هستند.
+
 ## P05.06/09 — حفظ و همگام‌سازی ویرایش آفلاین پس از خروج (۲۰۲۶-۱۲-۰۴)
 
 - آزمون پیش از اصلاح یک تغییر نام محلی را هنگام قطع WebSocket نشان می‌داد، اما پس از خروج و ورود دوباره مقدار قدیمی Cloud جای آن را می‌گرفت. علت این بود که ورود با وجود وجود Folder محلی، ساختار را فقط از snapshot سرور می‌ساخت.
