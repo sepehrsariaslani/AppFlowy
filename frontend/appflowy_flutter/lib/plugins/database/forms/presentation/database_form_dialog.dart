@@ -17,6 +17,8 @@ import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart
 import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
 import 'package:appflowy/plugins/database/forms/presentation/form_response_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
@@ -31,6 +33,9 @@ import 'package:appflowy/util/xfile_ext.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
+import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
+import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -90,10 +95,22 @@ Future<void> showDatabaseFormDialog(
   BuildContext context,
   DatabaseController controller,
 ) async {
-  await showDatabaseFeatureDialog<void>(
+  final navigation = context.read<ActionNavigationBloc?>();
+  final created = await showDatabaseFeatureDialog<ViewPB>(
     context: context,
     builder: (_) => DatabaseFormDialog(controller: controller),
   );
+  if (created == null || !context.mounted) return;
+  if (navigation != null && !navigation.isClosed) {
+    navigation.add(ActionNavigationEvent.performAction(
+      action: NavigationAction(objectId: created.id),
+      showErrorToast: true,
+    ));
+  } else {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text('databaseForm.standaloneCreated'.tr()),
+    ));
+  }
 }
 
 class DatabaseFormDialog extends StatefulWidget {
@@ -102,11 +119,14 @@ class DatabaseFormDialog extends StatefulWidget {
     required this.controller,
     this.previewConfiguration,
     this.previewCoverBytes,
+    this.onShowTable,
   });
 
   final DatabaseController controller;
   final Map<String, dynamic>? previewConfiguration;
   final Uint8List? previewCoverBytes;
+  /// When present, render in a page instead of opening a nested dialog.
+  final VoidCallback? onShowTable;
 
   @override
   State<DatabaseFormDialog> createState() => _DatabaseFormDialogState();
@@ -225,7 +245,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   void initState() {
     super.initState();
     _pendingFormCoverBytes = widget.previewCoverBytes;
-    _titleController.text = 'databaseForm.defaultTitle'.tr();
+    _titleController.text = widget.onShowTable != null && widget.controller.view.name.trim().isNotEmpty
+        ? widget.controller.view.name
+        : 'databaseForm.defaultTitle'.tr();
     _successTitleController.text = 'databaseForm.defaultSuccessTitle'.tr();
     _successMessageController.text = 'databaseForm.defaultSuccess'.tr();
     _setDefaultFieldOptions();
@@ -415,21 +437,50 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final content = _isLoading
+        ? const Center(child: CircularProgressIndicator.adaptive())
+        : _loadFailed
+            ? _buildLoadFailure(context)
+            : _buildDialogContent(context);
     return PopScope(
       canPop: !_isSaving && !_isSubmitting && !_isRecordingReceipt,
-      child: Dialog(
-        insetPadding: const EdgeInsets.all(12),
-        child: SizedBox(
-          width: (size.width - 24).clamp(0, 680).toDouble(),
-          height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator.adaptive())
-              : _loadFailed
-                  ? _buildLoadFailure(context)
-                  : _buildDialogContent(context),
-        ),
-      ),
+      child: widget.onShowTable != null
+          ? Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: content,
+            )
+          : Dialog(
+              insetPadding: const EdgeInsets.all(12),
+              child: SizedBox(
+                width: (size.width - 24).clamp(0, 680).toDouble(),
+                height: (size.height - keyboardHeight - 24).clamp(1, 820).toDouble(),
+                child: content,
+              ),
+            ),
     );
+  }
+
+  void _closeForm() {
+    if (_isSaving || _isSubmitting || _isRecordingReceipt) return;
+    final showTable = widget.onShowTable;
+    if (showTable != null) {
+      showTable();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  String get _closeFormLabel => widget.onShowTable != null
+      ? 'databaseForm.standaloneTable'.tr()
+      : 'databaseForm.close'.tr();
+
+  Future<void> _createStandalone() async {
+    if (_isPreview || _isSaving || _isSubmitting || _submissionOutcomeUnresolved) return;
+    final created = await showDatabaseFeatureDialog<ViewPB>(
+      context: context,
+      builder: (_) => CreateStandaloneFormDialog(sourceViewId: widget.controller.viewId),
+    );
+    if (created != null && mounted) Navigator.of(context).pop(created);
   }
 
   Widget _buildLoadFailure(BuildContext context) {
@@ -458,8 +509,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               child: Text('databaseForm.retryLoad'.tr()),
             ),
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text('databaseForm.close'.tr()),
+              onPressed: _closeForm,
+              child: Text(_closeFormLabel),
             ),
           ],
         ),
@@ -488,6 +539,14 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              if (!_isPreview && widget.onShowTable == null &&
+                  !isStandaloneFormView(widget.controller.view))
+                IconButton(
+                  tooltip: 'databaseForm.createStandalone'.tr(),
+                  onPressed: _isSaving || _isSubmitting || _submissionOutcomeUnresolved
+                      ? null : _createStandalone,
+                  icon: const Icon(Icons.post_add_outlined),
+                ),
               if (_isEditing && !_isPreview)
                 IconButton(
                   tooltip: 'databaseForm.preview'.tr(),
@@ -519,11 +578,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                   icon: const Icon(Icons.edit_outlined),
                 ),
               IconButton(
-                tooltip: 'databaseForm.close'.tr(),
-                onPressed: _isSaving || _isSubmitting
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
+                tooltip: _closeFormLabel,
+                onPressed: _isSaving || _isSubmitting ? null : _closeForm,
+                icon: Icon(widget.onShowTable != null ? Icons.table_chart_outlined : Icons.close),
               ),
             ],
           ),
@@ -560,10 +617,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
               TextButton(
                 onPressed: _isSaving || _isSubmitting
                       ? null
-                      : () => Navigator.of(context).pop(),
-                child: Text(
-                  _isPreview ? 'databaseForm.close'.tr() : 'cancel'.tr(),
-                ),
+                      : _closeForm,
+                child: Text(widget.onShowTable != null || _isPreview
+                    ? _closeFormLabel : 'cancel'.tr()),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -3305,8 +3361,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 16),
           child: FilledButton(
-            onPressed: _isRecordingReceipt ? null : () => Navigator.of(context).pop(),
-            child: Text('databaseForm.close'.tr()),
+            onPressed: _isRecordingReceipt ? null : _closeForm,
+            child: Text(_closeFormLabel),
           ),
         ),
       ],

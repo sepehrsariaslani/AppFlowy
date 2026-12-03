@@ -3143,6 +3143,16 @@
     }
   },
   "databaseForm": {
+    "createStandalone": "Create standalone form",
+    "standaloneName": "New form name",
+    "standaloneNameRequired": "Enter a form name (up to 200 characters).",
+    "standaloneCreateDescription": "Creates a form page with its own database alongside the current database. No fields or responses are copied from the current database. To add questions, configure the new database properties in its table.",
+    "standaloneCreated": "The standalone form was created in the page list.",
+    "standaloneParentUnavailable": "Cannot create a form here. The database must be inside an editable document or space, and page creation access must be verified.",
+    "standaloneOutcomeUnknown": "The form creation result could not be verified. Check the page list before retrying; the form may have been created.",
+    "standaloneUnavailable": "The standalone form could not be loaded or read/write access could not be verified.",
+    "standaloneTable": "Form data table",
+    "standaloneOpenForm": "Back to form",
     "questionAnalysis": "Question and response analysis",
     "questionReportScope": "Current cell values for visible questions in the current form, not historical answers. Empty cells may be conditional or unanswered. Relations and attachments are counts only; cell dates are ISO and CSV submission timestamps use UTC. Search filters the list only; export includes all tracked rows in the selected scope.",
     "populatedCells": "Cells with a value",

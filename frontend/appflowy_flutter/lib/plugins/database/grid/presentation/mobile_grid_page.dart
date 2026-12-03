@@ -7,6 +7,8 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/presentation/standalone_form_page.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/chart_page.dart';
 import 'package:appflowy/plugins/database/grid/presentation/dashboard_page.dart';
@@ -49,6 +51,21 @@ class MobileGridTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
     bool shrinkWrap,
     String? initialRowId,
   ) {
+    if (isStandaloneFormView(view)) {
+      return StandaloneFormPage(
+        key: _makeValueKey(controller),
+        view: view,
+        controller: controller,
+        shrinkWrap: shrinkWrap,
+        initialRowId: initialRowId,
+        tableBuilder: (_) => MobileGridPage(
+          view: view,
+          databaseController: controller,
+          initialRowId: initialRowId,
+          shrinkWrap: shrinkWrap,
+        ),
+      );
+    }
     if (isDashboardDatabaseView(view)) {
       return DashboardPage(
         key: _makeValueKey(controller),
