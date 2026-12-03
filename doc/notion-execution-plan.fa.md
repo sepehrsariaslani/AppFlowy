@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P04.01 — حفاظت خواندن گروهی و دامنهٔ snapshot
+
+- مسیر واقعی `CollabStoreImpl::batch_get_collab` قبلاً uid را نادیده می‌گرفت؛ اکنون عضویت و Action::Read و دامنهٔ object را قبل از خواندن و مجدداً پیش از بازگرداندن دادهٔ موفق بررسی می‌کند. خطا به نتیجهٔ همان object تبدیل می‌شود؛ نوع‌های متعارض برای یک OID و پاسخ ناقص batch رد می‌شوند. همین بررسی در خواندن تک‌موردی user انجام می‌شود، حتی برای object تازه که هنوز snapshot ندارد. مسیر realtime manager نیز برای object بدون ردیف دیگر اجازهٔ پیش‌فرض Read/Write نمی‌دهد. بررسی مجدد revoke یک fence اتمیک نیست و Casbin فعلی فقط workspace را بررسی می‌کند؛ ACL سطح صفحه و قفل List بازند.
+- cache قدیمی Redis فقط OID دارد و revision/workspace/type/deletion را اثبات نمی‌کند؛ خواندن snapshot تک‌موردی و گروهی به selector مشترک disk منتقل شد (batch با ۱۶ I/O هم‌زمان). دادهٔ cache همچنان در مسیرهای قدیمی نوشته می‌شود ولی این خوانندگان از آن استفاده نمی‌کنند. هزینهٔ DB/S3 ممکن است بیشتر شود؛ cache revision-aware و اندازه‌گیری performance بازند. scoped miss از نوع اشتباه یا object متعلق به workspace دیگر به‌عنوان object تازه برای replay پذیرفته نمی‌شود.
+- فایل‌های `collab_cache.rs`، `disk_cache.rs`، `collab_store.rs` و `collab_manager.rs` و دو آزمون واقعی API در `tests/collab/storage_test.rs` تغییر کردند. آزمون‌های cross-workspace/nonmember و type conflict افزوده شدند؛ اجرا نشده‌اند. بررسی ایستا، شمار CSV و اتصال به endpoint موجود انجام شد. تست/بیلد، rustfmt، checkout محلی و سرور در دسترس نبودند؛ دستور بعدی: `cargo test batch_read_rejects_` در Cloud legacy.
+- قدم بعد: ACL سطح صفحه، append با anchor معتبر، recovery و import revision-aware و retention؛ flag آزمایشی خاموش و List ناقص بماند.
+
 ## P04.01 — اتصال نسل به enrollment صریح Workspace
 
 - migration `20261203000400_workspace_replay_anchor.sql` جدول generation، first cursor، high-water کامل و baseline_reference در سطح workspace می‌سازد. هیچ backfill یا enrollment خودکار وجود ندارد؛ مسیر آزمایشی full read و saver بدون ردیف تأییدشده رد می‌شوند. حتی object بدون coverage قبلی باید با generation، first و high-water فضای کاری تطبیق داشته باشد. snapshot CAS، افزایش high-water و object coverage در همان transaction هستند؛ تغییر نسل، first یا عقب‌رفت مرز workspace حتی در رقابت objectهای متفاوت رد می‌شود.

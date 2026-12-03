@@ -460,8 +460,13 @@ impl CollabDiskCache {
           return Ok(record);
         },
         Err(Error::RowNotFound) => {
+          // A scoped miss may be a foreign object or a type mismatch.
+          // Only a genuinely missing identity may fall back to stream replay.
+          if self.is_exist(workspace_id, &query.object_id).await? {
+            return Err(AppError::InvalidRequest("Collab type or storage scope changed".to_string()));
+          }
           return Err(AppError::RecordNotFound(format!(
-            "Can't find the row for query: {:?}", query
+            "Collab not found for object_id: {}", query.object_id
           )));
         },
         Err(Error::PoolTimedOut) if attempts < MAX_ATTEMPTS - 1 => {

@@ -97,6 +97,15 @@ impl CollabStoreImpl {
     Ok(())
   }
 
+  async fn enforce_read_scope(
+    &self, workspace_id: &Uuid, uid: &i64, object_id: &Uuid,
+  ) -> AppResult<()> {
+    // Require membership even for stream-only objects not yet persisted.
+    self.workspace_access_control.enforce_action(uid, workspace_id, Action::Read).await?;
+    self.cache.is_exist(workspace_id, object_id).await?;
+    self.access_control.enforce_action(workspace_id, uid, object_id, Action::Read).await
+  }
+
   pub fn metrics(&self) -> &CollabMetrics {
     self.cache.metrics()
   }
@@ -311,46 +320,75 @@ impl CollabStore for CollabStoreImpl {
     object_id: &Uuid,
     collab_type: CollabType,
   ) -> AppResult<TimestampedEncodedCollab> {
-    if let GetCollabOrigin::User { uid } = origin {
-      // Check if the user has enough permissions to access the collab
-      trace!(
-        "enforce read collab for user: {}, object_id: {}",
-        uid,
-        object_id
-      );
-      let collab_exists = self.cache.is_exist(workspace_id, object_id).await?;
-      if collab_exists {
-        self
-          .access_control
-          .enforce_action(workspace_id, &uid, object_id, Action::Read)
-          .await?;
-      }
+    let uid = match origin {
+      GetCollabOrigin::User { uid } => Some(uid),
+      GetCollabOrigin::Server => None,
+    };
+    if let Some(uid) = uid {
+      self.enforce_read_scope(workspace_id, &uid, object_id).await?;
     }
-
-    self
-      .cache
-      .get_full_collab(
-        workspace_id,
-        QueryCollab::new(*object_id, collab_type),
-        None,
-        EncoderVersion::V1,
-      )
-      .await
+    let result = self.cache.get_full_collab(
+      workspace_id, QueryCollab::new(*object_id, collab_type), None, EncoderVersion::V1,
+    ).await?;
+    // Recheck before returning bytes if permissions changed during disk or
+    // stream I/O. This is not a transaction-level revocation fence.
+    if let Some(uid) = uid {
+      self.enforce_read_scope(workspace_id, &uid, object_id).await?;
+    }
+    Ok(result)
   }
 
   async fn batch_get_collab(
     &self,
-    _uid: &i64,
+    uid: &i64,
     workspace_id: Uuid,
     queries: Vec<QueryCollab>,
   ) -> HashMap<Uuid, QueryCollabResult> {
-    if queries.is_empty() {
-      return HashMap::new();
+    let mut results = HashMap::new();
+    let mut unique = HashMap::new();
+    for query in queries {
+      let oid = query.object_id;
+      if let Some(previous) = unique.insert(oid, query.collab_type) {
+        if previous != query.collab_type {
+          results.insert(oid, QueryCollabResult::Failed {
+            error: "Conflicting collab types in batch request".to_string(),
+          });
+        }
+      }
     }
-    self
-      .cache
-      .batch_get_full_collab(&workspace_id, queries, None, EncoderVersion::V1)
-      .await
+    let mut authorized = Vec::new();
+    for (oid, collab_type) in unique {
+      if results.contains_key(&oid) {
+        continue;
+      }
+      match self.enforce_read_scope(&workspace_id, uid, &oid).await {
+        Ok(()) => authorized.push(QueryCollab::new(oid, collab_type)),
+        Err(err) => {
+          results.insert(oid, QueryCollabResult::Failed { error: err.to_string() });
+        },
+      }
+    }
+    if authorized.is_empty() {
+      return results;
+    }
+    let mut returned = self.cache.batch_get_full_collab(
+      &workspace_id, authorized.clone(), None, EncoderVersion::V1,
+    ).await;
+    for query in authorized {
+      let oid = query.object_id;
+      let value = match returned.remove(&oid) {
+        Some(QueryCollabResult::Success { encode_collab_v1 }) => {
+          match self.enforce_read_scope(&workspace_id, uid, &oid).await {
+            Ok(()) => QueryCollabResult::Success { encode_collab_v1 },
+            Err(err) => QueryCollabResult::Failed { error: err.to_string() },
+          }
+        },
+        Some(QueryCollabResult::Failed { error }) => QueryCollabResult::Failed { error },
+        None => QueryCollabResult::Failed { error: "Missing batch read result".to_string() },
+      };
+      results.insert(oid, value);
+    }
+    results
   }
 
   async fn delete_collab(&self, workspace_id: &Uuid, uid: &i64, object_id: &Uuid) -> AppResult<()> {
