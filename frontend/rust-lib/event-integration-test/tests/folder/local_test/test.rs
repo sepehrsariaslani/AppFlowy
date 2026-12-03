@@ -2,7 +2,8 @@ use event_integration_test::event_builder::EventBuilder;
 use event_integration_test::EventIntegrationTest;
 use flowy_folder::entities::icon::{UpdateViewIconPayloadPB, ViewIconPB, ViewIconTypePB};
 use flowy_folder::entities::*;
-use flowy_user::errors::ErrorCode;
+use flowy_folder::event_map::FolderEvent;
+use flowy_user::errors::{ErrorCode, FlowyError};
 
 // #[tokio::test]
 // async fn open_workspace_event_test() {
@@ -65,6 +66,130 @@ async fn update_view_event_with_name_test() {
 
   let view = test.get_view(&view.id).await;
   assert_eq!(view.name, "My second view");
+}
+
+#[tokio::test]
+async fn conditional_view_extra_update_accepts_matching_snapshot() {
+  let test = EventIntegrationTest::new_anon().await;
+  let current_workspace = test.get_current_workspace().await;
+  let view = test
+    .create_view(&current_workspace.id, "Conditional metadata".to_string())
+    .await;
+  let expected_extra = view.extra.clone();
+  let updated_extra = r#"{"databaseFormulaFields":{"calc":"1 + 1"}}"#;
+
+  let error =
+    update_view_extra_if_unchanged(test.clone(), &view.id, &expected_extra, updated_extra).await;
+
+  assert!(
+    error.is_none(),
+    "matching metadata snapshot should be accepted"
+  );
+  assert_eq!(
+    test.get_view(&view.id).await.extra.as_deref(),
+    Some(updated_extra)
+  );
+}
+
+#[tokio::test]
+async fn conditional_view_extra_update_rejects_stale_snapshot_without_overwrite() {
+  let test = EventIntegrationTest::new_anon().await;
+  let current_workspace = test.get_current_workspace().await;
+  let view = test
+    .create_view(&current_workspace.id, "Conditional metadata".to_string())
+    .await;
+  let stale_extra = view.extra.clone();
+  let winning_extra = r#"{"databaseFormulaFields":{"calc":"1 + 1"}}"#;
+  let losing_extra = r#"{"databaseFormulaFields":{"calc":"2 + 2"}}"#;
+
+  let first_error =
+    update_view_extra_if_unchanged(test.clone(), &view.id, &stale_extra, winning_extra).await;
+  assert!(
+    first_error.is_none(),
+    "first matching update should succeed"
+  );
+
+  let stale_error =
+    update_view_extra_if_unchanged(test.clone(), &view.id, &stale_extra, losing_extra)
+      .await
+      .expect("a stale metadata snapshot must be rejected");
+
+  assert_eq!(stale_error.code, ErrorCode::Conflict);
+  assert_eq!(
+    test.get_view(&view.id).await.extra.as_deref(),
+    Some(winning_extra)
+  );
+}
+
+#[tokio::test]
+async fn concurrent_conditional_view_extra_updates_have_one_winner() {
+  let test = EventIntegrationTest::new_anon().await;
+  let current_workspace = test.get_current_workspace().await;
+  let view = test
+    .create_view(&current_workspace.id, "Concurrent metadata".to_string())
+    .await;
+  let expected_extra = view.extra.clone();
+  let first_extra = r#"{"databaseFormulaFields":{"calc":"1 + 1"}}"#;
+  let second_extra = r#"{"databaseFormulaFields":{"calc":"2 + 2"}}"#;
+
+  let (first_result, second_result) = tokio::join!(
+    update_view_extra_if_unchanged(test.clone(), &view.id, &expected_extra, first_extra,),
+    update_view_extra_if_unchanged(test.clone(), &view.id, &expected_extra, second_extra,),
+  );
+
+  match (first_result, second_result) {
+    (None, Some(error)) | (Some(error), None) => {
+      assert_eq!(error.code, ErrorCode::Conflict);
+    },
+    _ => panic!("exactly one update with the shared snapshot must win"),
+  }
+
+  let persisted = test.get_view(&view.id).await.extra;
+  assert!(
+    persisted.as_deref() == Some(first_extra) || persisted.as_deref() == Some(second_extra),
+    "the winning update must remain intact"
+  );
+}
+
+#[tokio::test]
+async fn unconditional_view_update_rejects_a_cas_precondition() {
+  let test = EventIntegrationTest::new_anon().await;
+  let current_workspace = test.get_current_workspace().await;
+  let view = test
+    .create_view(&current_workspace.id, "Conditional metadata".to_string())
+    .await;
+
+  let error = test
+    .update_view(UpdateViewPayloadPB {
+      view_id: view.id.clone(),
+      extra: Some(r#"{"databaseFormulaFields":{"calc":"1 + 1"}}"#.to_string()),
+      expected_extra: Some(view.extra.clone().unwrap_or_default()),
+      ..Default::default()
+    })
+    .await
+    .expect("the unconditional event must not ignore a CAS precondition");
+
+  assert_eq!(error.code, ErrorCode::InvalidParams);
+  assert_eq!(test.get_view(&view.id).await.extra, view.extra);
+}
+
+async fn update_view_extra_if_unchanged(
+  test: EventIntegrationTest,
+  view_id: &str,
+  expected_extra: &Option<String>,
+  extra: &str,
+) -> Option<FlowyError> {
+  EventBuilder::new(test)
+    .event(FolderEvent::UpdateViewExtraIfUnchanged)
+    .payload(UpdateViewPayloadPB {
+      view_id: view_id.to_string(),
+      extra: Some(extra.to_string()),
+      expected_extra: Some(expected_extra.clone().unwrap_or_default()),
+      ..Default::default()
+    })
+    .async_send()
+    .await
+    .error()
 }
 
 #[tokio::test]
@@ -546,6 +671,12 @@ async fn move_nested_view_rejects_cycle_and_wrong_sibling() {
     assert_eq!(test.get_view(&parent.id).await.parent_view_id, workspace.id);
   }
 
-  move_folder_nested_view(test.clone(), child.id.clone(), other.id.clone(), Some(sibling.id)).await;
+  move_folder_nested_view(
+    test.clone(),
+    child.id.clone(),
+    other.id.clone(),
+    Some(sibling.id),
+  )
+  .await;
   assert_eq!(test.get_view(&child.id).await.parent_view_id, other.id);
 }

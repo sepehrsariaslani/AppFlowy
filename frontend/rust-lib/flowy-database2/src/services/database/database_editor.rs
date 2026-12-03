@@ -911,7 +911,7 @@ impl DatabaseEditor {
           continue;
         };
         let field_type = FieldType::from(field.field_type);
-        let field_type_value: u8 = field_type.into();
+        let field_type_value = field_type as u8;
         let data = get_cell_protobuf(cell, field, Some(self.cell_cache.clone())).to_vec();
         field_id.hash(&mut revision);
         field_type_value.hash(&mut revision);
@@ -1431,7 +1431,9 @@ impl DatabaseEditor {
       let expected: Vec<_> = changes.iter().map(|(id, action, _)| (id.clone(), action.clone())).collect();
       database.update_row(row_id.clone(), |row_update| {
         row_update.set_last_modified(timestamp()).update_cells(|cells| {
-          for (id, _, cell) in changes { cells.insert(&id, cell); }
+          let _ = changes
+            .into_iter()
+            .fold(cells, |cells, (id, _, cell)| cells.insert(&id, cell));
         });
       }).await;
       let mut status = RunStatus::Accepted;

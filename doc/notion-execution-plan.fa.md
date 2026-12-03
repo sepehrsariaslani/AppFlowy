@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.05 — آزمون رویداد CAS در backend محلی (۲۰۲۶-۱۲-۰۳)
+
+- چهار آزمون یکپارچه در `frontend/rust-lib/event-integration-test/tests/folder/local_test/test.rs` از رویداد واقعی `UpdateViewExtraIfUnchanged` استفاده می‌کنند: snapshot برابر پذیرفته می‌شود، snapshot کهنه با `Conflict` رد می‌شود، در دو درخواست هم‌زمان دقیقاً یک درخواست برنده می‌شود و مقدار برنده حفظ می‌گردد؛ رویداد عادی `UpdateView` نیز precondition را نادیده نمی‌گیرد و رد می‌شود.
+- موانع کامپایل مسیر تست در `flowy-storage/src/manager.rs`، `flowy-database2/src/entities/row_entities.rs`، `flowy-database2/src/services/database/database_editor.rs` و `flowy-folder/src/manager.rs` اصلاح شدند: import ماکرو/سلول، مقدار wire type، مصرف builder سلول‌ها و تبدیل شناسهٔ workspace. فرمان `cargo test -p event-integration-test --test main folder::local_test::test:: -- --nocapture` اجرا شد: ۱۷ موفق، صفر شکست. هشدارهای قبلی unused import و dead code باقی‌اند؛ `git diff --check` پاک است.
+- این تست مسیر event و قفل محلی `FolderManager` را تأیید می‌کند، نه CAS میان دستگاه‌ها یا چند replica Cloud؛ کامنت backend هم این مرز را تصریح می‌کند. بیلد برنامه اجرا نشد و P05 باز است. قدم بعد: تعریف و آزمون قرارداد CAS در مسیر sync/Cloud با دو replica و ACL هم‌زمان، یا ثبت محدودیت backend در gap register اگر سرور قابل تغییر/اجرا در این مخزن نیست.
+
 ## P05.04 — آزمون مسیر واقعی ذخیرهٔ Formula و Rollup (۲۰۲۶-۱۲-۰۳)
 
 - ترتیب ذخیرهٔ محاسباتی در `ComputedDefinitionWriteCoordinator` از transport جدا شد و `RollupFieldService.writeComputedDefinition` همان مسیر تولید را با مجوزهای فعلی، صف نوشتن هر دیتابیس و CAS موجود `ViewBackendService.updateViewExtra` فراخوانی می‌کند. قرارداد metadata، شناسهٔ فیلدها و مدل ذخیره تغییر نکردند.

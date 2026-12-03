@@ -1,5 +1,10 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P05.05 — آزمون CAS محلی
+
+- چهار آزمون از رویداد واقعی Rust: snapshot جاری پذیرفته می‌شود، snapshot کهنه با `Conflict` رد می‌شود، بین دو درخواست هم‌زمان دقیقاً یک write برنده می‌شود و endpoint عادی precondition را قبول نمی‌کند. مجموعهٔ folder integration با ۱۷ تست موفق اجرا شد.
+- چند خطای کامپایل لازم برای اجرای این تست اصلاح شدند. پوشش فعلی فقط قفل محلی `FolderManager` را تأیید می‌کند؛ CAS چند دستگاه/Cloud و ACL هم‌زمان هنوز باز است، بنابراین P05 کامل نیست.
+
 ## P05.04 — ذخیرهٔ امن Formula و Rollup
 
 - orchestration ذخیره به `ComputedDefinitionWriteCoordinator` منتقل شد و مسیر واقعی `RollupFieldService.writeComputedDefinition` آن را با permission guard، صف محلی هر دیتابیس و CAS موجود backend اجرا می‌کند. قرارداد metadata و داده تغییر نکرده است.

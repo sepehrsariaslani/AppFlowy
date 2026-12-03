@@ -685,7 +685,7 @@ impl FolderManager {
       .load_full()
       .ok_or_else(folder_not_init_error)?;
     let folder = lock.read().await;
-    if folder.get_workspace_id() != Some(*workspace_id) {
+    if folder.get_workspace_id() != Some(workspace_id.to_string()) {
       return Err(FlowyError::record_not_found());
     }
 
@@ -739,7 +739,7 @@ impl FolderManager {
     if self.user.workspace_id()? != *workspace_id { return Err(FlowyError::record_not_found()); }
     let lock = self.mutex_folder.load_full().ok_or_else(folder_not_init_error)?;
     let folder = lock.read().await;
-    if folder.get_workspace_id() != Some(*workspace_id) { return Err(FlowyError::record_not_found()); }
+    if folder.get_workspace_id() != Some(workspace_id.to_string()) { return Err(FlowyError::record_not_found()); }
     let excluded = Self::get_view_ids_should_be_filtered(&folder);
     let root = workspace_id.to_string();
     let mut current = view_id.to_owned();
@@ -783,7 +783,7 @@ impl FolderManager {
       .load_full()
       .ok_or_else(folder_not_init_error)?;
     let folder = lock.read().await;
-    if folder.get_workspace_id() != Some(*workspace_id) {
+    if folder.get_workspace_id() != Some(workspace_id.to_string()) {
       return Err(FlowyError::record_not_found());
     }
     let view = folder
