@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.06/09 — حفظ سند محلی هنگام شکست بازکردن (۲۰۲۶-۱۲-۰۴)
+
+- `flowy-document/src/manager.rs` دیگر در شاخهٔ خطای بازکردن سند، در پاسخ به `invalid_data` سند محلی را حذف نمی‌کند؛ خطا به فراخواننده برمی‌گردد تا دادهٔ قابل‌بازیابی یا ارسال‌نشده در storage باقی بماند. این تغییر ابزار تعمیر یا بازکردن خودکار سند خراب اضافه نمی‌کند.
+- تست `invalid_local_document_is_preserved_when_open_fails` در `flowy-document/tests/document/document_test.rs` یک CRDT ساختگی دارای marker ولی فاقد ساختار لازم در RocksDB جدا ذخیره و تلاش بازکردن می‌کند؛ پس از خطا، وجود سند و خواندن marker از disk را تأیید می‌کند. در کد قبل نیز همین نمونه حفظ شد: خطای `NoRequiredData` در مسیر builder از `anyhow` به خطای داخلی تبدیل می‌شود، پس شرط حذف `invalid_data` را فعال نکرد. بنابراین آزمون، حذف پیشین را بازتولید نکرده و تضمین همهٔ خطاهای storage نیست.
+- دستور `cargo test --locked -p flowy-document --test main --features flowy-error/impl_from_tantivy,flowy-error/impl_from_collab_document,flowy-error/impl_from_collab_persistence,flowy-error/impl_from_collab_database document::document_test:: -- --nocapture`: پنج تست موفق. `rustfmt --check` فایل تست و `git diff --check` موفق؛ build رسمی مک، احیای دادهٔ خراب و sync بعد از بازیابی اجرا نشده‌اند. قدم بعد: تست Database Collab آفلاین با دو نشست مستقل و بررسی بازیابی/خطای storage؛ P05 و سرویس تجاری بازند.
+
 ## P05.06/09 — آزمون محتوای سند آفلاین (۲۰۲۶-۱۲-۰۴)
 
 - `native_cloud_view_sync_test.dart` در حساب ساختگی یک Document تازه می‌سازد، WebSocket proxy اختصاصی را قطع می‌کند و متن یک بلوک را ویرایش می‌کند. پس از خروج و ورود مجدد متن از همان data directory خوانده شد. آزمون `native_cloud_document_reader_test.dart` با session و data directory تازه و همان حساب، سند و متن را از Cloud آزمایشی خواند. هر دو اجرا موفق بودند؛ این اثبات یک ویرایش متن سند و یک نشست مستقل است، نه همهٔ عملیات و داده‌ها.

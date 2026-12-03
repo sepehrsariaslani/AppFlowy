@@ -376,10 +376,9 @@ impl DocumentManager {
         Ok(document)
       },
       Err(err) => {
-        if err.is_invalid_data() {
-          self.delete_document(doc_id).await?;
-        }
-        return Err(err);
+        // A failed open does not prove that the local document has no
+        // recoverable or unsynced changes. Leave it intact for recovery.
+        Err(err)
       },
     }
   }
