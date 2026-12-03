@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { convertSiblingSelection, warnUnsafeSelection } from '@/components/editor/utils/structural-selection';
+import { convertSiblingSelection, warnUnsafeSelection, writableBlockPath } from '@/components/editor/utils/structural-selection';
 import { useTranslation } from 'react-i18next';
 import { useReadOnly, useSlateStatic } from 'slate-react';
 
@@ -69,7 +69,7 @@ export function BlockTurnInto({ node, blockIds, onClose }: { node: BlockNode; bl
       <Button ref={ref} variant='ghost' className='justify-start' onClick={() => setOpen(true)}>
         <TurnIntoIcon className='h-5 w-5' />
         {t('document.plugins.optionAction.turnInto')}
-        <ChevronRightIcon className='ml-auto h-5 w-5 shrink-0 text-icon-tertiary [&_path]:stroke-current' />
+        <ChevronRightIcon className='ms-auto h-5 w-5 shrink-0 text-icon-tertiary [&_path]:stroke-current rtl:rotate-180' />
       </Button>
       <Popover
         PaperProps={{ className: 'block-turn-into-paper' }}
@@ -94,14 +94,15 @@ export function BlockTurnInto({ node, blockIds, onClose }: { node: BlockNode; bl
                 disabled={current}
                 onClick={() => {
                   // Resolve by identity at click time: collaborators may move or remove the block.
-                  const currentNode = findSlateEntryByBlockId(editor, node.blockId)?.[0];
+                  const currentEntry = findSlateEntryByBlockId(editor, node.blockId);
+                  const currentNode = currentEntry?.[0];
 
                   if (multiple) {
                     if (!convertSiblingSelection(editor, blockIds!, choice.type, choice.data as BlockData)) warnUnsafeSelection();
                   } else if (
-                    !editor.readOnly && currentNode &&
+                    currentEntry && currentNode &&
                     convertibleTypes.has(currentNode.type as BlockType) &&
-                    !editor.isElementReadOnly(currentNode)
+                    writableBlockPath(editor, currentEntry)
                   ) {
                     const hasNestedBlocks = currentNode.children.some((child) => 'blockId' in child && !!child.blockId);
                     if (hasNestedBlocks && !CONTAINER_BLOCK_TYPES.includes(choice.type)) warnUnsafeSelection();

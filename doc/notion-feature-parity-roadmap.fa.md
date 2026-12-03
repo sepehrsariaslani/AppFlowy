@@ -1,5 +1,10 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+### P03.02 — اعتبارسنجی Paste as plain text و کنترل قفل (ایجنت ۴)
+
+- مسیر واقعی میانبر وب در `shortcut.hooks.ts` به `utils/paste-plain-text.ts` متصل شد: پیش و پس از خواندن غیرهمزمان clipboard، همان root، first-body، focus، range، شناسه و محتوای بلوک‌ها و مجوز دوباره بررسی می‌شود؛ مقصد تغییرکرده رد می‌شود. درج با plugin موجود Slate و انتخاب expanded دست‌نخورده، بدون parser، و مرز تاریخچهٔ موجود انجام می‌شود. خطای خواندن پیام en/fa دارد. تغییر گذرا که به همان snapshot برگردد لزوماً شناسایی نمی‌شود؛ ack شبکه ادعا نشده است.
+- میانبر هنگام IME دیگر پردازش نمی‌شود؛ حذف ویژهٔ پاراگراف اول نیازمند writable path و leaf است. تبدیل تکی در BlockTurnInto از گارد ancestor/first-body استفاده می‌کند و chevron جهت‌دار شد. هیچ schema یا bridge مشترک Wiki/Collaboration تغییر نکرد؛ `structural-selection.ts`، `withDelete.ts` و `withInsertText.ts` قراردادهای مصرف‌شده‌اند. تست جدید `paste-plain-text.test.ts` شش سناریو برای جایگزینی متن/Undo و stale selection/content/lock/focus/disconnect دارد؛ تست و type-check در محیط connector-only اجرا نشده‌اند. JSON ترجمه parse شد. فرمان: `cd apps/web && pnpm exec jest paste-plain-text.test.ts structural-selection.test.ts --runInBand --no-coverage && pnpm type-check`. P03 هنوز باز؛ قدم بعد: preflight مقصد Backspace/Delete مرزی و TSV چندسلولی، سپس QA وب و Flutter، منوها، و sync.
+
 ### P03.02 — جابه‌جایی پایدار ID در وب (ایجنت ۴)
 
 - منوی واقعی block controls برای گروه انتخاب‌شده دو action بالا/پایین با آیکون موجود و ترجمهٔ en/fa دارد؛ مرز ابتدا/انتها و هدف قفل‌شده غیرفعال می‌شود، و همان engine و history استفاده می‌شوند. انتخاب کامل subtree در drag از تکرار ID فرزندان جلوگیری می‌کند؛ انتخاب ناقص والد/فرزند همچنان رد می‌شود. تست مسیر واقعی ControlsMenu.creation.test.tsx افزوده شد؛ JSON ترجمه parse شد، تست اجرایی/type-check اجرا نشده. کلیدهای میانبر موجود تغییر نکردند تا رفتار انتخاب متن Mod+Shift+Up/Down حفظ شود.
