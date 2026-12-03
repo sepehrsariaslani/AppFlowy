@@ -36,7 +36,8 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel>
   late final _refresh = LocalPageIndexRefresh(
     documents: true,
     onChange: (event) => _cache.invalidate(
-      event?.source == 'Document' && event!.id.isNotEmpty ? event.id : null,
+      event != null && event.source == 'Document' && event.id.isNotEmpty
+          ? event.id : null,
     ),
     onInvalidate: _invalidate,
     reload: _loadBacklinks,

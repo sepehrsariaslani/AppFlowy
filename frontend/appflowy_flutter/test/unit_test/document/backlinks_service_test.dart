@@ -131,6 +131,44 @@ void main() {
         .references, isEmpty);
   });
 
+  test('navigation rechecks membership and the actual referencing document', () async {
+    var views = [page('target'), page('source')];
+    var source = document('root');
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => views,
+      canReadPage: (_) async => true,
+      readDocument: (_) async => source,
+    );
+    Future<bool> open() => service.canOpenReference(
+      scope: scope, targetViewId: 'target', referenceViewId: 'source',
+    );
+    expect(await open(), isTrue);
+    source = DocumentDataPB(pageId: 'root');
+    expect(await open(), isFalse);
+    source = document('root');
+    views = [page('target')];
+    expect(await open(), isFalse);
+    views = [page('target'), page('source'), page('source')];
+    expect(await open(), isFalse);
+  });
+
+  test('navigation rejects removal during fresh document read', () async {
+    var views = [page('target'), page('source')];
+    final service = BacklinksService(
+      readScope: () async => scope,
+      readViews: () async => views,
+      canReadPage: (_) async => true,
+      readDocument: (_) async {
+        views = [page('target')];
+        return document('root');
+      },
+    );
+    expect(await service.canOpenReference(
+      scope: scope, targetViewId: 'target', referenceViewId: 'source',
+    ), isFalse);
+  });
+
   test('rejects nonlocal context before reading pages', () async {
     final service = BacklinksService(
       readScope: () async => null,

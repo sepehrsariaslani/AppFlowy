@@ -129,8 +129,37 @@ class BacklinksService {
     required String referenceViewId,
   }) async {
     try {
-      return await _readScope() == scope &&
-          await _canReadPage(targetViewId) &&
+      if (targetViewId.isEmpty || referenceViewId.isEmpty ||
+          targetViewId == referenceViewId || await _readScope() != scope) {
+        return false;
+      }
+      bool containsDocument(List<ViewPB> views, String id) {
+        final matching = views.where((view) => view.id == id).toList();
+        return matching.length == 1 &&
+            matching.single.layout == ViewLayoutPB.Document;
+      }
+
+      final initial = await _readViews();
+      if (!containsDocument(initial, targetViewId) ||
+          !containsDocument(initial, referenceViewId) ||
+          await _readScope() != scope ||
+          !await _canReadPage(targetViewId) ||
+          !await _canReadPage(referenceViewId) ||
+          await _readScope() != scope) return false;
+
+      // A cached result is only a navigation hint. Read the actual source
+      // again so removing the last reference cannot open an unrelated page.
+      final source = await _readDocument(referenceViewId);
+      if (source == null || await _readScope() != scope ||
+          !await _canReadPage(referenceViewId) ||
+          !await _canReadPage(targetViewId)) return false;
+      final fresh = await _readViews();
+      if (!containsDocument(fresh, targetViewId) ||
+          !containsDocument(fresh, referenceViewId) ||
+          await _readScope() != scope ||
+          countReferencingBlocks(source, targetViewId,
+              workspaceId: scope.workspaceId) == 0) return false;
+      return await _canReadPage(targetViewId) &&
           await _canReadPage(referenceViewId) &&
           await _readScope() == scope;
     } catch (_) {
