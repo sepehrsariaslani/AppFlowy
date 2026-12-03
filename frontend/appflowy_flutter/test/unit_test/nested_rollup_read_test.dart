@@ -206,4 +206,35 @@ void main() {
     cells[('orders', 'lines', 'o1')] = null;
     await expectLater(read.evaluate(plan, ['o1']), throwsFormatException);
   });
+
+  test('malformed relation type option rejects planning', () async {
+    schemas['lines'] = database('lines', [
+      FieldPB(id: 'items', fieldType: FieldType.Relation, typeOptionData: [255]),
+      field('subtotal', FieldType.RichText),
+    ], rollups: {'subtotal': rollup('items', 'price', RollupAggregation.sum)});
+    await expectLater(session().plan('orders', 'total'), throwsFormatException);
+  });
+
+  test('short cell response rejects the read without aggregating', () async {
+    final read = NestedRollupRead(
+      loadDatabase: (id) async => schemas[id]!,
+      readCells: (_, __, ___) async => [],
+      aggregate: (_, __) => throw StateError('must not aggregate incomplete data'),
+      sameValue: const DeepCollectionEquality().equals,
+    );
+    final plan = await read.plan('orders', 'total');
+    await expectLater(read.evaluate(plan, ['o1']), throwsFormatException);
+  });
+
+  test('logical scalar and list results control the outer aggregation', () {
+    expect(NestedRollupPlan.scalarTypeFor(RollupAggregation.percentEmpty), FieldType.Number);
+    expect(NestedRollupPlan.scalarTypeFor(RollupAggregation.dateRange), FieldType.DateTime);
+    expect(NestedRollupPlan.scalarTypeFor(RollupAggregation.showOriginal), isNull);
+    expect(() => NestedRollupPlan.validateAggregation(RollupAggregation.sum, null),
+        throwsFormatException);
+    expect(() => NestedRollupPlan.validateAggregation(
+      RollupAggregation.latestDate, FieldType.Number,
+    ), throwsFormatException);
+    NestedRollupPlan.validateAggregation(RollupAggregation.countValues, null);
+  });
 }

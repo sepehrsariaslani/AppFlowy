@@ -115,6 +115,12 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         relatedRowIds: rowIds,
         aggregation: definition.aggregation,
         watch: watch,
+        verifySource: () => RollupFieldService.requireCurrentRelationIds(
+          databaseController: widget.databaseController,
+          relationFieldId: definition.relationFieldId,
+          rowId: widget.cellContext.rowId,
+          expected: rowIds,
+        ),
       );
       final value = RollupFieldService.aggregate(
         aggregation: definition.aggregation,
@@ -157,21 +163,32 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     if (!await canWriteView(viewId) || !mounted ||
         widget.databaseController.viewId != viewId) return;
 
-    final updateName = await FieldBackendService(
-      viewId: widget.databaseController.viewId,
-      fieldId: field.id,
-    ).updateField(name: draft.name);
-    if (updateName.isFailure) {
-      _showMessage('نام ویژگی ذخیره نشد.');
-      return;
-    }
-
     final result = await RollupFieldService.save(
       databaseController: widget.databaseController,
       fieldId: field.id,
       definition: draft.definition,
     );
-    if (result.isFailure && mounted) _showMessage('تعریف Rollup ذخیره نشد.');
+    if (!mounted) return;
+    if (result.isFailure) {
+      _showMessage(result.getFailure().msg);
+      return;
+    }
+    // A rejected definition must not rename the property. Recheck the
+    // independent rename after a successful metadata save.
+    if (draft.name != field.name) {
+      if (!await canWriteView(viewId) || !mounted ||
+          widget.databaseController.viewId != viewId ||
+          widget.databaseController.fieldController.getField(field.id)?.name != field.name) {
+        if (mounted) _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
+        return;
+      }
+      final updateName = await FieldBackendService(
+        viewId: viewId, fieldId: field.id,
+      ).updateField(name: draft.name);
+      if (updateName.isFailure && mounted) {
+        _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
+      }
+    }
   }
 
   void _showMessage(String message) {

@@ -53,7 +53,7 @@ void main() {
             ),
             'group': RollupFieldService.aggregate(
               aggregation: RollupAggregation.countAll,
-              values: const [],
+              values: List<Object?>.filled(i % 4, null),
               totalRelatedRows: i % 4,
               typed: true,
             ),
@@ -89,6 +89,24 @@ void main() {
       expect(grouped.groups.expand((group) => group.rows).length, 740);
       expect(grouped.rows.map((row) => row.id).toSet(), ids.toSet());
       expect(grouped.groups.every((group) => !group.isEmpty), isTrue);
+    });
+
+    test('source revalidation rejects changed revision or row membership', () {
+      RawDatabaseRowsPB raw(String revision, List<String> ids) => RawDatabaseRowsPB(
+        revision: revision,
+        rows: ids.map((id) => RawRowPB(id: id)).toList(),
+      );
+      final before = raw('r1', ['a', 'b']);
+      ComputedQueryService.requireSameRawSnapshot(before, raw('r1', ['a', 'b']));
+      for (final changed in [
+        raw('r2', ['a', 'b']),
+        raw('', ['a', 'b']),
+        raw('r1', ['a']),
+        raw('r1', ['b', 'a']),
+      ]) {
+        expect(() => ComputedQueryService.requireSameRawSnapshot(before, changed),
+            throwsFormatException);
+      }
     });
 
     test('missing computed key is an error, explicitly null is empty', () {

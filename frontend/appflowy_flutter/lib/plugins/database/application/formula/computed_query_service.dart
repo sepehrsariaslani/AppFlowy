@@ -10,6 +10,7 @@ import 'package:appflowy/plugins/database/application/formula/related_data_watch
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 /// Applies computed Formula/Rollup filters and sorts to rows already selected
 /// by the native query. The caller supplies its native result as candidates;
@@ -24,6 +25,7 @@ class ComputedQueryService {
     required List<DatabaseSort> sorts,
     String? groupByFieldId,
     RelatedDataWatch? relatedWatch,
+    Future<RawDatabaseRowsPB> Function()? readCurrentSourceSnapshot,
   }) async {
     final controller = databaseController;
     final fields = <String, FieldInfo>{
@@ -183,6 +185,10 @@ class ComputedQueryService {
       valuesByRow[row.id] = values;
     }
 
+    if (relatedTargetsByField.isNotEmpty && readCurrentSourceSnapshot != null) {
+      _ensureCurrent(controller, relatedWatch);
+      requireSameRawSnapshot(snapshot, await readCurrentSourceSnapshot());
+    }
     _ensureCurrent(controller, relatedWatch);
     return projectRows(
       revision: snapshot.revision,
@@ -192,6 +198,25 @@ class ComputedQueryService {
       sorts: computedSorts,
       groupByFieldId: groupByFieldId,
     );
+  }
+
+  /// Rust's raw snapshot revision includes ordered row identities and raw
+  /// typed cell data. Compare it again after asynchronous Relation reads;
+  /// an absent revision or changed membership must never publish a result.
+  static void requireSameRawSnapshot(
+    RawDatabaseRowsPB before,
+    RawDatabaseRowsPB after,
+  ) {
+    if (before.revision.isEmpty ||
+        before.revision != after.revision ||
+        before.rows.length != after.rows.length) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+    for (var i = 0; i < before.rows.length; i++) {
+      if (before.rows[i].id != after.rows[i].id) {
+        throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+      }
+    }
   }
 
   static void _ensureCurrent(

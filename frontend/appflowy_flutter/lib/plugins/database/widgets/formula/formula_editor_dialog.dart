@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/database/application/formula/formula_dependency
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'computed_property_dialog_theme.dart';
 
 class FormulaDraft {
@@ -438,9 +439,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   Future<void> _insertRelatedProperty(FieldInfo relationField) async {
     try {
-      final targetFields = await RollupFieldService.targetFieldsForRelation(
+      final targetFields = await RollupFieldService.targetPropertiesForRelation(
         databaseController: widget.databaseController,
         relationFieldId: relationField.id,
+        rootFieldId: widget.initialFieldId,
       );
       if (!mounted) return;
       if (targetFields.isEmpty) {
@@ -451,7 +453,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         );
         return;
       }
-      final targetField = await showDatabaseFeatureDialog<FieldInfo>(
+      final targetField = await showDatabaseFeatureDialog<RollupTargetProperty>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('ویژگی‌های «${relationField.name}»'),
@@ -463,8 +465,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
               itemBuilder: (context, index) {
                 final field = targetFields[index];
                 return ListTile(
-                  title: Text(field.name),
-                  trailing: field.isPrimary
+                  title: Text(field.isRollup
+                      ? 'databaseFormulaGraph.nestedProperty'.tr(args: [field.name])
+                      : field.name),
+                  trailing: field.field.isPrimary
                       ? const Icon(Icons.title_rounded, size: 18)
                       : null,
                   onTap: () => Navigator.of(dialogContext).pop(field),

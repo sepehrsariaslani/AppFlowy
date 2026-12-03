@@ -1,5 +1,11 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.02/03 — بازاعتبارسنجی ورودی مبدأ و ویرایشگر (ایجنت ۵، نوبت ششم، بستهٔ پنجم)
+
+- Formula/Rollup cell پس از خواندن وابستگی‌ها Relation مبدأ را مجدداً می‌خواند و ترتیب/عضویت را مقایسه می‌کند؛ computed Query بعد از Relation read با revision و row identities snapshot تازهٔ Rust بررسی می‌شود. این خواندن اضافه هزینه دارد و snapshot اتمیک چنددیتابیس نیست. `NestedRollupRead` خطای ساختاری type option و بودجه را تفکیک می‌کند؛ picker از یک session محدود برای schemaهای مشترک استفاده می‌کند.
+- ویرایشگر Rollup مقصد/Relation حذف‌شده یا aggregation نامعتبر را بی‌صدا جایگزین نمی‌کند؛ تغییر نام بعد از save موفق تعریف انجام می‌شود و خطای rename مستقل نمایش داده می‌شود. Formula picker نیز مقصد Rollup را با برچسب fa/en نمایش می‌دهد.
+- ۵ تست جدید برای source revision/row identity، Relation order، type option، پاسخ ناقص و نوع خروجی؛ fixture قبلی projection با قرارداد تعداد مقدار/ردیف اصلاح شد. JSON/diff بررسی شدند؛ codegen/test/analyze/build اجرا نشده‌اند. مدل داده و CSV حفظ شدند. QA بعدی: UI واقعی سه دیتابیس محلی، تغییر هم‌زمان Relation/permissions، هزینهٔ re-read، Formula مقصد و snapshot/ACL سرور.
+
 ## P05.02/03 — جلوگیری از تعارض تعریف هنگام ذخیره (ایجنت ۵، نوبت ششم، بستهٔ چهارم)
 
 - مسیر مشترک `RollupFieldService.writeComputedDefinition` برای Formula/Rollup، مجوز read/write، backing RichText غیر primary، تازگی تعریف مبدأ و همهٔ نماهای ثبت‌شده را قبل از تغییر بررسی می‌کند. `RelatedComputedSchema.applyViewUpdate` روی کپی عمیق draft تعارض بین نماها را پیش از CAS رد می‌کند؛ metadata نامرتبط حفظ می‌شود. `ComputedDefinitionWriteQueue` عملیات یک دیتابیس را در یک isolate سری می‌کند. CAS موجود `ViewBackendService.updateViewExtra` حفظ شده؛ بین دستگاه‌ها/دیتابیس‌ها تراکنش اتمیک نیست. اگر یکی از نماهای مبدأ قابل خواندن نباشد، save محافظه‌کارانه رد می‌شود.

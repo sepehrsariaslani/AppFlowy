@@ -267,6 +267,10 @@ class RollupFieldService {
     final candidates = latestFields.where((field) =>
         requestedFieldId == null || field.id == requestedFieldId);
     final identity = latest.rollups.isEmpty ? null : await _localIdentity();
+    // Reuse a single bounded schema session for all picker candidates.
+    // Shared schemas are loaded once, and budget exhaustion is explicit.
+    final selectorSession = identity == null ? null : _nestedSession(identity);
+    var plannedAny = false;
     // Selectively validate only the chosen property during save. The
     // selector can omit an unsupported chain without hiding physical fields.
     for (final field in candidates) {
@@ -289,32 +293,46 @@ class RollupFieldService {
         }
         continue;
       }
-      if (identity == null) {
+      if (selectorSession == null) {
         if (requestedFieldId != null) {
           throw FormatException('databaseFormulaGraph.nestedLocalOnly'.tr());
         }
         continue;
       }
       try {
-        final session = _nestedSession(identity);
-        final plan = await session.plan(
+        final plan = await selectorSession.plan(
           relationOption.databaseId, field.id, forbidden: rootKey,
         );
         _requireSameDatabase(
           RollupDatabaseSchema(metadata: latest, fields: latestFields),
           plan.database,
         );
-        await session.verify();
+        plannedAny = true;
         targets.add(RollupTargetProperty(
           field: FieldInfo.initial(field),
           scalarType: plan.scalarType,
           isRollup: true,
         ));
+      } on NestedRollupException catch (error) {
+        if (requestedFieldId != null || error.key == 'limit') rethrow;
       } on FormatException {
         if (requestedFieldId != null) rethrow;
       }
     }
+    if (plannedAny) {
+      await selectorSession!.verify();
+      await _requireLocalIdentity(identity!);
+    }
     await _requireReadAccess(databaseController.viewId);
+    final finalSource = await _checkedRelationField(
+      databaseController, relationFieldId,
+    );
+    if (!const ListEquality<int>().equals(
+          relationField.typeOptionData, finalSource.typeOptionData,
+        ) ||
+        await _targetViewId(relationOption.databaseId) != targetViewId) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
     return targets;
   }
 
@@ -325,6 +343,7 @@ class RollupFieldService {
     required List<String> relatedRowIds,
     RollupAggregation? aggregation,
     RelatedDataWatch? watch,
+    Future<void> Function()? verifySource,
   }) async {
     final pages = await loadRelatedPages(
       databaseController: databaseController,
@@ -332,6 +351,7 @@ class RollupFieldService {
       targetFieldIds: {targetFieldId},
       relatedRowIds: relatedRowIds,
       watch: watch,
+      verifySource: verifySource,
       rollups: [
         if (aggregation != null)
           RollupDefinition(
@@ -381,13 +401,37 @@ class RollupFieldService {
       (cell) => checkedCellValue(cell, field, rowId, allowUntypedEmpty: true),
       (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
     );
-    await _requireRows(viewId, [rowId]);
     await _requireReadAccess(viewId);
+    await _requireRows(viewId, [rowId]);
     final current = await _checkedRelationField(databaseController, relationFieldId);
     if (!const ListEquality<int>().equals(current.typeOptionData, field.typeOptionData)) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
     return relationIds(value);
+  }
+
+  static void requireSameRelationIds(List<String> before, List<String> after) {
+    if (!const ListEquality<String>().equals(
+          relationIds(before), relationIds(after),
+        )) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+  }
+
+  /// Re-read the source Relation before publishing a computed cell. Target
+  /// revalidation alone cannot detect a change to the original row's link.
+  static Future<void> requireCurrentRelationIds({
+    required DatabaseController databaseController,
+    required String relationFieldId,
+    required String rowId,
+    required List<String> expected,
+  }) async {
+    final current = await readRelationIds(
+      databaseController: databaseController,
+      relationFieldId: relationFieldId,
+      rowId: rowId,
+    );
+    requireSameRelationIds(expected, current);
   }
 
   /// Rust GetCell can return an empty, untyped CellPB for an absent cell.
@@ -493,6 +537,7 @@ class RollupFieldService {
     required List<String> relatedRowIds,
     Iterable<RollupDefinition> rollups = const [],
     RelatedDataWatch? watch,
+    Future<void> Function()? verifySource,
   }) async {
     final ids = relationIds(relatedRowIds);
     await databaseController.requireCurrentComputedReadContext();
@@ -618,6 +663,7 @@ class RollupFieldService {
       await _requireLocalIdentity(identity!);
     }
     await _requireReadAccess(targetViewId);
+    await verifySource?.call();
     await databaseController.requireCurrentComputedReadContext();
     if (watch != null && !watch.canPublish) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());

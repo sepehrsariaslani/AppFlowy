@@ -70,10 +70,13 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   @override
   void initState() {
     super.initState();
-    _relationFieldId = _relationFields.any(
-      (field) => field.id == widget.initialDefinition?.relationFieldId,
-    )
-        ? widget.initialDefinition!.relationFieldId
+    // Do not silently substitute a different Relation when editing a
+    // definition whose original source disappeared.
+    _relationFieldId = widget.initialDefinition != null
+        ? (_relationFields.any((field) =>
+                field.id == widget.initialDefinition!.relationFieldId)
+            ? widget.initialDefinition!.relationFieldId
+            : null)
         : _relationFields.firstOrNull?.id;
     _targetFieldId = widget.initialDefinition?.targetFieldId;
     _aggregation =
@@ -110,14 +113,13 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
         _targetFields = fields;
         if (_targetFieldId == null ||
             !fields.any((field) => field.id == _targetFieldId)) {
-          final previousIsAvailable = preserveTargetField &&
-              fields.any((field) => field.id == previousTargetFieldId);
-          _targetFieldId = previousIsAvailable
+          _targetFieldId = preserveTargetField && previousTargetFieldId != null
               ? previousTargetFieldId
               : fields.firstOrNull?.id;
         }
         final options = _availableAggregations(_selectedTargetField);
-        if (!options.contains(_aggregation) && options.isNotEmpty) {
+        if (!preserveTargetField &&
+            !options.contains(_aggregation) && options.isNotEmpty) {
           _aggregation = options.first;
         }
       });
@@ -294,6 +296,18 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                             : null,
                       );
                     },
+                  ),
+                if (isEditing &&
+                    (_relationFieldId == null ||
+                        (_targetFields.isNotEmpty && _selectedTargetField == null) ||
+                        (_selectedTargetField != null &&
+                            !_availableAggregations(_selectedTargetField).contains(_aggregation))))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'databaseFormulaGraph.savedTargetUnavailable'.tr(),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
                   ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<RollupAggregation>(

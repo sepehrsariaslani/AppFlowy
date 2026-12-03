@@ -185,7 +185,16 @@ class NestedRollupRead {
           database.metadata.computedFieldIds.contains(relation.id)) {
         _fail('invalidRollup');
       }
-      final option = RelationTypeOptionPB.fromBuffer(relation.typeOptionData);
+      late final RelationTypeOptionPB option;
+      try {
+        option = RelationTypeOptionPB.fromBuffer(relation.typeOptionData);
+      } catch (_) {
+        _fail('invalidRollup');
+      }
+      if (definition.targetFieldId.trim().isEmpty ||
+          definition.targetFieldId.trim() != definition.targetFieldId) {
+        _fail('invalidRollup');
+      }
       final child = await visit(option.databaseId, definition.targetFieldId, depth + 1);
       NestedRollupPlan.validateAggregation(definition.aggregation, child.scalarType);
       active.remove(key);
@@ -316,4 +325,10 @@ class _PhysicalRead {
   final List<Object?> values;
 }
 
-Never _fail(String key) => throw FormatException('databaseFormulaGraph.$key'.tr());
+class NestedRollupException extends FormatException {
+  NestedRollupException(this.key) : super('databaseFormulaGraph.$key'.tr());
+
+  final String key;
+}
+
+Never _fail(String key) => throw NestedRollupException(key);

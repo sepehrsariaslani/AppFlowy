@@ -183,7 +183,7 @@ class RelatedComputedSchema {
   }) {
     final raw = viewExtras[viewId];
     if (raw == null) _invalidIndex();
-    final expected = raw!.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
+    final expected = raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
     if (!const DeepCollectionEquality().equals(expected, extra)) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }

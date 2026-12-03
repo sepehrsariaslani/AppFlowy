@@ -202,6 +202,12 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
           (rollup) => rollup.relationFieldId == relationFieldId,
         ),
         watch: watch,
+        verifySource: () => RollupFieldService.requireCurrentRelationIds(
+          databaseController: widget.databaseController,
+          relationFieldId: relationFieldId,
+          rowId: widget.cellContext.rowId,
+          expected: rowIds,
+        ),
       );
       if (!mounted || _relatedRequests[relationFieldId] != request ||
           !watch.canPublish) return;

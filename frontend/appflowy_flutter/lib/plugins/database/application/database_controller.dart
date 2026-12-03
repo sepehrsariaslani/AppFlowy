@@ -331,6 +331,16 @@ class DatabaseController {
             sorts: sorts,
             groupByFieldId: groupByFieldId,
             relatedWatch: watch,
+            readCurrentSourceSnapshot: () async {
+              await requireCurrentComputedReadContext();
+              final result = await _databaseViewBackendSvc.getRawRows();
+              final fresh = result.fold(
+                (value) => value,
+                (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
+              );
+              await requireCurrentComputedReadContext();
+              return fresh;
+            },
           );
           if (observeRelated) await requireCurrentComputedReadContext();
           if (watch != null && (!watch.canPublish ||

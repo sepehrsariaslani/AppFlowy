@@ -4554,6 +4554,8 @@
     "groupHeader": "Group {name}, {count} rows"
   },
   "databaseFormulaGraph": {
+    "savedTargetUnavailable": "The saved relation, property or calculation is no longer available. Choose a valid value before saving.",
+    "renameAfterSaveFailed": "The rollup definition was saved, but its name could not be updated.",
     "nestedLocalOnly": "Nested rollups currently require a local workspace. Server authorization and snapshot support are not available.",
     "nestedProperty": "{} (Rollup)",
     "relatedViewIndexInvalid": "The linked database views could not be verified. Refresh or update the app.",

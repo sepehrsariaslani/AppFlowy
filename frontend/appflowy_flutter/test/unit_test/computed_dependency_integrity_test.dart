@@ -220,6 +220,15 @@ void main() {
       );
     });
 
+    test('source relation revalidation preserves order and rejects changes', () {
+      RollupFieldService.requireSameRelationIds(['a', 'b', 'a'], ['a', 'b']);
+      RollupFieldService.requireSameRelationIds([], []);
+      for (final ids in <List<String>>[['b', 'a'], ['a'], ['a', 'b', 'c']]) {
+        expect(() => RollupFieldService.requireSameRelationIds(['a', 'b'], ids),
+            throwsFormatException);
+      }
+    });
+
     test('an explicitly empty relation is valid', () {
       expect(RollupFieldService.resolveRelatedPages([], {}), isEmpty);
     });
