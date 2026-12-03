@@ -17,6 +17,7 @@ import 'package:appflowy/plugins/database/domain/select_option_cell_service.dart
 import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/form_submission_session.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
@@ -210,6 +211,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _configurationConflict = false;
   FormResponseReceipt? _unrecordedReceipt;
   bool _isRecordingReceipt = false;
+  bool _includeRespondentId = false;
+  FormSubmissionSession? _receiptSession;
   String _loadedFormJson = 'null';
   Set<String> _protectedFieldIds = const {};
   bool _protectAllRichText = false;
@@ -1421,6 +1424,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           if (_descriptionController.text.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(_descriptionController.text.trim()),
+          ],
+          if (!_isPreview) ...[
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _includeRespondentId,
+              onChanged: _isSubmitting ? null : (value) => setState(() {
+                _includeRespondentId = value ?? false;
+              }),
+              title: Text('databaseForm.includeRespondentId'.tr()),
+              subtitle: Text('databaseForm.respondentPrivacyNotice'.tr()),
+            ),
           ],
           if (_isPreview) ...[
             const SizedBox(height: 12),
@@ -2835,6 +2851,13 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     }
 
     _submissionFileBytes.clear();
+    final session = await FormSubmissionSession.capture();
+    if (!mounted) return;
+    if (session == null) {
+      setState(() { _isSubmitting = false; _error = 'databaseForm.sessionChanged'.tr(); });
+      return;
+    }
+    final includeRespondent = _includeRespondentId;
 
     if (!await _canWriteFormView()) {
       if (!mounted) return;
@@ -2898,6 +2921,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
     final responseFields = List<FieldInfo>.of(_activeFields);
+    if (!await session.isCurrent() || !mounted) {
+      _submissionFileBytes.clear();
+      if (mounted) setState(() { _isSubmitting = false; _error = 'databaseForm.sessionChanged'.tr(); });
+      return;
+    }
     RowMetaPB? row;
     try {
       final rowResult = await RowBackendService.createRow(
@@ -2922,6 +2950,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final stagedSubmissionFiles = <MediaFilePB>[];
     try {
       for (final field in responseFields) {
+        if (!await session.isCurrent() || !await _canWriteFormView() || !mounted) {
+          throw StateError('Form session or access changed');
+        }
         final result = await _writeAnswer(
           field,
           row.id,
@@ -2933,6 +2964,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       var rollbackFailed = false;
       var fileCleanupFailed = false;
       try {
+        if (!await session.isCurrent() || !await _canWriteFormView()) {
+          throw StateError('Cannot roll back outside original session');
+        }
         final rollback = await RowBackendService.deleteRows(
           widget.controller.viewId,
           [row.id],
@@ -2941,7 +2975,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       } catch (_) {
         rollbackFailed = true;
       }
-      if (!rollbackFailed) {
+      if (!rollbackFailed && await session.isCurrent()) {
         fileCleanupFailed =
             !await _deleteStagedSubmissionFiles(stagedSubmissionFiles);
       }
@@ -2967,7 +3001,11 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final receipt = FormResponseReceipt(
       rowId: row.id,
       submittedAt: DateTime.now().toUtc(),
+      respondentId: includeRespondent ? session.userId : null,
+      activeQuestionIds: responseFields.length <= 200
+          ? List.unmodifiable(responseFields.map((field) => field.id)) : null,
     );
+    _receiptSession = session;
     final recorded = await _recordResponseReceipt(receipt);
     if (!mounted) return;
     setState(() {
@@ -2979,8 +3017,10 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
 
   Future<bool> _recordResponseReceipt(FormResponseReceipt receipt) async {
     final viewId = widget.controller.viewId;
+    final session = _receiptSession;
     try {
-      if (!await _canWriteFormView() ||
+      if (session == null || !await session.isCurrent() ||
+          !await _canWriteFormView() ||
           !await RustPageAccessLevelRepositoryImpl().canReadPage(viewId)) {
         return false;
       }
@@ -2989,7 +3029,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         rowId: receipt.rowId,
       );
       if (existingRow.isFailure) return false;
-      if (!await _canWriteFormView()) return false;
+      if (!await session.isCurrent() || !await _canWriteFormView()) return false;
       final result = await ViewBackendService.updateViewExtra(
         viewId: viewId,
         update: (extra) {

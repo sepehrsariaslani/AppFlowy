@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/form_submission_session.dart';
 import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/form_question_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
@@ -24,14 +26,65 @@ class FormResponseReportDialog extends StatefulWidget {
 
 class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
   late Future<List<FormResponseReceipt>> _report;
+  late final Future<FormSubmissionSession?> _session = FormSubmissionSession.capture();
+  Timer? _monitor;
+  bool _busy = false;
+  final _seen = <String>{};
+  bool _hasBaseline = false;
+  int _newResponses = 0;
 
   @override
   void initState() {
     super.initState();
-    _report = _load();
+    _report = _loadTracked();
+  }
+
+  @override
+  void dispose() {
+    _monitor?.cancel();
+    super.dispose();
+  }
+
+  void _toggleMonitor(bool enabled) {
+    _monitor?.cancel();
+    setState(() {
+      _monitor = enabled ? Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted && !_busy && ModalRoute.of(context)?.isCurrent == true) _refresh();
+      }) : null;
+      _newResponses = 0;
+      _hasBaseline = false;
+      _seen.clear();
+    });
+    if (enabled && !_busy) _refresh();
+  }
+
+  Future<List<FormResponseReceipt>> _loadTracked() async {
+    _busy = true;
+    try {
+      final rows = await _load();
+      if (mounted && _monitor != null) {
+        final ids = rows.map((row) => row.rowId).toSet();
+        setState(() {
+          if (_hasBaseline) _newResponses += ids.difference(_seen).length;
+          _seen.addAll(ids);
+          _hasBaseline = true;
+        });
+      }
+      return rows;
+    } catch (_) {
+      if (mounted) {
+        _monitor?.cancel();
+        setState(() { _monitor = null; _newResponses = 0; _seen.clear(); _hasBaseline = false; });
+      }
+      rethrow;
+    } finally {
+      _busy = false;
+    }
   }
 
   Future<List<FormResponseReceipt>> _load() async {
+    final session = await _session;
+    if (session == null || !await session.isCurrent()) throw StateError('Report session changed');
     final access = RustPageAccessLevelRepositoryImpl();
     final viewId = widget.viewId;
     if (!await access.canReadPage(viewId)) {
@@ -56,10 +109,14 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
       throw StateError('Form response report access changed');
     }
     if (!await canUseFormSource(after.getOrThrow(), write: false)) throw StateError('Linked source changed');
+    if (!await session.isCurrent()) throw StateError('Report session changed');
     return receipts.matchingRows(rows.getOrThrow().items.map((row) => row.id));
   }
 
-  void _refresh() => setState(() => _report = _load());
+  void _refresh() {
+    if (_busy || !mounted) return;
+    setState(() => _report = _loadTracked());
+  }
 
   String _count(BuildContext context, int value) =>
       NumberFormat.decimalPattern(context.locale.toLanguageTag()).format(value);
@@ -159,6 +216,21 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('databaseForm.watchResponses'.tr()),
+          subtitle: Text('databaseForm.watchResponsesScope'.tr()),
+          value: _monitor != null,
+          onChanged: _toggleMonitor,
+        ),
+        if (_monitor != null && _newResponses > 0)
+          Semantics(liveRegion: true, child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: Text('databaseForm.newResponsesVisible'.tr(namedArgs: {'count': _count(context, _newResponses)})),
+            trailing: TextButton(onPressed: () => setState(() => _newResponses = 0),
+              child: Text('databaseForm.markResponsesSeen'.tr())),
+          )),
         OutlinedButton.icon(
           onPressed: () => showDatabaseFeatureDialog<void>(
             context: context,

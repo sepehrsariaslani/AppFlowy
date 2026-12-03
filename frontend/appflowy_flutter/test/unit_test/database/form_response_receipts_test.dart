@@ -2,6 +2,28 @@ import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('optional respondent and active question metadata round trip', () {
+    final receipt = FormResponseReceipt(
+      rowId: 'row', submittedAt: DateTime.utc(2026, 12, 3),
+      respondentId: '123', activeQuestionIds: ['a', 'b'],
+    );
+    final decoded = FormResponseReceipt.fromJson(receipt.toJson());
+    expect(decoded.respondentId, '123');
+    expect(decoded.activeQuestionIds, ['a', 'b']);
+    expect(() => decoded.activeQuestionIds!.add('c'), throwsUnsupportedError);
+    final legacy = FormResponseReceipt.fromJson({
+      'row_id': 'old', 'submitted_at_ms': 1,
+    });
+    expect(legacy.respondentId, isNull);
+    expect(legacy.activeQuestionIds, isNull);
+    expect(() => FormResponseReceipt.fromJson({
+      ...receipt.toJson(), 'respondent_id': 'email@example.com',
+    }), throwsFormatException);
+    expect(() => FormResponseReceipt.fromJson({
+      ...receipt.toJson(), 'active_question_ids': ['a', 'a'],
+    }), throwsFormatException);
+  });
+
   final time = DateTime.utc(2026, 12, 3, 10);
   FormResponseReceipt receipt(String id) =>
       FormResponseReceipt(rowId: id, submittedAt: time);

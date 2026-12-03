@@ -3143,6 +3143,18 @@
     }
   },
   "databaseForm": {
+    "includeRespondentId": "Include my account ID with this response",
+    "respondentPrivacyNotice": "Optional. Your account ID is stored in form report metadata and can be seen by authorized form readers and CSV recipients. If unchecked, the ID is not recorded; this is not a public anonymous form.",
+    "sessionChanged": "The account or workspace session changed or could not be verified. Reopen the form.",
+    "reportRespondentId": "Recorded account ID (client)",
+    "respondentNotRecorded": "Account ID not recorded",
+    "activeQuestionsAtSubmit": "Active question IDs at submission",
+    "questionWasActive": "This question was active at submission.",
+    "questionWasInactive": "This question was not in the active question list at submission.",
+    "watchResponses": "Watch for new responses",
+    "watchResponsesScope": "Every 30 seconds while this report is open and active. Counts newly visible tracked responses; not a server or background notification.",
+    "newResponsesVisible": "{count} newly visible responses in the report.",
+    "markResponsesSeen": "Mark seen",
     "createLinkedForm": "Add form view",
     "formViewName": "Form",
     "linkedFormDescription": "Creates a form view connected to the existing database. Responses are saved in that database; form settings and reports belong to this view.",

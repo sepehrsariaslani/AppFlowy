@@ -9,6 +9,7 @@ import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart
 import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/form_report_values.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
+import 'package:appflowy/plugins/database/forms/form_submission_session.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 
@@ -51,9 +52,17 @@ class FormQuestionReportService {
   FormQuestionReportService(this.viewId);
   final String viewId;
   final _access = RustPageAccessLevelRepositoryImpl();
+  late final Future<FormSubmissionSession?> _session = FormSubmissionSession.capture();
 
   Future<void> authorize() async {
-    if (!await _access.canReadPage(viewId)) throw StateError('Report access unavailable');
+    final session = await _session;
+    if (session == null || !await session.isCurrent() || !await _access.canReadPage(viewId)) {
+      throw StateError('Report access unavailable');
+    }
+    final view = await ViewBackendService.getView(viewId);
+    if (view.isFailure || !await canUseFormSource(view.getOrThrow(), write: false)) {
+      throw StateError('Linked source access unavailable');
+    }
   }
 
   /// Read only the receipt IDs that are present in the native view query.

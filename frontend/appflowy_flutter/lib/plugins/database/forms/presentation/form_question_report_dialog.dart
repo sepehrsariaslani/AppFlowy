@@ -119,11 +119,14 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
       final records = <List<String>>[
         [
           'databaseForm.reportRowId'.tr(), 'databaseForm.reportSubmittedAt'.tr(),
+          'databaseForm.reportRespondentId'.tr(), 'databaseForm.activeQuestionsAtSubmit'.tr(),
           for (final q in fresh.questions) '${q.title} [${q.id}]',
         ],
         for (final row in fresh.responses)
           [
             row.receipt.rowId, row.receipt.submittedAt.toUtc().toIso8601String(),
+            row.receipt.respondentId ?? '',
+            row.receipt.activeQuestionIds?.join(' | ') ?? '',
             for (final q in fresh.questions) row.values[q.id]!.text,
           ],
       ];
@@ -238,7 +241,8 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
     final search = _search.trim().toLowerCase();
     final matches = responses.where((row) =>
         search.isEmpty || row.values[question.id]!.text.toLowerCase().contains(search) ||
-        row.receipt.rowId.toLowerCase().contains(search)).toList();
+        row.receipt.rowId.toLowerCase().contains(search) ||
+        (row.receipt.respondentId?.contains(search) ?? false)).toList();
     final theme = Theme.of(context);
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text('databaseForm.questionReportScope'.tr(), style: theme.textTheme.bodySmall),
@@ -272,7 +276,16 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
         ListTile(contentPadding: EdgeInsets.zero,
           title: SelectableText(row.values[question.id]!.hasValue
               ? row.values[question.id]!.text : 'databaseForm.emptyCell'.tr()),
-          subtitle: Text(formatAppFlowyDate(context, row.receipt.submittedAt.toLocal()))),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(formatAppFlowyDate(context, row.receipt.submittedAt.toLocal())),
+            Text(row.receipt.respondentId == null
+                ? 'databaseForm.respondentNotRecorded'.tr()
+                : '${'databaseForm.reportRespondentId'.tr()}: ${row.receipt.respondentId}'),
+            if (row.receipt.activeQuestionIds != null)
+              Text((row.receipt.activeQuestionIds!.contains(question.id)
+                  ? 'databaseForm.questionWasActive'
+                  : 'databaseForm.questionWasInactive').tr()),
+          ])),
       if (matches.length > _shown)
         TextButton(onPressed: () => setState(() => _shown += 25),
           child: Text('databaseForm.loadMoreResponses'.tr())),
