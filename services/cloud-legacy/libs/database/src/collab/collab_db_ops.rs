@@ -436,6 +436,71 @@ pub async fn lock_collab_snapshot_claim(
   Ok(())
 }
 
+/// Return only a maintenance-enrolled workspace generation. A missing row
+/// is an explicit recovery requirement, not permission to adopt Redis.
+pub async fn read_workspace_replay_anchor(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+) -> AppResult<crate::collab::WorkspaceReplayAnchor> {
+  let row: Option<(Uuid, i64, i32, i64, i32)> = sqlx::query_as(
+    "SELECT generation, first_ms, first_seq, high_water_ms, high_water_seq FROM af_workspace_replay_anchor WHERE workspace_id = $1",
+  )
+  .bind(workspace_id)
+  .fetch_optional(pool)
+  .await?;
+  let (generation, first_ms, first_seq, high_ms, high_seq) =
+    row.ok_or_else(|| AppError::Internal(anyhow!("Workspace replay enrollment required")))?;
+  fn rid(ms: i64, seq: i32) -> AppResult<appflowy_proto::Rid> {
+    Ok(appflowy_proto::Rid::new(
+      u64::try_from(ms).map_err(|_| AppError::Internal(anyhow!("Invalid workspace cursor")))?,
+      u16::try_from(seq).map_err(|_| AppError::Internal(anyhow!("Invalid workspace sequence")))?,
+    ))
+  }
+  let anchor = crate::collab::WorkspaceReplayAnchor {
+    generation, first: rid(first_ms, first_seq)?, high_water: rid(high_ms, high_seq)?,
+  };
+  if !anchor.accepts(anchor.first, &crate::collab::ReplayCoverage {
+    generation: anchor.generation, cursor: anchor.high_water,
+  }) {
+    return Err(AppError::Internal(anyhow!("Invalid workspace replay anchor")));
+  }
+  Ok(anchor)
+}
+
+/// Advance the observed high-water in the same transaction as the payload
+/// and object coverage. Do not silently adopt a generation after restore.
+/// A concurrent commit with a newer observation rejects an older attempt.
+pub async fn advance_workspace_replay_anchor(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  first: appflowy_proto::Rid,
+  coverage: crate::collab::ReplayCoverage,
+) -> AppResult<()> {
+  let first_ms = i64::try_from(first.timestamp)
+    .map_err(|_| AppError::Internal(anyhow!("Workspace first cursor exceeds storage range")))?;
+  let ms = i64::try_from(coverage.cursor.timestamp)
+    .map_err(|_| AppError::Internal(anyhow!("Workspace high-water exceeds storage range")))?;
+  if coverage.generation.is_nil() || first == appflowy_proto::Rid::default() || coverage.cursor < first {
+    return Err(AppError::Internal(anyhow!("Invalid workspace replay boundary")));
+  }
+  let result = sqlx::query(
+    r#"
+      UPDATE af_workspace_replay_anchor SET high_water_ms = $5, high_water_seq = $6
+      WHERE workspace_id = $1 AND generation = $2
+        AND (first_ms, first_seq) = ($3, $4)
+        AND (high_water_ms, high_water_seq) <= ($5, $6)
+    "#,
+  )
+  .bind(workspace_id).bind(coverage.generation)
+  .bind(first_ms).bind(i32::from(first.seq_no))
+  .bind(ms).bind(i32::from(coverage.cursor.seq_no))
+  .execute(tx.deref_mut()).await?;
+  if result.rows_affected() != 1 {
+    return Err(AppError::Internal(anyhow!("Workspace replay anchor conflict; recovery required")));
+  }
+  Ok(())
+}
+
 /// Read coverage and the current storage revision in a single query.
 /// A previous certificate with a different revision must never be treated
 /// as an unbound legacy row: a non-replay writer changed its bytes.

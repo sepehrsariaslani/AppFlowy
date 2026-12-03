@@ -220,3 +220,38 @@ async fn versioned_collab_replay_coverage_tracks_committed_revision(pool: PgPool
   tx.commit().await.unwrap();
   assert!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.is_err());
 }
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_workspace_anchor_requires_explicit_enrollment(pool: PgPool) {
+  use database::collab::{advance_workspace_replay_anchor, read_workspace_replay_anchor, ReplayCoverage};
+  use appflowy_proto::Rid;
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "anchor@appflowy.io", "anchor").await.unwrap();
+  let workspace = user.workspace_id;
+  assert!(read_workspace_replay_anchor(&pool, &workspace).await.is_err());
+  let generation = Uuid::new_v4();
+  let first = Rid::new(1000, 1);
+  let observed = ReplayCoverage { generation, cursor: Rid::new(1000, 4) };
+  sqlx::query("INSERT INTO af_workspace_replay_anchor (workspace_id, generation, first_ms, first_seq, high_water_ms, high_water_seq, baseline_reference) VALUES ($1, $2, 1000, 1, 1000, 2, 'test baseline')")
+    .bind(workspace).bind(generation).execute(&pool).await.unwrap();
+  let initial = read_workspace_replay_anchor(&pool, &workspace).await.unwrap();
+  assert!(initial.accepts(first, &observed));
+  let mut tx = pool.begin().await.unwrap();
+  advance_workspace_replay_anchor(&mut tx, &workspace, first, observed).await.unwrap();
+  tx.rollback().await.unwrap();
+  assert_eq!(read_workspace_replay_anchor(&pool, &workspace).await.unwrap(), initial);
+  let mut tx = pool.begin().await.unwrap();
+  advance_workspace_replay_anchor(&mut tx, &workspace, first, observed).await.unwrap();
+  tx.commit().await.unwrap();
+  assert_eq!(read_workspace_replay_anchor(&pool, &workspace).await.unwrap().high_water, observed.cursor);
+  let mut tx = pool.begin().await.unwrap();
+  for (start, candidate) in [
+    (first, ReplayCoverage { generation, cursor: Rid::new(1000, 3) }),
+    (first, ReplayCoverage { generation: Uuid::new_v4(), cursor: Rid::new(2000, 0) }),
+    (Rid::new(1000, 2), observed),
+  ] {
+    assert!(advance_workspace_replay_anchor(&mut tx, &workspace, start, candidate).await.is_err());
+  }
+  tx.rollback().await.unwrap();
+  assert_eq!(read_workspace_replay_anchor(&pool, &workspace).await.unwrap().high_water, observed.cursor);
+}

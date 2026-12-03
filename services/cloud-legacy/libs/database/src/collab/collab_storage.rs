@@ -22,6 +22,27 @@ pub struct ReplayCoverage {
   pub cursor: Rid,
 }
 
+/// Workspace-level identity and lower bounds from an explicitly verified
+/// maintenance baseline. Unlike an object certificate this prevents a
+/// previously unseen object from silently accepting a new incarnation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkspaceReplayAnchor {
+  pub generation: Uuid,
+  pub first: Rid,
+  pub high_water: Rid,
+}
+
+impl WorkspaceReplayAnchor {
+  pub fn accepts(&self, first: Rid, observed: &ReplayCoverage) -> bool {
+    !self.generation.is_nil()
+      && self.first != Rid::default()
+      && self.high_water >= self.first
+      && self.generation == observed.generation
+      && self.first == first
+      && observed.cursor >= self.high_water
+  }
+}
+
 impl ReplayCoverage {
   /// Validate a previously bound boundary against the newly observed
   /// complete history. The caller must separately prove that the old entry
@@ -37,6 +58,23 @@ impl ReplayCoverage {
 #[cfg(test)]
 mod replay_coverage_tests {
   use super::*;
+
+  #[test]
+  fn workspace_anchor_rejects_recreated_or_shorter_history() {
+    let generation = Uuid::new_v4();
+    let anchor = WorkspaceReplayAnchor {
+      generation, first: Rid::new(1000, 1), high_water: Rid::new(1000, 3),
+    };
+    let observed = ReplayCoverage { generation, cursor: Rid::new(1000, 4) };
+    assert!(anchor.accepts(anchor.first, &observed));
+    assert!(!anchor.accepts(Rid::new(1000, 2), &observed));
+    assert!(!anchor.accepts(anchor.first, &ReplayCoverage {
+      generation, cursor: Rid::new(1000, 2),
+    }));
+    assert!(!anchor.accepts(anchor.first, &ReplayCoverage {
+      generation: Uuid::new_v4(), cursor: Rid::new(2000, 0),
+    }));
+  }
 
   #[test]
   fn generation_and_sequence_must_not_regress() {
@@ -56,7 +94,7 @@ pub enum SnapshotWriteCondition {
   Missing,
   Revision(i64),
   Claimed { revision: Option<i64>, token: Uuid },
-  Covered { revision: Option<i64>, token: Uuid, coverage: ReplayCoverage },
+  Covered { revision: Option<i64>, token: Uuid, coverage: ReplayCoverage, first: Rid },
 }
 
 impl SnapshotWriteCondition {

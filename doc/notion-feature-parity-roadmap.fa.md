@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## P04.01 — اتصال نسل به enrollment صریح Workspace
+
+- migration `20261203000400_workspace_replay_anchor.sql` جدول generation، first cursor، high-water کامل و baseline_reference در سطح workspace می‌سازد. هیچ backfill یا enrollment خودکار وجود ندارد؛ مسیر آزمایشی full read و saver بدون ردیف تأییدشده رد می‌شوند. حتی object بدون coverage قبلی باید با generation، first و high-water فضای کاری تطبیق داشته باشد. snapshot CAS، افزایش high-water و object coverage در همان transaction هستند؛ تغییر نسل، first یا عقب‌رفت مرز workspace حتی در رقابت objectهای متفاوت رد می‌شود.
+- این migration ثبت baseline را خودکار یا امن نمی‌کند: فقط در محیط نگهداری پس از توقف writer/cleanup، backup سازگار PG/S3/Redis، بررسی تاریخ و بازسازی قابل‌اثبات، ثبت دستی مجاز است. هیچ workspace در این نوبت enroll نشده، هیچ داده‌ای migrate نشده و flag عملیاتی خاموش است. Redis append هنوز به جدول anchor متصل نیست؛ نسل recreate ممکن است پیام بپذیرد ولی reader/saver آزمایشی آن را رد می‌کند. failover با بازگردانی هم‌زمان PG/Redis و retention/GC و recovery واقعی همچنان بازند.
+- فایل‌های `collab_storage.rs`، `collab_db_ops.rs`، `disk_cache.rs`، `collab_cache.rs`، migration و آزمون SQL تغییر کردند. یک آزمون مدل و یک آزمون SQL برای فقدان enrollment، rollback، sequence عقب‌تر و نسل/first نامعتبر اضافه شدند. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، test، migration، Redis/S3 و build اجرا نشدند. دستور بعدی: `cargo test versioned_collab_workspace_anchor`.
+- قدم بعد: قرارداد append و baseline migration/restore هماهنگ، حفاظت writerهای عمومی و import، سپس retention و ACL. List همچنان ناقص است.
+
 ## P04.01 — بازپخش صفحه‌بندی‌شدهٔ تاریخ جریان
 
 - مسیر واقعی `get_tagged_history` اکنون صفحه‌های exclusive با حداکثر ۱۲۸ پیام و ۸ MiB دادهٔ خام در هر درخواست می‌خواند؛ مجموع ۸۱۹۲ پیام/۳۲ MiB payload و ۶۴ درخواست محدود است. هر صفحه witness اتمیک همان عملیات Redis را دارد. collector ترتیب سخت‌گیرانه، نسل مشترک، شمار کل، first/last و حذف‌نشدن تاریخ را کنترل می‌کند؛ هر تغییر witness حتی append هم‌زمان موجب خطا و تلاش مجدد از ابتداست. cursor فقط بعد از دریافت کل تاریخ برگردانده می‌شود. هیچ حذف یا پرش بر اساس cursor فعال نشده است.

@@ -281,7 +281,8 @@ impl CollabCache {
     collab_type: CollabType,
     encoding: EncoderVersion,
     from: &StateVector,
-  ) -> Result<(Option<i64>, ReplayCoverage, Option<EncodedCollab>, bool), AppError> {
+  ) -> Result<(Option<i64>, ReplayCoverage, Rid, Option<EncodedCollab>, bool), AppError> {
+    let anchor = self.disk_cache.workspace_replay_anchor(workspace_id).await?;
     let initial = self.disk_cache.replay_coverage(workspace_id, &object_id, &collab_type).await?;
     let base = match self.get_persisted_snapshot(workspace_id, QueryCollab::new(object_id, collab_type)).await {
       Ok((_, encoded)) if initial.0.is_some() => Some(encoded),
@@ -291,6 +292,15 @@ impl CollabCache {
     };
     let (generation, cursor, updates) = self.mem_cache.get_tagged_history(workspace_id).await?;
     let coverage = ReplayCoverage { generation, cursor };
+    let first = updates.first().ok_or_else(|| AppError::Internal(anyhow!("Missing history first entry")))?.last_message_id;
+    if !anchor.accepts(first, &coverage) {
+      return Err(AppError::Internal(anyhow!("Workspace replay enrollment does not match observed history")));
+    }
+    let current_anchor = self.disk_cache.workspace_replay_anchor(workspace_id).await?;
+    if current_anchor.generation != anchor.generation || current_anchor.first != anchor.first
+      || !current_anchor.accepts(first, &coverage) {
+      return Err(AppError::Internal(anyhow!("Workspace replay anchor changed during read")));
+    }
     if let Some(previous) = initial.1 {
       if !previous.can_advance_to(&coverage)
         || !updates.iter().any(|entry| entry.last_message_id == previous.cursor) {
@@ -323,7 +333,7 @@ impl CollabCache {
         encoding, object_id, collab_type, base, object_updates, from, true,
       )
     }).map_err(|err| AppError::Internal(err.into()))??;
-    Ok((initial.0, coverage, replayed, changed))
+    Ok((initial.0, coverage, first, replayed, changed))
   }
 
   /// Shared real persistence path for both group and workspace snapshotting.
@@ -340,7 +350,7 @@ impl CollabCache {
     let SnapshotWriteCondition::Claimed { revision, token } = condition else {
       return Err(AppError::Internal(anyhow!("Generation snapshot mode unavailable")));
     };
-    let (observed, coverage, encoded, changed) = self.generation_replay(
+    let (observed, coverage, first, encoded, changed) = self.generation_replay(
       workspace_id, *object_id, collab_type, EncoderVersion::V1, &StateVector::default(),
     ).await?;
     if observed != revision {
@@ -357,7 +367,7 @@ impl CollabCache {
       updated_at: i64::try_from(coverage.cursor.timestamp).ok().and_then(DateTime::<Utc>::from_timestamp_millis),
     };
     self.upsert_snapshot(workspace_id, uid, params,
-      SnapshotWriteCondition::Covered { revision, token, coverage }).await
+      SnapshotWriteCondition::Covered { revision, token, coverage, first }).await
   }
 
   /// Construct a *candidate* folder state by replaying a complete, bounded
@@ -478,7 +488,7 @@ impl CollabCache {
     let object_id = query.object_id;
     let collab_type = query.collab_type;
     if CollabDiskCache::versioned_writes_enabled() {
-      let (_, coverage, encoded, _) = self.generation_replay(
+      let (_, coverage, _, encoded, _) = self.generation_replay(
         workspace_id, object_id, collab_type, encoding, &from.unwrap_or_default(),
       ).await?;
       return Ok(TimestampedEncodedCollab {
