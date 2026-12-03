@@ -3143,6 +3143,18 @@
     }
   },
   "databaseForm": {
+    "historicalQuestionCoverage": "Question status at submission",
+    "historicalCoverageNotice": "Status is from the client receipt; values are current, not immutable historical answers. This filter affects the displayed report only, not CSV.",
+    "allEligibility": "All tracked responses",
+    "eligibilityActive": "Active",
+    "eligibilityInactive": "Not in active list",
+    "eligibilityUnknown": "Unknown",
+    "numericStatistics": "Numeric statistics",
+    "numericStatisticsScope": "{count} valid numeric values; {excluded} populated cells could not be parsed. Empty cells are excluded.",
+    "numericMin": "Minimum",
+    "numericMax": "Maximum",
+    "numericMean": "Mean",
+    "numericMedian": "Median",
     "filteredSubmissionBlocked": "This view has active filters that may fill unintended response values. Use an unfiltered form view.",
     "submissionFieldsChanged": "Question properties changed. Reopen the form and review your answers.",
     "submissionSchemaUnavailable": "Question schema or database filters could not be verified; submission was stopped or needs review.",

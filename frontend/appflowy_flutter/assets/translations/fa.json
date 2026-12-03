@@ -2586,6 +2586,18 @@
     "gray": "خاکستری"
   },
   "databaseForm": {
+    "historicalQuestionCoverage": "وضعیت سؤال هنگام ارسال",
+    "historicalCoverageNotice": "این وضعیت از رسید کلاینت به دست می‌آید؛ مقدار سلول فعلی است و تاریخچهٔ تغییرناپذیر پاسخ نیست. فیلتر فقط گزارش نمایشی را محدود می‌کند، نه خروجی CSV.",
+    "allEligibility": "تمام پاسخ‌های ثبت‌شده",
+    "eligibilityActive": "فعال",
+    "eligibilityInactive": "در فهرست فعال نبود",
+    "eligibilityUnknown": "نامعلوم",
+    "numericStatistics": "آمار عددی",
+    "numericStatisticsScope": "{count} مقدار عددی معتبر؛ {excluded} سلول دارای مقدار غیرقابل تبدیل به عدد. سلول خالی در محاسبه وارد نمی‌شود.",
+    "numericMin": "کمینه",
+    "numericMax": "بیشینه",
+    "numericMean": "میانگین",
+    "numericMedian": "میانه",
     "filteredSubmissionBlocked": "این نما فیلتر فعال دارد و ممکن است مقادیر ناخواسته در پاسخ ذخیره کند. از نمای فرم بدون فیلتر استفاده کنید.",
     "submissionFieldsChanged": "ساختار سؤال‌ها تغییر کرده است. فرم را دوباره باز کنید و پاسخ‌ها را بررسی کنید.",
     "submissionSchemaUnavailable": "ساختار سؤال‌ها یا فیلترهای دیتابیس قابل بررسی نیست؛ پاسخ ثبت نشد یا نتیجه نیازمند بررسی است.",
