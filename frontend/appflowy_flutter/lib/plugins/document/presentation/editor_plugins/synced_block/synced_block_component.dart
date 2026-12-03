@@ -252,6 +252,45 @@ class SamePageSyncedTextEdit {
 
 enum SamePageSyncedEditResult { applied, unchanged, conflict, unavailable, invalid }
 
+/// Compare the live same-document source with the persisted snapshot before
+/// detaching. Cached recovery requires confirmed deletion in both models.
+Node? samePageSyncedUnlinkSnapshot(
+  EditorState editor,
+  String sourceId, {
+  required Node? persisted,
+  required bool persistedMissing,
+  required Node? fallback,
+}) {
+  if (editor.isDisposed || !editor.editable || sourceId.isEmpty) return null;
+  final pending = <Node>[editor.document.root];
+  final seen = Set<Node>.identity();
+  Node? live;
+  while (pending.isNotEmpty) {
+    final current = pending.removeLast();
+    if (!seen.add(current)) return null;
+    if (current.id == sourceId) {
+      if (live != null || identical(current, editor.document.root)) return null;
+      live = current;
+    }
+    pending.addAll(current.children);
+  }
+  if (live == null) {
+    return persistedMissing && persisted == null && fallback != null
+        ? independentSyncedSnapshot(fallback)
+        : null;
+  }
+  if (persistedMissing || persisted == null) return null;
+  final copy = independentSyncedSnapshot(live);
+  if (copy == null) return null;
+  Object content(Node node) => [
+    node.type,
+    node.attributes,
+    node.children.map(content).toList(),
+  ];
+  return const DeepCollectionEquality().equals(content(copy), content(persisted))
+      ? copy : null;
+}
+
 /// Replaces a live mirror with an independent deep copy of its source tree.
 /// The caller must recheck workspace and source access before calling.
 Future<bool> unlinkSyncedBlockReference(
@@ -1222,22 +1261,42 @@ class _SyncedBlockComponentState
     try {
       final generation = _sourceGeneration;
       final accessEpoch = _sourceAccessEpoch;
-      final read = await _readAllowedSourceSnapshot(generation);
-      var sourceSnapshot = read.snapshot;
-      if (!_isCurrentSource(generation, accessEpoch)) return;
-      if (sourceSnapshot == null) {
-        final canRead = await _verifySourceAccess();
-        if (!_isCurrentSource(generation, accessEpoch)) return;
-        if (!canRead) {
-          setState(() {
-            _sourceAccessFuture = Future<bool>.value(false);
-            _sourceSnapshot = null;
-            _unlinkFailed = true;
-          });
+      final bloc = context.read<DocumentBloc>();
+      final sameDocument = bloc.documentId == pageId;
+      if (sameDocument) {
+        if (!_canEditSameDocument(editorState)) {
+          setState(() => _unlinkFailed = true);
           return;
         }
-        sourceSnapshot = _sourceSnapshot?.deepCopy();
+        await bloc.runAfterPendingEditorWrites(() async {});
       }
+      if (!_isCurrentSource(generation, accessEpoch)) return;
+      final read = await _readAllowedSourceSnapshot(generation);
+      final canRead = await _verifySourceAccess();
+      if (!_isCurrentSource(generation, accessEpoch)) return;
+      if (!canRead) {
+        setState(() {
+          _sourceAccessFuture = Future<bool>.value(false);
+          _sourceSnapshot = null;
+          _unlinkFailed = true;
+        });
+        return;
+      }
+      final access = context.read<PageAccessLevelBloc>().state;
+      if (!access.isEditable || access.isLoadingLockStatus ||
+          (sameDocument && !_canEditSameDocument(editorState))) {
+        setState(() => _unlinkFailed = true);
+        return;
+      }
+      // No await between the live comparison and the unlink transaction.
+      final sourceSnapshot = sameDocument
+          ? samePageSyncedUnlinkSnapshot(
+              editorState, blockId,
+              persisted: read.snapshot,
+              persistedMissing: read.missing,
+              fallback: _sourceSnapshot,
+            )
+          : read.snapshot ?? _sourceSnapshot?.deepCopy();
       if (sourceSnapshot == null) {
         setState(() => _unlinkFailed = true);
         return;

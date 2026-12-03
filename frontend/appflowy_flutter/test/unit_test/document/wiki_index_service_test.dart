@@ -60,6 +60,40 @@ void main() {
     expect(await service.canOpen('root', 'outside', scope), isFalse);
   });
 
+  test('navigation rejects a move during permission lookup', () async {
+    var views = [
+      page('root', 'local', wiki: true), page('parent', 'root'),
+      page('child', 'parent'),
+    ];
+    final service = WikiIndexService(
+      readScope: () async => scope, readViews: () async => views,
+      canReadPage: (id) async {
+        if (id == 'root') {
+          views = [
+            page('root', 'local', wiki: true), page('parent', 'outside'),
+            page('child', 'parent'),
+          ];
+        }
+        return true;
+      },
+    );
+    expect(await service.canOpen('root', 'child', scope), isFalse);
+  });
+
+  test('navigation rejects a wiki disabled during permission lookup', () async {
+    var views = [page('root', 'local', wiki: true), page('child', 'root')];
+    final service = WikiIndexService(
+      readScope: () async => scope, readViews: () async => views,
+      canReadPage: (id) async {
+        if (id == 'root') {
+          views = [page('root', 'local'), page('child', 'root')];
+        }
+        return true;
+      },
+    );
+    expect(await service.canOpen('root', 'child', scope), isFalse);
+  });
+
   test('rejects a workspace change and a moved page', () async {
     var views = [page('root', 'local', wiki: true), page('child', 'root')];
     BacklinkScope currentScope = scope;

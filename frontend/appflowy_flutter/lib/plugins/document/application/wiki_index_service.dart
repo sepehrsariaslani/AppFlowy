@@ -165,7 +165,23 @@ class WikiIndexService {
         if (view == null || view.layout != ViewLayoutPB.Document ||
             !seen.add(id) || await _readScope() != scope ||
             !await _canReadPage(id)) return false;
-        if (id == rootId) return await _readScope() == scope;
+        if (id == rootId) {
+          // A permission lookup may yield while a page moves or the wiki
+          // is disabled. Compare the entire authorized ancestry again.
+          final fresh = _uniqueViews(await _readViews());
+          if (await _readScope() != scope) return false;
+          for (final checkedId in seen) {
+            final previous = views[checkedId];
+            final current = fresh[checkedId];
+            if (previous == null || current == null ||
+                current.layout != ViewLayoutPB.Document ||
+                current.parentViewId != previous.parentViewId) return false;
+          }
+          final freshRoot = fresh[rootId];
+          return freshRoot != null &&
+              WikiPageSettings.read(freshRoot.extra)?.enabled == true &&
+              await _readScope() == scope;
+        }
         id = view.parentViewId;
       }
       return false;

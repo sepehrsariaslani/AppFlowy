@@ -60,6 +60,37 @@ void main() {
     expect(edit.matchesPersistedBase(baseline), isFalse);
   });
 
+  test('same-page unlink refuses stale persisted content and keeps mirror', () async {
+    final (editor, source, mirror) = fixture();
+    final old = paragraphNode(text: 'before');
+    await editor.apply(editor.transaction..replaceText(source, 0, 6, 'changed'));
+    expect(samePageSyncedUnlinkSnapshot(editor, source.id,
+        persisted: old, persistedMissing: false, fallback: old), isNull);
+    expect(editor.getNodeAtPath([1])?.id, mirror.id);
+    final fresh = paragraphNode(text: 'changed');
+    final snapshot = samePageSyncedUnlinkSnapshot(editor, source.id,
+        persisted: fresh, persistedMissing: false, fallback: old);
+    expect(snapshot?.delta?.toPlainText(), 'changed');
+    expect(await unlinkSyncedBlockReference(editor, mirror, snapshot!), isTrue);
+    expect(editor.getNodeAtPath([0])?.id, source.id);
+    expect(editor.getNodeAtPath([1])?.delta?.toPlainText(), 'changed');
+    expect(editor.getNodeAtPath([1])?.id, isNot(source.id));
+  });
+
+  test('same-page unlink requires confirmed deletion to use fallback', () async {
+    final (editor, source, mirror) = fixture();
+    final saved = paragraphNode(text: 'before');
+    expect(samePageSyncedUnlinkSnapshot(editor, source.id,
+        persisted: null, persistedMissing: true, fallback: saved), isNull);
+    await editor.apply(editor.transaction..deleteNode(source));
+    expect(samePageSyncedUnlinkSnapshot(editor, source.id,
+        persisted: null, persistedMissing: false, fallback: saved), isNull);
+    final snapshot = samePageSyncedUnlinkSnapshot(editor, source.id,
+        persisted: null, persistedMissing: true, fallback: saved);
+    expect(snapshot?.delta?.toPlainText(), 'before');
+    expect(editor.getNodeAtPath([0])?.id, mirror.id);
+  });
+
   test('rejects stale draft after source content changes', () async {
     final (editor, source, mirror) = fixture();
     final edit = capture(editor, mirror)!;
