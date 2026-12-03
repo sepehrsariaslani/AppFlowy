@@ -86,6 +86,7 @@ pub enum AutomationCondition {
   Always,
   CheckboxEquals { field_id: String, checked: bool },
   TextIsEmpty { field_id: String, empty: bool },
+  NumberCompare { field_id: String, comparison: NumberComparison, value: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +95,7 @@ pub enum AutomationAction {
   SetCheckbox { field_id: String, checked: bool },
   /// Explicit configured literal, not a snapshot of cell contents.
   SetText { field_id: String, text: String },
+  SetNumber { field_id: String, value: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,6 +113,38 @@ pub struct RuleOrigin {
   pub revision: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NumberComparison {
+  Equal, NotEqual, Greater, GreaterOrEqual, Less, LessOrEqual,
+}
+impl NumberComparison {
+  pub(crate) fn matches(self, actual: rust_decimal::Decimal, expected: rust_decimal::Decimal) -> bool {
+    match self {
+      Self::Equal => actual == expected,
+      Self::NotEqual => actual != expected,
+      Self::Greater => actual > expected,
+      Self::GreaterOrEqual => actual >= expected,
+      Self::Less => actual < expected,
+      Self::LessOrEqual => actual <= expected,
+    }
+  }
+}
+
+/// Strict decimal literals, no exponent, grouping or floating point.
+pub(crate) fn automation_decimal(input: &str) -> Option<rust_decimal::Decimal> {
+  let unsigned = input.strip_prefix('-').unwrap_or(input);
+  let mut parts = unsigned.split('.');
+  let whole = parts.next()?;
+  let fraction = parts.next();
+  if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit())
+    || fraction.is_some_and(|s| s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()))
+    || parts.next().is_some() || whole.len() + fraction.map_or(0, str::len) > 18 {
+    return None;
+  }
+  input.parse().ok()
+}
+
 pub(crate) fn valid_steps<'a>(
   conditions: impl IntoIterator<Item = &'a AutomationCondition>,
   actions: impl IntoIterator<Item = &'a AutomationAction>,
@@ -125,7 +159,11 @@ pub(crate) fn valid_steps<'a>(
         unconditional = true;
       },
       AutomationCondition::CheckboxEquals { field_id, .. }
-      | AutomationCondition::TextIsEmpty { field_id, .. } => {
+      | AutomationCondition::TextIsEmpty { field_id, .. }
+      | AutomationCondition::NumberCompare { field_id, .. } => {
+        if let AutomationCondition::NumberCompare { value, .. } = condition {
+          if automation_decimal(value).is_none() { return false; }
+        }
         if unconditional || !field_id_valid(field_id) || !condition_ids.insert(field_id.as_str())
           || condition_ids.len() > MAX_STEPS { return false; }
       },
@@ -134,6 +172,10 @@ pub(crate) fn valid_steps<'a>(
   for action in actions {
     let field_id = match action {
       AutomationAction::SetCheckbox { field_id, .. } => field_id,
+      AutomationAction::SetNumber { field_id, value } => {
+        if automation_decimal(value).is_none() { return false; }
+        field_id
+      },
       AutomationAction::SetText { field_id, text } => {
         if text.len() > 256 || text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
           return false;
@@ -472,6 +514,27 @@ mod tests {
     assert!(!definition.valid());
     definition.action = AutomationAction::SetText { field_id: "text2".into(), text: String::new() };
     assert!(definition.valid());
+  }
+
+  #[test]
+  fn decimal_comparison_is_exact_and_literals_are_bounded() {
+    let a = automation_decimal("0.100").unwrap();
+    let b = automation_decimal("0.1").unwrap();
+    assert!(NumberComparison::Equal.matches(a, b));
+    assert!(NumberComparison::Greater.matches(automation_decimal("0.100000000000001").unwrap(), b));
+    assert!(NumberComparison::Less.matches(automation_decimal("-2").unwrap(), b));
+    for bad in ["", "NaN", "1e2", "1,000", ".5", "1.", "1234567890123456789", " 1", "--1"] {
+      assert!(automation_decimal(bad).is_none(), "{bad}");
+    }
+    let mut definition = rule();
+    definition.version = 2;
+    definition.condition = AutomationCondition::NumberCompare {
+      field_id: "number".into(), comparison: NumberComparison::Greater, value: "1.5".into(),
+    };
+    definition.action = AutomationAction::SetNumber { field_id: "target".into(), value: "2.5".into() };
+    assert!(definition.valid());
+    definition.version = 1;
+    assert!(!definition.valid());
   }
 
   #[test]

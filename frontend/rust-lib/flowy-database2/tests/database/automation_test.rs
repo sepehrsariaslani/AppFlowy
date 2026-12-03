@@ -333,3 +333,33 @@ async fn automation_text_conditions_and_actions_are_preflighted_and_not_replayed
   noop["run_id"] = json!(Uuid::new_v4().to_string());
   assert_eq!(run(&test, &noop).await.unwrap().status, "no_change");
 }
+
+#[tokio::test]
+async fn automation_number_comparison_and_exact_set() {
+  let test = DatabaseEditorTest::new_grid().await;
+  let scope = scope(&test).await;
+  let number = test.sdk.create_field(&test.view_id, FieldType::Number).await.id;
+  let target = test.sdk.create_field(&test.view_id, FieldType::Number).await.id;
+  let checkbox = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  edit_text(&test, &scope, &number, "12.5").await;
+  edit_text(&test, &scope, &target, "1").await;
+  edit(&test, &scope, &checkbox, false).await;
+  let cond = json!({"kind":"number_compare","field_id":number,"comparison":"greater","value":"10"});
+  let act = json!({"kind":"set_number","field_id":target,"value":"25"});
+  let mut plan = manual(&scope, cond.clone(), act.clone());
+  plan["additional_actions"] = json!([action(&checkbox,true)]);
+  assert_eq!(run(&test, &plan).await.unwrap().status, "accepted");
+  assert!(checked(&test, &scope, &checkbox).await);
+  assert_eq!(text_value(&test, &scope, &target).await.parse::<rust_decimal::Decimal>().unwrap(), rust_decimal::Decimal::from(25));
+  edit_text(&test, &scope, &target, "3").await;
+  assert!(run(&test, &plan).await.unwrap().duplicate);
+  assert_eq!(text_value(&test, &scope, &target).await.parse::<rust_decimal::Decimal>().unwrap(), rust_decimal::Decimal::from(3));
+  let mut invalid = manual(&scope, cond.clone(), act);
+  invalid["additional_actions"] = json!([{"kind":"set_number","field_id":checkbox,"value":"2"}]);
+  assert_eq!(run(&test, &invalid).await.unwrap().status, "rejected");
+  assert_eq!(text_value(&test, &scope, &target).await.parse::<rust_decimal::Decimal>().unwrap(), rust_decimal::Decimal::from(3));
+  edit_text(&test, &scope, &number, "2").await;
+  let skip = manual(&scope, cond, action(&checkbox,false));
+  assert_eq!(run(&test, &skip).await.unwrap().status, "condition_not_met");
+  assert!(checked(&test, &scope, &checkbox).await);
+}

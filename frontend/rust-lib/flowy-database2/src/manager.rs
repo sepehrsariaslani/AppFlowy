@@ -165,11 +165,14 @@ impl DatabaseManager {
             db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
           AutomationCondition::TextIsEmpty { field_id, .. } =>
             db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::RichText),
+          AutomationCondition::NumberCompare { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Number),
         }
       }) && rule.actions.iter().all(|action| {
         let (field_id, expected_type) = match action {
           AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
           AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+          AutomationAction::SetNumber { field_id, .. } => (field_id, FieldType::Number),
         };
         db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == expected_type)
       });

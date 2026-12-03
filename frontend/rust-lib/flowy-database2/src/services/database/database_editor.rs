@@ -32,6 +32,7 @@ use collab_database::fields::select_type_option::SelectOptionIds;
 use collab_database::fields::{Field, TypeOptionData};
 use collab_database::rows::{Cell, Cells, DatabaseRow, Row, RowCell, RowDetail, RowId, RowUpdate};
 use collab_database::template::timestamp_parse::TimestampCellData;
+use collab_database::template::number_parse::NumberCellData;
 use collab_database::views::{
   DatabaseLayout, FilterMap, LayoutSetting, OrderObjectPosition, RowOrder,
 };
@@ -1347,6 +1348,24 @@ impl DatabaseEditor {
             let actual_empty = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default().is_empty();
             results.push(actual_empty == *empty);
           },
+          AutomationCondition::NumberCompare { field_id, comparison, value } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::Number { return RunStatus::Rejected; }
+            let Some(expected) = crate::automation::automation_decimal(value) else { return RunStatus::Rejected; };
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual = match cell.as_ref() {
+              None => None,
+              Some(cell) if collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number) => {
+                let raw = NumberCellData::from(cell).0;
+                if raw.is_empty() { None } else {
+                  let Some(number) = crate::automation::automation_decimal(&raw) else { return RunStatus::Rejected; };
+                  Some(number)
+                }
+              },
+              Some(_) => return RunStatus::Rejected,
+            };
+            results.push(actual.is_some_and(|number| comparison.matches(number, expected)));
+          },
         }
       }
       let condition_met = match definition.condition_mode {
@@ -1358,6 +1377,7 @@ impl DatabaseEditor {
         let (field_id, expected_type) = match action {
           AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
           AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+          AutomationAction::SetNumber { field_id, .. } => (field_id, FieldType::Number),
         };
         let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
         if FieldType::from(field.field_type) != expected_type { return RunStatus::Rejected; }
@@ -1376,6 +1396,14 @@ impl DatabaseEditor {
             if actual == *text { continue; }
             text.clone()
           },
+          AutomationAction::SetNumber { value, .. } => {
+            let Some(expected) = crate::automation::automation_decimal(value) else { return RunStatus::Rejected; };
+            if cell.as_ref().is_some_and(|cell|
+              collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number)
+                && crate::automation::automation_decimal(&NumberCellData::from(cell).0) == Some(expected)
+            ) { continue; }
+            value.clone()
+          },
         };
         let new_cell = match apply_cell_changeset(
           BoxAny::new(changeset), cell, &field, Some(self.cell_cache.clone()),
@@ -1383,6 +1411,14 @@ impl DatabaseEditor {
           Ok(cell) => cell,
           Err(_) => return RunStatus::Rejected,
         };
+        // Reject lossy number formatting before any row writes.
+        if let AutomationAction::SetNumber { value, .. } = action {
+          if collab_database::rows::get_field_type_from_cell::<FieldType>(&new_cell) != Some(FieldType::Number)
+            || crate::automation::automation_decimal(&NumberCellData::from(&new_cell).0)
+              != crate::automation::automation_decimal(value) {
+            return RunStatus::Rejected;
+          }
+        }
         changes.push((field_id.clone(), (*action).clone(), new_cell));
       }
       if !condition_met { return RunStatus::ConditionNotMet; }
@@ -1408,6 +1444,10 @@ impl DatabaseEditor {
           AutomationAction::SetText { text, .. } =>
             collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::RichText)
               && StringCellData::from(cell).0 == *text,
+          AutomationAction::SetNumber { value, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number)
+              && crate::automation::automation_decimal(&NumberCellData::from(cell).0)
+                == crate::automation::automation_decimal(value),
         });
         if !matches { status = RunStatus::Uncertain; }
       }
