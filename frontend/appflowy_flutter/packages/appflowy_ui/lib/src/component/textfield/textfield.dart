@@ -33,6 +33,7 @@ class AFTextField extends StatefulWidget {
     this.groupId = EditableText,
     this.focusNode,
     this.readOnly = false,
+    this.enabled = true,
     this.maxLength,
     this.autofillHints,
   });
@@ -85,6 +86,9 @@ class AFTextField extends StatefulWidget {
   /// Readonly.
   final bool readOnly;
 
+  /// A disabled field cannot be edited or focused; read-only allows selection.
+  final bool enabled;
+
   /// The maximum length of the text field.
   final int? maxLength;
 
@@ -102,6 +106,7 @@ class _AFTextFieldState extends AFTextFieldState {
   String errorText = '';
 
   bool isObscured = false;
+  String? _lastValidatedText;
 
   @override
   void initState() {
@@ -110,10 +115,11 @@ class _AFTextFieldState extends AFTextFieldState {
     effectiveController = widget.controller ?? TextEditingController();
 
     final initialText = widget.initialText;
-    if (initialText != null) {
+    if (initialText != null && widget.controller == null) {
       effectiveController.text = initialText;
     }
 
+    _lastValidatedText = effectiveController.text;
     effectiveController.addListener(_validate);
 
     isObscured = widget.obscureText;
@@ -129,6 +135,7 @@ class _AFTextFieldState extends AFTextFieldState {
           TextEditingController.fromValue(previous.value);
       if (oldWidget.controller == null) previous.dispose();
       effectiveController.addListener(_validate);
+      _lastValidatedText = effectiveController.text;
       hasError = false;
       errorText = '';
       final result = widget.validator?.call(effectiveController);
@@ -177,11 +184,8 @@ class _AFTextFieldState extends AFTextFieldState {
 
     final focusedBorder = OutlineInputBorder(
       borderSide: BorderSide(
-        color: widget.readOnly
-            ? defaultBorderColor
-            : hasError
-                ? errorBorderColor
-                : theme.borderColorScheme.themeThick,
+        color: hasError ? errorBorderColor : theme.borderColorScheme.themeThick,
+        width: 2,
       ),
       borderRadius: borderRadius,
     );
@@ -196,6 +200,7 @@ class _AFTextFieldState extends AFTextFieldState {
     final focusedErrorBorder = OutlineInputBorder(
       borderSide: BorderSide(
         color: errorBorderColor,
+        width: 2,
       ),
       borderRadius: borderRadius,
     );
@@ -206,13 +211,14 @@ class _AFTextFieldState extends AFTextFieldState {
       controller: effectiveController,
       keyboardType: widget.keyboardType,
       readOnly: widget.readOnly,
+      enabled: widget.enabled,
       style: theme.textStyle.body.standard(
-        color: theme.textColorScheme.primary,
+        color: widget.enabled ? theme.textColorScheme.primary : theme.textColorScheme.tertiary,
       ),
       obscureText: isObscured,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
-      autofocus: widget.autoFocus ?? false,
+      autofocus: widget.enabled && (widget.autoFocus ?? false),
       maxLength: widget.maxLength,
       maxLengthEnforcement: MaxLengthEnforcement.truncateAfterCompositionEnds,
       decoration: InputDecoration(
@@ -221,7 +227,17 @@ class _AFTextFieldState extends AFTextFieldState {
           color: theme.textColorScheme.tertiary,
         ),
         isDense: true,
-        constraints: BoxConstraints(),
+        constraints: BoxConstraints(
+          minHeight: Theme.of(context).platform == TargetPlatform.android ||
+                  Theme.of(context).platform == TargetPlatform.iOS
+              ? 44 : 0,
+        ),
+        filled: !widget.enabled,
+        fillColor: theme.fillColorScheme.contentHover,
+        disabledBorder: OutlineInputBorder(
+          borderRadius: borderRadius,
+          borderSide: BorderSide(color: defaultBorderColor),
+        ),
         contentPadding: contentPadding,
         border: border,
         enabledBorder: enabledBorder,
@@ -241,10 +257,13 @@ class _AFTextFieldState extends AFTextFieldState {
         children: [
           child,
           SizedBox(height: theme.spacing.xs),
-          Text(
-            errorText,
-            style: theme.textStyle.caption.standard(
-              color: theme.textColorScheme.error,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              errorText,
+              style: theme.textStyle.caption.standard(
+                color: theme.textColorScheme.error,
+              ),
             ),
           ),
         ],
@@ -255,6 +274,9 @@ class _AFTextFieldState extends AFTextFieldState {
   }
 
   void _validate() {
+    if (!effectiveController.value.composing.isCollapsed ||
+        _lastValidatedText == effectiveController.text) return;
+    _lastValidatedText = effectiveController.text;
     final validator = widget.validator;
     if (validator != null) {
       final result = validator(effectiveController);

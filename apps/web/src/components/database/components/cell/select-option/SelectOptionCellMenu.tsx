@@ -228,6 +228,7 @@ function SelectOptionCellMenu({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       if (!isDatabaseHistoryHotkey(e.nativeEvent) || searchValue !== '') {
         e.stopPropagation();
       }

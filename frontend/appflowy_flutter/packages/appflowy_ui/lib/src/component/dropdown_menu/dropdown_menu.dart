@@ -313,7 +313,7 @@ class _DropdownPopoverContents<T extends AFDropDownMenuMixin>
 class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     extends State<_DropdownPopoverContents<T>> {
   final _focus = FocusNode(debugLabel: 'AFDropdown options');
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   int _activeIndex = -1;
   double _rowExtent = 0;
   double _listPadding = 0;
@@ -365,7 +365,11 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     final top = _listPadding + _activeIndex * _rowExtent;
     final bottom = top + _rowExtent;
     var target = position.pixels;
-    if (top < target) {
+    if (_activeIndex == 0) {
+      target = position.minScrollExtent;
+    } else if (_activeIndex == widget.items.length - 1) {
+      target = position.maxScrollExtent;
+    } else if (top < target) {
       target = top;
     } else if (bottom > target + position.viewportDimension) {
       target = bottom - position.viewportDimension;
@@ -379,7 +383,10 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
     if (widget.items.isEmpty) return;
     final next = index.clamp(0, widget.items.length - 1).toInt();
     setState(() => _activeIndex = next);
-    _revealActive();
+    // Wait for the new layout so a virtualized list has its current extent.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealActive();
+    });
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -444,19 +451,34 @@ class _DropdownPopoverContentsState<T extends AFDropDownMenuMixin>
 
     return Focus(
       focusNode: _focus,
+      autofocus: true,
+      // One focus owner handles the active index. The scrollable and its
+      // virtualized rows must not independently handle Home/End or Arrow keys.
+      descendantsAreFocusable: false,
       descendantsAreTraversable: false,
       onKeyEvent: _handleKey,
       onFocusChange: (_) {
         if (mounted) setState(() {});
       },
-      child: ListView.builder(
-        controller: _scroll,
-        itemCount: widget.items.length,
-        itemExtent: _rowExtent,
-        physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.all(_listPadding),
-        shrinkWrap: true,
-        itemBuilder: (context, index) => _buildItem(context, index, style),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final contentHeight =
+              widget.items.length * _rowExtent + 2 * _listPadding;
+          final height = constraints.constrainHeight(contentHeight);
+          return SizedBox(
+            height: height,
+            child: ListView.builder(
+              primary: false,
+              controller: _scroll,
+              itemCount: widget.items.length,
+              itemExtent: _rowExtent,
+              physics: const ClampingScrollPhysics(),
+              padding: EdgeInsets.all(_listPadding),
+              itemBuilder: (context, index) =>
+                  _buildItem(context, index, style),
+            ),
+          );
+        },
       ),
     );
   }

@@ -28,11 +28,11 @@ function Switch ({
         // Focus states
         'outline-none',
         'focus-visible:border-border-theme-thick',
-        'focus-visible:ring-[3px]',
-        'focus-visible:ring-ring/50',
+        'focus-visible:ring-2',
+        'focus-visible:ring-border-theme-thick',
 
         // Transition effects
-        'transition-all',
+        'motion-safe:transition-colors',
 
         // Disabled states
         'disabled:bg-fill-theme-thick-hover',
@@ -57,9 +57,11 @@ function Switch ({
           'bg-background-primary',
 
           // Transition and positioning
-          'transition-transform',
+          'motion-safe:transition-transform',
           'data-[state=checked]:translate-x-[calc(100%-4px)]',
           'data-[state=unchecked]:translate-x-[1px]',
+          'rtl:data-[state=checked]:-translate-x-[calc(100%-4px)]',
+          'rtl:data-[state=unchecked]:-translate-x-[1px]',
         )}
       />
     </SwitchPrimitive.Root>

@@ -9,11 +9,19 @@ class GuestTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
+    final foreground = readableTagForeground(
+      theme.fillColorScheme.warningLight,
+      theme.surfaceColorScheme.primary,
+      theme.textColorScheme.warning,
+    );
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: theme.spacing.s,
+        vertical: theme.spacing.xs / 2,
+      ),
       decoration: BoxDecoration(
         color: theme.fillColorScheme.warningLight,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(theme.borderRadius.xs),
       ),
       child: Text(
         LocaleKeys.shareTab_guest.tr(),
@@ -21,7 +29,7 @@ class GuestTag extends StatelessWidget {
         textAlign: TextAlign.start,
         style: theme.textStyle.caption
             .standard(
-              color: theme.textColorScheme.warning,
+              color: foreground,
             )
             .copyWith(
               height: 16.0 / 12.0,

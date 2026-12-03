@@ -3,9 +3,11 @@ import * as React from 'react';
 import { forwardRef, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/utils';
+import { useControlDirection } from './control-direction';
 
-function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
-  return <TabsPrimitive.Root data-slot='tabs' className={cn('flex flex-col gap-2', className)} {...props} />;
+function Tabs({ className, dir, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
+  const direction = useControlDirection(dir);
+  return <TabsPrimitive.Root data-slot='tabs' dir={direction} className={cn('flex flex-col gap-2', className)} {...props} />;
 }
 
 function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
@@ -31,7 +33,7 @@ const TabsTrigger = React.forwardRef<
       data-slot='tabs-trigger'
       className={cn(
         // Base Styles
-        'relative flex h-[34px] w-fit min-w-[60px] items-start justify-center',
+        'relative flex min-h-[34px] w-fit min-w-[60px] items-start justify-center [@media(pointer:coarse)]:min-h-[44px]',
         'gap-[10px]',
         'border border-transparent',
 
@@ -52,9 +54,9 @@ const TabsTrigger = React.forwardRef<
         'disabled:pointer-events-none',
         'disabled:opacity-50',
 
-        'focus:outline-none',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-border-theme-thick',
 
-        'transition-[color]',
+        'motion-safe:transition-[color]',
 
         // Svg
         '[&_svg]:pointer-events-none',
@@ -76,7 +78,7 @@ const TabLabel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(({ c
 });
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content data-slot='tabs-content' className={cn('flex-1 outline-none', className)} {...props} />;
+  return <TabsPrimitive.Content data-slot='tabs-content' className={cn('flex-1 min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick', className)} {...props} />;
 }
 
 export { TabLabel, Tabs, TabsContent, TabsList, TabsTrigger };

@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 import { forwardRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as HideIcon } from '@/assets/icons/hide.svg';
 import { ReactComponent as ShowIcon } from '@/assets/icons/show.svg';
@@ -38,10 +39,10 @@ const inputVariants = cva('flex items-center gap-1', {
     variant: {
       // Default variant with focus styles
       default:
-        'border-border-primary border data-[focused=true]:border-border-theme-thick data-[focused=true]:ring-border-theme-thick data-[focused=true]:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        'border-border-primary border focus-within:border-border-theme-thick focus-within:ring-border-theme-thick focus-within:ring-1 data-[disabled=true]:border-border-primary data-[disabled=true]:bg-fill-content-hover data-[disabled=true]:text-text-tertiary hover:border-border-primary-hover',
       // Destructive variant for error states
       destructive:
-        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-[0.5px] focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary',
+        'border border-border-error-thick focus-within:border-border-error-thick focus-within:ring-border-error-thick focus-within:ring-1 focus:caret-text-primary data-[disabled=true]:border-border-primary data-[disabled=true]:bg-fill-content-hover data-[disabled=true]:text-text-tertiary',
     },
     size: {
       // Small size input
@@ -66,26 +67,25 @@ export interface PasswordInputProps
 
 const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
   ({ className, variant, size, inputProps, inputRef, disabled, ...props }, ref) => {
-    const [focused, setFocused] = React.useState(false);
+    const { t } = useTranslation();
     const [showPassword, setShowPassword] = React.useState(false);
     const isDisabled = Boolean(disabled || inputProps?.disabled);
 
-    const togglePasswordVisibility = (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      setShowPassword(!showPassword);
-    };
+    const invalid = inputProps?.['aria-invalid'] ?? props['aria-invalid'];
+    const isInvalid = variant === 'destructive' || (invalid != null && invalid !== false && invalid !== 'false');
 
     return (
       <div
         ref={ref}
         data-slot='input'
-        className={cn(inputVariants({ variant, size }), className)}
-        data-focused={focused}
+        className={cn(inputVariants({ variant, size }),
+          'data-[invalid=true]:border-border-error-thick data-[invalid=true]:focus-within:border-border-error-thick data-[invalid=true]:focus-within:ring-border-error-thick', className)}
+        data-disabled={isDisabled}
+        data-invalid={isInvalid}
         aria-disabled={isDisabled || undefined}
       >
         <input
           ref={inputRef}
-          type={showPassword ? 'text' : 'password'}
           className={cn(
             'flex-1',
             baseInputStyles,
@@ -95,26 +95,27 @@ const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           )}
           {...props}
           {...inputProps}
+          type={showPassword ? 'text' : 'password'}
           disabled={isDisabled}
+          aria-invalid={variant === 'destructive' ? true : invalid}
           onFocus={(e) => {
-            setFocused(true);
-            props?.onFocus?.(e);
+            (inputProps?.onFocus ?? props.onFocus)?.(e);
           }}
           onBlur={(e) => {
-            setFocused(false);
-            props?.onBlur?.(e);
+            (inputProps?.onBlur ?? props.onBlur)?.(e);
           }}
         />
         <Button
           type='button'
           size='icon-sm'
-          onMouseDown={togglePasswordVisibility}
-          tabIndex={-1}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setShowPassword((visible) => !visible)}
           variant='ghost'
           disabled={isDisabled}
-          aria-label={showPassword ? 'hide password' : 'show password'}
+          aria-label={showPassword ? t('hidePassword', 'hide password') : t('showPassword', 'show password')}
+          aria-pressed={showPassword}
         >
-          {showPassword ? <HideIcon className='h-5 w-5' /> : <ShowIcon className='h-5 w-5' />}
+          {showPassword ? <HideIcon aria-hidden='true' className='h-5 w-5' /> : <ShowIcon aria-hidden='true' className='h-5 w-5' />}
         </Button>
       </div>
     );

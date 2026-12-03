@@ -77,6 +77,7 @@ class AccessLevelListWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     return AFMenu(
+        keyboardNavigation: true,
       width: supportedAccessLevels.isNotEmpty ? 260 : 160,
       children: [
         // Display all available access level options

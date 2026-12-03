@@ -1,7 +1,7 @@
 name: Design System CI
 on:
   push:
-    branches: [main]
+    branches: [main, codex/notion-design-system]
     paths:
       - 'frontend/appflowy_flutter/packages/appflowy_ui/**'
       - 'frontend/appflowy_flutter/packages/flowy_infra_ui/**'
@@ -9,9 +9,33 @@ on:
       - 'frontend/appflowy_flutter/packages/flowy_svg/**'
       - 'frontend/appflowy_flutter/packages/appflowy_popover/**'
       - '.github/workflows/design_system_ci.yaml'
+      - 'apps/web/src/components/ui/**'
+      - 'apps/web/playwright.design-system.config.ts'
+      - 'apps/web/playwright/support/design-system.fixture.*'
+      - 'apps/web/playwright/design-system/**'
+      - 'apps/web/src/styles/**'
+      - 'apps/web/src/components/_shared/tag/**'
+      - 'apps/web/src/components/database/components/cell/select-option/**'
+      - 'apps/web/src/components/app/header/LockedBadge.tsx'
+      - 'apps/web/src/components/database/components/filters/advanced/AdvancedFiltersBadge.tsx'
+      - 'apps/web/src/@types/translations/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
   pull_request:
     paths:
       - 'frontend/appflowy_flutter/packages/**'
+      - 'apps/web/src/components/ui/**'
+      - 'apps/web/playwright.design-system.config.ts'
+      - 'apps/web/playwright/support/design-system.fixture.*'
+      - 'apps/web/playwright/design-system/**'
+      - 'apps/web/src/styles/**'
+      - 'apps/web/src/components/_shared/tag/**'
+      - 'apps/web/src/components/database/components/cell/select-option/**'
+      - 'apps/web/src/components/app/header/LockedBadge.tsx'
+      - 'apps/web/src/components/database/components/filters/advanced/AdvancedFiltersBadge.tsx'
+      - 'apps/web/src/@types/translations/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/design_system_ci.yaml'
   workflow_dispatch:
 
@@ -48,3 +72,53 @@ jobs:
         run: flutter pub get
       - name: Run independent UI regression tests
         run: flutter test test/${{ matrix.test }}
+
+  web-component-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Resolve locked web dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run shared web component regressions
+        run: pnpm exec jest --runInBand --no-coverage src/components/ui/__tests__ src/components/database/components/cell/select-option/__tests__
+
+  web-browser-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Resolve locked web dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install isolated Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Exercise actual shared controls in browser
+        run: pnpm exec playwright test -c playwright.design-system.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-system-browser-results
+          path: apps/web/test-results/design-system
+          if-no-files-found: warn

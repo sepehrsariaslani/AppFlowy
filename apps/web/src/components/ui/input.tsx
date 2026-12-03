@@ -37,15 +37,15 @@ const inputVariants = cva(baseInputStyles, {
     variant: {
       // Default variant with focus styles
       default:
-        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-1 disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary hover:border-border-primary-hover',
 
       // Destructive variant for error states
       destructive:
-        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-[0.5px] focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary',
+        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-1 focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary',
 
       // Ghost variant without visible borders
       ghost:
-        'border-none focus-visible:border-transparent focus-visible:ring-transparent disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
+        'border-none focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-border-theme-thick disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
     },
     size: {
       // Small size input
@@ -74,13 +74,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(({ className, type, varia
       className={cn(
         inputVariants({ variant, size }),
         // Invalid state styling (applied via aria-invalid attribute)
-        'aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick',
+        'aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick aria-invalid:focus-visible:ring-border-error-thick aria-invalid:focus-visible:border-border-error-thick',
         className
       )}
       autoComplete='off'
       spellCheck='false'
       autoCorrect='off'
       {...props}
+      aria-invalid={variant === 'destructive' ? true : props['aria-invalid']}
     />
   );
 });

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 // Base textarea styles that match the input base styles
 const baseTextareaStyles = cn(
   // Text and placeholder styling
-  'placeholder:text-text-tertiary',
+  'text-text-primary placeholder:text-text-tertiary',
 
   // Selection styling
   'selection:bg-fill-theme-thick selection:text-text-on-fill focus:caret-fill-theme-thick',
@@ -34,11 +34,11 @@ const textareaVariants = cva(baseTextareaStyles, {
   variants: {
     variant: {
       default:
-        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        'border-border-primary border focus-visible:border-border-theme-thick focus-visible:ring-border-theme-thick focus-visible:ring-1 disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary hover:border-border-primary-hover',
       destructive:
-        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-[0.5px] focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary',
+        'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-1 focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-content-hover disabled:text-text-tertiary',
       ghost:
-        'border-none focus-visible:border-transparent focus-visible:ring-transparent disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
+        'border-none focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-border-theme-thick disabled:border-fill-transparent disabled:bg-fill-transparent disabled:text-text-tertiary',
     },
     size: {
       sm: 'px-2 rounded-300',
@@ -89,9 +89,15 @@ const TextareaAutosize = forwardRef<HTMLTextAreaElement, TextareaAutosizeProps>(
       // Copy styles that affect text layout
       const styles = window.getComputedStyle(textarea);
 
-      contentMirror.style.width = `${
-        textarea.getBoundingClientRect().width - parseInt(styles.paddingLeft) - parseInt(styles.paddingRight)
-      }px`;
+      const px = (value: string) => Number.parseFloat(value) || 0;
+      const availableWidth = textarea.clientWidth ||
+        textarea.getBoundingClientRect().width - px(styles.borderLeftWidth) - px(styles.borderRightWidth);
+      contentMirror.style.width = `${Math.max(0, availableWidth - px(styles.paddingLeft) - px(styles.paddingRight))}px`;
+      contentMirror.style.direction = styles.direction;
+      contentMirror.style.overflowWrap = styles.overflowWrap;
+      contentMirror.style.wordBreak = styles.wordBreak;
+      contentMirror.style.textIndent = styles.textIndent;
+      contentMirror.style.fontStyle = styles.fontStyle;
       contentMirror.style.fontFamily = styles.fontFamily;
       contentMirror.style.fontSize = styles.fontSize;
       contentMirror.style.lineHeight = styles.lineHeight;
@@ -247,13 +253,14 @@ const TextareaAutosize = forwardRef<HTMLTextAreaElement, TextareaAutosizeProps>(
           className={cn(
             textareaVariants({ variant, size }),
             // Invalid state styling
-            'aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick',
+            'aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick aria-invalid:focus-visible:ring-border-error-thick aria-invalid:focus-visible:border-border-error-thick',
             className
           )}
           style={{
             ...style,
           }}
           {...props}
+          aria-invalid={variant === 'destructive' ? true : props['aria-invalid']}
         />
 
         {/* Hidden content mirror for accurate height measurement */}

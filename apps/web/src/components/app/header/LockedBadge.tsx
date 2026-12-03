@@ -26,7 +26,7 @@ function LockedBadge() {
             'bg-fill-warning-light px-2 py-0.5 text-xs font-medium text-text-warning'
           }
         >
-          <LockIcon className={'h-3.5 w-3.5 text-icon-warning-thick'} />
+          <LockIcon aria-hidden='true' className={'h-3.5 w-3.5 text-icon-warning-thick'} />
           {t('lockPage.lockPage')}
         </div>
       </TooltipTrigger>

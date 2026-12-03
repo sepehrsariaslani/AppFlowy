@@ -70,7 +70,9 @@ class StyledDialog extends StatelessWidget {
         alignment: Alignment.center,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minWidth: DialogSize.minDialogWidth,
+            minWidth: (maxWidth != null && maxWidth! < DialogSize.minDialogWidth)
+                ? maxWidth!
+                : DialogSize.minDialogWidth,
             maxHeight: maxHeight ?? double.infinity,
             maxWidth: maxWidth ?? double.infinity,
           ),
@@ -96,7 +98,13 @@ class Dialogs {
       {required Widget child}) async {
     return await Navigator.of(context).push(
       StyledDialogRoute(
-        barrier: DialogBarrier(color: Colors.black.withValues(alpha: 0.4)),
+        barrier: DialogBarrier(
+          color: Colors.black.withValues(alpha: 0.4),
+          label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        ),
+        transitionDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
         pageBuilder: (BuildContext buildContext, Animation<double> animation,
             Animation<double> secondaryAnimation) {
           return SafeArea(child: child);

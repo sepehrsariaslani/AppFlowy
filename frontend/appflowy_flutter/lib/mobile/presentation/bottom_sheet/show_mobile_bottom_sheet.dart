@@ -88,6 +88,7 @@ Future<T?> showMobileBottomSheet<T>(
     backgroundColor: backgroundColor,
     shape: shape,
     useRootNavigator: useRootNavigator,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
     builder: (context) {
       final List<Widget> children = [];
 
@@ -235,63 +236,26 @@ class BottomSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = AppFlowyTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4.0),
-      child: SizedBox(
-        height: 44.0, // the height of the header area is fixed
-        child: Stack(
-          children: [
-            if (showBackButton)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: BottomSheetBackButton(
-                  onTap: onBack,
-                ),
-              ),
-            if (showCloseButton)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: BottomSheetCloseButton(
-                  onTap: onClose,
-                ),
-              ),
-            if (showRemoveButton)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: BottomSheetRemoveButton(
-                  onRemove: () => onRemove?.call(),
-                ),
-              ),
-            Align(
-              child: Container(
-                constraints: BoxConstraints(maxWidth:
-                  (MediaQuery.sizeOf(context).width - 164).clamp(0.0, 250.0).toDouble()),
-                child: Text(
-                  title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: theme.textStyle.heading4.prominent(
-                    color: theme.textColorScheme.primary,
-                  ).copyWith(fontSize: 16),
-                ),
-              ),
-            ),
-            if (showDoneButton)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: BottomSheetDoneButton(
-                  onDone: () {
-                    if (onDone != null) {
-                      onDone?.call(context);
-                    } else {
-                      Navigator.pop(context);
-                    }
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
+    return AFMobileSheetHeader(
+      title: title.isEmpty ? null : Text(title, textAlign: TextAlign.center),
+      leading: [
+        if (showBackButton) BottomSheetBackButton(onTap: onBack),
+        if (showCloseButton) BottomSheetCloseButton(onTap: onClose),
+        if (showRemoveButton)
+          BottomSheetRemoveButton(onRemove: () => onRemove?.call()),
+      ],
+      trailing: [
+        if (showDoneButton)
+          BottomSheetDoneButton(
+            onDone: () {
+              if (onDone != null) {
+                onDone!.call(context);
+              } else {
+                Navigator.pop(context);
+              }
+            },
+          ),
+      ],
     );
   }
 }

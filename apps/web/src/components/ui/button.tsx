@@ -5,19 +5,19 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap  disabled:pointer-events-none  [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick-hover aria-readonly:cursor-not-allowed',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap  disabled:pointer-events-none  [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick motion-safe:active:scale-[0.98] aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick-hover aria-readonly:cursor-not-allowed',
   {
     variants: {
       variant: {
         default:
-          'bg-fill-theme-thick text-text-on-fill hover:bg-fill-theme-thick-hover disabled:bg-fill-content-hover disabled:text-text-tertiary',
+          'bg-fill-theme-thick text-text-on-fill hover:bg-fill-theme-thick-hover active:bg-fill-theme-thick-hover disabled:bg-fill-content-hover disabled:text-text-tertiary',
         destructive:
-          'bg-fill-error-thick text-text-on-fill hover:bg-fill-error-thick-hover disabled:bg-fill-content-hover disabled:text-text-tertiary',
+          'bg-fill-error-thick text-text-on-fill hover:bg-fill-error-thick-hover active:bg-fill-error-thick-hover disabled:bg-fill-content-hover disabled:text-text-tertiary',
         outline:
-          'border border-border-primary bg-fill-content text-text-primary hover:bg-fill-content-hover hover:border-border-primary-hover disabled:text-text-tertiary',
+          'border border-border-primary bg-fill-content text-text-primary hover:bg-fill-content-hover active:bg-fill-content-hover hover:border-border-primary-hover disabled:text-text-tertiary',
         'destructive-outline':
           'bg-fill-content text-text-error hover:bg-fill-error-select hover:text-text-error-hover border border-border-error-thick hover:border-border-error-thick-hover disabled:text-text-tertiary disabled:border-border-primary',
-        ghost: 'hover:bg-fill-content-hover text-text-primary disabled:bg-fill-content disabled:text-text-tertiary',
+        ghost: 'hover:bg-fill-content-hover active:bg-fill-content-hover text-text-primary disabled:bg-fill-content disabled:text-text-tertiary',
         link: 'hover:bg-fill-content text-text-action hover:text-text-action-hover !h-fit',
         loading: 'opacity-50 cursor-not-allowed',
       },

@@ -1,6 +1,7 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/select_option_entities.pb.dart';
+import 'package:appflowy_ui/appflowy_ui.dart' show AppFlowyTheme, readableTagForeground;
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -80,17 +81,8 @@ extension SelectOptionColorExtension on SelectOptionColorPB {
 
 /// Keep the assigned option color, but ensure legible text on custom and
 /// dark-theme backgrounds. Evaluate the visible color after alpha compositing.
-Color optionTagForeground(Color background, Color surface, Color preferred) {
-  final visible = Color.alphaBlend(background, surface);
-  double contrast(Color foreground) {
-    final fg = Color.alphaBlend(foreground, visible).computeLuminance();
-    final bg = visible.computeLuminance();
-    return fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05);
-  }
-  if (contrast(preferred) >= 4.5) return preferred;
-  return contrast(Colors.black) >= contrast(Colors.white)
-      ? Colors.black : Colors.white;
-}
+Color optionTagForeground(Color background, Color surface, Color preferred) =>
+    readableTagForeground(background, surface, preferred);
 
 class SelectOptionTag extends StatelessWidget {
   const SelectOptionTag({
@@ -124,6 +116,7 @@ class SelectOptionTag extends StatelessWidget {
     final displayName = localizedDatabaseLabel(optionName);
     final optionColor = option?.color.toColor(context) ?? color!;
     final theme = Theme.of(context);
+    final tokens = AppFlowyTheme.maybeOf(context);
     final foreground = optionTagForeground(optionColor, theme.colorScheme.surface,
         textStyle?.color ?? theme.colorScheme.onSurface);
     final text = Text(
@@ -147,16 +140,18 @@ class SelectOptionTag extends StatelessWidget {
       decoration: BoxDecoration(
         color: optionColor,
         borderRadius: borderRadius ??
-            BorderRadius.circular(4),
+            BorderRadius.circular(tokens?.borderRadius.xs ?? 4),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           isExpanded ? Expanded(child: text) : Flexible(child: text),
           if (onRemove != null) ...[
-            const HSpace(4),
+            HSpace(tokens?.spacing.xs ?? 4),
             FlowyIconButton(
               width: 16.0,
+              ensureMinimumTouchTarget: true,
+              tooltipText: '${LocaleKeys.grid_selectOption_deleteTag.tr()}: $displayName',
               onPressed: () => onRemove?.call(optionName),
               hoverColor: Colors.transparent,
               icon: FlowySvg(FlowySvgs.close_s, color: foreground),

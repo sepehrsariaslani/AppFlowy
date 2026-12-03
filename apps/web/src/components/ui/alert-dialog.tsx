@@ -1,5 +1,6 @@
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as XIcon } from '@/assets/icons/close.svg';
 import { buttonVariants } from '@/components/ui/button';
@@ -25,7 +26,7 @@ const AlertDialogOverlay = React.forwardRef<
     ref={ref}
     data-slot='alert-dialog-overlay'
     className={cn(
-      'fixed inset-0 z-50 bg-surface-overlay data-[state=open]:animate-in data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-surface-overlay motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0',
       className
     )}
     {...props}
@@ -39,20 +40,21 @@ function AlertDialogContent({
   container,
   children,
   showCloseButton = false,
-  closeLabel = 'Close',
+  closeLabel,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   container?: React.ComponentProps<typeof AlertDialogPrimitive.Portal>['container'];
   showCloseButton?: boolean;
   closeLabel?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <AlertDialogPortal container={container}>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
         data-slot='alert-dialog-content'
         className={cn(
-          'fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-500 border border-border-primary bg-surface-primary px-5 py-4 shadow-dialog duration-200 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-1/2 sm:max-w-lg',
+          'fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] max-h-[85dvh] overflow-y-auto gap-4 rounded-500 border border-border-primary bg-surface-primary px-5 py-4 shadow-dialog duration-200 motion-safe:data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-1/2 sm:max-w-lg',
           className
         )}
         {...props}
@@ -60,10 +62,10 @@ function AlertDialogContent({
         {children}
         {showCloseButton && (
           <AlertDialogPrimitive.Cancel
-            aria-label={closeLabel}
+            aria-label={closeLabel ?? t('button.close', { defaultValue: 'Close' })}
             className={cn(
               buttonVariants({ size: 'icon', variant: 'ghost' }),
-              'absolute right-5 top-5 focus-visible:ring-1 focus-visible:ring-border-theme-thick'
+              'absolute end-5 top-5 focus-visible:ring-2 focus-visible:ring-border-theme-thick [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]'
             )}
           >
             <XIcon aria-hidden='true' className='h-5 w-5' />
@@ -78,7 +80,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot='alert-dialog-header'
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+      className={cn('flex flex-col gap-2 text-center sm:text-start', className)}
       {...props}
     />
   );
@@ -88,7 +90,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot='alert-dialog-footer'
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end', className)}
       {...props}
     />
   );

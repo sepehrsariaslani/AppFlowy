@@ -2,7 +2,7 @@ import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:flutter/material.dart';
 
 /// Menu item widget
-class AFMenuItem extends StatelessWidget {
+class AFMenuItem extends StatefulWidget {
   /// Creates a menu item.
   ///
   /// [title] and [onTap] are required. Optionally provide [leading], [subtitle], [selected], and [trailing].
@@ -43,7 +43,31 @@ class AFMenuItem extends StatelessWidget {
   final EdgeInsets? padding;
 
   @override
+  State<AFMenuItem> createState() => _AFMenuItemState();
+}
+
+/// Identifies the action itself, not nested editable or trailing controls.
+class AFMenuItemFocusNode extends FocusNode {}
+
+class _AFMenuItemState extends State<AFMenuItem> {
+  final _focus = AFMenuItemFocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final padding = widget.padding;
+    final onTap = widget.onTap;
+    final selected = widget.selected;
+    final showSelectedBackground = widget.showSelectedBackground;
+    final leading = widget.leading;
+    final title = widget.title;
+    final subtitle = widget.subtitle;
+    final trailing = widget.trailing;
     final theme = AppFlowyTheme.of(context);
 
     final effectivePadding = padding ??
@@ -56,6 +80,7 @@ class AFMenuItem extends StatelessWidget {
       selected: selected,
       enabled: onTap != null,
       child: AFBaseButton(
+        focusNode: _focus,
         onTap: onTap,
         disabled: onTap == null,
         padding: effectivePadding,

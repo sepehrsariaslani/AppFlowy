@@ -1,4 +1,6 @@
 {
+  "showPassword": "نمایش رمز عبور",
+  "hidePassword": "پنهان کردن رمز عبور",
   "appName": "AppFlowy",
   "defaultUsername": "من",
   "welcomeText": "به @:appName خوش آمدید",
@@ -188,6 +190,7 @@
     "ok": "باشه",
     "done": "انجام شد",
     "cancel": "لغو",
+        "close": "بستن",
     "signIn": "ورود",
     "signOut": "خروج",
     "complete": "کامل شد",

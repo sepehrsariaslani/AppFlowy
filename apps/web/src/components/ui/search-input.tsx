@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import { forwardRef } from 'react';
-import * as React from 'react';
+import type * as React from 'react';
 
 import { ReactComponent as SearchIcon } from '@/assets/icons/search.svg';
 import { cn } from '@/lib/utils';
@@ -37,9 +37,9 @@ const inputVariants = cva(
     variants: {
       variant: {
         // Default variant with focus styles
-        default: 'border-border-primary border data-[focused=true]:border-border-theme-thick data-[focused=true]:ring-border-theme-thick data-[focused=true]:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        default: 'border-border-primary border focus-within:border-border-theme-thick focus-within:ring-border-theme-thick focus-within:ring-1 data-[disabled=true]:border-border-primary data-[disabled=true]:bg-fill-content-hover data-[disabled=true]:text-text-tertiary hover:border-border-primary-hover',
         // Destructive variant for error states
-        destructive: 'border border-border-error-thick focus-visible:border-border-error-thick focus-visible:ring-border-error-thick focus-visible:ring-[0.5px] focus:caret-text-primary disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary',
+        destructive: 'border border-border-error-thick focus-within:border-border-error-thick focus-within:ring-border-error-thick focus-within:ring-1 focus:caret-text-primary data-[disabled=true]:border-border-primary data-[disabled=true]:bg-fill-content-hover data-[disabled=true]:text-text-tertiary',
       },
       size: {
         // Small size input
@@ -72,7 +72,9 @@ const SearchInput = forwardRef<HTMLInputElement, InputProps>(({
   inputRef,
   ...props
 }, ref) => {
-  const [focused, setFocused] = React.useState(false);
+  const isDisabled = Boolean(props.disabled || inputProps?.disabled);
+  const invalid = inputProps?.['aria-invalid'] ?? props['aria-invalid'];
+  const isInvalid = variant === 'destructive' || (invalid != null && invalid !== false && invalid !== 'false');
 
   return (
     <div
@@ -80,11 +82,13 @@ const SearchInput = forwardRef<HTMLInputElement, InputProps>(({
       data-slot="input"
       className={cn(
         inputVariants({ variant, size }),
+          'data-[invalid=true]:border-border-error-thick data-[invalid=true]:focus-within:border-border-error-thick data-[invalid=true]:focus-within:ring-border-error-thick',
         className,
       )}
-      data-focused={focused}
+      data-disabled={isDisabled}
+      data-invalid={isInvalid}
     >
-      <SearchIcon className={'h-5 w-5'} />
+      <SearchIcon aria-hidden='true' className={'h-5 w-5 shrink-0'} />
       <input
         ref={inputRef}
         type={type}
@@ -97,15 +101,10 @@ const SearchInput = forwardRef<HTMLInputElement, InputProps>(({
         )}
         {...props}
         {...inputProps}
-        onFocus={(e) => {
-          setFocused(true);
-          props?.onFocus?.(e);
-        }}
-
-        onBlur={(e) => {
-          setFocused(false);
-          props?.onBlur?.(e);
-        }}
+        disabled={isDisabled}
+        aria-invalid={variant === 'destructive' ? true : invalid}
+        onFocus={inputProps?.onFocus ?? props.onFocus}
+        onBlur={inputProps?.onBlur ?? props.onBlur}
       />
     </div>
 

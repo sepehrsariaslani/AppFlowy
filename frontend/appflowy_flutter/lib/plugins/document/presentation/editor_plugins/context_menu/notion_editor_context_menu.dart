@@ -150,6 +150,7 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
       Icons.content_cut,
     ];
     var index = 0;
+    var groupIndex = 0;
     for (final group in widget.items) {
       for (final item in group) {
         final ordinal = index++;
@@ -161,8 +162,10 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
           item: item,
           icon: ordinal < icons.length ? icons[ordinal] : Icons.more_horiz,
           requiresEdit: ordinal != 0,
+          group: groupIndex,
         ));
       }
+      groupIndex++;
     }
     if (actions.isEmpty) return;
     final overlay = Overlay.of(context, rootOverlay: true);
@@ -221,6 +224,14 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
           _active = (_active + delta + _actions.length) % _actions.length;
         }
       });
+      final generation = _generation;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_open || generation != _generation) return;
+        final itemContext = _actions[_active].key.currentContext;
+        if (itemContext != null) {
+          Scrollable.ensureVisible(itemContext);
+        }
+      });
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
@@ -252,8 +263,15 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
                 child: AFMenu(
                   width: 240,
                   children: [
-                    for (var i = 0; i < _actions.length; i++)
+                    for (var i = 0; i < _actions.length; i++) ...[
+                      if (i > 0 && _actions[i].group != _actions[i - 1].group)
+                        Divider(
+                          height: theme.spacing.m,
+                          thickness: 1,
+                          color: theme.borderColorScheme.primary,
+                        ),
                       MouseRegion(
+                        key: _actions[i].key,
                         onEnter: (_) {
                           if (_open) setState(() => _active = i);
                         },
@@ -273,6 +291,7 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
                           onTap: () => _activate(i),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -297,15 +316,18 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
 }
 
 class _MenuAction {
-  const _MenuAction({
+  _MenuAction({
     required this.item,
     required this.icon,
     required this.requiresEdit,
+    required this.group,
   });
 
   final ContextMenuItem item;
   final IconData icon;
   final bool requiresEdit;
+  final int group;
+  final key = GlobalKey();
 }
 
 /// Position the actual menu size in the root overlay's coordinate space.

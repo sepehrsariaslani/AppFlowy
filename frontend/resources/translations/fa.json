@@ -12,6 +12,9 @@
     "unpinTab": "برداشتن پین تب"
   },
   "notionUi": {
+    "sharedSectionEmptyTitle": "هنوز صفحه‌ای با شما به اشتراک گذاشته نشده است",
+    "sharedSectionEmptyDescription": "صفحه‌هایی که با شما به اشتراک گذاشته می‌شوند، اینجا نمایش داده خواهند شد.",
+    "sharedSectionLoading": "در حال بارگیری صفحه‌های اشتراکی",
     "shortcutIndentBlocks": "تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutOutdentBlocks": "کاهش تورفتگی بلوک‌های انتخاب‌شده",
     "shortcutSelectSiblingBlocks": "انتخاب تمام بلوک‌های هم‌سطح",

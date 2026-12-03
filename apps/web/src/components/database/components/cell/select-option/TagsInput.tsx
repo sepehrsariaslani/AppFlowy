@@ -2,7 +2,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { forwardRef, useState, useRef, useEffect, KeyboardEvent } from 'react';
 import * as React from 'react';
 
-import { SelectOptionColor } from '@/application/database-yjs';
+import { SelectOptionColor } from '@/application/database-yjs/fields/select-option/select_option.type';
+import { useTranslation } from 'react-i18next';
 import { ReactComponent as CloseIcon } from '@/assets/icons/close.svg';
 import { cn } from '@/lib/utils';
 
@@ -66,14 +67,14 @@ const tagInputVariants = cva('flex items-center gap-1 overflow-x-auto scrollbar-
     variant: {
       // Default variant with focus styles
       default:
-        'border-border-primary border data-[focused=true]:border-border-theme-thick data-[focused=true]:ring-border-theme-thick data-[focused=true]:ring-[0.5px] disabled:border-border-primary disabled:bg-fill-primary-hover disabled:text-text-tertiary hover:border-border-primary-hover',
+        'border-border-primary border focus-within:border-border-theme-thick focus-within:ring-border-theme-thick focus-within:ring-1 data-[disabled=true]:bg-fill-content-hover data-[disabled=true]:text-text-tertiary hover:border-border-primary-hover',
     },
     size: {
       // Small size input
-      sm: 'h-8 px-2 rounded-300',
+      sm: 'h-8 px-2 rounded-300 [@media(pointer:coarse)]:h-12',
 
       // Medium size input (default)
-      md: 'h-10 px-2 rounded-400',
+      md: 'h-10 px-2 rounded-400 [@media(pointer:coarse)]:h-12',
     },
   },
   defaultVariants: {
@@ -84,7 +85,7 @@ const tagInputVariants = cva('flex items-center gap-1 overflow-x-auto scrollbar-
 
 // Tag component styles
 const tagStyles = cva(
-  'flex items-center h-5 py-[1px] max-w-[120px] rounded-[6px] px-1 text-text-primary text-sm gap-1 whitespace-nowrap',
+  'flex shrink-0 items-center min-h-6 py-[1px] max-w-[160px] rounded-100 px-1 text-sm gap-1 whitespace-nowrap [@media(pointer:coarse)]:min-h-[44px]',
   {
     variants: {
       color: tagColorClasses,
@@ -99,19 +100,25 @@ const tagStyles = cva(
 interface TagComponentProps {
   tag: Tag;
   onRemove: (id: string) => void;
+  disabled: boolean;
 }
 
-const TagComponent = ({ tag, onRemove }: TagComponentProps) => {
+const TagComponent = ({ tag, onRemove, disabled }: TagComponentProps) => {
+  const { t } = useTranslation();
   return (
-    <div className={cn(tagStyles({ color: tag.color || SelectOptionColor.OptionColor9 }))}>
-      <span className={'flex-1 truncate text-[0.75rem] leading-[1.5]'}>{tag.text}</span>
+    <div className={cn(tagStyles({ color: tag.color ?? SelectOptionColor.OptionColor9 }))}>
+      <span title={tag.text} className={'min-w-0 flex-1 truncate text-[0.75rem] leading-[1.5]'}>{tag.text}</span>
       <button
         type='button'
-        tabIndex={-1}
-        className='flex h-[14px] w-[14px] items-start justify-center rounded-full p-0.5 hover:bg-fill-content-hover focus:outline-none focus:ring-1 focus:ring-offset-1'
-        onClick={() => onRemove(tag.id)}
+        disabled={disabled}
+        aria-label={`${t('grid.selectOption.deleteTag')}: ${tag.text}`}
+        className='flex h-5 w-5 shrink-0 items-center justify-center rounded-100 hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick disabled:opacity-40 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11'
+        onClick={(event) => {
+          event.stopPropagation();
+          onRemove(tag.id);
+        }}
       >
-        <CloseIcon className='h-[10px] w-[10px]' />
+        <CloseIcon aria-hidden='true' className='h-3 w-3' />
       </button>
     </div>
   );
@@ -146,37 +153,51 @@ const TagsInput = forwardRef<HTMLDivElement, TagInputProps>(
     },
     ref
   ) => {
-    const [focused, setFocused] = useState(false);
     const [internalInputValue, setInternalInputValue] = useState(inputValue);
     const containerRef = useRef<HTMLDivElement>(null);
-    const inputElementRef = useRef<HTMLInputElement>(null);
+    const inputElementRef = useRef<HTMLInputElement | null>(null);
 
-    // Handle the forwarded ref
-    const resolvedInputRef = (inputRef as React.RefObject<HTMLInputElement>) || inputElementRef;
+    const isDisabled = Boolean(props.disabled || inputProps?.disabled);
+    const isReadOnly = Boolean(props.readOnly || inputProps?.readOnly);
+    const immutable = isDisabled || isReadOnly;
+    const setInputRef = React.useCallback((element: HTMLInputElement | null) => {
+      inputElementRef.current = element;
+      if (typeof inputRef === 'function') inputRef(element);
+      else if (inputRef) (inputRef as React.MutableRefObject<HTMLInputElement | null>).current = element;
+    }, [inputRef]);
 
     useEffect(() => {
       setInternalInputValue(inputValue);
     }, [inputValue]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (immutable) return;
       const value = e.target.value;
-
+      inputProps?.onChange?.(e);
       setInternalInputValue(value);
       onInputChange?.(value);
     };
 
     const handleRemoveTag = (id: string) => {
+      if (immutable) return;
       const newTags = tags.filter((tag) => tag.id !== id);
 
       onTagsChange(newTags);
+      inputElementRef.current?.focus();
     };
 
     const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+      if (immutable || e.nativeEvent.isComposing || e.keyCode === 229) return;
+      // The database menu owns option IDs and Enter/Arrow behavior. Give its
+      // handler first refusal; only unhandled keys use the generic fallback.
+      (inputProps?.onKeyDown ?? props.onKeyDown)?.(e);
+      if (e.defaultPrevented) return;
       // Handle a backspace key when input is empty to remove the last tag
       if (e.key === 'Backspace' && internalInputValue === '' && tags.length > 0) {
         const newTags = [...tags];
 
         newTags.pop();
+        e.preventDefault();
         onTagsChange(newTags);
       }
 
@@ -209,7 +230,7 @@ const TagsInput = forwardRef<HTMLDivElement, TagInputProps>(
     };
 
     const focusInput = () => {
-      resolvedInputRef.current?.focus();
+      if (!isDisabled) inputElementRef.current?.focus();
     };
 
     return (
@@ -217,19 +238,22 @@ const TagsInput = forwardRef<HTMLDivElement, TagInputProps>(
         ref={ref}
         data-slot='tag-input'
         className={cn(tagInputVariants({ variant, size }), className)}
-        data-focused={focused}
+        data-disabled={isDisabled}
+        aria-disabled={isDisabled || undefined}
         onClick={focusInput}
       >
         <div ref={containerRef} className={'appflowy-hidden-scroller h-full w-full overflow-x-auto'}>
           <div className={'flex h-full flex-grow flex-nowrap items-center gap-1'}>
             {/* Render tags */}
             {tags.map((tag) => (
-              <TagComponent key={tag.id} tag={tag} onRemove={handleRemoveTag} />
+              <TagComponent key={tag.id} tag={tag} onRemove={handleRemoveTag} disabled={immutable} />
             ))}
 
             {/* Input field */}
             <input
-              ref={resolvedInputRef}
+              {...props}
+              {...inputProps}
+              ref={setInputRef}
               type='text'
               className={cn(
                 'min-w-[100px] flex-1',
@@ -238,19 +262,11 @@ const TagsInput = forwardRef<HTMLDivElement, TagInputProps>(
                 'aria-invalid:ring-border-error-thick aria-invalid:border-border-error-thick',
                 inputProps?.className
               )}
-              onFocus={(e) => {
-                setFocused(true);
-                props?.onFocus?.(e);
-              }}
+              disabled={isDisabled}
+              readOnly={isReadOnly}
               onKeyDown={handleKeyDown}
-              onBlur={(e) => {
-                setFocused(false);
-                props?.onBlur?.(e);
-              }}
               value={internalInputValue}
               onChange={handleInputChange}
-              {...props}
-              {...inputProps}
             />
           </div>
         </div>
