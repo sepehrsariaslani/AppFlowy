@@ -99,6 +99,17 @@ class LocalAgentSkillService {
     final data = (await DocumentService().getDocument(documentId: id)).getOrThrow();
     // Bound the tree before using the existing document converter.
     if (data.blocks.length > 513) throw const FormatException('Skill too large');
+    final seen = <String>{};
+    final pending = <String>[data.pageId];
+    while (pending.isNotEmpty) {
+      final id = pending.removeLast();
+      final block = data.blocks[id];
+      if (block == null || !seen.add(id) || seen.length > 513) {
+        throw const FormatException('Invalid skill tree');
+      }
+      pending.addAll(data.meta.childrenMap[block.childrenId]?.children ?? const <String>[]);
+      if (pending.length > 513) throw const FormatException('Invalid skill tree');
+    }
     final document = data.toDocument();
     if (document == null) throw const FormatException('Skill unavailable');
     final text = extractLocalAgentSkillText(document);

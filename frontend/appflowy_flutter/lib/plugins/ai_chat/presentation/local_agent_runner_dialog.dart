@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.da
 import 'package:appflowy/plugins/ai_chat/application/local_agent_connections.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_skill_service.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_skill_picker.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_pipeline_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_connections_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
@@ -413,6 +414,31 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _insertStatusKey = null;
       _insertAccepted = false;
     });
+  }
+
+  Future<void> _openPipeline() async {
+    if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
+        !_agentStoreLoaded || _agentStoreFailed || kIsWeb) return;
+    final scope = _memoryScopeFor(_selectedAgentId);
+    if (scope == null || !_skillScopeMatches(scope)) {
+      _setStatus('agentPipeline.changed');
+      return;
+    }
+    setState(() { _busy = true; _clearSkill(); _clearConnectionSelection();
+      _resetMemorySelection(); _mcpAuthorization.clear(); });
+    try {
+      final agents = await const LocalAgentDefinitionStore().load(widget.workspaceId);
+      if (!_skillScopeMatches(scope)) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => LocalAgentPipelineDialog(agents: agents,
+          workspaceId: widget.workspaceId, stillValid: () => _skillScopeMatches(scope)),
+      );
+    } catch (_) {
+      if (mounted) _setStatus('agentPipeline.changed');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _clearSkill() {
@@ -1797,6 +1823,15 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                         label: Text('agentRunner.templateLibrary'.tr()),
                       ),
                     ),
+                    if (!kIsWeb && selectedAgent != null &&
+                        context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW)
+                      Align(alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain
+                              ? null : _openPipeline,
+                          icon: const Icon(Icons.account_tree_outlined),
+                          label: Text('agentPipeline.title'.tr()),
+                        )),
                     SizedBox(height: spacing.s),
                     Row(
                       children: [

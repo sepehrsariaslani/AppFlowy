@@ -76,7 +76,7 @@ Copy link to block,C,ناتمام یا فقط بخشی,کپی/چسباندن ل�
 Creation controls,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Credit management,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 CSV importer,C,موجود/معادل در کد,پنل محلی CSV را به import backend می‌فرستد؛ backend واردکردن بیش از ۵۰۰ ردیف را رد می‌کند؛ پیام شکست پنل اصلاح شد ولی runtime هنوز تأیید نشده است.
-Custom Agents,C,ناتمام یا فقط بخشی,تعریف محلی name/instructions/model و یک remote MCP در پنجرهٔ slash قابل ساخت و اجرای دستی با OpenAI API key است؛ تاریخچه فقط محلی و محدود است. trigger، sharing، history مشترک، orchestration، secure key vault پایدار و backend وجود ندارد. Library page قبلی همچنان metadata سند است.
+Custom Agents,C,ناتمام یا فقط بخشی,تعریف و اجرای محلی دستی؛ حافظه/مهارت و MCP و زنجیره دستی ۲ تا ۴ عامل با preview و رضایت هر مرحله؛ trigger و sharing و orchestration خودکار و Cloud بازند.
 Custom domains,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom emoji uploads,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom HTML block,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.

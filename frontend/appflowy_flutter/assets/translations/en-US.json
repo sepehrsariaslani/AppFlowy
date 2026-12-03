@@ -2072,6 +2072,25 @@
     "use": "Use this skill for one run",
     "clear": "Remove skill from this run"
   },
+  "agentPipeline": {
+    "title": "Agent pipeline",
+    "hint": "Select 2–4 saved agents without MCP. Run each step manually. Only an explicitly approved previous response is forwarded, with no document, memory, skills, history or background execution. Each step may incur API charges.",
+    "needAgents": "Create at least two saved agents without MCP first.",
+    "order": "Execution order",
+    "up": "Move up",
+    "down": "Move down",
+    "next": "Next agent — review exact instructions",
+    "handoff": "Send the exact previous response shown above to this agent",
+    "consent": "I approve sending the displayed task, current agent instructions and selected handoff to OpenAI for this step.",
+    "runStep": "Run this step",
+    "review": "Review the response before authorizing the next step.",
+    "complete": "All selected steps completed.",
+    "stopped": "Pipeline stopped. Check the configuration before starting a new pipeline.",
+    "uncertain": "Provider result is uncertain or the request did not complete. Pipeline stopped; no automatic retry.",
+    "tooLarge": "Response exceeds the safe display/handoff limit. Pipeline stopped without forwarding it.",
+    "changed": "Account, workspace or saved agent definitions could not be confirmed.",
+    "copy": "Copy response"
+  },
   "agentConnections": {
     "title": "Agent connections",
     "catalogHint": "Manage up to 20 local connection profiles. Select up to four enabled profiles for one run. Saving a profile does not contact the server. Tokens are never saved. Trust the endpoint: OpenAI may list tools before a tool-call approval.",
