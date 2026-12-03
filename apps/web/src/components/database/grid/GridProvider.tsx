@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { useDatabaseContext } from '@/application/database-yjs';
+import { useDatabaseContext, useDatabaseSearchQuery } from '@/application/database-yjs';
 import type { GridGrouping } from '@/application/database-yjs';
 import {
   EMBEDDED_GRID_INITIAL_ROW_LIMIT,
@@ -10,6 +10,8 @@ import {
   useRenderRows,
 } from '@/components/database/components/grid/grid-row';
 import type { RenderRow } from '@/components/database/components/grid/grid-row';
+import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
+import { useNativeGridSubItems } from '@/components/database/grid/useNativeGridSubItems';
 import { useDatabaseHistoryScopeContext } from '@/components/database/DatabaseHistoryScope';
 import { useDatabaseHistoryScope } from '@/components/database/databaseHistoryScopeCoordinator';
 import {
@@ -99,7 +101,11 @@ function GridProviderContent({
   const setActivePropertyId = useCallback((fieldId?: string, rowKey?: string) => {
     setActiveProperty(fieldId ? { fieldId, rowKey } : undefined);
   }, []);
-  const { isDocumentBlock, activeViewId } = useDatabaseContext();
+  const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource } = useDatabaseContext();
+  const searchQuery = useDatabaseSearchQuery();
+  const subItems = useNativeGridSubItems(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
+  // Do not replace the order of search results, grouped views, or an incomplete result.
+  const projectedSubItems = !grouping.isGrouped && !hydrating && searchQuery === '' ? subItems : undefined;
   // Each database view owns independent transient interaction state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const interactionStore = useMemo(() => createGridInteractionStore(), [activeViewId]);
@@ -113,6 +119,7 @@ function GridProviderContent({
     grouping,
     hydrating,
     visibleRowLimit: embeddedVisibleRowLimit,
+    subItems: projectedSubItems,
   });
   const initialRowsRef = useRef(initialRows);
 
@@ -122,7 +129,9 @@ function GridProviderContent({
     initialRowsRef.current = initialRows;
   }, [initialRows]);
   const [optimisticRows, setOptimisticRows] = useState<{ base: RenderRow[]; value: RenderRow[] } | null>(null);
-  const rows = grouping.isGrouped || optimisticRows?.base !== initialRows ? initialRows : optimisticRows.value;
+  const rows = grouping.isGrouped || projectedSubItems || optimisticRows?.base !== initialRows
+    ? initialRows
+    : optimisticRows.value;
   const setRows = useCallback((value: RenderRow[]) => {
     setOptimisticRows({ base: initialRowsRef.current, value });
   }, []);
@@ -249,7 +258,9 @@ function GridProviderContent({
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              {children}
+              <GridSubItemToggleContext.Provider value={projectedSubItems?.toggle}>
+                {children}
+              </GridSubItemToggleContext.Provider>
             </div>
           </GridInteractionContext.Provider>
         </GridHydrationContext.Provider>

@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 
 type GridRowContextType = {
   isSticky?: boolean;
+  subItem?: { depth: number; childCount: number; expanded: boolean };
 };
 
 export const GridRowContext = createContext<GridRowContextType | undefined>(undefined);
@@ -15,5 +16,7 @@ export function useGridRowContext() {
 
   return context;
 }
+
+export const GridSubItemToggleContext = createContext<((rowId: string) => void) | undefined>(undefined);
 
 export const GridRowProvider = GridRowContext.Provider;

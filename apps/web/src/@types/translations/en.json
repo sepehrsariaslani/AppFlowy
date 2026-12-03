@@ -1,4 +1,5 @@
 {
+  "nativeSubItems": { "expand": "Expand sub-items", "collapse": "Collapse sub-items" },
   "showPassword": "show password",
   "hidePassword": "hide password",
   "databaseViewCreation": {

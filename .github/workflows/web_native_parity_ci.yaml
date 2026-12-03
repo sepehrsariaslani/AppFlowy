@@ -9,6 +9,11 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
       - 'apps/web/src/components/database/components/cell/relation/**'
       - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
+      - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
+      - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/components/grid/grid-row/**'
+      - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -42,8 +47,9 @@ jobs:
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - name: Resolve locked web dependencies
         run: pnpm install --frozen-lockfile
-      - name: Check relation membership and Rollup calculation
+      - name: Check Relation, Rollup and native sub-item contracts
         run: >-
           pnpm exec jest --runInBand --no-coverage
           src/application/database-yjs/__tests__/relation-count-membership.test.ts
           src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
+          src/application/database-yjs/__tests__/native-sub-items.test.ts
