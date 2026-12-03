@@ -314,6 +314,7 @@ class DocumentDiscussionMarkers {
                           ),
                         ),
                 ),
+                ),
               )
             else
               const SizedBox.shrink(),

@@ -820,7 +820,7 @@ class _GalleryPageState extends State<GalleryPage> {
             key: ValueKey('${widget.view.id}_${rowMeta.id}_$colorFieldId'),
             databaseController: databaseController,
             rowId: rowMeta.id,
-            fieldId: colorFieldId,
+            fieldId: colorField.id,
             child: card,
           )
         : card;

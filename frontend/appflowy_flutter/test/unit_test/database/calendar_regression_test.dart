@@ -54,23 +54,22 @@ void main() {
       expect(afterFailedLookup, [valid]);
     });
 
-    test(
-        'hidden rows are excluded and confirmed hidden updates remove prior rows',
-        () {
+    test('hidden inserted rows remove previously visible calendar rows', () {
       final visible = _eventData('row-1', DateTime(2026, 3, 7));
-      final hidden = _eventData(
-        'row-1',
-        DateTime(2026, 3, 7),
-        isHidden: true,
+      final hidden = InsertedRowPB(
+        rowMeta: RowMetaPB(id: 'row-1'),
+        isHiddenInView: true,
       );
 
-      expect(calendarEventsFromSnapshot([visible, hidden]), isEmpty);
+      expect(calendarInsertedRowShouldRemove(hidden), isTrue);
+      final afterVisibilityChange = calendarInsertedRowShouldRemove(hidden)
+          ? removeCalendarEvents([visible], [hidden.rowMeta.id])
+          : [visible];
+      expect(afterVisibilityChange, isEmpty);
       expect(
-        calendarEventLoadShouldRemove(succeeded: true, event: hidden),
-        isTrue,
+        applyCalendarEventOverrides([visible], {hidden.rowMeta.id: null}),
+        isEmpty,
       );
-      expect(upsertCalendarEvent([visible], hidden), isEmpty);
-      expect(removeCalendarEvents([visible], ['row-1']), isEmpty);
     });
 
     test(
@@ -139,12 +138,9 @@ void main() {
 
 CalendarEventData<CalendarDayEvent> _eventData(
   String rowId,
-  DateTime date, {
-  bool isHidden = false,
-}) {
-  final rowMeta = RowMetaPB.create()
-    ..id = rowId
-    ..isHiddenInView = isHidden;
+  DateTime date,
+) {
+  final rowMeta = RowMetaPB(id: rowId);
   final eventPB = CalendarEventPB.create()
     ..rowMeta = rowMeta
     ..dateFieldId = 'date-field'

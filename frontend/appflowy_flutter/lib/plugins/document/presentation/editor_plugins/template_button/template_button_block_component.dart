@@ -442,11 +442,11 @@ class TemplateButtonBlockComponentWidgetState
     final bloc = context.read<DocumentBloc>();
     final databaseViewId = bloc.databaseViewId;
     final rowId = bloc.rowId;
-    final databaseController = Provider.maybeOf<DatabaseController>(
+    final databaseController = Provider.of<DatabaseController?>(
       context,
       listen: false,
     );
-    final fieldController = Provider.maybeOf<FieldController>(
+    final fieldController = Provider.of<FieldController?>(
       context,
       listen: false,
     );
@@ -686,7 +686,7 @@ class TemplateButtonBlockComponentWidgetState
     final parentViewId = documentBloc.documentId;
     final databaseViewId = documentBloc.databaseViewId;
     final labelController = TextEditingController(text: label);
-    final fieldController = Provider.maybeOf<FieldController>(
+    final fieldController = Provider.of<FieldController?>(
       context,
       listen: false,
     );

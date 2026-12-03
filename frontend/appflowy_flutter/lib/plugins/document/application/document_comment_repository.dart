@@ -271,7 +271,7 @@ class DocumentCommentRepository {
     if (user == null || workspace == null) {
       throw const DocumentCommentException(DocumentCommentFailure.forbidden);
     }
-    if (workspace.workspaceType != WorkspaceTypePB.LocalW) {
+    if (user.workspaceType != WorkspaceTypePB.LocalW) {
       throw const DocumentCommentException(DocumentCommentFailure.notSupported);
     }
 
@@ -302,7 +302,7 @@ class DocumentCommentRepository {
     final accountId = user.id.toString();
     if (latestUser?.id.toString() != accountId ||
         latestWorkspace?.id.toLowerCase() != workspaceId ||
-        latestWorkspace?.workspaceType != WorkspaceTypePB.LocalW ||
+        latestUser?.workspaceType != WorkspaceTypePB.LocalW ||
         (expectedAccountId != null && expectedAccountId != accountId) ||
         (_sessionAccountId != null && _sessionAccountId != accountId) ||
         (_sessionWorkspaceId != null && _sessionWorkspaceId != workspaceId)) {

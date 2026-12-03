@@ -112,7 +112,8 @@ class _MobileBottomSheetEditLinkWidgetState
                 LocaleKeys.button_done.tr(),
                 constraints:
                     const BoxConstraints.tightFor(width: 62, height: 30),
-                padding: EdgeInsetsDirectional.only(start: theme.spacing.l),
+                padding: EdgeInsetsDirectional.only(start: theme.spacing.l)
+                    .resolve(Directionality.of(context)),
                 fontColor: theme.textColorScheme.onFill,
                 fillColor: Theme.of(context).primaryColor,
                 onPressed: () {

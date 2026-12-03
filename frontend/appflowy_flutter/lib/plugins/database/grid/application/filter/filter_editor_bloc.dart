@@ -60,14 +60,26 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
             );
           },
           createFilter: (field) {
-            if (isQueryUnsupportedField(field)) return;
+            if (isQueryUnsupportedField(field)) {
+              return Future.value(
+                FlowyResult.failure(
+                  FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+                ),
+              );
+            }
             if (databaseController?.isComputedField(field.id) == true) {
               return _createComputedFilter(field);
             }
             return _createDefaultFilter(null, field);
           },
           changeFilteringField: (filterId, field) {
-            if (isQueryUnsupportedField(field)) return;
+            if (isQueryUnsupportedField(field)) {
+              return Future.value(
+                FlowyResult.failure(
+                  FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+                ),
+              );
+            }
             if (databaseController?.isComputedField(field.id) == true) {
               return _changeToComputedFilter(filterId, field);
             }
@@ -83,10 +95,24 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
               return databaseController!.saveComputedFilter(filter);
             }
             if (databaseController?.isComputedField(filter.fieldId) == true) {
-              if (filter is! TextFilter) return;
+              if (filter is! TextFilter) {
+                return Future.value(
+                  FlowyResult.failure(
+                    FlowyError(
+                      msg: 'databaseFilterTree.queryUnsupported'.tr(),
+                    ),
+                  ),
+                );
+              }
               return _migrateLegacyComputedFilter(filter);
             }
-            if (isQueryUnsupportedFieldId(filter.fieldId)) return;
+            if (isQueryUnsupportedFieldId(filter.fieldId)) {
+              return Future.value(
+                FlowyResult.failure(
+                  FlowyError(msg: 'databaseFilterTree.queryUnsupported'.tr()),
+                ),
+              );
+            }
             return _filterBackendSvc.updateFilter(
               filterId: filter.filterId,
               fieldId: filter.fieldId,

@@ -269,9 +269,6 @@ class _ChartPageState extends State<ChartPage> {
         !_isSavingSettings) {
       _seriesVisibilityOverrides.clear();
       _groupVisibilityOverrides.clear();
-      if (oldWidget.cardSettings?.sourceViewId != next.sourceViewId) {
-        _hoveredPoint = null;
-      }
       _settings = next;
       _chartDataFailed = false;
       _loadGeneration++;
@@ -4232,8 +4229,9 @@ class _DatabaseChartPainter extends CustomPainter {
         for (var index = 0; index < points.length; index++) {
           final value = points[index].values[series];
           if (value == null) continue;
+          final stackedValues = stackedLabelValues[series];
           final labelValue = stackedArea
-              ? stackedLabelValues[series]?[index]
+              ? (stackedValues == null ? null : stackedValues[index])
               : value;
           if (labelValue == null) continue;
           _paintValueLabel(

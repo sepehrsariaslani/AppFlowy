@@ -72,10 +72,10 @@ enum NotificationPaneActionType {
           backgroundColor: const Color(0xE5515563),
           svg: FlowySvgs.three_dots_s,
           size: 24.0,
-          borderRadius: const BorderRadiusDirectional.only(
+          borderRadius: BorderRadiusDirectional.only(
             topStart: Radius.circular(10),
             bottomStart: Radius.circular(10),
-          ),
+          ).resolve(Directionality.of(context)),
           onPressed: (context) => context.onMoreAction(),
         );
     }

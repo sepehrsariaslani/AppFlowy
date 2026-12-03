@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_material_app.dart';
 
@@ -33,6 +34,7 @@ class _FakeDatabaseController extends Fake implements DatabaseController {
 void main() {
   setUpAll(() async {
     EasyLocalization.logger.enableLevels = [];
+    SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
   });
 
@@ -63,6 +65,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();

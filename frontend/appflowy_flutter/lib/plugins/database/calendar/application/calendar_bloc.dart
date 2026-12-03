@@ -130,11 +130,8 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           didUpdateEvent: (CalendarEventData<CalendarDayEvent> eventData) {
             final event = eventData.event;
             if (event == null) return;
-            final isHidden = event.event.rowMeta.isHiddenInView;
-            _eventOverrides[event.eventId] = isHidden ? null : eventData;
-            final allEvents = isHidden
-                ? removeCalendarEvents(state.allEvents, [event.eventId])
-                : upsertCalendarEvent(state.allEvents, eventData);
+            _eventOverrides[event.eventId] = eventData;
+            final allEvents = upsertCalendarEvent(state.allEvents, eventData);
             emit(state.copyWith(allEvents: allEvents));
           },
           didDeleteEvents: (List<RowId> deletedRowIds) {
@@ -154,17 +151,10 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           didReceiveEvent: (CalendarEventData<CalendarDayEvent> event) {
             final receivedEvent = event.event;
             if (receivedEvent == null) return;
-            final isHidden = receivedEvent.event.rowMeta.isHiddenInView;
-            _eventOverrides[receivedEvent.eventId] =
-                isHidden ? null : event;
+            _eventOverrides[receivedEvent.eventId] = event;
             emit(
               state.copyWith(
-                allEvents: isHidden
-                    ? removeCalendarEvents(
-                        state.allEvents,
-                        [receivedEvent.eventId],
-                      )
-                    : upsertCalendarEvent(state.allEvents, event),
+                allEvents: upsertCalendarEvent(state.allEvents, event),
               ),
             );
           },
@@ -403,7 +393,9 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
           return;
         }
         for (final row in rows) {
-          if (row.isHiddenInView) {
+          if (calendarInsertedRowShouldRemove(row)) {
+            _eventOverrides[row.rowMeta.id] = null;
+            add(CalendarEvent.didDeleteEvents([row.rowMeta.id]));
             add(CalendarEvent.openRowDetail(row.rowMeta));
           } else {
             final result = await _loadEvent(row.rowMeta.id);
@@ -436,7 +428,9 @@ class CalendarBloc extends Bloc<CalendarEvent, CalendarState> {
             continue;
           }
 
-          add(CalendarEvent.didUpdateEvent(event));
+          if (event != null) {
+            add(CalendarEvent.didUpdateEvent(event));
+          }
         }
       },
       onNumOfRowsChanged: (rows, rowById, reason) {
@@ -507,17 +501,18 @@ class _CalendarEventLoadResult {
 
 typedef Events = List<CalendarEventData<CalendarDayEvent>>;
 
+/// [InsertedRowPB] carries view visibility separately from row metadata.
+bool calendarInsertedRowShouldRemove(InsertedRowPB row) =>
+    row.isHiddenInView;
+
 /// Keeps [CalendarState.allEvents] as the only event collection used by the
-/// calendar UI. Null wrappers and hidden rows are excluded at every ingress.
+/// calendar UI. Incomplete event wrappers are excluded at every ingress.
 Events upsertCalendarEvent(
   Events current,
   CalendarEventData<CalendarDayEvent> eventData,
 ) {
   final event = eventData.event;
   if (event == null) return current;
-  if (event.event.rowMeta.isHiddenInView) {
-    return removeCalendarEvents(current, [event.eventId]);
-  }
   return [
     ...current.where((item) => item.event?.eventId != event.eventId),
     eventData,
@@ -536,9 +531,7 @@ bool calendarEventLoadShouldRemove({
   required CalendarEventData<CalendarDayEvent>? event,
 }) {
   if (!succeeded) return false;
-  return event == null ||
-      event.event == null ||
-      event.event!.event.rowMeta.isHiddenInView;
+  return event == null || event.event == null;
 }
 
 Events calendarEventsFromSnapshot(

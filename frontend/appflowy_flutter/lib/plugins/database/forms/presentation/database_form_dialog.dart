@@ -32,7 +32,7 @@ import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/shared/feature_flags.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/util/default_extensions.dart';
-import 'package:appflowy/util/xfile_ext.dart';
+import 'package:appflowy/util/xfile_ext.dart' hide FileType;
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -44,6 +44,7 @@ import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-document/entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/workspace.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show UserProfilePB;
 import 'package:collection/collection.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -408,7 +409,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         }
         final choiceDisplay = saved['choice_display']?.toString();
         if (choiceDisplay == 'dropdown' || choiceDisplay == 'list') {
-          _choiceDisplayByFieldId[id] = choiceDisplay;
+          _choiceDisplayByFieldId[id] = choiceDisplay!;
         }
         final maxSelections = saved['max_selections'];
         if (maxSelections is num && maxSelections > 0) {

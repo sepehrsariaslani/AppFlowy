@@ -1630,7 +1630,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     return 'agentRunner.historyAgentUnavailable'.tr();
   }
 
-  Widget _buildRunHistory(AppFlowyTheme theme) {
+  Widget _buildRunHistory(AppFlowyThemeData theme) {
     final spacing = theme.spacing;
     final colorScheme = Theme.of(context).colorScheme;
     final history = _runHistory

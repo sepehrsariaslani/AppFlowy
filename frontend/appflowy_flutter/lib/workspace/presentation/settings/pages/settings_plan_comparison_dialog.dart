@@ -443,7 +443,7 @@ class _ComparisonCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12) +
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 12) +
           EdgeInsetsDirectional.only(start: isHighlighted ? 12 : 0),
       height: 36,
       decoration: BoxDecoration(

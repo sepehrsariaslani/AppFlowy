@@ -115,8 +115,11 @@ class MobileToolbarMenuItemWrapper extends StatelessWidget {
               child: const FlowySvg(FlowySvgs.m_aa_down_arrow_s),
             ),
           if (showForwardArrow)
-            PositionedDirectional.fill(
+            PositionedDirectional(
+              start: 0,
+              top: 0,
               end: 12.0 * scale,
+              bottom: 0,
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Transform.scale(

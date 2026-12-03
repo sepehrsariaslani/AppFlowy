@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy/plugins/document/presentation/editor_plugins/simple_table/simple_table_operations/simple_table_node_extension.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
@@ -66,8 +67,8 @@ class LocalAgentEditTarget {
     required this.isInsertion,
     required this.beforeText,
     required this.blockContext,
-    required this._blocks,
-  });
+    required List<_EditTargetBlock> blocks,
+  }) : _blocks = blocks;
 
   final Selection selection;
   final bool isInsertion;
@@ -228,7 +229,7 @@ class LocalAgentEditTarget {
         isInsertion: isInsertion,
         beforeText: beforeText,
         blockContext: blocks.map((block) => block.text).join('\n'),
-        _blocks: List<_EditTargetBlock>.unmodifiable(blocks),
+        blocks: List<_EditTargetBlock>.unmodifiable(blocks),
       ),
     );
   }

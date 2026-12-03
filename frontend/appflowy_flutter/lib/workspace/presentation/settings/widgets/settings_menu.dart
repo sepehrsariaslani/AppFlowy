@@ -184,7 +184,7 @@ class SimpleSettingsMenu extends StatelessWidget {
       children: [
         Expanded(
           child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8) +
+            padding: const EdgeInsetsDirectional.symmetric(vertical: 8) +
                 const EdgeInsetsDirectional.only(start: 8, end: 4),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -197,7 +197,7 @@ class SimpleSettingsMenu extends StatelessWidget {
               // End padding is added to make the scrollbar centered
               // in the space between the menu and the content
               padding: const EdgeInsetsDirectional.only(end: 4) +
-                  const EdgeInsets.symmetric(vertical: 16),
+                  const EdgeInsetsDirectional.symmetric(vertical: 16),
               physics: const ClampingScrollPhysics(),
               child: SeparatedColumn(
                 separatorBuilder: () => const VSpace(16),

@@ -9,6 +9,7 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
+import 'package:provider/provider.dart';
 
 import 'cloud_block_link.dart';
 import 'local_block_link.dart';
@@ -27,26 +28,6 @@ class BlockLinkPasteServices {
   final Future<bool> Function(String pageId) canReadPage;
   final String? baseWebDomain;
   final bool isLocalWorkspace;
-}
-
-/// Recognizes only local links and links to the configured cloud installation.
-LocalBlockLink? parseAppFlowyBlockLink(
-  String? value, {
-  @visibleForTesting BlockLinkPasteServices? services,
-}) {
-  if (value == null || value.isEmpty) return null;
-  final localLink = LocalBlockLink.tryParse(value);
-  if (localLink != null) return localLink;
-  final baseWebDomain = services != null
-      ? services.baseWebDomain
-      : getIt.isRegistered<AppFlowyCloudSharedEnv>()
-          ? getIt<AppFlowyCloudSharedEnv>()
-              .appflowyCloudConfig
-              .base_web_domain
-          : null;
-  return baseWebDomain == null
-      ? null
-      : parseCloudBlockLink(value, baseWebDomain);
 }
 
 /// Recognizes only local links and links to the configured cloud installation.
