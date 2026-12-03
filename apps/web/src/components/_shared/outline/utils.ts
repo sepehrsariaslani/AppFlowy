@@ -178,26 +178,35 @@ export function flattenViews (views: View[]): View[] {
   return result;
 }
 
-export function getOutlineExpands () {
-  const expandView = localStorage.getItem('outline_expanded');
+/** The published/shared outline retains its legacy preference; signed-in
+ * workspaces have a separate key for each account and workspace. */
+export function outlineExpansionKey(account?: string, workspace?: string): string {
+  return account && workspace
+    ? 'outline_expanded.v1.' + JSON.stringify([account, workspace])
+    : 'outline_expanded';
+}
 
+export function getOutlineExpands (storageKey = outlineExpansionKey()): Record<string, true> {
   try {
-    return JSON.parse(expandView || '{}');
-  } catch (e) {
+    const raw: unknown = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw).filter(([id, value]) =>
+      id !== '__proto__' && id !== 'constructor' && id !== 'prototype' && value === true));
+  } catch {
     return {};
   }
 }
 
-export function setOutlineExpands (viewId: string, isExpanded: boolean) {
-  const expands = getOutlineExpands();
-
-  if (isExpanded) {
-    expands[viewId] = true;
-  } else {
-    delete expands[viewId];
+export function setOutlineExpands (viewId: string, isExpanded: boolean, storageKey = outlineExpansionKey()) {
+  if (!viewId || ['__proto__', 'constructor', 'prototype'].includes(viewId)) return;
+  const expands = getOutlineExpands(storageKey);
+  if (isExpanded) expands[viewId] = true;
+  else delete expands[viewId];
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(expands));
+  } catch {
+    // Optional browser storage must not block navigation.
   }
-
-  localStorage.setItem('outline_expanded', JSON.stringify(expands));
 }
 
 export function findShareWithMeSpace (views: View[]): View | null {
