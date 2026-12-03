@@ -8,6 +8,7 @@ import SpaceIcon from '@/components/_shared/view-icon/SpaceIcon';
 import { useCurrentWorkspaceIdOptional } from '@/components/app/app.hooks';
 import { useReorderableItem } from '@/components/_shared/reorder/useReorderableItem';
 import AnimatedCollapse from '@/components/app/outline/AnimatedCollapse';
+import { handleSidebarTitleKey } from './sidebar-keyboard';
 import { useReorderableSidebarList } from '@/components/app/outline/reorder/useReorderableSidebarList';
 import ViewItem from '@/components/app/outline/ViewItem';
 import DropRowLine from '@/components/database/components/drag-and-drop/DropRowLine';
@@ -45,6 +46,7 @@ function SpaceItem({
   pageTreeScopeId?: symbol;
 }) {
   const [hovered, setHovered] = React.useState<boolean>(false);
+  const [focused, setFocused] = React.useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
   const workspaceId = useCurrentWorkspaceIdOptional();
   const isExpanded = expandIds.includes(view.view_id);
@@ -97,6 +99,10 @@ function SpaceItem({
             onClickView?.(view.view_id);
           }
         }}
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={cn(
@@ -105,19 +111,23 @@ function SpaceItem({
         )}
       >
         <SpaceIcon
-          className={'icon mr-1.5 !h-5 !w-5 !min-w-5'}
+          className={'icon me-1.5 !h-5 !w-5 !min-w-5'}
           bgColor={extra?.space_icon_color}
           value={extra?.space_icon || ''}
           char={extra?.space_icon ? undefined : name.slice(0, 1)}
         />
         <Tooltip title={name} disableInteractive={true}>
           <div className={'flex flex-1 items-center justify-start gap-1 overflow-hidden text-sm'}>
-            {canOpenHomePage ? (
+            {canOpenHomePage || pageTreeScopeId ? (
               <button
                 type='button'
                 data-testid='space-name'
                 aria-expanded={isExpanded}
-                className='truncate rounded-100 text-left font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick'
+                data-sidebar-keyboard-row={pageTreeScopeId ? view.view_id : undefined}
+                onKeyDown={event => handleSidebarTitleKey(event, {
+                  expanded: isExpanded, canExpand: true, toggle: expanded => toggleExpand(view.view_id, expanded),
+                })}
+                className='truncate rounded-100 text-start font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border-theme-thick'
               >
                 {name}
               </button>
@@ -134,12 +144,14 @@ function SpaceItem({
             )}
           </div>
         </Tooltip>
-        {renderExtra && renderExtra({ hovered, view })}
+        {renderExtra && renderExtra({ hovered: hovered || focused, view })}
       </div>
     );
   }, [
     dragState.type,
     hovered,
+    focused,
+    pageTreeScopeId,
     isExpanded,
     isPrivate,
     onClickSpace,
@@ -162,8 +174,8 @@ function SpaceItem({
     // it's ready.
     return (
       <AnimatedCollapse expanded={isExpanded && childrenPresent}>
-        <div className={'flex flex-col'}>
-          {orderedChildren.map((child) => (
+        <div aria-hidden={!isExpanded || undefined} className={'flex flex-col'}>
+          {orderedChildren.filter(child => child.view_id !== view.view_id).map((child) => (
             <ViewItem
               key={child.view_id}
               view={child}

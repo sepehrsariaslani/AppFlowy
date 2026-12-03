@@ -4508,8 +4508,39 @@
     "refreshNote": "After successful upgrade, click <refresh/> to activate your new features.",
     "refresh": "here"
   },
+  "pageTabs": {
+    "label": "Page tabs",
+    "actions": "Tab actions: {{title}}",
+    "moveEarlier": "Move tab earlier",
+    "moveLater": "Move tab later",
+    "back": "Previous page in this tab",
+    "forward": "Next page in this tab",
+    "newTab": "Open current page in a new tab",
+    "reopen": "Reopen last closed tab",
+    "pin": "Pin tab",
+    "unpin": "Unpin tab",
+    "close": "Close tab",
+    "page": "Page",
+    "unavailable": "This page was deleted or is no longer accessible.",
+    "openFailed": "Could not open the tab. Please try again."
+  },
+  "workspaceNavigation": {
+    "loading": "Loading workspace",
+    "networkError": "Unable to reach the server",
+    "networkHint": "Check your connection and try again.",
+    "loadError": "Unable to load workspace",
+    "loadHint": "Your access may have changed. Try again or return to another workspace.",
+    "retry": "Retry",
+    "retrying": "Retrying",
+    "restoreError": "Could not return to the last page",
+    "restoreHint": "Your last page has been kept. Retry or open a page from the sidebar.",
+    "empty": "No pages to display yet",
+    "emptyHint": "Create a page from the sidebar or choose a page you can access.",
+    "switchFailed": "Could not switch workspace. Please try again."
+  },
   "breadcrumbs": {
-    "label": "Breadcrumbs"
+    "label": "Breadcrumbs",
+    "navigationFailed": "Could not open the page. Please try again."
   },
   "time": {
     "justNow": "Just now",
@@ -5720,5 +5751,48 @@
         "generic": "Something went wrong. Try again."
       }
     }
+  },
+  "navigationSearch": {
+    "workspaceScope": "Workspace scope",
+    "allWorkspaces": "All workspaces",
+    "currentWorkspace": "Current workspace",
+    "crossWorkspacePrompt": "Enter a query to search accessible workspaces.",
+    "crossWorkspaceHint": "Content search in your member workspaces; page filters and AI are unavailable in this mode.",
+    "crossWorkspacePartial": "Some results could not be loaded",
+    "crossWorkspaceLegacy": "Some older servers return only the first result page.",
+    "retry": "Retry",
+    "date_custom": "Custom range",
+    "calendar": "Calendar",
+    "persian": "Persian",
+    "gregory": "Gregorian",
+    "from": "From",
+    "to": "To",
+    "invalidRange": "Enter two valid dates in start-to-end order.",
+    "filters": "Filters",
+    "reset": "Reset filters",
+    "space": "Space",
+    "anySpace": "All spaces",
+    "attribution": "Attribution",
+    "createdBy": "Created by",
+    "editedBy": "Last edited by",
+    "author": "Person",
+    "anyAuthor": "Everyone",
+    "userId": "User {{uid}}",
+    "dateField": "Date field",
+    "editedAt": "Last edited",
+    "createdAt": "Created",
+    "date": "Date range",
+    "date_any": "Any time",
+    "date_today": "Today",
+    "date_week": "Last 7 days",
+    "date_month": "Last 30 days",
+    "filterHint": "Filters use destination page metadata and loaded results; AI is disabled while filtering.",
+    "dialogLabel": "Workspace search",
+    "clear": "Clear search",
+    "mode": "Search mode",
+    "all": "All results",
+    "title": "Page titles only",
+    "loadedPagesHint": "In loaded pages of the current workspace",
+    "navigateHint": "to navigate results"
   }
 }

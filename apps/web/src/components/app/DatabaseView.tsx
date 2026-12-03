@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -15,7 +15,7 @@ import {
   isDatabaseLayout,
   resolveActiveDatabaseViewId,
 } from '@/application/view-utils';
-import { findParentView, findView, setOutlineExpands } from '@/components/_shared/outline/utils';
+import { findParentView, findView, outlineExpansionKey, setOutlineExpands } from '@/components/_shared/outline/utils';
 import ComponentLoading from '@/components/_shared/progress/ComponentLoading';
 import CalendarSkeleton from '@/components/_shared/skeleton/CalendarSkeleton';
 import DocumentSkeleton from '@/components/_shared/skeleton/DocumentSkeleton';
@@ -29,6 +29,7 @@ import {
   useEventEmitter,
   useRefreshOutline,
 } from '@/components/app/app.hooks';
+import { AuthInternalContext } from '@/components/app/contexts/AuthInternalContext';
 import { DATABASE_TAB_VIEW_ID_QUERY_PARAM } from '@/components/app/hooks/resolveSidebarSelectedViewId';
 import { Database } from '@/components/database';
 import { loadDashboard } from '@/components/database/dashboard/load';
@@ -153,6 +154,10 @@ function DatabaseView(props: DatabaseViewProps) {
   const pageView = containerView || breadcrumbContainerView || view;
 
   const workspaceId = useCurrentWorkspaceIdOptional();
+  const accountId = useContext(AuthInternalContext)?.userWorkspaceInfo?.userId;
+  const expansionKey = outlineExpansionKey(accountId, workspaceId);
+  const expansionKeyRef = useRef(expansionKey);
+  expansionKeyRef.current = expansionKey;
   const refreshOutline = useRefreshOutline();
   const ensureViewVisibleInOutline = useEnsureViewVisibleInOutline();
   const eventEmitter = useEventEmitter();
@@ -374,9 +379,9 @@ function DatabaseView(props: DatabaseViewProps) {
         await refreshOutline?.();
         const ancestorIds = await ensureViewVisibleInOutline?.(result.database_view_id);
 
-        if (ancestorIds?.length) {
+        if (ancestorIds?.length && expansionKeyRef.current === expansionKey) {
           // Hydration does not expand the sidebar. Persist for reloads and notify the mounted outline.
-          ancestorIds.forEach((id) => setOutlineExpands(id, true));
+          ancestorIds.forEach((id) => setOutlineExpands(id, true, expansionKey));
           eventEmitter.emit(APP_EVENTS.OUTLINE_EXPAND_PATH, { workspaceId, ancestorIds });
         }
       } catch (error) {
@@ -389,7 +394,7 @@ function DatabaseView(props: DatabaseViewProps) {
     } finally {
       setIsUpgradingContainer(false);
     }
-  }, [databasePageId, ensureViewVisibleInOutline, eventEmitter, isUpgradingContainer, refreshOutline, t, workspaceId]);
+  }, [databasePageId, ensureViewVisibleInOutline, eventEmitter, expansionKey, isUpgradingContainer, refreshOutline, t, workspaceId]);
 
   // Ref to track if database is available
   const databaseRef = useRef(database);

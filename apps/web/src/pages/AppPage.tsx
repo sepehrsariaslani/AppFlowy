@@ -1,5 +1,6 @@
 import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 
 import { APP_EVENTS } from '@/application/constants';
 import { ViewService, WorkspaceService } from '@/application/services/domains';
@@ -38,6 +39,9 @@ import {
   useScheduleDeferredCleanup,
 } from '@/components/app/app.hooks';
 import DatabaseView from '@/components/app/DatabaseView';
+import { AuthInternalContext } from '@/components/app/contexts/AuthInternalContext';
+import { AppNavigationContext } from '@/components/app/contexts/AppNavigationContext';
+import { Button } from '@/components/ui/button';
 import {
   INITIAL_VIEW_OBJECT_CAPABILITIES,
   useViewObjectPermission,
@@ -56,9 +60,37 @@ import { Log } from '@/utils/log';
 
 const ViewHelmet = lazy(() => import('@/components/_shared/helmet/ViewHelmet'));
 
+function WorkspaceRootStatus() {
+  const { t } = useTranslation();
+  const navigation = React.useContext(AppNavigationContext);
+  const status = navigation?.rootNavigationStatus ?? 'loading';
+
+  return (
+    <div className='flex min-h-[50vh] items-center justify-center px-6 text-center'>
+      {status === 'loading' ? (
+        <div role='status' aria-label={t('workspaceNavigation.loading')}><LoadingDots /></div>
+      ) : (
+        <div role={status === 'error' ? 'alert' : 'status'} className='flex max-w-md flex-col items-center gap-3'>
+          <h2 className='text-lg font-semibold text-text-primary'>
+            {t(status === 'error' ? 'workspaceNavigation.restoreError' : 'workspaceNavigation.empty')}
+          </h2>
+          <p className='text-sm text-text-secondary'>
+            {t(status === 'error' ? 'workspaceNavigation.restoreHint' : 'workspaceNavigation.emptyHint')}
+          </p>
+          <Button variant='outline' onClick={() => void navigation?.retryRootNavigation?.()}>
+            {t('workspaceNavigation.retry')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AppPage() {
   const viewId = useAppViewId();
-  const objectPermission = useViewObjectPermission(viewId) ?? INITIAL_VIEW_OBJECT_CAPABILITIES;
+  const resolvedPermission = useViewObjectPermission(viewId);
+  const objectPermission = resolvedPermission ?? INITIAL_VIEW_OBJECT_CAPABILITIES;
+  const navigationUserId = React.useContext(AuthInternalContext)?.userWorkspaceInfo?.userId;
   const outline = useAppOutline();
   const ref = React.useRef<HTMLDivElement>(null);
   const workspaceId = useCurrentWorkspaceId();
@@ -724,12 +756,13 @@ function AppPage() {
   const isTransitioning = viewDom === null && displayDom !== null;
 
   useEffect(() => {
-    if (!viewId || !workspaceId || !currentUser?.uuid) return;
-    // Use workspace and user specific key to avoid cross-user/workspace conflicts
-    const key = `last_view_id_${workspaceId}_${currentUser.uuid}`;
+    if (!viewId || !workspaceId || !navigationUserId || !resolvedPermission?.can_read || error || !displayDom || isTransitioning) return;
+    // Use the same user identity as the root restore path. Failed or pending
+    // opens must not replace the last successfully readable page.
+    const key = `last_view_id_${workspaceId}_${navigationUserId}`;
 
-    localStorage.setItem(key, viewId);
-  }, [viewId, workspaceId, currentUser?.uuid]);
+    try { localStorage.setItem(key, viewId); } catch { /* Storage may be disabled. */ }
+  }, [viewId, workspaceId, navigationUserId, resolvedPermission?.can_read, error, displayDom, isTransitioning]);
 
   useEffect(() => {
     const handleShareViewsChanged = ({ emails, viewId: id }: { emails: string[]; viewId: string }) => {
@@ -790,7 +823,7 @@ function AppPage() {
     });
   }, []);
 
-  if (!viewId) return null;
+  if (!viewId) return <WorkspaceRootStatus />;
   return (
     <div ref={ref} className={'relative h-full w-full'}>
       {helmet}

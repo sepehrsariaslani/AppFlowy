@@ -78,6 +78,17 @@ describe('ViewList keyboard selection', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
+  it('delegates an explicit cross-workspace selection instead of navigating in the current workspace', () => {
+    const onSelectResult = jest.fn();
+    const result = item('other', 'row-other');
+    render(<ViewList title='Results' items={[result]} query='search' loading={false} onClose={mockOnClose} onSelectResult={onSelectResult} />);
+    press('ArrowDown');
+    press('Enter');
+    expect(onSelectResult).toHaveBeenCalledWith(result);
+    expect(mockNavigateToView).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+  });
+
   it('clears selection when the query changes even if the same target remains', () => {
     const { rerender } = render(list([item('a')]));
 

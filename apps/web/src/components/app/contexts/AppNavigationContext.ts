@@ -27,6 +27,8 @@ import { AppendBreadcrumb, CollabObjectPermission, View } from '@/application/ty
 export interface AppNavigationContextType {
   /** The view ID from the current route (e.g. `/app/:workspaceId/:viewId`). */
   viewId?: string;
+  rootNavigationStatus?: 'loading' | 'empty' | 'error';
+  retryRootNavigation?: () => Promise<void>;
   /** Ordered breadcrumb trail of ancestor views. */
   breadcrumbs?: View[];
   /** Push a view onto the breadcrumb trail. */

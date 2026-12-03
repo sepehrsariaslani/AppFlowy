@@ -224,6 +224,7 @@ export const AppBusinessLayer: FC<AppBusinessLayerProps> = ({ children }) => {
     trashList,
     workspaceDatabases,
     requestAccessError,
+    rootNavigationStatus,
     loadOutline,
     loadFavoriteViews,
     loadRecentViews,
@@ -989,6 +990,10 @@ export const AppBusinessLayer: FC<AppBusinessLayerProps> = ({ children }) => {
     await loadOutline(currentWorkspaceId, false);
   }, [currentWorkspaceId, loadOutline]);
 
+  const retryRootNavigation = useCallback(async () => {
+    if (currentWorkspaceId) await loadOutline(currentWorkspaceId, true);
+  }, [currentWorkspaceId, loadOutline]);
+
   // Enhanced toView that uses loadViewMeta
   const enhancedToView = useCallback(
     async (viewId: string, blockId?: string, keepSearch?: boolean) => {
@@ -1029,6 +1034,8 @@ export const AppBusinessLayer: FC<AppBusinessLayerProps> = ({ children }) => {
   const navigationValue: AppNavigationContextType = useMemo(
     () => ({
       viewId,
+      rootNavigationStatus,
+      retryRootNavigation,
       breadcrumbs,
       appendBreadcrumb,
       rendered,
@@ -1044,6 +1051,8 @@ export const AppBusinessLayer: FC<AppBusinessLayerProps> = ({ children }) => {
     }),
     [
       viewId,
+      rootNavigationStatus,
+      retryRootNavigation,
       breadcrumbs,
       appendBreadcrumb,
       rendered,
