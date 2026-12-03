@@ -1,3 +1,6 @@
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/workspace/application/tabs/tabs_bloc.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/workspace/application/menu/sidebar_sections_bloc.dart';
@@ -37,7 +40,8 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       height: HomeSizes.newPageSectionHeight,
-      child: FlowyButton(
+      child: Row(children: [
+        Expanded(child: FlowyButton(
         onTap: () async => _createNewPage(),
         leftIcon: Icon(Icons.add, size: 16,
           color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -51,8 +55,29 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
           fontSize: 13,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-      ),
+      )),
+        if (context.watch<SpaceBloc>().state.currentSpace != null)
+          Tooltip(message: 'databaseForm.createStandalone'.tr(), child: FlowyIconButton(
+            width: 28,
+            icon: Icon(Icons.dynamic_form_outlined, size: 16,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
+            onPressed: _createForm,
+          )),
+      ]),
     );
+  }
+
+  Future<void> _createForm() async {
+    final space = context.read<SpaceBloc>().state.currentSpace;
+    if (space == null) return;
+    final tabs = context.read<TabsBloc>();
+    final view = await showDatabaseFeatureDialog<ViewPB>(
+      context: context,
+      builder: (_) => CreateStandaloneFormDialog(parentViewId: space.id),
+    );
+    if (view == null || !mounted || tabs.isClosed ||
+        context.read<SpaceBloc>().state.currentSpace?.id != space.id) return;
+    tabs.openPlugin(view);
   }
 
   Future<void> _createNewPage() async {

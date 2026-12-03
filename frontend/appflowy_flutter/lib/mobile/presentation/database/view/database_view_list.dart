@@ -1,3 +1,6 @@
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/database/mobile_database_insertion.dart';
@@ -172,7 +175,9 @@ class MobileDatabaseViewListButton extends StatelessWidget {
   Widget _buildViewIconButton(BuildContext context, ViewPB view) {
     final iconData = view.icon.toEmojiIconData();
     Widget icon;
-    if (isFeedDatabaseView(view)) {
+    if (isStandaloneFormView(view)) {
+      icon = Icon(Icons.dynamic_form_outlined, size: 18, color: Theme.of(context).iconTheme.color);
+    } else if (isFeedDatabaseView(view)) {
       icon = Icon(Icons.view_stream_outlined,
           size: 18, color: Theme.of(context).iconTheme.color);
     } else if (isTimelineDatabaseView(view)) {
@@ -295,6 +300,14 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
             await bloc.createChartView(name);
           case MobileDatabaseKind.dashboard:
             await bloc.createDashboardView(name);
+          case MobileDatabaseKind.form:
+            final created = await showDatabaseFeatureDialog<ViewPB>(
+              context: context,
+              builder: (_) => CreateStandaloneFormDialog(
+                sourceViewId: bloc.state.parentView.id, linked: true, initialName: name,
+              ),
+            );
+            if (created != null && !bloc.isClosed) bloc.add(DatabaseTabBarEvent.selectView(created.id));
           case MobileDatabaseKind.map:
             await bloc.createMapView(name);
         }
@@ -372,6 +385,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                           MobileDatabaseKind.dashboard =>
                             Icons.dashboard_outlined,
                           MobileDatabaseKind.map => Icons.map_outlined,
+                           MobileDatabaseKind.form => Icons.dynamic_form_outlined,
                         },
                         size: 20),
                     title: Text(candidate.label),

@@ -1,3 +1,6 @@
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
@@ -25,7 +28,8 @@ enum MobileDatabaseKind {
   feed,
   chart,
   dashboard,
-  map;
+  map,
+  form;
 
   ViewLayoutPB get layout => switch (this) {
         board => ViewLayoutPB.Board,
@@ -44,6 +48,7 @@ enum MobileDatabaseKind {
         chart => 'databaseChart.name'.tr(),
         dashboard => 'databaseDashboard.name'.tr(),
         map => 'databaseMap.name'.tr(),
+        form => 'databaseForm.formViewName'.tr(),
       };
 
   String? get extra => switch (this) {
@@ -54,6 +59,7 @@ enum MobileDatabaseKind {
         chart => chartDatabaseViewExtra(),
         dashboard => dashboardDatabaseViewExtra(),
         map => mapDatabaseViewExtra(),
+        form => standaloneFormViewExtra(),
         _ => null,
       };
 
@@ -161,6 +167,18 @@ class MobileDatabaseInsertion {
 
   Future<void> create(MobileDatabaseKind kind) async {
     if (!isCurrent) return;
+    if (kind == MobileDatabaseKind.form) {
+      final context = state.document.root.context;
+      if (context == null || !context.mounted) return;
+      final created = await showDatabaseFeatureDialog<ViewPB>(
+        context: context,
+        builder: (_) => CreateStandaloneFormDialog(parentViewId: parentId, initialName: kind.label),
+      );
+      if (created != null && !await insert(created)) {
+        _message('notionUi.databaseCreatedInSidebar'.tr());
+      }
+      return;
+    }
     try {
       final result = await ViewBackendService.createView(
         layoutType: kind.layout,

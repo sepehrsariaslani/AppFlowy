@@ -1,3 +1,6 @@
+import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'dart:async';
 
 import 'package:appflowy/generated/flowy_svgs.g.dart';
@@ -646,6 +649,25 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           widget.view.layout == ViewLayoutPB.Document) {
         children.add(const HSpace(2.0));
         children.add(_buildViewAddButton(context));
+        if (!widget.view.isLocked)
+          children.add(FlowyTooltip(
+            message: 'databaseForm.createStandalone'.tr(),
+            child: FlowyIconButton(
+              width: 24,
+              icon: const Icon(Icons.dynamic_form_outlined, size: 14),
+              onPressed: () async {
+                final parentId = widget.view.id;
+                final tabs = context.read<TabsBloc>();
+                final created = await showDatabaseFeatureDialog<ViewPB>(
+                  context: context,
+                  builder: (_) => CreateStandaloneFormDialog(parentViewId: parentId),
+                );
+                if (created == null || !context.mounted || tabs.isClosed || widget.view.id != parentId) return;
+                context.read<ViewBloc>().add(const ViewEvent.setIsExpanded(true));
+                tabs.openPlugin(created);
+              },
+            ),
+          ));
       }
       children.add(const HSpace(4.0));
     }
@@ -773,7 +795,9 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
             emojiSize: 16.0,
             lineHeight: 18.0 / 16.0,
           )
-        : Opacity(opacity: 0.6, child: widget.view.defaultIcon());
+        : Opacity(opacity: 0.6, child: isStandaloneFormView(widget.view)
+            ? const Icon(Icons.dynamic_form_outlined, size: 16)
+            : widget.view.defaultIcon());
 
     final Widget child = AppFlowyPopover(
       offset: const Offset(20, 0),

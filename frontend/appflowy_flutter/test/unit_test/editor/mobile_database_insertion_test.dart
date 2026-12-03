@@ -9,12 +9,12 @@ EditorState makeState(String text) => EditorState(document: Document(root:
   pageNode(children: [paragraphNode(text: text)])));
 
 void main() {
-  test('all nine kinds have native backing and six extras', () {
-    expect(MobileDatabaseKind.values.length, 9);
+  test('all ten kinds have native backing and seven extras', () {
+    expect(MobileDatabaseKind.values.length, 10);
     expect(MobileDatabaseKind.board.layout, ViewLayoutPB.Board);
     expect(MobileDatabaseKind.calendar.layout, ViewLayoutPB.Calendar);
     final extras = MobileDatabaseKind.values.where((kind) => kind.extra != null);
-    expect(extras.length, 6);
+    expect(extras.length, 7);
     for (final kind in extras) {
       expect(kind.layout, ViewLayoutPB.Grid);
       expect(jsonDecode(kind.extra!), isA<Map>());
