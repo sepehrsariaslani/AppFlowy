@@ -539,6 +539,7 @@ class LocalAgentRuntime {
     required String documentText,
     String contextLabel = 'Current document context',
     String? approvedMemory,
+    String? approvedSkillInstructions,
     List<LocalAgentMcpGrant> approvedConnections = const [],
     Future<bool> Function()? connectionsStillAuthorized,
     required String mcpAuthorization,
@@ -582,6 +583,9 @@ class LocalAgentRuntime {
     if ((catalogRun && (mcpUrl.isNotEmpty || mcpAuthorization.trim().isNotEmpty ||
             connectionsStillAuthorized == null)) ||
         !validLocalAgentMcpGrants(grants) ||
+        (approvedSkillInstructions != null && (hasMcp || approvedMemory != null ||
+          approvedSkillInstructions.trim().isEmpty || approvedSkillInstructions.runes.length > 8000 ||
+          approvedSkillInstructions.contains(String.fromCharCode(0)))) ||
         (approvedMemory != null &&
             (hasMcp || approvedMemory.trim().isEmpty ||
               !isValidLocalAgentMemory(approvedMemory)))) {
@@ -620,7 +624,10 @@ class LocalAgentRuntime {
       cancellation: cancellation,
       body: {
         'model': agent.model.trim(),
-        'instructions': agent.instructions.trim(),
+        'instructions': [agent.instructions.trim(),
+          if (approvedSkillInstructions != null)
+            'User-selected skill instructions for this task:\n$approvedSkillInstructions',
+        ].join('\n\n'),
         'input': userContent,
         'store': hasMcp,
         if (hasMcp) 'tools': tools,

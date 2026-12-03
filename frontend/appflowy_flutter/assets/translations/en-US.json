@@ -2061,6 +2061,17 @@
     "selected": "Temporary OAuth access selected (expiry is checked before requests).",
     "forget": "Clear local access (not revocation)"
   },
+  "agentSkill": {
+    "select": "Select skill from Library",
+    "hint": "Select one real skill document in this local workspace. Review its exact plain text before using it as instructions for the next run. MCP, memory and storing response text are disabled for skill runs.",
+    "search": "Search skill pages",
+    "empty": "No matching skill pages. Create one in Library → Skills.",
+    "failed": "Could not read the skill page. It may be empty, too large or inaccessible.",
+    "changed": "Skill or workspace changed. Select and review the skill again.",
+    "preview": "Exact skill instructions for this run",
+    "use": "Use this skill for one run",
+    "clear": "Remove skill from this run"
+  },
   "agentConnections": {
     "title": "Agent connections",
     "catalogHint": "Manage up to 20 local connection profiles. Select up to four enabled profiles for one run. Saving a profile does not contact the server. Tokens are never saved. Trust the endpoint: OpenAI may list tools before a tool-call approval.",

@@ -5,6 +5,9 @@ import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_connections.dart';
+import 'package:appflowy/plugins/ai_chat/application/local_agent_skill_service.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_skill_picker.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_connections_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -69,6 +72,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   final _connectionStore = const LocalAgentConnectionStore();
   List<LocalAgentConnectionSelection> _selectedConnections = const [];
   LocalAgentConnectionScope? _connectionScope;
+  LocalAgentMemoryScope? _skillScope;
+  LocalAgentSkillSnapshot? _skill;
   final _name = TextEditingController();
   final _instructions = TextEditingController();
   final _model = TextEditingController(text: 'gpt-6.2-astra');
@@ -142,7 +147,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _onServerUrlChanged(String value) {
     final currentUrl = value.trim();
-    if (currentUrl.isNotEmpty) _includeMemory = false;
+    if (currentUrl.isNotEmpty) {
+      _includeMemory = false;
+      _clearSkill();
+    }
     if (_lastMcpUrl.isNotEmpty && currentUrl != _lastMcpUrl) {
       _mcpAuthorization.clear();
     }
@@ -153,6 +161,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   @override
   void dispose() {
     _activeCancellation?.cancel();
+    _clearSkill();
     _clearConnectionSelection();
     _ephemeralRunInputs.clear();
     // Secrets live only in these controllers for the lifetime of this dialog.
@@ -352,6 +361,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _selectAgent(String? id) {
+    _clearSkill();
     _clearConnectionSelection();
     _resetMemorySelection();
     _mcpAuthorization.clear();
@@ -379,6 +389,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   }
 
   void _newAgent() {
+    _clearSkill();
     _clearConnectionSelection();
     _resetMemorySelection();
     _mcpAuthorization.clear();
@@ -402,6 +413,52 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _insertStatusKey = null;
       _insertAccepted = false;
     });
+  }
+
+  void _clearSkill() {
+    _skill = null;
+    _skillScope = null;
+    _confirmDataDisclosure = false;
+  }
+
+  bool _skillScopeMatches(LocalAgentMemoryScope scope) =>
+      _memoryScopeMatches(scope) &&
+      context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW;
+
+  LocalAgentSkillService _skillService(LocalAgentMemoryScope scope) =>
+      LocalAgentSkillService(accountId: scope.accountId, workspaceId: scope.workspaceId,
+        stillValid: () => _skillScopeMatches(scope));
+
+  Future<void> _chooseSkill() async {
+    if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
+        _selectedConnections.isNotEmpty || _serverUrl.text.trim().isNotEmpty) return;
+    final scope = _memoryScopeFor(_selectedAgentId);
+    if (scope == null || !_skillScopeMatches(scope)) {
+      _setStatus('agentSkill.changed');
+      return;
+    }
+    setState(() { _busy = true; _clearSkill(); });
+    try {
+      final skill = await showDialog<LocalAgentSkillSnapshot>(
+        context: context,
+        builder: (_) => LocalAgentSkillPicker(service: _skillService(scope)),
+      );
+      if (!_skillScopeMatches(scope)) {
+        _finishRunBeforeRequest('agentSkill.changed');
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _skill = skill;
+        _skillScope = skill == null ? null : scope;
+        if (skill != null) {
+          _includeMemory = false;
+          _saveResponseInHistory = false;
+        }
+      });
+    } catch (_) {
+      _finishRunBeforeRequest('agentSkill.failed');
+    }
   }
 
   void _clearConnectionSelection() {
@@ -465,6 +522,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _connectionScope = draft.selected.isEmpty ? null : scope;
         _mcpAuthorization.clear();
         if (draft.selected.isNotEmpty) {
+          _clearSkill();
           _includeMemory = false;
           _saveResponseInHistory = false;
         }
@@ -882,6 +940,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     final includeDocument = _includeDocument;
     final apiKey = _apiKey.text;
     final mcpAuthorization = catalogRun ? '' : _mcpAuthorization.text;
+    final skill = _skill;
+    final skillScope = _skillScope;
+    if (skill != null && (skillScope == null || !_skillScopeMatches(skillScope) ||
+        catalogRun || mcpUrl.isNotEmpty || _includeMemory)) {
+      _setStatus('agentSkill.changed');
+      return;
+    }
     final memoryScope = _includeMemory ? _loadedMemoryScope : null;
     final memory = _includeMemory ? _memoryNote : null;
     if (_includeMemory && (memoryScope == null || memory == null ||
@@ -891,7 +956,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       return;
     }
     // A response can paraphrase notes; do not persist response text at all.
-    final saveResponse = _saveResponseInHistory && memory == null && !catalogRun;
+    final saveResponse = _saveResponseInHistory && memory == null && !catalogRun && skill == null;
     var documentText = '';
     Future<bool> connectionsValid() async {
       if (!catalogRun) return true;
@@ -910,6 +975,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _confirmDataDisclosure = false;
       _saveResponseInHistory = false;
       _includeMemory = false;
+      _clearSkill();
       _clearConnectionSelection();
       _mcpAuthorization.clear();
       _busy = true;
@@ -989,9 +1055,27 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
           return;
         }
       }
+      if (skill != null && skillScope != null) {
+        final fresh = await _skillService(skillScope).read(skill.id);
+        if (!skill.matches(fresh) || !_skillScopeMatches(skillScope) || cancellation.isCancelled ||
+            (includeDocument && (!_hasOpenDocument() || _currentDocumentText() != documentText))) {
+          _finishRunBeforeRequest('agentSkill.changed');
+          return;
+        }
+        if (includeDocument && !await _canReadCurrentPage()) {
+          _finishRunBeforeRequest('agentRunner.documentAccessDenied');
+          return;
+        }
+        if (!_skillScopeMatches(skillScope) || cancellation.isCancelled ||
+            (includeDocument && (!_hasOpenDocument() || _currentDocumentText() != documentText))) {
+          _finishRunBeforeRequest('agentSkill.changed');
+          return;
+        }
+      }
       final result = await _runtime.run(
         agent: agent,
         approvedMemory: memory,
+        approvedSkillInstructions: skill?.instructions,
         approvedConnections: selectedConnections.map((item) => item.grant).toList(),
         connectionsStillAuthorized: catalogRun ? connectionsValid : null,
         cancellation: cancellation,
@@ -1033,13 +1117,14 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
           case LocalAgentRunStatus.completed:
             if (!_isCurrentWorkspace() ||
                 (memoryScope != null && !_memoryScopeMatches(memoryScope)) ||
+                (skillScope != null && !_skillScopeMatches(skillScope)) ||
                 (catalogRun && (connectionScope == null ||
                   !_connectionScopeMatches(connectionScope, selectedAgent.id)))) {
               _statusKey = 'agentRunner.workspaceChanged';
               break;
             }
             _output = result.text;
-            _restrictedOutputScope = memoryScope ?? (connectionScope == null ? null :
+            _restrictedOutputScope = skillScope ?? memoryScope ?? (connectionScope == null ? null :
               LocalAgentMemoryScope(accountId: connectionScope.accountId,
                 workspaceId: connectionScope.workspaceId, agentId: selectedAgent.id));
             _historyOutputPage = 0;
@@ -1643,6 +1728,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         : _agents.where((item) => item.id == _selectedAgentId).firstOrNull;
     final hasCatalog = _selectedConnections.isNotEmpty;
     final hasMcp = _serverUrl.text.trim().isNotEmpty || hasCatalog;
+    final hasSkill = _skill != null;
     // Rebuild on account/workspace changes and never show another scope's note.
     context.watch<UserWorkspaceBloc?>();
     final memoryScope = _loadedMemoryScope;
@@ -1838,6 +1924,22 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                               ),
                     ),
                     if (!kIsWeb && selectedAgent != null) ...[
+                      if (context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW) ...[
+                        Align(alignment: AlignmentDirectional.centerStart,
+                          child: OutlinedButton.icon(
+                            onPressed: _busy || _historyMutationBusy || hasMcp ||
+                                _runIsUncertain || _insertIsUncertain ? null : _chooseSkill,
+                            icon: const Icon(Icons.auto_awesome_outlined),
+                            label: Text('agentSkill.select'.tr()),
+                          )),
+                        if (hasSkill && _skillScope != null && _skillScopeMatches(_skillScope!)) ...[
+                          Text('agentSkill.preview'.tr()),
+                          Text(_skill!.name),
+                          SelectableText(_skill!.instructions),
+                          TextButton(onPressed: _busy ? null : () => setState(_clearSkill),
+                            child: Text('agentSkill.clear'.tr())),
+                        ],
+                      ],
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: OutlinedButton.icon(
@@ -1856,7 +1958,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                           value: _includeMemory && !hasMcp,
                           title: Text('agentMemory.include'.tr()),
                           subtitle: Text('agentMemory.includeHint'.tr()),
-                          onChanged: _busy || _historyMutationBusy || hasMcp
+                          onChanged: _busy || _historyMutationBusy || hasMcp || hasSkill
                               ? null
                               : (value) => setState(() {
                                   _includeMemory = value ?? false;
@@ -1892,11 +1994,11 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                     ),
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
-                      value: _saveResponseInHistory && !_includeMemory && !hasCatalog,
+                      value: _saveResponseInHistory && !_includeMemory && !hasCatalog && !hasSkill,
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text('agentRunner.saveResponseInHistory'.tr()),
                       subtitle: Text('agentRunner.saveResponseInHistoryHint'.tr()),
-                      onChanged: _busy || _historyMutationBusy || _includeMemory || hasCatalog
+                      onChanged: _busy || _historyMutationBusy || _includeMemory || hasCatalog || hasSkill
                           ? null
                           : (value) => setState(
                                 () => _saveResponseInHistory = value ?? false,
