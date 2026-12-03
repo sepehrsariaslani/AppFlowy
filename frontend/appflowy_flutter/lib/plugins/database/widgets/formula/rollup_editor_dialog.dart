@@ -5,6 +5,7 @@ import 'package:appflowy/plugins/database/application/formula/rollup_field_servi
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'computed_property_dialog_theme.dart';
 
 class RollupDraft {
@@ -62,8 +63,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   String? _relationFieldId;
   String? _targetFieldId;
   RollupAggregation _aggregation = RollupAggregation.countAll;
-  Future<List<FieldInfo>>? _targetFieldsFuture;
-  List<FieldInfo> _targetFields = const [];
+  Future<List<RollupTargetProperty>>? _targetFieldsFuture;
+  List<RollupTargetProperty> _targetFields = const [];
   int _targetFieldsRequestNumber = 0;
 
   @override
@@ -97,9 +98,10 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
     setState(() {
       if (!preserveTargetField) _targetFieldId = null;
       _targetFields = const [];
-      _targetFieldsFuture = RollupFieldService.targetFieldsForRelation(
+      _targetFieldsFuture = RollupFieldService.targetPropertiesForRelation(
         databaseController: widget.databaseController,
         relationFieldId: relationFieldId,
+        rootFieldId: widget.initialFieldId,
       );
     });
     _targetFieldsFuture!.then((fields) {
@@ -126,10 +128,10 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
     });
   }
 
-  FieldInfo? get _selectedTargetField =>
+  RollupTargetProperty? get _selectedTargetField =>
       _targetFields.where((field) => field.id == _targetFieldId).firstOrNull;
 
-  List<RollupAggregation> _availableAggregations(FieldInfo? targetField) {
+  List<RollupAggregation> _availableAggregations(RollupTargetProperty? targetField) {
     final aggregations = <RollupAggregation>[
       RollupAggregation.showOriginal,
       RollupAggregation.showUnique,
@@ -139,7 +141,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       RollupAggregation.percentEmpty,
       RollupAggregation.percentNotEmpty,
     ];
-    if (targetField?.fieldType == FieldType.Number) {
+    if (targetField?.scalarType == FieldType.Number) {
       aggregations.addAll([
         RollupAggregation.sum,
         RollupAggregation.average,
@@ -149,9 +151,9 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
         RollupAggregation.range,
       ]);
     }
-    if (targetField?.fieldType == FieldType.DateTime ||
-        targetField?.fieldType == FieldType.CreatedTime ||
-        targetField?.fieldType == FieldType.LastEditedTime) {
+    if (targetField?.scalarType == FieldType.DateTime ||
+        targetField?.scalarType == FieldType.CreatedTime ||
+        targetField?.scalarType == FieldType.LastEditedTime) {
       aggregations.addAll([
         RollupAggregation.earliestDate,
         RollupAggregation.latestDate,
@@ -240,13 +242,14 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   ),
                 const SizedBox(height: 12),
                 if (_relationFieldId != null)
-                  FutureBuilder<List<FieldInfo>>(
+                  FutureBuilder<List<RollupTargetProperty>>(
                     future: _targetFieldsFuture,
                     builder: (context, snapshot) {
                       if (snapshot.hasError) {
-                        return const Text(
-                          'دیتابیس مقصد این Relation در دسترس نیست یا تنظیم نشده است.',
-                        );
+                        final error = snapshot.error;
+                        return Text(error is FormatException
+                            ? error.message.toString()
+                            : 'databaseFormulaGraph.relatedReadFailed'.tr());
                       }
                       if (!snapshot.hasData) {
                         return const LinearProgressIndicator();
@@ -269,7 +272,12 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                           for (final field in fields)
                             DropdownMenuItem(
                               value: field.id,
-                              child: Text(field.name, overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                field.isRollup
+                                    ? 'databaseFormulaGraph.nestedProperty'.tr(args: [field.name])
+                                    : field.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                         ],
                         onChanged: (value) => setState(() {
@@ -292,7 +300,9 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                   isExpanded: true,
                   isDense: true,
                   style: Theme.of(context).textTheme.bodyMedium,
-                  value: _aggregation,
+                  value: _availableAggregations(_selectedTargetField).contains(_aggregation)
+                      ? _aggregation
+                      : null,
                   decoration: const InputDecoration(
                     labelText: 'محاسبه',
                   ),
@@ -304,7 +314,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                         child: Text(aggregation.persianLabel),
                       ),
                   ],
-                  onChanged: (value) {
+                  onChanged: _selectedTargetField == null ? null : (value) {
                     if (value != null) setState(() => _aggregation = value);
                   },
                 ),
@@ -321,7 +331,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
         FilledButton(
           onPressed: _relationFieldId == null ||
                   _targetFieldId == null ||
-                  !_targetFields.any((field) => field.id == _targetFieldId)
+                  !_targetFields.any((field) => field.id == _targetFieldId) ||
+                  !_availableAggregations(_selectedTargetField).contains(_aggregation)
               ? null
               : _save,
           child: Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),

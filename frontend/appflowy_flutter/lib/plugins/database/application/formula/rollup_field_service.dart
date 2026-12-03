@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
@@ -8,19 +9,42 @@ import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_migration_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/related_computed_schema.dart';
+import 'package:appflowy/plugins/database/application/formula/nested_rollup_read.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
+import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart'
+    show WorkspaceTypePB;
 import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:intl/intl.dart' as intl;
+
+/// UI-facing property descriptor. The physical field remains unchanged;
+/// numeric/date choices use the computed logical output type instead.
+class RollupTargetProperty {
+  const RollupTargetProperty({
+    required this.field,
+    required this.scalarType,
+    this.isRollup = false,
+  });
+
+  final FieldInfo field;
+  final FieldType? scalarType;
+  final bool isRollup;
+
+  String get id => field.id;
+  String get name => field.name;
+}
+
+typedef _LocalReadIdentity = (String, String);
 
 class RollupFieldService {
   static Future<FlowyResult<void, FlowyError>> save({
@@ -28,14 +52,26 @@ class RollupFieldService {
     required String fieldId,
     required RollupDefinition definition,
   }) async {
+    if (!await canWriteView(databaseController.viewId)) {
+      return FlowyResult.failure(FlowyError(
+        msg: 'databaseFormulaGraph.relatedAccessDenied'.tr(),
+      ));
+    }
     final validationError = await _definitionValidationError(
       databaseController: databaseController,
+      fieldId: fieldId,
       definition: definition,
     );
     if (validationError != null) {
       return FlowyResult.failure(FlowyError(msg: validationError));
     }
 
+    if (databaseController.isDisposed ||
+        !await canWriteView(databaseController.viewId)) {
+      return FlowyResult.failure(FlowyError(
+        msg: 'databaseFormulaGraph.relatedAccessDenied'.tr(),
+      ));
+    }
     final result = await ViewBackendService.updateViewExtra(
       viewId: databaseController.viewId,
       update: (extra) {
@@ -59,6 +95,7 @@ class RollupFieldService {
 
   static Future<String?> _definitionValidationError({
     required DatabaseController databaseController,
+    required String fieldId,
     required RollupDefinition definition,
   }) async {
     final relationField = databaseController.fieldController
@@ -69,9 +106,11 @@ class RollupFieldService {
     }
 
     try {
-      final targetFields = await targetFieldsForRelation(
+      final targetFields = await targetPropertiesForRelation(
         databaseController: databaseController,
         relationFieldId: definition.relationFieldId,
+        rootFieldId: fieldId,
+        requestedFieldId: definition.targetFieldId,
       );
       final matchingFields = targetFields
           .where((field) => field.id == definition.targetFieldId)
@@ -80,17 +119,9 @@ class RollupFieldService {
         return 'databaseFormulaGraph.missingField'.tr();
       }
 
-      final targetType = matchingFields.single.fieldType;
-      if (definition.aggregation.requiresNumbers &&
-          targetType != FieldType.Number) {
-        return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
-      }
-      if (definition.aggregation.requiresDates &&
-          targetType != FieldType.DateTime &&
-          targetType != FieldType.CreatedTime &&
-          targetType != FieldType.LastEditedTime) {
-        return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
-      }
+      NestedRollupPlan.validateAggregation(
+        definition.aggregation, matchingFields.single.scalarType,
+      );
     } on FormatException catch (error) {
       return error.message.toString();
     } catch (_) {
@@ -103,6 +134,17 @@ class RollupFieldService {
   static Future<List<FieldInfo>> targetFieldsForRelation({
     required DatabaseController databaseController,
     required String relationFieldId,
+  }) async =>
+      (await targetPropertiesForRelation(
+        databaseController: databaseController,
+        relationFieldId: relationFieldId,
+      )).map((property) => property.field).toList(growable: false);
+
+  static Future<List<RollupTargetProperty>> targetPropertiesForRelation({
+    required DatabaseController databaseController,
+    required String relationFieldId,
+    String? rootFieldId,
+    String? requestedFieldId,
   }) async {
     await _requireReadAccess(databaseController.viewId);
     final relationField = await _checkedRelationField(
@@ -148,10 +190,62 @@ class RollupFieldService {
     }
     await _requireReadAccess(targetViewId);
     await _requireReadAccess(databaseController.viewId);
-    return latestFields
-        .where((field) => !latest.computedFieldIds.contains(field.id))
-        .map(FieldInfo.initial)
-        .toList(growable: false);
+    final rootKey = rootFieldId == null
+        ? null
+        : (await _databaseIdForView(databaseController.viewId), rootFieldId);
+    final targets = <RollupTargetProperty>[];
+    final candidates = latestFields.where((field) =>
+        requestedFieldId == null || field.id == requestedFieldId);
+    final identity = latest.rollups.isEmpty ? null : await _localIdentity();
+    // Selectively validate only the chosen property during save. The
+    // selector can omit an unsupported chain without hiding physical fields.
+    for (final field in candidates) {
+      final key = (relationOption.databaseId, field.id);
+      if (key == rootKey) {
+        if (requestedFieldId != null) {
+          throw FormatException('databaseFormulaGraph.cycle'.tr());
+        }
+        continue;
+      }
+      if (!latest.computedFieldIds.contains(field.id)) {
+        targets.add(RollupTargetProperty(
+          field: FieldInfo.initial(field), scalarType: field.fieldType,
+        ));
+        continue;
+      }
+      if (!latest.rollups.containsKey(field.id)) {
+        if (requestedFieldId != null) {
+          throw FormatException('databaseFormulaGraph.nestedTargetUnsupported'.tr());
+        }
+        continue;
+      }
+      if (identity == null) {
+        if (requestedFieldId != null) {
+          throw FormatException('databaseFormulaGraph.nestedLocalOnly'.tr());
+        }
+        continue;
+      }
+      try {
+        final session = _nestedSession(identity);
+        final plan = await session.plan(
+          relationOption.databaseId, field.id, forbidden: rootKey,
+        );
+        _requireSameDatabase(
+          RollupDatabaseSchema(metadata: latest, fields: latestFields),
+          plan.database,
+        );
+        await session.verify();
+        targets.add(RollupTargetProperty(
+          field: FieldInfo.initial(field),
+          scalarType: plan.scalarType,
+          isRollup: true,
+        ));
+      } on FormatException {
+        if (requestedFieldId != null) rethrow;
+      }
+    }
+    await _requireReadAccess(databaseController.viewId);
+    return targets;
   }
 
   static Future<List<Object?>> loadRelatedValues({
@@ -355,7 +449,24 @@ class RollupFieldService {
     );
     final fields = await _targetFields(targetViewId);
     final computedFieldIds = schema.computedFieldIds;
-    if (targetFieldIds.any(computedFieldIds.contains)) {
+    if (targetFieldIds.any(schema.formulas.containsKey)) {
+      throw FormatException('databaseFormulaGraph.nestedTargetUnsupported'.tr());
+    }
+    final hasNested = targetFieldIds.any(schema.rollups.containsKey);
+    final identity = hasNested ? await _localIdentity() : null;
+    if (hasNested && identity == null) {
+      throw FormatException('databaseFormulaGraph.nestedLocalOnly'.tr());
+    }
+    final session = identity == null ? null : _nestedSession(identity, watch: watch);
+    final plans = <String, NestedRollupPlan>{};
+    final databaseSchema = RollupDatabaseSchema(metadata: schema, fields: fields);
+    if (session != null) {
+      for (final fieldId in targetFieldIds) {
+        final plan = await session.plan(relationOption.databaseId, fieldId);
+        _requireSameDatabase(databaseSchema, plan.database);
+        plans[fieldId] = plan;
+      }
+    } else if (targetFieldIds.any(computedFieldIds.contains)) {
       throw FormatException('databaseFormulaGraph.nestedTargetUnsupported'.tr());
     }
     for (final rollup in rollups) {
@@ -367,7 +478,10 @@ class RollupFieldService {
       if (target == null) {
         throw FormatException('databaseFormulaGraph.missingField'.tr());
       }
-      validateAggregation(rollup.aggregation, target.fieldType);
+      NestedRollupPlan.validateAggregation(
+        rollup.aggregation,
+        session == null ? target.fieldType : plans[rollup.targetFieldId]!.scalarType,
+      );
     }
     final primaryField = fields.where((field) => field.isPrimary).firstOrNull;
     final fieldIds = <String>{
@@ -390,11 +504,18 @@ class RollupFieldService {
         (field) => field.id == fieldId,
         orElse: () => throw FormatException('databaseFormulaGraph.missingField'.tr()),
       );
-      valuesByField[fieldId] = await _loadValues(
-        viewId: targetViewId,
-        field: field,
-        rowIds: ids,
-      );
+      if (session == null) {
+        valuesByField[fieldId] = await _loadValues(
+          viewId: targetViewId,
+          field: field,
+          rowIds: ids,
+        );
+      } else {
+        final plan = plans[fieldId] ??
+            await session.plan(relationOption.databaseId, fieldId);
+        _requireSameDatabase(databaseSchema, plan.database);
+        valuesByField[fieldId] = await session.evaluate(plan, ids);
+      }
     }
 
     // Recheck access, row membership and the schema after asynchronous reads.
@@ -417,11 +538,15 @@ class RollupFieldService {
       watch: watch,
     );
     if (!schema.sameSnapshot(latestSchema) ||
-        fieldIds.any(latestSchema.computedFieldIds.contains)) {
+        (session == null && fieldIds.any(latestSchema.computedFieldIds.contains))) {
       throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
     }
     final latestFields = await _targetFields(targetViewId);
     _requireSameFields(fields, latestFields, fieldIds);
+    if (session != null) {
+      await session.verify();
+      await _requireLocalIdentity(identity!);
+    }
     await _requireReadAccess(targetViewId);
     await databaseController.requireCurrentComputedReadContext();
     if (watch != null && !watch.canPublish) {
@@ -742,6 +867,95 @@ class RollupFieldService {
       }
     }
   }
+
+  static Future<String> _databaseIdForView(String viewId) async {
+    await _requireReadAccess(viewId);
+    final result = await DatabaseEventGetDatabaseId(
+      DatabaseViewIdPB(value: viewId),
+    ).send();
+    final id = result.fold((database) => database.value, (_) => '');
+    if (id.trim().isEmpty || id.trim() != id) {
+      throw FormatException('databaseFormulaGraph.relatedViewIndexInvalid'.tr());
+    }
+    return id;
+  }
+
+  /// Nested reads are enabled only in an explicitly local workspace.
+  /// A Cloud workspace may expose an incomplete local registry. Do not
+  /// mistake the availability of cached pages for server authorization.
+  static Future<_LocalReadIdentity?> _localIdentity() async {
+    try {
+      final user = (await UserBackendService.getCurrentUserProfile())
+          .fold((value) => value, (_) => null);
+      final workspace = (await RustPageAccessLevelRepositoryImpl()
+          .getCurrentWorkspace()).fold((value) => value, (_) => null);
+      if (user == null ||
+          workspace == null ||
+          user.workspaceType != WorkspaceTypePB.LocalW ||
+          workspace.workspaceType != WorkspaceTypePB.LocalW ||
+          workspace.workspaceId.isEmpty) return null;
+      return (user.id.toString(), workspace.workspaceId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _requireLocalIdentity(_LocalReadIdentity expected) async {
+    if (await _localIdentity() != expected) {
+      throw FormatException('databaseFormulaGraph.nestedLocalOnly'.tr());
+    }
+  }
+
+  static void _requireSameDatabase(
+    RollupDatabaseSchema before,
+    RollupDatabaseSchema after,
+  ) {
+    if (!before.sameSnapshot(after)) {
+      throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
+    }
+  }
+
+  static NestedRollupRead _nestedSession(
+    _LocalReadIdentity identity, {
+    RelatedDataWatch? watch,
+  }) =>
+      NestedRollupRead(
+        loadDatabase: (databaseId) async {
+          await _requireLocalIdentity(identity);
+          final viewId = await _targetViewId(databaseId);
+          if (viewId == null || viewId.isEmpty) {
+            throw FormatException('databaseFormulaGraph.invalidRollup'.tr());
+          }
+          final metadata = await _readRelatedComputedSchema(
+            databaseId: databaseId, anchorViewId: viewId, watch: watch,
+          );
+          final fields = await _targetFields(viewId);
+          await _requireReadAccess(viewId);
+          await _requireLocalIdentity(identity);
+          return RollupDatabaseSchema(metadata: metadata, fields: fields);
+        },
+        readCells: (database, field, rowIds) async {
+          await _requireLocalIdentity(identity);
+          await _requireReadAccess(database.viewId);
+          watch?.watchFieldsAndCells([field.id], rowIds);
+          await _requireRows(database.viewId, rowIds);
+          final values = await _loadValues(
+            viewId: database.viewId, field: field, rowIds: rowIds,
+          );
+          await _requireReadAccess(database.viewId);
+          await _requireRows(database.viewId, rowIds);
+          await _requireLocalIdentity(identity);
+          return values;
+        },
+        aggregate: (operation, values) => aggregate(
+          aggregation: operation,
+          values: values,
+          totalRelatedRows: values.length,
+          typed: true,
+        ),
+        sameValue: (before, after) => _distinctKey(before) == _distinctKey(after),
+        canPublish: watch == null ? null : () => watch.canPublish,
+      );
 
   static Future<RelatedComputedSchema> _readRelatedComputedSchema({
     required String databaseId,

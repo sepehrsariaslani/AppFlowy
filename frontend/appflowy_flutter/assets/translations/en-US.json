@@ -4554,6 +4554,8 @@
     "groupHeader": "Group {name}, {count} rows"
   },
   "databaseFormulaGraph": {
+    "nestedLocalOnly": "Nested rollups currently require a local workspace. Server authorization and snapshot support are not available.",
+    "nestedProperty": "{} (Rollup)",
     "relatedViewIndexInvalid": "The linked database views could not be verified. Refresh or update the app.",
     "relatedDefinitionsConflict": "Computed property definitions conflict between linked views. Review their formulas or rollups.",
     "invalidComputedValue": "A computed property contains invalid or incompatible data. Review its source.",

@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.02/03 — اتصال رول‌آپ تودرتو به مسیر واقعی محلی (ایجنت ۵، نوبت ششم، بستهٔ سوم)
+
+- `RollupFieldService` ارزیاب بازگشتی را به `loadRelatedPages` وصل می‌کند؛ Rollup cell، Formula Relation و computed Grid Query از همین مسیر مصرف می‌کنند. Property picker نوع منطقی را جدا از FieldPB نشان می‌دهد، مقصد Rollup معتبر را برچسب می‌زند و aggregation نامتناسب/چرخهٔ draft را هنگام انتخاب و save رد می‌کند. کنترل write guard قبل/بعد validation اضافه شد؛ فرمت ذخیره‌سازی و CSV حفظ شدند.
+- ارزیاب تودرتو تنها با workspace type محلیِ user و workspace و شناسهٔ یکسان کاربر/فضای کاری فعال است؛ هر خواندن schema و سلول permission/identity را بررسی می‌کند. همهٔ وابستگی‌ها watch می‌شوند و re-read انجام می‌شود. Cloud تودرتو با خطای fa/en متوقف می‌شود؛ Formula به‌عنوان مقصد هنوز پشتیبانی نمی‌شود. سقف‌ها و تعارض metadata عمداً fail-closed هستند. این revalidation خوش‌بینانه است، نه snapshot اتمیک؛ Relation مبدأ از caller می‌آید و race هم‌زمان در چند دیتابیس هنوز تضمین سروری ندارد.
+- بررسی ایستای diff، JSON و مسیر مصرف انجام شد؛ تولید binding event ۱۸۰، test/analyze/build و QA وب/موبایل/Cloud انجام نشده‌اند. برای QA: Flutter unit test فایل `nested_rollup_read_test.dart` و `computed_dependency_integrity_test.dart`، codegen معمول پروژه و سناریوی سه دیتابیس در workspace محلی؛ وضعیت P05 و CSV بدون تغییر.
+
 ## P05.02/03 — ارزیاب محدود رول‌آپ چنددیتابیس (ایجنت ۵، نوبت ششم، بستهٔ دوم)
 
 - `NestedRollupRead` برنامهٔ read-only مبتنی بر (databaseId, fieldId) می‌سازد؛ چرخه حتی بدون ردیف، عمق ۱۲، سقف ۱۶ دیتابیس/۲۵۶ plan و ۴۰۹۶ سلول کنترل می‌شوند. نوع منطقی از aggregation می‌آید؛ Formula مقصد، Relation محاسباتی و backing ناسازگار رد می‌شوند. خواندن گروهی child IDs مشترک، aggregation مستقل هر parent و بررسی دوبارهٔ همهٔ سلول‌ها/تعریف‌ها در پایان پیاده شده است.
