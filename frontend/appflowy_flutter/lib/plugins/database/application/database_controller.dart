@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/formula/computed_field_met
 import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_metadata.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_query_type_resolver.dart';
 import 'package:appflowy/plugins/database/application/field/filter_entities.dart';
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
@@ -189,20 +190,16 @@ class DatabaseController {
   bool isComputedField(String fieldId) =>
       isFormulaField(fieldId) || isRollupField(fieldId);
 
-  /// Returns a computed field's scalar query type when its Rollup aggregation
-  /// guarantees one. Percentage results are stored as fractions but queried on
-  /// the displayed 0..100 scale; Formula and list/range Rollups remain text
-  /// queryable until their result type is known.
+  /// Returns the scalar query type for computed fields that can be inferred
+  /// safely. Percentage Rollups are still queried on their displayed 0..100
+  /// scale by the local projection.
   FieldType? computedScalarQueryType(String fieldId) {
-    final aggregation = _rollupFields[fieldId]?.aggregation;
-    if (aggregation == null) return null;
-    return switch (aggregation.resultKind) {
-      RollupResultKind.number ||
-      RollupResultKind.percentage =>
-        FieldType.Number,
-      RollupResultKind.date => FieldType.DateTime,
-      _ => null,
-    };
+    if (!isComputedField(fieldId)) return null;
+    return FormulaQueryTypeResolver(
+      formulaForField: formulaForField,
+      rollupForField: rollupForField,
+      fieldType: (id) => fieldController.getField(id)?.fieldType,
+    ).resolve(fieldId);
   }
 
   bool supportsComputedFilter(DatabaseFilter filter) {

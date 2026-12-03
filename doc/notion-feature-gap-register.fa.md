@@ -1,5 +1,11 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.08 — Formula typed در Filter محلی Grid (جزئی)
+
+- انجام‌شده: inference محافظه‌کارانهٔ Formula number/date با resolver بازگشتی Formula/Rollup؛ حلقه و نوع مبهم/ناشناخته قابل انتخاب نمی‌شوند. Filter تاریخ Formula از endpoint شروع/پایان range استفاده می‌کند. ۱۲ تست هدفمند موفق است.
+- هنوز باز: آزمون یکپارچهٔ انتخاب و ذخیرهٔ Filter از UI/metadata View، Formula sort/group در Grid، پشتیبانی سایر نماها، موتور وب و Rust/Collab/Cloud، و هم‌ترازی کامل Formula 2.0. این مورد یا فاز P05 کامل/verified نیست.
+- بررسی: `dart analyze` شش فایل، بدون خطا/هشدار و با ۳۵ مورد info قدیمی؛ تست localization موجود هشدار `databaseFormulaGraph.relatedSchemaChanged` نشان می‌دهد. بیلد انجام نشد. قدم بعد P05.09: تست FilterEditor/Controller و بازخوانی View.
+
 ## P05.07 — فیلتر عددی Rollup درصدی در Grid (۲۰۲۶-۱۲-۰۳)
 
 - Rollupهای `percentEmpty` و `percentNotEmpty` همچنان به شکل fraction نوع‌دار (۰ تا ۱) محاسبه می‌شوند؛ `computedScalarQueryType` اکنون آن‌ها را Number Filter قابل‌انتخاب می‌کند و Filter ورودی را در مقیاس درصد نمایشی تفسیر می‌کند (۵۰ یعنی ۰٫۵). sort از ترتیب عددی fraction استفاده می‌کند و عنوان group درصد خوانا می‌سازد.

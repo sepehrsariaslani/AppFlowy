@@ -1,5 +1,13 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.08 — تشخیص محافظه‌کارانهٔ نوع Formula در Grid (۲۰۲۶-۱۲-۰۳)
+
+- `FormulaExpressionEvaluator.inferType` نوع نتیجه را برای عملگرها، literalها، property reference، شاخه‌های `if/ifs` و توابع عددی/تاریخی شناخته‌شده تحلیل می‌کند. `FormulaQueryTypeResolver` وابستگی‌های Formula/Rollup را بازگشتی حل می‌کند؛ چرخه، property مفقود، نوع مبهم و نتیجهٔ غیر scalar را رد می‌کند. فقط Number و DateTime به Filter محلی Grid عرضه می‌شوند؛ سایر نماها و مدل Rust/Collab/web تغییر نکردند.
+- فیلترهای Date Formula اکنون endpoint درست `FormulaDateRangeValue` را برای شرط‌های Starts/Ends می‌خوانند و خالی‌بودن end را از تاریخ تک‌نقطه‌ای تفکیک می‌کنند. metadata ذخیره‌شده و قرارداد wire تغییر نکردند.
+- تست‌های `formula_query_type_resolver_test.dart` و `computed_query_projection_test.dart` اجرا شدند: ۱۲ تست موفق. در تست‌های projection هشدار موجود localization برای `databaseFormulaGraph.relatedSchemaChanged` دیده شد. `dart analyze` روی شش فایل بدون خطا/هشدار بود و ۳۵ مورد info (lintهای فایل‌های موجود) گزارش کرد. بیلد برنامه اجرا نشد.
+- محدودیت: inference عمدی fail-closed است و syntax یا function پشتیبانی‌نشده را قابل فیلتر اعلام نمی‌کند. این برابری Formula 2.0، query وب/Rust/Cloud یا دیگر نماها را ثابت نمی‌کند؛ CAS چنددستگاهی Cloud نیز همچنان به backend فعال دسترس‌ناپذیر وابسته است. P05 و inventory ۳۲۶تایی کامل نیستند.
+- قدم بعد P05.09: آزمون یکپارچهٔ مسیر FilterEditor/Controller برای Formula عددی و تاریخی، بازگشایی View و حفظ Filter؛ سپس بررسی Formula sort/group در Grid و ثبت محدودیت‌های باقی‌مانده.
+
 ## P05.07 — فیلتر عددی Rollup درصدی در Grid (۲۰۲۶-۱۲-۰۳)
 
 - `DatabaseController.computedScalarQueryType` اکنون Rollup درصدی را عددی می‌شناسد؛ مسیر موجود ساخت Filter، `NumberFilter` می‌سازد. در query محلی، مقدار داخلی fraction حفظ می‌شود اما مقدار فیلتر با مقیاس نمایشی درصد تفسیر می‌شود؛ مثلاً ۵۰ معادل ۰٫۵ است. عنوان گروه نیز ۵۰٪ را نشان می‌دهد و sort همچنان بر ترتیب fraction کار می‌کند.

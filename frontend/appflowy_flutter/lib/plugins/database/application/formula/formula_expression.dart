@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+enum FormulaExpressionType { number, date, text, boolean, other }
+
 /// A local expression evaluator for database formula cells.
 ///
 /// Time functions read the device clock; all other functions operate on their
@@ -12,6 +14,23 @@ import 'package:shamsi_date/shamsi_date.dart';
 /// column does not silently change the meaning of a saved formula.
 class FormulaExpressionEvaluator {
   const FormulaExpressionEvaluator();
+
+  /// Infers only stable scalar result types for Grid querying. Unsupported or
+  /// ambiguous expressions return null so callers keep the text query path.
+  FormulaExpressionType? inferType(
+    String expression, {
+    required FormulaExpressionType? Function(String fieldId) propertyType,
+  }) {
+    if (expression.trim().isEmpty) return null;
+    try {
+      return _FormulaTypeParser(
+        _FormulaParser._tokenize(expression),
+        propertyType,
+      ).parse();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Object? evaluate(
     String expression, {
@@ -1901,4 +1920,292 @@ class _Token {
   final String text;
   final int? start;
   final int? end;
+}
+
+enum _FormulaInferenceKind {
+  number,
+  date,
+  text,
+  boolean,
+  other,
+  nullValue,
+  unknown,
+}
+
+class _FormulaTypeParser {
+  _FormulaTypeParser(this._tokens, this._propertyType);
+
+  final List<_Token> _tokens;
+  final FormulaExpressionType? Function(String) _propertyType;
+  int _index = 0;
+
+  FormulaExpressionType? parse() {
+    if (_tokens.isEmpty) return null;
+    final result = _parseExpression(0);
+    if (!_isAtEnd) return null;
+    return switch (result) {
+      _FormulaInferenceKind.number => FormulaExpressionType.number,
+      _FormulaInferenceKind.date => FormulaExpressionType.date,
+      _FormulaInferenceKind.text => FormulaExpressionType.text,
+      _FormulaInferenceKind.boolean => FormulaExpressionType.boolean,
+      _FormulaInferenceKind.other => null,
+      _FormulaInferenceKind.nullValue || _FormulaInferenceKind.unknown => null,
+    };
+  }
+
+  _FormulaInferenceKind _parseExpression(int minimumPrecedence) {
+    var left = _parsePrefix();
+    while (!_isAtEnd) {
+      if (_match('.')) {
+        final method = _advance();
+        if (method.kind != _TokenKind.identifier) {
+          return _FormulaInferenceKind.unknown;
+        }
+        final name = method.text.toLowerCase();
+        if (name == 'length' && !_match('(')) {
+          left = left == _FormulaInferenceKind.text
+              ? _FormulaInferenceKind.number
+              : _FormulaInferenceKind.unknown;
+          continue;
+        }
+        if (!_previousWasOpenParen) return _FormulaInferenceKind.unknown;
+        final arguments = _parseArguments();
+        left = _functionType(name, [left, ...arguments]);
+        continue;
+      }
+
+      if (_check('?') && minimumPrecedence == 0) {
+        _advance();
+        final whenTrue = _parseExpression(0);
+        if (!_match(':')) return _FormulaInferenceKind.unknown;
+        final whenFalse = _parseExpression(0);
+        left = _merge(whenTrue, whenFalse);
+        continue;
+      }
+
+      final operator = _peek.text.toLowerCase();
+      final precedence = _precedence(operator);
+      if (precedence < minimumPrecedence) break;
+      _advance();
+      final right = _parseExpression(precedence + (operator == '^' ? 0 : 1));
+      left = _operatorType(operator, left, right);
+    }
+    return left;
+  }
+
+  _FormulaInferenceKind _parsePrefix() {
+    final token = _advance();
+    switch (token.kind) {
+      case _TokenKind.number:
+        return _FormulaInferenceKind.number;
+      case _TokenKind.string:
+        return _FormulaInferenceKind.text;
+      case _TokenKind.operator:
+        final operand = _parseExpression(token.text == '!' ? 7 : 6);
+        if (token.text == '!') return _FormulaInferenceKind.boolean;
+        return operand == _FormulaInferenceKind.number
+            ? _FormulaInferenceKind.number
+            : _FormulaInferenceKind.unknown;
+      case _TokenKind.identifier:
+        final name = token.text.toLowerCase();
+        if (name == 'true' || name == 'false' || name == 'not') {
+          if (name == 'not') _parseExpression(7);
+          return _FormulaInferenceKind.boolean;
+        }
+        if (name == 'null') return _FormulaInferenceKind.nullValue;
+        if (_match('(')) return _parseFunction(name);
+        return _FormulaInferenceKind.unknown;
+      case _TokenKind.leftParen:
+        final value = _parseExpression(0);
+        if (!_match(')')) return _FormulaInferenceKind.unknown;
+        return value;
+      case _TokenKind.leftBracket:
+        while (!_isAtEnd && !_check(']')) {
+          _parseExpression(0);
+          if (!_match(',')) break;
+        }
+        if (!_match(']')) return _FormulaInferenceKind.unknown;
+        return _FormulaInferenceKind.other;
+      case _TokenKind.rightParen:
+      case _TokenKind.rightBracket:
+        return _FormulaInferenceKind.unknown;
+    }
+  }
+
+  _FormulaInferenceKind _parseFunction(String name) {
+    if (name == 'prop') {
+      if (_isAtEnd || _peek.kind != _TokenKind.string) {
+        return _FormulaInferenceKind.unknown;
+      }
+      final fieldId = _advance().text;
+      if (!_match(')')) return _FormulaInferenceKind.unknown;
+      return _fromPublicType(_propertyType(fieldId));
+    }
+    if (name == 'if') {
+      _parseExpression(0);
+      if (!_match(',')) return _FormulaInferenceKind.unknown;
+      final whenTrue = _parseExpression(0);
+      if (!_match(',')) return _FormulaInferenceKind.unknown;
+      final whenFalse = _parseExpression(0);
+      if (!_match(')')) return _FormulaInferenceKind.unknown;
+      return _merge(whenTrue, whenFalse);
+    }
+    if (name == 'ifs') return _parseIfs();
+    return _functionType(name, _parseArguments());
+  }
+
+  _FormulaInferenceKind _parseIfs() {
+    var result = _FormulaInferenceKind.nullValue;
+    while (!_isAtEnd && !_check(')')) {
+      final conditionOrDefault = _parseExpression(0);
+      if (_match(')')) return _merge(result, conditionOrDefault);
+      if (!_match(',')) return _FormulaInferenceKind.unknown;
+      final branch = _parseExpression(0);
+      result = _merge(result, branch);
+      if (_match(')')) return _merge(result, _FormulaInferenceKind.nullValue);
+      if (!_match(',')) return _FormulaInferenceKind.unknown;
+    }
+    return _FormulaInferenceKind.unknown;
+  }
+
+  List<_FormulaInferenceKind> _parseArguments() {
+    final arguments = <_FormulaInferenceKind>[];
+    if (_match(')')) return arguments;
+    do {
+      arguments.add(_parseExpression(0));
+    } while (_match(','));
+    if (!_match(')')) return const [_FormulaInferenceKind.unknown];
+    return arguments;
+  }
+
+  _FormulaInferenceKind _functionType(
+    String name,
+    List<_FormulaInferenceKind> arguments,
+  ) {
+    const numericFunctions = {
+      'abs', 'ceil', 'floor', 'sqrt', 'cbrt', 'pow', 'ln', 'log10', 'log2',
+      'exp', 'sign', 'pi', 'e', 'round', 'min', 'max', 'sum', 'mean',
+      'average', 'median', 'add', 'subtract', 'multiply', 'divide', 'mod',
+      'length', 'datebetween', 'year', 'month', 'day', 'date', 'week',
+      'hour', 'minute', 'second', 'timestamp', 'tonumber',
+    };
+    const dateFunctions = {
+      'now', 'today', 'parsedate', 'dateadd', 'datesubtract', 'datestart',
+      'dateend', 'fromtimestamp',
+    };
+    const textFunctions = {
+      'tostring', 'format', 'formatdate', 'formatnumber', 'upper', 'lower',
+      'trim', 'replace', 'replaceall', 'substring', 'repeat', 'join',
+    };
+    const booleanFunctions = {
+      'and', 'or', 'not', 'empty', 'contains', 'includes', 'startswith',
+      'endswith', 'test', 'equal', 'unequal',
+    };
+
+    if (numericFunctions.contains(name)) return _FormulaInferenceKind.number;
+    if (dateFunctions.contains(name)) return _FormulaInferenceKind.date;
+    if (textFunctions.contains(name)) return _FormulaInferenceKind.text;
+    if (booleanFunctions.contains(name)) return _FormulaInferenceKind.boolean;
+    if (name == 'daterange') return _FormulaInferenceKind.date;
+    if (name == 'style' || name == 'unstyle') {
+      return _FormulaInferenceKind.other;
+    }
+    if (name == 'concat' && arguments.every(_isConcatScalar)) {
+      return _FormulaInferenceKind.text;
+    }
+    return _FormulaInferenceKind.unknown;
+  }
+
+  static bool _isConcatScalar(_FormulaInferenceKind kind) => switch (kind) {
+        _FormulaInferenceKind.number ||
+        _FormulaInferenceKind.date ||
+        _FormulaInferenceKind.text ||
+        _FormulaInferenceKind.boolean ||
+        _FormulaInferenceKind.nullValue => true,
+        _ => false,
+      };
+
+  static _FormulaInferenceKind _operatorType(
+    String operator,
+    _FormulaInferenceKind left,
+    _FormulaInferenceKind right,
+  ) {
+    if ({
+      '==', '===', '!=', '!==', '>', '>=', '<', '<=', 'equal', 'unequal',
+      '&&', 'and', '||', 'or',
+    }.contains(operator)) {
+      return _FormulaInferenceKind.boolean;
+    }
+    if (operator == '+' &&
+        (left == _FormulaInferenceKind.text ||
+            right == _FormulaInferenceKind.text)) {
+      final other = left == _FormulaInferenceKind.text ? right : left;
+      return switch (other) {
+        _FormulaInferenceKind.number ||
+        _FormulaInferenceKind.date ||
+        _FormulaInferenceKind.text ||
+        _FormulaInferenceKind.boolean ||
+        _FormulaInferenceKind.nullValue => _FormulaInferenceKind.text,
+        _ => _FormulaInferenceKind.unknown,
+      };
+    }
+    if ({'+', '-', '*', '/', '%', '^'}.contains(operator) &&
+        left == _FormulaInferenceKind.number &&
+        right == _FormulaInferenceKind.number) {
+      return _FormulaInferenceKind.number;
+    }
+    return _FormulaInferenceKind.unknown;
+  }
+
+  static _FormulaInferenceKind _merge(
+    _FormulaInferenceKind first,
+    _FormulaInferenceKind second,
+  ) {
+    if (first == second) return first;
+    if (first == _FormulaInferenceKind.nullValue) return second;
+    if (second == _FormulaInferenceKind.nullValue) return first;
+    if (first == _FormulaInferenceKind.unknown ||
+        second == _FormulaInferenceKind.unknown) {
+      return _FormulaInferenceKind.unknown;
+    }
+    return _FormulaInferenceKind.other;
+  }
+
+  static _FormulaInferenceKind _fromPublicType(FormulaExpressionType? type) =>
+      switch (type) {
+        FormulaExpressionType.number => _FormulaInferenceKind.number,
+        FormulaExpressionType.date => _FormulaInferenceKind.date,
+        FormulaExpressionType.text => _FormulaInferenceKind.text,
+        FormulaExpressionType.boolean => _FormulaInferenceKind.boolean,
+        FormulaExpressionType.other => _FormulaInferenceKind.other,
+        null => _FormulaInferenceKind.unknown,
+      };
+
+  int _precedence(String operator) => switch (operator.toLowerCase()) {
+        '||' || 'or' => 1,
+        '&&' || 'and' => 2,
+        '==' || '===' || '!=' || '!==' || '>' || '>=' || '<' || '<=' => 3,
+        '+' || '-' => 4,
+        '*' || '/' || '%' => 5,
+        '^' => 6,
+        _ => -1,
+      };
+
+  bool get _isAtEnd => _index >= _tokens.length;
+
+  _Token get _peek => _tokens[_index];
+
+  _Token _advance() => _tokens[_index++];
+
+  bool _check(String text) =>
+      !_isAtEnd && _peek.kind != _TokenKind.string && _peek.text == text;
+
+  bool _match(String text) {
+    if (!_check(text)) return false;
+    _advance();
+    return true;
+  }
+
+  bool get _previousWasOpenParen =>
+      _index > 0 && _tokens[_index - 1].text == '(';
 }

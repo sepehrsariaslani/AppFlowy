@@ -607,21 +607,49 @@ class ComputedQueryService {
 
   static bool _matchesDateFilter(Object? value, DateTimeFilter filter) {
     final condition = filter.condition;
+    final isStartCondition = switch (condition) {
+      DateFilterConditionPB.DateStartsOn ||
+      DateFilterConditionPB.DateStartsBefore ||
+      DateFilterConditionPB.DateStartsAfter ||
+      DateFilterConditionPB.DateStartsOnOrBefore ||
+      DateFilterConditionPB.DateStartsOnOrAfter ||
+      DateFilterConditionPB.DateStartsBetween ||
+      DateFilterConditionPB.DateStartIsEmpty ||
+      DateFilterConditionPB.DateStartIsNotEmpty => true,
+      _ => false,
+    };
+    final hasDateEnd = switch (value) {
+      DateTime() => true,
+      FormulaDateRangeValue(:final end) => end != null,
+      _ => false,
+    };
+    final isDateValue = value is DateTime || value is FormulaDateRangeValue;
     if (condition == DateFilterConditionPB.DateStartIsEmpty ||
         condition == DateFilterConditionPB.DateEndIsEmpty) {
-      return value == null;
+      return value == null ||
+          (condition == DateFilterConditionPB.DateEndIsEmpty &&
+              value is FormulaDateRangeValue &&
+              !hasDateEnd);
     }
     if (condition == DateFilterConditionPB.DateStartIsNotEmpty ||
         condition == DateFilterConditionPB.DateEndIsNotEmpty) {
-      return value is DateTime;
+      return condition == DateFilterConditionPB.DateEndIsNotEmpty
+          ? hasDateEnd
+          : isDateValue;
     }
-    if (value is! DateTime) return false;
+    final date = switch (value) {
+      DateTime() => value,
+      FormulaDateRangeValue(:final start) when isStartCondition => start,
+      FormulaDateRangeValue(:final start, :final end) => end ?? start,
+      _ => null,
+    };
+    if (date == null) return false;
     DateTime day(DateTime date) {
       final local = date.toLocal();
       return DateTime(local.year, local.month, local.day);
     }
 
-    final valueDay = day(value);
+    final valueDay = day(date);
     if (condition == DateFilterConditionPB.DateStartsBetween ||
         condition == DateFilterConditionPB.DateEndsBetween) {
       final start = filter.start == null ? null : day(filter.start!);

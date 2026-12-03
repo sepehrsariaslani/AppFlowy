@@ -2,6 +2,7 @@ import 'package:appflowy/plugins/database/application/field/filter_entities.dart
 import 'package:appflowy/plugins/database/application/field/sort_entities.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
+import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
@@ -165,6 +166,60 @@ void main() {
       expect(result.rows.map((row) => row.id), ['half', 'three-quarters']);
       expect(result.groups.map((group) => group.name), ['50%', '75%']);
       expect(result.groups.expand((group) => group.rows).length, 2);
+    });
+
+    test('date filters select the correct endpoint of a Formula date range', () {
+      final rows = [
+        RowMetaPB(id: 'range'),
+        RowMetaPB(id: 'open-range'),
+        RowMetaPB(id: 'single-date'),
+      ];
+      final values = <String, Map<String, Object?>>{
+        'range': {
+          'schedule': FormulaDateRangeValue(
+            start: DateTime(2026, 1, 2),
+            end: DateTime(2026, 1, 8),
+          ),
+        },
+        'open-range': {
+          'schedule': FormulaDateRangeValue(start: DateTime(2026, 1, 2)),
+        },
+        'single-date': {'schedule': DateTime(2026, 1, 2)},
+      };
+
+      ComputedQueryResult project(DateFilterConditionPB condition) =>
+          ComputedQueryService.projectRows(
+            revision: 'r',
+            candidateRows: rows,
+            valuesByRow: values,
+            filters: [
+              DateTimeFilter(
+                filterId: 'date',
+                fieldId: 'schedule',
+                fieldType: FieldType.DateTime,
+                condition: condition,
+                timestamp: DateTime(2026, 1, 8),
+              ),
+            ],
+            sorts: const [],
+          );
+
+      expect(
+        project(DateFilterConditionPB.DateEndsOn).rows.map((row) => row.id),
+        ['range'],
+      );
+      expect(
+        project(DateFilterConditionPB.DateEndIsEmpty)
+            .rows
+            .map((row) => row.id),
+        ['open-range'],
+      );
+      expect(
+        project(DateFilterConditionPB.DateEndIsNotEmpty)
+            .rows
+            .map((row) => row.id),
+        ['range', 'single-date'],
+      );
     });
 
     test('a missing sort or group value fails before filtering', () {
