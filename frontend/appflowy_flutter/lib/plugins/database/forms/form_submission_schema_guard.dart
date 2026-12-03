@@ -13,7 +13,7 @@ class FormSubmissionSchemaGuard {
     required this.viewId,
     required Iterable<FieldPB> fields,
   }) : _expected = {
-          for (final field in fields) field.id: field.deepCopy(),
+          for (final field in fields) field.id: FieldPB.fromBuffer(field.writeToBuffer()),
         };
 
   final String viewId;

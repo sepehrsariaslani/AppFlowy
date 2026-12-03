@@ -6,7 +6,7 @@ void main() {
   test('question schema is captured independently of mutable field objects', () {
     final field = FieldPB(id: 'question', name: 'Question', fieldType: FieldType.RichText);
     final guard = FormSubmissionSchemaGuard(viewId: 'view', fields: [field]);
-    expect(guard.matches([field.deepCopy()]), isTrue);
+    expect(guard.matches([FieldPB.fromBuffer(field.writeToBuffer())]), isTrue);
     field.name = 'Changed';
     expect(guard.matches([field]), isFalse);
   });
@@ -16,6 +16,6 @@ void main() {
     final guard = FormSubmissionSchemaGuard(viewId: 'view', fields: [field]);
     expect(guard.matches([]), isFalse);
     expect(guard.matches([field, FieldPB(id: 'unrelated')]), isTrue);
-    expect(guard.matches([field.deepCopy()..fieldType = FieldType.Number]), isFalse);
+    expect(guard.matches([FieldPB.fromBuffer(field.writeToBuffer())..fieldType = FieldType.Number]), isFalse);
   });
 }
