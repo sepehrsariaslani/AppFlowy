@@ -1,16 +1,21 @@
 import type { View } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { isSpaceView } from '@/application/view-utils';
+import { customSearchDateBounds, type SearchCalendar } from './search-calendar';
 
 export type SearchFilters = {
   space: string;
   author: string;
   attribution: 'created_by' | 'last_edited_by';
-  date: 'any' | 'today' | 'week' | 'month';
+  date: 'any' | 'today' | 'week' | 'month' | 'custom';
+  calendar: SearchCalendar;
+  from: string;
+  to: string;
   dateField: 'created_at' | 'last_edited_time';
 };
 export const defaultSearchFilters: SearchFilters = {
   space: '', author: '', attribution: 'created_by', date: 'any', dateField: 'last_edited_time',
+  calendar: 'gregory', from: '', to: '',
 };
 export const hasSearchFilters = (filters: SearchFilters) =>
   Boolean(filters.space || filters.author || filters.date !== 'any');
@@ -40,19 +45,30 @@ export function indexSearchOutline(outline: View[]) {
   return { pages, spaces, spaceByPage };
 }
 
+/** Prepare the bounds once per result snapshot, not once per page. */
+export function createSearchFilterPredicate(filters: SearchFilters, index: ReturnType<typeof indexSearchOutline>, now = new Date()) {
+  const customBounds = filters.date === 'custom' ? customSearchDateBounds(filters.from, filters.to, filters.calendar) : undefined;
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (filters.date === 'week' ? 6 : filters.date === 'month' ? 29 : 0));
+  return (view: View): boolean => {
+    if (view.deleted_at || isSpaceView(view) || view.extra?.is_hidden_space) return false;
+    const metadata = index.pages.get(view.view_id) ?? view;
+    if (metadata.deleted_at) return false;
+    if (filters.space && index.spaceByPage.get(view.view_id) !== filters.space) return false;
+    if (filters.author && canonicalizeUserUid(metadata[filters.attribution]) !== filters.author) return false;
+    if (filters.date !== 'any') {
+      const date = metadata[filters.dateField];
+      const timestamp = date ? Date.parse(date) : NaN;
+      if (!Number.isFinite(timestamp) || timestamp > now.getTime()) return false;
+      if (filters.date === 'custom') {
+        if (!customBounds || timestamp < customBounds.start || timestamp >= customBounds.end) return false;
+      } else if (timestamp < start.getTime()) return false;
+    }
+    return true;
+  };
+}
+
 export function matchesSearchFilters(view: View, filters: SearchFilters, index: ReturnType<typeof indexSearchOutline>, now = new Date()): boolean {
-  if (view.deleted_at || isSpaceView(view) || view.extra?.is_hidden_space) return false;
-  const metadata = index.pages.get(view.view_id) ?? view;
-  if (metadata.deleted_at) return false;
-  if (filters.space && index.spaceByPage.get(view.view_id) !== filters.space) return false;
-  if (filters.author && canonicalizeUserUid(metadata[filters.attribution]) !== filters.author) return false;
-  if (filters.date !== 'any') {
-    const date = metadata[filters.dateField];
-    const timestamp = date ? Date.parse(date) : NaN;
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - (filters.date === 'week' ? 6 : filters.date === 'month' ? 29 : 0));
-    if (!Number.isFinite(timestamp) || timestamp < start.getTime() || timestamp > now.getTime()) return false;
-  }
-  return true;
+  return createSearchFilterPredicate(filters, index, now)(view);
 }

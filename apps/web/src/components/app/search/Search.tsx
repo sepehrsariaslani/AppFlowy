@@ -209,7 +209,7 @@ export function Search() {
         onClose={handleClose}
         classes={{
           container: 'items-start max-md:mt-auto max-md:items-center mt-[10%]',
-          paper: 'overflow-hidden w-[600px] max-w-[calc(100vw-32px)] max-md:mx-4',
+          paper: 'overflow-y-auto w-[600px] max-w-[calc(100vw-32px)] max-h-[85dvh] max-md:mx-4',
         }}
       >
         <form

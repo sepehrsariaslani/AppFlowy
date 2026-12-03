@@ -6,6 +6,7 @@ import type { View } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { Button } from '@/components/ui/button';
 
+import { customSearchDateBounds, type SearchCalendar } from './search-calendar';
 import { defaultSearchFilters, hasSearchFilters, indexSearchOutline, type SearchFilters } from './search-filters';
 
 export function SearchFilterControls({ filters, onChange, outline, workspace }: {
@@ -14,7 +15,8 @@ export function SearchFilterControls({ filters, onChange, outline, workspace }: 
   outline: View[];
   workspace?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const invalidDate = filters.date === 'custom' && !customSearchDateBounds(filters.from, filters.to, filters.calendar);
   const [expanded, setExpanded] = useState(false);
   const [names, setNames] = useState<Map<string, string>>(() => new Map());
   const index = useMemo(() => indexSearchOutline(outline), [outline]);
@@ -54,6 +56,7 @@ export function SearchFilterControls({ filters, onChange, outline, workspace }: 
           aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t('navigationSearch.filters')}</Button>
         {hasSearchFilters(filters) && <Button type='button' variant='ghost' size='sm' onClick={() => onChange(defaultSearchFilters)}>{t('navigationSearch.reset')}</Button>}
       </div>
+      {hasSearchFilters(filters) && !expanded && <p className='mt-1 text-xs text-text-secondary'>{t('navigationSearch.filterHint')}</p>}
       {expanded && <div className='mt-2 grid grid-cols-2 gap-2 max-sm:grid-cols-1'>
         <label className='min-w-0 text-xs text-text-secondary'>{t('navigationSearch.space')}
           <select className={selectClass} value={filters.space} onChange={event => onChange({ ...filters, space: event.target.value })}>
@@ -80,11 +83,30 @@ export function SearchFilterControls({ filters, onChange, outline, workspace }: 
           </select>
         </label>
         <label className='min-w-0 text-xs text-text-secondary'>{t('navigationSearch.date')}
-          <select className={selectClass} value={filters.date} onChange={event => onChange({ ...filters, date: event.target.value as SearchFilters['date'] })}>
-            {(['any','today','week','month'] as const).map(value => <option key={value} value={value}>{t('navigationSearch.date_' + value)}</option>)}
+          <select className={selectClass} value={filters.date} onChange={event => {
+            const date = event.target.value as SearchFilters['date'];
+            onChange({ ...filters, date, ...(date === 'custom' ? {
+              calendar: i18n?.language?.startsWith('fa') ? 'persian' as const : 'gregory' as const, from: '', to: '',
+            } : {}) });
+          }}>
+            {(['any','today','week','month','custom'] as const).map(value => <option key={value} value={value}>{t('navigationSearch.date_' + value)}</option>)}
           </select>
         </label>
-        <p className='self-end text-xs text-text-secondary'>{t('navigationSearch.filterHint')}</p>
+        {filters.date === 'custom' && <>
+          <label className='min-w-0 text-xs text-text-secondary'>{t('navigationSearch.calendar')}
+            <select className={selectClass} value={filters.calendar} onChange={event => onChange({ ...filters, calendar: event.target.value as SearchCalendar, from: '', to: '' })}>
+              <option value='persian'>{t('navigationSearch.persian')}</option>
+              <option value='gregory'>{t('navigationSearch.gregory')}</option>
+            </select>
+          </label>
+          {(['from','to'] as const).map(field => <label key={field} className='min-w-0 text-xs text-text-secondary'>{t('navigationSearch.' + field)}
+            <input className={selectClass} dir='ltr' type='text' maxLength={10} value={filters[field]} aria-invalid={Boolean(invalidDate)}
+              placeholder={filters.calendar === 'persian' ? '۱۴۰۵/۰۹/۱۲' : '2026-12-03'}
+              onChange={event => onChange({ ...filters, [field]: event.target.value })} />
+          </label>)}
+          {invalidDate && <p role='status' className='col-span-full text-xs text-text-error'>{t('navigationSearch.invalidRange')}</p>}
+        </>}
+        <p className='col-span-full text-xs text-text-secondary'>{t('navigationSearch.filterHint')}</p>
       </div>}
     </div>
   );

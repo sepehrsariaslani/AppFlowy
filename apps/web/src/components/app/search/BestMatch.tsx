@@ -22,7 +22,7 @@ import type { SearchOverviewSource } from '@/components/app/search/SearchAIOverv
 import { loadSummarySourceViews } from '@/components/app/search/summary-source-views';
 import ViewList, { SearchViewListItem } from '@/components/app/search/ViewList';
 import { getErrorMessage } from '@/utils/errors';
-import { defaultSearchFilters, hasSearchFilters, indexSearchOutline, matchesSearchFilters, type SearchFilters } from './search-filters';
+import { defaultSearchFilters, hasSearchFilters, indexSearchOutline, createSearchFilterPredicate, type SearchFilters } from './search-filters';
 
 const SearchAIOverview = lazy(() =>
   import('@/components/app/search/SearchAIOverview').then(({ SearchAIOverview }) => ({ default: SearchAIOverview }))
@@ -58,7 +58,8 @@ async function loadSearchResultView(
   item: SearchDocumentResponseItem,
   currentWorkspaceId: string
 ): Promise<View | undefined> {
-  const workspaceId = item.workspace_id || currentWorkspaceId;
+  if (item.workspace_id && item.workspace_id !== currentWorkspaceId) return;
+  const workspaceId = currentWorkspaceId;
 
   for (const viewId of getSearchResultViewIdCandidates(item)) {
     try {
@@ -202,6 +203,7 @@ function BestMatch({
   const items = useMemo<SearchViewListItem[]>(() => {
     if (!currentResults) return [];
     const targets = new Map<string, { view: View; item: SearchDocumentResponseItem }>();
+    const matches = createSearchFilterPredicate(filters, filterIndex);
 
     for (const item of searchResults) {
       const view = resolveSearchResultView(outline || [], item) || resultViews.get(searchResultKey(item));
@@ -209,7 +211,7 @@ function BestMatch({
 
       if (!view || isSpaceView(view) || view.deleted_at || view.extra?.is_hidden_space ||
           (item.workspace_id && item.workspace_id !== currentWorkspaceId) ||
-          (filtered && !matchesSearchFilters(view, filters, filterIndex))) continue;
+          (filtered && !matches(view))) continue;
       const targetId = `${view.view_id}:${rowId || ''}`;
 
       const existing = targets.get(targetId);

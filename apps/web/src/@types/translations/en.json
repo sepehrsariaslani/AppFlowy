@@ -5753,6 +5753,13 @@
     }
   },
   "navigationSearch": {
+    "date_custom": "Custom range",
+    "calendar": "Calendar",
+    "persian": "Persian",
+    "gregory": "Gregorian",
+    "from": "From",
+    "to": "To",
+    "invalidRange": "Enter two valid dates in start-to-end order.",
     "filters": "Filters",
     "reset": "Reset filters",
     "space": "Space",
