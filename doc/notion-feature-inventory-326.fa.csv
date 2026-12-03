@@ -3,29 +3,29 @@ Account settings,A,موجود/معادل در کد,قابلیت معادل یا 
 Action item extraction Beta,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Add page,A,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Advanced filters,A,ناتمام یا فقط بخشی,ویرایش گروه‌های تو در توی AND/OR روی درخت واقعی Rust و ذخیرهٔ فیلتر همان view در desktop/mobile اضافه شد؛ کنترل‌های قفل و دسترسی تب فعال اضافه شدند؛ انتقال شرط یا گروه به گروه دیگر یا ریشه و جابه‌جایی ترتیب با عملیات اتمی Rust اضافه شد؛ Drag & Drop و فیلتر propertyهای محاسبه‌ای و تأیید runtime/Cloud هنوز نیست.
-Agent connected-app actions,A,ناتمام یا فقط بخشی,یک remote MCP در اجرای دستی Responses API با tool allowlist و تأیید هر فراخوانی قابل استفاده است؛ connection catalog/OAuth lifecycle و history مشترک/Cloud وجود ندارد.
+Agent connected-app actions,A,ناتمام یا فقط بخشی,تا چهار MCP انتخابی با allowlist و approval جدا؛ Device OAuth محدود به public client و same-origin؛ OAuth عمومی و Cloud و QA بازند.
 Agent instructions,A,ناتمام یا فقط بخشی,دستورهای ثابت روی تعریف محلی Agent ذخیره و در اجرای دستی به Responses API فرستاده می‌شوند؛ library page، sharing و server-managed definitions ندارند.
-Agent knowledge,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Agent MCP tools,A,ناتمام یا فقط بخشی,Runner محلی Responses API یک remote HTTPS MCP با allowlist و require_approval:always اجرا می‌کند؛ local stdio manager، connection management و runtime QA ندارند.
-Agent Orchestration,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Agent permissions,A,ناتمام یا فقط بخشی,ارسال سند نیازمند opt-in و read ACL صفحهٔ جاری است و MCP هر فراخوانی را تأیید می‌گیرد؛ ACL ابزار سمت سرویس و مجوز server-side Agent وجود ندارد.
-Agent run history,A,ناتمام یا فقط بخشی,تاریخچهٔ دستی فقط روی همین دستگاه و workspace تا ۱۰۰ اجرا/۲۰ اجرا برای عامل نگه می‌دارد؛ خروجی تا ۲۰٬۰۰۰ نویسه است و در UI صفحه‌های ۵٬۰۰۰ نویسه‌ای دارد، خروجی کوتاه‌شده قابل درج نیست. رکورد شامل نسخهٔ قالب/شناسهٔ اجرا/عامل/وضعیت/زمان/پاسخ و نشانگر کوتاه‌شدن است؛ prompt/متن سند/دستور عامل/secret به‌عنوان فیلد ذخیره نمی‌شوند و متن دقیق آن‌ها و credentialهای دقیق از پاسخ پیش از ذخیره جایگزین می‌شوند. حذف اجرای انتخابی و پاک‌کردن تاریخچهٔ عامل با تأیید هست؛ retry خودکار نیست و اگر ورودی فقط حافظه دیگر موجود نباشد task پاک می‌شود تا کاربر ورودی تازه بدهد. Cloud/shared/device sync وجود ندارد؛ cancellation پس از شروع نامشخص است و runtime/API و UI QA بازند.
-Agent sharing and templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Agent templates,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Agent knowledge,A,ناتمام یا فقط بخشی,یادداشت دستی محلی با انتخاب صریح در هر اجرای runner و کنترل snapshot؛ RAG و چندمنبع و حافظه مشترک غایب‌اند.
+Agent MCP tools,A,ناتمام یا فقط بخشی,چند remote HTTPS MCP با allowlist مستقل و تأیید هر فراخوانی؛ کاتالوگ محلی و revalidation؛ stdio و Cloud و QA بازند.
+Agent Orchestration,A,ناتمام یا فقط بخشی,زنجیره دستی ۲ تا ۴ عامل ذخیره‌شده با consent و preview در هر مرحله و handoff اختیاری؛ اجرای خودکار و شاخه‌ای و موازی و Cloud و QA بازند.
+Agent permissions,A,ناتمام یا فقط بخشی,ارسال سند نیازمند opt-in و read ACL صفحهٔ جاری است و MCP هر فراخوانی را تأیید می‌گیرد؛ ACL ابزار سمت سرویس و مجوز server-side Agent وجود ندارد.؛ رضایت هر اجرای تازه و بررسی workspace قبل/بعد تأیید MCP و قبل درج؛ کنترل سرور باز است.
+Agent run history,A,ناتمام یا فقط بخشی,تاریخچهٔ دستی فقط روی همین دستگاه و workspace تا ۱۰۰ اجرا/۲۰ اجرا برای عامل نگه می‌دارد؛ خروجی تا ۲۰٬۰۰۰ نویسه است و در UI صفحه‌های ۵٬۰۰۰ نویسه‌ای دارد، خروجی کوتاه‌شده قابل درج نیست. رکورد شامل نسخهٔ قالب/شناسهٔ اجرا/عامل/وضعیت/زمان/پاسخ و نشانگر کوتاه‌شدن است؛ prompt/متن سند/دستور عامل/secret به‌عنوان فیلد ذخیره نمی‌شوند و متن دقیق آن‌ها و credentialهای دقیق از پاسخ پیش از ذخیره جایگزین می‌شوند. حذف اجرای انتخابی و پاک‌کردن تاریخچهٔ عامل با تأیید هست؛ retry خودکار نیست و اگر ورودی فقط حافظه دیگر موجود نباشد task پاک می‌شود تا کاربر ورودی تازه بدهد. Cloud/shared/device sync وجود ندارد؛ cancellation پس از شروع نامشخص است و runtime/API و UI QA بازند.؛ ذخیره متن پاسخ opt-in هر اجرا و پیش‌فرض خاموش؛ خروجی تازه redacted قابل درج نیست.
+Agent sharing and templates,A,ناتمام یا فقط بخشی,چهار قالب محلی قابل انتخاب به پیش‌نویس عامل قابل ذخیره و اجرا متصل است؛ اشتراک و Cloud و QA بازند.
+Agent templates,A,ناتمام یا فقط بخشی,چهار قالب محلی قابل انتخاب به پیش‌نویس عامل قابل ذخیره و اجرا متصل است؛ اشتراک و Cloud و QA بازند.
 Agent triggers,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-AI Autofill,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+AI Autofill,A,ناتمام یا فقط بخشی,تکمیل دستی یک سلول RichText خالی در LocalW از یک منبع انتخابی همان ردیف با رضایت و preview و restore مشروط؛ تنظیم property پایدار و trigger و Cloud و CAS و QA بازند.
 AI chat history,A,ناتمام یا فقط بخشی,مسیر chat و offline_message_sync وجود دارد؛ log محتوای خام در مسیرهای منتخب کاهش یافت؛ persistence و Cloud و ممیزی کامل log بازند.
 AI connectors,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI custom instructions,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI editing,A,ناتمام یا فقط بخشی,Action محلی BYOK از toolbar دسکتاپ/موبایل و slash menu انتخاب چند بلوک متنی پیوسته (حداکثر ۶۴ بلوک/۲۵۶ run) یا مکان‌نمای صریح را می‌گیرد؛ متن selection و labelهای قالب‌بندی ارسال می‌شوند و زمینهٔ اختیاری فقط متن کامل همان بلوک‌های selection را اضافه می‌کند، نه بلوک مجاور. preview قبل/بعد قالب‌بندی و پیوند را نشان می‌دهد؛ پاسخ تعداد/ترتیب بلوک و run را حفظ می‌کند و یک transaction undoable run attributes را نگه می‌دارد. ACL و snapshot هدف دوباره بررسی می‌شوند؛ ساختار ناشناخته و selection stale fail-closed رد می‌شوند. MCP خاموش است و task/document/key/response/URL لینک در history/log این مسیر ذخیره نمی‌شوند؛ web، trigger/shared Agent، backend atomicity، persistence/sync و runtime/UI QA بازند.
+AI editing,A,ناتمام یا فقط بخشی,Action محلی BYOK از toolbar دسکتاپ/موبایل و slash menu انتخاب چند بلوک متنی پیوسته (حداکثر ۶۴ بلوک/۲۵۶ run) یا مکان‌نمای صریح را می‌گیرد؛ متن selection و labelهای قالب‌بندی ارسال می‌شوند و زمینهٔ اختیاری فقط متن کامل همان بلوک‌های selection را اضافه می‌کند، نه بلوک مجاور. preview قبل/بعد قالب‌بندی و پیوند را نشان می‌دهد؛ پاسخ تعداد/ترتیب بلوک و run را حفظ می‌کند و یک transaction undoable run attributes را نگه می‌دارد. ACL و snapshot هدف دوباره بررسی می‌شوند؛ ساختار ناشناخته و selection stale fail-closed رد می‌شوند. MCP خاموش است و task/document/key/response/URL لینک در history/log این مسیر ذخیره نمی‌شوند؛ web، trigger/shared Agent، backend atomicity، persistence/sync و runtime/UI QA بازند.؛ نتیجه نامشخص apply پیش‌نمایش را باطل می‌کند؛ رضایت هر اجرا تازه است.
 AI image generation/editing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 AI meeting summaries,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI memory and personalization,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+AI memory and personalization,A,ناتمام یا فقط بخشی,یادداشت دستی تا ۴۰۰۰ نویسه با scope حساب و workspace و agent و opt-in هر اجرا؛ حذف و پیش‌نمایش و عدم ذخیره متن پاسخ و منع MCP؛ حافظه خودکار و Cloud و QA بازند.
 AI model selection,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI properties,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI Q&A New,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 AI translation,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-AI web search,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+AI web search,A,ناتمام یا فقط بخشی,پژوهش عمومی با opt-in و ارجاع سرویس در runner؛ اجرای واقعی و Web/Cloud و QA باز است.
 AI writing,A,ناتمام یا فقط بخشی,تکمیل متن و درج دستی پیام در سند موجود است؛ کنترل مجوز و قفل افزوده شد؛ persistence و QA بازند.
 Anonymous and named responses,A,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 API,A,غایب از این checkout,رویدادها و Protobuf داخلی اپ وجود دارند اما API عمومی SDK و auth scoped در مسیرهای متناظر این checkout پیدا نشد.
@@ -66,9 +66,9 @@ Comments,C,ناتمام یا فقط بخشی,نظرگذاری ردیف با پا
 Conditional color,C,ناتمام یا فقط بخشی,رنگ‌بندی بر اساس property در Timeline و tint ردیف List برای یک property Select/Multi-select per-view موجود است؛ رنگ از option و theme گرفته می‌شود. rule editor، چند شرط، سایر property typeها و Board/Calendar/Feed هنوز پیاده نشده‌اند؛ QA باز است؛ گزارش notion-view-parity-audit.fa.md.
 Conditional form logic,C,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Confluence importer,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connection allowlist,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connections,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Connections management,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
+Connection allowlist,C,ناتمام یا فقط بخشی,allowlist مستقل per-connection در اجرای دستی Agent محلی؛ کنترل سازمانی یا سمت سرور غایب است.
+Connections,C,ناتمام یا فقط بخشی,کاتالوگ محلی اتصال MCP با scope حساب و Workspace؛ اتصال‌های عمومی محصول و Cloud بازند.
+Connections management,C,ناتمام یا فقط بخشی,CRUD و enable/disable و انتخاب حداکثر چهار اتصال محلی برای اجرا؛ مدیریت OAuth و server بازند.
 Consultants,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 Content ownership transfer,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Contrast support,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -76,7 +76,7 @@ Copy link to block,C,ناتمام یا فقط بخشی,کپی/چسباندن ل�
 Creation controls,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Credit management,C,خارج از دامنهٔ مستقیم اپ,این عنوان عمدتاً خدمات تجاری/بازاریابی/راهنمای خود Notion است، نه قابلیت قابل‌انتقال اپ.
 CSV importer,C,موجود/معادل در کد,پنل محلی CSV را به import backend می‌فرستد؛ backend واردکردن بیش از ۵۰۰ ردیف را رد می‌کند؛ پیام شکست پنل اصلاح شد ولی runtime هنوز تأیید نشده است.
-Custom Agents,C,ناتمام یا فقط بخشی,تعریف محلی name/instructions/model و یک remote MCP در پنجرهٔ slash قابل ساخت و اجرای دستی با OpenAI API key است؛ تاریخچه فقط محلی و محدود است. trigger، sharing، history مشترک، orchestration، secure key vault پایدار و backend وجود ندارد. Library page قبلی همچنان metadata سند است.
+Custom Agents,C,ناتمام یا فقط بخشی,تعریف و اجرای محلی دستی؛ حافظه/مهارت و MCP و زنجیره دستی ۲ تا ۴ عامل با preview و رضایت هر مرحله؛ trigger و sharing و orchestration خودکار و Cloud بازند.
 Custom domains,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom emoji uploads,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Custom HTML block,C,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -175,7 +175,7 @@ Map view,M,ناتمام یا فقط بخشی,نمونهٔ app-level Map دسکت
 Markdown import,M,ناتمام یا فقط بخشی,پنل محلی فایل‌های md/txt را به سند تبدیل می‌کند؛ importerهای HTML و universal یا سرویس‌دهنده‌های دیگر غایب‌اند؛ runtime/QA باز است.
 Markdown shortcuts,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 MCP,M,ناتمام یا فقط بخشی,یک remote HTTPS MCP از Responses API با tool allowlist و تأیید صریح در UI اجرا می‌شود؛ stdio، Secure MCP Tunnel، redirects/SSRF، runtime و QA بررسی نشده‌اند.
-MCP connections,M,ناتمام یا فقط بخشی,یک سرور remote در هر تعریف Agent ذخیره می‌شود؛ توکن OAuth فقط در حافظهٔ dialog است و catalog چنداتصالی، refresh/revoke و Cloud sync وجود ندارد.
+MCP connections,M,ناتمام یا فقط بخشی,کاتالوگ محلی چنداتصالی و Device Authorization محدود RFC 8628 با refresh/revoke در dialog و expiry؛ PKCE و secure vault و Cloud و QA بازند.
 Media blocks,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Meeting audio recording Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Meeting detection notifications Beta,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -278,7 +278,7 @@ Sidebar sections,S,موجود/معادل در کد,قابلیت معادل یا 
 Site analytics,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Site themes and styling,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Skill templates,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Skills,S,ناتمام یا فقط بخشی,تعریف مهارت به صورت صفحهٔ سند واقعی با metadata نسخه‌دار و تب کتابخانه و ساخت/بازکردن صفحه؛ انتخاب در چت و slash و ابزار اجرا و اشتراک پیشرفته هنوز وجود ندارد.
+Skills,S,ناتمام یا فقط بخشی,سند واقعی مهارت Library با انتخاب یک صفحه و پیش‌نمایش متن و تطبیق scope/ACL و اتصال به دستور اجرای دستی Agent؛ قالب و چندمهارتی و Cloud و QA بازند.
 Slash commands,S,موجود/معادل در کد,منوی app-level دسکتاپ با جست‌وجوی فارسی و محافظ span و پیمایش صفحه‌کلید؛ اصلاح موبایل قبلی؛ QA runtime باز.
 Small text,S,موجود/معادل در کد,اندازهٔ فونت صفحه از کنترل‌های view قابل تنظیم است؛ تنظیمات موبایل در عرض کم و text scale بالا تطبیقی است؛ QA باز.
 Sprints,S,ناتمام یا فقط بخشی,مدل اسپرینت per-view با Backlog و شروع و پایان و تاریخ جلالی و تخصیص ردیف و پیشرفت واقعی Checkbox و انتقال ناتمام‌ها و آمار تاریخی؛ UI Table/Timeline. Status/Select و recurrence و Board و مدل بومی database-wide و QA/build باز است.

@@ -7,6 +7,7 @@ import 'package:appflowy/plugins/ai_chat/application/local_agent_edit_target.dar
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_runner_dialog.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
+import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -106,6 +107,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   String _output = '';
   List<List<String>> _outputBlocks = const [];
   LocalAgentRunCancellation? _cancellation;
+  late final String? _accountId;
 
   LocalAgentDefinition? get _selectedAgent =>
       _agents.where((agent) => agent.id == _selectedAgentId).firstOrNull;
@@ -113,6 +115,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   @override
   void initState() {
     super.initState();
+    _accountId = context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString();
     _loadAgents();
   }
 
@@ -146,7 +149,8 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
   }
 
   Future<bool> _canEditDocument() async {
-    if (widget.documentBloc.isClosing ||
+    if (!mounted || !widget.hostContext.mounted ||
+        widget.documentBloc.isClosing ||
         widget.editorState.isDisposed ||
         !widget.editorState.editable) {
       return false;
@@ -156,9 +160,15 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         ?.state
         .currentWorkspace
         ?.workspaceId;
-    if (activeWorkspace != widget.workspaceId) return false;
+    if (activeWorkspace != widget.workspaceId || _accountId == null ||
+        _accountId == '0') return false;
 
     try {
+      final user = (await UserBackendService.getCurrentUserProfile()).toNullable();
+      final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
+      if (user?.id.toString() != _accountId || workspace?.id != widget.workspaceId) {
+        return false;
+      }
       final view = (await ViewBackendService.getView(
         widget.documentBloc.documentId,
       ))
@@ -170,9 +180,13 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         widget.documentBloc.documentId,
         failOnLookupError: true,
       );
-      if (widget.documentBloc.isClosing ||
+      if (!mounted || !widget.hostContext.mounted ||
+          widget.documentBloc.isClosing ||
           widget.editorState.isDisposed ||
-          !widget.editorState.editable) {
+          !widget.editorState.editable ||
+          context.read<UserWorkspaceBloc?>()?.state.userProfile.id.toString() != _accountId ||
+          context.read<UserWorkspaceBloc?>()?.state.currentWorkspace?.workspaceId !=
+              widget.workspaceId) {
         return false;
       }
       return access.fold(
@@ -221,7 +235,9 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
     }
 
     final cancellation = LocalAgentRunCancellation();
+    final apiKey = _apiKey.text;
     setState(() {
+      _confirmDisclosure = false;
       _busy = true;
       _cancellation = cancellation;
       _statusKey = null;
@@ -270,8 +286,10 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
       );
       final result = await _runtime.run(
         agent: editAgent,
+        requestStillAuthorized: () async => await _canEditDocument() &&
+            !cancellation.isCancelled && widget.target.isFresh(widget.editorState),
         cancellation: cancellation,
-        apiKey: _apiKey.text,
+        apiKey: apiKey,
         task: request,
         includeDocument: contextText.isNotEmpty,
         documentText: contextText,
@@ -381,6 +399,12 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        // The transaction may have reached the editor before the error.
+        // Never allow this preview to be applied again.
+        _uncertain = true;
+        _output = '';
+        _outputBlocks = const [];
+        _confirmDisclosure = false;
         _statusKey = 'agentEdit.applyUncertain';
       });
     }
@@ -622,6 +646,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                               ? null
                               : (id) => setState(() {
                                     _selectedAgentId = id;
+                                    _confirmDisclosure = false;
                                     _output = '';
                                     _outputBlocks = const [];
                                     _statusKey = null;
@@ -659,6 +684,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                           _outputBlocks = const [];
                           _statusKey = null;
                           _applied = false;
+                          _confirmDisclosure = false;
                         }),
                       ),
                       CheckboxListTile(
@@ -680,6 +706,7 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                             ? null
                             : (value) => setState(() {
                                   _includeBlockContext = value ?? false;
+                                  _confirmDisclosure = false;
                                   _output = '';
                                   _outputBlocks = const [];
                                   _statusKey = null;
