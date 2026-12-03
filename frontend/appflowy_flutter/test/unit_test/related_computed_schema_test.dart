@@ -65,6 +65,9 @@ void main() {
   test('computed backing in a different linked view is never physical text', () {
     final schema = snapshot([view('a', {}), view('b', formula('1'))]);
     expect(schema.computedFieldIds, {'price'});
+    expect(schema.formulas, {'price': '1'});
+    expect(schema.rollups, isEmpty);
+    expect(() => schema.formulas['price'] = '2', throwsUnsupportedError);
     expect(schema.viewExtras.keys, unorderedEquals(['a', 'b']));
   });
 

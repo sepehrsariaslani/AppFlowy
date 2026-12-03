@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.02/03 — قرارداد نوع خروجی محاسبه (ایجنت ۵، نوبت ششم، بستهٔ اول)
+
+- `RollupAggregation.resultKind` نوع منطقی عدد، درصد، تاریخ، بازه و لیست را از backing RichText مستقل می‌کند؛ Query نوع scalar قبلی را از همین قرارداد می‌گیرد و رفتار درصد/لیست/بازه حفظ می‌شود. در numeric/date aggregation فقط null صریح خالی است؛ رشته/لیست خالیِ ناسازگار نیز خطا است. `RelatedComputedSchema` تعریف‌های immutable و conflict-checked همهٔ نماها را برای ارزیابی بعدی عرضه می‌کند.
+- ۲ تست جدید و یک assertion برای immutable metadata افزوده شدند؛ test/analyze/build اجرا نشده‌اند. مدل ذخیره و CSV بدون تغییر. گام بعد: graph چنددیتابیس با type/permission/cycle و اتصال به خواندن واقعی محلی.
+
 ## P05.02/03 — مالکیت تعریف محاسباتی میان نماها (ایجنت ۵، نوبت پنجم)
 
 - Rust `DatabaseEvent::GetDatabaseViewIds` با شمارهٔ آزاد ۱۸۰ و protobuf موجود `RepeatedDatabaseDescriptionPB`، شناسهٔ همهٔ نماهای ثبت‌شدهٔ دیتابیس را از workspace index می‌خواند؛ manager تعلق دوطرفه، وجود نمای ورودی، ID نامعتبر/تکراری و سقف ۶۴ را زیر یک read lock بررسی می‌کند. event قدیمی و schema داده تغییر نکرده‌اند. Dart dispatch طبق فرایند معمول پروژه باید از event map تولید شود؛ فایل تولیدشده commit نشده است.

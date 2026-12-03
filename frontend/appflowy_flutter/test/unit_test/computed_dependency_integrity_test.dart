@@ -130,6 +130,33 @@ void main() {
         throwsFormatException);
     });
 
+    test('empty wrong-typed payloads are not empty numeric or date cells', () {
+      for (final invalid in <Object?>['', ' ', <Object?>[]]) {
+        expect(() => aggregate(RollupAggregation.sum, [1, invalid]),
+            throwsFormatException);
+        expect(() => aggregate(RollupAggregation.latestDate, [invalid]),
+            throwsFormatException);
+      }
+      expect(aggregate(RollupAggregation.sum, [null]), isNull);
+      expect(aggregate(RollupAggregation.latestDate, [null]), isNull);
+    });
+
+    test('all rollup operations declare their logical result kind', () {
+      for (final operation in RollupAggregation.values) {
+        final expected = switch (operation) {
+          RollupAggregation.showOriginal || RollupAggregation.showUnique =>
+            RollupResultKind.list,
+          RollupAggregation.percentEmpty || RollupAggregation.percentNotEmpty =>
+            RollupResultKind.percentage,
+          RollupAggregation.earliestDate || RollupAggregation.latestDate =>
+            RollupResultKind.date,
+          RollupAggregation.dateRange => RollupResultKind.dateRange,
+          _ => RollupResultKind.number,
+        };
+        expect(operation.resultKind, expected);
+      }
+    });
+
     test('all aggregate operations reject truncated and surplus responses', () {
       for (final operation in RollupAggregation.values) {
         expect(() => aggregate(operation, [], total: 1), throwsFormatException);

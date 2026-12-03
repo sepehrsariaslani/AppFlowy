@@ -509,7 +509,10 @@ class RollupFieldService {
       case RollupAggregation.maximum:
       case RollupAggregation.range:
         final numbers = <double>[];
-        for (final value in nonEmpty) {
+        for (final value in values) {
+          if (value == null) continue;
+          // Only explicit null is an empty numeric cell. Empty strings or
+          // lists are incompatible payloads, not an absent number.
           // Typed Rollup input must not use Formula's coercion rules.
           if (value is! num || !value.isFinite) {
             throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
@@ -542,7 +545,8 @@ class RollupFieldService {
       case RollupAggregation.latestDate:
       case RollupAggregation.dateRange:
         final dates = <DateTime>[];
-        for (final value in nonEmpty) {
+        for (final value in values) {
+          if (value == null) continue;
           if (value is DateTime) {
             dates.add(value);
           } else if (value is FormulaDateRangeValue) {

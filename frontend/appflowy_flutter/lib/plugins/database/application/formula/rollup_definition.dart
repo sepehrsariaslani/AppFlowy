@@ -17,7 +17,21 @@ enum RollupAggregation {
   dateRange,
 }
 
+/// Logical result kinds are independent of the legacy physical backing field.
+enum RollupResultKind { number, percentage, date, dateRange, list }
+
 extension RollupAggregationLabel on RollupAggregation {
+  RollupResultKind get resultKind => switch (this) {
+        RollupAggregation.showOriginal ||
+        RollupAggregation.showUnique => RollupResultKind.list,
+        RollupAggregation.percentEmpty ||
+        RollupAggregation.percentNotEmpty => RollupResultKind.percentage,
+        RollupAggregation.earliestDate ||
+        RollupAggregation.latestDate => RollupResultKind.date,
+        RollupAggregation.dateRange => RollupResultKind.dateRange,
+        _ => RollupResultKind.number,
+      };
+
   String get persianLabel => switch (this) {
         RollupAggregation.showOriginal => 'نمایش مقدارها',
         RollupAggregation.showUnique => 'نمایش مقدارهای یکتا',

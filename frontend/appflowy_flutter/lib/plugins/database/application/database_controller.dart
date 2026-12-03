@@ -195,17 +195,11 @@ class DatabaseController {
   FieldType? computedScalarQueryType(String fieldId) {
     final aggregation = _rollupFields[fieldId]?.aggregation;
     if (aggregation == null) return null;
-    if (aggregation.requiresNumbers ||
-        aggregation == RollupAggregation.countAll ||
-        aggregation == RollupAggregation.countValues ||
-        aggregation == RollupAggregation.countUnique) {
-      return FieldType.Number;
-    }
-    if (aggregation == RollupAggregation.earliestDate ||
-        aggregation == RollupAggregation.latestDate) {
-      return FieldType.DateTime;
-    }
-    return null;
+    return switch (aggregation.resultKind) {
+      RollupResultKind.number => FieldType.Number,
+      RollupResultKind.date => FieldType.DateTime,
+      _ => null,
+    };
   }
 
   bool supportsComputedFilter(DatabaseFilter filter) {

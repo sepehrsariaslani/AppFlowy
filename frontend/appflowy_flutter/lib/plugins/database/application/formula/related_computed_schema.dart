@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/database/application/formula/computed_field_migration_plan.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -16,12 +17,18 @@ class RelatedComputedSchema {
     required this.anchorViewId,
     required this.viewExtras,
     required this.computedFieldIds,
+    required this.formulas,
+    required this.rollups,
   });
 
   final String databaseId;
   final String anchorViewId;
   final Map<String, String> viewExtras;
   final Set<String> computedFieldIds;
+  // The migration analyzer returns immutable, conflict-checked definitions.
+  // Never infer a computed result from the physical backing RichText.
+  final Map<String, String> formulas;
+  final Map<String, RollupDefinition> rollups;
 
   static const maxViews = 64;
 
@@ -158,6 +165,8 @@ class RelatedComputedSchema {
         for (final view in snapshots) view.viewId: view.extraJson,
       }),
       computedFieldIds: Set.unmodifiable(plan.backingFieldIds),
+      formulas: plan.formulas,
+      rollups: plan.rollups,
     );
   }
 
