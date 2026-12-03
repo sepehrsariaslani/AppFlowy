@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/forms/form_answer_validation.dart';
 import 'package:appflowy/plugins/database/forms/form_configuration_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_response_receipts.dart';
 import 'package:appflowy/plugins/database/forms/form_submission_session.dart';
+import 'package:appflowy/plugins/database/forms/form_submission_schema_guard.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
@@ -2921,6 +2922,19 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
     final responseFields = List<FieldInfo>.of(_activeFields);
+    final schema = FormSubmissionSchemaGuard(
+      viewId: widget.controller.viewId,
+      fields: _visibleFields.map((field) => field.field),
+    );
+    final schemaFailure = await schema.check();
+    if (schemaFailure != null) {
+      _submissionFileBytes.clear();
+      if (mounted) setState(() {
+        _isSubmitting = false;
+        _error = _submissionSchemaError(schemaFailure);
+      });
+      return;
+    }
     if (!await session.isCurrent() || !mounted) {
       _submissionFileBytes.clear();
       if (mounted) setState(() { _isSubmitting = false; _error = 'databaseForm.sessionChanged'.tr(); });
@@ -2957,9 +2971,16 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           field,
           row.id,
           stagedSubmissionFiles,
+          session,
         );
         if (result != null) throw result;
       }
+      if (!await session.isCurrent() || !await _canWriteFormView() ||
+          !await _isCurrentFormConfiguration()) {
+        throw StateError('Form configuration or access changed');
+      }
+      final finalSchemaFailure = await schema.check();
+      if (finalSchemaFailure != null) throw finalSchemaFailure;
     } catch (error) {
       var rollbackFailed = false;
       var fileCleanupFailed = false;
@@ -2975,9 +2996,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       } catch (_) {
         rollbackFailed = true;
       }
-      if (!rollbackFailed && await session.isCurrent()) {
-        fileCleanupFailed =
-            !await _deleteStagedSubmissionFiles(stagedSubmissionFiles);
+      if (!rollbackFailed) {
+        if (await session.isCurrent()) {
+          fileCleanupFailed = !await _deleteStagedSubmissionFiles(stagedSubmissionFiles);
+        } else {
+          fileCleanupFailed = stagedSubmissionFiles.isNotEmpty;
+        }
       }
       _submissionFileBytes.clear();
       if (!mounted) return;
@@ -2990,7 +3014,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 ? 'databaseForm.responseFileCleanupFailed'.tr()
                 : error is _FormRelationAccessChangedException
                     ? 'databaseForm.relatedDatabaseAccessChanged'.tr()
-                    : 'databaseForm.submitFailed'.tr();
+                    : error is FormSubmissionSchemaFailure
+                        ? _submissionSchemaError(error)
+                        : 'databaseForm.submitFailed'.tr();
       });
       return;
     }
@@ -3014,6 +3040,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       _isSubmitted = true;
     });
   }
+
+  String _submissionSchemaError(FormSubmissionSchemaFailure failure) => switch (failure) {
+    FormSubmissionSchemaFailure.filtered => 'databaseForm.filteredSubmissionBlocked'.tr(),
+    FormSubmissionSchemaFailure.changed => 'databaseForm.submissionFieldsChanged'.tr(),
+    FormSubmissionSchemaFailure.unavailable => 'databaseForm.submissionSchemaUnavailable'.tr(),
+  };
 
   Future<bool> _recordResponseReceipt(FormResponseReceipt receipt) async {
     final viewId = widget.controller.viewId;
@@ -3193,6 +3225,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldInfo field,
     String rowId,
     List<MediaFilePB> stagedSubmissionFiles,
+    FormSubmissionSession session,
   ) async {
     final cellContext = CellContext(fieldId: field.id, rowId: rowId);
     final required = field.fieldType != FieldType.Checkbox &&
@@ -3289,6 +3322,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final isLocalMode = profile.workspaceType == WorkspaceTypePB.LocalW;
         final uploadedFiles = <MediaFilePB>[];
         for (final file in files) {
+          if (!await session.isCurrent() || !await _canWriteFormView()) {
+            throw StateError('Attachment session or access changed');
+          }
           final fileBytes = kIsWeb || file.path.isEmpty
               ? (_submissionFileBytes[file] ?? await file.readAsBytes())
               : null;
@@ -3335,6 +3371,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           stagedSubmissionFiles.add(uploadedFile);
         }
 
+        if (!await session.isCurrent() || !await _canWriteFormView()) {
+          throw StateError('Attachment session or access changed');
+        }
         final result = await DatabaseEventUpdateMediaCell(
           MediaCellChangesetPB(
             viewId: widget.controller.viewId,

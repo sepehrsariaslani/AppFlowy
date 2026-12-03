@@ -3143,6 +3143,9 @@
     }
   },
   "databaseForm": {
+    "filteredSubmissionBlocked": "This view has active filters that may fill unintended response values. Use an unfiltered form view.",
+    "submissionFieldsChanged": "Question properties changed. Reopen the form and review your answers.",
+    "submissionSchemaUnavailable": "Question schema or database filters could not be verified; submission was stopped or needs review.",
     "includeRespondentId": "Include my account ID with this response",
     "respondentPrivacyNotice": "Optional. Your account ID is stored in form report metadata and can be seen by authorized form readers and CSV recipients. If unchecked, the ID is not recorded; this is not a public anonymous form.",
     "sessionChanged": "The account or workspace session changed or could not be verified. Reopen the form.",
