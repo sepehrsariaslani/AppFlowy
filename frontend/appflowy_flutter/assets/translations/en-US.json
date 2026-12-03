@@ -1,5 +1,8 @@
 {
   "agentWeb": {
+    "domains": "Allowed domains (optional)",
+    "domainsHint": "Up to 10 hostnames without a scheme, separated by commas. Blank searches the public web.",
+    "invalidDomains": "Domains are invalid or duplicated.",
     "title": "Public web research",
     "hint": "Only the public question you type here is sent for web research. Document text, agent instructions, skills, memory and connections are not included. Do not enter private information. Search and citations are not saved to history or inserted into a document.",
     "consent": "I approve sending this public question to OpenAI and its web search service.",

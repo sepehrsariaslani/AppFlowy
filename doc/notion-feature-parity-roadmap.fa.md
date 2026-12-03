@@ -979,3 +979,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 ### ۳ دسامبر ۲۰۲۶ — P13: پنجرهٔ پژوهش عمومی و منابع
 - Runner به پنجرهٔ واقعی `LocalAgentWebSearchDialog` وصل شد؛ task عمومی جداگانه با مدل انتخابی و کلید موقت و رضایت مستقل ارسال می‌شود. متن سند، دستور خصوصی Agent، Skill، Memory و MCP ارسال نمی‌شوند؛ متن و ارجاع‌ها در history/document ذخیره نمی‌شوند. ارجاعات provider در جایگاه متن و فهرست منابع clickable هستند؛ بازکردن URL با تأیید و نمایش مقصد انجام می‌شود. حساب/workspace پیش از درخواست و پیش از نمایش/بازکردن منبع بررسی می‌شوند. نسخهٔ Web و Cloud runtime مستقل ندارند؛ این قابلیت BYOK native و partial است. fa/en و inventory به‌روز شدند؛ JSON parse و anchor/static review انجام شد؛ تست، analyze، build و provider/UI QA اجرا نشده‌اند.
+
+
+### ۳ دسامبر ۲۰۲۶ — P13: فیلتر دامنه در پژوهش عمومی
+- حداکثر ۱۰ hostname صریح و نرمال‌شده، بدون scheme/port/IP/wildcard، به `web_search.filters.allowed_domains` واقعی متصل شد؛ ارجاع خارج از دامنه یا زیردامنهٔ مجاز رد می‌شود، نه با تطبیق suffix ناامن. ورودی fa/en و تغییر رضایت اضافه شد. دو تست فیلتر و payload افزوده و fixture تست انتقال فارسی به خروجی استاندارد Responses اصلاح شد. وضعیت CSV با واژگان استاندارد ناتمام هماهنگ شد. این فیلتر کنترل client/provider است و تضمین عدم fetch بیرونی نیست. JSON parse و بررسی ایستا انجام شد؛ تست، analyze، build و provider واقعی بازند.

@@ -23,10 +23,39 @@ Uri? localAgentCitationUrl(String value) {
   return uri;
 }
 
+/// Host-only filters. No URLs, wildcard, query, port, local names or IPs.
+bool validLocalAgentSearchDomains(List<String> domains) =>
+    domains.length <= 10 && domains.toSet().length == domains.length &&
+    domains.every((domain) {
+      final labels = domain.split('.');
+      return domain.length <= 253 && domain == domain.toLowerCase() &&
+          labels.length >= 2 && RegExp(r'^[a-z]{2,63}$').hasMatch(labels.last) &&
+          !['local', 'localhost', 'internal', 'test', 'invalid', 'example'].contains(labels.last) &&
+          labels.every((label) => label.length <= 63 &&
+              RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label));
+    });
+
+List<String> parseLocalAgentSearchDomains(String input) {
+  if (input.trim().isEmpty) return const [];
+  final domains = input.split(',').map((part) => part.trim().toLowerCase()).toList();
+  if (!validLocalAgentSearchDomains(domains)) {
+    throw const FormatException('Invalid search domains');
+  }
+  return List.unmodifiable(domains);
+}
+
+bool _matchesDomain(Uri url, List<String> domains) => domains.isEmpty ||
+    domains.any((domain) => url.host == domain || url.host.endsWith('.$domain'));
+
 /// A public research response is only shown as sourced when the provider
 /// actually returned a completed search and at least one valid annotation.
 /// Invalid annotation ranges fail closed, not as invented citations.
-LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response) {
+LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response, {
+  List<String> allowedDomains = const [],
+}) {
+  if (!validLocalAgentSearchDomains(allowedDomains)) {
+    throw const FormatException('Invalid search domains');
+  }
   final output = response['output'];
   if (response['status'] != 'completed' || output is! List) {
     throw const FormatException('Incomplete web response');
@@ -62,7 +91,8 @@ LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response) {
         final start = annotation['start_index'];
         final end = annotation['end_index'];
         final url = rawUrl is String ? localAgentCitationUrl(rawUrl) : null;
-        if (url == null || title is! String || title.length > 1000 ||
+        if (url == null || !_matchesDomain(url, allowedDomains) ||
+            title is! String || title.length > 1000 ||
             start is! int || end is! int || start < 0 || end <= start ||
             end >= boundaries.length || citations.length >= 100) {
           throw const FormatException('Invalid search citation');

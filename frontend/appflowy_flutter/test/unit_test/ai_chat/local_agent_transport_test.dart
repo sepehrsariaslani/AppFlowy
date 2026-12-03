@@ -71,7 +71,11 @@ void main() {
 
   test('valid UTF-8 response preserves Persian text', () async {
     final result = await run(MockClient((_) async => http.Response.bytes(
-      utf8.encode(jsonEncode({'status': 'completed', 'output_text': 'سلام'})),
+      utf8.encode(jsonEncode({'status': 'completed', 'output': [
+        {'type': 'message', 'role': 'assistant', 'content': [
+          {'type': 'output_text', 'text': 'سلام'},
+        ]},
+      ]})),
       200,
     )));
     expect(result.status, LocalAgentRunStatus.completed);

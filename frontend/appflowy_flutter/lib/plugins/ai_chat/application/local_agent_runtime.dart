@@ -584,6 +584,7 @@ class LocalAgentRuntime {
     required String documentText,
     String contextLabel = 'Current document context',
     bool approvedPublicWebSearch = false,
+    List<String> approvedSearchDomains = const [],
     String? approvedMemory,
     String? approvedSkillInstructions,
     List<LocalAgentMcpGrant> approvedConnections = const [],
@@ -627,7 +628,9 @@ class LocalAgentRuntime {
       ],
     );
     final hasMcp = grants.isNotEmpty;
-    if ((approvedPublicWebSearch && (includeDocument || documentText.isNotEmpty ||
+    if ((!approvedPublicWebSearch && approvedSearchDomains.isNotEmpty) ||
+        !validLocalAgentSearchDomains(approvedSearchDomains) ||
+        (approvedPublicWebSearch && (includeDocument || documentText.isNotEmpty ||
             approvedMemory != null || approvedSkillInstructions != null || hasMcp ||
             mcpAuthorization.trim().isNotEmpty || requestStillAuthorized == null ||
             cleanTask.length > 8000)) ||
@@ -657,6 +660,7 @@ class LocalAgentRuntime {
       }
     }
     final tools = grants.map((grant) => grant.toTool()).toList(growable: false);
+    final searchDomains = List<String>.unmodifiable(approvedSearchDomains);
     if (!await currentGrant()) {
       return LocalAgentRunResult(operationId: operationId,
         status: LocalAgentRunStatus.permissionRejected);
@@ -685,7 +689,10 @@ class LocalAgentRuntime {
         'input': userContent,
         'store': hasMcp,
         if (hasMcp) 'tools': tools,
-        if (approvedPublicWebSearch) 'tools': [{'type': 'web_search'}],
+        if (approvedPublicWebSearch) 'tools': [{
+          'type': 'web_search',
+          if (searchDomains.isNotEmpty) 'filters': {'allowed_domains': searchDomains},
+        }],
       },
     );
     if (cancellation.isCancelled) {
@@ -830,7 +837,7 @@ class LocalAgentRuntime {
     }
     if (approvedPublicWebSearch) {
       try {
-        final answer = parseLocalAgentWebAnswer(json);
+        final answer = parseLocalAgentWebAnswer(json, allowedDomains: searchDomains);
         return LocalAgentRunResult(operationId: operationId,
           status: LocalAgentRunStatus.completed, text: answer.text,
           webAnswer: answer);

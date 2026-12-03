@@ -39,13 +39,13 @@ void main() {
   });
 
   Future<LocalAgentRunResult> run(http.Client client, {bool document = false,
-    bool allowed = true}) => LocalAgentRuntime(clientFactory: () => client).run(
+    bool allowed = true, List<String> domains = const []}) => LocalAgentRuntime(clientFactory: () => client).run(
       agent: const LocalAgentDefinition(id: 'research', name: 'Research',
         instructions: 'Research public information', model: 'test-model'),
       cancellation: LocalAgentRunCancellation(), apiKey: 'test-only',
       task: 'Public question', includeDocument: document,
       documentText: document ? 'Private document' : '',
-      approvedPublicWebSearch: true,
+      approvedPublicWebSearch: true, approvedSearchDomains: domains,
       requestStillAuthorized: () async => allowed,
       mcpAuthorization: '', approveMcpCall: (_) async => false,
     );
@@ -60,6 +60,31 @@ void main() {
     }));
     expect(result.status, LocalAgentRunStatus.completed);
     expect(result.webAnswer?.citations.length, 1);
+  });
+
+  test('domain filters reject malformed values and suffix spoofing', () {
+    expect(parseLocalAgentSearchDomains(' Example.com, NEWS.example.org '),
+      ['example.com', 'news.example.org']);
+    for (final value in ['https://example.com', '*.example.com', '127.0.0.1',
+      'example.com:443', 'example.com,example.com', 'service.local']) {
+      expect(() => parseLocalAgentSearchDomains(value), throwsFormatException);
+    }
+    expect(() => parseLocalAgentWebAnswer(
+      response(url: 'https://notexample.com/a'), allowedDomains: ['example.com']),
+      throwsFormatException);
+    expect(parseLocalAgentWebAnswer(
+      response(url: 'https://news.example.com/a'), allowedDomains: ['example.com'])
+      .citations.single.url.host, 'news.example.com');
+  });
+
+  test('approved domains are passed to the actual tool configuration', () async {
+    final result = await run(MockClient((request) async {
+      final body = jsonDecode(request.body) as Map;
+      expect(body['tools'], [{'type': 'web_search',
+        'filters': {'allowed_domains': ['example.com']}}]);
+      return http.Response.bytes(utf8.encode(jsonEncode(response())), 200);
+    }), domains: ['example.com']);
+    expect(result.status, LocalAgentRunStatus.completed);
   });
 
   test('private context or revoked authorization never reaches search provider', () async {
