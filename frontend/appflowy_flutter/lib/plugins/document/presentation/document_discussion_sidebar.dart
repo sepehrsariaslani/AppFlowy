@@ -1,5 +1,6 @@
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
+import 'package:appflowy/plugins/document/application/discussion_text_anchor.dart';
 import 'package:appflowy/plugins/document/presentation/document_comments.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
@@ -36,6 +37,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
   DocumentCommentRepository? _repository;
   String? _selectedBlockId;
   String? _blockFilter;
+  DiscussionTextAnchor? _selectedTextAnchor;
   bool _narrow = false;
 
   bool get _current => mounted && !widget.editor.isDisposed &&
@@ -65,7 +67,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
   }
 
   bool _open(EditorState editor, String? selectedBlockId, String? blockFilter,
-      DocumentCommentRepository? repository) {
+      DocumentCommentRepository? repository, DiscussionTextAnchor? textAnchor) {
     // An attached but inactive/stale host must not fall through to a dialog
     // targeting another editor. Existing Cloud dialog fallback is retained.
     if (!_current || !identical(editor, widget.editor) ||
@@ -73,7 +75,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
       return widget.bloc.isLocalMode;
     }
     if (_repository != null) {
-      _panel.currentState?.requestTarget(selectedBlockId, blockFilter);
+      _panel.currentState?.requestTarget(selectedBlockId, blockFilter, textAnchor);
       return true;
     }
     final profile = widget.bloc.state.userProfilePB!;
@@ -84,6 +86,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
       );
       _selectedBlockId = selectedBlockId;
       _blockFilter = blockFilter;
+      _selectedTextAnchor = textAnchor;
     });
     return true;
   }
@@ -142,6 +145,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
                     sourceEditor: widget.editor,
                     selectedBlockId: _selectedBlockId,
                     initialAnchorBlockId: _blockFilter,
+                    selectedTextAnchor: _selectedTextAnchor,
                     repository: repository,
                     onClose: _close,
                     canRevealInPlace: () => !_narrow,

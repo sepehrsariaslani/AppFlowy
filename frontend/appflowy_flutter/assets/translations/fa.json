@@ -2813,6 +2813,11 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "attachSelectedText": "نظر روی متن انتخاب‌شده",
+    "textSelectionChanged": "متن انتخاب‌شده تغییر کرده است. پیش‌نویس را نگه دارید یا لغو کنید و متن را دوباره انتخاب کنید.",
+    "textSnapshotMatches": "نقل‌قول ثبت‌شده؛ متن با نسخهٔ ثبت‌شده یکسان است",
+    "textSnapshotChanged": "نقل‌قول تاریخی؛ متن تغییر کرده یا قابل تطبیق نیست",
+    "textSnapshotUnavailable": "نقل‌قول تاریخی؛ بررسی متن در دسترس نیست",
     "openGroupedThreads": "{} گفت‌وگوی باز در این بلوک و زیرمجموعه‌های آن",
     "parentBlockThreads": "بلوک اصلی ({})",
     "nestedBlockThreads": "زیر‌بلوک {} ({})",

@@ -4027,6 +4027,11 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "attachSelectedText": "Comment on selected text",
+    "textSelectionChanged": "The selected text changed. Keep or discard the draft and select the text again.",
+    "textSnapshotMatches": "Saved quote; text matches the captured snapshot",
+    "textSnapshotChanged": "Historical quote; text changed or could not be matched",
+    "textSnapshotUnavailable": "Historical quote; text validation is unavailable",
     "openGroupedThreads": "{} open discussions in this block and its descendants",
     "parentBlockThreads": "Parent block ({})",
     "nestedBlockThreads": "Nested block {} ({})",

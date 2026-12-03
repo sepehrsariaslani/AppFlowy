@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy/plugins/document/application/discussion_text_anchor.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/settings/application_data_storage.dart';
@@ -41,6 +42,7 @@ class DocumentDiscussionComment {
     this.revision = 0,
     this.updatedAt,
     this.anchorBlockId,
+    this.textAnchor,
   });
 
   factory DocumentDiscussionComment.fromJson(Map<String, dynamic> json) {
@@ -53,6 +55,9 @@ class DocumentDiscussionComment {
       createdAt: DateTime.parse(json['created_at'] as String).toUtc(),
       replyTo: json['reply_to'] as String?,
       anchorBlockId: json['anchor_block_id'] as String?,
+      textAnchor: json['text_anchor'] == null ? null : DiscussionTextAnchor.fromJson(
+        Map<String, dynamic>.from(json['text_anchor'] as Map),
+      ),
       resolved: json['resolved'] == true,
       revision: (json['revision'] as num?)?.toInt() ?? 0,
       updatedAt: json['updated_at'] == null
@@ -70,6 +75,7 @@ class DocumentDiscussionComment {
   final String? replyTo;
   /// Root-only reference to a stable block ID in this document.
   final String? anchorBlockId;
+  final DiscussionTextAnchor? textAnchor;
   final bool resolved;
   final int revision;
   final DateTime? updatedAt;
@@ -83,6 +89,7 @@ class DocumentDiscussionComment {
         'created_at': createdAt.toIso8601String(),
         'reply_to': replyTo,
         if (anchorBlockId != null) 'anchor_block_id': anchorBlockId,
+        if (textAnchor != null) 'text_anchor': textAnchor!.toJson(),
         'resolved': resolved,
         'revision': revision,
         'updated_at': updatedAt?.toIso8601String(),
@@ -98,6 +105,7 @@ class DocumentDiscussionComment {
         createdAt: createdAt,
         replyTo: replyTo,
         anchorBlockId: anchorBlockId,
+        textAnchor: textAnchor,
         resolved: value,
         revision: revision + 1,
         updatedAt: updatedAt,
@@ -113,6 +121,7 @@ class DocumentDiscussionComment {
         createdAt: createdAt,
         replyTo: replyTo,
         anchorBlockId: anchorBlockId,
+        textAnchor: textAnchor,
         resolved: resolved,
         revision: revision + 1,
         updatedAt: DateTime.now().toUtc(),
@@ -128,11 +137,13 @@ class DocumentDiscussionPage {
     required this.canComment,
     required this.workspaceId,
     this.anchorStatuses = const {},
+    this.textAnchorStatuses = const {},
   });
 
   final List<DocumentDiscussionComment> comments;
   final String workspaceId;
   final Map<String, DocumentDiscussionAnchorStatus> anchorStatuses;
+  final Map<String, DiscussionTextAnchorStatus> textAnchorStatuses;
   final String currentUserId;
   final bool canComment;
 }
@@ -199,7 +210,7 @@ void validateDocumentDiscussionGraph(List<DocumentDiscussionComment> comments) {
     var cursor = comment;
     final seen = <String>{};
     while (cursor.id != root.id) {
-      if (!seen.add(cursor.id) || cursor.resolved || cursor.anchorBlockId != null) {
+      if (!seen.add(cursor.id) || cursor.resolved || cursor.anchorBlockId != null || cursor.textAnchor != null) {
         throw const DocumentCommentException(DocumentCommentFailure.unavailable);
       }
       final parent = byId[cursor.replyTo];
@@ -335,6 +346,20 @@ class DocumentCommentRepository {
       currentUserId: current.accountId,
       canComment: current.canComment,
       workspaceId: current.workspaceId,
+      textAnchorStatuses: Map.unmodifiable({
+        for (final comment in page.comments)
+          if (comment.textAnchor != null)
+            comment.id: document == null
+                ? DiscussionTextAnchorStatus.unavailable
+                : !documentDiscussionAnchorExists(document, comment.anchorBlockId!)
+                    ? DiscussionTextAnchorStatus.changed
+                    : comment.textAnchor!.matches(
+                        document.blocks[comment.anchorBlockId]!.ty,
+                        discussionPersistedText(document, comment.anchorBlockId!),
+                      )
+                        ? DiscussionTextAnchorStatus.matchesSnapshot
+                        : DiscussionTextAnchorStatus.changed,
+      }),
       anchorStatuses: Map.unmodifiable({
         for (final id in anchors)
           id: document == null
@@ -346,12 +371,13 @@ class DocumentCommentRepository {
     );
   }
 
-  Future<void> create({required String id, required String body, String? replyTo, String? anchorBlockId}) async {
+  Future<void> create({required String id, required String body, String? replyTo, String? anchorBlockId, DiscussionTextAnchor? textAnchor}) async {
     id = _validId(id);
     body = _validBody(body);
     if (replyTo != null) replyTo = _validId(replyTo);
-    if (anchorBlockId != null &&
-        (replyTo != null || !isValidDiscussionBlockId(anchorBlockId))) {
+    if ((textAnchor != null && anchorBlockId == null) ||
+        (anchorBlockId != null &&
+        (replyTo != null || !isValidDiscussionBlockId(anchorBlockId)))) {
       throw const DocumentCommentException(DocumentCommentFailure.invalid);
     }
     final identity = await _identity();
@@ -362,17 +388,23 @@ class DocumentCommentRepository {
       throw const DocumentCommentException(DocumentCommentFailure.forbidden);
     }
 
-    if (anchorBlockId != null) {
+    Future<void> validateAnchor() async {
+      if (anchorBlockId == null) return;
       final result = await DocumentService().getDocument(documentId: documentId);
       final document = result.fold((value) => value, (_) => null);
       if (document == null) {
         throw const DocumentCommentException(DocumentCommentFailure.unavailable);
       }
-      if (!documentDiscussionAnchorExists(document, anchorBlockId)) {
+      if (!documentDiscussionAnchorExists(document, anchorBlockId) ||
+          (textAnchor != null && !textAnchor.matches(
+            document.blocks[anchorBlockId]!.ty,
+            discussionPersistedText(document, anchorBlockId),
+          ))) {
         throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
     }
 
+    await validateAnchor();
     await _localTransaction<void>(identity, (comments) {
       final existing = comments.firstWhereOrNull((comment) => comment.id == id);
       if (existing != null) {
@@ -380,6 +412,7 @@ class DocumentCommentRepository {
             existing.body == body &&
             existing.replyTo == replyTo &&
             existing.anchorBlockId == anchorBlockId &&
+            existing.textAnchor == textAnchor &&
             existing.revision == 0) {
           return; // Safe replay of an already committed create.
         }
@@ -413,8 +446,9 @@ class DocumentCommentRepository {
         createdAt: DateTime.now().toUtc(),
         replyTo: replyTo,
         anchorBlockId: anchorBlockId,
+        textAnchor: textAnchor,
       ));
-    }, write: true);
+    }, write: true, validateBeforeCommit: validateAnchor);
   }
 
   Future<void> resolve(
@@ -514,6 +548,7 @@ class DocumentCommentRepository {
     _DocumentCommentIdentity identity,
     T Function(List<DocumentDiscussionComment>) action, {
     bool write = false,
+    Future<void> Function()? validateBeforeCommit,
   }) async {
     final root = await getIt<ApplicationDataStorage>().getPath();
     final rootPath = await Directory(root).resolveSymbolicLinks();
@@ -569,7 +604,7 @@ class DocumentCommentRepository {
         }
         final raw = jsonDecode(await file.readAsString());
         if (raw is! Map ||
-            (raw['version'] != 1 && raw['version'] != 2) ||
+            (raw['version'] != 1 && raw['version'] != 2 && raw['version'] != 3) ||
             raw['account_id'] != identity.accountId ||
             raw['workspace_id'] != identity.workspaceId ||
             raw['document_id'] != documentId ||
@@ -581,7 +616,8 @@ class DocumentCommentRepository {
             DocumentDiscussionComment.fromJson(
               Map<String, dynamic>.from(value as Map),
             )));
-        if (formatVersion == 1 && comments.any((comment) => comment.anchorBlockId != null)) {
+        if ((formatVersion == 1 && comments.any((comment) => comment.anchorBlockId != null)) ||
+            (formatVersion < 3 && comments.any((comment) => comment.textAnchor != null))) {
           throw const DocumentCommentException(DocumentCommentFailure.unavailable);
         }
         _validateComments(comments);
@@ -597,7 +633,11 @@ class DocumentCommentRepository {
       }
       if (write) {
         _validateComments(comments);
-        if (comments.any((comment) => comment.anchorBlockId != null)) formatVersion = 2;
+        if (comments.any((comment) => comment.textAnchor != null)) {
+          formatVersion = 3;
+        } else if (formatVersion < 2 && comments.any((comment) => comment.anchorBlockId != null)) {
+          formatVersion = 2;
+        }
         final bytes = utf8.encode(jsonEncode({
           'version': formatVersion,
           'account_id': identity.accountId,
@@ -611,6 +651,7 @@ class DocumentCommentRepository {
         final temp = File('$path.${uuid()}.tmp');
         try {
           await temp.writeAsBytes(bytes, flush: true);
+          await validateBeforeCommit?.call();
           final beforeCommit = await _identity();
           if (!beforeCommit.canComment ||
               beforeCommit.accountId != identity.accountId ||
@@ -652,7 +693,8 @@ class DocumentCommentRepository {
           comment.authorId.isEmpty ||
           comment.authorName.runes.length > 200 ||
           comment.revision < 0 ||
-          (comment.anchorBlockId != null && !isValidDiscussionBlockId(comment.anchorBlockId!))) {
+          (comment.anchorBlockId != null && !isValidDiscussionBlockId(comment.anchorBlockId!)) ||
+          (comment.textAnchor != null && (comment.anchorBlockId == null || comment.id != comment.threadId))) {
         throw const DocumentCommentException(DocumentCommentFailure.unavailable);
       }
       if (comment.id == comment.threadId) {

@@ -100,7 +100,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     ..._buildFindAndReplaceCommands(),
   ];
 
-  final List<ToolbarItem> toolbarItems = [
+  late final List<ToolbarItem> toolbarItems = [
     improveWritingItem,
     localAgentEditToolbarItem,
     group0PaddingItem,
@@ -120,6 +120,8 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     customLinkItem,
     group4PaddingItem,
     customTextAlignItem,
+    if (widget.discussionSidebar != null && documentBloc.isLocalMode)
+      buildDiscussionTextCommentItem(widget.discussionSidebar!),
     moreOptionItem,
   ];
 

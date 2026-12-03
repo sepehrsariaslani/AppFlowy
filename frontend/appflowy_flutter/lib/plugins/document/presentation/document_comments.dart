@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_comment_repository.dart';
+import 'package:appflowy/plugins/document/application/discussion_text_anchor.dart';
+import 'package:flutter/foundation.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/local_block_link.dart';
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
@@ -57,12 +59,38 @@ Future<void> _highlightDiscussionAfterClose({
   }
 }
 
+/// Capture only an inline selection in one unique text block.
+({String blockId, DiscussionTextAnchor anchor})? captureDiscussionText(EditorState editor) {
+  if (editor.isDisposed || editor.selectionType != SelectionType.inline) return null;
+  final selection = editor.selection?.normalized;
+  if (selection == null || selection.isCollapsed || !selection.isSingle ||
+      selection.start.path.isEmpty ||
+      !listEquals(selection.start.path, selection.end.path)) return null;
+  final node = editor.getNodeAtPath(selection.start.path);
+  if (node == null || !isValidDiscussionBlockId(node.id) ||
+      !identical(findDiscussionBlock(editor.document, node.id), node)) return null;
+  final text = discussionPlainText(node.delta?.toJson());
+  if (text == null) return null;
+  final anchor = DiscussionTextAnchor.capture(
+    blockType: node.type, text: text,
+    start: selection.start.offset, end: selection.end.offset,
+  );
+  return anchor == null ? null : (blockId: node.id, anchor: anchor);
+}
+
+bool _liveTextMatches(EditorState? editor, String? blockId, DiscussionTextAnchor anchor) {
+  if (editor == null || editor.isDisposed || blockId == null) return false;
+  final node = findDiscussionBlock(editor.document, blockId);
+  return node != null && anchor.matches(node.type, discussionPlainText(node.delta?.toJson()));
+}
+
 /// Owned by one DocumentPlugin, never shared across tabs or workspaces.
 typedef DiscussionSidebarOpen = bool Function(
   EditorState editor,
   String? selectedBlockId,
   String? blockFilter,
   DocumentCommentRepository? repository,
+  DiscussionTextAnchor? textAnchor,
 );
 
 class DiscussionSidebarController {
@@ -86,7 +114,8 @@ class DiscussionSidebarController {
     String? selectedBlockId,
     String? blockFilter,
     DocumentCommentRepository? repository,
-  }) => _open?.call(editor, selectedBlockId, blockFilter, repository) ?? false;
+    DiscussionTextAnchor? textAnchor,
+  }) => _open?.call(editor, selectedBlockId, blockFilter, repository, textAnchor) ?? false;
 }
 
 class DocumentCommentsButton extends StatelessWidget {
@@ -111,14 +140,17 @@ class DocumentCommentsButton extends StatelessWidget {
             : null;
         final blockId = node?.id;
         final selected = blockId != null && isValidDiscussionBlockId(blockId) ? blockId : null;
+        final text = state == null ? null : captureDiscussionText(state);
         if (state != null && !state.isDisposed &&
-            sidebar?.open(editor: state, selectedBlockId: selected) == true) return;
+            sidebar?.open(editor: state, selectedBlockId: selected,
+                textAnchor: text?.blockId == selected ? text?.anchor : null) == true) return;
         unawaited(showDialog<void>(
           context: context,
           builder: (_) => DocumentCommentsPanel(
             documentId: documentId,
             sourceEditor: state,
             selectedBlockId: selected,
+            selectedTextAnchor: text?.blockId == selected ? text?.anchor : null,
           ),
         ));
       },
@@ -136,6 +168,7 @@ class DocumentCommentsPanel extends StatefulWidget {
     this.repository,
     this.onClose,
     this.canRevealInPlace,
+    this.selectedTextAnchor,
   });
 
   final String documentId;
@@ -145,6 +178,7 @@ class DocumentCommentsPanel extends StatefulWidget {
   final DocumentCommentRepository? repository;
   final VoidCallback? onClose;
   final bool Function()? canRevealInPlace;
+  final DiscussionTextAnchor? selectedTextAnchor;
 
   @override
   DocumentCommentsPanelState createState() => DocumentCommentsPanelState();
@@ -181,11 +215,13 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   _DiscussionFilter _discussionFilter = _DiscussionFilter.all;
   late String? _blockFilter = widget.initialAnchorBlockId;
   late String? _selectedBlockId = widget.selectedBlockId;
+  late DiscussionTextAnchor? _selectedTextAnchor = widget.selectedTextAnchor;
+  late bool _attachText = widget.selectedTextAnchor != null;
 
   bool get _embedded => widget.onClose != null;
 
   /// Reuse the live composer; never silently replace a draft with a new target.
-  void requestTarget(String? selectedBlockId, String? blockFilter) {
+  void requestTarget(String? selectedBlockId, String? blockFilter, [DiscussionTextAnchor? textAnchor]) {
     if (!mounted || _invalidated) return;
     if (_saving || _hasUnsentDiscussion) {
       setState(() => _errorKey = 'documentComments.finishDraftBeforeNavigation');
@@ -193,6 +229,8 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     }
     setState(() {
       _selectedBlockId = selectedBlockId;
+      _selectedTextAnchor = textAnchor;
+      _attachText = textAnchor != null;
       _blockFilter = blockFilter;
       _attachSelectedBlock = false;
       _discussionFilter = _DiscussionFilter.all;
@@ -395,6 +433,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       _replyTo = null;
       _pendingId = null;
       _attachSelectedBlock = false;
+      _attachText = false;
       _draft.clear();
       _errorKey = null;
     });
@@ -405,21 +444,49 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     final body = _draft.text.trim();
     if (_saving || page?.canComment != true || body.isEmpty) return;
     final replyTo = _replyTo;
-    final id = _pendingId ??= DocumentCommentRepository.newCommentId();
+    final textAnchor = replyTo == null && _blockFilter == null && _attachText
+        ? _selectedTextAnchor : null;
     final anchor = replyTo == null
-        ? (_blockFilter ?? (_attachSelectedBlock ? _selectedBlockId : null))
+        ? (_blockFilter ?? ((_attachSelectedBlock || textAnchor != null) ? _selectedBlockId : null))
         : null;
+    if (textAnchor != null && !_liveTextMatches(widget.sourceEditor, anchor, textAnchor)) {
+      setState(() => _errorKey = 'documentComments.textSelectionChanged');
+      return;
+    }
+    final id = _pendingId ??= DocumentCommentRepository.newCommentId();
     setState(() {
       _saving = true;
       _errorKey = null;
     });
     try {
-      await _repository.create(id: id, body: body, replyTo: replyTo?.id, anchorBlockId: anchor);
+      Future<void> save() => _repository.create(
+        id: id, body: body, replyTo: replyTo?.id,
+        anchorBlockId: anchor, textAnchor: textAnchor,
+      );
+      if (textAnchor != null) {
+        final editor = widget.sourceEditor;
+        final bloc = DocumentBloc.findOpen(widget.documentId);
+        if (editor == null || bloc == null || !_isCurrentLocalDiscussionEditor(widget.documentId, editor)) {
+          throw const DocumentCommentException(DocumentCommentFailure.forbidden);
+        }
+        await bloc.runAfterPendingEditorWrites(() async {
+          if (!mounted || _invalidated ||
+              !_isCurrentLocalDiscussionEditor(widget.documentId, editor) ||
+              !_liveTextMatches(editor, anchor, textAnchor)) {
+            throw const DocumentCommentException(DocumentCommentFailure.conflict);
+          }
+          await save();
+        });
+      } else {
+        await save();
+      }
       if (!mounted || _invalidated) return;
       setState(() {
         _draft.clear();
         _replyTo = null;
         _attachSelectedBlock = false;
+        _attachText = false;
+        _selectedTextAnchor = null;
         _pendingId = null;
       });
     } catch (error) {
@@ -744,6 +811,33 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     );
   }
 
+  Widget _textQuote(DocumentDiscussionComment comment) {
+    final text = comment.textAnchor!;
+    final status = _page?.textAnchorStatuses[comment.id];
+    final matches = status == DiscussionTextAnchorStatus.matchesSnapshot &&
+        _liveTextMatches(widget.sourceEditor, comment.anchorBlockId, text);
+    final label = matches ? 'documentComments.textSnapshotMatches'
+        : status == DiscussionTextAnchorStatus.unavailable
+            ? 'documentComments.textSnapshotUnavailable'
+            : 'documentComments.textSnapshotChanged';
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        border: BorderDirectional(start: BorderSide(color: Theme.of(context).colorScheme.outline)),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label.tr(), style: Theme.of(context).textTheme.labelSmall),
+          const SizedBox(height: 4),
+          SelectableText(text.quote),
+        ],
+      ),
+    );
+  }
+
   String _date(DateTime date) {
     final local = date.toLocal();
     if (context.locale.languageCode == 'fa') {
@@ -851,6 +945,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                 ],
               ),
               if (comment.anchorBlockId != null) _anchor(comment),
+              if (comment.textAnchor != null) _textQuote(comment),
               const SizedBox(height: 8),
               if (_editingCommentId == comment.id) ...[
                 TextField(
@@ -1090,13 +1185,29 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   child: Text('documentComments.discardDraft'.tr()),
                 ),
               if (page?.canComment == true) ...[
-                if (_replyTo == null && _blockFilter == null && _selectedBlockId != null)
+                if (_replyTo == null && _blockFilter == null && _selectedTextAnchor != null) ...[
+                  FilterChip(
+                    label: Text('documentComments.attachSelectedText'.tr()),
+                    selected: _attachText,
+                    onSelected: _saving || _pendingId != null ? null : (value) => setState(() {
+                      _attachText = value;
+                      if (value) _attachSelectedBlock = false;
+                    }),
+                  ),
+                  if (_attachText)
+                    Text(_selectedTextAnchor!.quote, maxLines: 3, overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall),
+                ],
+                if (_replyTo == null && _blockFilter == null && _selectedBlockId != null && !_attachText)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: FilterChip(
                       label: Text('documentComments.attachSelectedBlock'.tr()),
                       selected: _attachSelectedBlock,
-                      onSelected: _saving || _pendingId != null ? null : (value) => setState(() => _attachSelectedBlock = value),
+                      onSelected: _saving || _pendingId != null ? null : (value) => setState(() {
+                        _attachSelectedBlock = value;
+                        if (value) _attachText = false;
+                      }),
                     ),
                   ),
                 if (_replyTo != null)
@@ -1171,3 +1282,26 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     );
   }
 }
+
+/// Desktop toolbar uses the same composer as the document header.
+ToolbarItem buildDiscussionTextCommentItem(DiscussionSidebarController sidebar) => ToolbarItem(
+  id: 'local-discussion-text-comment',
+  group: 4,
+  isActive: (editor) => editor.editable && captureDiscussionText(editor) != null,
+  builder: (context, editor, highlightColor, iconColor, tooltipBuilder) {
+    final captured = captureDiscussionText(editor);
+    if (captured == null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: 'documentComments.attachSelectedText'.tr(),
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      padding: EdgeInsets.zero,
+      icon: Icon(Icons.mode_comment_outlined, color: iconColor, size: 18),
+      onPressed: () {
+        final current = captureDiscussionText(editor);
+        if (current == null || current.blockId != captured.blockId ||
+            current.anchor != captured.anchor) return;
+        sidebar.open(editor: editor, selectedBlockId: captured.blockId, textAnchor: captured.anchor);
+      },
+    );
+  },
+);

@@ -17,8 +17,8 @@ void main() {
     final old = Object();
     final current = Object();
     var calls = 0;
-    controller.attach(old, (_, __, ___, ____) => false);
-    controller.attach(current, (source, selected, filter, repository) {
+    controller.attach(old, (_, __, ___, ____, _____) => false);
+    controller.attach(current, (source, selected, filter, repository, textAnchor) {
       expect(source, same(editor));
       expect(selected, 'block');
       expect(filter, 'block');
