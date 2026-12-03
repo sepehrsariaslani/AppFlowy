@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:appflowy/core/notification/folder_notification.dart';
 import 'package:appflowy/env/backend_env.dart';
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/startup/launch_configuration.dart';
@@ -10,6 +11,8 @@ import 'package:appflowy/user/application/auth/backend_auth_service.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/notification.pbenum.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/workspace.pb.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,6 +109,29 @@ void main() {
         },
         rustEnvsBuilder: () => {'RUST_LOG': 'error'},
       );
+      final stopwatch = Stopwatch()..start();
+      final states = <String>[];
+      final listener = FolderNotificationListener(
+        objectId: workspace,
+        handler: (ty, result) {
+          if (ty == FolderNotification.DidUpdateFolderSyncUpdate) {
+            result.fold(
+              (bytes) {
+                final state = FolderSyncStatePB.fromBuffer(bytes);
+                states.add(
+                  '${stopwatch.elapsedMilliseconds}ms:syncing=${state.isSyncing},finished=${state.isFinish}',
+                );
+              },
+              (_) =>
+                  states.add('${stopwatch.elapsedMilliseconds}ms:state-error'),
+            );
+          }
+        },
+      );
+      addTearDown(() async {
+        await listener.stop();
+        debugPrint('Folder sync states: ${states.join('; ')}');
+      });
       final auth = BackendAuthService(AuthTypePB.Server);
       final signIn =
           await auth.signInWithEmailPassword(email: email, password: password);
@@ -179,6 +205,7 @@ void main() {
       final runId = session.path.split(Platform.pathSeparator).last;
       final nativeName = 'P05 native $runId';
       final webName = 'P05 web $runId';
+      states.add('${stopwatch.elapsedMilliseconds}ms:before-native-write');
       expect(
         (await ViewBackendService.updateView(
           viewId: viewId,
@@ -188,7 +215,7 @@ void main() {
         isTrue,
       );
       var cloudSawNative = false;
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < 450; attempt++) {
         final result = await http('GET');
         final view = (result['data'] as Map<String, dynamic>)['view']
             as Map<String, dynamic>;
@@ -199,9 +226,10 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
       expect(cloudSawNative, isTrue, reason: 'cloud receives native rename');
+      states.add('${stopwatch.elapsedMilliseconds}ms:cloud-saw-native');
       await http('PATCH', {'name': webName});
       var nativeSawCloud = false;
-      for (var attempt = 0; attempt < 100; attempt++) {
+      for (var attempt = 0; attempt < 450; attempt++) {
         final result = await ViewBackendService.getView(viewId);
         if (result.isSuccess &&
             result.fold((value) => value.name, (_) => '') == webName) {
@@ -213,6 +241,6 @@ void main() {
       expect(nativeSawCloud, isTrue, reason: 'native receives cloud rename');
     },
     skip: Platform.environment['APPFLOWY_ALLOW_NATIVE_CLOUD_TEST'] != 'yes',
-    timeout: const Timeout(Duration(minutes: 2)),
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 }

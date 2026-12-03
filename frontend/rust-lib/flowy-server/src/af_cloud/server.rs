@@ -3,8 +3,8 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use crate::af_cloud::define::LoggedUser;
+use crate::af_cloud::reconnect::ReconnectCoordinator;
 use anyhow::Error;
-use arc_swap::ArcSwap;
 use client_api::collab_sync::ServerCollabMessage;
 use client_api::entity::UserMessage;
 use client_api::notify::{TokenState, TokenStateReceiver};
@@ -36,11 +36,8 @@ use flowy_search_pub::tantivy_state::DocumentTantivyState;
 use lib_infra::async_trait::async_trait;
 use rand::Rng;
 use semver::Version;
-use tokio::select;
 use tokio::sync::{RwLock, watch};
-use tokio::task::JoinHandle;
 use tokio_stream::wrappers::WatchStream;
-use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
@@ -293,8 +290,8 @@ fn spawn_ws_conn(
   let weak_api_client = Arc::downgrade(api_client);
   let enable_sync = enable_sync.clone();
 
-  let cancellation_token = Arc::new(ArcSwap::new(Arc::new(CancellationToken::new())));
-  let cloned_cancellation_token = cancellation_token.clone();
+  let reconnect = ReconnectCoordinator::new();
+  let state_reconnect = Arc::clone(&reconnect);
 
   tokio::spawn(async move {
     if let Some(ws_client) = weak_ws_client.upgrade() {
@@ -304,17 +301,25 @@ fn spawn_ws_conn(
         match state {
           ConnectState::PingTimeout | ConnectState::Lost => {
             // Try to reconnect if the connection is timed out.
-            if weak_api_client.upgrade().is_some() && enable_sync.load(Ordering::SeqCst) {
-              attempt_reconnect(&ws_client, 2, &cloned_cancellation_token).await;
+            if enable_sync.load(Ordering::SeqCst)
+              && weak_api_client
+                .upgrade()
+                .is_some_and(|client| client.get_token().is_ok())
+            {
+              attempt_reconnect(&ws_client, 2, &state_reconnect).await;
             }
           },
           ConnectState::Unauthorized => {
-            if let Some(api_client) = weak_api_client.upgrade() {
-              if let Err(err) = api_client
-                .refresh_token("websocket connect unauthorized")
-                .await
-              {
-                error!("Failed to refresh token: {}", err);
+            if state_reconnect.is_authenticated().await {
+              if let Some(api_client) = weak_api_client.upgrade() {
+                if api_client.get_token().is_ok() {
+                  if let Err(err) = api_client
+                    .refresh_token("websocket connect unauthorized")
+                    .await
+                  {
+                    error!("Failed to refresh token: {}", err);
+                  }
+                }
               }
             }
           },
@@ -330,53 +335,44 @@ fn spawn_ws_conn(
       info!("🟢token state: {:?}", token_state);
       match token_state {
         TokenState::Refresh => {
+          reconnect.authenticated().await;
           if let Some(ws_client) = weak_ws_client.upgrade() {
-            attempt_reconnect(&ws_client, 5, &cancellation_token).await;
+            attempt_reconnect(&ws_client, 5, &reconnect).await;
           }
         },
         TokenState::Invalid => {
-          if let Some(ws_client) = weak_ws_client.upgrade() {
-            info!("🟢token state: {:?}, disconnect websocket", token_state);
-            ws_client.disconnect().await;
-          }
+          let ws_client = weak_ws_client.upgrade();
+          reconnect
+            .invalidate(|| async move {
+              if let Some(ws_client) = ws_client {
+                info!("Disconnect websocket after token invalidation");
+                ws_client.disconnect().await;
+              }
+            })
+            .await;
         },
       }
     }
   });
 }
 
-/// Attempts to reconnect a WebSocket client with a randomized delay to mitigate the thundering herd problem.
-///
-/// This function cancels any existing reconnection attempt, sets up a new cancellation token, and then
-/// attempts to reconnect after a randomized delay. The delay is set between a specified minimum and
-/// that minimum plus 10 seconds.
-///
+/// Attempts to reconnect after a randomized delay, unless the session is invalidated.
 async fn attempt_reconnect(
   ws_client: &Arc<WSClient>,
   minimum_delay_in_secs: u64,
-  cancellation_token: &Arc<ArcSwap<CancellationToken>>,
-) -> JoinHandle<()> {
-  cancellation_token.load_full().cancel();
-  let new_cancel_token = CancellationToken::new();
-  cancellation_token.store(Arc::new(new_cancel_token.clone()));
-
+  reconnect: &Arc<ReconnectCoordinator>,
+) {
   let delay_seconds = rand::thread_rng().gen_range(minimum_delay_in_secs..10);
   let ws_client_clone = ws_client.clone();
-  tokio::spawn(async move {
-    select! {
-        // If the new cancellation token is triggered, log cancellation
-        _ = new_cancel_token.cancelled() => {
-            tracing::trace!("🟢 websocket reconnection attempt cancelled.");
-        },
-        _ = tokio::time::sleep(Duration::from_secs(delay_seconds)) => {
-            if let Err(e) = ws_client_clone.connect().await {
-                error!("❌ Failed to reconnect websocket: {}", e);
-            } else {
-                info!("✅ Reconnected websocket successfully.");
-            }
-        }
-    }
-  })
+  let _ = reconnect
+    .schedule(Duration::from_secs(delay_seconds), move || async move {
+      if let Err(e) = ws_client_clone.connect().await {
+        error!("❌ Failed to reconnect websocket: {}", e);
+      } else {
+        info!("✅ Reconnected websocket successfully.");
+      }
+    })
+    .await;
 }
 
 pub trait AFServer: Send + Sync + 'static {
