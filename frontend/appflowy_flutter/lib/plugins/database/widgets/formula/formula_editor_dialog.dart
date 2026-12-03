@@ -7,7 +7,7 @@ import 'package:appflowy/plugins/database/application/formula/formula_dependency
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:flutter/material.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'computed_property_dialog_theme.dart';
 
 class FormulaDraft {
@@ -17,6 +17,8 @@ class FormulaDraft {
   final String expression;
 }
 
+typedef FormulaEditorSaveHandler = Future<String?> Function(FormulaDraft draft);
+
 Future<FormulaDraft?> showFormulaEditorDialog({
   required BuildContext context,
   required DatabaseController databaseController,
@@ -24,6 +26,7 @@ Future<FormulaDraft?> showFormulaEditorDialog({
   String? initialExpression,
   String? initialFieldId,
   Widget Function(String expression)? rowPreviewBuilder,
+  FormulaEditorSaveHandler? onSave,
 }) {
   return showComputedPropertyDialog<FormulaDraft>(
     context: context,
@@ -33,6 +36,7 @@ Future<FormulaDraft?> showFormulaEditorDialog({
       initialExpression: initialExpression,
       initialFieldId: initialFieldId,
       rowPreviewBuilder: rowPreviewBuilder,
+      onSave: onSave,
     ),
   );
 }
@@ -44,6 +48,7 @@ class _FormulaEditorDialog extends StatefulWidget {
     this.initialExpression,
     this.initialFieldId,
     this.rowPreviewBuilder,
+    this.onSave,
   });
 
   final DatabaseController databaseController;
@@ -51,6 +56,7 @@ class _FormulaEditorDialog extends StatefulWidget {
   final String? initialExpression;
   final String? initialFieldId;
   final Widget Function(String expression)? rowPreviewBuilder;
+  final FormulaEditorSaveHandler? onSave;
 
   @override
   State<_FormulaEditorDialog> createState() => _FormulaEditorDialogState();
@@ -105,6 +111,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   String? _scheduledSource;
   bool _previewPending = false;
   String? _previewError;
+  String? _saveError;
+  bool _isSaving = false;
   String _query = '';
   (String, String, String)? _activeHelp;
   late final List<FieldInfo> _availableFields =
@@ -145,7 +153,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       } catch (error) {
         setState(() {
           _previewExpression = null;
-          _previewError = error is FormatException ? error.message.toString() : error.toString();
+          _previewError = error is FormatException
+              ? error.message.toString()
+              : error.toString();
           _previewPending = false;
         });
       }
@@ -165,7 +175,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   void _insertProperty(FieldInfo field) {
     final reference = _evaluator.displayPropertyNames(
-      'prop(' + FormulaExpressionEvaluator.quotePropertyReference(field.id) + ')',
+      'prop(' +
+          FormulaExpressionEvaluator.quotePropertyReference(field.id) +
+          ')',
       _propertyNames,
     );
     _insertExpression(reference);
@@ -209,7 +221,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     ('now', 'تاریخ و زمان فعلی', 'now()'),
     ('today', 'تاریخ امروز', 'today()'),
     ('dateAdd', 'افزودن مدت به تاریخ', 'dateAdd(today(), 7, "days")'),
-    ('dateBetween', 'اختلاف تاریخ', 'dateBetween(today(), parseDate("2024-01-01"), "days")'),
+    (
+      'dateBetween',
+      'اختلاف تاریخ',
+      'dateBetween(today(), parseDate("2024-01-01"), "days")'
+    ),
     ('formatDate', 'قالب نمایش تاریخ', 'formatDate(today(), "YYYY/MM/DD")'),
     ('let', 'تعریف متغیر', 'let(x, 2, x * 3)'),
     ('style', 'قالب‌بندی و رنگ متن', 'style("متن", "b", "green")'),
@@ -278,105 +294,139 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   ];
 
   Widget _completionPanel() => ValueListenableBuilder<TextEditingValue>(
-    valueListenable: _expressionController,
-    builder: (context, value, _) {
-      final selection = value.selection;
-      if (!selection.isValid || !selection.isCollapsed ||
-          (value.isComposingRangeValid && !value.composing.isCollapsed)) {
-        return const SizedBox.shrink();
-      }
-      final offset = selection.extentOffset;
-      if (offset < 0 || offset > value.text.length) return const SizedBox.shrink();
-      final before = value.text.substring(0, offset);
-      final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*$').firstMatch(before);
-      if (match == null) return const SizedBox.shrink();
-      // Do not suggest functions within strings or block comments, including
-      // incomplete literals that the highlighter cannot yet recognize.
-      String? quote;
-      var comment = false;
-      for (var i = 0; i < match.start; i++) {
-        final char = before[i];
-        if (comment) {
-          if (before.startsWith('*/', i)) { comment = false; i++; }
-        } else if (quote != null) {
-          if (char == r'\') { i++; }
-          else if (char == quote) { quote = null; }
-        } else if (before.startsWith('/*', i)) {
-          comment = true; i++;
-        } else if (char == '"' || char == "'") {
-          quote = char;
-        }
-      }
-      if (comment || quote != null) return const SizedBox.shrink();
-      final prefix = match.group(0)!.toLowerCase();
-      final suggestions = _functions.where((entry) =>
-          entry.$1.toLowerCase().startsWith(prefix) &&
-          entry.$1.toLowerCase() != prefix).take(6).toList();
-      if (suggestions.isEmpty) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final entry in suggestions)
-            ActionChip(
-              avatar: const Icon(Icons.functions, size: 14),
-              label: Text(entry.$1, textDirection: TextDirection.ltr),
-              onPressed: () {
-                final current = _expressionController.value;
-                if (current.text != value.text || current.selection != selection) return;
-                var end = offset;
-                while (end < value.text.length &&
-                    RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) { end++; }
-                final hasParen = end < value.text.length && value.text[end] == '(';
-                final insertion = entry.$1 + (hasParen ? '' : '()');
-                _expressionController.value = TextEditingValue(
-                  text: value.text.replaceRange(match.start, end, insertion),
-                  selection: TextSelection.collapsed(offset: match.start + entry.$1.length + 1),
-                );
-                _formulaFocus.requestFocus();
-                setState(() => _activeHelp = entry);
-              },
-            ),
-        ]),
+        valueListenable: _expressionController,
+        builder: (context, value, _) {
+          final selection = value.selection;
+          if (!selection.isValid ||
+              !selection.isCollapsed ||
+              (value.isComposingRangeValid && !value.composing.isCollapsed)) {
+            return const SizedBox.shrink();
+          }
+          final offset = selection.extentOffset;
+          if (offset < 0 || offset > value.text.length)
+            return const SizedBox.shrink();
+          final before = value.text.substring(0, offset);
+          final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*$').firstMatch(before);
+          if (match == null) return const SizedBox.shrink();
+          // Do not suggest functions within strings or block comments, including
+          // incomplete literals that the highlighter cannot yet recognize.
+          String? quote;
+          var comment = false;
+          for (var i = 0; i < match.start; i++) {
+            final char = before[i];
+            if (comment) {
+              if (before.startsWith('*/', i)) {
+                comment = false;
+                i++;
+              }
+            } else if (quote != null) {
+              if (char == r'\') {
+                i++;
+              } else if (char == quote) {
+                quote = null;
+              }
+            } else if (before.startsWith('/*', i)) {
+              comment = true;
+              i++;
+            } else if (char == '"' || char == "'") {
+              quote = char;
+            }
+          }
+          if (comment || quote != null) return const SizedBox.shrink();
+          final prefix = match.group(0)!.toLowerCase();
+          final suggestions = _functions
+              .where((entry) =>
+                  entry.$1.toLowerCase().startsWith(prefix) &&
+                  entry.$1.toLowerCase() != prefix)
+              .take(6)
+              .toList();
+          if (suggestions.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(spacing: 4, runSpacing: 4, children: [
+              for (final entry in suggestions)
+                ActionChip(
+                  avatar: const Icon(Icons.functions, size: 14),
+                  label: Text(entry.$1, textDirection: TextDirection.ltr),
+                  onPressed: () {
+                    final current = _expressionController.value;
+                    if (current.text != value.text ||
+                        current.selection != selection) return;
+                    var end = offset;
+                    while (end < value.text.length &&
+                        RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) {
+                      end++;
+                    }
+                    final hasParen =
+                        end < value.text.length && value.text[end] == '(';
+                    final insertion = entry.$1 + (hasParen ? '' : '()');
+                    _expressionController.value = TextEditingValue(
+                      text:
+                          value.text.replaceRange(match.start, end, insertion),
+                      selection: TextSelection.collapsed(
+                          offset: match.start + entry.$1.length + 1),
+                    );
+                    _formulaFocus.requestFocus();
+                    setState(() => _activeHelp = entry);
+                  },
+                ),
+            ]),
+          );
+        },
       );
-    },
-  );
 
   Widget _referencePanel(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    bool matches(String value) => value.toLowerCase().contains(_query.toLowerCase());
+    bool matches(String value) =>
+        value.toLowerCase().contains(_query.toLowerCase());
     final fields = _availableFields.where((field) => matches(field.name));
-    final functions = _functions.where((item) => matches(item.$1) || matches(item.$2));
+    final functions =
+        _functions.where((item) => matches(item.$1) || matches(item.$2));
     final builtins = <(String, String, String)>[
-      ('true', 'درست', 'true'), ('false', 'نادرست', 'false'),
+      ('true', 'درست', 'true'),
+      ('false', 'نادرست', 'false'),
       ('current', 'عضو فعلی فهرست', 'current'),
       ('index', 'شماره عضو فعلی فهرست', 'index'),
-      ('+', 'جمع یا الحاق', '+'), ('-', 'تفریق', '-'),
-      ('*', 'ضرب', '*'), ('/', 'تقسیم', '/'),
-      ('==', 'برابری', '=='), ('!=', 'نابرابری', '!='),
-      ('>', 'بزرگ‌تر', '>'), ('<', 'کوچک‌تر', '<'),
-      ('>=', 'بزرگ‌تر یا مساوی', '>='), ('<=', 'کوچک‌تر یا مساوی', '<='),
+      ('+', 'جمع یا الحاق', '+'),
+      ('-', 'تفریق', '-'),
+      ('*', 'ضرب', '*'),
+      ('/', 'تقسیم', '/'),
+      ('==', 'برابری', '=='),
+      ('!=', 'نابرابری', '!='),
+      ('>', 'بزرگ‌تر', '>'),
+      ('<', 'کوچک‌تر', '<'),
+      ('>=', 'بزرگ‌تر یا مساوی', '>='),
+      ('<=', 'کوچک‌تر یا مساوی', '<='),
       ('?', 'شرط کوتاه', 'true ? 1 : 0'),
     ].where((item) => matches(item.$1) || matches(item.$2));
 
     Widget section(String title) => Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 4),
-      child: Text(title, style: theme.textTheme.bodySmall?.copyWith(
-        color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)),
-    );
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 4),
+          child: Text(title,
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)),
+        );
     Widget item((String, String, String) entry, VoidCallback insert,
-        {IconData icon = Icons.functions}) => MouseRegion(
-      onEnter: (_) => setState(() => _activeHelp = entry),
-      child: ListTile(
-        dense: true, minTileHeight: 32, visualDensity: VisualDensity.compact,
-        leading: Icon(icon, size: 16, color: colors.onSurfaceVariant),
-        title: Text(entry.$1, maxLines: 1, overflow: TextOverflow.ellipsis),
-        selected: _activeHelp == entry,
-        onTap: () { setState(() => _activeHelp = entry); insert(); },
-      ),
-    );
+            {IconData icon = Icons.functions}) =>
+        MouseRegion(
+          onEnter: (_) => setState(() => _activeHelp = entry),
+          child: ListTile(
+            dense: true,
+            minTileHeight: 32,
+            visualDensity: VisualDensity.compact,
+            leading: Icon(icon, size: 16, color: colors.onSurfaceVariant),
+            title: Text(entry.$1, maxLines: 1, overflow: TextOverflow.ellipsis),
+            selected: _activeHelp == entry,
+            onTap: () {
+              setState(() => _activeHelp = entry);
+              insert();
+            },
+          ),
+        );
     final help = _activeHelp;
-    final list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final list =
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
         onChanged: (value) => setState(() => _query = value.trim()),
         decoration: const InputDecoration(
@@ -385,55 +435,75 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         ),
       ),
       const SizedBox(height: 4),
-      Expanded(child: ListView(children: [
+      Expanded(
+          child: ListView(children: [
         if (fields.isNotEmpty) section('ویژگی‌ها'),
         for (final field in fields) ...[
-          item((field.name, 'ویژگی از دیتابیس جاری',
-              'prop(' + FormulaExpressionEvaluator.quotePropertyReference(field.name) + ')'),
-              () => _insertProperty(field), icon: Icons.view_column_outlined),
+          item((
+            field.name,
+            'ویژگی از دیتابیس جاری',
+            'prop(' +
+                FormulaExpressionEvaluator.quotePropertyReference(field.name) +
+                ')'
+          ), () => _insertProperty(field), icon: Icons.view_column_outlined),
           if (field.fieldType == FieldType.Relation)
-            item(('${field.name} · ویژگی مرتبط', 'انتخاب ویژگی دیتابیس مقصد', 'current.prop("...")'),
-              () => _insertRelatedProperty(field), icon: Icons.link),
+            item((
+              '${field.name} · ویژگی مرتبط',
+              'انتخاب ویژگی دیتابیس مقصد',
+              'current.prop("...")'
+            ), () => _insertRelatedProperty(field), icon: Icons.link),
         ],
         if (builtins.isNotEmpty) section('عملگرها و مقادیر'),
-        for (final entry in builtins) item(entry, () => _insertExpression(entry.$3),
-          icon: Icons.code),
+        for (final entry in builtins)
+          item(entry, () => _insertExpression(entry.$3), icon: Icons.code),
         if (functions.isNotEmpty) section('توابع'),
-        for (final entry in functions) item(entry, () => _insertExpression(entry.$3)),
+        for (final entry in functions)
+          item(entry, () => _insertExpression(entry.$3)),
       ])),
     ]);
     Widget details() => Padding(
-      padding: const EdgeInsets.all(12),
-      child: help == null
-        ? Text('روی یک ویژگی یا تابع قرار بگیر تا راهنما و نمونه نمایش داده شود.',
-            style: theme.textTheme.bodySmall)
-        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text(help.$1, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(help.$2),
-          const SizedBox(height: 12),
-          Text('نمونه', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 4),
-          DecoratedBox(
-            decoration: BoxDecoration(color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(4)),
-            child: Padding(padding: const EdgeInsets.all(8),
-              child: SelectableText(help.$3, textDirection: TextDirection.ltr)),
-          ),
-        ]),
-    );
+          padding: const EdgeInsets.all(12),
+          child: help == null
+              ? Text(
+                  'روی یک ویژگی یا تابع قرار بگیر تا راهنما و نمونه نمایش داده شود.',
+                  style: theme.textTheme.bodySmall)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                      Text(help.$1, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Text(help.$2),
+                      const SizedBox(height: 12),
+                      Text('نمونه', style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 4),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(4)),
+                        child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: SelectableText(help.$3,
+                                textDirection: TextDirection.ltr)),
+                      ),
+                    ]),
+        );
     return LayoutBuilder(builder: (context, constraints) {
       if (constraints.maxWidth < 480) {
-        return SizedBox(height: 300, child: Column(children: [
-          Expanded(child: list),
-          if (help != null) details(),
-        ]));
+        return SizedBox(
+            height: 300,
+            child: Column(children: [
+              Expanded(child: list),
+              if (help != null) details(),
+            ]));
       }
-      return SizedBox(height: 248, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(flex: 2, child: list),
-        VerticalDivider(width: 20, color: colors.outlineVariant),
-        Expanded(flex: 3, child: SingleChildScrollView(child: details())),
-      ]));
+      return SizedBox(
+          height: 248,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(flex: 2, child: list),
+            VerticalDivider(width: 20, color: colors.outlineVariant),
+            Expanded(flex: 3, child: SingleChildScrollView(child: details())),
+          ]));
     });
   }
 
@@ -466,7 +536,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                 final field = targetFields[index];
                 return ListTile(
                   title: Text(field.isRollup
-                      ? 'databaseFormulaGraph.nestedProperty'.tr(args: [field.name])
+                      ? 'databaseFormulaGraph.nestedProperty'
+                          .tr(args: [field.name])
                       : field.name),
                   trailing: field.field.isPrimary
                       ? const Icon(Icons.title_rounded, size: 18)
@@ -497,167 +568,233 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     }
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(
-      FormulaDraft(
-        name: _nameController.text.trim(),
-        expression: _bindExpression(_expressionController.text.trim()),
-      ),
+    final draft = FormulaDraft(
+      name: _nameController.text.trim(),
+      expression: _bindExpression(_expressionController.text.trim()),
     );
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.of(context).pop(draft);
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(draft);
+    } catch (_) {
+      saveError = 'notionParity.saveFailed'.tr();
+    }
+    if (!mounted) return;
+    if (saveError != null && saveError.trim().isEmpty) {
+      saveError = 'notionParity.saveFailed'.tr();
+    }
+    setState(() {
+      _isSaving = false;
+      _saveError = saveError;
+    });
+    if (saveError == null) Navigator.of(context).pop(draft);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isEditing = widget.initialExpression != null;
-    return AlertDialog(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      elevation: 3,
-      shape: computedPropertyDialogShape(context),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
-      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
-      actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      contentTextStyle: Theme.of(context).textTheme.bodyMedium,
-      title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
-      content: SizedBox(
-        width: 740,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  autofocus: false,
-                  textAlign: TextAlign.start,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: const InputDecoration(
-                    labelText: 'نام ویژگی',
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'نام را وارد کن.'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                Text('فرمول', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 6),
-                TextFormField(
-                  controller: _expressionController,
-                  focusNode: _formulaFocus,
-                  autofocus: true,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  minLines: 4,
-                  maxLines: 10,
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.left,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'RobotoMono', fontWeight: FontWeight.w400),
-                  decoration: const InputDecoration(
-                    hintText: 'prop("قیمت") * 2',
-                    alignLabelWithHint: true,
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'فرمول را وارد کن.';
-                    }
-                    try {
-                      final bound = _bindExpression(value);
-                      FormulaDependencyPlan.forController(
-                        controller: widget.databaseController,
-                        rootId: widget.initialFieldId ?? '',
-                        expression: bound,
-                      );
-                      _evaluator.evaluate(
-                        bound,
-                        pageId: 'preview',
-                        propertyValue: (fieldId) {
-                          final field = widget
-                              .databaseController.fieldController
-                              .getField(fieldId);
-                          // Use typed examples, not a numeric placeholder for
-                          // every field. This is still a sample evaluation,
-                          // not a static type checker or a live row preview.
-                          return switch (field?.fieldType) {
-                            FieldType.RichText ||
-                            FieldType.SingleSelect ||
-                            FieldType.URL ||
-                            FieldType.Summary ||
-                            FieldType.Translate => 'نمونه',
-                            FieldType.Number || FieldType.Time ||
-                            FieldType.Checklist || FieldType.Media => 1,
-                            FieldType.Checkbox => true,
-                            FieldType.MultiSelect => ['نمونه'],
-                            FieldType.DateTime ||
-                            FieldType.CreatedTime ||
-                            FieldType.LastEditedTime => DateTime(2024, 1, 1),
-                            FieldType.Relation => [
-                                const FormulaPageReference(
-                                  id: 'preview',
-                                  properties: {},
-                                ),
-                              ],
-                            _ => 0,
-                          };
-                        },
-                      );
-                      return null;
-                    } on FormatException catch (error) {
-                      return error.message.toString();
-                    } catch (_) {
-                      return 'اعتبارسنجی فرمول ممکن نبود.';
-                    }
-                  },
-                ),
-                _completionPanel(),
-                if (widget.rowPreviewBuilder != null) ...[
-                  const SizedBox(height: 8),
-                  Text('پیش‌نمایش ردیف جاری', style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 4),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: theme.colorScheme.outlineVariant),
-                      borderRadius: BorderRadius.circular(4),
+    return PopScope<FormulaDraft>(
+      canPop: !_isSaving,
+      child: AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        elevation: 3,
+        shape: computedPropertyDialogShape(context),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
+        actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
+        titleTextStyle: Theme.of(context).textTheme.titleLarge,
+        contentTextStyle: Theme.of(context).textTheme.bodyMedium,
+        title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
+        content: SizedBox(
+          width: 740,
+          child: AbsorbPointer(
+            absorbing: _isSaving,
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      autofocus: false,
+                      textAlign: TextAlign.start,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      decoration: const InputDecoration(
+                        labelText: 'نام ویژگی',
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                              ? 'نام را وارد کن.'
+                              : null,
                     ),
-                    child: _previewPending
-                        ? const LinearProgressIndicator(minHeight: 2)
-                        : _previewError != null
-                            ? Padding(padding: const EdgeInsets.all(8),
-                                child: Text(_previewError!, style: TextStyle(color: theme.colorScheme.error)))
-                            : _previewExpression == null
-                                ? const SizedBox.shrink()
-                                : KeyedSubtree(key: ValueKey(_previewExpression),
-                                    child: widget.rowPreviewBuilder!(_previewExpression!)),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                _referencePanel(context),
-                const SizedBox(height: 8),
-                Text('نام ستون‌ها هنگام ذخیره به شناسه پایدار تبدیل می‌شود.',
-                  style: theme.textTheme.bodySmall),
-              ],
+                    const SizedBox(height: 16),
+                    Text('فرمول', style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 6),
+                    TextFormField(
+                      controller: _expressionController,
+                      focusNode: _formulaFocus,
+                      autofocus: true,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      minLines: 4,
+                      maxLines: 10,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.left,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          fontFamily: 'RobotoMono',
+                          fontWeight: FontWeight.w400),
+                      decoration: const InputDecoration(
+                        hintText: 'prop("قیمت") * 2',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'فرمول را وارد کن.';
+                        }
+                        try {
+                          final bound = _bindExpression(value);
+                          FormulaDependencyPlan.forController(
+                            controller: widget.databaseController,
+                            rootId: widget.initialFieldId ?? '',
+                            expression: bound,
+                          );
+                          _evaluator.evaluate(
+                            bound,
+                            pageId: 'preview',
+                            propertyValue: (fieldId) {
+                              final field = widget
+                                  .databaseController.fieldController
+                                  .getField(fieldId);
+                              // Use typed examples, not a numeric placeholder for
+                              // every field. This is still a sample evaluation,
+                              // not a static type checker or a live row preview.
+                              return switch (field?.fieldType) {
+                                FieldType.RichText ||
+                                FieldType.SingleSelect ||
+                                FieldType.URL ||
+                                FieldType.Summary ||
+                                FieldType.Translate =>
+                                  'نمونه',
+                                FieldType.Number ||
+                                FieldType.Time ||
+                                FieldType.Checklist ||
+                                FieldType.Media =>
+                                  1,
+                                FieldType.Checkbox => true,
+                                FieldType.MultiSelect => ['نمونه'],
+                                FieldType.DateTime ||
+                                FieldType.CreatedTime ||
+                                FieldType.LastEditedTime =>
+                                  DateTime(2024, 1, 1),
+                                FieldType.Relation => [
+                                    const FormulaPageReference(
+                                      id: 'preview',
+                                      properties: {},
+                                    ),
+                                  ],
+                                _ => 0,
+                              };
+                            },
+                          );
+                          return null;
+                        } on FormatException catch (error) {
+                          return error.message.toString();
+                        } catch (_) {
+                          return 'اعتبارسنجی فرمول ممکن نبود.';
+                        }
+                      },
+                    ),
+                    _completionPanel(),
+                    if (widget.rowPreviewBuilder != null) ...[
+                      const SizedBox(height: 8),
+                      Text('پیش‌نمایش ردیف جاری',
+                          style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 4),
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                              color: theme.colorScheme.outlineVariant),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: _previewPending
+                            ? const LinearProgressIndicator(minHeight: 2)
+                            : _previewError != null
+                                ? Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Text(_previewError!,
+                                        style: TextStyle(
+                                            color: theme.colorScheme.error)))
+                                : _previewExpression == null
+                                    ? const SizedBox.shrink()
+                                    : KeyedSubtree(
+                                        key: ValueKey(_previewExpression),
+                                        child: widget.rowPreviewBuilder!(
+                                            _previewExpression!)),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    _referencePanel(context),
+                    const SizedBox(height: 8),
+                    Text(
+                        'نام ستون‌ها هنگام ذخیره به شناسه پایدار تبدیل می‌شود.',
+                        style: theme.textTheme.bodySmall),
+                    if (_saveError != null) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _saveError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? Semantics(
+                    label: 'databaseFormulaGraph.saving'.tr(),
+                    child: const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('انصراف'),
-        ),
-        FilledButton(
-          onPressed: _save,
-          child: Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
-        ),
-      ],
     );
   }
 }
-
 
 /// Paint syntax tokens without modifying the source or IME composing text.
 class _FormulaSyntaxController extends TextEditingController {
@@ -673,28 +810,36 @@ class _FormulaSyntaxController extends TextEditingController {
     TextStyle? style,
     required bool withComposing,
   }) {
-    if (withComposing && value.isComposingRangeValid && !value.composing.isCollapsed) {
-      return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
+    if (withComposing &&
+        value.isComposingRangeValid &&
+        !value.composing.isCollapsed) {
+      return super.buildTextSpan(
+          context: context, style: style, withComposing: withComposing);
     }
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final children = <TextSpan>[];
     var offset = 0;
     for (final match in _pattern.allMatches(text)) {
-      if (match.start > offset) children.add(TextSpan(text: text.substring(offset, match.start)));
+      if (match.start > offset)
+        children.add(TextSpan(text: text.substring(offset, match.start)));
       final token = match.group(0)!;
-      final color = token.startsWith('/*') ? theme.colorScheme.onSurfaceVariant
-        : token.startsWith('"') || token.startsWith("'")
-          ? (dark ? const Color(0xFF8FBD83) : const Color(0xFF448361))
-        : RegExp(r'^[0-9]').hasMatch(token)
-          ? (dark ? const Color(0xFFE0A66E) : const Color(0xFF976D57))
-        : RegExp(r'^[A-Za-z_]').hasMatch(token)
-          ? (dark ? const Color(0xFFC0A1DE) : const Color(0xFF6940A5))
-        : theme.colorScheme.onSurfaceVariant;
+      final color = token.startsWith('/*')
+          ? theme.colorScheme.onSurfaceVariant
+          : token.startsWith('"') || token.startsWith("'")
+              ? (dark ? const Color(0xFF8FBD83) : const Color(0xFF448361))
+              : RegExp(r'^[0-9]').hasMatch(token)
+                  ? (dark ? const Color(0xFFE0A66E) : const Color(0xFF976D57))
+                  : RegExp(r'^[A-Za-z_]').hasMatch(token)
+                      ? (dark
+                          ? const Color(0xFFC0A1DE)
+                          : const Color(0xFF6940A5))
+                      : theme.colorScheme.onSurfaceVariant;
       children.add(TextSpan(text: token, style: TextStyle(color: color)));
       offset = match.end;
     }
-    if (offset < text.length) children.add(TextSpan(text: text.substring(offset)));
+    if (offset < text.length)
+      children.add(TextSpan(text: text.substring(offset)));
     return TextSpan(style: style, children: children);
   }
 }

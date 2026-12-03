@@ -4704,7 +4704,11 @@
   },
   "databaseFormulaGraph": {
     "savedTargetUnavailable": "The saved relation, property or calculation is no longer available. Choose a valid value before saving.",
-    "renameAfterSaveFailed": "The rollup definition was saved, but its name could not be updated.",
+    "renameAfterSaveFailed": "The computed property was saved, but its name could not be updated.",
+    "writeAccessDenied": "Write access to this database could not be verified.",
+    "createFailed": "The computed property could not be created.",
+    "saveCleanupFailed": "The definition could not be saved, and the temporary property could not be removed. Check the database before retrying.",
+    "saving": "Saving…",
     "nestedLocalOnly": "Nested rollups currently require a local workspace. Server authorization and snapshot support are not available.",
     "nestedProperty": "{} (Rollup)",
     "relatedViewIndexInvalid": "The linked database views could not be verified. Refresh or update the app.",

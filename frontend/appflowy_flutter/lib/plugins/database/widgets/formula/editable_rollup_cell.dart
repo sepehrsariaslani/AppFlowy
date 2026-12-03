@@ -45,8 +45,10 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   }
 
   void _subscribe() {
-    widget.databaseController.fieldController.addListener(onReceiveFields: _onFields);
-    widget.databaseController.computedFieldsRevision.addListener(_scheduleRefresh);
+    widget.databaseController.fieldController
+        .addListener(onReceiveFields: _onFields);
+    widget.databaseController.computedFieldsRevision
+        .addListener(_scheduleRefresh);
     _scheduleRefresh();
   }
 
@@ -63,7 +65,8 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   void didUpdateWidget(covariant EditableRollupCell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.databaseController != widget.databaseController ||
-        oldWidget.definition.relationFieldId != widget.definition.relationFieldId ||
+        oldWidget.definition.relationFieldId !=
+            widget.definition.relationFieldId ||
         oldWidget.definition.targetFieldId != widget.definition.targetFieldId ||
         oldWidget.definition.aggregation != widget.definition.aggregation ||
         oldWidget.cellContext != widget.cellContext) {
@@ -93,9 +96,11 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     final watch = RelatedDataWatch(_scheduleRefresh);
     _watch = watch;
     try {
-      final definition = widget.databaseController.rollupForField(widget.cellContext.fieldId);
+      final definition =
+          widget.databaseController.rollupForField(widget.cellContext.fieldId);
       if (definition == null) {
-        throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+        throw FormatException(
+            'databaseFormulaGraph.relatedMetadataInvalid'.tr());
       }
       watch.watchView(widget.databaseController.viewId);
       watch.watchFieldsAndCells(
@@ -107,7 +112,8 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         relationFieldId: definition.relationFieldId,
         rowId: widget.cellContext.rowId,
       );
-      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) return;
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish)
+        return;
       final values = await RollupFieldService.loadRelatedValues(
         databaseController: widget.databaseController,
         relationFieldId: definition.relationFieldId,
@@ -127,7 +133,8 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         values: values,
         totalRelatedRows: rowIds.length,
       );
-      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) return;
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish)
+        return;
       setState(() {
         _value = value;
         _isLoading = false;
@@ -147,43 +154,72 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
 
   Future<void> _editRollup() async {
     final viewId = widget.databaseController.viewId;
-    if (!await canWriteView(viewId) || !mounted ||
+    if (!await canWriteView(viewId) ||
+        !mounted ||
         widget.databaseController.viewId != viewId) return;
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;
+    final initialDefinition =
+        widget.databaseController.rollupForField(widget.cellContext.fieldId) ??
+            widget.definition;
     final draft = await showRollupEditorDialog(
       context: context,
       databaseController: widget.databaseController,
       initialName: field.name,
       initialFieldId: field.id,
-      initialDefinition: widget.databaseController.rollupForField(widget.cellContext.fieldId) ?? widget.definition,
+      initialDefinition: initialDefinition,
+      onSave: (draft) async {
+        if (!await canWriteView(viewId) ||
+            !mounted ||
+            widget.databaseController.viewId != viewId) {
+          return 'databaseFormulaGraph.writeAccessDenied'.tr();
+        }
+        final current = widget.databaseController.rollupForField(field.id);
+        if (current == null ||
+            current.relationFieldId != initialDefinition.relationFieldId ||
+            current.targetFieldId != initialDefinition.targetFieldId ||
+            current.aggregation != initialDefinition.aggregation) {
+          return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
+        }
+        final result = await RollupFieldService.save(
+          databaseController: widget.databaseController,
+          fieldId: field.id,
+          definition: draft.definition,
+        );
+        if (!result.isFailure) return null;
+        final message = result.getFailure().msg;
+        return message.trim().isEmpty
+            ? 'notionParity.saveFailed'.tr()
+            : message;
+      },
     );
     if (draft == null || !mounted) return;
-    if (!await canWriteView(viewId) || !mounted ||
-        widget.databaseController.viewId != viewId) return;
-
-    final result = await RollupFieldService.save(
-      databaseController: widget.databaseController,
-      fieldId: field.id,
-      definition: draft.definition,
-    );
-    if (!mounted) return;
-    if (result.isFailure) {
-      _showMessage(result.getFailure().msg);
+    if (widget.databaseController.viewId != viewId) return;
+    if (draft.name == field.name) return;
+    if (!await canWriteView(viewId) ||
+        !mounted ||
+        widget.databaseController.viewId != viewId) {
+      _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
       return;
     }
-    // A rejected definition must not rename the property. Recheck the
-    // independent rename after a successful metadata save.
+
+    // Recheck the independent rename after the definition has been saved by
+    // the dialog.
     if (draft.name != field.name) {
-      if (!await canWriteView(viewId) || !mounted ||
+      if (!await canWriteView(viewId) ||
+          !mounted ||
           widget.databaseController.viewId != viewId ||
-          widget.databaseController.fieldController.getField(field.id)?.name != field.name) {
-        if (mounted) _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
+          widget.databaseController.fieldController.getField(field.id)?.name !=
+              field.name) {
+        if (mounted) {
+          _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
+        }
         return;
       }
       final updateName = await FieldBackendService(
-        viewId: viewId, fieldId: field.id,
+        viewId: viewId,
+        fieldId: field.id,
       ).updateField(name: draft.name);
       if (updateName.isFailure && mounted) {
         _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
@@ -231,7 +267,9 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
   }
 
   @override
-  String? onCopy() => _isLoading ? null : _error ?? FormulaExpressionEvaluator.displayValue(_value);
+  String? onCopy() => _isLoading
+      ? null
+      : _error ?? FormulaExpressionEvaluator.displayValue(_value);
 
   @override
   void onRequestFocus() {}

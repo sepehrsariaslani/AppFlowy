@@ -91,7 +91,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   }
 
   String _fieldSignature(List<FieldInfo> fields) => fields
-      .map((field) => '${field.id}:${field.fieldType.value}:${field.field.typeOptionData.join(",")}')
+      .map((field) =>
+          '${field.id}:${field.fieldType.value}:${field.field.typeOptionData.join(",")}')
       .join('|');
 
   void _onFields(List<FieldInfo> fields) {
@@ -114,9 +115,11 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     try {
       final expression = widget.previewOnly
           ? widget.expression
-          : widget.databaseController.formulaForField(widget.cellContext.fieldId);
+          : widget.databaseController
+              .formulaForField(widget.cellContext.fieldId);
       if (expression == null) {
-        throw FormatException('databaseFormulaGraph.relatedMetadataInvalid'.tr());
+        throw FormatException(
+            'databaseFormulaGraph.relatedMetadataInvalid'.tr());
       }
       _plan = FormulaDependencyPlan.forController(
         controller: widget.databaseController,
@@ -191,7 +194,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         relationFieldId: relationFieldId,
         rowId: widget.cellContext.rowId,
       );
-      if (!mounted || _relatedRequests[relationFieldId] != request ||
+      if (!mounted ||
+          _relatedRequests[relationFieldId] != request ||
           !watch.canPublish) return;
       final pagesById = await RollupFieldService.loadRelatedPages(
         databaseController: widget.databaseController,
@@ -209,7 +213,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
           expected: rowIds,
         ),
       );
-      if (!mounted || _relatedRequests[relationFieldId] != request ||
+      if (!mounted ||
+          _relatedRequests[relationFieldId] != request ||
           !watch.canPublish) return;
       final pages = RollupFieldService.resolveRelatedPages(
         rowIds,
@@ -246,7 +251,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         FieldType.Checkbox => (data as CheckboxCellDataPB).isChecked,
         FieldType.SingleSelect => _selectedOptions(data, single: true),
         FieldType.MultiSelect => _selectedOptions(data),
-        FieldType.DateTime => RollupFieldService.parseDateValue(data as DateCellDataPB),
+        FieldType.DateTime =>
+          RollupFieldService.parseDateValue(data as DateCellDataPB),
         FieldType.CreatedTime ||
         FieldType.LastEditedTime =>
           RollupFieldService.parseTimestampValue(data as TimestampCellDataPB),
@@ -329,7 +335,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
   Future<void> _editFormula() async {
     if (widget.previewOnly) return;
     final viewId = widget.databaseController.viewId;
-    if (!await canWriteView(viewId) || !mounted || widget.databaseController.viewId != viewId) return;
+    if (!await canWriteView(viewId) ||
+        !mounted ||
+        widget.databaseController.viewId != viewId) return;
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;
@@ -339,6 +347,27 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       initialName: field.name,
       initialExpression: widget.expression,
       initialFieldId: field.id,
+      onSave: (draft) async {
+        if (!await canWriteView(viewId) ||
+            !mounted ||
+            widget.databaseController.viewId != viewId) {
+          return 'databaseFormulaGraph.writeAccessDenied'.tr();
+        }
+        if (widget.databaseController.formulaForField(field.id) !=
+            widget.expression) {
+          return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
+        }
+        final result = await FormulaFieldService.save(
+          databaseController: widget.databaseController,
+          fieldId: field.id,
+          expression: draft.expression,
+        );
+        if (!result.isFailure) return null;
+        final message = result.getFailure().msg;
+        return message.trim().isEmpty
+            ? 'notionParity.saveFailed'.tr()
+            : message;
+      },
       rowPreviewBuilder: (expression) => EditableFormulaCell(
         databaseController: widget.databaseController,
         cellContext: widget.cellContext,
@@ -346,24 +375,25 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         previewOnly: true,
       ),
     );
-    if (draft == null || !mounted || widget.databaseController.viewId != viewId) return;
-    if (!await canWriteView(viewId) || !mounted || widget.databaseController.viewId != viewId) return;
+    if (draft == null || !mounted || widget.databaseController.viewId != viewId)
+      return;
+    if (draft.name == field.name) return;
+    if (!await canWriteView(viewId) ||
+        !mounted ||
+        widget.databaseController.viewId != viewId ||
+        widget.databaseController.fieldController.getField(field.id)?.name !=
+            field.name) {
+      _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
+      return;
+    }
 
     final updateName = await FieldBackendService(
       viewId: widget.databaseController.viewId,
       fieldId: field.id,
     ).updateField(name: draft.name);
     if (updateName.isFailure) {
-      _showMessage('نام ویژگی ذخیره نشد.');
-      return;
+      _showMessage('databaseFormulaGraph.renameAfterSaveFailed'.tr());
     }
-
-    final result = await FormulaFieldService.save(
-      databaseController: widget.databaseController,
-      fieldId: field.id,
-      expression: draft.expression,
-    );
-    if (result.isFailure && mounted) _showMessage('فرمول ذخیره نشد.');
   }
 
   void _showMessage(String message) {
@@ -392,7 +422,8 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: hasError ? Theme.of(context).colorScheme.error : null,
+                      color:
+                          hasError ? Theme.of(context).colorScheme.error : null,
                     ),
               ),
       ),
@@ -410,16 +441,22 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         _ => 'Text',
       };
       return Row(children: [
-        Expanded(child: hasError
-            ? Padding(padding: const EdgeInsets.all(8), child: Text(result.message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error)))
-            : AbsorbPointer(child: content)),
-        Padding(padding: const EdgeInsetsDirectional.only(end: 8),
-          child: Text(type, style: Theme.of(context).textTheme.bodySmall)),
+        Expanded(
+            child: hasError
+                ? Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(result.message,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)))
+                : AbsorbPointer(child: content)),
+        Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Text(type, style: Theme.of(context).textTheme.bodySmall)),
       ]);
     }
     return Tooltip(
-      message: hasError ? result.message : 'databaseFormulaGraph.editFormula'.tr(),
+      message:
+          hasError ? result.message : 'databaseFormulaGraph.editFormula'.tr(),
       child: InkWell(
         onTap: _editFormula,
         child: SizedBox(
@@ -460,7 +497,6 @@ class _FormulaLoading {
   const _FormulaLoading();
 }
 
-
 /// A link is opened only after an explicit tap; unsafe schemes are not active.
 class _FormulaRichTextCell extends StatefulWidget {
   const _FormulaRichTextCell({required this.value});
@@ -494,17 +530,19 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
     for (var index = 0; index < widget.value.runs.length; index++) {
       final uri = _safeUri(widget.value.runs[index].url);
       if (uri == null) continue;
-      _recognizers[index] = TapGestureRecognizer()..onTap = () async {
-        try {
-          if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-        } catch (_) {
-          // A link may be unsupported on this platform.
-        }
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('باز کردن لینک ممکن نبود.')),
-        );
-      };
+      _recognizers[index] = TapGestureRecognizer()
+        ..onTap = () async {
+          try {
+            if (await launchUrl(uri, mode: LaunchMode.externalApplication))
+              return;
+          } catch (_) {
+            // A link may be unsupported on this platform.
+          }
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('باز کردن لینک ممکن نبود.')),
+          );
+        };
     }
   }
 
@@ -530,17 +568,25 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
 
   Color? _color(String name, bool dark) {
     const light = {
-      'gray': Color(0xFF787774), 'brown': Color(0xFF976D57),
-      'orange': Color(0xFFCC782F), 'yellow': Color(0xFFC29343),
-      'green': Color(0xFF448361), 'blue': Color(0xFF337EA9),
-      'purple': Color(0xFF9065B0), 'pink': Color(0xFFC14C8A),
+      'gray': Color(0xFF787774),
+      'brown': Color(0xFF976D57),
+      'orange': Color(0xFFCC782F),
+      'yellow': Color(0xFFC29343),
+      'green': Color(0xFF448361),
+      'blue': Color(0xFF337EA9),
+      'purple': Color(0xFF9065B0),
+      'pink': Color(0xFFC14C8A),
       'red': Color(0xFFD44C47),
     };
     const darkColors = {
-      'gray': Color(0xFF9B9A97), 'brown': Color(0xFFBA856F),
-      'orange': Color(0xFFC77D48), 'yellow': Color(0xFFCAA558),
-      'green': Color(0xFF62A884), 'blue': Color(0xFF5E9ED1),
-      'purple': Color(0xFFAA86D0), 'pink': Color(0xFFD77FA8),
+      'gray': Color(0xFF9B9A97),
+      'brown': Color(0xFFBA856F),
+      'orange': Color(0xFFC77D48),
+      'yellow': Color(0xFFCAA558),
+      'green': Color(0xFF62A884),
+      'blue': Color(0xFF5E9ED1),
+      'purple': Color(0xFFAA86D0),
+      'pink': Color(0xFFD77FA8),
       'red': Color(0xFFE16F6B),
     };
     return (dark ? darkColors : light)[name];
@@ -573,19 +619,20 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
         fontWeight: run.styles.contains('b') ? FontWeight.bold : null,
         fontStyle: run.styles.contains('i') ? FontStyle.italic : null,
         fontFamily: run.styles.contains('c') ? 'RobotoMono' : null,
-        decoration: decorations.isEmpty ? null : TextDecoration.combine(decorations),
+        decoration:
+            decorations.isEmpty ? null : TextDecoration.combine(decorations),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) => Text.rich(
-    TextSpan(children: [
-      for (var index = 0; index < widget.value.runs.length; index++)
-        _span(context, widget.value.runs[index], index),
-    ]),
-    style: Theme.of(context).textTheme.bodyMedium,
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-  );
+        TextSpan(children: [
+          for (var index = 0; index < widget.value.runs.length; index++)
+            _span(context, widget.value.runs[index], index),
+        ]),
+        style: Theme.of(context).textTheme.bodyMedium,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
 }

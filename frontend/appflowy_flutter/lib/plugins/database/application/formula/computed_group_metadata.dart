@@ -54,7 +54,7 @@ class ComputedGroupMetadata {
         throw const FormatException('Invalid collapsed computed group id');
       }
       if (fieldId == null ||
-          !RegExp('^${RegExp.escape(fieldId)}:[0-9a-f]{16}$').hasMatch(id)) {
+          !RegExp('^${RegExp.escape(fieldId)}:[0-9a-f]{16}\$').hasMatch(id)) {
         throw const FormatException('Invalid collapsed computed group id');
       }
     }

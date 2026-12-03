@@ -24,45 +24,104 @@ Future<void> editComputedField({
   try {
     if (formula != null) {
       final draft = await showFormulaEditorDialog(
-        context: context, databaseController: controller,
-        initialFieldId: fieldId, initialName: field.name,
+        context: context,
+        databaseController: controller,
+        initialFieldId: fieldId,
+        initialName: field.name,
         initialExpression: formula,
+        onSave: (draft) async {
+          if (!context.mounted || !await canWriteView(viewId)) {
+            return 'databaseFormulaGraph.writeAccessDenied'.tr();
+          }
+          if (!context.mounted ||
+              controller.formulaForField(fieldId) != formula ||
+              controller.fieldController.getField(fieldId) == null) {
+            return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
+          }
+          final saved = await FormulaFieldService.save(
+            databaseController: controller,
+            fieldId: fieldId,
+            expression: draft.expression,
+          );
+          if (!saved.isFailure) return null;
+          final message = saved.getFailure().msg;
+          return message.trim().isEmpty
+              ? 'notionParity.saveFailed'.tr()
+              : message;
+        },
       );
       if (draft == null || !context.mounted) return;
-      if (!await canWriteView(viewId) || !context.mounted ||
-          controller.formulaForField(fieldId) != formula ||
-          controller.fieldController.getField(fieldId) == null) return;
-      final saved = await FormulaFieldService.save(
-        databaseController: controller, fieldId: fieldId,
-        expression: draft.expression,
-      );
-      if (saved.isFailure) throw StateError('Formula save failed');
+      if (!await canWriteView(viewId) ||
+          !context.mounted ||
+          controller.formulaForField(fieldId) != draft.expression ||
+          controller.fieldController.getField(fieldId) == null) {
+        return;
+      }
       newName = draft.name;
     } else if (rollup != null) {
       final draft = await showRollupEditorDialog(
-        context: context, databaseController: controller,
-        initialFieldId: fieldId, initialName: field.name,
+        context: context,
+        databaseController: controller,
+        initialFieldId: fieldId,
+        initialName: field.name,
         initialDefinition: rollup,
+        onSave: (draft) async {
+          if (!context.mounted || !await canWriteView(viewId)) {
+            return 'databaseFormulaGraph.writeAccessDenied'.tr();
+          }
+          if (!context.mounted ||
+              controller.rollupForField(fieldId) != rollup ||
+              controller.fieldController.getField(fieldId) == null) {
+            return 'databaseFormulaGraph.relatedSchemaChanged'.tr();
+          }
+          final saved = await RollupFieldService.save(
+            databaseController: controller,
+            fieldId: fieldId,
+            definition: draft.definition,
+          );
+          if (!saved.isFailure) return null;
+          final message = saved.getFailure().msg;
+          return message.trim().isEmpty
+              ? 'notionParity.saveFailed'.tr()
+              : message;
+        },
       );
       if (draft == null || !context.mounted) return;
-      if (!await canWriteView(viewId) || !context.mounted ||
-          controller.rollupForField(fieldId) != rollup ||
-          controller.fieldController.getField(fieldId) == null) return;
-      final saved = await RollupFieldService.save(
-        databaseController: controller, fieldId: fieldId,
-        definition: draft.definition,
-      );
-      if (saved.isFailure) throw StateError('Rollup save failed');
+      final savedRollup = controller.rollupForField(fieldId);
+      if (!await canWriteView(viewId) ||
+          !context.mounted ||
+          savedRollup == null ||
+          savedRollup.relationFieldId != draft.definition.relationFieldId ||
+          savedRollup.targetFieldId != draft.definition.targetFieldId ||
+          savedRollup.aggregation != draft.definition.aggregation ||
+          controller.fieldController.getField(fieldId) == null) {
+        return;
+      }
       newName = draft.name;
     }
     if (newName != null && newName != field.name) {
       if (!await canWriteView(viewId) ||
+          !context.mounted ||
           controller.fieldController.getField(fieldId)?.name != field.name) {
-        throw StateError('Property name changed');
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text('databaseFormulaGraph.renameAfterSaveFailed'.tr()),
+            ),
+          );
+        }
+        return;
       }
-      final renamed = await FieldBackendService(viewId: viewId, fieldId: fieldId)
-          .updateField(name: newName);
-      if (renamed.isFailure) throw StateError('Property rename failed');
+      final renamed =
+          await FieldBackendService(viewId: viewId, fieldId: fieldId)
+              .updateField(name: newName);
+      if (renamed.isFailure && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text('databaseFormulaGraph.renameAfterSaveFailed'.tr()),
+          ),
+        );
+      }
     }
   } catch (_) {
     if (context.mounted) {

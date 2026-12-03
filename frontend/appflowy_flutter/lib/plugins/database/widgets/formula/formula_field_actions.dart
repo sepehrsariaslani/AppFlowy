@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -14,7 +15,8 @@ Future<void> createFormulaField({
   required String viewId,
   DatabaseController? controller,
 }) async {
-  final databaseController = controller ?? context.read<GridBloc>().databaseController;
+  final databaseController =
+      controller ?? context.read<GridBloc>().databaseController;
   if (databaseController.viewId != viewId) return;
   final draft = await showFormulaEditorDialog(
     context: context,
@@ -33,8 +35,8 @@ Future<void> createFormulaField({
   });
   if (field == null) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ساخت ویژگی فرمولی انجام نشد.')),
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('databaseFormulaGraph.createFailed'.tr())),
       );
     }
     return;
@@ -46,11 +48,32 @@ Future<void> createFormulaField({
     expression: draft.expression,
   );
   if (saved.isFailure) {
-    await FieldBackendService.deleteField(viewId: viewId, fieldId: field.id);
+    var cleanupFailed = false;
+    try {
+      final cleanup = await FieldBackendService.deleteField(
+        viewId: viewId,
+        fieldId: field.id,
+      );
+      cleanupFailed = cleanup.isFailure;
+      if (cleanupFailed) {
+        Log.error(
+            'Failed to remove unsaved Formula field: ${cleanup.getFailure()}');
+      }
+    } catch (error) {
+      cleanupFailed = true;
+      Log.error('Failed to remove unsaved Formula field: $error');
+    }
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ذخیرهٔ فرمول انجام نشد. دوباره تلاش کن.'),
+      final message = saved.getFailure().msg;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            cleanupFailed
+                ? 'databaseFormulaGraph.saveCleanupFailed'.tr()
+                : message.trim().isEmpty
+                    ? 'notionParity.saveFailed'.tr()
+                    : message,
+          ),
         ),
       );
     }

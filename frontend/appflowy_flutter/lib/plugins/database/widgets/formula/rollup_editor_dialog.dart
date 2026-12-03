@@ -15,12 +15,15 @@ class RollupDraft {
   final RollupDefinition definition;
 }
 
+typedef RollupEditorSaveHandler = Future<String?> Function(RollupDraft draft);
+
 Future<RollupDraft?> showRollupEditorDialog({
   required BuildContext context,
   required DatabaseController databaseController,
   String? initialName,
   String? initialFieldId,
   RollupDefinition? initialDefinition,
+  RollupEditorSaveHandler? onSave,
 }) {
   return showComputedPropertyDialog<RollupDraft>(
     context: context,
@@ -29,6 +32,7 @@ Future<RollupDraft?> showRollupEditorDialog({
       initialName: initialName,
       initialFieldId: initialFieldId,
       initialDefinition: initialDefinition,
+      onSave: onSave,
     ),
   );
 }
@@ -39,12 +43,14 @@ class _RollupEditorDialog extends StatefulWidget {
     this.initialName,
     this.initialFieldId,
     this.initialDefinition,
+    this.onSave,
   });
 
   final DatabaseController databaseController;
   final String? initialName;
   final String? initialFieldId;
   final RollupDefinition? initialDefinition;
+  final RollupEditorSaveHandler? onSave;
 
   @override
   State<_RollupEditorDialog> createState() => _RollupEditorDialogState();
@@ -66,6 +72,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   Future<List<RollupTargetProperty>>? _targetFieldsFuture;
   List<RollupTargetProperty> _targetFields = const [];
   int _targetFieldsRequestNumber = 0;
+  String? _saveError;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -119,7 +127,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
         }
         final options = _availableAggregations(_selectedTargetField);
         if (!preserveTargetField &&
-            !options.contains(_aggregation) && options.isNotEmpty) {
+            !options.contains(_aggregation) &&
+            options.isNotEmpty) {
           _aggregation = options.first;
         }
       });
@@ -133,7 +142,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   RollupTargetProperty? get _selectedTargetField =>
       _targetFields.where((field) => field.id == _targetFieldId).firstOrNull;
 
-  List<RollupAggregation> _availableAggregations(RollupTargetProperty? targetField) {
+  List<RollupAggregation> _availableAggregations(
+      RollupTargetProperty? targetField) {
     final aggregations = <RollupAggregation>[
       RollupAggregation.showOriginal,
       RollupAggregation.showUnique,
@@ -165,193 +175,262 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
     return aggregations;
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_relationFieldId == null || _targetFieldId == null) return;
-    Navigator.of(context).pop(
-      RollupDraft(
-        name: _nameController.text.trim(),
-        definition: RollupDefinition(
-          relationFieldId: _relationFieldId!,
-          targetFieldId: _targetFieldId!,
-          aggregation: _aggregation,
-        ),
+    final draft = RollupDraft(
+      name: _nameController.text.trim(),
+      definition: RollupDefinition(
+        relationFieldId: _relationFieldId!,
+        targetFieldId: _targetFieldId!,
+        aggregation: _aggregation,
       ),
     );
+    final onSave = widget.onSave;
+    if (onSave == null) {
+      Navigator.of(context).pop(draft);
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
+    String? saveError;
+    try {
+      saveError = await onSave(draft);
+    } catch (_) {
+      saveError = 'notionParity.saveFailed'.tr();
+    }
+    if (!mounted) return;
+    if (saveError != null && saveError.trim().isEmpty) {
+      saveError = 'notionParity.saveFailed'.tr();
+    }
+    setState(() {
+      _isSaving = false;
+      _saveError = saveError;
+    });
+    if (saveError == null) Navigator.of(context).pop(draft);
   }
 
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.initialDefinition != null;
-    return AlertDialog(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      elevation: 3,
-      shape: computedPropertyDialogShape(context),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
-      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
-      actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
-      titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      contentTextStyle: Theme.of(context).textTheme.bodyMedium,
-      title: Text(isEditing ? 'ویرایش Rollup' : 'ساخت ویژگی Rollup'),
-      content: SizedBox(
-        width: 340,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _nameController,
-                  autofocus: true,
-                  textAlign: TextAlign.start,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: const InputDecoration(
-                    labelText: 'نام ویژگی',
-                  ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'نام را وارد کن.'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                if (_relationFields.isEmpty)
-                  const Text('برای ساخت Rollup ابتدا یک ویژگی Relation بساز.')
-                else
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    isDense: true,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    value: _relationFieldId,
-                    decoration: const InputDecoration(
-                      labelText: 'ویژگی ارتباطی',
+    return PopScope<RollupDraft>(
+      canPop: !_isSaving,
+      child: AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        elevation: 3,
+        shape: computedPropertyDialogShape(context),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        titlePadding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 6),
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 12),
+        actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
+        titleTextStyle: Theme.of(context).textTheme.titleLarge,
+        contentTextStyle: Theme.of(context).textTheme.bodyMedium,
+        title: Text(isEditing ? 'ویرایش Rollup' : 'ساخت ویژگی Rollup'),
+        content: SizedBox(
+          width: 340,
+          child: AbsorbPointer(
+            absorbing: _isSaving,
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      autofocus: true,
+                      textAlign: TextAlign.start,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      decoration: const InputDecoration(
+                        labelText: 'نام ویژگی',
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                              ? 'نام را وارد کن.'
+                              : null,
                     ),
-                    items: [
-                      for (final field in _relationFields)
-                        DropdownMenuItem(
-                          value: field.id,
-                          child: Text(field.name, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setState(() => _relationFieldId = value);
-                      _loadTargetFields(value);
-                    },
-                    validator: (value) =>
-                        value == null ? 'یک ویژگی ارتباطی را انتخاب کن.' : null,
-                  ),
-                const SizedBox(height: 12),
-                if (_relationFieldId != null)
-                  FutureBuilder<List<RollupTargetProperty>>(
-                    future: _targetFieldsFuture,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        final error = snapshot.error;
-                        return Text(error is FormatException
-                            ? error.message.toString()
-                            : 'databaseFormulaGraph.relatedReadFailed'.tr());
-                      }
-                      if (!snapshot.hasData) {
-                        return const LinearProgressIndicator();
-                      }
-                      final fields = snapshot.data!;
-                      if (fields.isEmpty) {
-                        return const Text('در دیتابیس مقصد ویژگی‌ای پیدا نشد.');
-                      }
-                      return DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    isDense: true,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                        value: fields.any((field) => field.id == _targetFieldId)
-                            ? _targetFieldId
-                            : null,
+                    const SizedBox(height: 16),
+                    if (_relationFields.isEmpty)
+                      const Text(
+                          'برای ساخت Rollup ابتدا یک ویژگی Relation بساز.')
+                    else
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        isDense: true,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        value: _relationFieldId,
                         decoration: const InputDecoration(
-                          labelText: 'ویژگی مقصد',
+                          labelText: 'ویژگی ارتباطی',
                         ),
                         items: [
-                          for (final field in fields)
+                          for (final field in _relationFields)
                             DropdownMenuItem(
                               value: field.id,
-                              child: Text(
-                                field.isRollup
-                                    ? 'databaseFormulaGraph.nestedProperty'.tr(args: [field.name])
-                                    : field.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              child: Text(field.name,
+                                  overflow: TextOverflow.ellipsis),
                             ),
                         ],
-                        onChanged: (value) => setState(() {
-                          _targetFieldId = value;
-                          final options =
-                              _availableAggregations(_selectedTargetField);
-                          if (!options.contains(_aggregation) &&
-                              options.isNotEmpty) {
-                            _aggregation = options.first;
-                          }
-                        }),
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() => _relationFieldId = value);
+                          _loadTargetFields(value);
+                        },
                         validator: (value) => value == null
-                            ? 'یک ویژگی مقصد را انتخاب کن.'
+                            ? 'یک ویژگی ارتباطی را انتخاب کن.'
                             : null,
-                      );
-                    },
-                  ),
-                if (isEditing &&
-                    (_relationFieldId == null ||
-                        (_targetFields.isNotEmpty && _selectedTargetField == null) ||
-                        (_selectedTargetField != null &&
-                            !_availableAggregations(_selectedTargetField).contains(_aggregation))))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      'databaseFormulaGraph.savedTargetUnavailable'.tr(),
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<RollupAggregation>(
-                  isExpanded: true,
-                  isDense: true,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  value: _availableAggregations(_selectedTargetField).contains(_aggregation)
-                      ? _aggregation
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'محاسبه',
-                  ),
-                  items: [
-                    for (final aggregation
-                        in _availableAggregations(_selectedTargetField))
-                      DropdownMenuItem(
-                        value: aggregation,
-                        child: Text(aggregation.persianLabel),
                       ),
+                    const SizedBox(height: 12),
+                    if (_relationFieldId != null)
+                      FutureBuilder<List<RollupTargetProperty>>(
+                        future: _targetFieldsFuture,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            final error = snapshot.error;
+                            return Text(error is FormatException
+                                ? error.message.toString()
+                                : 'databaseFormulaGraph.relatedReadFailed'
+                                    .tr());
+                          }
+                          if (!snapshot.hasData) {
+                            return const LinearProgressIndicator();
+                          }
+                          final fields = snapshot.data!;
+                          if (fields.isEmpty) {
+                            return const Text(
+                                'در دیتابیس مقصد ویژگی‌ای پیدا نشد.');
+                          }
+                          return DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            isDense: true,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            value: fields
+                                    .any((field) => field.id == _targetFieldId)
+                                ? _targetFieldId
+                                : null,
+                            decoration: const InputDecoration(
+                              labelText: 'ویژگی مقصد',
+                            ),
+                            items: [
+                              for (final field in fields)
+                                DropdownMenuItem(
+                                  value: field.id,
+                                  child: Text(
+                                    field.isRollup
+                                        ? 'databaseFormulaGraph.nestedProperty'
+                                            .tr(args: [field.name])
+                                        : field.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) => setState(() {
+                              _targetFieldId = value;
+                              final options =
+                                  _availableAggregations(_selectedTargetField);
+                              if (!options.contains(_aggregation) &&
+                                  options.isNotEmpty) {
+                                _aggregation = options.first;
+                              }
+                            }),
+                            validator: (value) => value == null
+                                ? 'یک ویژگی مقصد را انتخاب کن.'
+                                : null,
+                          );
+                        },
+                      ),
+                    if (isEditing &&
+                        (_relationFieldId == null ||
+                            (_targetFields.isNotEmpty &&
+                                _selectedTargetField == null) ||
+                            (_selectedTargetField != null &&
+                                !_availableAggregations(_selectedTargetField)
+                                    .contains(_aggregation))))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'databaseFormulaGraph.savedTargetUnavailable'.tr(),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<RollupAggregation>(
+                      isExpanded: true,
+                      isDense: true,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      value: _availableAggregations(_selectedTargetField)
+                              .contains(_aggregation)
+                          ? _aggregation
+                          : null,
+                      decoration: const InputDecoration(
+                        labelText: 'محاسبه',
+                      ),
+                      items: [
+                        for (final aggregation
+                            in _availableAggregations(_selectedTargetField))
+                          DropdownMenuItem(
+                            value: aggregation,
+                            child: Text(aggregation.persianLabel),
+                          ),
+                      ],
+                      onChanged: _selectedTargetField == null
+                          ? null
+                          : (value) {
+                              if (value != null)
+                                setState(() => _aggregation = value);
+                            },
+                    ),
+                    if (_saveError != null) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _saveError!,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context).colorScheme.error,
+                                  ),
+                        ),
+                      ),
+                    ],
                   ],
-                  onChanged: _selectedTargetField == null ? null : (value) {
-                    if (value != null) setState(() => _aggregation = value);
-                  },
                 ),
-              ],
+              ),
             ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: _isSaving ||
+                    _relationFieldId == null ||
+                    _targetFieldId == null ||
+                    !_targetFields.any((field) => field.id == _targetFieldId) ||
+                    !_availableAggregations(_selectedTargetField)
+                        .contains(_aggregation)
+                ? null
+                : _save,
+            child: _isSaving
+                ? Semantics(
+                    label: 'databaseFormulaGraph.saving'.tr(),
+                    child: const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('انصراف'),
-        ),
-        FilledButton(
-          onPressed: _relationFieldId == null ||
-                  _targetFieldId == null ||
-                  !_targetFields.any((field) => field.id == _targetFieldId) ||
-                  !_availableAggregations(_selectedTargetField).contains(_aggregation)
-              ? null
-              : _save,
-          child: Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
-        ),
-      ],
     );
   }
 }
