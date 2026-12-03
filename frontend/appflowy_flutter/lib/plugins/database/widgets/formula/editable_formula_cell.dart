@@ -229,32 +229,33 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
 
   Object? _valueFor(FieldType fieldType, Object? data) {
     if (data == null) return null;
-    return switch (fieldType) {
-      FieldType.Number => FormulaExpressionEvaluator.numberPropertyValue(data),
-      FieldType.RichText ||
-      FieldType.URL ||
-      FieldType.Summary ||
-      FieldType.Translate =>
-        data is String ? data : data.toString(),
-      FieldType.Checkbox => (data as CheckboxCellDataPB).isChecked,
-      FieldType.SingleSelect => _selectedOptions(data, single: true),
-      FieldType.MultiSelect => _selectedOptions(data),
-      FieldType.DateTime => _dateValue(data),
-      FieldType.CreatedTime ||
-      FieldType.LastEditedTime =>
-        DateTime.tryParse((data as TimestampCellDataPB).dateTime)?.toLocal() ??
-            (data.hasTimestamp()
-                ? DateTime.fromMillisecondsSinceEpoch(
-                    data.timestamp.toInt() * 1000,
-                  )
-                : null),
-      FieldType.Time => (data as TimeCellDataPB).time.toInt(),
-      FieldType.Checklist => (data as ChecklistCellDataPB).percentage,
-      FieldType.Relation =>
-        (data as RelationCellDataPB).rowIds.toList(growable: false),
-      FieldType.Media => (data as MediaCellDataPB).files.length,
-      _ => data.toString(),
-    };
+    try {
+      return switch (fieldType) {
+        FieldType.Number => RollupFieldService.parseNumberValue(data),
+        FieldType.RichText ||
+        FieldType.URL ||
+        FieldType.Summary ||
+        FieldType.Translate =>
+          data is String ? data : data.toString(),
+        FieldType.Checkbox => (data as CheckboxCellDataPB).isChecked,
+        FieldType.SingleSelect => _selectedOptions(data, single: true),
+        FieldType.MultiSelect => _selectedOptions(data),
+        FieldType.DateTime => RollupFieldService.parseDateValue(data as DateCellDataPB),
+        FieldType.CreatedTime ||
+        FieldType.LastEditedTime =>
+          RollupFieldService.parseTimestampValue(data as TimestampCellDataPB),
+        FieldType.Time => (data as TimeCellDataPB).time.toInt(),
+        FieldType.Checklist => (data as ChecklistCellDataPB).percentage,
+        FieldType.Relation =>
+          (data as RelationCellDataPB).rowIds.toList(growable: false),
+        FieldType.Media => (data as MediaCellDataPB).files.length,
+        _ => data.toString(),
+      };
+    } on FormatException catch (error) {
+      return _FormulaError(error.message.toString());
+    } catch (_) {
+      return _FormulaError('databaseFormulaGraph.invalidComputedValue'.tr());
+    }
   }
 
   Object? _selectedOptions(Object data, {bool single = false}) {
@@ -263,21 +264,6 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         .map((option) => option.name)
         .toList(growable: false);
     return single ? (options.isEmpty ? '' : options.first) : options;
-  }
-
-  Object? _dateValue(Object data) {
-    final cell = data as DateCellDataPB;
-    if (!cell.hasTimestamp()) return null;
-    final start = DateTime.fromMillisecondsSinceEpoch(
-      cell.timestamp.toInt() * 1000,
-    );
-    if (!cell.isRange || !cell.hasEndTimestamp()) return start;
-    return FormulaDateRangeValue(
-      start: start,
-      end: DateTime.fromMillisecondsSinceEpoch(
-        cell.endTimestamp.toInt() * 1000,
-      ),
-    );
   }
 
   void _disposeDependencies() {

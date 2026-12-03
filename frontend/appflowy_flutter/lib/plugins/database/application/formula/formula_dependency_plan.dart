@@ -145,6 +145,10 @@ class FormulaDependencyPlan {
     required Map<String, Object?> values,
     required Map<String, List<FormulaPageReference>> relatedPages,
   }) {
+    // Explicit null represents an empty physical cell, not a missing input.
+    if (!leafIds.every(values.containsKey)) {
+      throw FormatException('databaseFormulaGraph.incompleteAggregation'.tr());
+    }
     final memo = <String, Object?>{};
     final active = <String>{};
     Object? resolve(String id) {

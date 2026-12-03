@@ -432,6 +432,10 @@ class RollupFieldService {
     required int totalRelatedRows,
     bool typed = false,
   }) {
+    // Every verified related row contributes one value, including null.
+    if (totalRelatedRows < 0 || values.length != totalRelatedRows) {
+      throw FormatException('databaseFormulaGraph.incompleteAggregation'.tr());
+    }
     final nonEmpty = values.where(_hasValue).toList(growable: false);
     // Distinctness must not depend on the current locale, display precision,
     // a list separator, or formatted date strings. Only compute it for the
@@ -472,14 +476,17 @@ class RollupFieldService {
       case RollupAggregation.range:
         final numbers = <double>[];
         for (final value in nonEmpty) {
-          final number = FormulaExpressionEvaluator.parseNumber(value);
-          if (number != null && number.isFinite) numbers.add(number);
+          // Typed Rollup input must not use Formula's coercion rules.
+          if (value is! num || !value.isFinite) {
+            throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+          }
+          numbers.add(value.toDouble());
         }
         if (numbers.isEmpty) return null;
         numbers.sort();
         final minimum = numbers.first;
         final maximum = numbers.last;
-        return switch (aggregation) {
+        final result = switch (aggregation) {
           RollupAggregation.sum => numbers.reduce((a, b) => a + b),
           RollupAggregation.average =>
             numbers.reduce((a, b) => a + b) / numbers.length,
@@ -493,11 +500,24 @@ class RollupFieldService {
           RollupAggregation.range => maximum - minimum,
           _ => null,
         };
+        if (result != null && !result.isFinite) {
+          throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+        }
+        return result;
       case RollupAggregation.earliestDate:
       case RollupAggregation.latestDate:
       case RollupAggregation.dateRange:
-        final dates = nonEmpty.map(_dateValue).whereType<DateTime>().toList()
-          ..sort();
+        final dates = <DateTime>[];
+        for (final value in nonEmpty) {
+          if (value is DateTime) {
+            dates.add(value);
+          } else if (value is FormulaDateRangeValue) {
+            dates.add(value.start);
+          } else {
+            throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+          }
+        }
+        dates.sort();
         if (dates.isEmpty) return null;
         final first = dates.first;
         final last = dates.last;
@@ -520,7 +540,7 @@ class RollupFieldService {
     try {
       return switch (fieldType) {
         FieldType.Number =>
-          FormulaExpressionEvaluator.numberPropertyValue(utf8.decode(data)),
+          parseNumberValue(utf8.decode(data)),
         FieldType.RichText ||
         FieldType.URL ||
         FieldType.Summary ||
@@ -536,10 +556,10 @@ class RollupFieldService {
             .selectOptions
             .map((option) => option.name)
             .toList(growable: false),
-        FieldType.DateTime => _parseDateCell(data),
+        FieldType.DateTime => parseDateValue(DateCellDataPB.fromBuffer(data)),
         FieldType.CreatedTime ||
         FieldType.LastEditedTime =>
-          _parseTimestamp(TimestampCellDataPB.fromBuffer(data)),
+          parseTimestampValue(TimestampCellDataPB.fromBuffer(data)),
         FieldType.Time => TimeCellDataPB.fromBuffer(data).time.toInt(),
         FieldType.Checklist => ChecklistCellDataPB.fromBuffer(data).percentage,
         FieldType.Relation =>
@@ -558,9 +578,32 @@ class RollupFieldService {
       ? null
       : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
 
-  static Object? _parseDateCell(List<int> data) {
-    final cell = DateCellDataPB.fromBuffer(data);
-    if (!cell.hasTimestamp()) return null;
+  /// Shared physical Number decoder for direct cells and raw snapshots.
+  /// A real empty value is null; malformed or non-finite data is an error.
+  static double? parseNumberValue(Object? value) {
+    if (value == null || (value is String && value.trim().isEmpty)) {
+      return null;
+    }
+    if (value is! String && value is! num) {
+      throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+    }
+    if (value is String && value.trim().replaceAll('٬', '').isEmpty) {
+      throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+    }
+    final number = FormulaExpressionEvaluator.numberPropertyValue(value);
+    if (number == null) {
+      throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+    }
+    return number;
+  }
+
+  static Object? parseDateValue(DateCellDataPB cell) {
+    if (!cell.hasTimestamp()) {
+      if (cell.hasEndTimestamp()) {
+        throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+      }
+      return null;
+    }
     final start = _dateFromSeconds(cell.timestamp.toInt());
     if (start == null) return null;
     if (!cell.isRange || !cell.hasEndTimestamp()) return start;
@@ -570,19 +613,19 @@ class RollupFieldService {
     );
   }
 
-  static DateTime? _parseTimestamp(TimestampCellDataPB data) {
-    if (data.dateTime.isNotEmpty) return DateTime.tryParse(data.dateTime);
-    return data.hasTimestamp()
-        ? _dateFromSeconds(data.timestamp.toInt())
-        : null;
-  }
-
-  static DateTime? _dateValue(Object? value) {
-    if (value is DateTime) return value;
-    if (value is FormulaDateRangeValue) return value.start;
-    if (value is num) return _dateFromSeconds(value.toInt());
-    if (value is String) return DateTime.tryParse(value);
-    return null;
+  /// Rust's date_time is display text (possibly localized or date-only);
+  /// the optional epoch is the authoritative value when present.
+  static DateTime? parseTimestampValue(TimestampCellDataPB data) {
+    if (data.hasTimestamp()) {
+      return _dateFromSeconds(data.timestamp.toInt());
+    }
+    if (data.dateTime.trim().isEmpty) return null;
+    final parsed = DateTime.tryParse(data.dateTime);
+    if (parsed == null) {
+      throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
+    }
+    // Preserve compatibility with a readable legacy ISO-only payload.
+    return parsed.toLocal();
   }
 
   static Object? _distinctKey(Object? value) {

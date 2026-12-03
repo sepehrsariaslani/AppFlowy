@@ -98,6 +98,12 @@ class ComputedQueryService {
       }
     }
 
+    // A missing physical column is a schema error, not a null cell.
+    for (final id in requiredFields) {
+      if (!fields.containsKey(id)) {
+        throw StateError('Required field $id is missing');
+      }
+    }
     final rawRows = indexRawRows(snapshot, candidateRows);
     relatedWatch?.watchFieldsAndCells(requiredFields, const []);
     _ensureCurrent(controller, relatedWatch);
@@ -148,9 +154,9 @@ class ComputedQueryService {
         throw StateError('Raw snapshot ${snapshot.revision} is missing ${row.id}');
       }
       final values = <String, Object?>{
-        // Only a missing cell in this complete raw row is an empty relation.
-        for (final id in relatedTargetsByField.keys)
-          id: const <String>[],
+        // Only absent cells in a verified complete raw row are empty.
+        for (final id in requiredFields)
+          id: RollupFieldService.parseCellValue(fields[id]!.fieldType, const []),
       };
       for (final entry in rawCells.entries) {
         if (!requiredFields.contains(entry.key)) continue;

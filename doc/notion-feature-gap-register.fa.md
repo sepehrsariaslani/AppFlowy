@@ -1,5 +1,11 @@
 # فهرست کامل تفاوت‌های قابلیت‌های Notion و AppFlowy شخصی
 
+## P05.02/03 — یکپارچگی مقدارهای نوع‌دار و snapshot محاسباتی (ایجنت ۵، نوبت چهارم)
+
+- مسیر واقعی `rollup_field_service.dart` تعداد مقدارها را با تعداد ردیف‌های مرتبط تطبیق می‌دهد؛ عدد نامعتبر، مقدار غیرمتناهی، نوع ناسازگار و تاریخ نامعتبر به خطای ترجمه‌شده تبدیل می‌شوند نه نتیجهٔ ناقص. timestamp بومی Rust پیش از متن نمایش استفاده می‌شود تا زمان در صورت قالب date-only از بین نرود؛ ISO قدیمی قابل خواندن است.
+- `editable_formula_cell.dart` از همان decoder عدد/تاریخ استفاده و خطای تبدیل را در سلول نشان می‌دهد. `formula_dependency_plan.dart` کلید غایب وابستگی را از null صریح جدا می‌کند؛ `computed_query_service.dart` فقط برای سلول غایب در ردیف کامل و schema شناخته‌شده مقدار خالی صریح می‌سازد. کلیدهای fa/en-US اضافه شدند.
+- ۷ تست رگرسیون در `computed_dependency_integrity_test.dart` اضافه شد. بررسی ایستای anchor و JSON انجام شد؛ checkout محلی/Dart/Flutter در دسترس نیستند و test/analyze/build اجرا نشده‌اند. مدل metadata، دادهٔ سلول و CSV بدون تغییر؛ وب/Rust/Cloud و Feed/Chart/Dashboard تغییری نکرده‌اند. Rollup تودرتوی بین دیتابیس‌ها همچنان رد می‌شود، زیرا تعریف canonical بین viewها و ACL/snapshot اتمیک فراهم نیست. قدم بعد: بررسی native view ownership و API خواندن snapshot مشترک، سپس QA روی Flutter. تغییر نوع/مجوز هم‌زمان در سرور همچنان نیازمند بررسی است.
+
 ## P05.02/03 — یکپارچگی projection و زمینهٔ خواندن Query (ایجنت ۵)
 
 - `DatabaseController.requireCurrentComputedReadContext` دسترسی مبدأ، وجود view و metadata تازه را با تعریف‌های محاسباتی controller مقایسه می‌کند؛ تعریف stale/ناخوانا fail-closed است. مسیر Grid observed query قبل/بعد raw snapshot و محاسبه و مسیر loadRelatedPages قبل/بعد خواندن از آن استفاده می‌کنند. تغییر خارجی تعریف فعلاً نیاز به بازکردن مجدد view دارد؛ sync تعریف source/metadata و ACL اتمیک سرور باز است.

@@ -4554,6 +4554,8 @@
     "groupHeader": "Group {name}, {count} rows"
   },
   "databaseFormulaGraph": {
+    "invalidComputedValue": "A computed property contains invalid or incompatible data. Review its source.",
+    "incompleteAggregation": "The computed values are incomplete. Refresh and try again.",
     "invalidRelationData": "The relation data is invalid or incomplete.",
     "relatedReadFailed": "Could not read the related data. Try again.",
     "relatedRowMissing": "A related page was deleted or could not be read.",

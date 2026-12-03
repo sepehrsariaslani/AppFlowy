@@ -3340,6 +3340,8 @@
     "groupHeader": "گروه {name}، {count} ردیف"
   },
   "databaseFormulaGraph": {
+    "invalidComputedValue": "دادهٔ ویژگی محاسباتی نامعتبر یا ناسازگار است. منبع آن را بررسی کنید.",
+    "incompleteAggregation": "مقادیر محاسباتی ناقص هستند. داده‌ها را تازه‌سازی و دوباره تلاش کنید.",
     "invalidRelationData": "دادهٔ ارتباط نامعتبر یا ناقص است.",
     "relatedReadFailed": "دادهٔ مرتبط قابل خواندن نیست. دوباره تلاش کنید.",
     "relatedRowMissing": "صفحهٔ مرتبط حذف شده یا قابل خواندن نیست.",

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appflowy/plugins/database/application/formula/formula_dependency_plan.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
@@ -76,6 +78,95 @@ void main() {
         ),
         0,
       );
+    });
+  });
+
+  group('Computed input and aggregation integrity', () {
+    Object? aggregate(RollupAggregation operation, List<Object?> values,
+            {int? total}) =>
+        RollupFieldService.aggregate(
+          aggregation: operation,
+          values: values,
+          totalRelatedRows: total ?? values.length,
+          typed: true,
+        );
+
+    test('an absent dependency differs from an explicitly empty cell', () {
+      final plan = FormulaDependencyPlan.build(
+        rootId: 'root',
+        expression: 'prop("price")',
+        formulaForField: (_) => null,
+        rollupForField: (_) => null,
+        fieldType: (id) => id == 'price' ? FieldType.Number : null,
+      );
+      expect(() => plan.evaluate(
+        rowId: 'r', values: {}, relatedPages: {},
+      ), throwsFormatException);
+      expect(plan.evaluate(
+        rowId: 'r', values: {'price': null}, relatedPages: {},
+      ), isNull);
+    });
+
+    test('number decode preserves explicit empty, zero and Persian digits', () {
+      Object? decode(String value) => RollupFieldService.parseCellValue(
+        FieldType.Number, utf8.encode(value),
+      );
+      expect(decode(''), isNull);
+      expect(decode('   '), isNull);
+      expect(decode('0'), 0);
+      expect(decode('۱۲٫۵'), 12.5);
+      for (final value in ['broken', 'NaN', 'Infinity', '٬']) {
+        expect(() => decode(value), throwsFormatException);
+      }
+    });
+
+    test('physical numeric values do not coerce booleans or dates', () {
+      for (final value in [true, DateTime.utc(2026), '12']) {
+        expect(() => aggregate(RollupAggregation.sum, [1, value]),
+          throwsFormatException);
+      }
+      expect(aggregate(RollupAggregation.sum, [1, null, 2.5]), 3.5);
+      expect(() => aggregate(RollupAggregation.sum, [1e308, 1e308]),
+        throwsFormatException);
+    });
+
+    test('all aggregate operations reject truncated and surplus responses', () {
+      for (final operation in RollupAggregation.values) {
+        expect(() => aggregate(operation, [], total: 1), throwsFormatException);
+        expect(() => aggregate(operation, [null], total: 0), throwsFormatException);
+        expect(() => aggregate(operation, [], total: -1), throwsFormatException);
+      }
+      expect(aggregate(RollupAggregation.countAll, [null]), 1);
+      expect(aggregate(RollupAggregation.percentEmpty, [null, 1]), 0.5);
+    });
+
+    test('date rollup rejects non-date payloads rather than ignoring them', () {
+      final first = DateTime.utc(2026, 12, 3, 8);
+      final last = DateTime.utc(2026, 12, 3, 20);
+      for (final invalid in ['2026-12-03', 123, false]) {
+        expect(() => aggregate(RollupAggregation.latestDate, [first, invalid]),
+          throwsFormatException);
+      }
+      expect(aggregate(RollupAggregation.latestDate, [first, null, last]), last);
+    });
+
+    test('native timestamp takes precedence over date-only display text', () {
+      // TimestampCellDataPB field 2 is the optional int64 Unix timestamp.
+      final data = TimestampCellDataPB.fromBuffer([16, 0])
+        ..dateTime = '2026-12-03';
+      expect(RollupFieldService.parseTimestampValue(data)?.millisecondsSinceEpoch, 0);
+      expect(RollupFieldService.parseCellValue(
+        FieldType.CreatedTime, data.writeToBuffer(),
+      ), DateTime.fromMillisecondsSinceEpoch(0));
+    });
+
+    test('legacy ISO timestamp is readable but malformed text is not empty', () {
+      expect(RollupFieldService.parseTimestampValue(TimestampCellDataPB()), isNull);
+      final data = TimestampCellDataPB(dateTime: '2026-12-03T08:30:00Z');
+      expect(RollupFieldService.parseTimestampValue(data)?.toUtc(),
+        DateTime.utc(2026, 12, 3, 8, 30));
+      data.dateTime = 'bad date';
+      expect(() => RollupFieldService.parseTimestampValue(data), throwsFormatException);
     });
   });
 
