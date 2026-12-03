@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## بازبینی اولیهٔ رابط و اجرای وب — شاخهٔ Preview (۲۰۲۶-۱۲-۰۳)
+
+- کارت به‌روزرسانی سایدبار به‌روزرسانی شد: رنگ از theme، عرض منعطف، دکمهٔ صفحه‌کلیدی و tooltip برای بستن اعلان. کلیدهای فارسی/انگلیسی قالب، محاسبه و اعلان به‌روزرسانی اضافه شدند. چهار تست ویجت در این نشست موفق شد؛ `dart analyze` روی ویجت و تست بدون مورد پایان یافت. بیلد برنامه اجرا نشد.
+- تغییر `anchorParent` در `apps/web/src/components/editor/utils/insert-blocks-at-caret.ts` تعارض نام متغیر را برطرف می‌کند. یادداشت شاخه می‌گوید frontend وب روی پورت ۸۰۰۳ و صفحهٔ ورود مشاهده شده، اما backend/Cloud فعال نبوده؛ ورود، داده، workspace و Rollup وب تأییدشده نیستند.
+- همان گزارش شاخه چهار شکست در `withPasted.test.ts` دارد؛ fixture به Yjs متصل نیست و guard paste آن را رد می‌کند. این تست‌ها برای ادامه با fixture متصل باز هستند. کارهای محلی Preview در `cloud_env.dart`، `main.dart` و تنظیمات macOS جدا هستند و در این ادغام وارد `main` نمی‌شوند.
+
 ## P05.08 — تشخیص محافظه‌کارانهٔ نوع Formula در Grid (۲۰۲۶-۱۲-۰۳)
 
 - `FormulaExpressionEvaluator.inferType` نوع نتیجه را برای عملگرها، literalها، property reference، شاخه‌های `if/ifs` و توابع عددی/تاریخی شناخته‌شده تحلیل می‌کند. `FormulaQueryTypeResolver` وابستگی‌های Formula/Rollup را بازگشتی حل می‌کند؛ چرخه، property مفقود، نوع مبهم و نتیجهٔ غیر scalar را رد می‌کند. فقط Number و DateTime به Filter محلی Grid عرضه می‌شوند؛ سایر نماها و مدل Rust/Collab/web تغییر نکردند.
