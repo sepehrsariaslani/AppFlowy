@@ -1503,6 +1503,9 @@
     "showResolved": "نمایش بحث‌های حل‌شده"
   },
   "documentComments": {
+    "openBlockThreads": "{} گفت‌وگوی باز برای این بلوک",
+    "blockDiscussions": "گفت‌وگوهای این بلوک",
+    "showAllBlocks": "نمایش همهٔ گفت‌وگوها",
     "discardDraft": "لغو پیش‌نویس",
     "goToAnchor": "رفتن به بلوک",
     "finishDraftBeforeNavigation": "پیش از رفتن به بلوک، نظر یا پیش‌نویس فعلی را ارسال یا لغو کنید.",

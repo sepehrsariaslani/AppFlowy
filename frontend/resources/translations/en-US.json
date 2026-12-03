@@ -3820,6 +3820,9 @@
     "showResolved": "Show resolved discussions"
   },
   "documentComments": {
+    "openBlockThreads": "{} open discussions on this block",
+    "blockDiscussions": "Discussions on this block",
+    "showAllBlocks": "Show all discussions",
     "discardDraft": "Discard draft",
     "goToAnchor": "Go to block",
     "finishDraftBeforeNavigation": "Send or cancel the current discussion draft before going to the block.",

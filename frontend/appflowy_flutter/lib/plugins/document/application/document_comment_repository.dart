@@ -214,9 +214,15 @@ void validateDocumentDiscussionGraph(List<DocumentDiscussionComment> comments) {
 /// Local page-level discussions. Cloud document comments stay unavailable until
 /// a server endpoint enforces the document's current comment ACL.
 class DocumentCommentRepository {
-  DocumentCommentRepository({required this.documentId});
+  DocumentCommentRepository({required this.documentId, this.expectedAccountId});
 
   final String documentId;
+  final String? expectedAccountId;
+
+  // Only an invalidation hint, never comment content or authorization.
+  // Consumers must reload using their own scoped repository.
+  static final _changes = StreamController<String>.broadcast();
+  static Stream<String> get changes => _changes.stream;
   // The dialog/repository instance must never silently migrate its drafts.
   String? _sessionAccountId;
   String? _sessionWorkspaceId;
@@ -286,6 +292,7 @@ class DocumentCommentRepository {
     if (latestUser?.id.toString() != accountId ||
         latestWorkspace?.id.toLowerCase() != workspaceId ||
         latestWorkspace?.workspaceType != WorkspaceTypePB.LocalW ||
+        (expectedAccountId != null && expectedAccountId != accountId) ||
         (_sessionAccountId != null && _sessionAccountId != accountId) ||
         (_sessionWorkspaceId != null && _sessionWorkspaceId != workspaceId)) {
       throw const DocumentCommentException(DocumentCommentFailure.forbidden);
@@ -611,6 +618,7 @@ class DocumentCommentRepository {
             throw const DocumentCommentException(DocumentCommentFailure.forbidden);
           }
           await temp.rename(file.path);
+          _changes.add(documentId);
         } finally {
           if (await temp.exists()) await temp.delete();
         }

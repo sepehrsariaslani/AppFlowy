@@ -95,11 +95,15 @@ class DocumentCommentsPanel extends StatefulWidget {
     required this.documentId,
     this.selectedBlockId,
     this.sourceEditor,
+    this.initialAnchorBlockId,
+    this.repository,
   });
 
   final String documentId;
   final String? selectedBlockId;
   final EditorState? sourceEditor;
+  final String? initialAnchorBlockId;
+  final DocumentCommentRepository? repository;
 
   @override
   State<DocumentCommentsPanel> createState() => _DocumentCommentsPanelState();
@@ -107,7 +111,7 @@ class DocumentCommentsPanel extends StatefulWidget {
 
 class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   late final _repository =
-      DocumentCommentRepository(documentId: widget.documentId);
+      widget.repository ?? DocumentCommentRepository(documentId: widget.documentId);
   late final _viewListener = ViewListener(viewId: widget.documentId);
   final _draft = TextEditingController();
   final _editingDraft = TextEditingController();
@@ -128,6 +132,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
   bool _invalidated = false;
   int _generation = 0;
   _DiscussionFilter _discussionFilter = _DiscussionFilter.all;
+  late String? _blockFilter = widget.initialAnchorBlockId;
 
   @override
   void initState() {
@@ -288,7 +293,9 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     if (_saving || page?.canComment != true || body.isEmpty) return;
     final replyTo = _replyTo;
     final id = _pendingId ??= DocumentCommentRepository.newCommentId();
-    final anchor = replyTo == null && _attachSelectedBlock ? widget.selectedBlockId : null;
+    final anchor = replyTo == null
+        ? (_blockFilter ?? (_attachSelectedBlock ? widget.selectedBlockId : null))
+        : null;
     setState(() {
       _saving = true;
       _errorKey = null;
@@ -775,7 +782,8 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     final theme = Theme.of(context);
     final page = _page;
     final threadRoots = page?.comments
-            .where((comment) => comment.id == comment.threadId)
+            .where((comment) => comment.id == comment.threadId &&
+                (_blockFilter == null || comment.anchorBlockId == _blockFilter))
             .toList() ??
         const <DocumentDiscussionComment>[];
     final openCount = threadRoots.where((comment) => !comment.resolved).length;
@@ -797,11 +805,14 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
             if (reply.threadId == root.id && reply.id != root.id) reply,
         ],
     ];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
     return Dialog(
+      alignment: wide ? AlignmentDirectional.centerEnd : Alignment.center,
+      insetPadding: EdgeInsets.symmetric(horizontal: wide ? 16 : 24, vertical: 24),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: 620,
-          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+          maxWidth: wide ? 420 : 620,
+          maxHeight: MediaQuery.sizeOf(context).height * (wide ? 0.9 : 0.82),
         ),
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -832,6 +843,27 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                     style: theme.textTheme.bodySmall),
               ),
               const SizedBox(height: 12),
+              if (page != null && _blockFilter != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      Text('documentComments.blockDiscussions'.tr()),
+                      TextButton(
+                        onPressed: _saving || _hasUnsentDiscussion ? null : () {
+                          setState(() {
+                            _blockFilter = null;
+                            _attachSelectedBlock = false;
+                            _discussionFilter = _DiscussionFilter.all;
+                          });
+                        },
+                        child: Text('documentComments.showAllBlocks'.tr()),
+                      ),
+                    ],
+                  ),
+                ),
               if (page != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -919,7 +951,7 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   ),
                 ),
               if (page?.canComment == true) ...[
-                if (_replyTo == null && widget.selectedBlockId != null)
+                if (_replyTo == null && _blockFilter == null && widget.selectedBlockId != null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: FilterChip(
@@ -968,7 +1000,9 @@ class _DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: FilledButton.icon(
-                    onPressed: _saving || _draft.text.trim().isEmpty
+                    onPressed: _saving || _draft.text.trim().isEmpty ||
+                            (_replyTo == null && _blockFilter != null &&
+                                page!.anchorStatuses[_blockFilter] != DocumentDiscussionAnchorStatus.attached)
                         ? null
                         : _send,
                     icon: _saving
