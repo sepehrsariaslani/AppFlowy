@@ -169,6 +169,23 @@ void main() {
     expect(state.getNodeAtPath([2])?.type, ParagraphBlockKeys.type);
   });
 
+  test('unlink replaces only the selected mirror with an independent copy', () async {
+    final source = paragraphNode(text: 'source text');
+    final mirror = syncedBlockNode(workspaceId: 'workspace', pageId: 'page', blockId: source.id);
+    final sibling = paragraphNode(text: 'keep me');
+    final state = EditorState(document: Document(root: pageNode(children: [mirror, sibling])));
+    addTearDown(state.dispose);
+
+    expect(await unlinkSyncedBlockReference(state, mirror, source), isTrue);
+    final detached = state.getNodeAtPath([0])!;
+    expect(detached.delta!.toPlainText(), 'source text');
+    expect(detached.id, isNot(source.id));
+    expect(detached.id, isNot(mirror.id));
+    expect(state.getNodeAtPath([1])?.id, sibling.id);
+    expect(state.getNodeAtPath([1])?.delta?.toPlainText(), 'keep me');
+    expect(await unlinkSyncedBlockReference(state, mirror, source), isFalse);
+  });
+
   test('fails closed for Cloud, other workspace, and non-empty destinations',
       () async {
     const syncedUrl =

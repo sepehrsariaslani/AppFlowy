@@ -167,7 +167,15 @@
     "showProperty": "Show property",
     "hideProperty": "Hide property",
     "viewSettings": "View settings",
-    "featureFlags": "Feature Flags"
+    "featureFlags": "Feature Flags",
+    "syncedBlockEditLocalText": "Edit synced text",
+    "syncedBlockEditLocalTextHelp": "Edit a plain-text source paragraph on this page. Saving stops if the source changes while you edit. For formatted text or another page, open the source.",
+    "syncedBlockEditClose": "Close",
+    "syncedBlockEditSave": "Save",
+    "syncedBlockEditInvalid": "Only a single plain-text paragraph without line breaks is supported.",
+    "syncedBlockEditUnavailable": "The page or edit access changed. Copy your draft and try again.",
+    "syncedBlockEditConflict": "The source or synced reference changed. Copy your draft and reopen the editor to review the latest version.",
+    "syncedBlockEditNotVerified": "The editor changed, but saving could not be verified. Keep your draft and check the page."
   },
   "appName": "AppFlowy",
   "defaultUsername": "Me",
@@ -4825,5 +4833,28 @@
     "saved": "Local catalog saved. Selected connections require fresh run consent.",
     "overrideHint": "Selected catalog connections replace the legacy single-server fields for this run only. Their tokens are temporary; memory and response history are disabled.",
     "disconnectRun": "Clear connections for this run"
+  },
+  "wikiIndex": {
+    "dueSoon": "Expires in the next 7 days",
+    "unassigned": "No review owner",
+    "resultCount": "{} pages",
+    "sort": "Sort",
+    "sortHierarchy": "Page hierarchy",
+    "sortTitle": "Page title",
+    "sortExpiration": "Expiration date",
+    "title": "Wiki",
+    "enable": "Turn into wiki",
+    "disable": "Turn off wiki index",
+    "assignMe": "Assign review responsibility to me",
+    "clearOwner": "Remove review owner",
+    "owner": "Review owner: {}",
+    "all": "All pages",
+    "mine": "My pages",
+    "unreviewed": "Not reviewed",
+    "search": "Search wiki pages or review owners",
+    "loadFailed": "Could not load wiki pages. Refresh to try again.",
+    "empty": "No matching wiki pages.",
+    "more": "Show more",
+    "incomplete": "Only accessible pages within the local index limit are shown."
   }
 }

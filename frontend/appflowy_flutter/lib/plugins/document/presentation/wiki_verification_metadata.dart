@@ -44,9 +44,24 @@ class WikiVerificationMetadata {
   static DateTime? expirationDate(Map<String, dynamic> metadata) {
     final raw = metadata['verified_until'];
     if (raw is! String || raw.isEmpty) return null;
+    // DateTime.tryParse normalizes invalid civil dates (e.g. February 30)
+    // and accepts timestamps. Verification metadata must be an exact date.
+    if (raw.length != 10 || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
+      return null;
+    }
     final parsed = DateTime.tryParse(raw);
-    if (parsed == null) return null;
+    if (parsed == null || parsed.year < 1 || encodeDate(parsed) != raw) {
+      return null;
+    }
     return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  /// Use the next civil midnight rather than adding 24 hours, since
+  /// local calendar days may be shorter or longer during DST changes.
+  static Duration untilNextCivilDay(DateTime now) {
+    final local = now.toLocal();
+    final next = DateTime(local.year, local.month, local.day + 1);
+    return next.difference(local);
   }
 
   static bool isExpired(DateTime expiration, {DateTime? now}) {
