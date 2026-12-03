@@ -960,3 +960,6 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 
 - ۳ دسامبر — P01: اصلاح کنتراست متن status روی سطح تم سفارشی با حفظ رنگ تا حد ممکن (ترکیب با endpoint خوانا) و رنگ مستقل متن دکمهٔ primary/destructive بر اساس fill واقعی؛ AFFilledIconTextButton.disabled به AFBaseButton disabled واقعی وصل شد و label در عرض محدود wrap می‌شود. تصحیح نوع indexOf در پیمایش menu. سه تست Flutter افزوده شد؛ مصرف‌کنندگان filled text در dialog/share/account موجودند، نسخهٔ icon-text فعلاً مصرف‌کنندهٔ production یافت نشد. QA رنگ hover/pressed و تست CI جدید باز؛ inventory تغییر نکرد.
+
+
+- ۳ دسامبر — P01.07/08: CI 47086379988 سبز (وب ۴۶، appflowy_ui ۲۷، legacy ۵؛ جمع ۷۸). برای QA واقعی CSS/keyboard یک Playwright fixture مستقل از Cloud با کامپوننت‌های production و ترجمه fa، چهار project desktop/mobile × light/dark، screenshot evidence، تست RTL tabs، End/Enter/Escape منو، عرض popover و dialog، نام بستن، coarse hit-target و reduced motion اضافه شد؛ CI مرورگر مستقل با artifact تصاویر/trace دارد. این fixture جایگزین ممیزی صفحات واقعی یا مقایسه تصویری با Notion نیست. CI تازه هنوز تأیید نشده و app-level build/QA باز است.
