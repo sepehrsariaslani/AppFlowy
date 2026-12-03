@@ -96,9 +96,12 @@ class BacklinksService {
     required String targetViewId,
     void Function(int scanned, int total)? onProgress,
     bool Function()? shouldCancel,
+    BacklinkScope? expectedScope,
   }) async {
     final scope = await _readScope();
-    if (scope == null) throw StateError('Backlinks require a local workspace');
+    if (scope == null || (expectedScope != null && scope != expectedScope)) {
+      throw StateError('Local page index context changed');
+    }
 
     var invalidated = false;
     Future<void> checkScope() async {

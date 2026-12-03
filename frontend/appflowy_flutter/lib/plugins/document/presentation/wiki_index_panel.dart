@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy/plugins/document/application/local_page_index_refresh.dart';
+
 import 'package:appflowy/plugins/document/application/wiki_index_service.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_page_settings.dart';
 import 'package:appflowy/plugins/document/presentation/wiki_verification_metadata.dart';
@@ -40,6 +43,12 @@ class _WikiIndexContents extends StatefulWidget {
 class _WikiIndexContentsState extends State<_WikiIndexContents>
     with WidgetsBindingObserver {
   final _service = WikiIndexService();
+  BacklinkScope? _boundScope;
+  late final _refresh = LocalPageIndexRefresh(
+    documents: false,
+    onInvalidate: _invalidate,
+    reload: _load,
+  );
   WikiIndexResult? _result;
   bool _loading = true;
   bool _failed = false;
@@ -54,7 +63,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scheduleRefresh();
-    unawaited(_load());
+    _refresh.start();
   }
 
   void _scheduleRefresh() {
@@ -70,29 +79,41 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       _scheduleRefresh();
-      unawaited(_load());
+      _refresh.request(immediate: true);
     }
   }
 
   @override
   void dispose() {
     _generation++;
+    _refresh.stop();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _load() async {
-    final generation = ++_generation;
-    bool current() => mounted && generation == _generation;
+  void _invalidate() {
+    if (!mounted) return;
+    _generation++;
     setState(() {
       _result = null;
       _loading = true;
       _failed = false;
-      _limit = 20;
     });
+  }
+
+  Future<void> _load() async {
+    final generation = _generation;
+    bool current() => mounted && generation == _generation;
     try {
-      final result = await _service.load(widget.viewId, shouldCancel: () => !current());
+      final scope = await BacklinksService.currentLocalScope();
+      if (!current()) return;
+      if (scope == null || (_boundScope != null && scope != _boundScope)) {
+        throw StateError('Wiki context changed');
+      }
+      _boundScope ??= scope;
+      final result = await _service.load(widget.viewId,
+          shouldCancel: () => !current(), expectedScope: scope);
       if (!current()) return;
       setState(() {
         _result = result;
@@ -114,7 +135,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
     final allowed = await _service.canOpen(widget.viewId, entry.view.id, result.scope);
     if (!mounted || generation != _generation) return;
     if (!allowed) {
-      await _load();
+      _refresh.request(immediate: true);
       return;
     }
     context.read<ActionNavigationBloc>().add(
@@ -178,7 +199,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                         style: theme.textTheme.titleSmall)),
                       IconButton(
                         tooltip: 'pageBacklinks.refresh'.tr(),
-                        onPressed: _loading ? null : _load,
+                        onPressed: _loading ? null : () => _refresh.request(immediate: true),
                         icon: const Icon(Icons.refresh, size: 18),
                       ),
                     ],

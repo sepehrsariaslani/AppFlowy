@@ -60,6 +60,15 @@ void main() {
     expect(await service.canOpen('root', 'outside', scope), isFalse);
   });
 
+  test('refresh rejects a different workspace before enumerating pages', () async {
+    final service = WikiIndexService(
+      readScope: () async => (workspaceId: 'other', userId: 'user'),
+      readViews: () async => throw StateError('must not enumerate'),
+      canReadPage: (_) async => true,
+    );
+    await expectLater(service.load('root', expectedScope: scope), throwsStateError);
+  });
+
   test('navigation rejects a move during permission lookup', () async {
     var views = [
       page('root', 'local', wiki: true), page('parent', 'root'),

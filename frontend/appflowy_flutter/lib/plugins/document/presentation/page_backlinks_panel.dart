@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/document/application/backlinks_service.dart';
+import 'package:appflowy/plugins/document/application/local_page_index_refresh.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -18,7 +19,8 @@ class PageBacklinksPanel extends StatefulWidget {
   State<PageBacklinksPanel> createState() => _PageBacklinksPanelState();
 }
 
-class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
+class _PageBacklinksPanelState extends State<PageBacklinksPanel>
+    with WidgetsBindingObserver {
   List<BacklinkReference> _references = const [];
   int _scannedCount = 0;
   int _totalCount = 0;
@@ -29,6 +31,41 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
   String? _error;
   BacklinkScope? _scope;
   int _generation = 0;
+  BacklinkScope? _boundScope;
+  late final _refresh = LocalPageIndexRefresh(
+    documents: true,
+    onInvalidate: _invalidate,
+    reload: _loadBacklinks,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _isExpanded) {
+      _refresh.request(immediate: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _refresh.stop();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _invalidate() {
+    if (!mounted || !_isExpanded) return;
+    setState(() {
+      _clearResults();
+      _isLoading = true;
+    });
+  }
 
   void _clearResults() {
     _generation++;
@@ -46,18 +83,20 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
   void didUpdateWidget(covariant PageBacklinksPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewId != widget.viewId) {
+      _refresh.stop();
       _clearResults();
+      _boundScope = null;
       if (_isExpanded) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _isExpanded) _loadBacklinks();
+          if (mounted && _isExpanded) _refresh.start();
         });
       }
     }
   }
 
   Future<void> _loadBacklinks() async {
-    if (_isLoading || !_isExpanded) return;
-    final generation = ++_generation;
+    if (!_isExpanded) return;
+    final generation = _generation;
     final targetViewId = widget.viewId;
     bool isCurrent() => mounted && generation == _generation &&
         _isExpanded && widget.viewId == targetViewId;
@@ -73,8 +112,15 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
     });
 
     try {
+      final scope = await BacklinksService.currentLocalScope();
+      if (!isCurrent()) return;
+      if (scope == null || (_boundScope != null && scope != _boundScope)) {
+        throw StateError('Backlink context changed');
+      }
+      _boundScope ??= scope;
       final result = await BacklinksService().findForPage(
         targetViewId: targetViewId,
+        expectedScope: scope,
         shouldCancel: () => !isCurrent(),
         onProgress: (scanned, total) {
           if (!isCurrent()) return;
@@ -132,7 +178,11 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
                     _isExpanded = expanded;
                     if (!expanded) _clearResults();
                   });
-                  if (expanded) _loadBacklinks();
+                  if (expanded) {
+                    _refresh.start();
+                  } else {
+                    _refresh.stop();
+                  }
                 },
                 children: [
                   if (_isLoading) _buildProgress(context),
@@ -142,7 +192,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
                       child: TextButton.icon(
-                        onPressed: _loadBacklinks,
+                        onPressed: () => _refresh.request(immediate: true),
                         icon: const Icon(Icons.refresh, size: 18),
                         label: Text('pageBacklinks.refresh'.tr()),
                       ),
@@ -189,7 +239,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
             ),
           ),
           TextButton(
-            onPressed: _loadBacklinks,
+            onPressed: () => _refresh.request(immediate: true),
             child: Text('pageBacklinks.retry'.tr()),
           ),
         ],
@@ -246,8 +296,7 @@ class _PageBacklinksPanelState extends State<PageBacklinksPanel> {
       return;
     }
     if (!allowed) {
-      setState(() => _clearResults());
-      await _loadBacklinks();
+      _refresh.request(immediate: true);
       return;
     }
     context.read<ActionNavigationBloc>().add(

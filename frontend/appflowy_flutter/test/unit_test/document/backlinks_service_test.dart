@@ -79,6 +79,18 @@ void main() {
     );
   });
 
+  test('refresh rejects a different account before enumerating pages', () async {
+    var enumerated = false;
+    final service = BacklinksService(
+      readScope: () async => (workspaceId: 'local', userId: 'other'),
+      readViews: () async { enumerated = true; return [page('target')]; },
+      canReadPage: (_) async => true,
+    );
+    await expectLater(service.findForPage(targetViewId: 'target',
+        expectedScope: scope), throwsStateError);
+    expect(enumerated, isFalse);
+  });
+
   test('rejects nonlocal context before reading pages', () async {
     final service = BacklinksService(
       readScope: () async => null,

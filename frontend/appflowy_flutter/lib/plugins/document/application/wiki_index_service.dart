@@ -62,9 +62,12 @@ class WikiIndexService {
   Future<WikiIndexResult> load(
     String rootId, {
     bool Function()? shouldCancel,
+    BacklinkScope? expectedScope,
   }) async {
     final scope = await _readScope();
-    if (scope == null) throw StateError('Wiki requires a local workspace');
+    if (scope == null || (expectedScope != null && scope != expectedScope)) {
+      throw StateError('Local page index context changed');
+    }
     Future<void> check() async {
       if (shouldCancel?.call() == true || await _readScope() != scope ||
           shouldCancel?.call() == true) {
