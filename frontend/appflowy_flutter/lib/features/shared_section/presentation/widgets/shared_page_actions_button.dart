@@ -70,6 +70,7 @@ class _SharedPageActionsButtonState extends State<SharedPageActionsButton> {
         offset: Offset(98, 8),
       ),
       popover: (context) => AFMenu(
+        keyboardNavigation: true,
         width: 240,
         backgroundColor:
             Theme.of(context).cardColor, // to compatible with the old design

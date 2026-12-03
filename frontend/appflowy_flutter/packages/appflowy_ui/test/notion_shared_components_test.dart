@@ -21,6 +21,33 @@ class _LongChoice with AFDropDownMenuMixin {
 }
 
 void main() {
+  testWidgets('action menu keyboard skips disabled items and reveals End', (tester) async {
+    var selected = -1;
+    await tester.pumpWidget(MaterialApp(
+      home: AppFlowyTheme(data: AppFlowyDefaultTheme().dark(),
+        child: Scaffold(body: Center(child: AFMenu(
+          width: 240, maxHeight: 160, keyboardNavigation: true,
+          children: List.generate(12, (i) => AFTextMenuItem(
+            title: 'Action $i', onTap: i == 1 ? null : () => selected = i,
+          )),
+        ))),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(selected, 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pumpAndSettle();
+    expect(find.text('Action 11').hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(selected, 11);
+  });
+
+
   testWidgets('mobile sheet header keeps RTL title and actions separate at scale two', (tester) async {
     var closed = 0;
     var saved = 0;

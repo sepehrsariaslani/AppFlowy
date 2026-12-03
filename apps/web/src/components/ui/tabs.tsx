@@ -3,9 +3,11 @@ import * as React from 'react';
 import { forwardRef, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/utils';
+import { useControlDirection } from './control-direction';
 
-function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
-  return <TabsPrimitive.Root data-slot='tabs' className={cn('flex flex-col gap-2', className)} {...props} />;
+function Tabs({ className, dir, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
+  const direction = useControlDirection(dir);
+  return <TabsPrimitive.Root data-slot='tabs' dir={direction} className={cn('flex flex-col gap-2', className)} {...props} />;
 }
 
 function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {

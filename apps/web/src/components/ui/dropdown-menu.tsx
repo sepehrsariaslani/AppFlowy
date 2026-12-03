@@ -6,11 +6,13 @@ import { forwardRef } from 'react';
 import { ReactComponent as ChevronRightIcon } from '@/assets/icons/alt_arrow_right.svg';
 import { ReactComponent as CheckIcon } from '@/assets/icons/tick.svg';
 import { cn } from '@/lib/utils';
+import { useControlDirection } from './control-direction';
 
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot='dropdown-menu' {...props} />;
+function DropdownMenu({ dir, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const direction = useControlDirection(dir);
+  return <DropdownMenuPrimitive.Root data-slot='dropdown-menu' dir={direction} {...props} />;
 }
 
 function DropdownMenuPortal({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
@@ -184,7 +186,7 @@ function DropdownMenuItemTick({ className, ...props }: React.ComponentProps<'spa
       className={cn('ms-auto tracking-widest text-icon-info-thick', className)}
       {...props}
     >
-      <CheckIcon />
+      <CheckIcon aria-hidden='true' />
     </span>
   );
 }

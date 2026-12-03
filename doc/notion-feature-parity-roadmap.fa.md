@@ -954,3 +954,6 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 
 - ۳ دسامبر — P01: CI 47075892525 هر سه job سبز. Popover عرض viewport و reduced motion؛ Dialog/AlertDialog نام بستن با i18n و هدف coarse 44 و wrap footer؛ Progress مقدار finite/clamp و semantics برای حالت determinate، SVG تزئینی. spinner بدون مقدار همچنان تزئینی است مگر consumer نقش/نام بدهد، چون بسیاری داخل button هستند. تست progress افزوده شد؛ QA مرورگر و CI جدید باز.
+
+
+- ۳ دسامبر — P01: AFMenu حالت keyboardNavigation اختیاری برای منوهای صرفاً عملیاتی با FocusScope، Home/End/Arrow، skip disabled و reveal دارد؛ به دو consumer واقعی access-level و shared-page actions وصل شد، منوهای مختلط و context menu مستقل دست‌نخورده. Radix Dropdown/Tabs جهت را از زبان جاری یا dir صریح می‌گیرند تا رفتار کلیدها هم RTL باشد؛ تست واقعی menu و دو تست جهت اضافه شد. CI و QA اپ کامل باز.
