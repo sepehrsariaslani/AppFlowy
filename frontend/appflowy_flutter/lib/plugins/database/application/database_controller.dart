@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_group_metadata.dart';
@@ -20,6 +21,7 @@ import 'package:appflowy/plugins/database/domain/layout_setting_listener.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-error/code.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-error/errors.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_result/appflowy_result.dart';
@@ -457,6 +459,7 @@ class DatabaseController {
     final hadComputedGroup = hasComputedGrouping;
     final result = await ViewBackendService.updateViewExtra(
       viewId: viewId,
+      authorize: _authorizeComputedQueryUpdate,
       update: (extra) {
         final current = ComputedGroupMetadata.readExtra(extra);
         ComputedGroupMetadata.write(
@@ -488,16 +491,17 @@ class DatabaseController {
     );
   }
 
-  Future<void> setComputedGroupCollapsed(
+  Future<FlowyResult<void, FlowyError>> setComputedGroupCollapsed(
     String groupId, {
     required bool collapsed,
   }) async {
     if (!hasComputedGrouping ||
         !_computedGroups.any((group) => group.id == groupId)) {
-      return;
+      return FlowyResult.success(null);
     }
     final result = await ViewBackendService.updateViewExtra(
       viewId: viewId,
+      authorize: _authorizeComputedQueryUpdate,
       update: (extra) {
         final current = ComputedGroupMetadata.readExtra(extra);
         if (current.fieldId != _computedGroupFieldId) {
@@ -516,19 +520,35 @@ class DatabaseController {
         );
       },
     );
-    result.fold(
+    return result.fold(
       (updatedView) {
         final updated = ComputedGroupMetadata.read(updatedView.extra);
-        if (updated.fieldId != _computedGroupFieldId) return;
+        if (updated.fieldId != _computedGroupFieldId) {
+          return FlowyResult.success(null);
+        }
         _collapsedComputedGroupIds = Set.of(updated.collapsedGroupIds);
         computedGroupsRevision.value++;
+        return FlowyResult.success(null);
       },
-      (error) => Log.error(error),
+      (error) {
+        Log.error(error);
+        return FlowyResult.failure(error);
+      },
     );
   }
 
   int _computedQueryWriteSequence = 0;
   int _lastAppliedComputedQueryWrite = 0;
+
+  Future<FlowyError?> _authorizeComputedQueryUpdate() async {
+    if (_disposed || !await canWriteView(viewId) || _disposed) {
+      return FlowyError(
+        code: ErrorCode.UserUnauthorized,
+        msg: 'databaseFilterTree.permissionDenied'.tr(),
+      );
+    }
+    return null;
+  }
 
   Future<FlowyResult<void, FlowyError>> _saveComputedQueries(
     ComputedQueryMetadata Function(ComputedQueryMetadata) change,
@@ -536,6 +556,7 @@ class DatabaseController {
     final sequence = ++_computedQueryWriteSequence;
     final result = await ViewBackendService.updateViewExtra(
       viewId: viewId,
+      authorize: _authorizeComputedQueryUpdate,
       update: (extra) {
         final updated = change(ComputedQueryMetadata.readExtra(extra));
         ComputedQueryMetadata.write(

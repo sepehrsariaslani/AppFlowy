@@ -1937,6 +1937,7 @@
     "deleteGroup": "حذف گروه",
     "deleteGroupConfirm": "این گروه و همهٔ شرط‌های آن حذف شوند؟",
     "unsupported": "این شرط در این نسخه قابل ویرایش نیست.",
+    "permissionDenied": "اجازهٔ ویرایش این نما را ندارید یا امکان بررسی مجوز آن وجود ندارد.",
     "deleteCondition": "حذف شرط",
     "failed": "به‌روزرسانی فیلتر انجام نشد.",
     "cancel": "انصراف",
@@ -1946,6 +1947,13 @@
     "moveDown": "انتقال به پایین",
     "moveTo": "انتقال به گروه",
     "moveRoot": "سطح اصلی (AND)"
+  },
+  "databaseComputedGrouping": {
+    "title": "گروه‌بندی محاسباتی",
+    "saveFailed": "تنظیم گروه ذخیره نشد. دوباره تلاش کنید.",
+    "none": "بدون گروه‌بندی",
+    "empty": "مقدار خالی",
+    "groupHeader": "گروه {name}، {count} ردیف"
   },
   "databaseFormulaGraph": {
     "cycle": "وابستگی چرخشی بین فرمول‌ها وجود دارد.",

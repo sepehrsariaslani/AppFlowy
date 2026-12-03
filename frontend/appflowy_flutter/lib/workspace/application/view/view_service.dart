@@ -229,10 +229,15 @@ class ViewBackendService {
   static Future<FlowyResult<ViewPB, FlowyError>> updateViewExtra({
     required String viewId,
     required void Function(Map<String, dynamic> extra) update,
+    Future<FlowyError?> Function()? authorize,
   }) {
     return _withViewExtraUpdateLock(
       viewId,
       () async {
+        // Check after earlier writes have left the per-view queue, so the
+        // authorization decision is not made while waiting behind them.
+        final denial = await authorize?.call();
+        if (denial != null) return FlowyResult.failure(denial);
         final currentResult = await getView(viewId);
         if (currentResult.isFailure) {
           return FlowyResult.failure(currentResult.getFailure());

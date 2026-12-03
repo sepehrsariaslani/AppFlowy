@@ -4687,6 +4687,7 @@
     "deleteGroupConfirm": "Delete this group and all its conditions?",
     "unsupported": "This condition cannot be edited in this version.",
     "queryUnsupported": "This property cannot be filtered or sorted yet. Remove the saved filter or sort.",
+    "permissionDenied": "You cannot edit this view, or its permissions could not be verified.",
     "deleteCondition": "Delete condition",
     "failed": "Filter update failed.",
     "cancel": "Cancel",
@@ -4699,6 +4700,7 @@
   },
   "databaseComputedGrouping": {
     "title": "Group by computed property",
+    "saveFailed": "Could not save this group setting. Try again.",
     "none": "No grouping",
     "empty": "Empty",
     "groupHeader": "Group {name}, {count} rows"

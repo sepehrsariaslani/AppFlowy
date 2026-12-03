@@ -35,6 +35,7 @@ import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_backend/protobuf/flowy-error/code.pbenum.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
@@ -962,10 +963,20 @@ class _ComputedGroupHeader extends StatelessWidget {
       child: Material(
         color: colors.surfaceContainerLow,
         child: InkWell(
-          onTap: () => unawaited(controller.setComputedGroupCollapsed(
-            group.id,
-            collapsed: !collapsed,
-          )),
+          onTap: () async {
+            final result = await controller.setComputedGroupCollapsed(
+              group.id,
+              collapsed: !collapsed,
+            );
+            if (context.mounted && result.isFailure) {
+              final key = result.getFailure().code == ErrorCode.UserUnauthorized
+                  ? 'databaseFilterTree.permissionDenied'
+                  : 'databaseComputedGrouping.saveFailed';
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text(key.tr())),
+              );
+            }
+          },
           child: Container(
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
