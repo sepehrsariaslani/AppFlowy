@@ -48,6 +48,11 @@ pub fn init(database_manager: Weak<DatabaseManager>) -> AFPlugin {
          .event(DatabaseEvent::GetCell, get_cell_handler)
          .event(DatabaseEvent::UpdateCell, update_cell_handler)
          .event(DatabaseEvent::BulkUpdateCells, bulk_update_cells_handler)
+         .event(DatabaseEvent::RunLocalAutomation, run_local_automation_handler)
+         .event(DatabaseEvent::ListLocalAutomationRuns, list_local_automation_runs_handler)
+         .event(DatabaseEvent::SaveLocalAutomationRule, save_local_automation_rule_handler)
+         .event(DatabaseEvent::ListLocalAutomationRules, list_local_automation_rules_handler)
+         .event(DatabaseEvent::RunSavedLocalAutomation, run_saved_local_automation_handler)
          // SelectOption
          .event(DatabaseEvent::CreateSelectOption, new_select_option_handler)
          .event(DatabaseEvent::InsertOrUpdateSelectOption, insert_or_update_select_option_handler)
@@ -287,6 +292,21 @@ pub enum DatabaseEvent {
   /// failure during the write phase can leave a partial update.
   #[event(input = "BulkCellUpdatePB", output = "BulkCellUpdateResultPB")]
   BulkUpdateCells = 74,
+
+  #[event(input = "RunLocalAutomationPB", output = "LocalAutomationRunPB")]
+  RunLocalAutomation = 75,
+
+  #[event(input = "ListLocalAutomationRunsPB", output = "RepeatedLocalAutomationRunPB")]
+  ListLocalAutomationRuns = 76,
+
+  #[event(input = "SaveLocalAutomationRulePB", output = "LocalAutomationRulePB")]
+  SaveLocalAutomationRule = 77,
+
+  #[event(input = "ListLocalAutomationRunsPB", output = "LocalAutomationRulesPB")]
+  ListLocalAutomationRules = 78,
+
+  #[event(input = "RunSavedLocalAutomationPB", output = "LocalAutomationRunPB")]
+  RunSavedLocalAutomation = 79,
 
   /// [UpdateDateCell] event is used to update a date cell's data. [DateCellChangesetPB]
   /// contains the date and the time string. It can be cast to [CellChangesetPB] that

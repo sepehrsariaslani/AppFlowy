@@ -1,3 +1,4 @@
+mod automation_entities;
 mod board_entities;
 pub mod calculation;
 mod calendar_entities;
@@ -20,6 +21,7 @@ mod view_entities;
 #[macro_use]
 mod macros;
 
+pub use automation_entities::*;
 pub use board_entities::*;
 pub use calculation::*;
 pub use calendar_entities::*;

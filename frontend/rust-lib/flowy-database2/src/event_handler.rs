@@ -595,18 +595,9 @@ pub(crate) async fn update_cell_handler(
 ) -> Result<(), FlowyError> {
   let manager = upgrade_manager(manager)?;
   let params: CellChangesetPB = data.into_inner();
-  let database_editor = manager
-    .get_database_editor_with_view_id(&params.view_id)
-    .await?;
-  database_editor
-    .update_cell_with_changeset(
-      &params.view_id,
-      &RowId::from(params.row_id),
-      &params.field_id,
-      BoxAny::new(params.cell_changeset),
-    )
-    .await?;
-  Ok(())
+  manager.update_cell_with_local_automation(
+    &params.view_id, &params.row_id, &params.field_id, params.cell_changeset,
+  ).await
 }
 
 #[tracing::instrument(level = "debug", skip_all, err)]
@@ -628,6 +619,53 @@ pub(crate) async fn bulk_update_cells_handler(
     )
     .await?;
   data_result_ok(result)
+}
+
+pub(crate) async fn run_local_automation_handler(
+  data: AFPluginData<RunLocalAutomationPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let result = manager.run_local_automation(&data.into_inner().definition_json).await?;
+  data_result_ok(result.into())
+}
+
+pub(crate) async fn list_local_automation_runs_handler(
+  data: AFPluginData<ListLocalAutomationRunsPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<RepeatedLocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let items = manager.list_local_automation_runs(&data.into_inner().scope_json).await?;
+  data_result_ok(RepeatedLocalAutomationRunPB {
+    items: items.into_iter().map(Into::into).collect(),
+  })
+}
+
+pub(crate) async fn save_local_automation_rule_handler(
+  data: AFPluginData<SaveLocalAutomationRulePB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRulePB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let rule_json = manager.save_local_automation_rule(&data.into_inner().rule_json).await?;
+  data_result_ok(LocalAutomationRulePB { rule_json })
+}
+
+pub(crate) async fn list_local_automation_rules_handler(
+  data: AFPluginData<ListLocalAutomationRunsPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRulesPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let rules_json = manager.list_local_automation_rules(&data.into_inner().scope_json).await?;
+  data_result_ok(LocalAutomationRulesPB { rules_json })
+}
+
+pub(crate) async fn run_saved_local_automation_handler(
+  data: AFPluginData<RunSavedLocalAutomationPB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<LocalAutomationRunPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let result = manager.run_saved_local_automation(&data.into_inner().request_json).await?;
+  data_result_ok(result.into())
 }
 
 #[tracing::instrument(level = "trace", skip_all, err)]

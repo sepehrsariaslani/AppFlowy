@@ -32,6 +32,7 @@ use collab_database::fields::select_type_option::SelectOptionIds;
 use collab_database::fields::{Field, TypeOptionData};
 use collab_database::rows::{Cell, Cells, DatabaseRow, Row, RowCell, RowDetail, RowId, RowUpdate};
 use collab_database::template::timestamp_parse::TimestampCellData;
+use collab_database::template::number_parse::NumberCellData;
 use collab_database::views::{
   DatabaseLayout, FilterMap, LayoutSetting, OrderObjectPosition, RowOrder,
 };
@@ -1212,6 +1213,250 @@ impl DatabaseEditor {
       .did_update_row(view_id, row_id, field_id, Some(old_row))
       .await;
     Ok(())
+  }
+
+  /// Direct checkbox edit with before/after capture under the database lock.
+  /// Used only when a local row has an enabled matching trigger. The normal
+  /// timestamp and notification behavior is retained. No recursive trigger.
+  pub(crate) async fn apply_direct_checkbox_edit(
+    &self, scope: &crate::automation::LocalAutomationScope, field_id: &str, desired: bool,
+  ) -> FlowyResult<Option<(bool, bool)>> {
+    if !scope.valid() || self.database_id.to_string() != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    self.user.authorize_local_automation(scope).await?;
+    let row_id = RowId::from(scope.row_id.clone());
+    self.init_database_row(&row_id).await?;
+    self.user.authorize_local_automation(scope).await?;
+    let (old_row, before, after) = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      if FieldType::from(field.field_type) != FieldType::Checkbox {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+      }
+      let cell = database.get_cell(field_id, &row_id).await.cell;
+      let before = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      let new_cell = apply_cell_changeset(
+        BoxAny::new(if desired { "Yes".to_owned() } else { "No".to_owned() }),
+        cell, &field, Some(self.cell_cache.clone()),
+      )?;
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          cells.insert(field_id, new_cell);
+        });
+      }).await;
+      let after = database.get_cell(field_id, &row_id).await.cell
+        .as_ref().map(|cell| CheckboxCellDataPB::from(cell).is_checked);
+      (old_row, before, after)
+    };
+    self.did_update_row(&scope.view_id, &row_id, field_id, Some(old_row)).await;
+    // Do not dispatch if the native readback does not establish a transition.
+    Ok(after.filter(|after| *after == desired && *after != before).map(|after| (before, after)))
+  }
+
+  /// Capture a direct RichText edit under the same write lock as its
+  /// readback. Only a boolean transition leaves this method; no cell text
+  /// is included in the automation definition or its journal.
+  pub(crate) async fn apply_direct_text_edit(
+    &self, scope: &crate::automation::LocalAutomationScope, field_id: &str, desired: &str,
+  ) -> FlowyResult<bool> {
+    if !scope.valid() || self.database_id.to_string() != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    self.user.authorize_local_automation(scope).await?;
+    let row_id = RowId::from(scope.row_id.clone());
+    self.init_database_row(&row_id).await?;
+    self.user.authorize_local_automation(scope).await?;
+    let (old_row, changed) = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      if FieldType::from(field.field_type) != FieldType::RichText {
+        return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+      }
+      let cell = database.get_cell(field_id, &row_id).await.cell;
+      // Use the ordinary type handler and its existing length validation.
+      // stringify_cell also handles previously converted property types.
+      let before = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default();
+      let new_cell = apply_cell_changeset(
+        BoxAny::new(desired.to_owned()), cell, &field, Some(self.cell_cache.clone()),
+      )?;
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return Err(FlowyError::record_not_found());
+      }
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          cells.insert(field_id, new_cell);
+        });
+      }).await;
+      let readback = database.get_cell(field_id, &row_id).await.cell;
+      let changed = before != desired && readback.as_ref().is_some_and(|cell|
+        collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::RichText)
+          && StringCellData::from(cell).0 == desired
+      );
+      (old_row, changed)
+    };
+    self.did_update_row(&scope.view_id, &row_id, field_id, Some(old_row)).await;
+    Ok(changed)
+  }
+
+  /// Evaluate conditions on one row snapshot and preflight every action
+  /// under the same database lock. Native readback is not a durable flush.
+  pub(crate) async fn apply_local_automation(
+    &self, definition: &crate::automation::LocalAutomationDefinition,
+  ) -> crate::automation::RunStatus {
+    use crate::automation::{AutomationAction, AutomationCondition, ConditionMode, RunStatus};
+    let scope = &definition.scope;
+    if !definition.valid() || self.database_id.to_string() != scope.database_id {
+      return RunStatus::Rejected;
+    }
+    if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
+    let row_id = RowId::from(scope.row_id.clone());
+    if self.init_database_row(&row_id).await.is_err() { return RunStatus::Rejected; }
+    // Avoid acquiring the folder manager lock while holding the database lock.
+    if self.user.authorize_local_automation(scope).await.is_err() { return RunStatus::Denied; }
+    let (old_row, status, changed_fields) = {
+      let mut database = self.database.write().await;
+      if !database.contains_row(&scope.view_id, &row_id) { return RunStatus::Rejected; }
+      let mut results = Vec::new();
+      for condition in definition.conditions() {
+        match condition {
+          AutomationCondition::Always => results.push(true),
+          AutomationCondition::CheckboxEquals { field_id, checked } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::Checkbox { return RunStatus::Rejected; }
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+            results.push(actual == *checked);
+          },
+          AutomationCondition::TextIsEmpty { field_id, empty } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::RichText { return RunStatus::Rejected; }
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual_empty = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default().is_empty();
+            results.push(actual_empty == *empty);
+          },
+          AutomationCondition::NumberCompare { field_id, comparison, value } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::Number { return RunStatus::Rejected; }
+            let Some(expected) = crate::automation::automation_decimal(value) else { return RunStatus::Rejected; };
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual = match cell.as_ref() {
+              None => None,
+              Some(cell) if collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number) => {
+                let raw = NumberCellData::from(cell).0;
+                if raw.is_empty() { None } else {
+                  let Some(number) = crate::automation::automation_decimal(&raw) else { return RunStatus::Rejected; };
+                  Some(number)
+                }
+              },
+              Some(_) => return RunStatus::Rejected,
+            };
+            results.push(actual.is_some_and(|number| comparison.matches(number, expected)));
+          },
+        }
+      }
+      let condition_met = match definition.condition_mode {
+        ConditionMode::All => results.iter().all(|result| *result),
+        ConditionMode::Any => results.iter().any(|result| *result),
+      };
+      let mut changes = Vec::new();
+      for action in definition.actions() {
+        let (field_id, expected_type) = match action {
+          AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
+          AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+          AutomationAction::SetNumber { field_id, .. } => (field_id, FieldType::Number),
+        };
+        let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+        if FieldType::from(field.field_type) != expected_type { return RunStatus::Rejected; }
+        if TypeOptionCellExt::new(&field, Some(self.cell_cache.clone())).get_type_option_cell_data_handler().is_none() {
+          return RunStatus::Rejected;
+        }
+        let cell = database.get_cell(field_id, &row_id).await.cell;
+        let changeset = match action {
+          AutomationAction::SetCheckbox { checked, .. } => {
+            let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+            if actual == *checked { continue; }
+            if *checked { "Yes".to_owned() } else { "No".to_owned() }
+          },
+          AutomationAction::SetText { text, .. } => {
+            let actual = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default();
+            if actual == *text { continue; }
+            text.clone()
+          },
+          AutomationAction::SetNumber { value, .. } => {
+            let Some(expected) = crate::automation::automation_decimal(value) else { return RunStatus::Rejected; };
+            if cell.as_ref().is_some_and(|cell|
+              collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number)
+                && crate::automation::automation_decimal(&NumberCellData::from(cell).0) == Some(expected)
+            ) { continue; }
+            value.clone()
+          },
+        };
+        let new_cell = match apply_cell_changeset(
+          BoxAny::new(changeset), cell, &field, Some(self.cell_cache.clone()),
+        ) {
+          Ok(cell) => cell,
+          Err(_) => return RunStatus::Rejected,
+        };
+        // Reject lossy number formatting before any row writes.
+        if let AutomationAction::SetNumber { value, .. } = action {
+          if collab_database::rows::get_field_type_from_cell::<FieldType>(&new_cell) != Some(FieldType::Number)
+            || crate::automation::automation_decimal(&NumberCellData::from(&new_cell).0)
+              != crate::automation::automation_decimal(value) {
+            return RunStatus::Rejected;
+          }
+        }
+        changes.push((field_id.clone(), (*action).clone(), new_cell));
+      }
+      if !condition_met { return RunStatus::ConditionNotMet; }
+      if changes.is_empty() { return RunStatus::NoChange; }
+      let old_row = database.get_row(&row_id).await;
+      if self.user.user_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.owner_id)
+        || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
+        return RunStatus::Denied;
+      }
+      let expected: Vec<_> = changes.iter().map(|(id, action, _)| (id.clone(), action.clone())).collect();
+      database.update_row(row_id.clone(), |row_update| {
+        row_update.set_last_modified(timestamp()).update_cells(|cells| {
+          for (id, _, cell) in changes { cells.insert(&id, cell); }
+        });
+      }).await;
+      let mut status = RunStatus::Accepted;
+      for (id, action) in &expected {
+        let readback = database.get_cell(id, &row_id).await.cell;
+        let matches = readback.as_ref().is_some_and(|cell| match action {
+          AutomationAction::SetCheckbox { checked, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Checkbox)
+              && CheckboxCellDataPB::from(cell).is_checked == *checked,
+          AutomationAction::SetText { text, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::RichText)
+              && StringCellData::from(cell).0 == *text,
+          AutomationAction::SetNumber { value, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Number)
+              && crate::automation::automation_decimal(&NumberCellData::from(cell).0)
+                == crate::automation::automation_decimal(value),
+        });
+        if !matches { status = RunStatus::Uncertain; }
+      }
+      (old_row, status, expected.into_iter().map(|(id, _)| id).collect::<Vec<_>>())
+    };
+    for field_id in changed_fields {
+      self.did_update_row(&scope.view_id, &row_id, &field_id, Some(old_row.clone())).await;
+    }
+    status
   }
 
   /// Applies one changeset to a field across distinct rows.

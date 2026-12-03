@@ -1,3 +1,4 @@
+mod automation_test;
 mod block_test;
 mod calculations_test;
 mod cell_test;

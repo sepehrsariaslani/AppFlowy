@@ -731,6 +731,42 @@ impl FolderManager {
     Ok(())
   }
 
+  /// Local automation must target a visible, unlocked database view in the
+  /// active folder, never a stale folder root or a trashed/private subtree.
+  pub async fn ensure_local_database_automation_access(
+    &self, workspace_id: &Uuid, view_id: &str,
+  ) -> FlowyResult<()> {
+    if self.user.workspace_id()? != *workspace_id { return Err(FlowyError::record_not_found()); }
+    let lock = self.mutex_folder.load_full().ok_or_else(folder_not_init_error)?;
+    let folder = lock.read().await;
+    if folder.get_workspace_id() != Some(*workspace_id) { return Err(FlowyError::record_not_found()); }
+    let excluded = Self::get_view_ids_should_be_filtered(&folder);
+    let root = workspace_id.to_string();
+    let mut current = view_id.to_owned();
+    let mut visited = HashSet::new();
+    let mut is_target = true;
+    loop {
+      if current == root {
+        if is_target { return Err(FlowyError::record_not_found()); }
+        break;
+      }
+      if !visited.insert(current.clone()) || excluded.iter().any(|id| id.as_str() == current.as_str()) {
+        return Err(FlowyError::record_not_found());
+      }
+      let view = folder.get_view(&current).ok_or_else(FlowyError::record_not_found)?;
+      if is_target && !matches!(view.layout, ViewLayout::Grid | ViewLayout::Board | ViewLayout::Calendar) {
+        return Err(FlowyError::record_not_found());
+      }
+      if view.is_locked.unwrap_or(false) { return Err(FlowyError::view_is_locked()); }
+      if view.parent_view_id.is_empty() { return Err(FlowyError::record_not_found()); }
+      current.clone_from(&view.parent_view_id);
+      is_target = false;
+    }
+    drop(folder);
+    if self.user.workspace_id()? != *workspace_id { return Err(FlowyError::record_not_found()); }
+    Ok(())
+  }
+
   /// Confirms that a local document is visible and unlocked before restoring
   /// one of its locally stored snapshots.
   pub async fn ensure_local_document_snapshot_restore_access(

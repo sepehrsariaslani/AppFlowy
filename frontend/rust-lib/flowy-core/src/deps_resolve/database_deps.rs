@@ -2,6 +2,11 @@ use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use collab_integrate::CollabKVDB;
 use flowy_ai::ai_manager::AIManager;
 use flowy_database2::{DatabaseManager, DatabaseUser};
+use flowy_database2::automation::LocalAutomationScope;
+use crate::server_layer::ServerProvider;
+use flowy_folder::manager::FolderManager;
+use flowy_user_pub::entities::{AuthType, WorkspaceType};
+use std::path::PathBuf;
 use flowy_database_pub::cloud::{
   DatabaseAIService, DatabaseCloudService, SummaryRowContent, TranslateRowContent,
   TranslateRowResponse,
@@ -24,8 +29,11 @@ impl DatabaseDepsResolver {
     cloud_service: Arc<dyn DatabaseCloudService>,
     ai_service: Arc<dyn DatabaseAIService>,
     ai_manager: Arc<AIManager>,
+    folder_manager: Weak<FolderManager>,
+    server_provider: Weak<ServerProvider>,
+    storage_root: PathBuf,
   ) -> Arc<DatabaseManager> {
-    let user = Arc::new(DatabaseUserImpl(authenticate_user));
+    let user = Arc::new(DatabaseUserImpl { authenticate_user, folder_manager, server_provider, storage_root });
     Arc::new(DatabaseManager::new(
       user,
       task_scheduler,
@@ -102,17 +110,23 @@ impl DatabaseAIService for DatabaseAIServiceMiddleware {
   }
 }
 
-struct DatabaseUserImpl(Weak<AuthenticateUser>);
+struct DatabaseUserImpl {
+  authenticate_user: Weak<AuthenticateUser>,
+  folder_manager: Weak<FolderManager>,
+  server_provider: Weak<ServerProvider>,
+  storage_root: PathBuf,
+}
 impl DatabaseUserImpl {
   fn upgrade_user(&self) -> Result<Arc<AuthenticateUser>, FlowyError> {
     let user = self
-      .0
+      .authenticate_user
       .upgrade()
       .ok_or(FlowyError::internal().with_context("Unexpected error: UserSession is None"))?;
     Ok(user)
   }
 }
 
+#[async_trait]
 impl DatabaseUser for DatabaseUserImpl {
   fn user_id(&self) -> Result<i64, FlowyError> {
     self.upgrade_user()?.user_id()
@@ -128,5 +142,25 @@ impl DatabaseUser for DatabaseUserImpl {
 
   fn workspace_database_object_id(&self) -> Result<Uuid, FlowyError> {
     self.upgrade_user()?.workspace_database_object_id()
+  }
+
+  async fn authorize_local_automation(&self, scope: &LocalAutomationScope) -> Result<PathBuf, FlowyError> {
+    let user = self.upgrade_user()?;
+    let provider = self.server_provider.upgrade().ok_or_else(FlowyError::ref_drop)?;
+    let workspace = user.get_active_user_workspace()?;
+    let workspace_id = user.workspace_id()?;
+    if !scope.valid() || workspace.workspace_type != WorkspaceType::Local
+      || provider.get_auth_type() != AuthType::Local
+      || workspace.id != scope.workspace_id || workspace_id.to_string() != scope.workspace_id
+      || user.user_id()?.to_string() != scope.owner_id {
+      return Err(FlowyError::not_support().with_context("Local automation authorization denied"));
+    }
+    let folder = self.folder_manager.upgrade().ok_or_else(FlowyError::ref_drop)?;
+    folder.ensure_local_database_automation_access(&workspace_id, &scope.view_id).await?;
+    if user.workspace_id()? != workspace_id || user.user_id()?.to_string() != scope.owner_id
+      || user.workspace_type()? != WorkspaceType::Local || provider.get_auth_type() != AuthType::Local {
+      return Err(FlowyError::not_support().with_context("Local automation authorization denied"));
+    }
+    Ok(self.storage_root.clone())
   }
 }

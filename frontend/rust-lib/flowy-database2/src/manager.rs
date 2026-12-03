@@ -45,11 +45,18 @@ use crate::services::share::csv::{CSVFormat, CSVImporter, ImportResult};
 use tokio::sync::RwLock as TokioRwLock;
 use uuid::Uuid;
 
+#[async_trait]
 pub trait DatabaseUser: Send + Sync {
   fn user_id(&self) -> Result<i64, FlowyError>;
   fn collab_db(&self, uid: i64) -> Result<Weak<CollabKVDB>, FlowyError>;
   fn workspace_id(&self) -> Result<Uuid, FlowyError>;
   fn workspace_database_object_id(&self) -> Result<Uuid, FlowyError>;
+
+  /// Trusted native access gate. Other implementations deny by default.
+  async fn authorize_local_automation(&self, _scope: &crate::automation::LocalAutomationScope)
+    -> FlowyResult<std::path::PathBuf> {
+    Err(FlowyError::not_support())
+  }
 }
 
 pub(crate) type DatabaseEditorMap = HashMap<String, Arc<DatabaseEditor>>;
@@ -62,6 +69,7 @@ pub struct DatabaseManager {
   collab_builder: Weak<AppFlowyCollabBuilder>,
   cloud_service: Arc<dyn DatabaseCloudService>,
   ai_service: Arc<dyn DatabaseAIService>,
+  automation_rule_gate: Mutex<()>,
 }
 
 impl Drop for DatabaseManager {
@@ -71,6 +79,261 @@ impl Drop for DatabaseManager {
 }
 
 impl DatabaseManager {
+  pub(crate) async fn run_local_automation(
+    &self, input: &str,
+  ) -> FlowyResult<crate::automation::RunRecord> {
+    let definition = crate::automation::LocalAutomationDefinition::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    self.execute_local_automation(definition).await
+  }
+
+  async fn execute_local_automation(
+    &self, definition: crate::automation::LocalAutomationDefinition,
+  ) -> FlowyResult<crate::automation::RunRecord> {
+    use crate::automation::{ClaimResult, Journal, RunRecord, RunStatus};
+    let root = self.user.authorize_local_automation(&definition.scope).await?;
+    let database_id = self.get_database_id_with_view_id(&definition.scope.view_id).await?;
+    if database_id != definition.scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&database_id).await?;
+    if !editor.database.read().await.contains_row(
+      &definition.scope.view_id, &RowId::from(definition.scope.row_id.clone()),
+    ) {
+      return Err(FlowyError::record_not_found());
+    }
+    let journal = Journal::new(&root, definition.scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    let claim_journal = journal.clone();
+    let claim_definition = definition.clone();
+    let claimed = tokio::task::spawn_blocking(move || claim_journal.claim(&claim_definition)).await;
+    let created_at = match claimed {
+      Ok(Ok(ClaimResult::Claimed(timestamp))) => timestamp,
+      Ok(Ok(ClaimResult::Existing(record))) => {
+        // Do not expose a history record if the active account changed.
+        self.user.authorize_local_automation(&definition.scope).await?;
+        if !editor.database.read().await.contains_row(
+          &definition.scope.view_id, &RowId::from(definition.scope.row_id.clone()),
+        ) {
+          return Err(FlowyError::record_not_found());
+        }
+        return Ok(record);
+      },
+      _ => return Ok(RunRecord::new(definition.run_id, RunStatus::StorageError, 0)),
+    };
+    // Never dispatch twice, including after an unknown result. Native editor
+    // verifies scope, current fields and condition again before its write.
+    let mut status = editor.apply_local_automation(&definition).await;
+    let run_id = definition.run_id.clone();
+    let finished = tokio::task::spawn_blocking(move || journal.finish(&run_id, status)).await;
+    if !matches!(finished, Ok(Ok(()))) { status = RunStatus::Uncertain; }
+    self.user.authorize_local_automation(&definition.scope).await?;
+    let mut record = RunRecord::new(definition.run_id, status, created_at);
+    record.source_rule = definition.source_rule;
+    Ok(record)
+  }
+
+  async fn authorized_rule_store(
+    &self, scope: &crate::automation::LocalAutomationScope,
+  ) -> FlowyResult<(crate::automation_rules::RuleStore, Arc<DatabaseEditor>)> {
+    let root = self.user.authorize_local_automation(scope).await?;
+    if self.get_database_id_with_view_id(&scope.view_id).await? != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&scope.database_id).await?;
+    if !editor.database.read().await.contains_row(&scope.view_id, &RowId::from(scope.row_id.clone())) {
+      return Err(FlowyError::record_not_found());
+    }
+    let store = crate::automation_rules::RuleStore::new(&root, scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation rule storage unavailable"))?;
+    Ok((store, editor))
+  }
+
+  pub(crate) async fn save_local_automation_rule(&self, input: &str) -> FlowyResult<String> {
+    use crate::automation::{AutomationAction, AutomationCondition, AutomationTrigger};
+    let rule = crate::automation_rules::SavedAutomationRule::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, editor) = self.authorized_rule_store(&rule.scope).await?;
+    if rule.enabled {
+      let db = editor.database.read().await;
+      let valid = rule.conditions.iter().all(|condition| {
+        match condition {
+          AutomationCondition::Always => true,
+          AutomationCondition::CheckboxEquals { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+          AutomationCondition::TextIsEmpty { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::RichText),
+          AutomationCondition::NumberCompare { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Number),
+        }
+      }) && rule.actions.iter().all(|action| {
+        let (field_id, expected_type) = match action {
+          AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
+          AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+          AutomationAction::SetNumber { field_id, .. } => (field_id, FieldType::Number),
+        };
+        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == expected_type)
+      });
+      let trigger_valid = match &rule.trigger {
+        AutomationTrigger::Manual => true,
+        AutomationTrigger::CheckboxChanged { field_id, .. } | AutomationTrigger::CheckboxToggled { field_id } =>
+          db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+        AutomationTrigger::TextChanged { field_id } =>
+          db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::RichText),
+      };
+      if !valid || !trigger_valid { return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams)); }
+    }
+    self.user.authorize_local_automation(&rule.scope).await?;
+    let scope = rule.scope.clone();
+    let saved = tokio::task::spawn_blocking(move || store.save(rule)).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rule save not confirmed"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rule save not confirmed"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    serde_json::to_string(&saved).map_err(|_| FlowyError::internal())
+  }
+
+  pub(crate) async fn list_local_automation_rules(&self, input: &str) -> FlowyResult<String> {
+    let scope = crate::automation::LocalAutomationScope::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = self.authorized_rule_store(&scope).await?;
+    let rules = tokio::task::spawn_blocking(move || store.list()).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rules unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rules unavailable"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    serde_json::to_string(&rules).map_err(|_| FlowyError::internal())
+  }
+
+  pub(crate) async fn run_saved_local_automation(&self, input: &str)
+    -> FlowyResult<crate::automation::RunRecord> {
+    let request = crate::automation_rules::SavedRuleRun::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = self.authorized_rule_store(&request.scope).await?;
+    let rule_id = request.rule_id;
+    let rule = tokio::task::spawn_blocking(move || store.get(&rule_id)).await
+      .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation rule unavailable"))?
+      .ok_or_else(FlowyError::record_not_found)?;
+    if rule.revision != request.revision || rule.trigger != crate::automation::AutomationTrigger::Manual {
+      return Err(FlowyError::from(flowy_error::ErrorCode::InvalidParams));
+    }
+    let definition = rule.definition(request.run_id)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    self.execute_local_automation(definition).await
+  }
+
+  /// Preserve the normal editor path except when an enabled rule explicitly
+  /// listens to this property in this local row/view. Automatic writes use a
+  /// separate native path and never recursively dispatch direct-edit triggers.
+  /// This is foreground delivery, not a durable event outbox.
+  pub(crate) async fn update_cell_with_local_automation(
+    &self, view_id: &str, row_id: &str, field_id: &str, changeset: String,
+  ) -> FlowyResult<()> {
+    use crate::automation::{AutomationTrigger, LocalAutomationScope, RunStatus};
+    let database_id = self.get_database_id_with_view_id(view_id).await?;
+    let editor = self.get_or_init_database_editor(&database_id).await?;
+    let row = RowId::from(row_id.to_owned());
+    let ordinary = || editor.update_cell_with_changeset(
+      view_id, &row, field_id, BoxAny::new(changeset.clone()));
+    // Limit automatic execution to supported direct edits. The text itself
+    // remains in the cell editor and is never part of a run definition.
+    let Some(field) = editor.get_field(field_id).await else { return ordinary().await; };
+    let field_type = FieldType::from(field.field_type);
+    let supported = match field_type {
+      FieldType::Checkbox => matches!(changeset.as_str(), "Yes" | "No"),
+      FieldType::RichText => true,
+      _ => false,
+    };
+    if !supported { return ordinary().await; }
+    let (Ok(uid), Ok(workspace)) = (self.user.user_id(), self.user.workspace_id()) else {
+      return ordinary().await;
+    };
+    let scope = LocalAutomationScope {
+      owner_id: uid.to_string(), workspace_id: workspace.to_string(),
+      database_id, view_id: view_id.to_owned(), row_id: row_id.to_owned(),
+    };
+    if !scope.valid() { return ordinary().await; }
+    // Never block ordinary edits on unsupported local automation access.
+    if self.user.authorize_local_automation(&scope).await.is_err() { return ordinary().await; }
+    let _gate = self.automation_rule_gate.lock().await;
+    let (store, _) = match self.authorized_rule_store(&scope).await {
+      Ok(pair) => pair,
+      Err(_) => return ordinary().await,
+    };
+    let rules = match tokio::task::spawn_blocking(move || store.list()).await {
+      Ok(Ok(rules)) => rules,
+      _ => {
+        tracing::warn!("Local automation rule lookup failed; direct edit proceeds without triggers");
+        return ordinary().await;
+      },
+    };
+    let candidates: Vec<_> = rules.into_iter().filter(|rule| {
+      rule.enabled && match &rule.trigger {
+        AutomationTrigger::CheckboxChanged { field_id: target, .. }
+        | AutomationTrigger::CheckboxToggled { field_id: target } =>
+          field_type == FieldType::Checkbox && target == field_id,
+        AutomationTrigger::TextChanged { field_id: target } =>
+          field_type == FieldType::RichText && target == field_id,
+        AutomationTrigger::Manual => false,
+      }
+    }).collect();
+    if candidates.is_empty() { return ordinary().await; }
+
+    let (transition, text_changed) = match field_type {
+      FieldType::Checkbox => (
+        editor.apply_direct_checkbox_edit(&scope, field_id, changeset == "Yes").await?,
+        false,
+      ),
+      FieldType::RichText => (
+        None,
+        editor.apply_direct_text_edit(&scope, field_id, &changeset).await?,
+      ),
+      _ => return ordinary().await,
+    };
+    if transition.is_none() && !text_changed { return Ok(()); }
+    // Sequential in a stable order; later rules see previous rule effects.
+    // The original edit succeeded even if a rule fails. Never retry that edit.
+    for rule in candidates {
+      let matches = match transition {
+        Some((before, after)) => rule.trigger.matches_direct_edit(field_id, before, after),
+        None => rule.trigger.matches_text_edit(field_id, text_changed),
+      };
+      if !matches { continue; }
+      let Some(definition) = rule.definition(Uuid::new_v4().to_string()) else { continue; };
+      match self.execute_local_automation(definition).await {
+        Ok(record) if record.status != RunStatus::StorageError => {},
+        _ => tracing::warn!("Direct-edit automation run could not be recorded or confirmed"),
+      }
+    }
+    Ok(())
+  }
+
+  pub(crate) async fn list_local_automation_runs(
+    &self, input: &str,
+  ) -> FlowyResult<Vec<crate::automation::RunRecord>> {
+    use crate::automation::{Journal, LocalAutomationScope};
+    let scope = LocalAutomationScope::parse(input)
+      .ok_or_else(|| FlowyError::from(flowy_error::ErrorCode::InvalidParams))?;
+    let root = self.user.authorize_local_automation(&scope).await?;
+    if self.get_database_id_with_view_id(&scope.view_id).await? != scope.database_id {
+      return Err(FlowyError::record_not_found());
+    }
+    let editor = self.get_or_init_database_editor(&scope.database_id).await?;
+    if !editor.database.read().await.contains_row(&scope.view_id, &RowId::from(scope.row_id.clone())) {
+      return Err(FlowyError::record_not_found());
+    }
+    let journal = Journal::new(&root, scope.clone())
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    let records = tokio::task::spawn_blocking(move || journal.history()).await
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?
+      .map_err(|_| FlowyError::internal().with_context("Automation journal unavailable"))?;
+    self.user.authorize_local_automation(&scope).await?;
+    Ok(records)
+  }
+
   pub fn new(
     database_user: Arc<dyn DatabaseUser>,
     task_scheduler: Arc<TokioRwLock<TaskDispatcher>>,
@@ -87,6 +350,7 @@ impl DatabaseManager {
       collab_builder,
       cloud_service,
       ai_service,
+      automation_rule_gate: Mutex::new(()),
     }
   }
 
