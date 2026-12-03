@@ -432,7 +432,8 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       await showDialog<void>(
         context: context,
         builder: (_) => LocalAgentPipelineDialog(agents: agents,
-          workspaceId: widget.workspaceId, stillValid: () => _skillScopeMatches(scope)),
+          workspaceId: widget.workspaceId, accountId: scope.accountId,
+          stillValid: () => _skillScopeMatches(scope)),
       );
     } catch (_) {
       if (mounted) _setStatus('agentPipeline.changed');
@@ -1082,7 +1083,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         }
       }
       if (skill != null && skillScope != null) {
-        final fresh = await _skillService(skillScope).read(skill.id);
+        LocalAgentSkillSnapshot fresh;
+        try {
+          fresh = await _skillService(skillScope).read(skill.id);
+        } catch (_) {
+          _finishRunBeforeRequest('agentSkill.changed');
+          return;
+        }
         if (!skill.matches(fresh) || !_skillScopeMatches(skillScope) || cancellation.isCancelled ||
             (includeDocument && (!_hasOpenDocument() || _currentDocumentText() != documentText))) {
           _finishRunBeforeRequest('agentSkill.changed');

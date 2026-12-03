@@ -1,4 +1,7 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/user/application/user_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
+import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_pipeline.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -8,10 +11,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 class LocalAgentPipelineDialog extends StatefulWidget {
   const LocalAgentPipelineDialog({
-    super.key, required this.agents, required this.workspaceId, required this.stillValid,
+    super.key, required this.agents, required this.workspaceId, required this.accountId, required this.stillValid,
   });
   final List<LocalAgentDefinition> agents;
   final String workspaceId;
+  final String accountId;
   final bool Function() stillValid;
 
   @override
@@ -73,7 +77,13 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
         stillAuthorized: () async {
           if (!_valid || cancellation.isCancelled) return false;
           final current = await const LocalAgentDefinitionStore().load(widget.workspaceId);
-          return _valid && !cancellation.isCancelled && pipelineDefinitionsCurrent(stages, current);
+          final user = (await UserBackendService.getCurrentUserProfile()).toNullable();
+          final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
+          return _valid && !cancellation.isCancelled &&
+              user?.id.toString() == widget.accountId &&
+              user?.workspaceType == WorkspaceTypePB.LocalW &&
+              workspace?.id == widget.workspaceId &&
+              pipelineDefinitionsCurrent(stages, current);
         },
       );
       if (!_valid) return;
