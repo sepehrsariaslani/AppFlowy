@@ -1340,6 +1340,13 @@ impl DatabaseEditor {
             let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
             results.push(actual == *checked);
           },
+          AutomationCondition::TextIsEmpty { field_id, empty } => {
+            let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if FieldType::from(field.field_type) != FieldType::RichText { return RunStatus::Rejected; }
+            let cell = database.get_cell(field_id, &row_id).await.cell;
+            let actual_empty = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default().is_empty();
+            results.push(actual_empty == *empty);
+          },
         }
       }
       let condition_met = match definition.condition_mode {
@@ -1348,20 +1355,35 @@ impl DatabaseEditor {
       };
       let mut changes = Vec::new();
       for action in definition.actions() {
-        let AutomationAction::SetCheckbox { field_id, checked } = action;
+        let (field_id, expected_type) = match action {
+          AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
+          AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+        };
         let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
-        if FieldType::from(field.field_type) != FieldType::Checkbox { return RunStatus::Rejected; }
+        if FieldType::from(field.field_type) != expected_type { return RunStatus::Rejected; }
+        if TypeOptionCellExt::new(&field, Some(self.cell_cache.clone())).get_type_option_cell_data_handler().is_none() {
+          return RunStatus::Rejected;
+        }
         let cell = database.get_cell(field_id, &row_id).await.cell;
-        let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
-        if actual == *checked { continue; }
-        let changeset = if *checked { "Yes" } else { "No" };
+        let changeset = match action {
+          AutomationAction::SetCheckbox { checked, .. } => {
+            let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
+            if actual == *checked { continue; }
+            if *checked { "Yes".to_owned() } else { "No".to_owned() }
+          },
+          AutomationAction::SetText { text, .. } => {
+            let actual = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default();
+            if actual == *text { continue; }
+            text.clone()
+          },
+        };
         let new_cell = match apply_cell_changeset(
-          BoxAny::new(changeset.to_owned()), cell, &field, Some(self.cell_cache.clone()),
+          BoxAny::new(changeset), cell, &field, Some(self.cell_cache.clone()),
         ) {
           Ok(cell) => cell,
           Err(_) => return RunStatus::Rejected,
         };
-        changes.push((field_id.clone(), *checked, new_cell));
+        changes.push((field_id.clone(), (*action).clone(), new_cell));
       }
       if !condition_met { return RunStatus::ConditionNotMet; }
       if changes.is_empty() { return RunStatus::NoChange; }
@@ -1370,18 +1392,24 @@ impl DatabaseEditor {
         || self.user.workspace_id().ok().map(|id| id.to_string()).as_ref() != Some(&scope.workspace_id) {
         return RunStatus::Denied;
       }
-      let expected: Vec<_> = changes.iter().map(|(id, checked, _)| (id.clone(), *checked)).collect();
+      let expected: Vec<_> = changes.iter().map(|(id, action, _)| (id.clone(), action.clone())).collect();
       database.update_row(row_id.clone(), |row_update| {
         row_update.set_last_modified(timestamp()).update_cells(|cells| {
           for (id, _, cell) in changes { cells.insert(&id, cell); }
         });
       }).await;
       let mut status = RunStatus::Accepted;
-      for (id, checked) in &expected {
+      for (id, action) in &expected {
         let readback = database.get_cell(id, &row_id).await.cell;
-        if !readback.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked == *checked) {
-          status = RunStatus::Uncertain;
-        }
+        let matches = readback.as_ref().is_some_and(|cell| match action {
+          AutomationAction::SetCheckbox { checked, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::Checkbox)
+              && CheckboxCellDataPB::from(cell).is_checked == *checked,
+          AutomationAction::SetText { text, .. } =>
+            collab_database::rows::get_field_type_from_cell::<FieldType>(cell) == Some(FieldType::RichText)
+              && StringCellData::from(cell).0 == *text,
+        });
+        if !matches { status = RunStatus::Uncertain; }
       }
       (old_row, status, expected.into_iter().map(|(id, _)| id).collect::<Vec<_>>())
     };

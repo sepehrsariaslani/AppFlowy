@@ -85,12 +85,15 @@ pub enum AutomationCondition {
   /// Explicit unconditional execution; never infer it from missing conditions.
   Always,
   CheckboxEquals { field_id: String, checked: bool },
+  TextIsEmpty { field_id: String, empty: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum AutomationAction {
   SetCheckbox { field_id: String, checked: bool },
+  /// Explicit configured literal, not a snapshot of cell contents.
+  SetText { field_id: String, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,14 +124,23 @@ pub(crate) fn valid_steps<'a>(
         if unconditional || !condition_ids.is_empty() { return false; }
         unconditional = true;
       },
-      AutomationCondition::CheckboxEquals { field_id, .. } => {
+      AutomationCondition::CheckboxEquals { field_id, .. }
+      | AutomationCondition::TextIsEmpty { field_id, .. } => {
         if unconditional || !field_id_valid(field_id) || !condition_ids.insert(field_id.as_str())
           || condition_ids.len() > MAX_STEPS { return false; }
       },
     }
   }
   for action in actions {
-    let AutomationAction::SetCheckbox { field_id, .. } = action;
+    let field_id = match action {
+      AutomationAction::SetCheckbox { field_id, .. } => field_id,
+      AutomationAction::SetText { field_id, text } => {
+        if text.len() > 256 || text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+          return false;
+        }
+        field_id
+      },
+    };
     if !field_id_valid(field_id) || !action_ids.insert(field_id.as_str())
       || action_ids.len() > MAX_STEPS { return false; }
   }
@@ -177,7 +189,8 @@ impl LocalAutomationDefinition {
       VERSION => self.additional_conditions.is_empty()
         && self.additional_actions.is_empty() && self.condition_mode == ConditionMode::All
         && self.source_rule.is_none() && self.trigger == AutomationTrigger::Manual
-        && self.condition != AutomationCondition::Always,
+        && matches!(&self.condition, AutomationCondition::CheckboxEquals { .. })
+        && matches!(&self.action, AutomationAction::SetCheckbox { .. }),
       PLAN_VERSION => self.source_rule.as_ref().map_or(
         self.trigger == AutomationTrigger::Manual,
         |origin| canonical_uuid(&origin.rule_id) && origin.revision > 0),
@@ -442,6 +455,23 @@ mod tests {
     definition.source_rule = Some(RuleOrigin { rule_id: id(20), revision: 1 });
     assert!(definition.valid());
     assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_none());
+  }
+
+  #[test]
+  fn text_operations_are_explicit_bounded_and_v2_only() {
+    let mut definition = rule();
+    definition.condition = AutomationCondition::TextIsEmpty { field_id: "text1".into(), empty: true };
+    definition.action = AutomationAction::SetText { field_id: "text2".into(), text: "سلام".into() };
+    assert!(!definition.valid());
+    definition.version = 2;
+    assert!(LocalAutomationDefinition::parse(&serde_json::to_string(&definition).unwrap()).is_some());
+    definition.additional_actions = vec![AutomationAction::SetCheckbox { field_id: "text2".into(), checked: true }];
+    assert!(!definition.valid());
+    definition.additional_actions.clear();
+    definition.action = AutomationAction::SetText { field_id: "text2".into(), text: "x".repeat(257) };
+    assert!(!definition.valid());
+    definition.action = AutomationAction::SetText { field_id: "text2".into(), text: String::new() };
+    assert!(definition.valid());
   }
 
   #[test]

@@ -292,3 +292,44 @@ async fn automation_text_and_checkbox_toggle_triggers_use_direct_edit_only() {
   assert!(checked(&test, &scope, &target).await);
   assert_eq!(history(&test, &scope).await.len(), 4);
 }
+
+async fn text_value(test: &DatabaseEditorTest, scope: &Value, id: &str) -> String {
+  let cell = test.sdk.get_cell(&test.view_id, row_id(scope), id).await;
+  String::from_utf8(cell.data.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn automation_text_conditions_and_actions_are_preflighted_and_not_replayed() {
+  let test = DatabaseEditorTest::new_grid().await;
+  let scope = scope(&test).await;
+  let text = test.sdk.create_field(&test.view_id, FieldType::RichText).await.id;
+  let target = test.sdk.create_field(&test.view_id, FieldType::RichText).await.id;
+  let checkbox = test.sdk.create_field(&test.view_id, FieldType::Checkbox).await.id;
+  edit_text(&test, &scope, &text, "").await;
+  edit_text(&test, &scope, &target, "old").await;
+  edit(&test, &scope, &checkbox, false).await;
+  let cond = json!({"kind":"text_is_empty","field_id":text,"empty":true});
+  let act = json!({"kind":"set_text","field_id":target,"text":"آماده"});
+  let mut plan = manual(&scope, cond.clone(), act.clone());
+  plan["additional_actions"] = json!([action(&checkbox,true)]);
+  assert_eq!(run(&test, &plan).await.unwrap().status, "accepted");
+  assert_eq!(text_value(&test, &scope, &target).await, "آماده");
+  assert!(checked(&test, &scope, &checkbox).await);
+  edit_text(&test, &scope, &target, "changed later").await;
+  assert!(run(&test, &plan).await.unwrap().duplicate);
+  assert_eq!(text_value(&test, &scope, &target).await, "changed later");
+  let mut invalid = manual(&scope, cond.clone(), act.clone());
+  invalid["additional_actions"] = json!([{"kind":"set_text","field_id":checkbox,"text":"wrong type"}]);
+  assert_eq!(run(&test, &invalid).await.unwrap().status, "rejected");
+  assert_eq!(text_value(&test, &scope, &target).await, "changed later");
+  edit_text(&test, &scope, &text, "not empty").await;
+  let skipped = manual(&scope, cond.clone(), act);
+  assert_eq!(run(&test, &skipped).await.unwrap().status, "condition_not_met");
+  let clear = manual(&scope, json!({"kind":"text_is_empty","field_id":text,"empty":false}),
+    json!({"kind":"set_text","field_id":target,"text":""}));
+  assert_eq!(run(&test, &clear).await.unwrap().status, "accepted");
+  assert_eq!(text_value(&test, &scope, &target).await, "");
+  let mut noop = clear;
+  noop["run_id"] = json!(Uuid::new_v4().to_string());
+  assert_eq!(run(&test, &noop).await.unwrap().status, "no_change");
+}

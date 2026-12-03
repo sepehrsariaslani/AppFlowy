@@ -34,7 +34,7 @@ API webhooks,A,غایب از این checkout,مدیریت subscription و delive
 Archive pages,A,ناتمام یا فقط بخشی,آرشیو مستقل از Trash برای LocalW دسکتاپ با marker پایدار در backend metadata و بازیابی بدون حذف؛ Cloud/mobile و sync/visibility سراسری باز است. refresh رویدادی و تست index عمیق اضافه شد؛ اجرا نشده. آرشیو local موبایل و دسکتاپ با بازیابی؛ Cloud/native و QA باز. فرمان آرشیو و بازیابی داخل سند موبایل، پاسخ واقعی UpdateView؛ QA باز.
 Asana importer,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Audit log,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Automation conditions,A,ناتمام یا فقط بخشی,AND/OR یا حالت صریح بدون شرط اضافی با حداکثر ۸ شرط Checkbox در موتور Rust و builder Flutter محلی؛ انواع دیگر و codegen و QA بازند.
+Automation conditions,A,ناتمام یا فقط بخشی,AND/OR یا حالت صریح بدون شرط اضافی با حداکثر ۸ شرط Checkbox یا خالی/غیرخالی RichText در موتور Rust و builder Flutter محلی؛ انواع دیگر و codegen و QA بازند.
 Availability sharing,A,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Backlinks,B,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Backups,B,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -86,7 +86,7 @@ Dashboard widgets,D,ناتمام یا فقط بخشی,حداکثر ۸ کارت �
 Data loss prevention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data residency,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Data retention,D,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Database automations,D,ناتمام یا فقط بخشی,قواعد محلی ذخیره‌شده نسخه‌دار و چندشرط/action Checkbox؛ native direct Checkbox (جهت مشخص یا هر تغییر) و RichText edit trigger بدون recursion و UI تأیید enable و disable؛ delivery پایدار و scheduler و Cloud/Web و QA بازند.
+Database automations,D,ناتمام یا فقط بخشی,قواعد محلی ذخیره‌شده نسخه‌دار و چندشرط/action Checkbox و RichText؛ native direct Checkbox (جهت مشخص یا هر تغییر) و RichText edit trigger بدون recursion و UI تأیید enable و disable؛ delivery پایدار و scheduler و Cloud/Web و QA بازند.
 Database events,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Database export to CSV,D,موجود/معادل در کد,گزینهٔ CSV در Share از export backend استفاده می‌کند؛ runtime/QA پلتفرم هنوز لازم است.
 Database performance optimization,D,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.

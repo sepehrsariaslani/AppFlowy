@@ -163,10 +163,15 @@ impl DatabaseManager {
           AutomationCondition::Always => true,
           AutomationCondition::CheckboxEquals { field_id, .. } =>
             db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox),
+          AutomationCondition::TextIsEmpty { field_id, .. } =>
+            db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::RichText),
         }
       }) && rule.actions.iter().all(|action| {
-        let AutomationAction::SetCheckbox { field_id, .. } = action;
-        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == FieldType::Checkbox)
+        let (field_id, expected_type) = match action {
+          AutomationAction::SetCheckbox { field_id, .. } => (field_id, FieldType::Checkbox),
+          AutomationAction::SetText { field_id, .. } => (field_id, FieldType::RichText),
+        };
+        db.get_field(field_id).is_some_and(|field| FieldType::from(field.field_type) == expected_type)
       });
       let trigger_valid = match &rule.trigger {
         AutomationTrigger::Manual => true,

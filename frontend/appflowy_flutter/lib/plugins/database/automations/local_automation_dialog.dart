@@ -90,22 +90,38 @@ class _LocalAutomationButtonState extends State<LocalAutomationButton> {
 }
 
 class _Step {
-  const _Step(this.fieldId, this.checked);
+  const _Step(this.fieldId, this.checked, {this.isText = false, this.text = ''});
   final String? fieldId;
   final bool checked;
+  final bool isText;
+  final String text;
+  FieldType get fieldType => isText ? FieldType.RichText : FieldType.Checkbox;
 
-  Map<String, Object> json(String kind) => {
-        'kind': kind,
-        'field_id': fieldId!,
-        'checked': checked,
-      };
+  Map<String, Object> json(String kind) => isText
+      ? kind == 'checkbox_equals'
+          ? {'kind': 'text_is_empty', 'field_id': fieldId!, 'empty': checked}
+          : {'kind': 'set_text', 'field_id': fieldId!, 'text': text}
+      : {'kind': kind, 'field_id': fieldId!, 'checked': checked};
 
   factory _Step.fromJson(Object? value, String kind) {
     final json = value as Map<String, dynamic>;
-    if (json['kind'] != kind || json['field_id'] is! String ||
-        json['checked'] is! bool) throw const FormatException();
-    return _Step(json['field_id'] as String, json['checked'] as bool);
+    if (json['field_id'] is! String || json.length != 3) throw const FormatException();
+    final id = json['field_id'] as String;
+    if (json['kind'] == kind && json['checked'] is bool) {
+      return _Step(id, json['checked'] as bool);
+    }
+    if (kind == 'checkbox_equals' && json['kind'] == 'text_is_empty' && json['empty'] is bool) {
+      return _Step(id, json['empty'] as bool, isText: true);
+    }
+    if (kind == 'set_checkbox' && json['kind'] == 'set_text' && json['text'] is String &&
+        _validText(json['text'] as String)) {
+      return _Step(id, true, isText: true, text: json['text'] as String);
+    }
+    throw const FormatException();
   }
+
+  static bool _validText(String value) => utf8.encode(value).length <= 256 &&
+      !value.runes.any((r) => (r < 32 && r != 9 && r != 10) || (r >= 127 && r <= 159));
 }
 
 class _Rule {
@@ -189,7 +205,6 @@ class _Prepared {
   const _Prepared(this.scope, this.fields, this.history, this.rules);
   final Map<String, String> scope;
   final List<FieldPB> fields;
-  Iterable<FieldPB> get checkboxFields => fields.where((field) => field.fieldType == FieldType.Checkbox);
   final List<LocalAutomationRunPB> history;
   final List<_Rule> rules;
 }
@@ -287,7 +302,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
 
   bool _sameSteps(List<_Step> a, List<_Step> b) =>
       a.length == b.length && List.generate(a.length, (i) =>
-        a[i].fieldId == b[i].fieldId && a[i].checked == b[i].checked,
+        a[i].fieldId == b[i].fieldId && a[i].checked == b[i].checked &&
+            a[i].isText == b[i].isText && a[i].text == b[i].text,
       ).every((value) => value);
 
   bool get _dirty {
@@ -301,11 +317,12 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
   }
 
   bool _valid(_Prepared data) {
-    final known = data.checkboxFields.map((field) => field.id).toSet();
     bool validList(List<_Step> steps) {
       final ids = steps.map((step) => step.fieldId).toList();
       return ids.isNotEmpty && ids.length <= 8 && ids.toSet().length == ids.length &&
-          ids.every((id) => id != null && known.contains(id));
+          steps.every((step) => data.fields.any((field) =>
+              field.id == step.fieldId && field.fieldType == step.fieldType) &&
+              (!step.isText || _Step._validText(step.text)));
     }
     return (_mode == 'always' ? _conditions.isEmpty : validList(_conditions)) && validList(_actions) &&
         (!_automatic || _triggerFields(data).any((field) => field.id == _triggerStep.fieldId));
@@ -358,7 +375,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       return before != null && now != null &&
           before.fieldType == expected && now.fieldType == expected && now.name == before.name;
     }
-    return [..._conditions, ..._actions].every((step) => sameField(step.fieldId, FieldType.Checkbox)) &&
+    return [..._conditions, ..._actions].every((step) => sameField(step.fieldId, step.fieldType)) &&
         (!_automatic || sameField(_triggerStep.fieldId, _triggerFieldType));
   }
 
@@ -545,6 +562,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
 
   Widget _steps(_Prepared data, {required bool condition}) {
     final steps = condition ? _conditions : _actions;
+    bool matchesField(FieldPB field, _Step step) =>
+        field.id == step.fieldId && field.fieldType == step.fieldType;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -555,22 +574,26 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   key: ValueKey('$condition-$i-${steps[i].fieldId}'),
-                  value: data.checkboxFields.any((field) => field.id == steps[i].fieldId)
+                  value: data.fields.any((field) => matchesField(field, steps[i]))
                       ? steps[i].fieldId : null,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: (condition ? 'databaseAutomation.conditionField' :
                         'databaseAutomation.actionField').tr(),
                     errorText: steps[i].fieldId != null &&
-                            !data.checkboxFields.any((field) => field.id == steps[i].fieldId)
+                            !data.fields.any((field) => matchesField(field, steps[i]))
                         ? 'databaseAutomation.missingProperty'.tr() : null,
                   ),
-                  items: data.checkboxFields.map((field) => DropdownMenuItem(
+                  items: data.fields.map((field) => DropdownMenuItem(
                     value: field.id,
                     child: Text(field.name, overflow: TextOverflow.ellipsis),
                   )).toList(),
                   onChanged: _locked ? null : (id) => _changed(() {
-                    steps[i] = _Step(id, steps[i].checked);
+                    final field = data.fields.where((field) => field.id == id).firstOrNull;
+                    final isText = field?.fieldType == FieldType.RichText;
+                    if (steps[i].fieldId != id || steps[i].isText != isText) {
+                      steps[i] = _Step(id, true, isText: isText);
+                    }
                   }),
                 ),
               ),
@@ -582,14 +605,31 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               ),
             ],
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text('databaseAutomation.checked'.tr()),
-            value: steps[i].checked,
-            onChanged: _locked ? null : (value) => _changed(() {
-              steps[i] = _Step(steps[i].fieldId, value);
-            }),
-          ),
+          if (!condition && steps[i].isText) ...[
+            TextFormField(
+              key: ValueKey('text-$_draftId-$i-${steps[i].fieldId}'),
+              initialValue: steps[i].text,
+              enabled: !_locked,
+              maxLines: 3,
+              decoration: InputDecoration(
+                labelText: 'databaseAutomation.setText'.tr(),
+                helperText: 'databaseAutomation.textLiteralNote'.tr(),
+                helperMaxLines: 4,
+                errorText: _Step._validText(steps[i].text) ? null : 'databaseAutomation.textLimit'.tr(),
+              ),
+              onChanged: (value) => _changed(() {
+                steps[i] = _Step(steps[i].fieldId, true, isText: true, text: value);
+              }),
+            ),
+          ] else
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text((steps[i].isText ? 'databaseAutomation.textIsEmpty' : 'databaseAutomation.checked').tr()),
+              value: steps[i].checked,
+              onChanged: _locked ? null : (value) => _changed(() {
+                steps[i] = _Step(steps[i].fieldId, value, isText: steps[i].isText);
+              }),
+            ),
           const SizedBox(height: 4),
         ],
         Align(
@@ -701,7 +741,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               style: TextStyle(color: colors.onSurfaceVariant)),
         ],
         const SizedBox(height: 12),
-        if (data.checkboxFields.isEmpty)
+        if (data.fields.isEmpty)
           Text('databaseAutomation.noCheckbox'.tr()),
         Text('databaseAutomation.condition'.tr(), style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
