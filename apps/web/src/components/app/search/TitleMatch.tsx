@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { filterViews } from '@/components/_shared/outline/utils';
+import { searchOutlineTitles } from '@/components/app/search/title-search';
 import { useAppOutline } from '@/components/app/app.hooks';
 import ViewList from '@/components/app/search/ViewList';
 
@@ -17,14 +17,15 @@ function TitleMatch ({
 
   const views = useMemo(() => {
     if (!outline) return [];
-    return filterViews(outline, searchValue);
+    return searchOutlineTitles(outline, searchValue);
   }, [outline, searchValue]);
 
   return (
     <ViewList
       loading={false}
       views={views}
-      title={t('commandPalette.bestMatches')}
+      title={t('navigationSearch.title')}
+      query={searchValue}
       onClose={onClose}
     />
   );

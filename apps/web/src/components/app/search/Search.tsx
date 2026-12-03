@@ -20,6 +20,7 @@ import {
 } from '@/components/app/app.hooks';
 import RecentViews from '@/components/app/search/RecentViews';
 import ViewList from '@/components/app/search/ViewList';
+import TitleMatch from '@/components/app/search/TitleMatch';
 import { findAncestors } from '@/components/chat/lib/views';
 import { useAuthenticatedUserIdOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ export function Search() {
   const [open, setOpen] = useState<boolean>(false);
   const { t } = useTranslation();
   const [searchValue, setSearchValue] = useState<string>('');
+  const [searchMode, setSearchMode] = useState<'all' | 'title'>('all');
   const [queryStartedAt, setQueryStartedAt] = useState<number>();
   const [hasRecentTopics, setHasRecentTopics] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -56,6 +58,7 @@ export function Search() {
   const handleClose = useCallback(() => {
     setOpen(false);
     setSearchValue('');
+    setSearchMode('all');
     setSubmittedWorkspace(undefined);
     setComposing(false);
   }, []);
@@ -194,19 +197,19 @@ export function Search() {
       </Tooltip>
 
       <Dialog
-        disableRestoreFocus={true}
+        aria-label={t('navigationSearch.dialogLabel')}
         open={open}
         onClose={handleClose}
         classes={{
           container: 'items-start max-md:mt-auto max-md:items-center mt-[10%]',
-          paper: 'overflow-hidden min-w-[600px] w-[600px] max-w-[70vw]',
+          paper: 'overflow-hidden w-[600px] max-w-[calc(100vw-32px)] max-md:mx-4',
         }}
       >
         <form
           className='flex w-full gap-2 border-b border-line-default p-4'
           onSubmit={(event) => {
             event.preventDefault();
-            if (!composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
+            if (searchMode === 'all' && !composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
           }}
           onCompositionStart={() => {
             setComposing(true);
@@ -241,11 +244,11 @@ export function Search() {
               fullWidth={true}
               placeholder={t('searchLabel')}
             />
-            <span
-              style={{
-                visibility: searchValue ? 'visible' : 'hidden',
-              }}
-              className={'cursor-pointer rounded-full bg-fill-content-hover p-0.5 opacity-60 hover:opacity-100'}
+            <button
+              type='button'
+              aria-label={t('navigationSearch.clear')}
+              style={{ visibility: searchValue ? 'visible' : 'hidden' }}
+              className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-fill-content-hover focus-visible:ring-2 focus-visible:ring-border-primary'
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.preventDefault();
@@ -254,13 +257,30 @@ export function Search() {
               }}
             >
               <CloseIcon className={'h-3 w-3'} />
-            </span>
-            <Button type='submit' size='sm' disabled={!searchValue.trim() || composing}>
+            </button>
+            <Button type='submit' size='sm' disabled={searchMode === 'title' || !searchValue.trim() || composing}>
               {t('button.search')}
             </Button>
           </div>
         </form>
-        {composing ? null : !searchValue.trim() ? (
+        <div className='flex flex-wrap items-center gap-2 border-b border-line-default px-4 py-2' role='group' aria-label={t('navigationSearch.mode')}>
+          {(['all', 'title'] as const).map((mode) => (
+            <Button key={mode} type='button' variant={searchMode === mode ? 'outline' : 'ghost'} size='sm'
+              aria-pressed={searchMode === mode} className='max-sm:min-h-11 focus-visible:ring-2 focus-visible:ring-border-primary'
+              onClick={() => {
+                setSubmittedWorkspace(undefined);
+                setSearchMode(mode);
+              }}>
+              {t(mode === 'all' ? 'navigationSearch.all' : 'navigationSearch.title')}
+            </Button>
+          ))}
+          {searchMode === 'title' && (
+            <span className='text-xs text-text-secondary'>{t('navigationSearch.loadedPagesHint')}</span>
+          )}
+        </div>
+        {composing ? null : searchMode === 'title' ? (
+          <TitleMatch key={JSON.stringify([accountId, currentWorkspaceId])} searchValue={searchValue} onClose={handleClose} />
+        ) : !searchValue.trim() ? (
           <>
             {open && aiEnabled && accountId && currentWorkspaceId && (
               <Suspense fallback={null}>

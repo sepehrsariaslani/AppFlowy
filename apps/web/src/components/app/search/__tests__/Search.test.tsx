@@ -94,7 +94,7 @@ jest.mock('@/components/app/search/RecentViews', () => ({
 
 jest.mock('@/components/app/search/ViewList', () => ({
   __esModule: true,
-  default: () => <div>Loading results</div>,
+  default: ({ views }: { views?: View[] }) => <div>{views ? views.map((view) => <span key={view.view_id}>{view.name}</span>) : 'Loading results'}</div>,
 }));
 
 jest.mock('@/components/chat/request', () => ({
@@ -161,6 +161,7 @@ describe('workspace search', () => {
     mockWorkspaceId = 'workspace-id';
     mockAIEnabled = true;
     mockAccountId = 'member-a';
+    mockOutline.length = 0;
     mockReadOverviews.mockReset().mockResolvedValue(preparedOverview('Release checklist'));
     const currentPage = {
       view_id: 'current-page-id',
@@ -244,6 +245,23 @@ describe('workspace search', () => {
     });
     expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('');
     expect(screen.queryByText('Ask AI')).toBeNull();
+  });
+
+  it('switches to Persian title-only search without submitting content or AI', async () => {
+    mockOutline.push({
+      view_id: 'title-page', name: 'كتاب‌های من', icon: null, layout: 0,
+      extra: null, children: [], is_private: false, is_published: false,
+    });
+    render(<Search />);
+    fireEvent.click(screen.getByText('button.search'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'کتاب های' } });
+    await screen.findByText('Ask AI');
+    fireEvent.click(screen.getByRole('button', { name: 'navigationSearch.title' }));
+    expect(screen.getByText('كتاب‌های من')).toBeTruthy();
+    expect(screen.queryByText('Ask AI')).toBeNull();
+    expect(screen.getByRole('button', { name: 'button.search' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'navigationSearch.all' }));
+    expect((await screen.findByText('Ask AI')).dataset.submitted).toBe('false');
   });
 
   it('keeps IME drafts and confirmation out of search and requires a later submit for an overview', async () => {

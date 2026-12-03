@@ -138,7 +138,7 @@ function ViewList({
           </>
         )}
       </div>
-      <div className={'appflowy-scroller flex max-h-[360px]  min-h-[280px] flex-col overflow-y-auto'}>
+      <div className={'appflowy-scroller flex max-h-[min(360px,45dvh)] min-h-[min(280px,30dvh)] flex-col overflow-y-auto'}>
         {listItems?.map((item) => (
           <ListItem
             key={item.id}
@@ -179,8 +179,8 @@ function ViewList({
         )}
       </div>
       <div className={'flex w-full items-center gap-2 p-4 text-xs text-text-secondary'}>
-        <span className={'rounded bg-fill-content-hover p-1'}>TAB</span>
-        to navigate
+        <span dir='ltr' className={'rounded bg-fill-content-hover p-1'}>TAB</span>
+        {t('navigationSearch.navigateHint')}
       </div>
     </div>
   );

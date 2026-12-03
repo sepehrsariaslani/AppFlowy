@@ -5751,5 +5751,14 @@
         "generic": "Something went wrong. Try again."
       }
     }
+  },
+  "navigationSearch": {
+    "dialogLabel": "Workspace search",
+    "clear": "Clear search",
+    "mode": "Search mode",
+    "all": "All results",
+    "title": "Page titles only",
+    "loadedPagesHint": "In loaded pages of the current workspace",
+    "navigateHint": "to navigate results"
   }
 }
