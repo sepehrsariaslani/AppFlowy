@@ -61,6 +61,8 @@ where
 #[async_trait]
 pub trait AppFlowyServer: Send + Sync + 'static {
   fn set_token(&self, _token: &str) -> Result<(), Error>;
+  /// Retire local connections without revoking other devices' server sessions.
+  async fn close_local_session(&self) {}
   async fn set_tanvity_state(&self, state: Option<Weak<RwLock<DocumentTantivyState>>>);
   fn set_ai_model(&self, _ai_model: &str) -> Result<(), Error> {
     Ok(())

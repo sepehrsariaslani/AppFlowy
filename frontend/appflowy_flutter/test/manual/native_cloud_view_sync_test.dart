@@ -239,6 +239,70 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
       expect(nativeSawCloud, isTrue, reason: 'native receives cloud rename');
+
+      if (env['APPFLOWY_NATIVE_CLOUD_TEST_LOGOUT'] == 'yes') {
+        Future<int> socketCount() async {
+          final request =
+              await client.getUrl(Uri.parse('$base/__test_socket_count'));
+          final response = await request.close();
+          final data = jsonDecode(await response.transform(utf8.decoder).join())
+              as Map<String, dynamic>;
+          expect(response.statusCode, 200);
+          expect(data['kind'], 'appflowy-local-socket-probe-v1');
+          return data['open'] as int;
+        }
+
+        expect(
+          await socketCount(),
+          greaterThan(0),
+          reason: 'socket open before sign out',
+        );
+        expect((await UserBackendService.signOut()).isSuccess, isTrue);
+        var closed = false;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          if (await socketCount() == 0) {
+            closed = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(closed, isTrue, reason: 'socket closes after local sign out');
+        await Future<void>.delayed(const Duration(seconds: 12));
+        expect(await socketCount(), 0, reason: 'old socket stays closed');
+
+        final nextLogin = await auth.signInWithEmailPassword(
+          email: email,
+          password: password,
+        );
+        expect(nextLogin.isSuccess, isTrue, reason: 'sign in again');
+        final nextToken = nextLogin.fold(
+          (value) => value,
+          (_) => throw StateError('Test login failed'),
+        );
+        final nextFragment = Uri(
+          queryParameters: {
+            'access_token': nextToken.accessToken,
+            'refresh_token': nextToken.refreshToken,
+            'expires_at': nextToken.expiresAt.toString(),
+            'expires_in': nextToken.expiresIn.toString(),
+            'token_type': nextToken.tokenType,
+          },
+        ).query;
+        final nextSession = await LoginDeepLinkHandler().handle(
+          uri: Uri.parse('appflowy-flutter://login-callback#$nextFragment'),
+          onStateChange: (_, __) {},
+        );
+        expect(nextSession.isSuccess, isTrue, reason: 'new native session');
+        var reopened = false;
+        for (var attempt = 0; attempt < 150; attempt++) {
+          if (await socketCount() > 0) {
+            reopened = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(reopened, isTrue, reason: 'new session reconnects');
+      }
     },
     skip: Platform.environment['APPFLOWY_ALLOW_NATIVE_CLOUD_TEST'] != 'yes',
     timeout: const Timeout(Duration(minutes: 4)),

@@ -51,6 +51,7 @@ pub struct AppFlowyCloudServer {
   network_reachable: Arc<AtomicBool>,
   pub device_id: String,
   ws_client: Arc<WSClient>,
+  reconnect: Arc<ReconnectCoordinator>,
   logged_user: Weak<dyn LoggedUser>,
   ai_user_service: Arc<dyn AIUserService>,
   tanvity_state: RwLock<Option<Weak<RwLock<DocumentTantivyState>>>>,
@@ -92,7 +93,14 @@ impl AppFlowyCloudServer {
     );
     let ws_client = Arc::new(ws_client);
     let api_client = Arc::new(api_client);
-    spawn_ws_conn(token_state_rx, &ws_client, &api_client, &enable_sync);
+    let reconnect = ReconnectCoordinator::new();
+    spawn_ws_conn(
+      token_state_rx,
+      &ws_client,
+      &api_client,
+      &enable_sync,
+      &reconnect,
+    );
 
     Self {
       config,
@@ -101,6 +109,7 @@ impl AppFlowyCloudServer {
       network_reachable,
       device_id,
       ws_client,
+      reconnect,
       logged_user,
       ai_user_service,
       tanvity_state: Default::default(),
@@ -119,6 +128,15 @@ impl AppFlowyCloudServer {
 
 #[async_trait]
 impl AppFlowyServer for AppFlowyCloudServer {
+  async fn close_local_session(&self) {
+    self.enable_sync.store(false, Ordering::SeqCst);
+    let ws_client = Arc::clone(&self.ws_client);
+    self
+      .reconnect
+      .close(|| async move { ws_client.disconnect().await })
+      .await;
+  }
+
   fn set_token(&self, token: &str) -> Result<(), Error> {
     self
       .client
@@ -285,46 +303,52 @@ fn spawn_ws_conn(
   ws_client: &Arc<WSClient>,
   api_client: &Arc<Client>,
   enable_sync: &Arc<AtomicBool>,
+  reconnect: &Arc<ReconnectCoordinator>,
 ) {
   let weak_ws_client = Arc::downgrade(ws_client);
   let weak_api_client = Arc::downgrade(api_client);
   let enable_sync = enable_sync.clone();
 
-  let reconnect = ReconnectCoordinator::new();
   let state_reconnect = Arc::clone(&reconnect);
+  let reconnect = Arc::clone(reconnect);
 
   tokio::spawn(async move {
-    if let Some(ws_client) = weak_ws_client.upgrade() {
-      let mut state_recv = ws_client.subscribe_connect_state();
-      while let Ok(state) = state_recv.recv().await {
-        info!("[websocket] state: {:?}", state);
-        match state {
-          ConnectState::PingTimeout | ConnectState::Lost => {
-            // Try to reconnect if the connection is timed out.
-            if enable_sync.load(Ordering::SeqCst)
-              && weak_api_client
-                .upgrade()
-                .is_some_and(|client| client.get_token().is_ok())
-            {
+    let Some(mut state_recv) = weak_ws_client
+      .upgrade()
+      .map(|client| client.subscribe_connect_state())
+    else {
+      return;
+    };
+    while let Ok(state) = state_recv.recv().await {
+      info!("[websocket] state: {:?}", state);
+      match state {
+        ConnectState::PingTimeout | ConnectState::Lost => {
+          // Try to reconnect if the connection is timed out.
+          if enable_sync.load(Ordering::SeqCst)
+            && weak_api_client
+              .upgrade()
+              .is_some_and(|client| client.get_token().is_ok())
+          {
+            if let Some(ws_client) = weak_ws_client.upgrade() {
               attempt_reconnect(&ws_client, 2, &state_reconnect).await;
             }
-          },
-          ConnectState::Unauthorized => {
-            if state_reconnect.is_authenticated().await {
-              if let Some(api_client) = weak_api_client.upgrade() {
-                if api_client.get_token().is_ok() {
-                  if let Err(err) = api_client
-                    .refresh_token("websocket connect unauthorized")
-                    .await
-                  {
-                    error!("Failed to refresh token: {}", err);
-                  }
+          }
+        },
+        ConnectState::Unauthorized => {
+          if state_reconnect.is_authenticated().await {
+            if let Some(api_client) = weak_api_client.upgrade() {
+              if api_client.get_token().is_ok() {
+                if let Err(err) = api_client
+                  .refresh_token("websocket connect unauthorized")
+                  .await
+                {
+                  error!("Failed to refresh token: {}", err);
                 }
               }
             }
-          },
-          _ => {},
-        }
+          }
+        },
+        _ => {},
       }
     }
   });

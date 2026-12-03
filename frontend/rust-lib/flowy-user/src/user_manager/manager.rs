@@ -1,16 +1,16 @@
 use client_api::entity::GotrueTokenResponse;
-use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use collab_integrate::CollabKVDB;
+use collab_integrate::collab_builder::AppFlowyCollabBuilder;
 use flowy_error::FlowyResult;
 use std::str::FromStr;
 
 use collab::lock::RwLock;
 use collab_user::core::UserAwareness;
 use dashmap::DashMap;
+use flowy_sqlite::ConnectionPool;
 use flowy_sqlite::kv::KVStorePreferences;
 use flowy_sqlite::schema::user_table;
-use flowy_sqlite::ConnectionPool;
-use flowy_sqlite::{query_dsl::*, DBConnection, ExpressionMethods};
+use flowy_sqlite::{DBConnection, ExpressionMethods, query_dsl::*};
 use flowy_user_pub::cloud::{UserCloudServiceProvider, UserUpdate};
 use flowy_user_pub::entities::*;
 use flowy_user_pub::workspace_service::UserWorkspaceService;
@@ -28,7 +28,7 @@ use crate::entities::{AuthStateChangedPB, AuthStatePB, UserProfilePB, UserSettin
 use crate::event_map::{AppLifeCycle, DefaultUserStatusCallback};
 use crate::migrations::document_empty_content::HistoricalEmptyDocumentMigration;
 use crate::migrations::migration::{
-  save_migration_record, UserDataMigration, UserLocalDataMigration, FIRST_TIME_INSTALL_VERSION,
+  FIRST_TIME_INSTALL_VERSION, UserDataMigration, UserLocalDataMigration, save_migration_record,
 };
 use crate::migrations::workspace_and_favorite_v1::FavoriteV1AndWorkspaceArrayMigration;
 use crate::migrations::workspace_trash_v1::WorkspaceTrashMapToSectionMigration;
@@ -915,10 +915,14 @@ pub async fn sign_out(
   authenticate_user.database.close(session.user_id)?;
   authenticate_user.set_session(None)?;
 
-  let server = cloud_services.get_user_service()?;
-  if let Err(err) = server.sign_out(None).await {
-    event!(tracing::Level::ERROR, "{:?}", err);
+  let server = cloud_services.get_user_service();
+  if let Ok(server) = &server {
+    if let Err(err) = server.sign_out(None).await {
+      event!(tracing::Level::ERROR, "{:?}", err);
+    }
   }
+  cloud_services.close_local_session().await;
+  server?;
 
   Ok(())
 }

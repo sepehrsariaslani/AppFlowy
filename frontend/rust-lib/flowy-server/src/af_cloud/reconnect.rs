@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 struct State {
   authenticated: bool,
+  closed: bool,
   pending: CancellationToken,
 }
 
@@ -22,6 +23,7 @@ impl ReconnectCoordinator {
     Arc::new(Self {
       state: Mutex::new(State {
         authenticated: false,
+        closed: false,
         pending: CancellationToken::new(),
       }),
       transition: Mutex::new(()),
@@ -29,7 +31,10 @@ impl ReconnectCoordinator {
   }
 
   pub(super) async fn authenticated(&self) {
-    self.state.lock().await.authenticated = true;
+    let mut state = self.state.lock().await;
+    if !state.closed {
+      state.authenticated = true;
+    }
   }
 
   pub(super) async fn is_authenticated(&self) -> bool {
@@ -84,6 +89,22 @@ impl ReconnectCoordinator {
     }
     // Await any cancelled connection attempt before disconnecting. A connect
     // future must not complete after invalidation and revive the old session.
+    let _transition = self.transition.lock().await;
+    disconnect().await;
+  }
+
+  /// Permanently retires this server instance; late token refreshes cannot revive it.
+  pub(super) async fn close<F, Fut>(&self, disconnect: F)
+  where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = ()>,
+  {
+    {
+      let mut state = self.state.lock().await;
+      state.closed = true;
+      state.authenticated = false;
+      state.pending.cancel();
+    }
     let _transition = self.transition.lock().await;
     disconnect().await;
   }
@@ -192,6 +213,62 @@ mod tests {
       second.await.unwrap();
       assert!(!first_called.load(Ordering::SeqCst));
       assert!(second_called.load(Ordering::SeqCst));
+    });
+  }
+
+  #[test]
+  fn closed_server_cannot_be_revived_by_late_refresh() {
+    run(async {
+      let coordinator = ReconnectCoordinator::new();
+      coordinator.authenticated().await;
+      coordinator.close(|| async {}).await;
+      coordinator.authenticated().await;
+      assert!(!coordinator.is_authenticated().await);
+      assert!(
+        coordinator
+          .schedule(Duration::ZERO, || async {})
+          .await
+          .is_none()
+      );
+    });
+  }
+
+  #[test]
+  fn close_cancels_inflight_before_disconnect_and_stays_closed() {
+    struct OnDrop(Arc<AtomicBool>);
+    impl Drop for OnDrop {
+      fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+      }
+    }
+    run(async {
+      let coordinator = ReconnectCoordinator::new();
+      coordinator.authenticated().await;
+      let dropped = Arc::new(AtomicBool::new(false));
+      let observed = Arc::clone(&dropped);
+      let (started_tx, started_rx) = oneshot::channel();
+      let task = coordinator
+        .schedule(Duration::ZERO, move || async move {
+          let _on_drop = OnDrop(observed);
+          let _ = started_tx.send(());
+          std::future::pending::<()>().await;
+        })
+        .await
+        .unwrap();
+      started_rx.await.unwrap();
+      coordinator
+        .close(|| async {
+          assert!(dropped.load(Ordering::SeqCst));
+        })
+        .await;
+      task.await.unwrap();
+      coordinator.authenticated().await;
+      assert!(
+        coordinator
+          .schedule(Duration::ZERO, || async {})
+          .await
+          .is_none()
+      );
     });
   }
 }

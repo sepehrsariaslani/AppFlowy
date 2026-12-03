@@ -1,17 +1,17 @@
-use crate::deps_resolve::MultiSourceVSTanvityImpl;
 use crate::AppFlowyCoreConfig;
+use crate::deps_resolve::MultiSourceVSTanvityImpl;
 use arc_swap::{ArcSwap, ArcSwapOption};
 use collab::entity::EncodedCollab;
 use collab_entity::CollabType;
 use collab_integrate::instant_indexed_data_provider::InstantIndexedDataWriter;
-use dashmap::try_result::TryResult;
 use dashmap::DashMap;
+use dashmap::try_result::TryResult;
 use flowy_ai::local_ai::controller::LocalAIController;
 use flowy_ai_pub::entities::UnindexedCollab;
 use flowy_error::{FlowyError, FlowyResult};
 use flowy_search_pub::tantivy_state::DocumentTantivyState;
 use flowy_server::af_cloud::define::AIUserServiceImpl;
-use flowy_server::af_cloud::{define::LoggedUser, AppFlowyCloudServer};
+use flowy_server::af_cloud::{AppFlowyCloudServer, define::LoggedUser};
 use flowy_server::local_server::LocalServer;
 use flowy_server::{AppFlowyEncryption, AppFlowyServer, EmbeddingWriter, EncryptionImpl};
 use flowy_server_pub::AuthenticatorType;
@@ -127,6 +127,13 @@ impl ServerProvider {
 
   pub fn get_auth_type(&self) -> AuthType {
     *self.auth_type.load_full().as_ref()
+  }
+
+  pub(crate) async fn retire_local_session(&self) {
+    let auth_type = self.get_auth_type();
+    if let Some((_, server)) = self.providers.remove(&auth_type) {
+      server.close_local_session().await;
+    }
   }
 
   /// Lazily create or fetch an AppFlowyServer instance

@@ -59,7 +59,10 @@ impl Display for UserCloudConfig {
   }
 }
 
+#[async_trait]
 pub trait UserCloudServiceProvider: Send + Sync {
+  /// Close and retire this device's cloud connection without signing out other devices.
+  async fn close_local_session(&self) {}
   /// Sets the authentication token for the cloud service.
   ///
   /// # Arguments
