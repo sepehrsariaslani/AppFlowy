@@ -78,12 +78,7 @@ class _DateFilterEditorState extends State<DateFilterEditor> {
       builder: (context, filter, field) {
         final List<Widget> children = [
           _buildFilterPanel(filter, field),
-          if (![
-            DateFilterConditionPB.DateStartIsEmpty,
-            DateFilterConditionPB.DateStartIsNotEmpty,
-            DateFilterConditionPB.DateEndIsEmpty,
-            DateFilterConditionPB.DateStartIsNotEmpty,
-          ].contains(filter.condition)) ...[
+          if (filter.canAttachContent) ...[
             const VSpace(4),
             _buildFilterContentField(filter),
           ],
