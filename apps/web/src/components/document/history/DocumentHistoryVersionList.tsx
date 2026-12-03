@@ -102,7 +102,9 @@ export const VersionList = memo(function VersionList({
         onRestore={onRestoreClicked}
         disabled={!selectedVersionId || !onRestoreClicked || isRestoring}
         loading={isRestoring}
-      />
+      >
+        {!onRestoreClicked && <p className='text-sm text-text-tertiary'>{t('versionHistory.documentRestoreUnavailable')}</p>}
+      </VersionHistoryFooter>
     </div>
   );
 });

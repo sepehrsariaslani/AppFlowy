@@ -63,6 +63,7 @@ class DocumentPlugin extends Plugin {
   late PluginType _pluginType;
   late final ViewInfoBloc _viewInfoBloc;
   late final PageAccessLevelBloc _pageAccessLevelBloc;
+  final _discussionSidebar = DiscussionSidebarController();
 
   @override
   final ViewPluginNotifier notifier;
@@ -80,6 +81,7 @@ class DocumentPlugin extends Plugin {
         notifier: notifier,
         initialSelection: initialSelection,
         initialBlockId: initialBlockId,
+        discussionSidebar: _discussionSidebar,
       );
 
   @override
@@ -112,11 +114,13 @@ class DocumentPluginWidgetBuilder extends PluginWidgetBuilder
     this.initialSelection,
     this.initialBlockId,
     required this.pageAccessLevelBloc,
+    this.discussionSidebar,
   });
 
   final ViewInfoBloc bloc;
   final ViewPluginNotifier notifier;
   final PageAccessLevelBloc pageAccessLevelBloc;
+  final DiscussionSidebarController? discussionSidebar;
 
   ViewPB get view => notifier.view;
   int? deletedViewIndex;
@@ -166,6 +170,7 @@ class DocumentPluginWidgetBuilder extends PluginWidgetBuilder
           initialBlockId: blockId,
           fixedTitle: fixedTitle,
           tabs: tabs,
+          discussionSidebar: discussionSidebar,
         ),
       ),
     );
@@ -211,7 +216,7 @@ class DocumentPluginWidgetBuilder extends PluginWidgetBuilder
                   const HSpace(16),
                 ]
               : [const HSpace(8)],
-          DocumentCommentsButton(documentId: view.id),
+          DocumentCommentsButton(documentId: view.id, sidebar: discussionSidebar),
           const HSpace(4),
           ShareButton(
             key: ValueKey('share_button_${view.id}'),

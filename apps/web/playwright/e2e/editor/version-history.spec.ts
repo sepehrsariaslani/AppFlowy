@@ -248,7 +248,7 @@ test.describe.skip('Document Version History', () => {
   });
 
   test.describe('Version Restore', () => {
-    test('should restore a selected version', async ({ page, request }) => {
+    test('should keep restore disabled without a safe server contract', async ({ page, request }) => {
       await createVersionsOnCurrentPage(page, request, 4);
 
       testLog.step(3, 'Open version history');
@@ -262,17 +262,9 @@ test.describe.skip('Document Version History', () => {
       await VersionHistorySelectors.items(page).nth(1).click();
       await page.waitForTimeout(2000);
 
-      testLog.step(6, 'Click the Restore button');
-      await expect(VersionHistorySelectors.restoreButton(page)).toBeVisible();
-      await expect(VersionHistorySelectors.restoreButton(page)).toBeEnabled();
-      await VersionHistorySelectors.restoreButton(page).click();
-
-      testLog.step(7, 'Wait for restore to complete');
-      // After a successful restore the modal closes.
-      await expect(VersionHistorySelectors.modal(page)).not.toBeVisible({ timeout: 30000 });
-      await page.waitForTimeout(2000);
-
-      testLog.step(8, 'Verify document is still accessible');
+      await expect(VersionHistorySelectors.restoreButton(page)).toBeDisabled();
+      await expect(VersionHistorySelectors.modal(page)).toBeVisible();
+      await VersionHistorySelectors.closeButton(page).click();
       await expect(EditorSelectors.slateEditor(page)).toBeVisible();
     });
   });
@@ -360,34 +352,6 @@ test.describe.skip('Document Version History', () => {
       await expect(EditorSelectors.slateEditor(page)).toBeVisible();
     });
 
-    test('should NOT show dialog when user restores via the version history UI', async ({
-      page,
-      request,
-    }) => {
-      await createVersionsOnCurrentPage(page, request, 2);
 
-      testLog.step(3, 'Open version history modal');
-      await openVersionHistory(page);
-      const itemCount = await VersionHistorySelectors.items(page).count();
-      expect(itemCount).toBeGreaterThanOrEqual(2);
-
-      testLog.step(4, 'Select the second version and click the in-app Restore button');
-      await VersionHistorySelectors.items(page).nth(1).click();
-      await page.waitForTimeout(2000);
-      await expect(VersionHistorySelectors.restoreButton(page)).toBeVisible();
-      await expect(VersionHistorySelectors.restoreButton(page)).toBeEnabled();
-      await VersionHistorySelectors.restoreButton(page).click();
-
-      testLog.step(5, 'Wait for the version history modal to close (restore complete)');
-      await expect(VersionHistorySelectors.modal(page)).not.toBeVisible({ timeout: 30000 });
-      await page.waitForTimeout(2000);
-
-      testLog.step(6, 'Assert the revert dialog does NOT appear for user-initiated restore');
-      // User initiated the restore through the UI -- dialog must NOT show
-      await expect(RevertedDialogSelectors.dialog(page)).not.toBeVisible();
-
-      testLog.step(7, 'Assert the editor remains functional');
-      await expect(EditorSelectors.slateEditor(page)).toBeVisible();
-    });
   });
 });

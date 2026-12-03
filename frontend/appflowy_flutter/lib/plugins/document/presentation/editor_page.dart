@@ -4,6 +4,10 @@ import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/document/application/document_bloc.dart';
 import 'package:appflowy/plugins/document/presentation/editor_configuration.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_highlight.dart';
+import 'package:appflowy/plugins/document/presentation/document_discussion_markers.dart';
+import 'package:appflowy/plugins/document/presentation/document_comments.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/background_color/theme_background_color.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/i18n/editor_i18n.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/plugins.dart';
@@ -54,6 +58,7 @@ class AppFlowyEditorPage extends StatefulWidget {
     this.placeholderText,
     this.initialSelection,
     this.useViewInfoBloc = true,
+    this.discussionSidebar,
   });
 
   final Widget? header;
@@ -69,6 +74,7 @@ class AppFlowyEditorPage extends StatefulWidget {
   final Selection? initialSelection;
 
   final bool useViewInfoBloc;
+  final DiscussionSidebarController? discussionSidebar;
 
   @override
   State<AppFlowyEditorPage> createState() => _AppFlowyEditorPageState();
@@ -94,7 +100,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     ..._buildFindAndReplaceCommands(),
   ];
 
-  final List<ToolbarItem> toolbarItems = [
+  late final List<ToolbarItem> toolbarItems = [
     improveWritingItem,
     localAgentEditToolbarItem,
     group0PaddingItem,
@@ -114,6 +120,8 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     customLinkItem,
     group4PaddingItem,
     customTextAlignItem,
+    if (widget.discussionSidebar != null && documentBloc.isLocalMode)
+      buildDiscussionTextCommentItem(widget.discussionSidebar!),
     moreOptionItem,
   ];
 
@@ -135,6 +143,8 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
   DocumentBloc get documentBloc => context.read<DocumentBloc>();
 
   late final EditorScrollController editorScrollController;
+  late final DiscussionBlockViewport _discussionViewport;
+  DocumentDiscussionMarkers? _discussionMarkers;
 
   late final ViewInfoBloc viewInfoBloc = context.read<ViewInfoBloc>();
 
@@ -199,6 +209,27 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       shrinkWrap: widget.shrinkWrap,
       scrollController: effectiveScrollController,
     );
+    final editor = widget.editorState;
+    _discussionViewport = DiscussionBlockViewport(
+      editor: editor,
+      controller: editorScrollController,
+      hasHeader: () => widget.header != null,
+      isMounted: () => mounted && identical(widget.editorState, editor),
+      isVisible: () => mounted && TickerMode.of(context) &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
+    )..register();
+    final bloc = context.read<DocumentBloc>();
+    final profile = bloc.state.userProfilePB;
+    if (widget.useViewInfoBloc && bloc.databaseViewId == null &&
+        bloc.rowId == null && bloc.isLocalMode && profile != null) {
+      _discussionMarkers = DocumentDiscussionMarkers(
+        bloc: bloc,
+        editor: editor,
+        profile: profile,
+        sidebar: widget.discussionSidebar,
+        isVisible: () => mounted && TickerMode.of(context),
+      );
+    }
 
     toolbarItemWhiteList.addAll([
       ToggleListBlockKeys.type,
@@ -224,6 +255,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
       focusManager?.loseFocusNotifier.addListener(_loseFocus);
 
       _scrollToSelectionIfNeeded();
+      _discussionMarkers?.start();
 
       widget.editorState.service.keyboardService?.registerInterceptor(
         editorKeyboardInterceptor,
@@ -342,6 +374,8 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
   @override
   void dispose() {
+    _discussionMarkers?.dispose();
+    _discussionViewport.dispose();
     widget.editorState.selectionNotifier.removeListener(onSelectionChanged);
     widget.editorState.service.keyboardService?.unregisterInterceptor(
       editorKeyboardInterceptor,
@@ -389,6 +423,7 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
         disableSelectionService: UniversalPlatform.isMobile && !isEditable,
         disableKeyboardService: UniversalPlatform.isMobile && !isEditable,
         editorScrollController: editorScrollController,
+        blockWrapper: _discussionMarkers?.wrap,
         // setup the auto focus parameters
         autoFocus: widget.autoFocus ?? autoFocus,
         focusedSelection: selection,
@@ -440,6 +475,11 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
     if (isViewDeleted) {
       return editor;
     }
+
+    editor = DiscussionBlockHighlight(
+      viewport: _discussionViewport,
+      child: editor,
+    );
 
     final editorState = widget.editorState;
 
