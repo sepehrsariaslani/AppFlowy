@@ -3,7 +3,7 @@ use async_trait::async_trait;
 
 use database_entity::dto::{CollabParams, QueryCollab, QueryCollabResult};
 
-use appflowy_proto::TimestampedEncodedCollab;
+use appflowy_proto::{Rid, TimestampedEncodedCollab};
 use collab_entity::CollabType;
 use serde::{Deserialize, Serialize};
 use sqlx::Transaction;
@@ -14,12 +14,49 @@ pub const COLLAB_SNAPSHOT_LIMIT: i64 = 30;
 pub const SNAPSHOT_PER_HOUR: i64 = 6;
 pub type AppResult<T, E = AppError> = core::result::Result<T, E>;
 
+/// The exact observed workspace stream boundary included in a replay.
+/// This does not certify anything about history predating the generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReplayCoverage {
+  pub generation: Uuid,
+  pub cursor: Rid,
+}
+
+impl ReplayCoverage {
+  /// Validate a previously bound boundary against the newly observed
+  /// complete history. The caller must separately prove that the old entry
+  /// is still present in that history.
+  pub fn can_advance_to(&self, observed: &Self) -> bool {
+    !self.generation.is_nil()
+      && self.generation == observed.generation
+      && self.cursor != Rid::default()
+      && observed.cursor >= self.cursor
+  }
+}
+
+#[cfg(test)]
+mod replay_coverage_tests {
+  use super::*;
+
+  #[test]
+  fn generation_and_sequence_must_not_regress() {
+    let generation = Uuid::new_v4();
+    let old = ReplayCoverage { generation, cursor: Rid::new(1000, 2) };
+    assert!(old.can_advance_to(&old));
+    assert!(old.can_advance_to(&ReplayCoverage { generation, cursor: Rid::new(1000, 3) }));
+    assert!(!old.can_advance_to(&ReplayCoverage { generation, cursor: Rid::new(1000, 1) }));
+    assert!(!old.can_advance_to(&ReplayCoverage { generation: Uuid::new_v4(), cursor: Rid::new(2000, 0) }));
+  }
+}
+
 /// Captured before snapshot replay, not immediately before upload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapshotWriteCondition {
   Legacy,
   Missing,
   Revision(i64),
+  Claimed { revision: Option<i64>, token: Uuid },
+  Covered { revision: Option<i64>, token: Uuid, coverage: ReplayCoverage },
 }
 
 impl SnapshotWriteCondition {
@@ -58,6 +95,18 @@ pub trait CollabStore: Send + Sync + 'static {
     _collab_type: CollabType,
   ) -> AppResult<SnapshotWriteCondition> {
     Ok(SnapshotWriteCondition::Legacy)
+  }
+
+  /// The experimental saver must use the same bounded replay and coverage
+  /// contract as the workspace saver. Other implementations fail closed.
+  async fn save_generation_snapshot(
+    &self,
+    _workspace_id: &Uuid,
+    _uid: &i64,
+    _object_id: &Uuid,
+    _collab_type: CollabType,
+  ) -> AppResult<()> {
+    Err(AppError::Internal(anyhow::anyhow!("Generation snapshot saving unsupported")))
   }
 
   async fn upsert_snapshot(

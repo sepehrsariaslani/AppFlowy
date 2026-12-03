@@ -537,6 +537,7 @@ impl StreamWitness {
 pub struct BoundedStreamRead {
   witness: StreamWitness,
   updates: Vec<UpdateStreamMessage>,
+  generation: Option<Uuid>,
 }
 
 impl BoundedStreamRead {
@@ -546,10 +547,38 @@ impl BoundedStreamRead {
     (self.witness, self.updates)
   }
 
+  /// A bounded complete tagged history can establish the observed replay
+  /// boundary. It cannot certify any lost history before stream creation.
+  pub fn into_tagged_history(self) -> anyhow::Result<(Uuid, Rid, Vec<UpdateStreamMessage>)> {
+    if !self.contains_full_current_history() {
+      return Err(anyhow!("Incomplete or trimmed update stream"));
+    }
+    let generation = self.generation.ok_or_else(|| anyhow!("Missing stream generation"))?;
+    let cursor = Rid::from_str(&self.witness.last_generated_id).map_err(|err| anyhow!(err))?;
+    if cursor == Rid::default() {
+      return Err(anyhow!("Empty stream has no replay boundary"));
+    }
+    Ok((generation, cursor, self.updates))
+  }
+
   /// Parse the bounded script response without accepting malformed entries,
   /// duplicate field names, unknown flags or out-of-order stream IDs.
   /// A nil response is a conservative conflict/unavailable result.
   pub fn from_redis_reply(value: &Value, snapshot_cursor: Rid) -> anyhow::Result<Option<Self>> {
+    Self::parse_reply(value, snapshot_cursor, UpdateStreamMessage::generation_tags_enabled())
+  }
+
+  /// Explicit tagged protocol, independent of process configuration. This
+  /// lets callers and regression tests require tags without changing env.
+  pub fn from_tagged_redis_reply(value: &Value) -> anyhow::Result<Option<Self>> {
+    Self::parse_reply(value, Rid::default(), true)
+  }
+
+  fn parse_reply(
+    value: &Value,
+    snapshot_cursor: Rid,
+    require_generation: bool,
+  ) -> anyhow::Result<Option<Self>> {
     fn array_only(value: &Value) -> anyhow::Result<&[Value]> {
       match value {
         Value::Array(items) => Ok(items),
@@ -588,6 +617,7 @@ impl BoundedStreamRead {
       return Err(anyhow!("bounded stream response exceeds entry limit"));
     }
     let mut previous = None;
+    let mut generation = None;
     let mut updates = Vec::with_capacity(entries.len());
     for entry in entries {
       let pair = array_only(entry)?;
@@ -610,6 +640,9 @@ impl BoundedStreamRead {
           return Err(anyhow!("duplicate stream field"));
         }
       }
+      if require_generation {
+        UpdateStreamMessage::check_generation(&field_map, &mut generation)?;
+      }
       let collab_type = field_map
         .get("ct")
         .ok_or_else(|| anyhow!("missing collab type"))?;
@@ -625,7 +658,7 @@ impl BoundedStreamRead {
       updates.push(UpdateStreamMessage::from_redis_stream(&id, &field_map)?);
       previous = Some(rid);
     }
-    Ok(Some(Self { witness, updates }))
+    Ok(Some(Self { witness, updates, generation }))
   }
 
   /// Check whether this response contains every retained entry of the current
@@ -653,6 +686,37 @@ impl BoundedStreamRead {
 }
 
 impl UpdateStreamMessage {
+  /// Only the experimental storage rollout writes and requires generation
+  /// tags. Legacy streams are not silently promoted to proven generations.
+  pub fn generation_tags_enabled() -> bool {
+    std::env::var("APPFLOWY_EXPERIMENTAL_VERSIONED_COLLAB_STORAGE").ok().as_deref() == Some("true")
+  }
+
+  /// Validate a raw entry before object filtering. Callers must retain the
+  /// observed generation across a complete read. This checks identity within
+  /// the returned range; it is not proof of historical completeness or of
+  /// compatibility with a previously persisted snapshot.
+  pub fn check_generation(
+    fields: &RedisMap,
+    observed: &mut Option<Uuid>,
+  ) -> anyhow::Result<()> {
+    let value = fields.get("stream_generation")
+      .ok_or_else(|| anyhow!("Update stream entry has no generation"))?;
+    let raw = String::from_redis_value(value)?;
+    let generation = Uuid::parse_str(&raw)?;
+    if generation.is_nil() {
+      return Err(anyhow!("Invalid nil stream generation"));
+    }
+    if let Some(previous) = observed.as_ref() {
+      if *previous != generation {
+        return Err(anyhow!("Mixed update stream generations"));
+      }
+    } else {
+      *observed = Some(generation);
+    }
+    Ok(())
+  }
+
   pub fn stream_key(workspace_id: &Uuid) -> String {
     format!("af:u:{}", workspace_id)
   }
@@ -756,6 +820,13 @@ impl UpdateStreamMessage {
     update: Vec<u8>,
     flag: UpdateFlags,
   ) -> Cmd {
+    if Self::generation_tags_enabled() {
+      // This candidate protocol does not bind generation to snapshot proof.
+      // Return a conflict; never append an untagged update in this mode.
+      let mut unavailable = cmd("EVAL");
+      unavailable.arg("return false").arg(0);
+      return unavailable;
+    }
     const COMPARE_AND_APPEND: &str = r#"
       if redis.call('EXISTS', KEYS[1]) ~= 1 then return false end
       local info = redis.call('XINFO', 'STREAM', KEYS[1])
@@ -803,6 +874,40 @@ impl UpdateStreamMessage {
     update: Vec<u8>,
     flag: UpdateFlags,
   ) -> Cmd {
+    if Self::generation_tags_enabled() {
+      // Use one stream key only. A UUID is chosen on creation, then copied
+      // from the actual tail entry on each append. An old writer's untagged
+      // tail or an existing empty stream is not a valid generation.
+      const TAGGED_APPEND: &str = r#"
+        local generation = ARGV[1]
+        if redis.call('EXISTS', KEYS[1]) == 1 then
+          local tail = redis.call('XREVRANGE', KEYS[1], '+', '-', 'COUNT', 1)
+          if #tail ~= 1 then
+            return redis.error_reply('Existing update stream has no generation tail')
+          end
+          local fields = tail[1][2]
+          local found = nil
+          for i = 1, #fields, 2 do
+            if fields[i] == 'stream_generation' then
+              if found then return redis.error_reply('Duplicate update stream generation') end
+              found = fields[i + 1]
+            end
+          end
+          if not found or string.len(found) ~= 36 then
+            return redis.error_reply('Existing update stream requires generation migration')
+          end
+          generation = found
+        end
+        return redis.call('XADD', KEYS[1], '*',
+          'oid', ARGV[2], 'ct', ARGV[3], 'sender', ARGV[4],
+          'data', ARGV[5], 'flags', ARGV[6], 'stream_generation', generation)
+      "#;
+      let mut command = cmd("EVAL");
+      command.arg(TAGGED_APPEND).arg(1).arg(stream_key)
+        .arg(Uuid::new_v4().to_string()).arg(object_id).arg(collab_type as i32)
+        .arg(sender.to_string()).arg(update).arg(flag);
+      return command;
+    }
     let mut cmd = cmd("XADD");
     cmd
       .arg(stream_key)
@@ -853,5 +958,104 @@ impl FromRedisStream for UpdateStreamMessage {
       update_flags,
       update,
     })
+  }
+}
+
+#[cfg(test)]
+mod stream_generation_tests {
+  use super::*;
+
+  fn entry(generation: Uuid) -> RedisMap {
+    let mut fields = RedisMap::new();
+    fields.insert("stream_generation".to_string(), Value::BulkString(generation.to_string().into_bytes()));
+    fields
+  }
+
+  #[test]
+  fn generation_validation_rejects_mixed_and_legacy_entries() {
+    let generation = Uuid::new_v4();
+    let mut observed = None;
+    assert!(UpdateStreamMessage::check_generation(&entry(generation), &mut observed).is_ok());
+    assert_eq!(observed, Some(generation));
+    assert!(UpdateStreamMessage::check_generation(&entry(generation), &mut observed).is_ok());
+    assert!(UpdateStreamMessage::check_generation(&entry(Uuid::new_v4()), &mut observed).is_err());
+    assert!(UpdateStreamMessage::check_generation(&RedisMap::new(), &mut observed).is_err());
+  }
+
+  #[test]
+  fn generation_validation_rejects_nil() {
+    assert!(UpdateStreamMessage::check_generation(&entry(Uuid::nil()), &mut None).is_err());
+  }
+}
+
+#[cfg(test)]
+mod tagged_history_tests {
+  use super::*;
+
+  fn bulk(value: impl ToString) -> Value {
+    Value::BulkString(value.to_string().into_bytes())
+  }
+
+  fn message(id: &str, generation: Option<Uuid>, oid: Uuid) -> Value {
+    let mut fields = vec![
+      bulk("oid"), bulk(oid),
+      bulk("ct"), bulk(0),
+      bulk("sender"), bulk(CollabOrigin::Server.to_string()),
+      bulk("data"), Value::BulkString(vec![0, 0]),
+      bulk("flags"), bulk(0),
+    ];
+    if let Some(generation) = generation {
+      fields.extend([bulk("stream_generation"), bulk(generation)]);
+    }
+    Value::Array(vec![bulk(id), Value::Array(fields)])
+  }
+
+  fn reply(entries: Vec<Value>, added: u64, retained: u64, deleted: &str) -> Value {
+    Value::Array(vec![
+      Value::Array(vec![bulk("1000-2"), bulk(added), bulk(retained), bulk(deleted), bulk("1000-1")]),
+      Value::Array(entries),
+    ])
+  }
+
+  #[test]
+  fn tagged_history_preserves_same_millisecond_boundary() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    let value = reply(vec![
+      message("1000-1", Some(generation), oid),
+      message("1000-2", Some(generation), oid),
+    ], 2, 2, "0-0");
+    let (observed, cursor, updates) = BoundedStreamRead::from_tagged_redis_reply(&value)
+      .unwrap().unwrap().into_tagged_history().unwrap();
+    assert_eq!(observed, generation);
+    assert_eq!(cursor, Rid::new(1000, 2));
+    assert_eq!(updates.len(), 2);
+  }
+
+  #[test]
+  fn tagged_history_rejects_mixed_or_missing_generation() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    for other in [None, Some(Uuid::new_v4())] {
+      let value = reply(vec![
+        message("1000-1", Some(generation), oid),
+        message("1000-2", other, oid),
+      ], 2, 2, "0-0");
+      assert!(BoundedStreamRead::from_tagged_redis_reply(&value).is_err());
+    }
+  }
+
+  #[test]
+  fn tagged_history_rejects_removed_or_incomplete_range() {
+    let generation = Uuid::new_v4();
+    let oid = Uuid::new_v4();
+    for (added, retained, deleted) in [(3, 2, "999-0"), (3, 3, "0-0")] {
+      let value = reply(vec![
+        message("1000-1", Some(generation), oid),
+        message("1000-2", Some(generation), oid),
+      ], added, retained, deleted);
+      let parsed = BoundedStreamRead::from_tagged_redis_reply(&value).unwrap().unwrap();
+      assert!(parsed.into_tagged_history().is_err());
+    }
   }
 }

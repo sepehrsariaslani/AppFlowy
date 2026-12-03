@@ -152,3 +152,71 @@ async fn versioned_collab_bulk_scope_conflict_rolls_back(pool: PgPool) {
     .await.unwrap();
   assert_eq!(preserved.blob, b"other");
 }
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_snapshot_claim_supersession_and_expiry(pool: PgPool) {
+  use database::collab::{claim_collab_snapshot, lock_collab_snapshot_claim, SnapshotWriteCondition};
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "claim@appflowy.io", "claim")
+    .await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let first = claim_collab_snapshot(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  let second = claim_collab_snapshot(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  let SnapshotWriteCondition::Claimed { revision: None, token: old } = first else { panic!("missing claim") };
+  let SnapshotWriteCondition::Claimed { revision: None, token: new } = second else { panic!("missing claim") };
+  assert_ne!(old, new);
+  let mut stale = pool.begin().await.unwrap();
+  assert!(lock_collab_snapshot_claim(&mut stale, &workspace, &oid, &old).await.is_err());
+  stale.rollback().await.unwrap();
+  let mut current = pool.begin().await.unwrap();
+  lock_collab_snapshot_claim(&mut current, &workspace, &oid, &new).await.unwrap();
+  current.rollback().await.unwrap();
+  sqlx::query("UPDATE af_collab_snapshot_claim SET expires_at = clock_timestamp() - interval '1 second' WHERE workspace_id = $1 AND object_id = $2")
+    .bind(workspace).bind(oid).execute(&pool).await.unwrap();
+  let mut expired = pool.begin().await.unwrap();
+  assert!(lock_collab_snapshot_claim(&mut expired, &workspace, &oid, &new).await.is_err());
+  expired.rollback().await.unwrap();
+  assert!(select_collab_storage_record(&pool, &workspace, &CollabType::Document, &oid).await.is_err());
+}
+
+#[sqlx::test(migrations = false)]
+async fn versioned_collab_replay_coverage_tracks_committed_revision(pool: PgPool) {
+  use database::collab::{read_replay_coverage, record_replay_coverage, ReplayCoverage};
+  use appflowy_proto::Rid;
+  setup_db(&pool).await.unwrap();
+  let user = create_test_user(&pool, Uuid::new_v4(), "coverage@appflowy.io", "coverage").await.unwrap();
+  let workspace = user.workspace_id;
+  let oid = Uuid::new_v4();
+  let initial = inline(oid, b"initial");
+  let mut tx = pool.begin().await.unwrap();
+  insert_into_af_collab(&mut tx, &user.uid, &workspace, &initial).await.unwrap();
+  tx.commit().await.unwrap();
+  let (revision, previous) = read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  assert!(previous.is_none());
+  let coverage = ReplayCoverage { generation: Uuid::new_v4(), cursor: Rid::new(1000, 7) };
+  let mut tx = pool.begin().await.unwrap();
+  write_versioned_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"next"), None, revision).await.unwrap();
+  record_replay_coverage(&mut tx, &workspace, &oid, coverage).await.unwrap();
+  tx.rollback().await.unwrap();
+  assert_eq!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap(), (revision, None));
+  let mut tx = pool.begin().await.unwrap();
+  write_versioned_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"next"), None, revision).await.unwrap();
+  record_replay_coverage(&mut tx, &workspace, &oid, coverage).await.unwrap();
+  tx.commit().await.unwrap();
+  let (new_revision, observed) = read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.unwrap();
+  assert_ne!(revision, new_revision);
+  assert_eq!(observed, Some(coverage));
+  let mut tx = pool.begin().await.unwrap();
+  assert!(record_replay_coverage(&mut tx, &workspace, &oid, ReplayCoverage {
+    generation: coverage.generation, cursor: Rid::new(1000, 6),
+  }).await.is_err());
+  assert!(record_replay_coverage(&mut tx, &workspace, &oid, ReplayCoverage {
+    generation: Uuid::new_v4(), cursor: Rid::new(2000, 0),
+  }).await.is_err());
+  tx.rollback().await.unwrap();
+  let mut tx = pool.begin().await.unwrap();
+  insert_into_af_collab(&mut tx, &user.uid, &workspace, &inline(oid, b"ordinary write")).await.unwrap();
+  tx.commit().await.unwrap();
+  assert!(read_replay_coverage(&pool, &workspace, &oid, &CollabType::Document).await.is_err());
+}

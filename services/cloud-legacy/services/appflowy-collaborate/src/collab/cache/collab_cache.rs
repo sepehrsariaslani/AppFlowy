@@ -16,6 +16,7 @@ use collab_entity::CollabType;
 use collab_folder::Folder;
 use collab_stream::model::{BoundedStreamRead, StreamWitness, UpdateStreamMessage};
 use dashmap::DashMap;
+use database::collab::{ReplayCoverage, SnapshotWriteCondition};
 use database::file::s3_client_impl::AwsS3BucketClientImpl;
 use database_entity::dto::{
   CollabParams, CollabUpdateData, PendingCollabWrite, QueryCollab, QueryCollabResult,
@@ -260,6 +261,105 @@ impl CollabCache {
     Ok((rid, encode_collab))
   }
 
+  /// Snapshot writers must start from a committed disk record, not from an
+  /// object-only cache that might lag or contain an uncommitted payload.
+  pub async fn get_persisted_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    query: QueryCollab,
+  ) -> Result<(Rid, EncodedCollab), AppError> {
+    self.disk_cache.get_encoded_collab_from_disk(workspace_id, query).await
+  }
+
+  /// Load committed bytes and an atomic bounded stream witness. Re-read the
+  /// database certificate after reading Redis so a concurrent payload write
+  /// cannot be mistaken for the base observed at the beginning.
+  async fn generation_replay(
+    &self,
+    workspace_id: &Uuid,
+    object_id: Uuid,
+    collab_type: CollabType,
+    encoding: EncoderVersion,
+    from: &StateVector,
+  ) -> Result<(Option<i64>, ReplayCoverage, Option<EncodedCollab>, bool), AppError> {
+    let initial = self.disk_cache.replay_coverage(workspace_id, &object_id, &collab_type).await?;
+    let base = match self.get_persisted_snapshot(workspace_id, QueryCollab::new(object_id, collab_type)).await {
+      Ok((_, encoded)) if initial.0.is_some() => Some(encoded),
+      Err(AppError::RecordNotFound(_)) if initial.0.is_none() => None,
+      Err(err) => return Err(err),
+      _ => return Err(AppError::Internal(anyhow!("Snapshot base changed during load"))),
+    };
+    let (generation, cursor, updates) = self.mem_cache.get_tagged_history(workspace_id).await?;
+    let coverage = ReplayCoverage { generation, cursor };
+    if let Some(previous) = initial.1 {
+      if !previous.can_advance_to(&coverage)
+        || !updates.iter().any(|entry| entry.last_message_id == previous.cursor) {
+        return Err(AppError::Internal(anyhow!("Replay generation or cursor changed; recovery required")));
+      }
+    }
+    let current = self.disk_cache.replay_coverage(workspace_id, &object_id, &collab_type).await?;
+    if current != initial {
+      return Err(AppError::Internal(anyhow!("Snapshot changed during stream read")));
+    }
+    let mut object_updates = Vec::new();
+    for entry in updates {
+      if entry.object_id != object_id {
+        continue;
+      }
+      if entry.collab_type != collab_type {
+        return Err(AppError::Internal(anyhow!("Replay collab type mismatch")));
+      }
+      // Replay every retained update, including the previous boundary.
+      // No history is skipped or pruned based on an observational certificate.
+      object_updates.push(entry);
+    }
+    let changed = object_updates.iter().any(|entry| initial.1
+      .map(|previous| entry.last_message_id > previous.cursor).unwrap_or(true));
+    if base.is_none() && object_updates.is_empty() {
+      return Err(AppError::RecordNotFound(format!("Collab not found: {}", object_id)));
+    }
+    let replayed = self.thread_pool.install(|| {
+      replaying_updates_with_pending_policy(
+        encoding, object_id, collab_type, base, object_updates, from, true,
+      )
+    }).map_err(|err| AppError::Internal(err.into()))??;
+    Ok((initial.0, coverage, replayed, changed))
+  }
+
+  /// Shared real persistence path for both group and workspace snapshotting.
+  /// The caller holds its object lease. The database claim and revision are
+  /// captured before replay and carried through upload and certificate commit.
+  pub async fn save_generation_snapshot(
+    &self,
+    workspace_id: &Uuid,
+    uid: &i64,
+    object_id: &Uuid,
+    collab_type: CollabType,
+  ) -> Result<(), AppError> {
+    let condition = self.disk_cache.snapshot_write_condition(workspace_id, object_id, collab_type).await?;
+    let SnapshotWriteCondition::Claimed { revision, token } = condition else {
+      return Err(AppError::Internal(anyhow!("Generation snapshot mode unavailable")));
+    };
+    let (observed, coverage, encoded, changed) = self.generation_replay(
+      workspace_id, *object_id, collab_type, EncoderVersion::V1, &StateVector::default(),
+    ).await?;
+    if observed != revision {
+      return Err(AppError::Internal(anyhow!("Snapshot changed after claim")));
+    }
+    if !changed {
+      return Ok(());
+    }
+    let encoded = encoded.ok_or_else(|| AppError::Internal(anyhow!("Missing replay result")))?;
+    let params = CollabParams {
+      object_id: *object_id,
+      collab_type,
+      encoded_collab_v1: encoded.encode_to_bytes().map_err(|err| AppError::Internal(err.into()))?.into(),
+      updated_at: i64::try_from(coverage.cursor.timestamp).ok().and_then(DateTime::<Utc>::from_timestamp_millis),
+    };
+    self.upsert_snapshot(workspace_id, uid, params,
+      SnapshotWriteCondition::Covered { revision, token, coverage }).await
+  }
+
   /// Construct a *candidate* folder state by replaying a complete, bounded
   /// workspace stream over a supplied snapshot. This is deliberately not used
   /// by any read or write endpoint: stream incarnation, snapshot provenance
@@ -377,6 +477,15 @@ impl CollabCache {
   ) -> Result<TimestampedEncodedCollab, AppError> {
     let object_id = query.object_id;
     let collab_type = query.collab_type;
+    if CollabDiskCache::versioned_writes_enabled() {
+      let (_, coverage, encoded, _) = self.generation_replay(
+        workspace_id, object_id, collab_type, encoding, &from.unwrap_or_default(),
+      ).await?;
+      return Ok(TimestampedEncodedCollab {
+        rid: coverage.cursor,
+        encoded_collab: encoded.ok_or_else(|| AppError::RecordNotFound(format!("Collab not found: {}", object_id)))?,
+      });
+    }
     let (rid, mut encoded_collab) = match self.get_snapshot_collab(workspace_id, query).await {
       Ok((rid, encoded_collab)) => {
         debug!(
@@ -440,25 +549,27 @@ impl CollabCache {
     if !updates.is_empty() {
       encoded_collab = if size <= self.small_collab_size {
         // For small collab, replaying updates on the current thread
-        replaying_updates(
+        replaying_updates_with_pending_policy(
           encoding,
           object_id,
           collab_type,
           encoded_collab,
           updates,
           &from,
+          false,
         )?
       } else {
         self
           .thread_pool
           .install(|| {
-            replaying_updates(
+            replaying_updates_with_pending_policy(
               encoding,
               object_id,
               collab_type,
               encoded_collab,
               updates,
               &from,
+              false,
             )
           })
           .map_err(|err| AppError::Internal(err.into()))??
@@ -645,7 +756,8 @@ impl CollabCache {
     let mut dirty_queries = Vec::new();
 
     for query in queries {
-      if self.is_dirty_since(&query.object_id, MillisSeconds::now()) {
+      if CollabDiskCache::versioned_writes_enabled()
+        || self.is_dirty_since(&query.object_id, MillisSeconds::now()) {
         dirty_queries.push(query);
       } else {
         clean_queries.push(query);

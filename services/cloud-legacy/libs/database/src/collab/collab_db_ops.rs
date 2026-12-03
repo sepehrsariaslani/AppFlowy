@@ -372,6 +372,158 @@ where
   }
 }
 
+/// Issue a database-authoritative claim before reading/replaying a snapshot.
+/// Any newer claim for the same object supersedes this one, even if it has
+/// not committed a snapshot yet. Expiry uses the database clock.
+pub async fn claim_collab_snapshot(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  collab_type: &CollabType,
+) -> AppResult<crate::collab::SnapshotWriteCondition> {
+  let mut tx = pool.begin().await?;
+  let token = Uuid::new_v4();
+  sqlx::query(
+    r#"
+      INSERT INTO af_collab_snapshot_claim (workspace_id, object_id, token, expires_at)
+      VALUES ($1, $2, $3, clock_timestamp() + interval '60 seconds')
+      ON CONFLICT (workspace_id, object_id) DO UPDATE
+      SET token = excluded.token, expires_at = clock_timestamp() + interval '60 seconds'
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(token)
+  .execute(tx.deref_mut())
+  .await?;
+  let revision = collab_write_revision(
+    tx.deref_mut(), workspace_id, object_id, collab_type, true,
+  ).await?;
+  tx.commit().await?;
+  Ok(crate::collab::SnapshotWriteCondition::Claimed { revision, token })
+}
+
+/// Validate the claim under a database row lock after external upload and
+/// before the snapshot CAS. A concurrent claimant must wait for this
+/// transaction to commit or roll back. This is not a Redis-generation fence.
+pub async fn lock_collab_snapshot_claim(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  token: &Uuid,
+) -> AppResult<()> {
+  let owner: Option<Uuid> = sqlx::query_scalar(
+    "SELECT token FROM af_collab_snapshot_claim WHERE workspace_id = $1 AND object_id = $2 FOR UPDATE",
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .fetch_optional(tx.deref_mut())
+  .await?;
+  if owner != Some(*token) {
+    return Err(AppError::Internal(anyhow!("Snapshot claim superseded")));
+  }
+  // Evaluate expiry after acquiring the row lock, not before waiting for it.
+  let valid: bool = sqlx::query_scalar(
+    "SELECT expires_at > clock_timestamp() FROM af_collab_snapshot_claim WHERE workspace_id = $1 AND object_id = $2",
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .fetch_one(tx.deref_mut())
+  .await?;
+  if !valid {
+    return Err(AppError::Internal(anyhow!("Snapshot claim expired")));
+  }
+  Ok(())
+}
+
+/// Read coverage and the current storage revision in a single query.
+/// A previous certificate with a different revision must never be treated
+/// as an unbound legacy row: a non-replay writer changed its bytes.
+pub async fn read_replay_coverage(
+  pool: &PgPool,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  collab_type: &CollabType,
+) -> AppResult<(Option<i64>, Option<crate::collab::ReplayCoverage>)> {
+  type Row = (i64, Option<i64>, Option<Uuid>, Option<i64>, Option<i32>);
+  let row: Option<Row> = sqlx::query_as(
+    r#"
+      SELECT a.storage_revision, c.storage_revision, c.generation, c.cursor_ms, c.cursor_seq
+      FROM af_collab a LEFT JOIN af_collab_replay_coverage c
+        ON a.oid = c.object_id AND a.workspace_id = c.workspace_id
+      WHERE a.workspace_id = $1 AND a.oid = $2 AND a.partition_key = $3
+        AND a.deleted_at IS NULL
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(partition_key_from_collab_type(collab_type))
+  .fetch_optional(pool)
+  .await?;
+  match row {
+    None => {
+      // Distinguish a missing object from a tombstone or scope collision.
+      let revision = collab_write_revision(pool, workspace_id, object_id, collab_type, true).await?;
+      if revision.is_some() {
+        return Err(AppError::Internal(anyhow!("Snapshot changed during coverage read")));
+      }
+      Ok((None, None))
+    },
+    Some((revision, None, None, None, None)) => Ok((Some(revision), None)),
+    Some((revision, Some(cert_revision), Some(generation), Some(ms), Some(seq)))
+      if revision == cert_revision && !generation.is_nil() => {
+        let ms = u64::try_from(ms).map_err(|_| AppError::Internal(anyhow!("Invalid replay cursor")))?;
+        let seq = u16::try_from(seq).map_err(|_| AppError::Internal(anyhow!("Invalid replay sequence")))?;
+        Ok((Some(revision), Some(crate::collab::ReplayCoverage {
+          generation, cursor: appflowy_proto::Rid::new(ms, seq),
+        })))
+      },
+    _ => Err(AppError::Internal(anyhow!("Snapshot replay coverage invalidated; recovery required"))),
+  }
+}
+
+/// Call only in the same transaction after a successful payload CAS.
+/// Read the new revision from the row that the CAS has already locked.
+/// Do not advance to another generation or regress the observed boundary.
+pub async fn record_replay_coverage(
+  tx: &mut Transaction<'_, Postgres>,
+  workspace_id: &Uuid,
+  object_id: &Uuid,
+  coverage: crate::collab::ReplayCoverage,
+) -> AppResult<()> {
+  let ms = i64::try_from(coverage.cursor.timestamp)
+    .map_err(|_| AppError::Internal(anyhow!("Replay cursor exceeds storage range")))?;
+  if coverage.generation.is_nil() || coverage.cursor == appflowy_proto::Rid::default() {
+    return Err(AppError::Internal(anyhow!("Invalid replay coverage")));
+  }
+  let affected = sqlx::query(
+    r#"
+      INSERT INTO af_collab_replay_coverage
+        (workspace_id, object_id, storage_revision, generation, cursor_ms, cursor_seq)
+      SELECT workspace_id, oid, storage_revision, $3, $4, $5 FROM af_collab
+      WHERE workspace_id = $1 AND oid = $2 AND deleted_at IS NULL
+      ON CONFLICT (workspace_id, object_id) DO UPDATE
+      SET storage_revision = excluded.storage_revision, cursor_ms = excluded.cursor_ms,
+          cursor_seq = excluded.cursor_seq
+      WHERE af_collab_replay_coverage.generation = excluded.generation
+        AND (af_collab_replay_coverage.cursor_ms, af_collab_replay_coverage.cursor_seq)
+            <= (excluded.cursor_ms, excluded.cursor_seq)
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(object_id)
+  .bind(coverage.generation)
+  .bind(ms)
+  .bind(i32::from(coverage.cursor.seq_no))
+  .execute(tx.deref_mut())
+  .await?
+  .rows_affected();
+  if affected != 1 {
+    return Err(AppError::Internal(anyhow!("Replay coverage conflict")));
+  }
+  Ok(())
+}
+
 /// Install an uploaded immutable reference (or inline data) only when the
 /// observed database revision is unchanged. The S3 upload must already have
 /// succeeded. A conflict leaves an unreferenced object, never deletes it.
