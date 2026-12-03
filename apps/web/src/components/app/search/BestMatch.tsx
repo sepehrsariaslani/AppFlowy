@@ -485,7 +485,7 @@ function BestMatch({
     setSummary(null);
     setSummarySourceViews(new Map());
     setSummaryLoading(false);
-    if (!submitted || !currentWorkspaceId || !searchValue.trim()) return;
+    if (!submitted || filtered || !currentWorkspaceId || !searchValue.trim()) return;
 
     // Submit also dispatches any pending keyword search, without restarting one already in progress.
     void debounceSearch.flush();
@@ -531,7 +531,7 @@ function BestMatch({
     })();
 
     return () => controller.abort();
-  }, [aiEnabled, currentWorkspaceId, debounceSearch, onOverviewFailure, searchValue, submitted]);
+  }, [aiEnabled, currentWorkspaceId, debounceSearch, filtered, onOverviewFailure, searchValue, submitted]);
 
   useLayoutEffect(() => {
     presentationRef.current?.committedRows(
@@ -589,7 +589,7 @@ function BestMatch({
     }, []);
   }, [submitted, outline, resultViews, searchResults, summary, summarySourceViews, t]);
 
-  const visibleSummary = submitted ? summary : null;
+  const visibleSummary = submitted && !filtered ? summary : null;
   const searchPending = currentResults
     ? loading || (hydrating && items.length === 0)
     : Boolean(currentWorkspaceId && searchValue.trim());

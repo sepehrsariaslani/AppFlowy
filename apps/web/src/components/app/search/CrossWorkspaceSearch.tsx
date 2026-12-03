@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -7,7 +7,7 @@ import { notify } from '@/components/_shared/notify';
 import { Button } from '@/components/ui/button';
 
 import ViewList, { type SearchViewListItem } from './ViewList';
-import { fetchWorkspaceSearchPage, mergeWorkspaceSearchRows, workspaceSearchHref, type WorkspaceSearchScope, type WorkspaceSearchPage, type WorkspaceSearchRow } from './cross-workspace-search';
+import { fetchWorkspaceSearchPage, mergeWorkspaceSearchRows, workspaceSearchHref, type WorkspaceSearchScope, type WorkspaceSearchPage } from './cross-workspace-search';
 
 type WorkspaceState = WorkspaceSearchPage & { retryOffset?: number };
 type Request = { scope: WorkspaceSearchScope; offset: number };
@@ -66,16 +66,17 @@ export default function CrossWorkspaceSearch({ query, workspaces, onClose }: {
     }
   }, [query, names, allowed, streamId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     controllerRef.current = controller;
     setPages(new Map());
     setLoading(Boolean(query));
-    if (!query) return () => controller.abort();
-    const timer = window.setTimeout(() => void run(workspaces.map(scope => ({ scope, offset: 0 })), controller), 300);
+    openingRef.current = false;
+    setOpening(false);
+    const timer = query ? window.setTimeout(() => void run(workspaces.map(scope => ({ scope, offset: 0 })), controller), 300) : undefined;
     return () => {
       controller.abort();
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       if (controllerRef.current === controller) {
         controllerRef.current = null;
         runningRef.current = false;
@@ -83,7 +84,8 @@ export default function CrossWorkspaceSearch({ query, workspaces, onClose }: {
     };
   }, [query, run, workspaces]);
 
-  const rows = useMemo(() => mergeWorkspaceSearchRows([], workspaces.flatMap(scope => pages.get(scope.id)?.rows ?? [])), [pages, workspaces]);
+  const rows = useMemo(() => mergeWorkspaceSearchRows([], workspaces.flatMap(scope => pages.get(scope.id)?.rows ?? []))
+    .filter(row => allowed.has(row.workspaceId)), [pages, workspaces, allowed]);
   const byId = useMemo(() => new Map(rows.map(row => [row.id, row])), [rows]);
   const retry = workspaces.flatMap(scope => {
     const offset = pages.get(scope.id)?.retryOffset;
@@ -113,8 +115,10 @@ export default function CrossWorkspaceSearch({ query, workspaces, onClose }: {
     } catch {
       if (controllerRef.current === controller && !controller.signal.aborted) notify.error(t('pageTabs.openFailed'));
     } finally {
-      openingRef.current = false;
-      if (controllerRef.current === controller && !controller.signal.aborted) setOpening(false);
+      if (controllerRef.current === controller && !controller.signal.aborted) {
+        openingRef.current = false;
+        setOpening(false);
+      }
     }
   };
 

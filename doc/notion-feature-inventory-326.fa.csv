@@ -194,7 +194,7 @@ Move page,M,موجود/معادل در کد,قابلیت معادل یا هم‌
 Multi-block selection,M,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Multi-source databases,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Multiple calendars,M,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
-Navigation,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد. پایداری ترتیب/انتخاب تب‌های home موبایل per account/workspace و RTL؛ QA باز. تاریخچهٔ دائمی Back/Forward و closed tabs در snapshot مجاز؛ QA باز.
+Navigation,N,ناتمام یا فقط بخشی,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد. پایداری ترتیب/انتخاب تب‌های home موبایل per account/workspace و RTL؛ QA باز. تاریخچهٔ دائمی Back/Forward و closed tabs در snapshot مجاز؛ QA باز.؛ P02 وب: ناوبری Workspace و session تب‌ها و keyboard درخت و reveal واقعی؛ وضعیت P02 جزئی است و QA باز.
 Nested pages,N,موجود/معادل در کد,درخت تودرتو با expansion سریال و محافظت پاسخ دیرهنگام و پیمایش RTL/LTR و Collapse All مبتنی بر ancestry اصلاح شد؛ QA واقعی و خطاهای backend باز است. محاسبهٔ drop براساس مبدأ pointer در Page Tree اصلاح شد.
 Network control,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 No training on your data,N,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -259,7 +259,7 @@ Scheduling,S,غایب از این checkout,در مسیرهای متناظر کد
 SCIM API,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 SDK,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Search engine indexing,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
-Search filters,S,ناتمام یا فقط بخشی,فیلتر عنوان/همه در desktop/mobile با ترجمه و theme اضافه شد؛ تاریخ/نویسنده/فضا و QA باز است. فیلترهای تاریخ و فضای داخلی و نویسندهٔ جاری روی cache مجاز اضافه شد؛ QA و cross-workspace باز. بازه شمسی/میلادی و فیلتر شناسه نویسنده؛ نام و cross-workspace و QA باز. نمایش نام با UID lookup و fallback شناسه؛ QA cloud باز.
+Search filters,S,ناتمام یا فقط بخشی,فیلتر عنوان/همه در desktop/mobile با ترجمه و theme اضافه شد؛ تاریخ/نویسنده/فضا و QA باز است. فیلترهای تاریخ و فضای داخلی و نویسندهٔ جاری روی cache مجاز اضافه شد؛ QA و cross-workspace باز. بازه شمسی/میلادی و فیلتر شناسه نویسنده؛ نام و cross-workspace و QA باز. نمایش نام با UID lookup و fallback شناسه؛ QA cloud باز.؛ P02 وب: ترکیب Space و UID دقیق سازنده/ویراستار و تاریخ و بازه شمسی/میلادی روی metadata مقصد؛ نام از roster؛ server-side filtering و QA باز.
 Searchable meeting notes Beta,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Seat and billing management,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Security and compliance,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
@@ -273,7 +273,7 @@ Shareable forms,S,ناتمام یا فقط بخشی,فرم داخل فضای ک�
 Sharing permissions,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Show confirmation,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Sidebar,S,موجود/معادل در کد,سایدبار Folder/Space با resize جهت‌دار و کنترل collapse قابل دسترسی و نشانگر پایدار انتخاب اصلاح شد؛ QA اجرایی باز است.
-Sidebar edit controls,S,ناتمام یا فقط بخشی,کنترل keyboard/focus صفحه و disclosure جهت‌دار و resize اضافه یا اصلاح شد؛ feedback کشیدن صفحه در Page Tree رنگ semantic surfaceColorScheme.primary و radius توکنی borderRadius.m را از تم جاری می‌گیرد و تست widget روشن/تیره افزوده شده ولی اجرا نشده است. DnD موجود است و QA واقعی و parity کامل باز است. P02: reveal اجداد در صف مشترک و QA باز؛ عبور از مقصد تاریخچهٔ ناموجود با lookup تازه و حذف فقط RecordNotFound در TabsBloc پیاده شده است.
+Sidebar edit controls,S,ناتمام یا فقط بخشی,کنترل keyboard/focus صفحه و disclosure جهت‌دار و resize اضافه یا اصلاح شد؛ feedback کشیدن صفحه در Page Tree رنگ semantic surfaceColorScheme.primary و radius توکنی borderRadius.m را از تم جاری می‌گیرد و تست widget روشن/تیره افزوده شده ولی اجرا نشده است. DnD موجود است و QA واقعی و parity کامل باز است. P02: reveal اجداد در صف مشترک و QA باز؛ عبور از مقصد تاریخچهٔ ناموجود با lookup تازه و حذف فقط RecordNotFound در TabsBloc پیاده شده است.؛ P02 وب: keyboard عنوان/والد/فرزند و focus action و RTL و persistence جداگانه account/workspace؛ QA واقعی باز.
 Sidebar sections,S,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Site analytics,S,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Site themes and styling,S,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -292,7 +292,7 @@ Tabbed view,T,ناتمام یا فقط بخشی,بخشی از جریان در ک
 Table,T,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
 Table of contents,T,موجود/معادل در کد,گردآوری عنوان‌ها با یک پیمایش و بدون کپی همهٔ بلوک‌ها انجام می‌شود؛ دو تست ترتیب تودرتو و سند ۵۰۰۰ پاراگرافی موفق شدند. benchmark و QA رابط و sync باز است.
 Table view,T,ناتمام یا فقط بخشی,Grid در desktop/mobile انتخاب چند ردیف و حذف تأییدشده با بازبینی مجدد قفل/مجوز و یک درخواست DeleteRows دارد؛ درخواست به انتخاب زمان تأیید محدود است؛ bulk edit، تست و QA runtime باز است.
-Tabs Beta,T,ناتمام یا فقط بخشی,تب‌های دسکتاپ AppFlowy با reorder و pin و reopen و نوار دائمی و انتخاب بر اساس identity موجودند؛ parity و persistence و QA باز است. بازیابی محلی تب‌های باز و pin و انتخاب فعال به تفکیک account/workspace اضافه شد؛ QA باز. پایداری ترتیب/انتخاب تب‌های home موبایل per account/workspace و RTL؛ QA باز. تاریخچهٔ دائمی Back/Forward و closed tabs در snapshot مجاز؛ QA باز. وب: نوار تب سراسری و نشست محلی per account/workspace و history مستقل و pin/reopen؛ QA و parity باز.
+Tabs Beta,T,ناتمام یا فقط بخشی,تب‌های دسکتاپ AppFlowy با reorder و pin و reopen و نوار دائمی و انتخاب بر اساس identity موجودند؛ parity و persistence و QA باز است. بازیابی محلی تب‌های باز و pin و انتخاب فعال به تفکیک account/workspace اضافه شد؛ QA باز. پایداری ترتیب/انتخاب تب‌های home موبایل per account/workspace و RTL؛ QA باز. تاریخچهٔ دائمی Back/Forward و closed tabs در snapshot مجاز؛ QA باز. وب: نوار تب سراسری و نشست محلی per account/workspace و history مستقل و pin/reopen؛ QA و parity باز.؛ P02 وب: reorder با drag/menu/keyboard و حفظ pin و history؛ عبور از مقصد حذف/رد دسترسی و حفظ خطای گذرا؛ QA باز.
 Teamspaces,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Template buttons,T,ناتمام یا فقط بخشی,بلوک دکمه می‌تواند blockهای Markdown درج کند یا صفحهٔ زیرمجموعه با محتوای اولیه بسازد؛ چند action زنجیره‌ای، تغییر property و triggerهای Notion هنوز نیست.
 Template gallery,T,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
@@ -320,7 +320,7 @@ Workers,W,غایب از این checkout,در مسیرهای متناظر کد ا
 Workspace analytics,W,غایب از این checkout,در مسیرهای متناظر کد این checkout پشتیبانی عملی پیدا نشد.
 Workspace directory,W,ناتمام یا فقط بخشی,بخشی از جریان در کد هست؛ معادل کامل Notion نیست یا runtime/Cloud باید بررسی شود.
 Workspace export,W,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.
-Workspace search,W,موجود/معادل در کد,جستجوی عنوان فارسی با fallback مجاز و محافظت race و Command Palette؛ موتور full-text و QA باز است.
+Workspace search,W,موجود/معادل در کد,جستجوی عنوان فارسی با fallback مجاز و محافظت race و Command Palette؛ موتور full-text و QA باز است.؛ P02 وب: حالت جست‌وجو در workspaceهای مجاز roster با API مستقل و pagination و retry و کنترل دسترسی؛ legacy فقط صفحه اول و Flutter چندفضایی و QA باز.
 Workspace settings,W,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد. P01.08: ۴۷/۴۹ کلید workspacePage و ۱۴/۱۵ کلید documentSettings دارای call site مستقیم ترجمه شدند؛ سه کلید بی‌ارجاع منتقل نشدند؛ QA باز است. P01.08: ترجمه‌های مستقیم Workspace/document حفظ شدند؛ chevronهای Cloud و انتخاب سرور mirror شدند؛ منوی کناری، فاصله‌های مقایسهٔ طرح، راهنمای URL و عنوان‌های جدول Sites برای RTL اصلاح شدند. ۳۱۲ برگ مستقیم `settings` نیز افزوده شدند؛ QA بصری RTL/LTR و Light/Dark باز است.
 Workspace switcher,W,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد. P01.08: overlay آیکون پیشرو/اقدام انتهایی در RTL با هندسهٔ جهت‌دار اصلاح شد؛ placeholder `@:appName` در `workspace.failedToLoad` هم‌تراز شد؛ QA runtime باز است.؛ وب: صف انتخاب و محدودسازی state لایه business و بازیابی root با lookup تازه، Retry و replace history؛ تست اضافه شده و اجرا نشده.
 Wrap cell content,W,موجود/معادل در کد,قابلیت معادل یا هم‌پوشان در شاخه دیده می‌شود؛ جزئیات UX ممکن است متفاوت باشد.

@@ -1,6 +1,6 @@
 import { ERROR_CODE } from '@/application/constants';
 import { SearchService, ViewService } from '@/application/services/domains';
-import type { SearchDocumentResponseItem, SearchDocumentPageResponse } from '@/application/services/domains/search';
+import type { SearchDocumentPageResponse } from '@/application/services/domains/search';
 import { View, ViewLayout } from '@/application/types';
 import { determineErrorType, isPermissionDeniedError, isRecordNotFoundError } from '@/application/utils/error-utils';
 import { getFirstChildView, isDatabaseLayout, isSpaceView } from '@/application/view-utils';
@@ -55,6 +55,7 @@ export async function fetchWorkspaceSearchPage(scope: WorkspaceSearchScope, quer
       try {
         const key = workspaceId + ':' + id;
         const candidate = metadata.get(key) ?? await ViewService.refresh(workspaceId, id);
+        if (signal.aborted) break;
         if (!isReadablePage(candidate, id, workspaceId)) continue;
         metadata.set(key, candidate);
         view = candidate;
