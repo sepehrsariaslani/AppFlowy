@@ -15,10 +15,11 @@ jest.mock('@/utils/file', () => ({ FileHandler: jest.fn() }));
 const file = new File(['pdf'], 'report.pdf', { type: 'application/pdf' });
 const cleanup = jest.fn().mockResolvedValue(undefined);
 let current: { type: BlockType; data: Record<string, unknown> } | undefined;
-const editor = { readOnly: false, isElementReadOnly: () => false } as unknown as YjsEditor;
+const editor = { readOnly: false, isElementReadOnly: () => false, flushLocalChanges: jest.fn() } as unknown as YjsEditor;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(YjsEditor, 'connected').mockReturnValue(true);
   editor.readOnly = false;
   editor.isElementReadOnly = () => false;
   current = { type: BlockType.PDFBlock, data: { caption: 'Keep me' } };
@@ -55,7 +56,7 @@ it.each(['editor', 'block'])('retains a retry file when %s permission is revoked
   expect(current?.data).toMatchObject({
     url: 'https://example.com/report.pdf', retry_local_url: '', pending_upload_id: '', upload_error: false,
   });
-  expect(cleanup).toHaveBeenCalledTimes(1);
+  expect(cleanup).not.toHaveBeenCalled();
 });
 
 it.each(['deleted', 'replaced', 'converted'])('does not commit or delete the cached file after a retry target is %s', async (action) => {
@@ -98,7 +99,7 @@ it('keeps existing layout/caption while finishing an uploaded PDF in Flutter for
     pending_upload_id: '',
     retry_local_url: '',
   });
-  expect(cleanup).toHaveBeenCalledWith('local-pdf');
+  expect(cleanup).not.toHaveBeenCalled();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
 });
 it.each(['deleted', 'replaced', 'converted'])('does not write a late upload into a %s block', async (action) => {
@@ -114,7 +115,7 @@ it.each(['deleted', 'replaced', 'converted'])('does not write a late upload into
     },
   });
   expect(CustomEditor.setBlockData).toHaveBeenCalledTimes(1);
-  expect(cleanup).toHaveBeenCalledWith('local-pdf');
+  expect(cleanup).not.toHaveBeenCalled();
 });
 it('retains failed upload data for retry and clears the loading status', async () => {
   await uploadPDFFiles({

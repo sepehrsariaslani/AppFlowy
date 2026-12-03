@@ -1,4 +1,5 @@
 import { Editor, Element, Node, Path, Range, Text, Transforms } from 'slate';
+import { guardTextRange, runStructuralEdit } from '@/components/editor/utils/structural-selection';
 
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
@@ -58,9 +59,25 @@ export function insertBlocksAtCaret(
   nodes: Element[],
   options: { mergeFirstBlockInline: boolean }
 ): boolean {
-  if (nodes.length === 0) return false;
+  if (nodes.length === 0 || !guardTextRange(editor)) return false;
+  return runStructuralEdit(editor, () => insertValidatedBlocks(editor, nodes, options));
+}
 
+function insertValidatedBlocks(
+  editor: YjsEditor,
+  nodes: Element[],
+  options: { mergeFirstBlockInline: boolean }
+): boolean {
   try {
+    // Check the insertion slot before deleting any selection.
+    const before = getBlockEntry(editor);
+    const beforeId = before?.[0].blockId;
+    if (!beforeId) return false;
+    const root = getSharedRoot(editor);
+    const anchor = getBlock(beforeId, root);
+    const parent = anchor && getBlock(anchor.get(YjsEditorKey.block_parent), root);
+    const siblings = parent && getChildrenArray(parent.get(YjsEditorKey.block_children), root);
+    if (!siblings || !siblings.toArray().includes(beforeId)) return false;
     // Match Slate's default `insertFragment`: a paste over an expanded
     // selection replaces it.
     if (editor.selection && Range.isExpanded(editor.selection)) {

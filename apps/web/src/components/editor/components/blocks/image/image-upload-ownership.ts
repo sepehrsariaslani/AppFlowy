@@ -9,24 +9,41 @@ export function imageUploadSource(data: ImageBlockData) {
 /** Keep source transitions visible even if an unknown type becomes known again
  * before an asynchronous upload finishes. Caption and resize edits remain safe. */
 export function watchImageUploadSource(editor: YjsEditor, blockId: string) {
-  const block = editor.sharedRoot ? getBlock(blockId, editor.sharedRoot) : undefined;
+  return watchAttachmentSource(editor, blockId, (data) => imageUploadSource(data as ImageBlockData));
+}
+
+export function watchAttachmentSource(editor: YjsEditor, blockId: string, source: (data: unknown) => string) {
+  const root = editor.sharedRoot;
+  const upload = editor.uploadFile;
+  const block = root ? getBlock(blockId, root) : undefined;
+  const scopeCurrent = () =>
+    YjsEditor.connected(editor) && editor.sharedRoot === root && editor.uploadFile === upload &&
+    !editor.readOnly && (!editor.firstBody || editor.firstBody.allowSlateMutation());
   const identity = () => {
-    if (!block) return '';
+    if (!root) return '';
     try {
+      if (!block || getBlock(blockId, root) !== block) return undefined;
       const data = JSON.parse(block.get(YjsEditorKey.block_data) || '{}');
 
-      return JSON.stringify([block.get(YjsEditorKey.block_type), imageUploadSource(data)]);
+      return JSON.stringify([block.get(YjsEditorKey.block_type), source(data)]);
     } catch {
       return undefined;
     }
   };
 
   const initial = identity();
-  let valid = true;
+  let valid = initial !== undefined;
   const changed = () => {
-    if (identity() !== initial) valid = false;
+    if (!scopeCurrent() || identity() !== initial) valid = false;
   };
 
   block?.observe(changed);
-  return { valid: () => valid, dispose: () => block?.unobserve(changed) };
+  root?.doc?.on('afterTransaction', changed);
+  return {
+    valid: () => valid && scopeCurrent() && identity() === initial,
+    dispose: () => {
+      block?.unobserve(changed);
+      root?.doc?.off('afterTransaction', changed);
+    },
+  };
 }

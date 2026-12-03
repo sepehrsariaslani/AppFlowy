@@ -164,7 +164,8 @@
     "showProperty": "نمایش ویژگی",
     "hideProperty": "پنهان کردن ویژگی",
     "viewSettings": "تنظیمات نما",
-    "featureFlags": "پرچم‌های قابلیت"
+    "featureFlags": "پرچم‌های قابلیت",
+    "unsafeBlockSelection": "این انتخاب برای ویرایش ایمن نیست. بلوک‌های متنی متوالی هم‌والد را انتخاب کنید یا جداگانه ویرایش کنید."
   },
   "appName": "AppFlowy",
   "defaultUsername": "من",

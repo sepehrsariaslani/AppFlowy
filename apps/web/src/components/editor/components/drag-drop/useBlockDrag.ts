@@ -3,7 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
-import { findSlateEntryByBlockId } from '@/application/slate-yjs/utils/editor';
+import { findSlateEntryByBlockId, getSelectedPaths } from '@/application/slate-yjs/utils/editor';
+import { Editor, Node, Element, Path, Point, Range } from 'slate';
+import { captureBlockDrag } from '@/components/editor/components/drag-drop/handleBlockDrop';
+import { useEditorLocalState } from '@/components/editor/EditorContext';
 import { canDragBlock } from '@/components/editor/components/drag-drop/validation';
 
 interface UseBlockDragProps {
@@ -128,6 +131,7 @@ export function useBlockDrag({
 }: UseBlockDragProps) {
   const [isDragging, setIsDragging] = useState(false);
   const editor = useSlateStatic() as YjsEditor;
+  const { selectedBlockIds } = useEditorLocalState();
 
   // Determine if this block can be dragged
   const isDraggable = useMemo(() => {
@@ -143,11 +147,35 @@ export function useBlockDrag({
 
     return draggable({
       element,
-      getInitialData: () => ({
-        type: 'editor-block',
-        blockId,
-        parentId,
-      }),
+      getInitialData: () => {
+        try {
+          let ids = [blockId];
+          if (selectedBlockIds?.includes(blockId)) ids = [...selectedBlockIds];
+          else {
+            const paths = getSelectedPaths(editor as ReactEditor) ?? [];
+            const entries = paths.map((path) => ({ node: Node.get(editor, path), path }));
+            if (entries.some(({ node }) => Element.isElement(node) && node.blockId === blockId)) {
+              // A fully selected ancestor owns its subtree once. A partial
+              // ancestor/descendant selection must not be flattened.
+              const top = entries.filter(({ path }) => !entries.some((other) =>
+                Path.isAncestor(other.path, path)));
+              if (editor.selection && top.some(({ path }) => {
+                if (!entries.some((other) => Path.isAncestor(path, other.path))) return false;
+                const [start, end] = Range.edges(editor.selection!);
+                const [blockStart, blockEnd] = Range.edges(Editor.range(editor, path));
+                return Point.compare(start, blockStart) > 0 || Point.compare(end, blockEnd) < 0;
+              })) return { type: 'editor-block', blockId, parentId, snapshot: null };
+              ids = top.flatMap(({ node }) =>
+                Element.isElement(node) && node.blockId ? [node.blockId] : []);
+              if (!ids.includes(blockId)) return { type: 'editor-block', blockId, parentId, snapshot: null };
+            }
+          }
+          const snapshot = captureBlockDrag(editor, ids);
+          return { type: 'editor-block', blockId, parentId, snapshot };
+        } catch {
+          return { type: 'editor-block', blockId, parentId, snapshot: null };
+        }
+      },
       onGenerateDragPreview: ({ nativeSetDragImage }) => {
         try {
           const entry = findSlateEntryByBlockId(editor, blockId);
@@ -179,7 +207,7 @@ export function useBlockDrag({
         onDragChange?.(false);
       },
     });
-  }, [blockId, parentId, dragHandleRef, isDraggable, disabled, onDragChange, editor]);
+  }, [blockId, parentId, dragHandleRef, isDraggable, disabled, onDragChange, editor, selectedBlockIds]);
 
   // Safety effect: Reset dragging state if blockId becomes invalid or component unmounts while dragging
   useEffect(() => {

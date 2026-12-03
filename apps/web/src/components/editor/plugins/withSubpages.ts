@@ -1,5 +1,6 @@
 import { t } from 'i18next';
-import { Editor, Element } from 'slate';
+import { guardTextRange } from '@/components/editor/utils/structural-selection';
+import { Editor, Element, Range } from 'slate';
 import { ReactEditor } from 'slate-react';
 
 import { YjsEditor } from '@/application/slate-yjs';
@@ -54,6 +55,7 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       return;
     }
 
+    if (!guardTextRange(e)) return;
     if (block?.blockId && isInsideSimpleTableCell(e, block.blockId)) {
       // Preserve the existing table-to-TSV paste path before creating any pages.
       if (containsSimpleTableBlocks(fragment)) return insertData(data);
@@ -61,16 +63,26 @@ export function withSubpages<T extends ReactEditor>(editor: T, getContext: () =>
       return;
     }
 
-    const target = Editor.rangeRef(editor, e.selection);
+    const sourceRoot = e.sharedRoot;
+    const sourceContext = getContext();
+    const sourceSelection = e.selection;
+    const signature = () => JSON.stringify([getBlockEntry(e)?.[0], e.selection && Editor.fragment(editor, e.selection)]);
+    const sourceSignature = signature();
+    const target = Editor.rangeRef(editor, sourceSelection);
 
     void (async () => {
-      const prepared = await prepareSubpageFragment(fragment, getContext(), true);
+      const prepared = await prepareSubpageFragment(fragment, sourceContext, true);
       let inserted = false;
 
       try {
         const range = target.current;
 
-        if (!range || !YjsEditor.connected(e) || e.readOnly) return;
+        const currentContext = getContext();
+        if (!range || !YjsEditor.connected(e) || e.readOnly || e.sharedRoot !== sourceRoot ||
+            currentContext.readOnly || currentContext.viewId !== sourceContext.viewId ||
+            currentContext.workspaceId !== sourceContext.workspaceId || !guardTextRange(e, range) ||
+            !e.selection || !Range.equals(sourceSelection, e.selection) ||
+            !Range.equals(sourceSelection, range) || signature() !== sourceSignature) return;
         Editor.withoutNormalizing(editor, () => {
           editor.select(range);
           e.flushLocalChanges();
