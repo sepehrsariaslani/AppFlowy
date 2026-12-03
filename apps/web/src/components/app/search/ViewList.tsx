@@ -77,7 +77,10 @@ function ViewList({
   useLayoutEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!listItems?.length || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
-      if (e.target instanceof Element && e.target.closest('button')) return;
+      if (e.target instanceof Element && e.target.closest('button, select, textarea, [contenteditable=true]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // Tab from a real input must reach mode/filter controls and dialog focus management.
+      if (e.key === 'Tab' && e.target instanceof HTMLInputElement) return;
       if (createHotkey(HOT_KEY_NAME.ENTER)(e) && selectedItemId) {
         e.preventDefault();
         e.stopPropagation();
@@ -107,7 +110,8 @@ function ViewList({
         }
 
         setSelection({ key: selectionKey, id: nextItemId });
-        const el = ref.current?.querySelector(`[data-item-id="${nextItemId}"]`);
+        const el = Array.from(ref.current?.querySelectorAll('[data-item-id]') ?? [])
+          .find(node => node.getAttribute('data-item-id') === nextItemId);
 
         if (el) {
           el.scrollIntoView({
@@ -179,7 +183,7 @@ function ViewList({
         )}
       </div>
       <div className={'flex w-full items-center gap-2 p-4 text-xs text-text-secondary'}>
-        <span dir='ltr' className={'rounded bg-fill-content-hover p-1'}>TAB</span>
+        <span dir='ltr' className={'rounded bg-fill-content-hover p-1'}>↑ ↓</span>
         {t('navigationSearch.navigateHint')}
       </div>
     </div>

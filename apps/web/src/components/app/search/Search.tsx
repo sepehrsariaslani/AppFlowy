@@ -21,6 +21,8 @@ import {
 import RecentViews from '@/components/app/search/RecentViews';
 import ViewList from '@/components/app/search/ViewList';
 import TitleMatch from '@/components/app/search/TitleMatch';
+import { SearchFilterControls } from './SearchFilterControls';
+import { defaultSearchFilters, hasSearchFilters, type SearchFilters } from './search-filters';
 import { findAncestors } from '@/components/chat/lib/views';
 import { useAuthenticatedUserIdOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
@@ -43,6 +45,8 @@ export function Search() {
   const { t } = useTranslation();
   const [searchValue, setSearchValue] = useState<string>('');
   const [searchMode, setSearchMode] = useState<'all' | 'title'>('all');
+  const [filters, setFilters] = useState<SearchFilters>(defaultSearchFilters);
+  const filtered = hasSearchFilters(filters);
   const [queryStartedAt, setQueryStartedAt] = useState<number>();
   const [hasRecentTopics, setHasRecentTopics] = useState(false);
   const [composing, setComposing] = useState(false);
@@ -59,6 +63,7 @@ export function Search() {
     setOpen(false);
     setSearchValue('');
     setSearchMode('all');
+    setFilters(defaultSearchFilters);
     setSubmittedWorkspace(undefined);
     setComposing(false);
   }, []);
@@ -66,6 +71,8 @@ export function Search() {
   useLayoutEffect(() => {
     setSubmittedWorkspace(undefined);
   }, [accountId, currentWorkspaceId, aiEnabled]);
+
+  useLayoutEffect(() => { setFilters(defaultSearchFilters); }, [accountId, currentWorkspaceId]);
 
   const handleOverviewFailure = useCallback(() => setSubmittedWorkspace(undefined), []);
 
@@ -209,7 +216,7 @@ export function Search() {
           className='flex w-full gap-2 border-b border-line-default p-4'
           onSubmit={(event) => {
             event.preventDefault();
-            if (searchMode === 'all' && !composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
+            if (searchMode === 'all' && !filtered && !composing && searchValue.trim()) setSubmittedWorkspace(currentWorkspaceId);
           }}
           onCompositionStart={() => {
             setComposing(true);
@@ -258,7 +265,7 @@ export function Search() {
             >
               <CloseIcon className={'h-3 w-3'} />
             </button>
-            <Button type='submit' size='sm' disabled={searchMode === 'title' || !searchValue.trim() || composing}>
+            <Button type='submit' size='sm' disabled={searchMode === 'title' || filtered || !searchValue.trim() || composing}>
               {t('button.search')}
             </Button>
           </div>
@@ -278,8 +285,13 @@ export function Search() {
             <span className='text-xs text-text-secondary'>{t('navigationSearch.loadedPagesHint')}</span>
           )}
         </div>
-        {composing ? null : searchMode === 'title' ? (
-          <TitleMatch key={JSON.stringify([accountId, currentWorkspaceId])} searchValue={searchValue} onClose={handleClose} />
+        <SearchFilterControls key={JSON.stringify([accountId, currentWorkspaceId])} filters={filters}
+          outline={outline ?? []} workspace={currentWorkspaceId} onChange={next => {
+            setSubmittedWorkspace(undefined);
+            setFilters(next);
+          }} />
+        {composing ? null : searchMode === 'title' || (filtered && !searchValue.trim()) ? (
+          <TitleMatch key={JSON.stringify([accountId, currentWorkspaceId])} searchValue={searchValue} filters={filters} onClose={handleClose} />
         ) : !searchValue.trim() ? (
           <>
             {open && aiEnabled && accountId && currentWorkspaceId && (
@@ -301,7 +313,8 @@ export function Search() {
               askingAI={askingAI}
               queryStartedAt={queryStartedAt}
               searchValue={searchValue}
-              submitted={Boolean(currentWorkspaceId && currentWorkspaceId === submittedWorkspace)}
+              filters={filters}
+              submitted={!filtered && Boolean(currentWorkspaceId && currentWorkspaceId === submittedWorkspace)}
               onOverviewFailure={handleOverviewFailure}
               onAskAI={handleAskAI}
               onClose={handleClose}

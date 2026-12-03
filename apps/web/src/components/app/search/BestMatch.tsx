@@ -22,6 +22,7 @@ import type { SearchOverviewSource } from '@/components/app/search/SearchAIOverv
 import { loadSummarySourceViews } from '@/components/app/search/summary-source-views';
 import ViewList, { SearchViewListItem } from '@/components/app/search/ViewList';
 import { getErrorMessage } from '@/utils/errors';
+import { defaultSearchFilters, hasSearchFilters, indexSearchOutline, matchesSearchFilters, type SearchFilters } from './search-filters';
 
 const SearchAIOverview = lazy(() =>
   import('@/components/app/search/SearchAIOverview').then(({ SearchAIOverview }) => ({ default: SearchAIOverview }))
@@ -125,6 +126,7 @@ function createSearchStreamId(prefix: string): string {
 function BestMatch({
   onClose,
   searchValue,
+  filters = defaultSearchFilters,
   queryStartedAt,
   submitted = false,
   onOverviewFailure,
@@ -133,6 +135,7 @@ function BestMatch({
 }: {
   onClose: () => void;
   searchValue: string;
+  filters?: SearchFilters;
   queryStartedAt?: number;
   submitted?: boolean;
   onOverviewFailure?: () => void;
@@ -148,6 +151,8 @@ function BestMatch({
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const { t } = useTranslation();
   const outline = useAppOutline();
+  const filtered = hasSearchFilters(filters);
+  const filterIndex = useMemo(() => indexSearchOutline(outline ?? []), [outline]);
   const outlineRef = useRef(outline);
 
   useLayoutEffect(() => {
@@ -202,7 +207,9 @@ function BestMatch({
       const view = resolveSearchResultView(outline || [], item) || resultViews.get(searchResultKey(item));
       const rowId = item.database_row_id || undefined;
 
-      if (!view || isSpaceView(view)) continue;
+      if (!view || isSpaceView(view) || view.deleted_at || view.extra?.is_hidden_space ||
+          (item.workspace_id && item.workspace_id !== currentWorkspaceId) ||
+          (filtered && !matchesSearchFilters(view, filters, filterIndex))) continue;
       const targetId = `${view.view_id}:${rowId || ''}`;
 
       const existing = targets.get(targetId);
@@ -235,7 +242,7 @@ function BestMatch({
         preview: previewLines(item.content || item.preview),
       };
     });
-  }, [currentResults, outline, resultViews, searchResults, t]);
+  }, [currentResults, outline, resultViews, searchResults, t, currentWorkspaceId, filtered, filters, filterIndex]);
 
   const handleSearch = useCallback(
     async (searchTerm: string) => {
@@ -592,7 +599,7 @@ function BestMatch({
     <ViewList
       items={items}
       loading={searchPending}
-      selectionKey={identity}
+      selectionKey={JSON.stringify([identity, filters])}
       query={searchValue}
       title={t('commandPalette.bestMatches')}
       hasMore={currentResults && !loading && hasMore}
@@ -600,7 +607,7 @@ function BestMatch({
       onClose={onClose}
       onLoadMore={handleLoadMore}
       header={
-        aiEnabled ? (
+        aiEnabled && !filtered ? (
           <Suspense fallback={null}>
             <SearchAIOverview
               askingAI={askingAI}
