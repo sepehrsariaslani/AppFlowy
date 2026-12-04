@@ -27,7 +27,6 @@ import { defaultSearchFilters, hasSearchFilters, type SearchFilters } from './se
 import { findAncestors } from '@/components/chat/lib/views';
 import { useAuthenticatedUserIdOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
-import { dropdownMenuItemVariants } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getErrorMessage } from '@/utils/errors';
 import { createHotkey, createHotKeyLabel, HOT_KEY_NAME } from '@/utils/hotkeys';
@@ -194,16 +193,15 @@ export function Search() {
     <>
       <Tooltip delayDuration={1000}>
         <TooltipTrigger asChild>
-          <div
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setOpen(true);
-            }}
-            className={dropdownMenuItemVariants()}
+          <button
+            type='button'
+            onClick={() => setOpen(true)}
+            className='my-1 flex h-9 w-full items-center gap-2 rounded-md border border-border-primary px-2 text-start text-sm text-text-secondary hover:bg-fill-content-hover'
           >
-            <SearchIcon />
-            {t('button.search')}
-          </div>
+            <SearchIcon className='h-4 w-4 shrink-0' />
+            <span className='min-w-0 flex-1 truncate'>{t('button.search')}</span>
+            <kbd className='shrink-0 rounded bg-fill-content-hover px-1 text-xs'>{createHotKeyLabel(HOT_KEY_NAME.SEARCH)}</kbd>
+          </button>
         </TooltipTrigger>
         <TooltipContent side='right'>
           <div className={'flex flex-col gap-1'}>

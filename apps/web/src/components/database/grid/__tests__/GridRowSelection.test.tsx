@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { createRowSelection, GridRowCheckbox, GridRowSelectionContext, GridSelectionSummary } from '../GridRowSelection';
 
+jest.mock('@/components/database/grid/GridBulkFields', () => ({ GridBulkFields: () => null }));
+
 const mockDelete = jest.fn();
 let mockReadOnly = false;
 jest.mock('@/application/database-yjs', () => ({ useReadOnly: () => mockReadOnly, useDatabaseContext: () => ({ canWrite: !mockReadOnly }) }));

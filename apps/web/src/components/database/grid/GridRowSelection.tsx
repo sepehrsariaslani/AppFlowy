@@ -7,6 +7,7 @@ import { useTrashAwareDeleteRowsDispatch } from '@/application/database-yjs/disp
 import { ConfirmModal } from '@/components/_shared/modal/ConfirmModal';
 import { RenderRowType } from '@/components/database/components/grid/grid-row';
 import { useGridContext } from '@/components/database/grid/useGridContext';
+import { GridBulkFields } from '@/components/database/grid/GridBulkFields';
 
 type Listener = () => void;
 
@@ -91,16 +92,20 @@ export function GridSelectionSummary() {
   const deleteRows = useTrashAwareDeleteRowsDispatch();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
   const count = useSyncExternalStore(selection?.subscribe ?? subscribeEmpty, selection?.count ?? (() => 0));
   const label = useMemo(() => t('grid.rowSelection.count', { count }), [count, t]);
   const visibleIds = useMemo(() => Array.from(new Set(rows.flatMap((row) => row.type === RenderRowType.Row && row.rowId ? [row.rowId] : []))), [rows]);
 
   useEffect(() => {
-    if (!count || readOnly) setConfirmOpen(false);
+    if (!count || readOnly) {
+      setConfirmOpen(false);
+      setEditing(false);
+    }
   }, [count, readOnly]);
 
   const handleDelete = async () => {
-    if (!selection || readOnly || deleting) return;
+    if (!selection || readOnly || deleting || editing) return;
     const ids = selection.ids();
 
     if (!ids.length) return;
@@ -119,11 +124,12 @@ export function GridSelectionSummary() {
   if (!selection || !count) return null;
   return (
     <>
-      <div className='flex flex-wrap items-center gap-3 px-4 py-1 text-sm text-text-secondary'>
-        <span role='status'>{label}</span>
-        <button type='button' className='text-text-action' onClick={() => selection.select(visibleIds)}>{t('grid.rowSelection.selectVisible')}</button>
-        <button type='button' className='text-text-action' onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>
-        {!readOnly && <button type='button' className='text-text-error' onClick={() => setConfirmOpen(true)}>{t('grid.rowSelection.delete')}</button>}
+      <div className='mx-4 my-1 flex min-w-0 items-center gap-2 overflow-x-auto rounded-lg border border-border-primary bg-surface-container-layer-00 px-2 py-1 text-sm text-text-secondary'>
+        <span role='status' className='shrink-0 text-text-action'>{label}</span>
+        {!readOnly && <GridBulkFields ids={selection.ids} disabled={deleting || editing} onBusyChange={setEditing} />}
+        <button type='button' className='shrink-0 whitespace-nowrap text-text-action' disabled={editing || deleting} onClick={() => selection.select(visibleIds)}>{t('grid.rowSelection.selectVisible')}</button>
+        <button type='button' className='shrink-0 whitespace-nowrap text-text-action' disabled={editing || deleting} onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>
+        {!readOnly && <button type='button' className='shrink-0 whitespace-nowrap text-text-error' disabled={editing || deleting} onClick={() => setConfirmOpen(true)}>{t('grid.rowSelection.delete')}</button>}
       </div>
       {confirmOpen && !readOnly && <ConfirmModal open onClose={() => { if (!deleting) setConfirmOpen(false); }} onConfirm={() => void handleDelete()}
         title={t('grid.rowSelection.delete')} description={t('grid.rowSelection.deleteConfirm', { count })} loading={deleting}
