@@ -2,6 +2,12 @@
 
 ## وب — پیش‌فرض فارسی، RTL و هویت بصری دسکتاپ (۲۰۲۶-۱۲-۰۴)
 
+### رفع خروج دیتابیس توکار از قاب در RTL (۲۰۲۶-۱۲-۰۴)
+
+- تصویر کاربر نشان داد جدول توکار و نوار آن از سمت چپ صفحه بریده می‌شوند. قاب دیتابیس با عرض scroller در RTL از لبهٔ راست بلوک شروع می‌شود، اما جابه‌جایی قبلی بر پایهٔ لبهٔ چپ بود؛ اکنون از فاصلهٔ راست استفاده می‌شود و در LTR فاصلهٔ چپ حفظ شده است. سطح قدیمی و آبی‌رنگ سایدبار به توکن خنثی مشترک تم روشن/تیره وصل شد. این تغییر تطابق کامل رنگ‌های همهٔ حالت‌های Notion را اثبات نمی‌کند.
+- فایل‌ها: `apps/web/src/components/editor/components/blocks/database/components/DatabaseContent.tsx`، `apps/web/src/components/editor/components/blocks/database/components/__tests__/DatabaseContent.test.tsx`، `apps/web/src/styles/global.css`، `doc/notion-execution-plan.fa.md`، `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی‌ها: دو suite و ۶ تست Jest، ESLint هدفمند و `git diff --check` موفق. Chrome for Testing با پروفایل موقت هندسهٔ نمونهٔ مستقل با فاصله‌های نامتقارن را در هر دو جهت و عرض ۸۰۰ و ۵۰۰ پیکسل هم‌تراز نشان داد. این نمونه workspace زنده نیست؛ بررسی تعاملی با دادهٔ واقعی و ممیزی کامل رنگ‌های روشن/تیره باز است. فارسی‌سازی گسترده در چت جداگانه پیگیری می‌شود.
+
 - وب اکنون با فارسی بالا می‌آید؛ `html lang/dir` با تغییر زبان هماهنگ می‌شود، چیدمان MUI جهت درست می‌گیرد و زبان ذخیره‌شدهٔ حساب همچنان بر پیش‌فرض اولویت دارد. فونت‌های Peyda نسخهٔ دسکتاپ در چهار وزن به وب اضافه شدند. رنگ‌های معنایی حالت روشن/تاریک از tokenهای دسکتاپ تولید می‌شوند و با متغیرهای قدیمی وب هم‌راستا هستند.
 - بازبینی زندهٔ workspace در ۸۰۰۳ نشان داد transform بازشدن سایدبار در RTL هنوز مثبت بود: در viewport با عرض ۱۲۸۰، پوسته از x=۵۳۶ تا ۱۵۴۸ بیرون قاب می‌رفت و با سایدبار هم‌پوشانی داشت. تابع جهت‌محور در `MainLayout` و `PublishLayout` اکنون در RTL محتوا را به چپ و در LTR به راست می‌برد. پس از اصلاح، محتوای RTL در x=۰..۱۰۱۲ و سایدبار در x=۱۰۱۲..۱۲۸۰ نشست؛ عرض سند ۱۲۸۰ ماند و صفحه بریده نشد. در عرض ۳۹۰ نیز عرض سند و main هر دو ۳۹۰ ماندند. مرورگر `lang=fa`، `dir=rtl` و بارگذاری Peyda را تأیید کرد.
 - فایل‌های اصلاح اخیر: `apps/web/src/components/app/MainLayout.tsx`، `apps/web/src/components/app/layout-direction.ts`، `apps/web/src/components/app/__tests__/layout-direction.test.ts`، `apps/web/src/components/app/__tests__/MainLayout.errorRecovery.test.tsx` و `apps/web/src/components/publish/PublishLayout.tsx`.

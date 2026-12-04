@@ -5,6 +5,7 @@ import { DatabaseContextState, DatabaseRowPeekSource } from '@/application/datab
 import { getPublishedDatabaseRenderRowMap } from '@/application/publish-snapshot/database-yjs-render-bridge';
 import { LoadView, LoadViewMeta, UIVariant, YDoc } from '@/application/types';
 import { Database } from '@/components/database';
+import { getTextDirection } from '@/i18n/document-locale';
 
 const EMBEDDED_DATABASE_FIXED_HEIGHT = 600;
 
@@ -79,7 +80,8 @@ export const DatabaseContent = ({
   fixedHeight = EMBEDDED_DATABASE_FIXED_HEIGHT,
   onRendered,
 }: DatabaseContentProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rtl = getTextDirection(i18n?.resolvedLanguage ?? i18n?.language) === 'rtl';
   const isPublishVariant = context?.variant === UIVariant.Publish;
   const initialRowMap = isPublishVariant ? getPublishedDatabaseRenderRowMap(doc) : undefined;
 
@@ -88,7 +90,7 @@ export const DatabaseContent = ({
       <div
         className={'relative'}
         style={{
-          left: `-${paddingStart}px`,
+          ...(rtl ? { right: -paddingEnd } : { left: -paddingStart }),
           width,
         }}
       >
