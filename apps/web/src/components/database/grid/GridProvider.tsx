@@ -22,6 +22,8 @@ import {
   GridStickyHeaderContext,
 } from '@/components/database/grid/useGridContext';
 
+const SEARCH_EXPANDED_SUB_ITEMS = new Set<string>();
+
 type GridProviderProps = {
   children: ReactNode;
   grouping: GridGrouping;
@@ -102,10 +104,15 @@ function GridProviderContent({
     setActiveProperty(fieldId ? { fieldId, rowKey } : undefined);
   }, []);
   const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource } = useDatabaseContext();
-  const searchQuery = useDatabaseSearchQuery();
+  const searching = useDatabaseSearchQuery() !== '';
   const subItems = useNativeGridSubItems(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
-  // Do not replace the order of search results, grouped views, or an incomplete result.
-  const projectedSubItems = !grouping.isGrouped && !hydrating && searchQuery === '' ? subItems : undefined;
+  const projectedSubItems = useMemo(() => {
+    if (grouping.isGrouped || hydrating || !subItems) return undefined;
+
+    // Match the installed Sub-items panel: reveal matches without changing the user's folds.
+    // The render projection only receives settled, already-filtered rowOrders.
+    return searching ? { tree: subItems.tree, collapsed: SEARCH_EXPANDED_SUB_ITEMS } : subItems;
+  }, [grouping.isGrouped, hydrating, searching, subItems]);
   // Each database view owns independent transient interaction state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const interactionStore = useMemo(() => createGridInteractionStore(), [activeViewId]);
@@ -273,7 +280,7 @@ function GridProviderContent({
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              <GridSubItemToggleContext.Provider value={projectedSubItems?.toggle}>
+              <GridSubItemToggleContext.Provider value={searching || !projectedSubItems ? undefined : subItems?.toggle}>
                 {children}
               </GridSubItemToggleContext.Provider>
             </div>

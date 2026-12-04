@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 
-import { DatabaseContext } from '@/application/database-yjs';
+import { DatabaseContext, DatabaseSearchQueryContext } from '@/application/database-yjs';
 import type { DatabaseContextState, GridGrouping } from '@/application/database-yjs';
 import type { View, YDoc } from '@/application/types';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
@@ -126,6 +126,62 @@ describe('GridProvider interaction isolation', () => {
     expect(focus()).toBe('false,false,true');
     expect(updatePage).not.toHaveBeenCalled();
     expect(view.extra).toEqual({ databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } });
+  });
+
+  it('keeps the matching sub-item hierarchy visible while searching without changing normal folds', async () => {
+    const loadViewMeta = jest.fn().mockResolvedValue({
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View);
+    const updatePage = jest.fn();
+    const database = { ...createContextValue(), loadViewMeta, updatePage };
+
+    function Probe() {
+      const { rows } = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+
+      return (
+        <>
+          <output data-testid='search-tree'>
+            {rows.filter((row) => row.type === RenderRowType.Row).map((row) => `${row.rowId}:${row.subItem?.depth}`).join(',')}
+          </output>
+          <button type='button' disabled={!toggle} onClick={() => toggle?.('parent')}>
+            Toggle search parent
+          </button>
+        </>
+      );
+    }
+
+    const renderGrid = (query: string, ids: string[]) => (
+      <DatabaseContext.Provider value={database}>
+        <DatabaseSearchQueryContext.Provider value={query}>
+          <GridProvider grouping={{ ...grouping, rowOrders: ids.map((id) => ({ id, height: 36 })) }}>
+            <Probe />
+          </GridProvider>
+        </DatabaseSearchQueryContext.Provider>
+      </DatabaseContext.Provider>
+    );
+
+    const allRows = ['child', 'parent', 'other'];
+    const { rerender } = render(renderGrid('', allRows));
+    const tree = () => screen.getByTestId('search-tree').textContent;
+    const toggle = () => (screen.getByRole('button', { name: 'Toggle search parent' }) as HTMLButtonElement);
+
+    await waitFor(() => expect(tree()).toBe('parent:0,child:1,other:0'));
+    fireEvent.click(toggle());
+    expect(tree()).toBe('parent:0,other:0');
+
+    rerender(renderGrid('تسک', ['child', 'parent']));
+    expect(tree()).toBe('parent:0,child:1');
+    expect(toggle().disabled).toBe(true);
+    rerender(renderGrid('زیرتسک', ['child']));
+    expect(tree()).toBe('child:0');
+
+    rerender(renderGrid('', allRows));
+    expect(tree()).toBe('parent:0,other:0');
+    expect(toggle().disabled).toBe(false);
+    expect(updatePage).not.toHaveBeenCalled();
   });
 
   it('notifies only the interaction channel that changed', () => {
