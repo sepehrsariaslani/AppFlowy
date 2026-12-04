@@ -329,7 +329,12 @@ export function Gallery() {
     );
   }
 
-  const galleryGrid = (
+  const showEmptyGallery = !grouping.isGrouped && !searchActive && readOnly && rowOrders.length === 0;
+  const galleryGrid = showEmptyGallery ? (
+    <p className='px-3 py-10 text-center text-sm text-text-secondary' data-testid='gallery-empty' role='status'>
+      {t('gallery.empty')}
+    </p>
+  ) : (
     <div
       className='grid w-full items-stretch'
       data-card-size={settings.cardSize}

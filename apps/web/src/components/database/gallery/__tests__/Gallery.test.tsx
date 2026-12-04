@@ -195,6 +195,31 @@ describe('Gallery pagination lifecycle', () => {
     }
   });
 
+  it('distinguishes a confirmed empty read-only gallery from loading', () => {
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseRowOrdersSelector.mockReturnValue(undefined);
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByTestId('gallery-loading')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-empty')).toBeNull();
+
+    mockUseRowOrdersSelector.mockReturnValue([]);
+    rerender(<Gallery />);
+
+    expect(screen.getByTestId('gallery-empty').textContent).toBe('gallery.empty');
+    expect(screen.queryByTestId('gallery-loading')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New row' })).toBeNull();
+  });
+
+  it('retains the creation tile in an editable empty gallery', () => {
+    mockUseRowOrdersSelector.mockReturnValue([]);
+
+    render(<Gallery />);
+
+    expect(screen.getByRole('button', { name: 'New row' })).toBeTruthy();
+    expect(screen.queryByTestId('gallery-empty')).toBeNull();
+  });
+
   it('keeps loading until a non-overflowing viewport is filled', async () => {
     render(<Gallery />);
 

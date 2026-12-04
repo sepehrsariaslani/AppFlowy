@@ -4408,6 +4408,7 @@
   },
   "gallery": {
     "menuName": "Gallery",
+    "empty": "No pages in this gallery.",
     "noGroupsForField": "No groups for {{field}}",
     "noGroupsHint": "Try selecting a different field to group by.",
     "newPage": "New page",
