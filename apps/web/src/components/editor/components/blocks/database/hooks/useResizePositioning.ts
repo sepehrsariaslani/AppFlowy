@@ -43,6 +43,9 @@ export const useResizePositioning = ({ editor, node }: UseResizePositioningProps
     const resizeObserver = new ResizeObserver(onResize);
 
     resizeObserver.observe(scrollContainer);
+    // The document can switch between centered and full width while the
+    // outer scroller stays the same size. Its embedded block moves and grows.
+    if (dom !== scrollContainer) resizeObserver.observe(dom);
 
     return () => {
       resizeObserver.disconnect();
