@@ -885,7 +885,7 @@ export function DatabaseTemplateButton({
         className={
           iconVariant
             ? 'flex h-6 items-center overflow-hidden rounded-200 bg-dash-accent text-text-on-fill'
-            : `flex items-stretch ${small ? 'h-6' : 'h-7'}`
+            : `flex items-stretch overflow-hidden rounded-300 ${small ? 'h-6' : 'h-7'}`
         }
         data-parity-id={iconVariant ? 'dash-widget-tool-new' : undefined}
         data-testid='database-template-split-button'
@@ -915,7 +915,7 @@ export function DatabaseTemplateButton({
           </>
         ) : (
           <Button
-            className={`${small ? 'h-6' : 'h-7'} rounded-r-none px-1.5 text-xs font-normal leading-3`}
+            className={`${small ? 'h-6' : 'h-7'} rounded-none px-1.5 text-xs font-normal leading-3 focus-visible:ring-inset`}
             disabled={busy}
             loading={busy}
             onClick={() =>
@@ -938,7 +938,7 @@ export function DatabaseTemplateButton({
                   ? 'h-6 w-5 shrink-0 rounded-none bg-transparent p-0 text-text-on-fill hover:bg-fill-theme-thick-hover data-[state=open]:bg-fill-theme-thick-hover [&_svg]:h-4 [&_svg]:w-4'
                   : `relative ${
                       small ? 'h-6 w-6' : 'h-7 w-7'
-                    } rounded-l-none p-0 before:absolute before:left-0 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-white/30`
+                    } rounded-none p-0 focus-visible:ring-inset before:absolute before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-white/30 before:[inset-inline-start:0]`
               }
               disabled={busy}
               data-testid='database-template-menu-trigger'

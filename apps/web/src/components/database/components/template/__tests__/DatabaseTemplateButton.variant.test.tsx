@@ -194,6 +194,21 @@ describe('DatabaseTemplateButton variants (WP09 §1.3)', () => {
     await waitFor(() => expect(screen.getByTestId('database-template-menu')).toBeTruthy());
   });
 
+  it.each(['ltr', 'rtl'])('keeps the text split button joined in %s', (direction) => {
+    const { Wrapper } = setup();
+    const { container } = render(<div dir={direction}><DatabaseTemplateButton /></div>, { wrapper: Wrapper });
+    const split = screen.getByTestId('database-template-split-button');
+    const create = screen.getByTestId('database-new-row-button');
+    const menu = screen.getByTestId('database-template-menu-trigger');
+
+    expect(container.querySelector(`[dir="${direction}"]`)?.contains(split)).toBe(true);
+    expect(split.className).toContain('overflow-hidden');
+    expect(split.className).toContain('rounded-300');
+    expect(create.className).toContain('rounded-none');
+    expect(menu.className).toContain('rounded-none');
+    expect(menu.className).toContain('before:[inset-inline-start:0]');
+  });
+
   it('keeps the text "New ▾" in a page toolbar, and `compact` as an alias of the compact variant', () => {
     const { Wrapper } = setup();
     const { unmount } = render(<DatabaseTemplateButton />, { wrapper: Wrapper });
