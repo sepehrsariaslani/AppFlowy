@@ -1,6 +1,7 @@
 import Big from 'big.js';
 
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
+import { getCellFieldTypeContext } from '@/application/database-yjs/cell.field-type';
 import { DateTimeCell, RollupListItem } from '@/application/database-yjs/cell.type';
 import { CalculationType, FieldType, RollupDisplayMode } from '@/application/database-yjs/database.type';
 import { waitForDatabaseHydration } from '@/application/database-yjs/database.hydration';
@@ -44,6 +45,7 @@ export type RollupFilterCell = {
 
 export type RollupCellValue = {
   error?: string;
+  errorCode?: 'invalid-number';
   value: string;
   rawNumeric?: number;
   rawDate?: DateTimeCell;
@@ -400,6 +402,31 @@ function parseNumber(value: unknown): number | null {
   return null;
 }
 
+const STRICT_NUMERIC_AGGREGATIONS = new Set<CalculationType>([
+  CalculationType.Sum, CalculationType.Average, CalculationType.Median,
+  CalculationType.Min, CalculationType.Max, CalculationType.NumberRange,
+]);
+
+function readTypedNumber(value: unknown): number | null | undefined {
+  if (value == null || (typeof value === 'string' && !value.trim())) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== 'string') return undefined;
+
+  let normalized = value.trim().replace(/[۰-۹٠-٩]/g, (char) =>
+    String(char.charCodeAt(0) - (char >= '۰' ? 0x6f0 : 0x660))
+  ).replace(/٫/g, '.').replace(/٬/g, '');
+
+  normalized = /^\d{1,3}(,\d{3})+$/.test(normalized) ? normalized.replace(/,/g, '') : normalized.replace(/,/g, '.');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return undefined;
+  const number = Number(normalized);
+
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function invalidNumericRollup(): RollupCellValue {
+  return { value: '', error: 'Invalid computed number', errorCode: 'invalid-number' };
+}
+
 function normalizeTimestamp(value: unknown): number | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   if (typeof value === 'string' && !value.trim()) return null;
@@ -631,6 +658,7 @@ async function computeRollupCellValue(
   if (relationTargetResolver) session.observe?.(relationTargetResolver.doc);
   const values: string[] = [];
   const numericValues: number[] = [];
+  const strictNumeric = showAs === RollupDisplayMode.Calculated && STRICT_NUMERIC_AGGREGATIONS.has(calculationType);
   const timestampValues: number[] = [];
   const datesByTimestamp = new Map<number, DateTimeCell>();
   const checkboxValues: boolean[] = [];
@@ -753,10 +781,18 @@ async function computeRollupCellValue(
     }
 
     if (targetFieldType === FieldType.Number) {
-      const numeric = parseNumber(parsedData ?? text);
+      // Strict native numeric reads differ from display formatting and from
+      // legacy conversions when the cell was originally stored as Text.
+      if (strictNumeric && storedTargetType === FieldType.Number && cell &&
+        getCellFieldTypeContext(cell, targetField).storedType === FieldType.Number) {
+        const numeric = readTypedNumber(cell.get(YjsDatabaseKey.data));
 
-      if (numeric !== null) {
-        numericValues.push(numeric);
+        if (numeric === undefined) return withTargetFieldType(invalidNumericRollup());
+        if (numeric !== null) numericValues.push(numeric);
+      } else {
+        const numeric = parseNumber(parsedData ?? text);
+
+        if (numeric !== null) numericValues.push(numeric);
       }
     }
 
@@ -814,6 +850,7 @@ async function computeRollupCellValue(
         if (numericValues.length === 0) return { value: '' };
         const sum = numericValues.reduce((acc, v) => acc + v, 0);
 
+        if (!Number.isFinite(sum)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, sum), rawNumeric: sum };
       }
 
@@ -821,6 +858,7 @@ async function computeRollupCellValue(
         if (numericValues.length === 0) return { value: '' };
         const avg = numericValues.reduce((acc, v) => acc + v, 0) / numericValues.length;
 
+        if (!Number.isFinite(avg)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, avg), rawNumeric: avg };
       }
 
@@ -844,6 +882,7 @@ async function computeRollupCellValue(
         const mid = Math.floor(sorted.length / 2);
         const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 
+        if (!Number.isFinite(median)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, median), rawNumeric: median };
       }
 
@@ -860,7 +899,7 @@ async function computeRollupCellValue(
         }
         const range = max - min;
 
-        if (!Number.isFinite(range)) return { value: '', error: 'Invalid computed number' };
+        if (!Number.isFinite(range)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, range), rawNumeric: range };
       }
 
@@ -1090,6 +1129,7 @@ export async function readRollupCell(context: RollupComputeContext): Promise<Rol
     return {
       value: cached.value,
       error: cached.error,
+      errorCode: cached.errorCode,
       rawNumeric: cached.rawNumeric,
       list: cached.list,
       listItems: cached.listItems,
@@ -1114,6 +1154,7 @@ export async function readRollupCell(context: RollupComputeContext): Promise<Rol
           cache.set(cellId, {
             value: value.value,
             error: value.error,
+            errorCode: value.errorCode,
             rawNumeric: value.rawNumeric,
             list: value.list,
             listItems: value.listItems,
@@ -1150,6 +1191,7 @@ export async function readRollupCell(context: RollupComputeContext): Promise<Rol
     return {
       value: currentCached.value,
       error: currentCached.error,
+      errorCode: currentCached.errorCode,
       rawNumeric: currentCached.rawNumeric,
       list: currentCached.list,
       listItems: currentCached.listItems,
@@ -1180,6 +1222,7 @@ export function readRollupCellSync(context: RollupComputeContext): RollupCellVal
     return {
       value: cached.value,
       error: cached.error,
+      errorCode: cached.errorCode,
       rawNumeric: cached.rawNumeric,
       list: cached.list,
       listItems: cached.listItems,
@@ -1202,6 +1245,7 @@ export function readRollupCellSync(context: RollupComputeContext): RollupCellVal
           cache.set(cellId, {
             value: value.value,
             error: value.error,
+            errorCode: value.errorCode,
             rawNumeric: value.rawNumeric,
             list: value.list,
             listItems: value.listItems,
@@ -1233,6 +1277,7 @@ export function readRollupCellSync(context: RollupComputeContext): RollupCellVal
     ? {
         value: cached.value,
         error: cached.error,
+        errorCode: cached.errorCode,
         rawNumeric: cached.rawNumeric,
         list: cached.list,
         listItems: cached.listItems,

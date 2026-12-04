@@ -693,6 +693,61 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(empty.rawNumeric).toBeUndefined();
   });
 
+  it('reports a malformed numeric source instead of a partial total and recovers after correction', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'strict-numeric-rollup' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'strict-sum-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.Number, 'strict-sum-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.Sum,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    const countId = 'strict-count-result';
+    const countField = addRollupField(fixture.baseFields, countId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.Count,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    const firstDoc = fixture.relatedFixture.rowMetas[first];
+    const secondDoc = fixture.relatedFixture.rowMetas[second];
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    setCellValue(firstDoc, targetFieldId, FieldType.Number, '10');
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, '12oops');
+    const read = (id = fieldId, field = rollupField) => evaluateRollupCell({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField: field,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId: id,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+
+    const invalid = await read();
+
+    expect(invalid.errorCode).toBe('invalid-number');
+    expect(invalid.value).toBe('');
+    expect(invalid.rawNumeric).toBeUndefined();
+    expect((await read(countId, countField)).rawNumeric).toBe(2);
+
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, '۱٬۲۳۴٫۵');
+    const corrected = await read();
+
+    expect(corrected.errorCode).toBeUndefined();
+    expect(corrected.rawNumeric).toBe(1244.5);
+
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, ' ');
+    expect((await read()).rawNumeric).toBe(10);
+  });
+
   it('calculates empty/non-empty counts and percents', async () => {
     const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'empty' });
     const baseRowId = fixture.baseRows[0].id as RowId;

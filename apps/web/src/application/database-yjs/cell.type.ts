@@ -123,6 +123,7 @@ export interface RollupListItem {
 export interface RollupCell extends Cell {
   fieldType: FieldType.Rollup;
   data: string;
+  errorCode?: 'invalid-number';
   rawNumeric?: number;
   list?: string[];
   listItems?: RollupListItem[];

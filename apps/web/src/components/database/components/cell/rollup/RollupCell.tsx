@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { RollupCell as RollupCellType, RollupListItem, CellProps } from '@/application/database-yjs/cell.type';
 import { useDatabaseContextOptional } from '@/application/database-yjs/context';
@@ -74,13 +75,15 @@ export function RollupCell({
   readOnly,
   isCardCell,
 }: CellProps<RollupCellType>) {
+  const { t } = useTranslation();
   const context = useDatabaseContextOptional();
   const databasePageId = context?.databasePageId;
   const navigateToRow = context?.navigateToRow;
   const listItems = useMemo(() => normalizeListItems(cell?.listItems, cell?.list), [cell?.listItems, cell?.list]);
   const value = typeof cell?.data === 'string' || typeof cell?.data === 'number' ? String(cell.data) : '';
   const isList = listItems.length > 0;
-  const isEmpty = !isList && !value;
+  const invalidNumber = cell?.errorCode === 'invalid-number';
+  const isEmpty = !isList && !value && !invalidNumber;
   const canVisualize =
     !isCardCell &&
     cell?.showAs === RollupDisplayMode.Calculated &&
@@ -108,7 +111,11 @@ export function RollupCell({
           : 'appflowy-hidden-scroller h-full w-full flex-nowrap overflow-x-auto overflow-y-hidden'
       )}
     >
-      {canVisualize && cell ? (
+      {invalidNumber ? (
+        <span data-testid='rollup-invalid-number' className='text-text-error'>
+          {t('rollupInvalidNumber', { defaultValue: 'Invalid number in related rows' })}
+        </span>
+      ) : canVisualize && cell ? (
         <RollupVisualization cell={cell} value={value} />
       ) : cell &&
         [FieldType.Person, FieldType.CreatedBy, FieldType.LastEditedBy].includes(cell.targetFieldType!) &&

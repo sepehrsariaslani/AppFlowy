@@ -4417,6 +4417,7 @@ function useRollupCellValue({
     lastModified: 0,
     fieldType: FieldType.Rollup,
     data: value.value,
+    errorCode: value.errorCode,
     rawNumeric: value.rawNumeric,
     list: value.list,
     listItems: value.listItems,
