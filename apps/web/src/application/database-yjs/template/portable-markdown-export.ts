@@ -11,7 +11,15 @@ import { MAX_PORTABLE_TEMPLATE_BYTES, PortableTemplateError } from './portable-p
 const delimiters = { bold: '**', italic: '*', strikethrough: '~~' } as const;
 type Mark = keyof typeof delimiters | 'code';
 type TextRun = { text: string; mark: Mark | null };
-type FlatBlock = { type: BlockType.Paragraph | BlockType.HeadingBlock; level?: number; runs: TextRun[] };
+type PortableBlock = {
+  type: BlockType.Paragraph | BlockType.HeadingBlock | BlockType.BulletedListBlock |
+    BlockType.NumberedListBlock | BlockType.TodoListBlock;
+  level?: number;
+  number?: number;
+  checked?: boolean;
+  runs: TextRun[];
+  children: PortableBlock[];
+};
 const roundTripDocumentId = '00000000-0000-4000-8000-000000000001';
 
 function reject(): never {
@@ -50,7 +58,7 @@ function markdownRun({ text, mark }: TextRun) {
 }
 
 /** Read raw text/metadata instead of silently omitting unknown attributes. */
-function readFlatBlocks(doc: Y.Doc): FlatBlock[] {
+function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
   if (doc.store.pendingDs || doc.store.pendingStructs) return reject();
   const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
   const pageId = getPageId(root);
@@ -63,24 +71,40 @@ function readFlatBlocks(doc: Y.Doc): FlatBlock[] {
 
   if (pageText && (!(pageText instanceof Y.Text) || pageText.length)) return reject();
   const ids = getChildrenArray(page.get(YjsEditorKey.block_children), root)?.toArray();
+  const total = getBlocks(root).size;
 
-  if (!ids || ids.length > 2500 || new Set(ids).size !== ids.length ||
-    getBlocks(root).size !== ids.length + 1) return reject();
+  if (!ids || total > 2501) return reject();
+  const seen = new Set([pageId]);
   let textUnits = 0;
-  const blocks: FlatBlock[] = ids.map((id) => {
+  const readBlock = (id: string, parentId: string, depth: number): PortableBlock => {
+    if (depth > 8 || seen.has(id)) return reject();
+    seen.add(id);
     const block = getBlock(id, root);
     const type = block?.get(YjsEditorKey.block_type);
 
-    if (!block || (type !== BlockType.Paragraph && type !== BlockType.HeadingBlock) ||
-      block.get(YjsEditorKey.block_parent) !== pageId ||
-      block.get(YjsEditorKey.block_external_type) !== YjsEditorKey.text ||
-      getChildrenArray(block.get(YjsEditorKey.block_children), root)?.length !== 0) return reject();
-    const data = simpleData(block.get(YjsEditorKey.block_data));
-    const rawLevel = data.level;
+    if (!block || (type !== BlockType.Paragraph && type !== BlockType.HeadingBlock &&
+      type !== BlockType.BulletedListBlock && type !== BlockType.NumberedListBlock && type !== BlockType.TodoListBlock) ||
+      block.get(YjsEditorKey.block_parent) !== parentId ||
+      block.get(YjsEditorKey.block_external_type) !== YjsEditorKey.text) return reject();
+    const isList = type === BlockType.BulletedListBlock || type === BlockType.NumberedListBlock || type === BlockType.TodoListBlock;
 
-    if ((type === BlockType.Paragraph && Object.keys(data).length) ||
-      (type === BlockType.HeadingBlock && (Object.keys(data).length !== 1 ||
-        typeof rawLevel !== 'number' || !Number.isInteger(rawLevel) || rawLevel < 1 || rawLevel > 6))) return reject();
+    if (depth && !isList) return reject();
+    const children = getChildrenArray(block.get(YjsEditorKey.block_children), root)?.toArray();
+
+    if (!children || (!isList && children.length)) return reject();
+    const data = simpleData(block.get(YjsEditorKey.block_data));
+    const { level, number, checked } = data;
+    const keyCount = Object.keys(data).length;
+
+    if (type === BlockType.HeadingBlock) {
+      if (keyCount !== 1 || typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6) return reject();
+    } else if (type === BlockType.NumberedListBlock) {
+      if (keyCount !== 1 || typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 999999999) return reject();
+    } else if (type === BlockType.TodoListBlock) {
+      if (keyCount !== 1 || typeof checked !== 'boolean') return reject();
+    } else if (keyCount) {
+      return reject();
+    }
 
     const yText = getText(block.get(YjsEditorKey.block_external_id), root);
 
@@ -102,34 +126,49 @@ function readFlatBlocks(doc: Y.Doc): FlatBlock[] {
       else runs.push({ text: insert, mark });
     }
 
-    return { type, runs, ...(typeof rawLevel === 'number' ? { level: rawLevel } : {}) };
-  });
+    return {
+      type, runs, children: children.map((child) => readBlock(child, id, depth + 1)),
+      ...(typeof level === 'number' ? { level } : {}),
+      ...(typeof number === 'number' ? { number } : {}),
+      ...(typeof checked === 'boolean' ? { checked } : {}),
+    };
+  };
+  const blocks = ids.map((id) => readBlock(id, pageId, 0));
+
+  if (seen.size !== total) return reject();
   return blocks;
 }
 
-/** Only flat paragraphs and headings. A single supported mark per span may
- * be emitted; the production importer must reconstruct the original Yjs
- * content before the caller is allowed to download it. */
+function markdownBlock({ type, level, number, checked, runs, children }: PortableBlock, indent = ''): string {
+  if (!runs.length || runs[0].text.trimStart() !== runs[0].text ||
+    runs[runs.length - 1].text.trimEnd() !== runs[runs.length - 1].text) return reject();
+  const prefix = type === BlockType.TodoListBlock ? '- [' + (checked ? 'x' : ' ') + '] ' :
+    type === BlockType.BulletedListBlock ? '- ' :
+    number !== undefined ? number + '. ' : level !== undefined ? '#'.repeat(level) + ' ' : '';
+  // A task marker belongs to the item's text, not to its indentation width.
+  const childIndent = indent + ' '.repeat(type === BlockType.TodoListBlock ? 2 : prefix.length);
+
+  return [indent + prefix + runs.map(markdownRun).join(''),
+    ...children.map((child) => markdownBlock(child, childIndent))].join('\n');
+}
+
+/** The production importer must reconstruct the original Yjs block tree,
+ * list state and exact supported marks before a download is allowed. */
 export function exportPortableMarkdown(doc: Y.Doc): string {
   const reconstructed = new Y.Doc();
 
   try {
-    const blocks = readFlatBlocks(doc);
+    const blocks = readPortableBlocks(doc);
 
     if (!blocks.length || (blocks.length === 1 && blocks[0].type === BlockType.Paragraph && !blocks[0].runs.length)) return '';
-    if (blocks.some(({ runs }) => !runs.length ||
-      runs[0].text.trimStart() !== runs[0].text || runs[runs.length - 1].text.trimEnd() !== runs[runs.length - 1].text)) {
-      return reject();
-    }
-    const markdown = blocks.map(({ runs, level }) =>
-      (level ? '#'.repeat(level) + ' ' : '') + runs.map(markdownRun).join('')).join('\n\n');
+    const markdown = blocks.map((block) => markdownBlock(block)).join('\n\n');
 
     if (new Blob([markdown]).size > MAX_PORTABLE_TEMPLATE_BYTES) return reject();
     const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, roundTripDocumentId));
 
     if (!snapshot || snapshot.isDocumentEmpty) return reject();
     Y.applyUpdate(reconstructed, fromBase64(snapshot.encodedState));
-    if (JSON.stringify(readFlatBlocks(reconstructed)) !== JSON.stringify(blocks)) return reject();
+    if (JSON.stringify(readPortableBlocks(reconstructed)) !== JSON.stringify(blocks)) return reject();
     return markdown;
   } catch {
     return reject();

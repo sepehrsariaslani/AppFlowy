@@ -75,7 +75,20 @@ describe('portable Markdown export', () => {
     expect(exportPortableSnapshot(reimported.encodedState)).toBe(original);
   });
 
-  it.each(['***combined marks***', '- Parent\n  - Child', '[link](https://example.invalid)'])(
+  it.each<[string, string[]]>([
+    ['- برنامه\n  - **مرحله اول**\n  - مرحله دوم\n- انتشار', ['- برنامه', '  - **مرحله اول**', '- انتشار']],
+    ['8. هشتم\n9. نهم\n10. دهم\n    - همراه', ['8. هشتم', '10. دهم', '    - همراه']],
+    ['- [x] انجام‌شده\n  - [ ] پیگیری\n- [ ] باز', ['- [x] انجام‌شده', '  - [ ] پیگیری', '- [ ] باز']],
+  ])('reimports lists with identical hierarchy, order and check state: %s', (source, expected) => {
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(source, documentId))!;
+    const markdown = exportPortableSnapshot(snapshot.encodedState);
+    const reimported = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+
+    expect(markdown.split('\n')).toEqual(expect.arrayContaining(expected));
+    expect(exportPortableSnapshot(reimported.encodedState)).toBe(markdown);
+  });
+
+  it.each(['***combined marks***', '- Parent\n\n  Extra paragraph', '[link](https://example.invalid)'])(
     'refuses non-representable content instead of returning a lossy file',
     (markdown) => {
       const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
