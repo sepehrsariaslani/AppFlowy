@@ -5,9 +5,11 @@ import { ReactNode, useState, ComponentProps } from 'react';
 import { changeCalendarView } from '../calendarNavigation';
 import { CustomToolbar as Toolbar } from '../CustomToolbar';
 import { CalendarViewType } from '../types';
+import { calendarTimeGridDayLabel } from '../utils/persianTimeGrid';
 
 let mockViewTypeMap: Map<string, CalendarViewType>;
 let mockViewId = 'calendar';
+let mockCalendarLanguage = 'en';
 const mockSetCalendarViewType = jest.fn((viewId: string, view: CalendarViewType) => {
   mockViewTypeMap = new Map(mockViewTypeMap).set(viewId, view);
 });
@@ -32,7 +34,7 @@ jest.mock('react-i18next', () => {
     initImmediate: false,
     resources: { en: { translation: jest.requireActual('@/@types/translations/en.json') } },
   });
-  return { useTranslation: () => ({ t: i18n.t.bind(i18n) }) };
+  return { useTranslation: () => ({ t: i18n.t.bind(i18n), i18n: { resolvedLanguage: mockCalendarLanguage } }) };
 });
 
 jest.mock('framer-motion', () => ({
@@ -109,6 +111,7 @@ async function openDayMenu() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockViewId = 'calendar';
+  mockCalendarLanguage = 'en';
   mockViewTypeMap = new Map();
 });
 
@@ -278,3 +281,33 @@ it.each([CalendarViewType.TIME_GRID_WEEK, CalendarViewType.TIME_GRID_8_DAYS])(
     expect(screen.getByTestId('calendar-title').textContent).toBe('Jan - Feb 2026');
   }
 );
+
+it('shows Persian months at Nowruz in the week toolbar using the inclusive last day', () => {
+  const { calendar, state, emitDatesSet } = createCalendar();
+
+  mockCalendarLanguage = 'fa-IR';
+  mockViewTypeMap.set('calendar', CalendarViewType.TIME_GRID_WEEK);
+  state.view.activeStart = new Date(2024, 2, 17);
+  state.view.activeEnd = new Date(2024, 2, 20);
+  render(<CustomToolbar calendar={calendar} />);
+
+  const title = screen.getByTestId('calendar-title');
+
+  expect(title.textContent).toContain('اسفند');
+  expect(title.textContent).not.toContain('فروردین');
+  state.view.activeEnd = new Date(2024, 2, 24);
+  emitDatesSet();
+  expect(title.textContent).toContain('اسفند');
+  expect(title.textContent).toContain('فروردین');
+});
+
+it('uses Jalali numbers and the Friday weekend for Persian time-grid headers', () => {
+  expect(calendarTimeGridDayLabel(new Date(2024, 2, 20), true).dayNumber).toBe('۱');
+  expect(calendarTimeGridDayLabel(new Date(2024, 2, 22), true).isWeekend).toBe(true);
+  expect(calendarTimeGridDayLabel(new Date(2024, 2, 23), true).isWeekend).toBe(false);
+  expect(calendarTimeGridDayLabel(new Date(2024, 2, 23), false)).toEqual({
+    dayName: 'Sat',
+    dayNumber: 23,
+    isWeekend: true,
+  });
+});

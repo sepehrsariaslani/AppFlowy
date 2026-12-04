@@ -32,6 +32,7 @@ import { changeCalendarView, navigateCalendar } from './calendarNavigation';
 import { useCalendarKeyboardShortcuts } from './hooks';
 import { NoDateButton } from './NoDateButton';
 import { CALENDAR_DAY_COUNTS, CalendarViewType, getCalendarDayCount, getCalendarDayView, isTimeGridView } from './types';
+import { persianTimeGridTitle, usesPersianTimeGrid } from './utils/persianTimeGrid';
 
 interface CustomToolbarProps {
   calendar?: CalendarApi | null;
@@ -55,7 +56,8 @@ export const CustomToolbar = memo(
     draggingRowId,
     onDragEnd,
   }: CustomToolbarProps) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const persianTimeGrid = usesPersianTimeGrid(i18n?.resolvedLanguage ?? i18n?.language);
     const toolbarRef = useRef<HTMLDivElement>(null);
     const overlapDayMenu = useMediaQuery('(max-width: 520px)');
     const [menuOpen, setMenuOpen] = useState(false);
@@ -66,6 +68,8 @@ export const CustomToolbar = memo(
       if (!calendar) return '';
 
       if (isTimeGridView(currentView)) {
+        if (persianTimeGrid) return persianTimeGridTitle(calendar.view.activeStart, calendar.view.activeEnd);
+
         const start = dayjs(calendar.view.activeStart);
         const end = dayjs(calendar.view.activeEnd).subtract(1, 'day');
 
@@ -75,7 +79,7 @@ export const CustomToolbar = memo(
       }
 
       return dayjs(calendar.getDate()).format('MMMM YYYY');
-    }, [calendar, currentView]);
+    }, [calendar, currentView, persianTimeGrid]);
 
     useEffect(() => {
       if (!calendar) return;

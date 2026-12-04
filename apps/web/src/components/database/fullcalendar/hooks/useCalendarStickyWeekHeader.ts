@@ -4,6 +4,8 @@ import { getScrollParent } from '@/components/global-comment/utils';
 
 import { CalendarViewType, getCalendarDayCount, isTimeGridView } from '../types';
 
+import { calendarTimeGridDayLabel } from '../utils/persianTimeGrid';
+
 import type { CalendarApi } from '@fullcalendar/core';
 
 /**
@@ -12,7 +14,7 @@ import type { CalendarApi } from '@fullcalendar/core';
 interface HeaderCellData {
   date: Date;
   dayName: string;
-  dayNumber: number;
+  dayNumber: number | string;
   isToday: boolean;
   isWeekend: boolean;
 }
@@ -26,11 +28,13 @@ export function useCalendarStickyWeekHeader(
   {
     currentView,
     firstDayOfWeek,
+    persianTimeGrid = false,
     numberOfDays = getCalendarDayCount(currentView) ?? 7,
   }: {
     currentView: CalendarViewType,
     firstDayOfWeek: number,
     numberOfDays?: number,
+    persianTimeGrid?: boolean,
   }
 ) {
   const parentRef = useRef<HTMLDivElement | null>(null);
@@ -59,20 +63,16 @@ export function useCalendarStickyWeekHeader(
 
         date.setDate(startOfWeek.getDate() + i);
         
-        const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
-        const dayNumber = date.getDate();
+        const labels = calendarTimeGridDayLabel(date, persianTimeGrid);
         const isToday = 
           date.getDate() === today.getDate() &&
           date.getMonth() === today.getMonth() &&
           date.getFullYear() === today.getFullYear();
-        const isWeekend = date.getDay() === 0 || date.getDay() === 6; // Sunday or Saturday
 
         cellsData.push({
           date: new Date(date),
-          dayName,
-          dayNumber,
+          ...labels,
           isToday,
-          isWeekend,
         });
       }
     } else if (currentView === CalendarViewType.DAY_GRID_MONTH) {
@@ -99,7 +99,7 @@ export function useCalendarStickyWeekHeader(
     }
 
     return cellsData;
-  }, [calendarApi, currentView, firstDayOfWeek, numberOfDays]);
+  }, [calendarApi, currentView, firstDayOfWeek, numberOfDays, persianTimeGrid]);
 
   /**
    * Update header cells data

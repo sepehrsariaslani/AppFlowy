@@ -25,7 +25,7 @@ interface CalendarData {
   weekHeaderCells: Array<{
     date: Date;
     dayName: string;
-    dayNumber: number;
+    dayNumber: number | string;
     isToday: boolean;
     isWeekend: boolean;
   }>;

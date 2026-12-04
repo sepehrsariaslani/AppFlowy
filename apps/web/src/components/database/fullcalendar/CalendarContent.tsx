@@ -6,6 +6,8 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { debounce } from 'lodash-es';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { useTranslation } from 'react-i18next';
+
 import './FullCalendar.styles.scss';
 
 import { useDatabaseContext } from '@/application/database-yjs';
@@ -37,6 +39,7 @@ import { dateToUnixTimestamp } from '@/utils/time';
 import { changeCalendarView } from './calendarNavigation';
 import { EventWithPopover } from './event/EventWithPopover';
 import { CALENDAR_CUSTOM_VIEWS, CalendarViewType, isTimeGridView } from './types';
+import { calendarTimeGridDayLabel, usesPersianTimeGrid } from './utils/persianTimeGrid';
 
 import type { CalendarApi, DateSelectArg, EventContentArg, MoreLinkContentArg } from '@fullcalendar/core';
 import type { EventDef } from '@fullcalendar/core/internal';
@@ -75,7 +78,7 @@ interface CalendarContentData {
   weekHeaderCells: Array<{
     date: Date;
     dayName: string;
-    dayNumber: number;
+    dayNumber: number | string;
     isToday: boolean;
     isWeekend: boolean;
   }>;
@@ -97,6 +100,9 @@ interface CalendarContentProps {
  * Inner calendar component that uses the popover context
  */
 export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: CalendarContentProps) {
+  const { i18n } = useTranslation();
+  const persianTimeGrid = usesPersianTimeGrid(i18n?.resolvedLanguage ?? i18n?.language);
+
   // State to track newly created events
   const [newEventRowIds, setNewEventRowIds] = useState<Set<string>>(new Set());
   const [openEventRowId, setOpenEventRowId] = useState<string | null>(null);
@@ -302,7 +308,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     headerCells,
     scrollLeft,
     shouldShowWeekHeader,
-  } = useCalendarStickyWeekHeader(calendarApi, { currentView, firstDayOfWeek });
+  } = useCalendarStickyWeekHeader(calendarApi, { currentView, firstDayOfWeek, persianTimeGrid });
 
   // Add button functionality
   const {
@@ -392,8 +398,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     (args: { date: Date; isToday: boolean }) => {
       if (currentView === CalendarViewType.DAY_GRID_MONTH) return undefined;
 
-      const dayName = args.date.toLocaleDateString('en-US', { weekday: 'short' });
-      const dayNumber = args.date.getDate();
+      const { dayName, dayNumber } = calendarTimeGridDayLabel(args.date, persianTimeGrid);
 
       if (args.isToday) {
         return (
@@ -405,7 +410,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
 
       return `${dayName} ${dayNumber}`;
     },
-    [currentView]
+    [currentView, persianTimeGrid]
   );
 
   // Memoized event content component
