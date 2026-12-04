@@ -66,8 +66,8 @@ describe('useAppLanguage', () => {
   it('applies a preference when the profile arrives and follows later account changes', async () => {
     const { rerender } = renderLanguage();
 
-    await finishLoading('de-DE');
-    expect(i18n.language).toBe('de-DE');
+    await finishLoading('fa');
+    expect(i18n.language).toBe('fa');
     rerender({ language: 'ja-JP' });
     await finishLoading('ja-JP');
     expect(i18n.language).toBe('ja-JP');
@@ -75,23 +75,24 @@ describe('useAppLanguage', () => {
     await finishLoading('fr-FR');
     expect(i18n.language).toBe('fr-FR');
     rerender({ language: undefined });
-    expect(i18n.language).toBe('de-DE');
+    expect(i18n.language).toBe('fa');
     expect(pending.size).toBe(0);
   });
 
-  it('follows browser changes only while mounted without a preference', async () => {
+  it('defaults to Persian instead of the browser language', async () => {
     const { unmount } = renderLanguage();
 
-    await finishLoading('de-DE');
-    browserLanguage.mockReturnValue('es-VE');
+    expect(pending.has('fa')).toBe(true);
+    expect(browserLanguage).toHaveBeenCalledTimes(0);
     void act(() => window.dispatchEvent(new Event('languagechange')));
-    await finishLoading('es-VE');
-    expect(i18n.language).toBe('es-VE');
+    expect(pending.has('es-VE')).toBe(false);
+    await finishLoading('fa');
+    expect(i18n.language).toBe('fa');
     unmount();
     browserLanguage.mockReturnValue('fr-FR');
     void act(() => window.dispatchEvent(new Event('languagechange')));
     expect(pending.size).toBe(0);
-    expect(i18n.language).toBe('es-VE');
+    expect(i18n.language).toBe('fa');
   });
 
   it('applies the saved language without waiting for an older browser-language download', async () => {
@@ -102,7 +103,7 @@ describe('useAppLanguage', () => {
     rerender({ language: 'fr-FR' });
     await finishLoading('fr-FR');
     expect(i18n.language).toBe('fr-FR');
-    await finishLoading('de-DE');
+    await finishLoading('fa');
     expect(i18n.language).toBe('fr-FR');
     expect(onLanguageChanged.mock.calls).toEqual([['fr-FR']]);
   });
@@ -121,27 +122,26 @@ describe('useAppLanguage', () => {
     const { rerender } = renderLanguage();
 
     rerender({ language: 'en' });
-    await finishLoading('de-DE');
+    await finishLoading('fa');
     expect(i18n.language).toBe('en');
   });
 
-  it('keeps the latest browser language when downloads finish out of order', async () => {
+  it('ignores browser language changes while the Persian default is loading', async () => {
     renderLanguage();
     browserLanguage.mockReturnValue('es-VE');
     void act(() => window.dispatchEvent(new Event('languagechange')));
-    await finishLoading('es-VE');
-    expect(i18n.language).toBe('es-VE');
-    await finishLoading('de-DE');
-    expect(i18n.language).toBe('es-VE');
+    expect(pending.has('es-VE')).toBe(false);
+    await finishLoading('fa');
+    expect(i18n.language).toBe('fa');
   });
 
   it('discards a pending profile language when the preference is removed', async () => {
     const { rerender } = renderLanguage('fr-FR');
 
     rerender({ language: undefined });
-    await finishLoading('de-DE');
+    await finishLoading('fa');
     await finishLoading('fr-FR');
-    expect(i18n.language).toBe('de-DE');
+    expect(i18n.language).toBe('fa');
   });
 
   it('waits for a shared download when switching back to a pending language', async () => {
@@ -160,7 +160,7 @@ describe('useAppLanguage', () => {
     const { unmount } = renderLanguage(preference);
 
     unmount();
-    await finishLoading(preference || 'de-DE');
+    await finishLoading(preference || 'fa');
     expect(i18n.language).toBe('en');
   });
 
@@ -181,7 +181,7 @@ describe('useAppLanguage', () => {
     void act(() => {
       void i18n.changeLanguage('ja-JP');
     });
-    await finishLoading('de-DE');
+    await finishLoading('fa');
     expect(i18n.language).toBe('en');
     await finishLoading('ja-JP');
     expect(i18n.language).toBe('ja-JP');
@@ -197,8 +197,7 @@ describe('useAppLanguage', () => {
     expect(i18n.language).toBe('en');
     await finishLoading('fr', new Error('No base-language translation'));
     expect(i18n.language).toBe('fr-FR');
-    await finishLoading('de-DE');
-    await finishLoading('de', new Error('No base-language translation'));
+    await finishLoading('fa');
     expect(i18n.language).toBe('fr-FR');
   });
 

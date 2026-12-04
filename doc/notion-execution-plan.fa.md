@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## وب — پیش‌فرض فارسی، RTL و هویت بصری دسکتاپ (۲۰۲۶-۱۲-۰۴)
+
+- وب اکنون با فارسی بالا می‌آید؛ `html lang/dir` با تغییر زبان هماهنگ می‌شود، چیدمان MUI جهت درست می‌گیرد و زبان ذخیره‌شدهٔ حساب همچنان بر پیش‌فرض اولویت دارد. فونت‌های Peyda نسخهٔ دسکتاپ در چهار وزن به وب اضافه شدند. رنگ‌های معنایی حالت روشن/تاریک از tokenهای دسکتاپ تولید می‌شوند و با متغیرهای قدیمی وب هم‌راستا هستند.
+- فایل‌های اصلی: `apps/web/index.html`، `src/i18n/config.ts`، `src/i18n/document-locale.ts`، `src/components/main/AppTheme.tsx`، `src/components/main/useAppLanguage.ts`، `src/styles/global.css`، tokenهای تولیدشدهٔ `src/styles/variables/desktop-parity.*.css`، فونت‌های `public/fonts/`، مولد `scripts/system-token/sync-desktop-theme.cjs` و تست‌های زبان/جهت.
+- بررسی: دو suite هدفمند، ۲۵ تست موفق؛ `pnpm build` موفق؛ `pnpm theme:sync-desktop` موفق و ۲۲۹ token رنگی مشترک در هر حالت تولید کرد؛ `git diff --check` و ESLint بخش‌های اجرایی تغییرکرده موفق‌اند. فایل مولد CJS در TSConfig lint پروژه نیست و تست locale نیز با قاعدهٔ ignore همان پروژه نادیده گرفته می‌شود. `pnpm type-check` همچنان به خطاهای موجود در فایل‌های دیگر (از جمله list view، template/store و search/list labels) می‌رسد؛ پس type-check کامل سبز نیست.
+- **باز:** شمارش locale در این شاخه ۱٬۰۴۱ کلید برگ فارسی در برابر ۴٬۹۳۲ برگ انگلیسی است؛ ۳٬۹۰۶ برگ انگلیسی ترجمهٔ فارسی ندارند و fallback انگلیسی می‌ماند. این تغییر ظاهر و پیش‌فرض جهت را پیاده کرده، اما ترجمهٔ کامل محصول یا QA همهٔ مسیرهای ورود/فضای کاری را اثبات نمی‌کند. گام بعد: پوشش کلیدهای فارسی، سپس بازبینی واقعی ورود و workspace در روشن/تاریک و عرض موبایل.
+
 ## P05.06/09 — تشخیص provider ابری بدون پلاگین ردیف (۲۰۲۶-۱۲-۰۴)
 
 - `AppFlowyCollabBuilder::expects_cloud_plugin` نوع provider را مشخص می‌کند. در `DatabaseEditor::init_database_row` پس از finalize، اگر provider ابری باشد و CloudStorage plugin وجود نداشته باشد، ردیف به‌عنوان آماده cache نمی‌شود؛ نوشتن محلی اجازه دارد و مراجعهٔ بعدی دوباره برای اتصال تلاش می‌کند. provider محلی بدون plugin همچنان معتبر است. اگر قفل خواندن ردیف موقتاً گرفته نشود، حالت نامطمئن نیز cache نمی‌شود.

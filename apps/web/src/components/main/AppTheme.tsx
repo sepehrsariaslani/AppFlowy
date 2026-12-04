@@ -1,16 +1,39 @@
+import createCache from '@emotion/cache';
+import { CacheProvider } from '@emotion/react';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
-import React, { useMemo } from 'react';
+import rtlPlugin from '@mui/stylis-plugin-rtl';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import { I18nextProvider } from 'react-i18next';
+import { prefixer } from 'stylis';
 
 import { ThemeModeContext, useAppThemeMode } from '@/components/main/useAppThemeMode';
 import { i18nInstance } from '@/i18n/config';
+import { getTextDirection } from '@/i18n/document-locale';
+import type { AppTextDirection } from '@/i18n/document-locale';
+
+const ltrCache = createCache({ key: 'appflowy' });
+const rtlCache = createCache({ key: 'appflowy-rtl', stylisPlugins: [prefixer, rtlPlugin] });
+
+function subscribeToLanguage(onStoreChange: () => void) {
+  const listener = () => onStoreChange();
+
+  i18nInstance.on('languageChanged', listener);
+  return () => i18nInstance.off('languageChanged', listener);
+}
+
+function getAppDirection() {
+  return getTextDirection(i18nInstance.resolvedLanguage ?? i18nInstance.language);
+}
 
 function AppTheme({ children }: { children: React.ReactNode }) {
   const { isDark, setIsDark } = useAppThemeMode();
+  const direction = useSyncExternalStore(subscribeToLanguage, getAppDirection, (): AppTextDirection => 'rtl');
+  const emotionCache = direction === 'rtl' ? rtlCache : ltrCache;
 
   const theme = useMemo(
     () =>
       createTheme({
+        direction,
         typography: {
           fontFamily: ['inherit'].join(','),
           fontSize: 14,
@@ -245,42 +268,42 @@ function AppTheme({ children }: { children: React.ReactNode }) {
         palette: {
           mode: isDark ? 'dark' : 'light',
           primary: {
-            main: '#00BCF0',
-            dark: '#00BCF0',
+            main: '#1B6DC2',
+            dark: '#1764AE',
           },
           secondary: {
-            main: '#8427e0',
-            dark: '#601DAA',
+            main: '#8E63B4',
+            dark: '#79529F',
           },
           error: {
-            main: '#FB006D',
-            dark: '#D32772',
+            main: '#D95D54',
+            dark: '#B4453D',
           },
           warning: {
-            main: '#FFC107',
-            dark: '#E9B320',
+            main: '#CE8B48',
+            dark: '#9C591E',
           },
           info: {
-            main: '#00BCF0',
-            dark: '#2E9DBB',
+            main: '#1B6DC2',
+            dark: '#1764AE',
           },
           success: {
-            main: '#66CF80',
-            dark: '#3BA856',
+            main: '#397653',
+            dark: '#2E6447',
           },
           text: {
-            primary: isDark ? '#E2E9F2' : '#333333',
-            secondary: isDark ? '#7B8A9D' : '#828282',
-            disabled: isDark ? '#363D49' : '#F2F2F2',
+            primary: isDark ? '#E9E9E7' : '#37352F',
+            secondary: isDark ? '#B9B7B3' : '#706D68',
+            disabled: isDark ? '#575550' : '#9D9A95',
           },
-          divider: isDark ? '#59647A' : '#BDBDBD',
+          divider: isDark ? '#303030' : '#E9E9E7',
           background: {
-            default: isDark ? '#1A202C' : '#FFFFFF',
-            paper: isDark ? '#1A202C' : '#FFFFFF',
+            default: isDark ? '#191919' : '#FFFFFF',
+            paper: isDark ? '#202020' : '#FFFFFF',
           },
         },
       }),
-    [isDark]
+    [direction, isDark]
   );
   const themeModeValue = useMemo(
     () => ({
@@ -292,9 +315,11 @@ function AppTheme({ children }: { children: React.ReactNode }) {
 
   return (
     <I18nextProvider i18n={i18nInstance}>
-      <ThemeModeContext.Provider value={themeModeValue}>
-        <ThemeProvider theme={theme}>{children}</ThemeProvider>
-      </ThemeModeContext.Provider>
+      <CacheProvider value={emotionCache}>
+        <ThemeModeContext.Provider value={themeModeValue}>
+          <ThemeProvider theme={theme}>{children}</ThemeProvider>
+        </ThemeModeContext.Provider>
+      </CacheProvider>
     </I18nextProvider>
   );
 }

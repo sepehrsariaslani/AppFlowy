@@ -5,6 +5,57 @@
 @import "./variables/semantic.dark.css";
 @import "./dashboard-tokens.css";
 @import "./template.css";
+@import "./variables/desktop-parity.light.css";
+@import "./variables/desktop-parity.dark.css";
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Medium.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-SemiBold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+:root {
+    --app-font-family: "Peyda", "Inter", system-ui, sans-serif;
+    font-family: var(--app-font-family);
+}
+
+html,
+body {
+    font-family: var(--app-font-family);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
 
 :root {
     --shadow-color: rgba(31, 35, 41, 0.10);
