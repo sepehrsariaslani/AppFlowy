@@ -106,6 +106,14 @@ impl AppFlowyCollabBuilder {
       .store(Some(snapshot_persistence.into()));
   }
 
+  /// Cloud rows without a sync plugin must remain eligible for a later retry.
+  pub fn expects_cloud_plugin(&self) -> bool {
+    matches!(
+      self.plugin_provider.load_full().provider_type(),
+      CollabPluginProviderType::AppFlowyCloud
+    )
+  }
+
   #[cfg(not(target_arch = "wasm32"))]
   pub fn set_rocksdb_backup(&self, rocksdb_backup: Arc<dyn RocksdbBackup>) {
     self.rocksdb_backup.store(Some(rocksdb_backup.into()));

@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.06/09 — تشخیص provider ابری بدون پلاگین ردیف (۲۰۲۶-۱۲-۰۴)
+
+- `AppFlowyCollabBuilder::expects_cloud_plugin` نوع provider را مشخص می‌کند. در `DatabaseEditor::init_database_row` پس از finalize، اگر provider ابری باشد و CloudStorage plugin وجود نداشته باشد، ردیف به‌عنوان آماده cache نمی‌شود؛ نوشتن محلی اجازه دارد و مراجعهٔ بعدی دوباره برای اتصال تلاش می‌کند. provider محلی بدون plugin همچنان معتبر است. اگر قفل خواندن ردیف موقتاً گرفته نشود، حالت نامطمئن نیز cache نمی‌شود.
+- تست‌های `row_initialization_tests` اکنون سه سناریوی خطا/retry، provider بدون plugin با اجازهٔ عملیات محلی و درخواست هم‌زمان/instance جایگزین را با callback کنترل‌شده می‌سنجند: `cargo test --locked -p flowy-database2 --lib --features flowy-error/impl_from_tantivy,flowy-error/impl_from_collab_document,flowy-error/impl_from_collab_persistence,flowy-error/impl_from_collab_database row_initialization_tests -- --nocapture`: سه موفق. تست callback کنترل‌شده به‌تنهایی provider واقعی بدون plugin یا retry پس از قطعی را اثبات نمی‌کند.
+- `cargo build --locked -p dart-ffi` با هشدارهای قبلی موفق و dylib debug به‌صورت دستی با ۴۰۲ هشدار linker ساخته شد؛ تست زندهٔ سلول آفلاین با `initRow` (`01:27 +1`) و نشست reader مستقل (`00:01 +1`) موفق شدند. `git diff --check` موفق؛ build رسمی مک، خطای واقعی provider و restore/restart آزمایش نشدند.
+- **باز:** این فقط مانع cacheشدن اتصال خالی است؛ بدون مراجعهٔ دوباره به ردیف، retry خودکار ندارد. صف پایدار ردیف بازنشده، ACK با نسخه، revoke/ACL، هم‌زمانی eviction و اثر تکرار `initialize` پس از provider خالی نیاز به طراحی و آزمون دارند. گام بعد: ذخیرهٔ اتمیک marker با update ردیف، بازیابی با هویت workspace و نگه‌داشتن marker تا تأیید هم‌نسخه؛ سپس آزمون بدون `initRow` و قطع طولانی. P05 و سرویس تجاری بازند.
+
 ## P05.06/09 — جلوگیری از ثبت آماده‌سازی ناموفق ردیف (۲۰۲۶-۱۲-۰۴)
 
 - `DatabaseEditor::init_database_row` خطای `collab_builder.finalize` را پیش‌تر فقط log می‌کرد و همان ردیف را در cache آماده‌ها می‌گذاشت؛ اکنون خطا برمی‌گردد و نتیجهٔ ناموفق cache نمی‌شود تا تلاش بعدی ممکن باشد. آماده‌سازی هم‌زمان زیر mutex سری و reference cache فقط وقتی معتبر است که به همان instance ردیف اشاره کند. `update_row` پیش از نوشتن، آماده‌سازی را دوباره بررسی می‌کند.

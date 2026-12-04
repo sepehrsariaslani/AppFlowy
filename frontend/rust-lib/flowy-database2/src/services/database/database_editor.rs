@@ -75,7 +75,7 @@ async fn ensure_row_initialized<T, F>(
 ) -> FlowyResult<()>
 where
   T: Send + Sync + 'static,
-  F: FnOnce() -> FlowyResult<()>,
+  F: FnOnce() -> FlowyResult<bool>,
 {
   let _guard = gate.lock().await;
   if cache
@@ -86,8 +86,9 @@ where
   {
     return Ok(());
   }
-  initialize()?;
-  cache.insert(row_id.to_owned(), Arc::downgrade(row)).await;
+  if initialize()? {
+    cache.insert(row_id.to_owned(), Arc::downgrade(row)).await;
+  }
   Ok(())
 }
 
@@ -1016,7 +1017,15 @@ impl DatabaseEditor {
           CollabBuilderConfig::default(),
           database_row.clone(),
         )?;
-        Ok(())
+        // A provider can return an empty plugin list without an error. Allow
+        // the local edit, but retry attachment next time instead of caching it.
+        Ok(
+          !collab_builder.expects_cloud_plugin()
+            || database_row
+              .try_read()
+              .map(|row| row.has_cloud_plugin())
+              .unwrap_or(false),
+        )
       },
     )
     .await?;
@@ -3117,17 +3126,37 @@ mod row_initialization_tests {
     let calls = AtomicUsize::new(0);
     ensure_row_initialized(&gate, &cache, "row", &row, || {
       calls.fetch_add(1, Ordering::SeqCst);
-      Ok(())
+      Ok(true)
     })
     .await
     .unwrap();
     ensure_row_initialized(&gate, &cache, "row", &row, || {
       calls.fetch_add(1, Ordering::SeqCst);
-      Ok(())
+      Ok(true)
     })
     .await
     .unwrap();
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+  }
+
+  #[tokio::test]
+  async fn missing_cloud_plugin_allows_local_operation_and_retries() {
+    let gate = Mutex::new(());
+    let cache = moka::future::Cache::new(8);
+    let row = Arc::new(());
+    ensure_row_initialized(&gate, &cache, "row", &row, || Ok(false))
+      .await
+      .unwrap();
+    assert!(cache.get("row").await.is_none());
+    let calls = AtomicUsize::new(0);
+    ensure_row_initialized(&gate, &cache, "row", &row, || {
+      calls.fetch_add(1, Ordering::SeqCst);
+      Ok(true)
+    })
+    .await
+    .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert!(cache.get("row").await.is_some());
   }
 
   #[tokio::test]
@@ -3138,7 +3167,7 @@ mod row_initialization_tests {
     let calls = AtomicUsize::new(0);
     let initialize = || {
       calls.fetch_add(1, Ordering::SeqCst);
-      Ok(())
+      Ok(true)
     };
     let (a, b) = tokio::join!(
       ensure_row_initialized(&gate, &cache, "row", &row, initialize),
