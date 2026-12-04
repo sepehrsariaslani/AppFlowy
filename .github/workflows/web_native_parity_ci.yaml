@@ -110,6 +110,7 @@ jobs:
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
+          src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
           src/application/database-yjs/template/__tests__/portable-package.test.ts
           src/application/database-yjs/template/__tests__/portable-markdown.test.ts

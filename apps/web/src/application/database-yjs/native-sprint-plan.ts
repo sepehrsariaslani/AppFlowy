@@ -109,3 +109,23 @@ export function visibleRowSprint(
 
   return snapshot === undefined ? sprint : { ...sprint, completedAtClose: snapshot };
 }
+
+/** Count only authorized rows from the current view; never use saved sprint totals here. */
+export function countVisibleSprintRows(plan: NativeSprintPlan, ids: Iterable<string>) {
+  const counts = new Map<string, number>();
+  let backlog = 0;
+
+  for (const id of new Set(ids)) {
+    const sprintId = plan.assignments.get(id);
+
+    if (sprintId) counts.set(sprintId, (counts.get(sprintId) ?? 0) + 1);
+    else backlog += 1;
+  }
+
+  const sprints = Array.from(plan.sprints.values()).flatMap((sprint) => {
+    const count = counts.get(sprint.id);
+    return count ? [{ sprint, count }] : [];
+  });
+
+  return { sprints, backlog };
+}

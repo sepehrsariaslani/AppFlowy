@@ -1,0 +1,54 @@
+import { render, screen } from '@testing-library/react';
+
+import type { GridGrouping } from '@/application/database-yjs';
+
+import { GridSprintOverview } from '../GridSprintOverview';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key }),
+}));
+jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => ({}) }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
+  useNativeViewExtra: (enabled: boolean) => ({
+    scope: 'view',
+    extra: enabled ? {
+      databaseSprintsV1: {
+        version: 1,
+        assignments: { matched: 's1', hidden: 's1', outside: 's2' },
+        sprints: [
+          { id: 's1', name: 'Visible release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
+        ],
+      },
+    } : null,
+  }),
+}));
+
+describe('GridSprintOverview', () => {
+  it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
+    const group = (id: string, ids: string[]) => ({
+      id, label: id, rows: ids.map((id) => ({ id, height: 0 })), isDefault: false, visible: true,
+      hidden: false, automaticallyHidden: false, collapsed: false,
+    });
+    const grouping: GridGrouping = {
+      isGrouped: true,
+      hideEmptyGroups: true,
+      ready: true,
+      groups: [],
+      rowOrders: ['matched', 'hidden', 'backlog'].map((id) => ({ id, height: 0 })),
+      visibleGroups: [
+        group('alpha', ['matched', 'outside']),
+        group('beta', ['matched', 'backlog']),
+      ],
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+
+    expect(screen.getByText('Visible release')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    expect(screen.getAllByText('nativeSprint.taskCount:1')).toHaveLength(2);
+    expect(screen.queryByText('Outside release')).toBeNull();
+
+    rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+});
