@@ -733,11 +733,26 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
       getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
     });
 
+    const formulaId = ensureField(fixture.baseFields, FieldType.Formula, 'strict-numeric-formula');
+    const evaluate = (expression: string, rollup?: Awaited<ReturnType<typeof read>>) =>
+      evaluateFormulaExpression({
+        expression,
+        schema: readFormulaSchema(fixture.baseFields),
+        field: fixture.baseFields.get(formulaId) as YDatabaseField,
+        fieldId: formulaId,
+        row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+        rowId,
+        getRollupValue: (id) => (id === fieldId ? rollup : undefined),
+      });
+    const prop = `prop("${fieldId}")`;
     const invalid = await read();
 
     expect(invalid.errorCode).toBe('invalid-number');
     expect(invalid.value).toBe('');
     expect(invalid.rawNumeric).toBeUndefined();
+    expect(evaluate(`empty(${prop})`, invalid).error).toContain('invalid number');
+    expect(evaluate(`if(false, ${prop}, 7)`, invalid)).toMatchObject({ rawNumeric: 7 });
+    expect(evaluate(`empty(${prop})`)).toMatchObject({ rawBoolean: true });
     expect((await read(countId, countField)).rawNumeric).toBe(2);
 
     setCellValue(secondDoc, targetFieldId, FieldType.Number, '۱٬۲۳۴٫۵');
@@ -745,6 +760,7 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
 
     expect(corrected.errorCode).toBeUndefined();
     expect(corrected.rawNumeric).toBe(1244.5);
+    expect(evaluate(`${prop} + 1`, corrected)).toMatchObject({ rawNumeric: 1245.5 });
 
     setCellValue(secondDoc, targetFieldId, FieldType.Number, ' ');
     expect((await read()).rawNumeric).toBe(10);
