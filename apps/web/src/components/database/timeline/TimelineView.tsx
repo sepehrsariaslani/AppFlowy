@@ -698,6 +698,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
         )}
         <div
           ref={attachScroller}
+          dir='ltr'
           onScroll={handleScroll}
           className={cn('appflowy-scroller relative w-full overflow-auto', fixedViewport ? 'h-full min-h-0 flex-1' : '')}
           style={fixedViewport ? undefined : { maxHeight: '75vh' }}

@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+import { formatDateForLocale } from '@/utils/time';
+
 import DateTimeInput from '../DateTimeInput';
+
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => 'fa-IR-u-ca-persian' }));
 
 afterEach(() => {
   cleanup();
@@ -19,4 +23,26 @@ it.each([
   fireEvent.change(screen.getByTestId('datetime-date-input'), { target: { value: typed } });
 
   expect(onDateChange).toHaveBeenLastCalledWith(expected);
+});
+
+it('accepts a Persian digit Jalali date and returns the matching Gregorian Date', () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 11, 4, 12));
+  const onDateChange = jest.fn();
+
+  render(<DateTimeInput dateFormat='YYYY-MM-DD' timeFormat='HH:mm' onDateChange={onDateChange} />);
+  fireEvent.change(screen.getByTestId('datetime-date-input'), { target: { value: '۱۴۰۵/۰۹/۱۳' } });
+
+  expect(onDateChange).toHaveBeenLastCalledWith(new Date(2026, 11, 4, 12));
+});
+
+it('round-trips the localized Jalali date shown for the selected date format', () => {
+  const date = new Date(2026, 11, 4, 12);
+  const nextDate = new Date(2026, 11, 5, 12);
+  const onDateChange = jest.fn();
+  const displayedDate = formatDateForLocale(nextDate, 'MM/DD/YYYY', 'fa-IR-u-ca-persian');
+
+  render(<DateTimeInput date={date} dateFormat='MM/DD/YYYY' timeFormat='HH:mm' onDateChange={onDateChange} />);
+  fireEvent.change(screen.getByTestId('datetime-date-input'), { target: { value: displayedDate } });
+
+  expect(onDateChange).toHaveBeenLastCalledWith(nextDate);
 });

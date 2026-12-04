@@ -11,7 +11,7 @@ export function calendarTimeGridDayLabel(date: Date, persian: boolean) {
   return {
     dayName: persian ? weekday.format(date) : date.toLocaleDateString('en-US', { weekday: 'short' }),
     dayNumber: persian ? day.format(date) : date.getDate(),
-    isWeekend: persian ? date.getDay() === 5 : date.getDay() === 0 || date.getDay() === 6,
+    isWeekend: persian ? date.getDay() === 5 || date.getDay() === 6 : date.getDay() === 0 || date.getDay() === 6,
   };
 }
 

@@ -15,15 +15,58 @@ jest.mock('@/components/database', () => ({
   Database: jest.fn(() => <div data-testid='database' />),
 }));
 
+let mockLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (_key: string, fallback?: string) => fallback ?? _key,
+    i18n: { language: mockLanguage },
   }),
 }));
 
 describe('DatabaseContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLanguage = 'en';
+  });
+
+  it('aligns the expanded database to the scroller in both reading directions', () => {
+    const snapshot = normalizePublishedPageSnapshot(publishedDatabasePayload);
+
+    if (snapshot.kind !== 'database') throw new Error('Expected database snapshot fixture');
+    const { doc } = createDatabaseYjsRenderDocsFromSnapshot(snapshot);
+    const props: ComponentProps<typeof DatabaseContent> = {
+      baseViewId: snapshot.view.viewId,
+      selectedViewId: snapshot.database.activeViewId,
+      hasDatabase: true,
+      notFound: false,
+      deletionStatus: 'none',
+      paddingStart: 100,
+      paddingEnd: 200,
+      width: 800,
+      doc,
+      workspaceId: 'publish',
+      onOpenRowPage: jest.fn(),
+      loadViewMeta: jest.fn(),
+      databaseName: '',
+      visibleViewIds: [],
+      onChangeView: jest.fn(),
+      context: { variant: UIVariant.App } as DatabaseContextState,
+      databaseReadOnly: true,
+      databaseCanWrite: false,
+      databaseCanShare: false,
+    };
+    const { getByTestId, rerender } = render(<DatabaseContent {...props} />);
+    let wrapper = getByTestId('database').parentElement as HTMLElement;
+
+    expect(wrapper.style.left).toBe('-100px');
+    expect(wrapper.style.right).toBe('');
+    mockLanguage = 'fa';
+    rerender(<DatabaseContent {...props} />);
+    wrapper = getByTestId('database').parentElement as HTMLElement;
+    expect(wrapper.style.left).toBe('');
+    expect(wrapper.style.right).toBe('-200px');
+    expect(wrapper.style.width).toBe('800px');
   });
 
   it('reserves the configured height only while database metadata loads', () => {

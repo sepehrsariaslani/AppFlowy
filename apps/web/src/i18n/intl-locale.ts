@@ -14,6 +14,8 @@ export const FALLBACK_INTL_LOCALE = 'en-US';
  */
 export const INTL_LOCALE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   en: 'en-US',
+  fa: 'fa-IR-u-ca-persian',
+  'fa-IR': 'fa-IR-u-ca-persian',
   hin: 'hi',
   zh: 'zh-CN',
   pt: 'pt-BR',

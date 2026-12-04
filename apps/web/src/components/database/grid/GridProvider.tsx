@@ -12,6 +12,7 @@ import {
 import type { RenderRow } from '@/components/database/components/grid/grid-row';
 import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { useNativeGridSubItems } from '@/components/database/grid/useNativeGridSubItems';
+import { createRowSelection, GridRowSelectionContext } from '@/components/database/grid/GridRowSelection';
 import { useDatabaseHistoryScopeContext } from '@/components/database/DatabaseHistoryScope';
 import { useDatabaseHistoryScope } from '@/components/database/databaseHistoryScopeCoordinator';
 import {
@@ -119,6 +120,9 @@ function GridProviderContent({
   // Each database view owns independent transient interaction state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const interactionStore = useMemo(() => createGridInteractionStore(), [activeViewId]);
+  // Selection is transient and belongs to the current view.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const selection = useMemo(() => createRowSelection(), [activeViewId]);
   const [visibleRowLimit, setVisibleRowLimit] = useState(EMBEDDED_GRID_INITIAL_ROW_LIMIT);
   const embeddedVisibleRowLimit = isDocumentBlock ? visibleRowLimit : undefined;
   const {
@@ -132,6 +136,11 @@ function GridProviderContent({
     subItems: projectedSubItems,
   });
   const initialRowsRef = useRef(initialRows);
+
+  useEffect(() => {
+    if (hydrating || rowOrders === undefined) return;
+    selection.retain(new Set(initialRows.filter((row) => row.type === RenderRowType.Row && row.rowId).map((row) => row.rowId as string)));
+  }, [hydrating, initialRows, rowOrders, selection]);
 
   // Publish the latest committed render rows for DnD callbacks. Updating this
   // ref during render would expose data from an interrupted concurrent render.
@@ -149,6 +158,7 @@ function GridProviderContent({
     if (active && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === active.rowKey)) {
       interactionStore.setActiveCell(undefined);
     }
+
     if (hovered && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === hovered)) {
       interactionStore.setHoverRowKey(undefined);
     }
@@ -278,6 +288,7 @@ function GridProviderContent({
       <GridStickyHeaderContext.Provider value={showStickyHeader}>
         <GridHydrationContext.Provider value={hydrating}>
           <GridInteractionContext.Provider value={interactionContextValue}>
+            <GridRowSelectionContext.Provider value={selection}>
             <div
               ref={ref}
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
@@ -287,6 +298,7 @@ function GridProviderContent({
                 {children}
               </GridSubItemToggleContext.Provider>
             </div>
+            </GridRowSelectionContext.Provider>
           </GridInteractionContext.Provider>
         </GridHydrationContext.Provider>
       </GridStickyHeaderContext.Provider>

@@ -157,7 +157,8 @@ function IconPicker({
         </div>
       </div>
 
-      <div className={'flex flex-1 flex-col gap-2'}>
+      {enableColor && <p className='text-xs text-text-secondary'>{t('emoji.chooseIconColorHint')}</p>}
+      <div className={'flex min-h-0 flex-1 flex-col gap-2'}>
         <div className='flex-1'>
           <IconsVirtualizer data={rowData} onSelected={onSelect} enableColor={enableColor} container={container} />
         </div>

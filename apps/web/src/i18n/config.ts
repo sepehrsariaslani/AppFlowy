@@ -3,6 +3,8 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import resourcesToBackend from 'i18next-resources-to-backend';
 import { initReactI18next } from 'react-i18next';
 
+import { syncDocumentLocale } from './document-locale';
+
 type I18nListener = (...args: unknown[]) => void;
 
 /** Marks an emitter whose listeners are already kept in maps: installing twice would drop them. */
@@ -79,12 +81,18 @@ export function installConstantTimeListenerRemoval(emitter: I18nEmitter) {
 
 installConstantTimeListenerRemoval(i18next as unknown as I18nEmitter);
 
+// Match the desktop app on first paint. Account settings can still select a
+// different language; this listener keeps the document and portal components
+// in the same direction after that choice.
+syncDocumentLocale('fa');
+i18next.on('languageChanged', (language) => syncDocumentLocale(language));
+
 void i18next
   .use(resourcesToBackend((language: string) => import(`../@types/translations/${language}.json`)))
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    lng: 'en',
+    lng: 'fa',
     defaultNS: 'translation',
     debug: false,
     fallbackLng: 'en',

@@ -1,4 +1,3 @@
-import dayjs from 'dayjs';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { CalendarEvent, useDatabaseContext } from '@/application/database-yjs';
@@ -11,6 +10,8 @@ import { CalendarUnsupportedPage } from './CalendarUnsupportedPage';
 import { StickyCalendarToolbar } from './StickyCalendarToolbar';
 import { StickyWeekHeader } from './StickyWeekHeader';
 import { CalendarViewType } from './types';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { getPersianDateParts, usesPersianCalendar } from '@/utils/time';
 
 import type { CalendarApi } from '@fullcalendar/core';
 
@@ -25,7 +26,7 @@ interface CalendarData {
   weekHeaderCells: Array<{
     date: Date;
     dayName: string;
-    dayNumber: number | string;
+    dayNumber: string;
     isToday: boolean;
     isWeekend: boolean;
   }>;
@@ -42,7 +43,7 @@ function Calendar() {
   const normalToolbarRef = useRef<HTMLDivElement>(null);
 
   const [slideDirection, setSlideDirection] = useState<'up' | 'down' | null>(null);
-  const prevMonthRef = useRef('');
+  const prevMonthRef = useRef<number>();
 
   // Drag state management
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
@@ -61,6 +62,7 @@ function Calendar() {
   // Mobile detection
   const [isMobile, setIsMobile] = useState(false);
   const { onRendered } = useDatabaseContext();
+  const appLocale = useAppLocale();
 
   // Check for mobile device on component mount
   useEffect(() => {
@@ -79,15 +81,15 @@ function Calendar() {
   // Handle calendar data changes from CalendarContent
   const handleCalendarDataChange = useCallback((data: CalendarData) => {
     if (data.calendarApi) {
-      const currentDate = dayjs(data.calendarApi.getDate());
-      const currentMonth = currentDate.format('MMMM YYYY');
+      const currentDate = data.calendarApi.getDate();
+      const { year, month } = usesPersianCalendar(appLocale)
+        ? getPersianDateParts(currentDate)
+        : { year: currentDate.getFullYear(), month: currentDate.getMonth() + 1 };
+      const currentMonth = year * 12 + month;
       const prevMonth = prevMonthRef.current;
 
-      if (prevMonth && currentMonth !== prevMonth) {
-        const current = dayjs(currentMonth, 'MMMM YYYY');
-        const previous = dayjs(prevMonth, 'MMMM YYYY');
-
-        if (current.isAfter(previous)) {
+      if (prevMonth !== undefined && currentMonth !== prevMonth) {
+        if (currentMonth > prevMonth) {
           setSlideDirection('up');
         } else {
           setSlideDirection('down');
@@ -102,7 +104,7 @@ function Calendar() {
     }
 
     setCalendarData(data);
-  }, []);
+  }, [appLocale]);
 
   // Return unsupported page for mobile devices
   if (isMobile) {

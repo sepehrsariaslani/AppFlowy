@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ViewLayout } from '@/application/types';
 import { useAppView, useAppWordCount } from '@/components/app/app.hooks';
 import { getCharacters, getWords } from '@/utils/word';
+import { renderDateInAppLocale } from '@/utils/time';
 
 function DocumentInfo({ viewId }: { viewId: string }) {
   const view = useAppView(viewId);
@@ -37,7 +38,7 @@ function DocumentInfo({ viewId }: { viewId: string }) {
         });
       }
 
-      return dayjs(timestamp).format('MMM D, YYYY HH:mm');
+      return renderDateInAppLocale(timestamp, 'MMM D, YYYY HH:mm');
     },
     [t]
   );

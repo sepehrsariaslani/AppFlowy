@@ -7,7 +7,6 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Tooltip from '@mui/material/Tooltip';
-import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -25,6 +24,7 @@ import { notify } from '@/components/_shared/notify';
 import TableSkeleton from '@/components/_shared/skeleton/TableSkeleton';
 import { useAppOperations, useAppTrash, useCurrentWorkspaceId, useScheduleDeferredCleanup } from '@/components/app/app.hooks';
 import { Log } from '@/utils/log';
+import { renderDateInAppLocale } from '@/utils/time';
 
 function TrashPage() {
   const { t } = useTranslation();
@@ -173,7 +173,7 @@ function TrashPage() {
           </div>
         );
       } else if (column.id === 'created_at' || column.id === 'last_edited_time') {
-        content = <div className={'min-w-[170px] truncate'}>{dayjs(value).format('MMM D, YYYY h:mm A')}</div>;
+        content = <div className={'min-w-[170px] truncate'}>{renderDateInAppLocale(value, 'MMM D, YYYY h:mm A')}</div>;
       } else {
         content = (
           <div className={'max-w-[250px] flex-1 truncate'}>

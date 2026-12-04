@@ -9,6 +9,7 @@ import { useCollabHistory, useGetSubscriptions, useCurrentWorkspaceId } from '@/
 import { useSubscriptionPlan } from '@/components/app/hooks/useSubscriptionPlan';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Log } from '@/utils/log';
+import { renderDateInAppLocale } from '@/utils/time';
 
 import { VersionList } from './DocumentHistoryVersionList';
 
@@ -19,13 +20,16 @@ type Preview = { versionId: string; snapshot: SnapshotText | null };
 
 function useSnapshot(viewId: string, versionId: string, previewCollabVersion: ReturnType<typeof useCollabHistory>['previewCollabVersion']) {
   const [preview, setPreview] = useState<Preview | null>(null);
+
   useEffect(() => {
     if (!versionId) return;
     let cancelled = false;
+
     setPreview(null);
     void (async () => {
       try {
         const doc = await previewCollabVersion?.(viewId, versionId, Types.Document);
+
         try {
           if (!cancelled) setPreview({ versionId, snapshot: doc ? readDocumentSnapshot(doc) : null });
         } finally {
@@ -38,6 +42,7 @@ function useSnapshot(viewId: string, versionId: string, previewCollabVersion: Re
         }
       }
     })();
+
     return () => { cancelled = true; };
   }, [previewCollabVersion, versionId, viewId]);
   return versionId && preview?.versionId === versionId ? preview : null;
@@ -53,6 +58,7 @@ function SnapshotSelection({ viewId, selectedId, olderId, loading, error, emptyH
   const older = useSnapshot(viewId, olderId, previewCollabVersion);
   const pending = loading || (!!selectedId && !active) || (!!olderId && !older);
   const failed = !!error || (!!active && !active.snapshot) || (!!older && !older.snapshot);
+
   if (failed) return (
     <VersionHistoryEmptyState role='alert'>
       <div className='flex flex-col items-center gap-3'>
@@ -128,6 +134,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
       }
 
       const diffTime = now.getTime() - version.createdAt.getTime();
+
       if (diffTime < 0 || !Number.isFinite(diffTime)) return false;
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
@@ -149,6 +156,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
 
   useEffect(() => {
     let cancelled = false;
+
     setLoading(true);
     setError(null);
     setVersions([]);
@@ -158,6 +166,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
       try {
         if (!getCollabHistory) throw new Error('History unavailable');
         const data = await getCollabHistory(viewId);
+
         if (!cancelled) setVersions(data.filter((version) => !version.deletedAt && Number.isFinite(version.createdAt.getTime())));
       } catch (error) {
         if (!cancelled) {
@@ -168,6 +177,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
         if (!cancelled) setLoading(false);
       }
     })();
+
     return () => { cancelled = true; };
   }, [viewId, getCollabHistory, requestAttempt]);
 
@@ -205,7 +215,7 @@ function DocumentHistorySession({ open, onOpenChange, viewId, view }: DocumentHi
           {t('versionHistory.snapshotCompareWith')}
           <select className='min-w-0 max-w-full rounded border border-line-divider bg-background-primary p-2 text-text-primary' value={olderId} onChange={(event) => setCompareVersionId(event.target.value)}>
             <option value=''>{t('versionHistory.snapshotNoCompare')}</option>
-            {comparisonOptions.map((version) => <option key={version.versionId} value={version.versionId}>{version.name || version.createdAt.toLocaleString()}</option>)}
+            {comparisonOptions.map((version) => <option key={version.versionId} value={version.versionId}>{version.name || renderDateInAppLocale(version.createdAt, 'MMM D, YYYY h:mm A')}</option>)}
           </select>
         </label>}
         <div className='min-h-0 flex-1'>

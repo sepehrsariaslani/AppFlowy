@@ -11,7 +11,7 @@ import MentionDatePicker from '@/components/editor/components/leaf/mention/Menti
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { getDateFormat, getTimeFormat, renderDate } from '@/utils/time';
+import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 interface MentionDateProps {
   date: string;
@@ -33,11 +33,11 @@ function MentionDate({ date, reminder, includeTime = false, text }: MentionDateP
 
   const formattedDate = useMemo(() => {
     const fmt = getDateFormat(dateFormat);
-    const dateStr = renderDate(date, fmt);
+    const dateStr = renderDateInAppLocale(date, fmt);
 
     if (includeTime) {
       const timeFmt = getTimeFormat(currentUser?.metadata?.[MetadataKey.TimeFormat] as TimeFormat | undefined);
-      const timeStr = renderDate(date, timeFmt);
+      const timeStr = renderDateInAppLocale(date, timeFmt);
 
       return `${dateStr} ${timeStr}`;
     }

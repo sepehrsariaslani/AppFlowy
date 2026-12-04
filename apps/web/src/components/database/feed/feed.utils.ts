@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 
 import type { Row } from '@/application/database-yjs';
+import { formatDateForLocale, getPersianDateParts, usesPersianCalendar } from '@/utils/time';
 
 export type FeedTranslate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -42,19 +43,22 @@ export function toUnixSeconds(value: unknown): number | undefined {
 }
 
 /** `FeedCard._formatCreatorDate`: time today, "1 day ago", then short dates. */
-export function formatFeedCreatorDate(createdAtSeconds: number, t: FeedTranslate, now = dayjs()): string {
+export function formatFeedCreatorDate(createdAtSeconds: number, t: FeedTranslate, now = dayjs(), appLocale?: string): string {
   const created = dayjs.unix(createdAtSeconds);
   const diffDays = now.startOf('day').diff(created.startOf('day'), 'day');
+  const isPersianCalendar = usesPersianCalendar(appLocale);
 
-  if (diffDays <= 0) return created.format('h:mm A');
+  if (diffDays <= 0) return formatDateForLocale(created.toDate(), 'h:mm A', appLocale);
   if (diffDays === 1) return t('globalComment.showDays', { count: 1 });
-  if (created.year() === now.year()) return created.format('MMM D');
+  const createdYear = isPersianCalendar ? getPersianDateParts(created.toDate()).year : created.year();
+  const currentYear = isPersianCalendar ? getPersianDateParts(now.toDate()).year : now.year();
 
-  return created.format('MMM D, YYYY');
+  if (createdYear === currentYear) return formatDateForLocale(created.toDate(), 'MMM D', appLocale);
+  return formatDateForLocale(created.toDate(), 'MMM D, YYYY', appLocale);
 }
 
 /** `FeedCard._formatTimestamp`: relative time for the latest comment. */
-export function formatFeedRelativeTime(seconds: number, t: FeedTranslate, now = dayjs()): string {
+export function formatFeedRelativeTime(seconds: number, t: FeedTranslate, now = dayjs(), appLocale?: string): string {
   const time = dayjs.unix(seconds);
   const diffSeconds = Math.max(0, now.diff(time, 'second'));
   const diffMinutes = now.diff(time, 'minute');
@@ -73,7 +77,7 @@ export function formatFeedRelativeTime(seconds: number, t: FeedTranslate, now = 
 
   if (diffDays < 7) return t('globalComment.showDays', { count: diffDays });
 
-  return time.format('MMM D, YYYY');
+  return formatDateForLocale(time.toDate(), 'MMM D, YYYY', appLocale);
 }
 
 /**

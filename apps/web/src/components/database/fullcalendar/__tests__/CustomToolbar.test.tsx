@@ -34,7 +34,7 @@ jest.mock('react-i18next', () => {
     initImmediate: false,
     resources: { en: { translation: jest.requireActual('@/@types/translations/en.json') } },
   });
-  return { useTranslation: () => ({ t: i18n.t.bind(i18n), i18n: { resolvedLanguage: mockCalendarLanguage } }) };
+  return { useTranslation: () => ({ t: i18n.t.bind(i18n), i18n: { language: mockCalendarLanguage, resolvedLanguage: mockCalendarLanguage } }) };
 });
 
 jest.mock('framer-motion', () => ({
@@ -303,10 +303,10 @@ it('shows Persian months at Nowruz in the week toolbar using the inclusive last 
   expect(updatedTitle.textContent).toContain('فروردین');
 });
 
-it('uses Jalali numbers and the Friday weekend for Persian time-grid headers', () => {
+it('uses Jalali numbers and the Friday and Saturday weekend for Persian time-grid headers', () => {
   expect(calendarTimeGridDayLabel(new Date(2024, 2, 20), true).dayNumber).toBe('۱');
   expect(calendarTimeGridDayLabel(new Date(2024, 2, 22), true).isWeekend).toBe(true);
-  expect(calendarTimeGridDayLabel(new Date(2024, 2, 23), true).isWeekend).toBe(false);
+  expect(calendarTimeGridDayLabel(new Date(2024, 2, 23), true).isWeekend).toBe(true);
   expect(calendarTimeGridDayLabel(new Date(2024, 2, 23), false)).toEqual({
     dayName: 'Sat',
     dayNumber: 23,

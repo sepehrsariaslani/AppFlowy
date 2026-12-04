@@ -3,11 +3,17 @@ import { useMemo } from 'react';
 
 import { useCalendarEventsSelector, useCalendarLayoutSetting } from '@/application/database-yjs';
 import { CalendarViewType, isTimeGridView } from '@/components/database/fullcalendar/types';
-import { correctAllDayEndForDisplay } from '@/utils/time';
+import { correctAllDayEndForDisplay, usesPersianCalendar } from '@/utils/time';
 
 import { calendarEventCompletionTime } from './event/eventAppearance';
 
-export function useFullCalendarSetup(newEventRowIds: Set<string>, openEventRowId: string | null, updateEventRowIds: Set<string>, currentView: CalendarViewType) {
+export function useFullCalendarSetup(
+  newEventRowIds: Set<string>,
+  openEventRowId: string | null,
+  updateEventRowIds: Set<string>,
+  currentView: CalendarViewType,
+  appLocale?: string
+) {
   const layoutSetting = useCalendarLayoutSetting();
   const { events, emptyEvents, loading } = useCalendarEventsSelector();
 
@@ -65,6 +71,6 @@ export function useFullCalendarSetup(newEventRowIds: Set<string>, openEventRowId
     emptyEvents,
     /** Rows are still being read: the month is not the result yet. */
     loading,
-    firstDayOfWeek: layoutSetting?.firstDayOfWeek || 0,
+    firstDayOfWeek: layoutSetting?.firstDayOfWeek ?? (usesPersianCalendar(appLocale) ? 6 : 0),
   };
 }

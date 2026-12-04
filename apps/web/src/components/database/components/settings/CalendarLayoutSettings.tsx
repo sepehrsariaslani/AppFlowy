@@ -6,6 +6,7 @@ import { FieldType, useCalendarLayoutSetting, usePropertiesSelector } from '@/ap
 import { useUpdateCalendarSetting } from '@/application/database-yjs/dispatch';
 import { ReactComponent as CalendarIcon } from '@/assets/icons/calendar.svg';
 import { FieldDisplay } from '@/components/database/components/field';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import {
   DropdownMenuItem,
   DropdownMenuItemTick,
@@ -16,9 +17,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatDateForLocale } from '@/utils/time';
 
 function CalendarLayoutSettings() {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const calendarSetting = useCalendarLayoutSetting();
   const updateCalendarSetting = useUpdateCalendarSetting();
 
@@ -35,10 +38,10 @@ function CalendarLayoutSettings() {
 
       return {
         value: i,
-        name: day.format('ddd'),
+        name: formatDateForLocale(day.toDate(), 'ddd', appLocale),
       };
     });
-  }, []);
+  }, [appLocale]);
 
   const handleFieldChange = (fieldId: string) => {
     updateCalendarSetting({ fieldId });

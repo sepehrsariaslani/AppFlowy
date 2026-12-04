@@ -8,6 +8,8 @@
  */
 import dayjs from 'dayjs';
 
+import { usesPersianCalendar } from '@/utils/time';
+
 import { timelineLowerText, timelinePersianDay, timelineUpperText, type TimelineScalePreset } from './presets';
 
 export const MS_PER_MINUTE = 60_000;
@@ -193,10 +195,11 @@ export interface HeaderSegment {
   label: string;
 }
 
-export function isWeekend(date: Date): boolean {
+export function isWeekend(date: Date, appLocale?: string): boolean {
   const day = date.getDay();
+  const isPersianCalendar = usesPersianCalendar(appLocale);
 
-  return day === 0 || day === 6;
+  return isPersianCalendar ? day === 5 || day === 6 : day === 0 || day === 6;
 }
 
 function isColumnToday(preset: TimelineScalePreset, columnStartDate: Date, now: Date): boolean {
@@ -224,8 +227,9 @@ export function buildHeaderColumns(
   firstDayOfWeek: number,
   now: Date,
   use24Hour = false,
-  persian = false
+  locale: boolean | string = false
 ): HeaderColumn[] {
+  const persian = typeof locale === 'string' ? usesPersianCalendar(locale) : locale;
   const { preset } = geometry;
   const first = Math.max(0, Math.floor(fromIndex));
   const last = Math.min(geometry.columnCount, Math.ceil(toIndex));
@@ -240,7 +244,7 @@ export function buildHeaderColumns(
       x: index * preset.columnWidth,
       width: preset.columnWidth,
       label: timelineLowerText(preset, start, firstDayOfWeek, use24Hour, persian),
-      isWeekend: preset.shadeWeekends && (persian ? start.getDay() === 5 : isWeekend(start)),
+      isWeekend: preset.shadeWeekends && (persian ? isWeekend(start, 'fa-IR') : isWeekend(start)),
       isToday: isColumnToday(preset, start, now),
       gridLine: hasGridLine(preset, start, firstDayOfWeek, persian),
     });
@@ -255,9 +259,10 @@ export function buildHeaderColumns(
  * a sticky label never sits outside the canvas.
  */
 export function buildHeaderSegments(
-  geometry: TimelineGeometry, fromIndex: number, toIndex: number, persian = false
+  geometry: TimelineGeometry, fromIndex: number, toIndex: number, locale: boolean | string = false
 ): HeaderSegment[] {
   const { preset } = geometry;
+  const persian = typeof locale === 'string' ? usesPersianCalendar(locale) : locale;
   const unit = preset.unit === 'hour' ? 'day' : 'month';
   const rangeStart = geometry.origin;
   const rangeStop = rangeEnd(geometry);

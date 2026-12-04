@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -21,6 +22,7 @@ function IconItem({
   enableColor?: boolean;
   container?: HTMLDivElement;
 }) {
+  const { t } = useTranslation();
   const trigger = useMemo(() => {
     const button = (
       <Button
@@ -63,10 +65,19 @@ function IconItem({
 
       <PopoverContent className={'p-2'} container={container}>
         <div className={'grid grid-cols-6 gap-1'}>
-          {IconColors.map((color) => (
+          <Button
+            variant='ghost'
+            aria-label={t('emoji.defaultIconColor', { icon: icon.name })}
+            className='h-9 w-9 min-w-[36px] p-1'
+            onClick={() => onSelect({ value: icon.id, color: '', content: icon.content })}
+          >
+            <div className='h-5 w-5 text-text-primary' dangerouslySetInnerHTML={{ __html: icon.cleanSvg }} />
+          </Button>
+          {IconColors.map((color, index) => (
             <Button
               key={color}
               variant={'ghost'}
+              aria-label={t('emoji.chooseIconColor', { number: index + 1, icon: icon.name })}
               className={'h-9 w-9 min-w-[36px] px-0 py-0'}
               onClick={() => {
                 onSelect({

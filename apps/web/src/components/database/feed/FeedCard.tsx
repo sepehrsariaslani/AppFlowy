@@ -16,6 +16,7 @@ import { CommentDraftContext } from '@/components/database/components/database-r
 import { notify } from '@/components/_shared/notify';
 import { useEditorPreviewId } from '@/components/editor/EditorPreviewContext';
 import { cn } from '@/lib/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { FEED_CARD_INTRINSIC_HEIGHT, FEED_CARD_MAX_HEIGHT, FEED_EDITED_THRESHOLD_SECONDS } from './feed.constants';
 import { formatFeedCreatorDate, isFeedInteractiveTarget, isFeedRowEdited, toUnixSeconds } from './feed.utils';
@@ -119,10 +120,11 @@ export function useFeedRowAttribution(rowId: string): FeedRowAttribution {
 
 function FeedCreatorInfo({ attribution, rowId }: { attribution: FeedRowAttribution; rowId: string }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const { resolveMember } = useFeedMembers();
   const creator = resolveMember(attribution.createdBy);
   const createdText =
-    attribution.createdAt === undefined ? '' : formatFeedCreatorDate(attribution.createdAt, t, dayjs());
+    attribution.createdAt === undefined ? '' : formatFeedCreatorDate(attribution.createdAt, t, dayjs(), appLocale);
   const edited = isFeedRowEdited(attribution.createdAt, attribution.modifiedAt, FEED_EDITED_THRESHOLD_SECONDS);
   const dateText = createdText && edited ? `${createdText} ${t('globalComment.edited')}` : createdText;
 

@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { useIsOfficialHosted } from '@/components/app/hooks/useServerInfo';
+import { formatDateForLocale } from '@/utils/time';
 
 import { VersionList } from '../DocumentHistoryVersionList';
 
@@ -14,6 +15,7 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('@/components/app/hooks/useServerInfo', () => ({ useIsOfficialHosted: jest.fn() }));
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => 'fa' }));
 
 beforeEach(() => {
   jest.mocked(useIsOfficialHosted).mockReturnValue(true);
@@ -95,6 +97,20 @@ test('selection, restore, and close keep their document callbacks and test IDs',
   expect(props.onRestoreClicked).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByTestId('version-history-close-button'));
   expect(props.onClose).toHaveBeenCalledTimes(1);
+});
+
+test('unnamed versions display their created date in the Persian calendar', () => {
+  const props = listProps();
+  const createdAt = new Date('2026-09-11T00:00:00Z');
+
+  props.versions[0].name = '';
+  props.versions[0].createdAt = createdAt;
+  render(<VersionList {...props} />);
+
+  expect(screen.getByTestId('version-history-item-latest')).toHaveTextContent(
+    formatDateForLocale(createdAt, 'MMM D, YYYY h:mm A', 'fa')
+  );
+  expect(screen.getByTestId('version-history-item-latest')).not.toHaveTextContent('2026');
 });
 
 test('restore remains disabled without a selection or callback and busy during restoration', () => {

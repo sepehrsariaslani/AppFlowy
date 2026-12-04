@@ -7,6 +7,7 @@ import GridVirtualizer from '@/components/database/components/grid/grid-table/Gr
 import { useGridGrouping } from '@/components/database/grid/GridGroupingContext';
 import { GridProvider } from '@/components/database/grid/GridProvider';
 import { GridSprintOverview } from '@/components/database/grid/GridSprintOverview';
+import { GridSelectionSummary } from '@/components/database/grid/GridRowSelection';
 import {
   DASHBOARD_WIDGET_GRID_OPTIONS,
   DEFAULT_GRID_OPTIONS,
@@ -44,6 +45,7 @@ export function Grid() {
           className={`database-grid relative grid-table-${viewId} flex min-h-0 w-full flex-1 flex-col`}
         >
           <GridSprintOverview grouping={grouping} />
+          {!isDashboardWidget && <GridSelectionSummary />}
           {searchFoundNothing ? (
             <DatabaseSearchEmptyState />
           ) : (

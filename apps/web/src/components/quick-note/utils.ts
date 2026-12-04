@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 
 import { QuickNote } from '@/application/types';
+import { formatDateForLocale } from '@/utils/time';
 
 export function getTitle(note: QuickNote): string {
   let text = '';
@@ -23,15 +24,15 @@ export function getTitle(note: QuickNote): string {
   return text;
 }
 
-export function getUpdateTime(note: QuickNote): string {
+export function getUpdateTime(note: QuickNote, appLocale?: string): string {
   const date = dayjs(note.last_updated_at);
   const today = date.isSame(dayjs(), 'day');
 
   if (today) {
-    return date.format('HH:mm');
+    return formatDateForLocale(date.toDate(), 'HH:mm', appLocale);
   }
 
-  return date.format('MMMM D, YYYY');
+  return formatDateForLocale(date.toDate(), 'MMMM D, YYYY', appLocale);
 }
 
 export function getSummary(note: QuickNote): string {

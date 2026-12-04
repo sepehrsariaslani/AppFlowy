@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ReactComponent as CloseIcon } from '@/assets/icons/close.svg';
 import { dayCellContent } from '@/components/database/fullcalendar/utils/dayCellContent';
 import { Button } from '@/components/ui/button';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
+import { formatDateForLocale } from '@/utils/time';
 
 import EventWithPopover from './EventWithPopover';
 
@@ -18,6 +20,7 @@ export function MoreLinkPopoverContent({
   calendar: CalendarApi;
   onClose: () => void;
 }) {
+  const appLocale = useAppLocale();
   const { allSegs, date, view, hiddenSegs } = moreLinkInfo;
   const [hoverEvent, setHoverEvent] = useState<string | null>(null);
 
@@ -25,9 +28,10 @@ export function MoreLinkPopoverContent({
   // Use dayCellContent for consistent date formatting
   const dateDisplay = dayCellContent({
     date,
-    dayNumberText: date.getDate().toString(),
+    dayNumberText: formatDateForLocale(date, 'D', appLocale),
     isToday: new Date().toDateString() === date.toDateString(),
     isPopover: true,
+    appLocale,
   });
 
   useEffect(() => {
@@ -84,7 +88,7 @@ export function MoreLinkPopoverContent({
             timeText: seg.event.allDay
               ? ''
               : seg.event.start
-              ? seg.event.start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+              ? formatDateForLocale(seg.event.start, 'h:mm A', appLocale)
               : '',
             borderColor: seg.event.borderColor || '',
             backgroundColor: seg.event.backgroundColor || '',

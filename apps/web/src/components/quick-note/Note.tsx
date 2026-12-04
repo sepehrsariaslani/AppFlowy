@@ -16,6 +16,8 @@ import { CircularProgress, IconButton, Tooltip } from '@mui/material';
 import dayjs from 'dayjs';
 import { debounce } from 'lodash-es';
 import { useTranslation } from 'react-i18next';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 function Note({
   note,
@@ -73,6 +75,7 @@ function NoteEditor({
   onAdd: (note: QuickNote) => void;
 }) {
   const { i18n, t } = useTranslation();
+  const appLocale = useAppLocale();
   const locale = useMemo(
     () => ({
       lang: i18n.language,
@@ -110,8 +113,8 @@ function NoteEditor({
   const updatedAt = useMemo(() => {
     const date = dayjs(note.last_updated_at);
 
-    return date.format('MMMM D, YYYY') + ' at ' + date.format('h:mm A');
-  }, [note.last_updated_at]);
+    return formatDateForLocale(date.toDate(), 'MMMM D, YYYY h:mm A', appLocale);
+  }, [appLocale, note.last_updated_at]);
 
   const debounceUpdate = useMemo(() => debounce(handleUpdate, 300), [handleUpdate]);
 

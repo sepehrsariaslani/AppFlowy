@@ -16,6 +16,7 @@ import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/c
 import type { Row } from '@/application/database-yjs/selector';
 import { RowId, YDatabaseCell, YDatabaseField, YDatabaseFilter, YDoc, YjsDatabaseKey } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
+import { formatDateForLocale } from '@/utils/time';
 
 export const DATABASE_GROUPABLE_FIELD_TYPES: readonly FieldType[] = [
   FieldType.RichText,
@@ -463,12 +464,8 @@ function parseDateGroupId(groupId: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function formatMonthDay(date: Date, includeYear = true) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: '2-digit',
-    ...(includeYear ? { year: 'numeric' as const } : {}),
-  }).format(date);
+function formatMonthDay(date: Date, includeYear = true, appLocale?: string) {
+  return formatDateForLocale(date, includeYear ? 'MMM DD, YYYY' : 'MMM DD', appLocale);
 }
 
 export function getGroupLabel(
@@ -476,12 +473,14 @@ export function getGroupLabel(
   field: YDatabaseField,
   groupContent?: string,
   now: Date = new Date(),
-  identifierLabels?: ReadonlyMap<string, string>
+  identifierLabels?: ReadonlyMap<string, string>,
+  appLocale?: string
 ): string {
   const fieldId = field.get(YjsDatabaseKey.id);
   const fieldName = field.get(YjsDatabaseKey.name) || '';
 
   const fieldType = Number(field.get(YjsDatabaseKey.type)) as FieldType;
+  const locale = appLocale ?? (typeof document === 'undefined' ? undefined : document.documentElement.lang);
 
   if (groupId === fieldId) return fieldType === FieldType.Number ? 'No Number' : `No ${fieldName}`.trim();
 
@@ -516,13 +515,13 @@ export function getGroupLabel(
 
     const configuration = parseDateGroupConfiguration(groupContent);
 
-    if (configuration.condition === DateGroupCondition.Year) return String(date.getFullYear());
+    if (configuration.condition === DateGroupCondition.Year) return formatDateForLocale(date, 'YYYY', locale);
     if (configuration.condition === DateGroupCondition.Month) {
-      return new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' }).format(date);
+      return formatDateForLocale(date, 'MMM YYYY', locale);
     }
 
     if (configuration.condition === DateGroupCondition.Week) {
-      return `Week of ${formatMonthDay(date, false)} - ${formatMonthDay(addLocalDays(date, 6))}`;
+      return `Week of ${formatMonthDay(date, false, locale)} - ${formatMonthDay(addLocalDays(date, 6), true, locale)}`;
     }
 
     if (configuration.condition === DateGroupCondition.Relative) {
@@ -539,11 +538,11 @@ export function getGroupLabel(
 
       return (
         relativeLabels.get(groupId) ??
-        new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' }).format(date)
+        formatDateForLocale(date, 'MMM YYYY', locale)
       );
     }
 
-    return formatMonthDay(date);
+    return formatMonthDay(date, true, locale);
   }
 
   return groupId;

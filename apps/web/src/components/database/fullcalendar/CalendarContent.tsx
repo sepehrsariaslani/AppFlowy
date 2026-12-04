@@ -6,8 +6,6 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import { debounce } from 'lodash-es';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { useTranslation } from 'react-i18next';
-
 import './FullCalendar.styles.scss';
 
 import { useDatabaseContext } from '@/application/database-yjs';
@@ -32,14 +30,16 @@ import {
   useTimeFormat,
 } from '@/components/database/fullcalendar/hooks';
 import { dayCellContent } from '@/components/database/fullcalendar/utils/dayCellContent';
+import { getJalaliMonthRange } from '@/components/ui/jalali-calendar';
 import { Log } from '@/utils/log';
-import { dateToUnixTimestamp } from '@/utils/time';
+import { dateToUnixTimestamp, formatDateForLocale, usesPersianCalendar } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { getTextDirection } from '@/i18n/document-locale';
 
 // CustomToolbar will be handled by parent component
-import { changeCalendarView } from './calendarNavigation';
+import { changeCalendarView, PERSIAN_MONTH_VIEW } from './calendarNavigation';
 import { EventWithPopover } from './event/EventWithPopover';
 import { CALENDAR_CUSTOM_VIEWS, CalendarViewType, isTimeGridView } from './types';
-import { calendarTimeGridDayLabel, usesPersianTimeGrid } from './utils/persianTimeGrid';
 
 import type { CalendarApi, DateSelectArg, EventContentArg, MoreLinkContentArg } from '@fullcalendar/core';
 import type { EventDef } from '@fullcalendar/core/internal';
@@ -78,7 +78,7 @@ interface CalendarContentData {
   weekHeaderCells: Array<{
     date: Date;
     dayName: string;
-    dayNumber: number | string;
+    dayNumber: string;
     isToday: boolean;
     isWeekend: boolean;
   }>;
@@ -100,9 +100,8 @@ interface CalendarContentProps {
  * Inner calendar component that uses the popover context
  */
 export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: CalendarContentProps) {
-  const { i18n } = useTranslation();
-  const persianTimeGrid = usesPersianTimeGrid(i18n?.resolvedLanguage ?? i18n?.language);
-
+  const appLocale = useAppLocale();
+  const isPersianCalendar = usesPersianCalendar(appLocale);
   // State to track newly created events
   const [newEventRowIds, setNewEventRowIds] = useState<Set<string>>(new Set());
   const [openEventRowId, setOpenEventRowId] = useState<string | null>(null);
@@ -127,7 +126,8 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     newEventRowIds,
     openEventRowId,
     updateEventRowIds,
-    currentView
+    currentView,
+    appLocale
   );
   const { draft, event: draftEvent, startDraft, finishDraft, discardDraft } = useCalendarDraft(events, emptyEvents);
   const calendarEvents = useMemo(
@@ -146,6 +146,24 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   const { permissions, isAddButtonEnabled } = useCalendarPermissions();
   // Calendar reference for API access
   const calendarRef = useRef<FullCalendar>(null);
+  const jalaliVisibleRange = useCallback((date: Date) => getJalaliMonthRange(date, firstDayOfWeek), [firstDayOfWeek]);
+  const calendarViews = useMemo(
+    () => ({
+      ...CALENDAR_CUSTOM_VIEWS,
+      ...(isPersianCalendar
+        ? {
+            [PERSIAN_MONTH_VIEW]: {
+              type: 'dayGrid',
+              dateIncrement: { months: 1 },
+              visibleRange: jalaliVisibleRange,
+              fixedWeekCount: false,
+            },
+          }
+        : {}),
+    }),
+    [isPersianCalendar, jalaliVisibleRange]
+  );
+  const calendarView = isPersianCalendar && currentView === CalendarViewType.DAY_GRID_MONTH ? PERSIAN_MONTH_VIEW : currentView;
 
   const [calendarElement, setCalendarElement] = useState<HTMLDivElement | null>(null);
   // Get calendar API instance
@@ -154,8 +172,8 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   // Shared layout notifications update the mounted calendar, preserving its
   // focused date and local draft/editor state without writing the setting back.
   useLayoutEffect(() => {
-    changeCalendarView(calendarApi, currentView);
-  }, [calendarApi, currentView]);
+    changeCalendarView(calendarApi, currentView, appLocale);
+  }, [appLocale, calendarApi, currentView]);
 
   // Resize handling
   const resizeRef = useCalendarResize(onRendered, expanded, isDocumentBlock, calendarApi || undefined);
@@ -294,7 +312,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   // No need for manual drop target setup - FullCalendar handles this with droppable: true
 
   // Scroll navigation with threshold detection
-  const { containerRef: scrollRef } = useScrollNavigation(currentView, calendarApi);
+  const { containerRef: scrollRef } = useScrollNavigation(currentView, calendarApi, appLocale);
 
   // Dynamic day max event rows
   const { dayMaxEventRows, updateDayMaxEventRows } = useDynamicDayMaxEventRows(currentView, calendarElement);
@@ -308,7 +326,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     headerCells,
     scrollLeft,
     shouldShowWeekHeader,
-  } = useCalendarStickyWeekHeader(calendarApi, { currentView, firstDayOfWeek, persianTimeGrid });
+  } = useCalendarStickyWeekHeader(calendarApi, { currentView, firstDayOfWeek, appLocale });
 
   // Add button functionality
   const {
@@ -398,7 +416,8 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     (args: { date: Date; isToday: boolean }) => {
       if (currentView === CalendarViewType.DAY_GRID_MONTH) return undefined;
 
-      const { dayName, dayNumber } = calendarTimeGridDayLabel(args.date, persianTimeGrid);
+      const dayName = formatDateForLocale(args.date, 'ddd', appLocale);
+      const dayNumber = formatDateForLocale(args.date, 'D', appLocale);
 
       if (args.isToday) {
         return (
@@ -410,7 +429,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
 
       return `${dayName} ${dayNumber}`;
     },
-    [currentView, persianTimeGrid]
+    [appLocale, currentView]
   );
 
   // Memoized event content component
@@ -429,9 +448,9 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   const dayCellContentCallback = useCallback(
     (args: { date: Date; dayNumberText: string; isToday: boolean }) => {
       if (currentView !== CalendarViewType.DAY_GRID_MONTH) return undefined;
-      return dayCellContent(args);
+      return dayCellContent({ ...args, appLocale });
     },
-    [currentView]
+    [appLocale, currentView]
   );
 
   // Memoized day popover format for title
@@ -511,13 +530,14 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
       <EventContext.Provider value={eventContext}>
         <div
           ref={setContainerRef}
+          data-calendar={isPersianCalendar ? 'persian' : 'gregory'}
           style={containerStyle}
           className={containerClassName}
           aria-busy={loading ? 'true' : undefined}
         >
           <FullCalendar
-            initialView={currentView}
-            views={CALENDAR_CUSTOM_VIEWS}
+            initialView={calendarView}
+            views={calendarViews}
             viewDidMount={updateDayMaxEventRows}
             ref={calendarRef}
             plugins={calendarPlugins}
@@ -526,6 +546,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
             events={calendarEvents}
             slotEventOverlap={false}
             firstDay={firstDayOfWeek}
+            direction={getTextDirection(appLocale)}
             dayMaxEventRows={isTimeGridView(currentView) ? 3 : dayMaxEventRows}
             eventDisplay='block'
             showNonCurrentDates={true}

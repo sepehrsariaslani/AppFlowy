@@ -12,7 +12,7 @@ import type { CalendarApi } from '@fullcalendar/core';
  * Custom hook to handle elastic scroll-based navigation for calendar
  * Pull beyond 150px threshold to trigger month navigation, otherwise bounce back
  */
-export function useScrollNavigation(currentView: CalendarViewType, calendarApi: CalendarApi | null) {
+export function useScrollNavigation(currentView: CalendarViewType, calendarApi: CalendarApi | null, appLocale?: string) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastNavigationTime = useRef(0);
   const throttleDelay = 300; // 300ms throttle between navigations
@@ -86,16 +86,16 @@ export function useScrollNavigation(currentView: CalendarViewType, calendarApi: 
 
     if (direction === 'down') {
       Log.debug('📅 Scroll Navigation: Moving to next month');
-      navigateCalendar(calendarApi, 1);
+      navigateCalendar(calendarApi, 1, appLocale);
     } else {
       Log.debug('📅 Scroll Navigation: Moving to previous month');
-      navigateCalendar(calendarApi, -1);
+      navigateCalendar(calendarApi, -1, appLocale);
     }
 
     // Reset accumulator after navigation
     resetScrollAccumulator();
     return true;
-  }, [calendarApi, throttleDelay, resetScrollAccumulator]);
+  }, [appLocale, calendarApi, throttleDelay, resetScrollAccumulator]);
 
     /**
    * Handle wheel events with scroll threshold detection

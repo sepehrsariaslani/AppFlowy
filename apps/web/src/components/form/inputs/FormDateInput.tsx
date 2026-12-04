@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { renderDateInAppLocale } from '@/utils/time';
 
 /**
  * Date picker — wires the shared `Calendar` primitive into a popover
@@ -47,7 +48,7 @@ export function FormDateInput({
             !date && 'text-text-tertiary',
           )}
         >
-          <span>{date ? dayjs(date).format('MMM D, YYYY') : 'Your answer'}</span>
+          <span>{date ? renderDateInAppLocale(date, 'MMM D, YYYY') : 'Your answer'}</span>
           <ChevronDown className='h-4 w-4 shrink-0 text-text-tertiary' />
         </button>
       </PopoverTrigger>

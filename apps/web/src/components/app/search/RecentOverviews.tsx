@@ -10,6 +10,7 @@ import { isSpaceView } from '@/components/ai-chat/rag-scope';
 import { useAppOutline } from '@/components/app/app.hooks';
 import type { SearchOverviewSource } from '@/components/app/search/SearchAIOverview';
 import { loadSummarySourceViews } from '@/components/app/search/summary-source-views';
+import { toIntlLocale } from '@/i18n/intl-locale';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
 const MarkdownSummary = lazy(() =>
@@ -81,7 +82,7 @@ export default function RecentOverviews({
   const locale = useAppLocale();
   const format = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(toIntlLocale(locale), {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

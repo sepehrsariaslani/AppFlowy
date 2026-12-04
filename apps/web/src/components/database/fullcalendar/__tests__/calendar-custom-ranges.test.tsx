@@ -6,7 +6,9 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 
-import { navigateCalendar } from '../calendarNavigation';
+import { changeCalendarView, navigateCalendar, PERSIAN_MONTH_VIEW } from '../calendarNavigation';
+import { getJalaliMonthRange } from '@/components/ui/jalali-calendar';
+import { getPersianDateParts } from '@/utils/time';
 import { useCalendarEvents } from '../hooks/useCalendarEvents';
 import { useCalendarHandlers } from '../hooks/useCalendarHandlers';
 import { useCalendarStickyWeekHeader } from '../hooks/useCalendarStickyWeekHeader';
@@ -31,6 +33,8 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useUpdateCalendarSetting: () => jest.fn() }));
 jest.mock('@/utils/log', () => ({ Log: { debug: jest.fn() } }));
+let mockLocale = 'en-US';
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => mockLocale }));
 
 const today = new Date(2026, 2, 18, 12);
 let calendar: Calendar;
@@ -41,6 +45,7 @@ function dateAfter(date: Date, days: number) {
 }
 
 beforeEach(() => {
+  mockLocale = 'en-US';
   jest.useFakeTimers().setSystemTime(today);
   jest.clearAllMocks();
   container = document.createElement('div');
@@ -55,6 +60,31 @@ beforeEach(() => {
     headerToolbar: false,
   });
   calendar.render();
+});
+
+test('keeps Persian weekday headers and calendar cells in the same RTL order', () => {
+  mockLocale = 'fa-IR';
+  act(() => {
+    calendar.setOption('direction', 'rtl');
+    calendar.setOption('firstDay', 6);
+    calendar.gotoDate(new Date(2026, 10, 22));
+  });
+  const header = renderHook(() => useCalendarStickyWeekHeader(calendar, {
+    currentView: CalendarViewType.DAY_GRID_MONTH,
+    firstDayOfWeek: 6,
+    appLocale: 'fa-IR',
+  }));
+  const mounted = render(<StickyWeekHeader visible currentView={CalendarViewType.DAY_GRID_MONTH} headerCells={header.result.current.headerCells} />);
+  const firstWeek = Array.from(container.querySelectorAll<HTMLElement>('.fc-daygrid-day[data-date]')).slice(0, 7);
+
+  expect(container.classList.contains('fc-direction-rtl')).toBe(true);
+  expect(mounted.container.querySelector('table')?.getAttribute('dir')).toBe('rtl');
+  expect(firstWeek.map((cell) => new Date(`${cell.dataset.date}T12:00:00`).getDay())).toEqual([6, 0, 1, 2, 3, 4, 5]);
+  expect(header.result.current.headerCells.map((cell) => cell.dayName)).toEqual(
+    firstWeek.map((cell) => new Intl.DateTimeFormat('fa-IR', { weekday: 'short' }).format(new Date(`${cell.dataset.date}T12:00:00`)))
+  );
+  mounted.rerender(<StickyWeekHeader visible scrollLeft={-80} currentView={CalendarViewType.DAY_GRID_MONTH} headerCells={header.result.current.headerCells} />);
+  expect(mounted.container.querySelector('table')?.style.transform).toBe('translateX(80px)');
 });
 
 afterEach(() => {
@@ -147,6 +177,48 @@ test('standard views retain the focused date, restore week alignment, and resele
   expect(calendar.view.currentEnd).toEqual(new Date(2027, 1, 1));
   expect(calendar.getDate()).toEqual(navigatedWeek);
   expect(container.querySelector('.fc-dayGridMonth-view')).not.toBeNull();
+});
+
+test('Persian month views use Jalali month bounds and navigate by Jalali months', () => {
+  const jalaliContainer = document.createElement('div');
+
+  document.body.appendChild(jalaliContainer);
+  const initialDate = new Date(2026, 11, 4);
+  const jalaliCalendar = new Calendar(jalaliContainer, {
+    plugins: [dayGridPlugin, timeGridPlugin],
+    initialView: PERSIAN_MONTH_VIEW,
+    initialDate,
+    firstDay: 6,
+    views: {
+      [PERSIAN_MONTH_VIEW]: {
+        type: 'dayGrid',
+        dateIncrement: { months: 1 },
+        visibleRange: (date: Date) => getJalaliMonthRange(date, 6),
+        fixedWeekCount: false,
+      },
+    },
+  });
+
+  try {
+    jalaliCalendar.render();
+    const range = getJalaliMonthRange(initialDate, 6);
+
+    expect(jalaliCalendar.view.activeStart).toEqual(range.start);
+    expect(jalaliCalendar.view.activeEnd).toEqual(range.end);
+
+    act(() => navigateCalendar(jalaliCalendar, 1, 'fa-IR-u-ca-persian'));
+
+    expect(getPersianDateParts(jalaliCalendar.getDate())).toEqual({ year: 1405, month: 10, day: 13 });
+    expect(jalaliCalendar.view.currentStart.getDay()).toBe(6);
+
+    act(() => changeCalendarView(jalaliCalendar, CalendarViewType.TIME_GRID_WEEK, 'fa'));
+    act(() => changeCalendarView(jalaliCalendar, CalendarViewType.DAY_GRID_MONTH, 'fa'));
+    expect(jalaliCalendar.view.type).toBe(PERSIAN_MONTH_VIEW);
+    expect(getPersianDateParts(jalaliCalendar.getDate())).toEqual({ year: 1405, month: 10, day: 13 });
+  } finally {
+    jalaliCalendar.destroy();
+    jalaliContainer.remove();
+  }
 });
 
 test.each([

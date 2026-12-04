@@ -11,8 +11,17 @@
   }
 }
 
+@keyframes database-side-peek-enter-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
 #body .database-side-peek:not([hidden]) {
   animation: database-side-peek-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#body .database-side-peek[data-side='left']:not([hidden]) {
+  animation-name: database-side-peek-enter-left;
 }
 
 #body .row-peek {
@@ -105,7 +114,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #body .database-side-peek:not([hidden]) {
+  #body .database-side-peek:not([hidden]),
+  #body .database-side-peek[data-side='left']:not([hidden]) {
     animation: none;
   }
 

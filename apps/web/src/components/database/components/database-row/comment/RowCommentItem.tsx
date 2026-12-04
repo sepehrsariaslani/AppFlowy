@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { renderDateInAppLocale } from '@/utils/time';
 
 import AddCommentInput from './AddCommentInput';
 import { CommentDraftContext } from './CommentDraftContext';
@@ -147,7 +148,7 @@ function RowCommentItem({
   }, [comment.createdAt, tick, t]);
 
   const fullTime = useMemo(
-    () => dayjs.unix(comment.createdAt).format('YYYY-MM-DD HH:mm:ss'),
+    () => renderDateInAppLocale(comment.createdAt, 'YYYY-MM-DD HH:mm:ss', true),
     [comment.createdAt]
   );
 

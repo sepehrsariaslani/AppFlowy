@@ -27,6 +27,8 @@ import {
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { createHotKeyLabel, HOT_KEY_NAME } from '@/utils/hotkeys';
+import { formatDateForLocale, getPersianDateParts, usesPersianCalendar } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { changeCalendarView, navigateCalendar } from './calendarNavigation';
 import { useCalendarKeyboardShortcuts } from './hooks';
@@ -56,8 +58,9 @@ export const CustomToolbar = memo(
     draggingRowId,
     onDragEnd,
   }: CustomToolbarProps) => {
-    const { t, i18n } = useTranslation();
-    const persianTimeGrid = usesPersianTimeGrid(i18n?.resolvedLanguage ?? i18n?.language);
+    const { t } = useTranslation();
+    const appLocale = useAppLocale();
+    const persianTimeGrid = usesPersianTimeGrid(appLocale);
     const toolbarRef = useRef<HTMLDivElement>(null);
     const overlapDayMenu = useMediaQuery('(max-width: 520px)');
     const [menuOpen, setMenuOpen] = useState(false);
@@ -72,14 +75,27 @@ export const CustomToolbar = memo(
 
         const start = dayjs(calendar.view.activeStart);
         const end = dayjs(calendar.view.activeEnd).subtract(1, 'day');
+        const isPersianCalendar = usesPersianCalendar(appLocale);
+        const startParts = isPersianCalendar ? getPersianDateParts(start.toDate()) : undefined;
+        const endParts = isPersianCalendar ? getPersianDateParts(end.toDate()) : undefined;
+        const startYear = startParts?.year ?? start.year();
+        const endYear = endParts?.year ?? end.year();
+        const startMonth = startParts?.month ?? start.month() + 1;
+        const endMonth = endParts?.month ?? end.month() + 1;
 
-        if (start.year() !== end.year()) return `${start.format('MMM YYYY')} - ${end.format('MMM YYYY')}`;
-        if (start.month() !== end.month()) return `${start.format('MMM')} - ${end.format('MMM YYYY')}`;
-        return start.format('MMMM YYYY');
+        if (startYear !== endYear) {
+          return `${formatDateForLocale(start.toDate(), 'MMM YYYY', appLocale)} - ${formatDateForLocale(end.toDate(), 'MMM YYYY', appLocale)}`;
+        }
+
+        if (startMonth !== endMonth) {
+          return `${formatDateForLocale(start.toDate(), 'MMM', appLocale)} - ${formatDateForLocale(end.toDate(), 'MMM YYYY', appLocale)}`;
+        }
+
+        return formatDateForLocale(start.toDate(), 'MMMM YYYY', appLocale);
       }
 
-      return dayjs(calendar.getDate()).format('MMMM YYYY');
-    }, [calendar, currentView, persianTimeGrid]);
+      return formatDateForLocale(calendar.getDate(), 'MMMM YYYY', appLocale);
+    }, [appLocale, calendar, currentView, persianTimeGrid]);
 
     useEffect(() => {
       if (!calendar) return;
@@ -93,8 +109,8 @@ export const CustomToolbar = memo(
       return () => calendar.off('datesSet', handleDateChange);
     }, [calendar, getCurrentMonth]);
 
-    const handlePrev = useCallback(() => navigateCalendar(calendar, -1), [calendar]);
-    const handleNext = useCallback(() => navigateCalendar(calendar, 1), [calendar]);
+    const handlePrev = useCallback(() => navigateCalendar(calendar, -1, appLocale), [appLocale, calendar]);
+    const handleNext = useCallback(() => navigateCalendar(calendar, 1, appLocale), [appLocale, calendar]);
     const handleToday = useCallback(() => calendar?.today(), [calendar]);
     const handleViewChange = useCallback(
       (view: CalendarViewType) => {
@@ -104,10 +120,10 @@ export const CustomToolbar = memo(
         if (onViewChange) {
           onViewChange(view);
         } else {
-          changeCalendarView(calendar, view);
+          changeCalendarView(calendar, view, appLocale);
         }
       },
-      [calendar, currentView, onViewChange]
+      [appLocale, calendar, currentView, onViewChange]
     );
     const views = useMemo(
       () => [

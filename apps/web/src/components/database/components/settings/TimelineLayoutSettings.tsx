@@ -30,6 +30,8 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 const DATE_FIELD_TYPES = [FieldType.DateTime, FieldType.LastEditedTime, FieldType.CreatedTime];
 
@@ -60,6 +62,7 @@ const SHIFT_OPTIONS = [
 
 function TimelineLayoutSettings() {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const setting = useTimelineLayoutSetting();
   const updateSetting = useUpdateTimelineSetting();
   const setUpDependencies = useSetUpTimelineDependenciesDispatch();
@@ -103,9 +106,9 @@ function TimelineLayoutSettings() {
     () =>
       Array.from({ length: 2 }, (_, i) => ({
         value: i,
-        name: dayjs().day(i).format('ddd'),
+        name: formatDateForLocale(dayjs().day(i).toDate(), 'ddd', appLocale),
       })),
-    []
+    [appLocale]
   );
 
   const renderOptionalField = (

@@ -79,6 +79,7 @@
     "emailAlreadyRegistered": "This email is already registered."
   },
   "signIn": {
+    "welcomeTitle": "Welcome to AppFlowy",
     "loginTitle": "Login to @:appName",
     "loginButtonText": "Log in",
     "loginStartWithAnonymous": "Continue with an anonymous session",
@@ -1935,6 +1936,7 @@
     }
   },
   "grid": {
+    "rowSelection": { "selectRow": "Select row", "count_one": "{{count}} row selected", "count_other": "{{count}} rows selected", "clear": "Clear selection", "selectVisible": "Select visible rows", "delete": "Delete selected rows", "deleteConfirm": "Delete the {{count}} selected rows?", "deleteFailed": "Could not delete the selected rows." },
     "deleteView": "Are you sure you want to delete this view?",
     "createView": "New",
     "title": {
@@ -3425,6 +3427,8 @@
     "navigation": {
       "today": "Today",
       "jumpToday": "Jump to Today",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
       "previous": "Previous {{view}}",
       "next": "Next {{view}}",
       "views": {
@@ -3545,6 +3549,9 @@
     "ironEmphasized": "Iron Emphasized"
   },
   "emoji": {
+    "chooseIconColorHint": "Choose an icon, then choose its color.",
+    "chooseIconColor": "Choose color {{number}} for {{icon}} icon",
+    "defaultIconColor": "Default color for {{icon}} icon",
     "emojiTab": "Emoji",
     "search": "Search emoji",
     "noRecent": "No recent emoji",

@@ -20,7 +20,7 @@ import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { getDateFormat, getTimeFormat, renderDate } from '@/utils/time';
+import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 import { useRelativeDateFilterWrites } from '../hooks/useRelativeDateFilterWrites';
 
@@ -73,9 +73,9 @@ export default function DateFilterValuePicker({
   const text = relative
     ? relativeLabels[relative]
     : isRange && typeof start === 'number' && typeof end === 'number'
-    ? `${renderDate(start, dateFormat, true)} - ${renderDate(end, dateFormat, true)}`
+    ? `${renderDateInAppLocale(start, dateFormat, true)} - ${renderDateInAppLocale(end, dateFormat, true)}`
     : !isRange && typeof timestamp === 'number'
-    ? renderDate(timestamp, getDateFormat(DateFormat.Local), true)
+    ? renderDateInAppLocale(timestamp, getDateFormat(DateFormat.Local), true)
     : t('grid.dateFilter.chooseDate');
 
   return (

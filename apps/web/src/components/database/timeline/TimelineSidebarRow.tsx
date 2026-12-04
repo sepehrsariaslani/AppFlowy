@@ -149,7 +149,7 @@ export const TimelineSidebarRow = memo(
             data-testid={`timeline-sidebar-row-${row.rowId}`}
           >
             {icon ? <GalleryRowIcon icon={icon} /> : null}
-            <span className='truncate'>{row.title || t('grid.row.titlePlaceholder', { defaultValue: 'Untitled' })}</span>
+            <span dir='auto' className='truncate'>{row.title || t('grid.row.titlePlaceholder', { defaultValue: 'Untitled' })}</span>
           </button>
           {tableFieldIds.map((fieldId) => (
             <TimelineTableCell

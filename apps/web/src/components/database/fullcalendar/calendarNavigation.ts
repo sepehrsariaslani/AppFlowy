@@ -1,14 +1,22 @@
 import { CalendarViewType, getCalendarDayCount } from './types';
+import { moveJalaliMonth } from '@/components/ui/jalali-calendar';
+import { usesPersianCalendar } from '@/utils/time';
 
 import type { CalendarApi } from '@fullcalendar/core';
 
-export function changeCalendarView(calendar: CalendarApi | null | undefined, view: CalendarViewType) {
-  if (!calendar || calendar.view.type === view) return;
+export const PERSIAN_MONTH_VIEW = 'persianMonth';
+
+export function changeCalendarView(calendar: CalendarApi | null | undefined, view: CalendarViewType, appLocale?: string) {
+  if (!calendar) return;
+
+  const targetView = usesPersianCalendar(appLocale) && view === CalendarViewType.DAY_GRID_MONTH ? PERSIAN_MONTH_VIEW : view;
+
+  if (calendar.view.type === targetView) return;
 
   const date = calendar.getDate();
 
   const updateView = () => {
-    calendar.changeView(view, date);
+    calendar.changeView(targetView, date);
     // changeView chooses a range but can leave getDate at its first day.
     // Keep the focused date without emitting an intermediate datesSet.
     calendar.gotoDate(date);
@@ -23,13 +31,18 @@ export function changeCalendarView(calendar: CalendarApi | null | undefined, vie
 }
 
 /** Preserve the focused day when a later view change starts a custom range. */
-export function navigateCalendar(calendar: CalendarApi | null | undefined, direction: -1 | 1) {
+export function navigateCalendar(calendar: CalendarApi | null | undefined, direction: -1 | 1, appLocale?: string) {
   if (!calendar) return;
 
   const date = calendar.getDate();
   const view = calendar.view.type;
 
-  if (view === CalendarViewType.DAY_GRID_MONTH) {
+  if (view === CalendarViewType.DAY_GRID_MONTH || (usesPersianCalendar(appLocale) && view === PERSIAN_MONTH_VIEW)) {
+    if (usesPersianCalendar(appLocale)) {
+      calendar.gotoDate(moveJalaliMonth(date, direction));
+      return;
+    }
+
     const month = date.getMonth() + direction;
     const lastDay = new Date(date.getFullYear(), month + 1, 0).getDate();
 
