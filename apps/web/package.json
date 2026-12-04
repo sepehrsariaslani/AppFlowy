@@ -16,6 +16,7 @@
     "start": "vite preview --port 3000",
     "css:variables": "node scripts/generateTailwindColors.cjs",
     "i18n:dashboard": "node scripts/i18n/apply-dashboard-translations.cjs",
+    "i18n:fa:check": "node --test scripts/i18n/fa-translation-coverage.test.mjs",
     "analyze": "cross-env ANALYZE_MODE=true vite build",
     "test": "pnpm run test:unit",
     "test:unit": "jest --coverage",
