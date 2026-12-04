@@ -109,6 +109,7 @@ import { useTimelineGrouping } from './TimelineGroupingContext';
 import { TimelineGroupFooter, TimelineGroupRow } from './TimelineGroupRow';
 import { TimelineHeader } from './TimelineHeader';
 import { TimelineLinkEditor } from './TimelineLinkEditor';
+import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
 import { TimelineTableProvider, TimelineTableViewport, timelineTableViewportWidth } from './TimelineTable';
 import { TimelineToolbar } from './TimelineToolbar';
@@ -133,7 +134,7 @@ function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -684,9 +685,8 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           emptyEvents={emptyEvents}
         />
         {nativeConflictKeys.size > 0 && (
-          <p role='status' className='mb-1 text-sm text-text-error'>
-            {t('nativeTaskDependencies.scheduleConflicts', { value: nativeConflictKeys.size.toLocaleString(i18n?.resolvedLanguage ?? i18n?.language) })}
-          </p>
+          <TimelineNativeConflicts key={viewId} graph={nativeArrows} conflictKeys={nativeConflictKeys}
+            rows={rows} onOpen={navigateToRow ? handleOpen : undefined} />
         )}
         <div
           ref={attachScroller}

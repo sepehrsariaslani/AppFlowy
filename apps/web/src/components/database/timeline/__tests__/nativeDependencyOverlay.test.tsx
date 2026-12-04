@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 
 import { buildDependencyGraph, buildNativeTimelineOverlay, nativeTimelineConflicts } from '../scale/dependencies';
 import { TimelineArrows } from '../TimelineArrows';
+import { TimelineNativeConflicts } from '../TimelineNativeConflicts';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
 
 describe('native dependency overlay', () => {
   it('draws only visible, non-duplicated native links and never exposes an editable hit path', () => {
@@ -30,6 +35,23 @@ describe('native dependency overlay', () => {
     expect(screen.getByTestId('timeline-native-arrow').getAttribute('data-conflict')).toBe('true');
     expect(container.querySelector('[data-hit-link]')).toBeNull();
     expect(buildNativeTimelineOverlay(rows, { ...native!, enabled: false }, editable).predecessors.size).toBe(0);
+  });
+
+  it('opens both affected tasks from the warning and hides links outside the current rows', () => {
+    const rows = [{ rowId: 'before', title: 'Design' }, { rowId: 'after', title: 'Build' }];
+    const graph = buildDependencyGraph(['before', 'after', 'hidden'], new Map([['after', ['before', 'hidden']]]));
+    const keys = new Set(['before:after', 'hidden:after']);
+    const open = jest.fn();
+    const { rerender } = render(<TimelineNativeConflicts graph={graph} conflictKeys={keys} rows={rows} onOpen={open} />);
+
+    expect(screen.getByText('nativeTaskDependencies.scheduleConflicts')).toBeTruthy();
+    fireEvent.click(screen.getByText('Design'));
+    fireEvent.click(screen.getByText('Build'));
+    expect(open.mock.calls).toEqual([['before'], ['after']]);
+    expect(screen.getAllByText('nativeTaskDependencies.conflictPredecessor')).toHaveLength(1);
+
+    rerender(<TimelineNativeConflicts graph={graph} conflictKeys={keys} rows={rows.slice(1)} onOpen={open} />);
+    expect(screen.queryByText('nativeTaskDependencies.scheduleConflicts')).toBeNull();
   });
 
   it('uses exact times for timed edges and inclusive dates for all-day or mixed edges', () => {
