@@ -297,8 +297,10 @@ it('shows Persian months at Nowruz in the week toolbar using the inclusive last 
   expect(title.textContent).not.toContain('فروردین');
   state.view.activeEnd = new Date(2024, 2, 24);
   emitDatesSet();
-  expect(title.textContent).toContain('اسفند');
-  expect(title.textContent).toContain('فروردین');
+  const updatedTitle = screen.getByTestId('calendar-title');
+
+  expect(updatedTitle.textContent).toContain('اسفند');
+  expect(updatedTitle.textContent).toContain('فروردین');
 });
 
 it('uses Jalali numbers and the Friday weekend for Persian time-grid headers', () => {
