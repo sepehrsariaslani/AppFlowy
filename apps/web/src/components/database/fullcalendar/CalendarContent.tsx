@@ -34,6 +34,7 @@ import { getJalaliMonthRange } from '@/components/ui/jalali-calendar';
 import { Log } from '@/utils/log';
 import { dateToUnixTimestamp, formatDateForLocale, usesPersianCalendar } from '@/utils/time';
 import { useAppLocale } from '@/i18n/useAppLocale';
+import { getTextDirection } from '@/i18n/document-locale';
 
 // CustomToolbar will be handled by parent component
 import { changeCalendarView, PERSIAN_MONTH_VIEW } from './calendarNavigation';
@@ -529,6 +530,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
       <EventContext.Provider value={eventContext}>
         <div
           ref={setContainerRef}
+          data-calendar={isPersianCalendar ? 'persian' : 'gregory'}
           style={containerStyle}
           className={containerClassName}
           aria-busy={loading ? 'true' : undefined}
@@ -544,6 +546,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
             events={calendarEvents}
             slotEventOverlap={false}
             firstDay={firstDayOfWeek}
+            direction={getTextDirection(appLocale)}
             dayMaxEventRows={isTimeGridView(currentView) ? 3 : dayMaxEventRows}
             eventDisplay='block'
             showNonCurrentDates={true}

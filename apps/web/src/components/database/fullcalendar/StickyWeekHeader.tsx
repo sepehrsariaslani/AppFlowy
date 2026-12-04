@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 
 import { useDatabaseContext } from '@/application/database-yjs';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { getTextDirection } from '@/i18n/document-locale';
 
 import { CalendarViewType, isTimeGridView } from './types';
 
@@ -38,6 +40,7 @@ export function StickyWeekHeader({
   isSticky = false,
 }: StickyWeekHeaderProps) {
   const { paddingStart, paddingEnd } = useDatabaseContext();
+  const direction = getTextDirection(useAppLocale());
 
   // Memoized style object matching calendar spacing
   const containerStyle = useMemo(
@@ -68,11 +71,12 @@ export function StickyWeekHeader({
       <div className='fc fc-theme-standard database-calendar sticky-header-wrapper'>
         <div className='fc-scrollgrid' style={{ border: 'none', width: '100%' }}>
           <table
+            dir={direction}
             className='fc-scrollgrid-sync-table'
             style={{
               width: '100%',
               borderCollapse: 'collapse',
-              transform: `translateX(-${scrollLeft}px)`,
+              transform: `translateX(${-scrollLeft}px)`,
             }}
           >
             <thead className='fc-scrollgrid-section fc-scrollgrid-section-header'>

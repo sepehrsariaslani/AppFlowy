@@ -2,6 +2,14 @@
 
 ## وب — پیش‌فرض فارسی، RTL و هویت بصری دسکتاپ (۲۰۲۶-۱۲-۰۴)
 
+### تقویم و تایم‌لاین فارسی و عملیات انتخاب ردیف (۲۰۲۶-۱۲-۰۴)
+
+- جهت FullCalendar با جهت زبان یکی شد؛ جدول سرستون نیز همان جهت را می‌گیرد و اسکرول منفی RTL به transform معتبر تبدیل می‌شود. در تقویم فارسی جمعه و شنبه به‌عنوان تعطیل رنگ می‌گیرند. کلیدهای ماه و هفته و مقیاس تایم‌لاین فارسی شدند.
+- موتور مختصات تایم‌لاین بر اسکرول مثبت و محور چپ‌به‌راست بنا شده بود و در ظرف RTL به سال‌های اشتباه یا محور خالی می‌رسید؛ ظرف محور اکنون به صراحت LTR است و عنوان ردیف جهت متن خودش را دارد. محور زمانی هنوز به‌طور کامل آینه‌ای RTL نشده است.
+- انتخاب ردیف‌های نمایان و حذف گروهی با تأیید به انتخاب قبلی Grid اضافه شد؛ حذف فقط برای نماهای قابل‌نوشتن فعال است و خطای مستقیم dispatch نشان داده می‌شود. سرویس حذف موجود انتقال برخی سندهای ردیف به trash را ناهم‌زمان انجام می‌دهد و خطای سرور آن مسیر را فقط log می‌کند، بنابراین موفقیت کامل سرور اثبات نشده است. انتخاب بازه، ویرایش یا کپی گروهی هنوز باز است.
+- فایل‌ها: `apps/web/src/@types/translations/en.json`، `apps/web/src/@types/translations/fa.json`، `apps/web/src/components/database/fullcalendar/CalendarContent.tsx`، `apps/web/src/components/database/fullcalendar/FullCalendar.styles.scss`، `apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx`، `apps/web/src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx`، `apps/web/src/components/database/grid/GridRowSelection.tsx`، `apps/web/src/components/database/grid/__tests__/GridRowSelection.test.tsx`، `apps/web/src/components/database/timeline/TimelineSidebarRow.tsx`، `apps/web/src/components/database/timeline/TimelineView.tsx`، `doc/notion-execution-plan.fa.md`، `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی: ۱۲ suite و ۸۴ تست، چهار suite دیگر و ۲۵ تست موفق؛ بازآزمایی سرستون و انتخاب گروهی موفق؛ ESLint هدفمند، `git diff --check` و `pnpm build` موفق (با هشدارهای قبلی اندازهٔ chunk و Tailwind). Chrome for Testing ایزوله، ستون‌های واقعی FullCalendar و سرستون RTL را هم‌تراز دید؛ آزمایش جداگانه اسکرول مثبت محور را در سند RTL تأیید کرد. type-check کامل به خطاهای قبلی List/template/search/Outline می‌رسد و در فایل‌های این اصلاح خطایی ندارد. workspace واقعی واردشده، دادهٔ سرور، drag رویداد و عملیات گروهی چندکاربره در مرورگر بررسی نشده‌اند؛ گام بعد QA واقعی و طراحی محور کاملاً RTL و عملیات گروهی بیشتر است.
+
 ### حفظ موقعیت دیتابیس هنگام تغییر عرض سند (۲۰۲۶-۱۲-۰۴)
 
 - ناظر اندازه علاوه بر scroller، خود بلوک دیتابیس را نیز زیر نظر می‌گیرد؛ تغییر عرض بلوک هنگام روشن یا خاموش‌کردن Full Width فاصله‌های دو طرف را دوباره می‌سنجد، حتی اگر قاب بیرونی ثابت باشد.

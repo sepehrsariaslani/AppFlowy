@@ -764,6 +764,17 @@
   }
 }
 
+/* In the Persian calendar the weekend is Friday and Saturday. */
+.database-calendar[data-calendar='persian'] .fc-daygrid-day.fc-day-sun:not(.fc-day-today),
+.database-calendar[data-calendar='persian'] .fc-timegrid-col.fc-day-sun:not(.fc-day-today) {
+  background-color: transparent;
+}
+
+.database-calendar[data-calendar='persian'] .fc-daygrid-day.fc-day-fri:not(.fc-day-today),
+.database-calendar[data-calendar='persian'] .fc-timegrid-col.fc-day-fri:not(.fc-day-today) {
+  background-color: var(--surface-container-layer-00);
+}
+
 /* =============================================
    Global Styles
    ============================================= */

@@ -1,5 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+
+import { useDatabaseContext, useReadOnly } from '@/application/database-yjs';
+import { useTrashAwareDeleteRowsDispatch } from '@/application/database-yjs/dispatch';
+import { ConfirmModal } from '@/components/_shared/modal/ConfirmModal';
+import { RenderRowType } from '@/components/database/components/grid/grid-row';
+import { useGridContext } from '@/components/database/grid/useGridContext';
 
 type Listener = () => void;
 
@@ -11,6 +18,22 @@ export function createRowSelection() {
   return {
     has: (id: string) => selected.has(id),
     count: () => selected.size,
+    ids: () => Array.from(selected),
+    select: (ids: string[]) => {
+      const next = new Set([...selected, ...ids]);
+
+      if (next.size === selected.size) return;
+      selected = next;
+      publish();
+    },
+    remove: (ids: string[]) => {
+      const next = new Set(selected);
+
+      ids.forEach((id) => next.delete(id));
+      if (next.size === selected.size) return;
+      selected = next;
+      publish();
+    },
     toggle: (id: string) => {
       selected = new Set(selected);
       if (selected.has(id)) selected.delete(id);
@@ -62,14 +85,49 @@ export function GridRowCheckbox({ rowId }: { rowId: string }) {
 export function GridSelectionSummary() {
   const selection = useContext(GridRowSelectionContext);
   const { t } = useTranslation();
+  const { rows } = useGridContext();
+  const { canWrite, dataSource } = useDatabaseContext();
+  const readOnly = useReadOnly() || canWrite === false || dataSource?.type === 'history';
+  const deleteRows = useTrashAwareDeleteRowsDispatch();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const count = useSyncExternalStore(selection?.subscribe ?? subscribeEmpty, selection?.count ?? (() => 0));
   const label = useMemo(() => t('grid.rowSelection.count', { count }), [count, t]);
+  const visibleIds = useMemo(() => Array.from(new Set(rows.flatMap((row) => row.type === RenderRowType.Row && row.rowId ? [row.rowId] : []))), [rows]);
+
+  useEffect(() => {
+    if (!count || readOnly) setConfirmOpen(false);
+  }, [count, readOnly]);
+
+  const handleDelete = async () => {
+    if (!selection || readOnly || deleting) return;
+    const ids = selection.ids();
+
+    if (!ids.length) return;
+    setDeleting(true);
+    try {
+      await deleteRows(ids);
+      selection.remove(ids);
+      setConfirmOpen(false);
+    } catch {
+      toast.error(t('grid.rowSelection.deleteFailed'));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   if (!selection || !count) return null;
   return (
-    <div role='status' className='flex items-center gap-2 px-4 py-1 text-sm text-text-secondary'>
-      <span>{label}</span>
-      <button type='button' className='text-text-action' onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>
-    </div>
+    <>
+      <div className='flex flex-wrap items-center gap-3 px-4 py-1 text-sm text-text-secondary'>
+        <span role='status'>{label}</span>
+        <button type='button' className='text-text-action' onClick={() => selection.select(visibleIds)}>{t('grid.rowSelection.selectVisible')}</button>
+        <button type='button' className='text-text-action' onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>
+        {!readOnly && <button type='button' className='text-text-error' onClick={() => setConfirmOpen(true)}>{t('grid.rowSelection.delete')}</button>}
+      </div>
+      {confirmOpen && !readOnly && <ConfirmModal open onClose={() => { if (!deleting) setConfirmOpen(false); }} onConfirm={() => void handleDelete()}
+        title={t('grid.rowSelection.delete')} description={t('grid.rowSelection.deleteConfirm', { count })} loading={deleting}
+        confirmTestId='grid-selection-confirm-delete' />}
+    </>
   );
 }

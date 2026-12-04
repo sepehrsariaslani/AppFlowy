@@ -368,7 +368,7 @@
     }
   },
   "grid": {
-    "rowSelection": { "selectRow": "انتخاب ردیف", "count_one": "{{count}} ردیف انتخاب شده", "count_other": "{{count}} ردیف انتخاب شده", "clear": "لغو انتخاب" },
+    "rowSelection": { "selectRow": "انتخاب ردیف", "count_one": "{{count}} ردیف انتخاب شده", "count_other": "{{count}} ردیف انتخاب شده", "clear": "لغو انتخاب", "selectVisible": "انتخاب ردیف‌های نمایان", "delete": "حذف ردیف‌های انتخاب‌شده", "deleteConfirm": "آیا می‌خواهید {{count}} ردیف انتخاب‌شده را حذف کنید؟", "deleteFailed": "حذف ردیف‌های انتخاب‌شده انجام نشد." },
     "deleteView": "آیا مطمئن هستید که می خواهید این نما را حذف کنید؟",
     "createView": "جدید",
     "settings": {
@@ -698,6 +698,11 @@
     }
   },
   "calendar": {
+    "month": "ماه",
+    "week": "هفته",
+    "day": "روز",
+    "dayCount_one": "{{count}} روز",
+    "dayCount_other": "{{count}} روز",
     "menuName": "تقویم",
     "defaultNewCalendarTitle": "بدون عنوان",
     "navigation": {
@@ -717,6 +722,12 @@
       "noDateHint": "رویدادهای برنامه‌ریزی نشده در اینجا نشان داده می‌شوند"
     },
     "referencedCalendarPrefix": "نمای"
+  },
+  "timeline": {
+    "today": "امروز",
+    "previous": "قبل",
+    "next": "بعد",
+    "zoom": { "hours": "ساعت", "day": "روز", "week": "هفته", "biWeek": "دو هفته", "month": "ماه", "quarter": "سه ماه", "year": "سال" }
   },
   "errorDialog": {
     "title": "خطای @:appName",
