@@ -81,6 +81,7 @@ import { TimelineRowModel, useTimelineRows } from './hooks/useTimelineRows';
 import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidths';
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
+import { timelineUpperText } from './scale/presets';
 import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts } from './scale/dependencies';
 import {
   buildHeaderColumns,
@@ -134,7 +135,8 @@ function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const persianDates = /^fa(?:-|$)/i.test(i18n?.resolvedLanguage ?? i18n?.language ?? '');
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -327,17 +329,20 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const now = useMemo(() => new Date(), []);
 
   const columns = useMemo(
-    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour),
-    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour]
+    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, persianDates),
+    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, persianDates]
   );
-  const segments = useMemo(() => buildHeaderSegments(geometry, fromIndex, toIndex), [geometry, fromIndex, toIndex]);
+  const segments = useMemo(
+    () => buildHeaderSegments(geometry, fromIndex, toIndex, persianDates),
+    [geometry, fromIndex, toIndex, persianDates]
+  );
   const todayX = dateToX(geometry, now);
   const showToday = todayX >= 0 && todayX <= canvasWidth;
   // The toolbar names the month (or day) at the left edge, as the calendar's title does.
   const anchorColumn = Math.max(0, Math.floor(viewLeft / columnWidth));
   const title = useMemo(
-    () => geometry.preset.upperText(xToDate(geometry, anchorColumn * columnWidth)),
-    [anchorColumn, columnWidth, geometry]
+    () => timelineUpperText(geometry.preset, xToDate(geometry, anchorColumn * columnWidth), persianDates),
+    [anchorColumn, columnWidth, geometry, persianDates]
   );
 
   const handleOpen = useCallback((rowId: string) => navigateToRow?.(rowId), [navigateToRow]);

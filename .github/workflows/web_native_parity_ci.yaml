@@ -20,6 +20,9 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
       - 'apps/web/src/components/database/timeline/TimelineNativeConflicts.tsx'
       - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/scale/geometry.ts'
+      - 'apps/web/src/components/database/timeline/scale/presets.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/geometry.test.ts'
       - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
@@ -57,6 +60,9 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
       - 'apps/web/src/components/database/timeline/TimelineNativeConflicts.tsx'
       - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/scale/geometry.ts'
+      - 'apps/web/src/components/database/timeline/scale/presets.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/geometry.test.ts'
       - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
@@ -122,6 +128,7 @@ jobs:
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
+          src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
           src/application/database-yjs/template/__tests__/portable-package.test.ts
           src/application/database-yjs/template/__tests__/portable-markdown.test.ts

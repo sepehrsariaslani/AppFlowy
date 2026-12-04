@@ -159,3 +159,32 @@ describe('hour-unit geometry', () => {
     expect(columns.find((column) => column.isToday)?.index).toBe(14);
   });
 });
+
+describe('Persian timeline headers', () => {
+  test('changes labels and month boundaries at Nowruz without changing event positions', () => {
+    const origin = local(2024, 3, 18);
+    const year = geometryFor(TimelineLayout.Year, origin, 8);
+    const persian = buildHeaderSegments(year, 0, 8, true);
+    const english = buildHeaderSegments(year, 0, 8);
+    const { columnWidth } = year.preset;
+
+    expect(persian.map((s) => [s.x, s.width])).toEqual([[0, 2 * columnWidth], [2 * columnWidth, 6 * columnWidth]]);
+    expect(persian[0].label).toContain('اسفند');
+    expect(persian[1].label).toContain('فروردین');
+    expect(persian[1].start).toEqual(local(2024, 3, 20));
+    expect(english).toHaveLength(1);
+    expect(dateToX(year, local(2024, 3, 20))).toBe(2 * columnWidth);
+    const columns = buildHeaderColumns(year, 0, 8, 0, origin, false, true);
+
+    expect(columns.filter((c) => c.gridLine).map((c) => c.index)).toEqual([2]);
+  });
+
+  test('uses Persian day labels and shades Friday instead of Saturday', () => {
+    const month = geometryFor(TimelineLayout.Month, local(2024, 3, 20), 4);
+    const columns = buildHeaderColumns(month, 0, 4, 0, local(2024, 3, 20), false, true);
+
+    expect(columns[0].label).toContain('فروردین');
+    expect(columns[1].label).toBe('۲');
+    expect(columns.map((c) => c.isWeekend)).toEqual([false, false, true, false]);
+  });
+});

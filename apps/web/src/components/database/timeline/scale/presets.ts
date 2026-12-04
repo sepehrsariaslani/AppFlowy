@@ -173,6 +173,44 @@ export const TIMELINE_SCALE_PRESETS: Record<TimelineLayout, TimelineScalePreset>
   },
 };
 
+const PERSIAN_LOCALE = 'fa-IR-u-ca-persian';
+const persianNumericDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { day: 'numeric', numberingSystem: 'latn' });
+const persianDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { day: 'numeric' });
+const persianMonthDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { month: 'short', day: 'numeric' });
+const persianWeekdayDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { weekday: 'short', day: 'numeric' });
+const persianWeekdayMonthDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { weekday: 'short', month: 'short', day: 'numeric' });
+const persianFullDate = new Intl.DateTimeFormat(PERSIAN_LOCALE, { year: 'numeric', month: 'long', day: 'numeric' });
+const persianMonthYear = new Intl.DateTimeFormat(PERSIAN_LOCALE, { year: 'numeric', month: 'long' });
+const persianHour24 = new Intl.DateTimeFormat(PERSIAN_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const persianHour12 = new Intl.DateTimeFormat(PERSIAN_LOCALE, { hour: 'numeric', hour12: true });
+
+export function timelinePersianDay(date: Date): number {
+  return Number(persianNumericDay.formatToParts(date).find((part) => part.type === 'day')?.value);
+}
+
+export function timelineUpperText(preset: TimelineScalePreset, date: Date, persian: boolean): string {
+  if (!persian) return preset.upperText(date);
+  if (preset.zoom === TimelineLayout.Hours) return persianWeekdayMonthDay.format(date);
+  if (preset.zoom === TimelineLayout.Day) return persianFullDate.format(date);
+  return persianMonthYear.format(date);
+}
+
+export function timelineLowerText(
+  preset: TimelineScalePreset, date: Date, firstDayOfWeek: number, use24Hour: boolean, persian: boolean
+): string {
+  if (!persian) return preset.lowerText(date, firstDayOfWeek, use24Hour);
+  if (preset.unit === 'hour') return (use24Hour ? persianHour24 : persianHour12).format(date);
+  if (preset.headerMode === 'segments') return '';
+  if (preset.zoom === TimelineLayout.Quarter && date.getDay() !== firstDayOfWeek) return '';
+  const day = timelinePersianDay(date);
+
+  if (preset.zoom === TimelineLayout.Week || preset.zoom === TimelineLayout.BiWeek) {
+    return (day === 1 ? persianWeekdayMonthDay : persianWeekdayDay).format(date);
+  }
+  const named = preset.zoom === TimelineLayout.Quarter ? day <= 7 : day === 1;
+  return (named ? persianMonthDay : persianDay).format(date);
+}
+
 export const TIMELINE_LAYOUT_ORDER: TimelineLayout[] = [
   TimelineLayout.Hours,
   TimelineLayout.Day,
