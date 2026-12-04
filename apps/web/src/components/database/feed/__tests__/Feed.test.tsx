@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { useDatabaseContext, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 
@@ -14,6 +15,7 @@ jest.mock('@/application/database-yjs', () => ({
   useReadOnly: jest.fn(),
   useFieldsSelector: jest.fn(() => []),
 }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
   useDatabaseSearch: jest.fn(),
@@ -27,9 +29,12 @@ jest.mock('../FeedMembersContext', () => ({
   FeedMembersProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../FeedCard', () => ({
-  FeedCard: ({ primaryFieldId, rowId }: { primaryFieldId: string; rowId: string }) => {
+  FeedCard: ({ primaryFieldId, rowId, showContent, showCover }: {
+    primaryFieldId: string; rowId: string; showContent: boolean; showCover: boolean;
+  }) => {
     mockRenderedRows.add(rowId);
-    return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`} />;
+    return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
+      data-show-content={showContent} data-show-cover={showCover} />;
   },
 }));
 jest.mock('../FeedControls', () => ({
@@ -43,6 +48,7 @@ jest.mock('../FeedControls', () => ({
   FeedNewRow: () => <button data-testid='feed-new-row' type='button' />,
 }));
 
+const mockUseNativeViewExtra = jest.mocked(useNativeViewExtra);
 const mockRenderedRows = new Set<string>();
 const mockUseFeedSearch = useFeedSearch as jest.MockedFunction<typeof useFeedSearch>;
 const mockUseDatabaseContext = useDatabaseContext as jest.MockedFunction<typeof useDatabaseContext>;
@@ -60,6 +66,7 @@ describe('Feed', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRenderedRows.clear();
+    mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view', extra: null });
     mockUseFeedSearch.mockImplementation(({ rows }) => rows);
     mockUseDatabaseContext.mockReturnValue({
       activeViewId: 'feed-view',
@@ -70,6 +77,31 @@ describe('Feed', () => {
     mockUseReadOnly.mockReturnValue(false);
     mockUseDatabaseSearch.mockReturnValue({ query: '', setQuery: jest.fn() });
     mockUseFeedRowData.mockReturnValue({ rowOrders: rows, cachedRowDocs: {} });
+  });
+
+  it('uses the native per-view cover and document preview settings with strict boolean values', () => {
+    mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { show_cover: false, show_content: false } },
+    });
+    const { rerender } = render(<Feed />);
+    const card = screen.getByTestId('mock-feed-card-row-0');
+
+    expect(card.getAttribute('data-show-cover')).toBe('false');
+    expect(card.getAttribute('data-show-content')).toBe('false');
+
+    mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view-2',
+      extra: JSON.stringify({ appflowy_feed_view_settings: { show_cover: 'false', show_content: false } }),
+    });
+    rerender(<Feed />);
+    expect(card.getAttribute('data-show-cover')).toBe('true');
+    expect(card.getAttribute('data-show-content')).toBe('false');
+
+    mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view-3', extra: 'invalid' });
+    rerender(<Feed />);
+    expect(card.getAttribute('data-show-cover')).toBe('true');
+    expect(card.getAttribute('data-show-content')).toBe('true');
   });
 
   it('shows the loading indicator until row orders and the primary field resolve', () => {

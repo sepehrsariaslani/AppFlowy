@@ -213,6 +213,26 @@ describe('FeedCard', () => {
     expect(screen.getByTestId('mock-preview-row-1').getAttribute('data-document-id')).toBe('doc-1');
   });
 
+  it('hides the configured artwork and document without hiding the row or its comments', () => {
+    mockUseRowMetaSelector.mockReturnValue({
+      cover: { cover_type: RowCoverType.ColorCover, data: '#ff0000' },
+      documentId: 'doc-1',
+      icon: '',
+      isEmptyDocument: false,
+    });
+    const { rerender } = render(<FeedCard rowId='row-1' primaryFieldId='primary' />);
+
+    expect(screen.getByTestId('mock-cover-row-1')).toBeTruthy();
+    expect(screen.getByTestId('mock-preview-row-1')).toBeTruthy();
+
+    rerender(<FeedCard rowId='row-1' primaryFieldId='primary' showCover={false} showContent={false} />);
+
+    expect(screen.queryByTestId('mock-cover-row-1')).toBeNull();
+    expect(screen.queryByTestId('mock-preview-row-1')).toBeNull();
+    expect(screen.getByTestId('mock-comments-row-1')).toBeTruthy();
+    expect(screen.getByTestId('feed-card-open-row-1')).toBeTruthy();
+  });
+
   it('renders a linked Feed card inside a preview without loading another row document', () => {
     mockUseRowMetaSelector.mockReturnValue({
       cover: null,

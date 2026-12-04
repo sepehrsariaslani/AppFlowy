@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeFeedPresentation } from '@/application/database-yjs/native-feed-presentation';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { cn } from '@/lib/utils';
@@ -24,7 +26,9 @@ export function Feed() {
   const { query } = useDatabaseSearch();
   const { rowOrders, cachedRowDocs } = useFeedRowData(Boolean(query.trim()));
   const matchingRows = useFeedSearch({ rows: rowOrders, fields, primaryFieldId, cachedRowDocs, query });
-  const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
+  const { showCover, showContent } = readNativeFeedPresentation(extra);
 
   // The row peek's previous/next follow the cards as shown: newest-first and
   // narrowed by the search, not the raw view order.
@@ -84,6 +88,8 @@ export function Feed() {
             key={`${activeViewId}:${isDocumentBlock}`}
             primaryFieldId={primaryFieldId}
             rows={rowOrders}
+            showContent={showContent}
+            showCover={showCover}
             visibleRows={visibleRows ?? []}
           />
 
@@ -102,11 +108,15 @@ function FeedCards({
   fields,
   primaryFieldId,
   rows,
+  showContent,
+  showCover,
   visibleRows,
 }: {
   fields: React.ComponentProps<typeof FeedCard>['fields'];
   primaryFieldId: string;
   rows: Row[];
+  showContent: boolean;
+  showCover: boolean;
   visibleRows: Row[];
 }) {
   const [draftIds, setDraftIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -133,6 +143,8 @@ function FeedCards({
           onDraftChange={handleDraftChange}
           primaryFieldId={primaryFieldId}
           rowId={id}
+          showContent={showContent}
+          showCover={showCover}
         />
       ))}
     </>

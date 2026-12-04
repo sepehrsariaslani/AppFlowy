@@ -160,6 +160,8 @@ export interface FeedCardProps {
   onDraftChange?: (rowId: string, hasDraft: boolean) => void;
   primaryFieldId: string;
   rowId: string;
+  showContent?: boolean;
+  showCover?: boolean;
 }
 
 /**
@@ -173,6 +175,8 @@ export const FeedCard = memo(function FeedCard({
   onDraftChange,
   primaryFieldId,
   rowId,
+  showContent = true,
+  showCover = true,
 }: FeedCardProps) {
   const { t } = useTranslation();
   const readOnly = useReadOnly();
@@ -208,7 +212,7 @@ export const FeedCard = memo(function FeedCard({
   const hasCover = !hidden && Boolean(meta?.cover?.data);
   // Linked databases still render inside a preview, but their Feed cards must
   // not load another row document (which can link straight back to this Feed).
-  const showPreview = usePreviewNearViewport(cardRef, !previewId && !hidden && hasDocument);
+  const showPreview = usePreviewNearViewport(cardRef, showContent && !previewId && !hidden && hasDocument);
 
   const openRow = useCallback(() => {
     navigateToRow?.(rowId);
@@ -259,7 +263,7 @@ export const FeedCard = memo(function FeedCard({
         type='button'
       />
 
-      {hasCover && meta ? <FeedCardCover cover={meta.cover} rowId={rowId} /> : null}
+      {showCover && hasCover && meta ? <FeedCardCover cover={meta.cover} rowId={rowId} /> : null}
 
       {hasCreator ? <FeedCreatorInfo attribution={attribution} rowId={rowId} /> : null}
 

@@ -18,6 +18,11 @@ on:
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/components/database/feed/FeedCard.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/Feed.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
@@ -74,6 +79,11 @@ on:
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/components/database/feed/FeedCard.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/Feed.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
@@ -162,6 +172,8 @@ jobs:
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/feed/__tests__/Feed.test.tsx
+          src/components/database/feed/__tests__/FeedCard.test.tsx
           src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx
           src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx
           src/components/ui/__tests__/jalali-calendar.test.ts
