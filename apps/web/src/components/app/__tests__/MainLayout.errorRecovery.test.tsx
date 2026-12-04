@@ -1,13 +1,16 @@
 import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
 
 import MainLayout from '@/components/app/MainLayout';
 import MobileMainLayout from '@/components/app/MobileMainLayout';
 
+import type { ReactNode } from 'react';
+
 let mockViewId = 'broken-page';
 
 jest.mock('@/components/app/tabs/WorkspacePageTabs', () => ({ WorkspacePageTabs: () => null }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'fa' } }),
+}));
 jest.mock('@/components/app/app.hooks', () => ({
   useAppViewId: () => mockViewId,
   useOpenModalViewId: () => undefined,
