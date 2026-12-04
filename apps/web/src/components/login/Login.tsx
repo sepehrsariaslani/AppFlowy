@@ -81,7 +81,7 @@ export function Login({ redirectTo }: { redirectTo: string }) {
           className={'flex w-full cursor-pointer flex-col items-center justify-center gap-5'}
         >
           <Logo className={'h-9 w-9'} />
-          <div className={'text-xl font-semibold'}>{t('welcomeText')}</div>
+          <div className={'text-xl font-semibold'}>{t('signIn.welcomeTitle')}</div>
         </div>
         <EmailLogin redirectTo={redirectTo} />
         <div

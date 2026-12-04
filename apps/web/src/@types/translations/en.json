@@ -79,6 +79,7 @@
     "emailAlreadyRegistered": "This email is already registered."
   },
   "signIn": {
+    "welcomeTitle": "Welcome to AppFlowy",
     "loginTitle": "Login to @:appName",
     "loginButtonText": "Log in",
     "loginStartWithAnonymous": "Continue with an anonymous session",

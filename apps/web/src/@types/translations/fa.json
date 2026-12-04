@@ -46,6 +46,7 @@
     "signUpWith": "ثبت نام با:"
   },
   "signIn": {
+    "welcomeTitle": "به AppFlowy خوش آمدید",
     "loginTitle": "ورود به @:appName",
     "loginButtonText": "ورود",
     "continueAnonymousUser": "ادامه دادن به صورت کاربر مهمان",
