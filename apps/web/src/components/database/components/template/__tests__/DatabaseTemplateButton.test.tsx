@@ -224,11 +224,11 @@ describe('DatabaseTemplateButton', () => {
     fireEvent.keyDown(trigger, { key: 'ArrowRight' });
   }
 
-  const portableFile = () => {
+  const portableFile = (bodyMarkdown = '') => {
     const contents = JSON.stringify({
       format: 'appflowy.database_row_templates', version: 1, source_view_id: viewId,
       fields: { [nameFieldId]: { name: 'Name', type: FieldType.RichText } },
-      templates: [{ id: 'native-id', name: 'Portable project', description: '', body_markdown: '',
+      templates: [{ id: 'native-id', name: 'Portable project', description: '', body_markdown: bodyMarkdown,
         values: { [nameFieldId]: 'Milestone' } }],
     });
     const file = new File([contents], 'appflowy-database-templates.json', { type: 'application/json' });
@@ -259,6 +259,25 @@ describe('DatabaseTemplateButton', () => {
       defaultCells: { [nameFieldId]: { type: 'text', value: 'Milestone' } },
     });
     expect(store.read().templates[0].templateId).not.toBe('native-id');
+  });
+
+  it('persists a Markdown body as a Desktop-compatible document snapshot', async () => {
+    const { Wrapper, context, database } = setup();
+    const loadViewMeta = jest.fn().mockResolvedValue({ view_id: viewId, workspace_id: 'workspace-id', is_locked: false });
+
+    context.canWrite = true;
+    context.loadViewMeta = loadViewMeta;
+    render(<DatabaseTemplateButton />, { wrapper: Wrapper });
+    await openMenu();
+    fireEvent.click(screen.getByTestId('database-template-import-native'));
+    fireEvent.change(screen.getByTestId('database-template-import-native-file'), { target: { files: [portableFile('# Milestone\n\n**Ready**')] } });
+
+    const registry = new DatabaseRowTemplateStore(database);
+
+    await waitFor(() => expect(registry.read().templates).toHaveLength(1));
+    expect(registry.read().templates[0].isDocumentEmpty).toBe(false);
+    expect(registry.read().templates[0].documentData?.length).toBeGreaterThan(0);
+    expect(loadViewMeta).toHaveBeenCalledTimes(2);
   });
 
   it('does not save a portable package after the destination view gets locked', async () => {

@@ -37,10 +37,12 @@ describe('native portable row-template files', () => {
     }]);
   });
 
-  it('rejects a batch containing a document body instead of silently discarding it', () => {
+  it('preserves the source Markdown for snapshot validation and still rejects descriptions', () => {
     const data = fixture();
 
-    data.templates.push({ ...data.templates[0], id: 'other', body_markdown: '# Keep me' });
+    data.templates[0].body_markdown = '# Keep me';
+    expect(readPortableTemplatePackage(JSON.stringify(data), 'new-view', target)[0].bodyMarkdown).toBe('# Keep me');
+    data.templates[0].description = 'Not represented in the web registry';
     expect(() => readPortableTemplatePackage(JSON.stringify(data), 'new-view', target))
       .toThrow(new PortableTemplateError('unsupported'));
   });

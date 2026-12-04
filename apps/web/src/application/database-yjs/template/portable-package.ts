@@ -11,7 +11,11 @@ const FORMAT = 'appflowy.database_row_templates';
 
 type Option = { id: string; name: string };
 export type PortableField = { id: string; name: string; type: FieldType; options?: readonly Option[] };
-export type ImportedPortableTemplate = { name: string; defaultCells: Record<string, TemplateCellValue> };
+export type ImportedPortableTemplate = {
+  name: string;
+  defaultCells: Record<string, TemplateCellValue>;
+  bodyMarkdown?: string;
+};
 export class PortableTemplateError extends Error {
   constructor(readonly reason: 'invalid' | 'unsupported' | 'unmapped') {
     super(reason);
@@ -183,7 +187,7 @@ export function readPortableTemplatePackage(
       typeof item.description !== 'string' || item.description.length > 2000 ||
       typeof item.body_markdown !== 'string' || item.body_markdown.length > 100000 ||
       !record(item.values) || Object.keys(item.values).length > MAX_FIELDS) throw new PortableTemplateError('invalid');
-    if (item.description.trim() || item.body_markdown.trim()) throw new PortableTemplateError('unsupported');
+    if (item.description.trim()) throw new PortableTemplateError('unsupported');
     usedIds.add(item.id);
     const cells = new Map<string, TemplateCellValue>();
 
@@ -200,7 +204,11 @@ export function readPortableTemplatePackage(
       if (!target || cells.has(target.id)) throw new PortableTemplateError('unmapped');
       cells.set(target.id, convertValue(raw, source, target, sameView));
     }
-    return { name: item.name.trim(), defaultCells: Object.fromEntries(cells) };
+    return {
+      name: item.name.trim(),
+      defaultCells: Object.fromEntries(cells),
+      ...(item.body_markdown.trim() ? { bodyMarkdown: item.body_markdown } : {}),
+    };
   });
 }
 

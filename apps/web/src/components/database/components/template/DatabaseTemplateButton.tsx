@@ -378,12 +378,27 @@ export function DatabaseTemplateButton({
 
         try { contents = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
         catch { throw new PortableTemplateError('invalid'); }
-        const batch = readPortableTemplatePackage(contents, activeViewId, readPortableTargetFields(database));
+        let batch = readPortableTemplatePackage(contents, activeViewId, readPortableTargetFields(database));
+        const encodeMarkdown = batch.some(({ bodyMarkdown }) => bodyMarkdown)
+          ? (await import('@/application/database-yjs/template/portable-markdown')).encodePortableMarkdown
+          : undefined;
+
+        if (encodeMarkdown) {
+          const latestView = await loadViewMeta(activeViewId, undefined, { authoritative: true });
+
+          owner.assertCurrent();
+          if (!portablePermission.current || !latestView || latestView.view_id !== activeViewId ||
+            (latestView.workspace_id && latestView.workspace_id !== workspaceId) || latestView.is_locked) {
+            throw new Error('Template import unavailable');
+          }
+          batch = readPortableTemplatePackage(contents, activeViewId, readPortableTargetFields(database));
+        }
         const current = store.read().templates;
 
         if (current.length + batch.length > 100) throw new PortableTemplateError('invalid');
         const names = new Set(current.map(({ name }) => name));
         const now = Date.now();
+        let snapshotBytes = 0;
         const additions = batch.map((draft) => {
           let name = draft.name;
           let version = 2;
@@ -395,10 +410,16 @@ export function DatabaseTemplateButton({
           }
           names.add(name);
           const templateId = uuidv4();
+          const docViewId = rowDocumentIdFromRowId(templateId);
 
+          if (draft.bodyMarkdown && !encodeMarkdown) throw new PortableTemplateError('unsupported');
+          const documentData = draft.bodyMarkdown ? encodeMarkdown?.(draft.bodyMarkdown, docViewId) : undefined;
+
+          snapshotBytes += documentData?.length ?? 0;
+          if (snapshotBytes > MAX_PORTABLE_TEMPLATE_BYTES) throw new PortableTemplateError('unsupported');
           return {
-            templateId, name, docViewId: rowDocumentIdFromRowId(templateId),
-            isDocumentEmpty: true, embeddedDatabases: [], defaultCells: draft.defaultCells,
+            templateId, name, docViewId,
+            documentData, isDocumentEmpty: !documentData, embeddedDatabases: [], defaultCells: draft.defaultCells,
             createdAtMs: now, updatedAtMs: now,
           };
         });
