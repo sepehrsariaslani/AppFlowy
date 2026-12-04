@@ -182,6 +182,27 @@ export class DatabaseRowTemplateStore {
     return updated;
   }
 
+  /** Append an already validated portable package without partially saving it. */
+  insertPortableBatch(templates: readonly DatabaseRowTemplate[]): void {
+    if (!templates.length) return;
+    const records = readTemplateRecords(this.database.get(YjsDatabaseKey.metas));
+    const ids = new Set(records.map((record) => record.template_id));
+    const additions = templates.map((template) => {
+      if (!template.templateId || ids.has(template.templateId)) throw new Error('Duplicate template ID');
+      ids.add(template.templateId);
+      const defaultCells = sanitizeTemplateCells(this.database, template.defaultCells);
+
+      if (Object.keys(defaultCells).length !== Object.keys(template.defaultCells).length) {
+        throw new Error('Template fields changed');
+      }
+      return serializeDatabaseRowTemplate({ ...template, defaultCells });
+    });
+
+    transact(this.database, () => {
+      writeTemplateRecords(ensureMetas(this.database), [...records, ...additions]);
+    });
+  }
+
   delete(templateId: string): boolean {
     const state = this.read();
 

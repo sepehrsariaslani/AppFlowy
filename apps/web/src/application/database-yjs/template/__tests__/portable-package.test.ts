@@ -1,0 +1,65 @@
+import { PortableTemplateError, readPortableTemplatePackage } from '../portable-package';
+import { FieldType } from '../../database.type';
+
+const target = [
+  { id: 'title', name: 'Title', type: FieldType.RichText },
+  { id: 'done', name: 'Done', type: FieldType.Checkbox },
+  { id: 'hours', name: 'Hours', type: FieldType.Number },
+  { id: 'state', name: 'State', type: FieldType.SingleSelect, options: [{ id: 'new-id', name: 'Ready' }] },
+];
+
+function fixture() {
+  return {
+    format: 'appflowy.database_row_templates',
+    version: 1,
+    source_view_id: 'old-view',
+    fields: {
+      a: { name: 'Title', type: FieldType.RichText },
+      b: { name: 'Done', type: FieldType.Checkbox },
+      c: { name: 'Hours', type: FieldType.Number },
+      d: { name: 'State', type: FieldType.SingleSelect, options: [{ id: 'old-id', name: 'Ready' }] },
+    },
+    templates: [{ id: 'native-template', name: 'Launch', description: '', body_markdown: '',
+      values: { a: 'Project', b: false, c: '۱٬۲۳۴٫۵', d: 'old-id' } }],
+  };
+}
+
+describe('native portable row-template files', () => {
+  it('maps defaults into the current database without copying field/option IDs from another view', () => {
+    expect(readPortableTemplatePackage(JSON.stringify(fixture()), 'new-view', target)).toEqual([{
+      name: 'Launch',
+      defaultCells: {
+        title: { type: 'text', value: 'Project' },
+        done: { type: 'checkbox', value: false },
+        hours: { type: 'number', value: '1234.5' },
+        state: { type: 'select', value: ['new-id'] },
+      },
+    }]);
+  });
+
+  it('rejects a batch containing a document body instead of silently discarding it', () => {
+    const data = fixture();
+
+    data.templates.push({ ...data.templates[0], id: 'other', body_markdown: '# Keep me' });
+    expect(() => readPortableTemplatePackage(JSON.stringify(data), 'new-view', target))
+      .toThrow(new PortableTemplateError('unsupported'));
+  });
+
+  it('fails when a field has no unique destination', () => {
+    expect(() => readPortableTemplatePackage(JSON.stringify(fixture()), 'new-view', [
+      ...target, { id: 'ambiguous', name: 'State', type: FieldType.SingleSelect },
+    ])).toThrow(new PortableTemplateError('unmapped'));
+  });
+
+  it('rejects malformed grouping and foreign option IDs', () => {
+    const invalidNumber = fixture();
+    const invalidOption = fixture();
+
+    invalidNumber.templates[0].values.c = '12,34';
+    invalidOption.templates[0].values.d = 'not an option';
+    for (const value of [invalidNumber, invalidOption]) {
+      expect(() => readPortableTemplatePackage(JSON.stringify(value), 'new-view', target))
+        .toThrow(new PortableTemplateError('invalid'));
+    }
+  });
+});
