@@ -1,4 +1,4 @@
-import { readNativeSprintPlan, sprintDay, visibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
+import { readNativeSprintPlan, readSprintCheckbox, sprintDay, visibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
 
 const sprint = { id: 's1', name: 'Release', start: '2026-12-01', end: '2026-12-07', phase: 'active' };
 function metadata(sprints: unknown[], assignments: Record<string, unknown>) {
@@ -26,6 +26,15 @@ describe('installed sprint assignments in Web', () => {
     expect(visibleRowSprint(plan, 'open', visible)?.completedAtClose).toBe(false);
     expect(visibleRowSprint(plan, 'legacy', visible)?.completedAtClose).toBeUndefined();
     expect(visibleRowSprint(plan, 'done', new Set(['open']))).toBeNull();
+  });
+
+  it('decodes stored checkboxes without mislabeling unsupported cell data', () => {
+    const plan = readNativeSprintPlan(metadata([sprint], { open: 's1' }));
+
+    expect(plan?.doneField).toBe('done');
+    expect(['Yes', true, '1', 1].map(readSprintCheckbox)).toEqual([true, true, true, true]);
+    expect([undefined, '', 'No', false, 0].map(readSprintCheckbox)).toEqual([false, false, false, false, false]);
+    expect(['pending', 2, {}, []].map(readSprintCheckbox)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('rejects invalid days without silently projecting to a different date', () => {

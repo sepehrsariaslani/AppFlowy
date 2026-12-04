@@ -11,6 +11,7 @@ export type NativeSprint = {
 export type NativeSprintPlan = {
   sprints: ReadonlyMap<string, NativeSprint>;
   assignments: ReadonlyMap<string, string>;
+  doneField?: string;
   closedCompletion: ReadonlyMap<string, ReadonlyMap<string, boolean>>;
 };
 
@@ -71,7 +72,25 @@ export function readNativeSprintPlan(extra: unknown): NativeSprintPlan | null {
     if (!rowId || typeof sprintId !== 'string' || !sprints.has(sprintId)) return null;
     assignments.set(rowId, sprintId);
   }
-  return { sprints, assignments, closedCompletion: snapshots };
+  return {
+    sprints,
+    assignments,
+    closedCompletion: snapshots,
+    doneField: typeof plan.doneField === 'string' ? plan.doneField : undefined,
+  };
+}
+
+/** An empty loaded checkbox is unchecked; unavailable or unrecognized data is not a result. */
+export function readSprintCheckbox(value: unknown): boolean | undefined {
+  if (value === undefined || value === null || value === '') return false;
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.toLowerCase();
+
+  if (['yes', '1', 'true'].includes(normalized)) return true;
+  if (['no', '0', 'false'].includes(normalized)) return false;
+  return undefined;
 }
 
 export type VisibleRowSprint = NativeSprint & { completedAtClose?: boolean };

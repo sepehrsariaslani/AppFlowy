@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId } from '@/application/database-yjs';
+import { FieldType, useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeTaskDependencies, visibleTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
-import { readNativeSprintPlan, sprintDay, visibleRowSprint, type VisibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
+import { readNativeSprintPlan, readSprintCheckbox, sprintDay, visibleRowSprint, type VisibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
 import { readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import { usePublishedRowOrders } from '@/application/database-yjs/row-orders-store';
+import { YjsDatabaseKey } from '@/application/types';
 
 const PAGE_SIZE = 20;
 
@@ -49,7 +50,20 @@ function Links({ label, rowIds, onOpen }: { label: string; rowIds: string[]; onO
   );
 }
 
-function RowSprint({ sprint }: { sprint: VisibleRowSprint }) {
+function LiveSprintStatus({ rowId, fieldId }: { rowId: string; fieldId: string }) {
+  const { t } = useTranslation();
+  const { field } = useFieldSelector(fieldId);
+  const loaded = useIsRowLoaded(rowId);
+  const cell = useCellSelector({ rowId, fieldId });
+  const done = loaded && Number(field?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+    ? readSprintCheckbox(cell?.data)
+    : undefined;
+
+  if (done === undefined) return null;
+  return <span className='text-text-secondary'>{t(done ? 'nativeSprint.completed' : 'nativeSprint.unfinished')}</span>;
+}
+
+function RowSprint({ sprint, rowId, doneField }: { sprint: VisibleRowSprint; rowId: string; doneField?: string }) {
   const { t, i18n } = useTranslation();
   const locale = (i18n?.resolvedLanguage ?? i18n?.language ?? 'en').startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en';
   const formatter = useMemo(() => new Intl.DateTimeFormat(locale, {
@@ -63,6 +77,7 @@ function RowSprint({ sprint }: { sprint: VisibleRowSprint }) {
       <h4 className='font-medium text-text-secondary'>{t('nativeSprint.label')}</h4>
       <span className='rounded border border-border-primary px-2 py-1'>{sprint.name}</span>
       <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+      {sprint.phase !== 'closed' && doneField && <LiveSprintStatus rowId={rowId} fieldId={doneField} />}
       {sprint.completedAtClose !== undefined && (
         <span className='text-text-secondary'>
           {t(sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
@@ -113,7 +128,7 @@ export function DatabaseRowDependencies({ rowId }: { rowId: string }) {
 
   return (
     <section aria-label={t(sprint || parents.length || children.length ? 'nativeSprint.project' : 'nativeTaskDependencies.title')} className='mb-2 flex flex-col gap-2 px-2 py-1'>
-      {sprint && <RowSprint sprint={sprint} />}
+      {sprint && <RowSprint sprint={sprint} rowId={rowId} doneField={plan?.doneField} />}
       <Links key={`${scope}:${rowId}:parent`} label={t('nativeSubItems.parent')} rowIds={parents} onOpen={open} />
       <Links key={`${scope}:${rowId}:children`} label={t('nativeSubItems.children')} rowIds={children} onOpen={open} />
       <Links key={`${scope}:${rowId}:before`} label={t('nativeTaskDependencies.before')} rowIds={before} onOpen={open} />
