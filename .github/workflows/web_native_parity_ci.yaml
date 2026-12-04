@@ -188,6 +188,7 @@ jobs:
           src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx
           src/components/ui/__tests__/jalali-calendar.test.ts
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
+          src/application/database-yjs/template/__tests__/cell.test.ts
           src/application/database-yjs/template/__tests__/portable-package.test.ts
           src/application/database-yjs/template/__tests__/portable-markdown.test.ts
           src/components/database/components/template/__tests__/DatabaseTemplateButton.test.tsx

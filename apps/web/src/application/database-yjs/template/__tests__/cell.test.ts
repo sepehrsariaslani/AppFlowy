@@ -160,6 +160,51 @@ describe('database row template cells', () => {
     });
   });
 
+  it('isolates the mutable Relation cell when instantiating two rows from one template', () => {
+    const db = database();
+    const original = template({
+      name: { type: 'text', value: 'پروژهٔ آزمایشی' },
+      relation: { type: 'relation', value: [relatedRowIdA, relatedRowIdB] },
+    });
+    const source = new Y.Doc() as YDoc;
+    const a = new Y.Doc() as YDoc;
+    const b = new Y.Doc() as YDoc;
+    const sourceRow = initializeTemplateSourceRow(source, db, original);
+    const aId = '129c6312-da72-4284-af59-200a08ff3965';
+    const bId = '4276c20f-e705-4a59-b0ba-0fec1d0a425a';
+
+    const instantiate = (doc: YDoc, id: string) => {
+      initialDatabaseRow(id, databaseId, doc);
+      const row = doc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow;
+
+      applyTemplateCellsToRow(row, db, original.defaultCells);
+      return row;
+    };
+    const relation = (row: YDatabaseRow) =>
+      row.get(YjsDatabaseKey.cells).get('relation')?.get(YjsDatabaseKey.data) as Y.Array<string>;
+
+    try {
+      const copyA = instantiate(a, aId);
+      const copyB = instantiate(b, bId);
+
+      expect(copyA.get(YjsDatabaseKey.id)).toBe(aId);
+      expect(copyB.get(YjsDatabaseKey.id)).toBe(bId);
+      expect(relation(copyA).toArray()).toEqual([relatedRowIdA, relatedRowIdB]);
+      expect(relation(copyA)).not.toBe(relation(copyB));
+
+      relation(copyA).delete(0, 1);
+      expect(relation(copyA).toArray()).toEqual([relatedRowIdB]);
+      expect(relation(sourceRow).toArray()).toEqual([relatedRowIdA, relatedRowIdB]);
+      expect(relation(copyB).toArray()).toEqual([relatedRowIdA, relatedRowIdB]);
+      expect(original.defaultCells.relation).toEqual({ type: 'relation', value: [relatedRowIdA, relatedRowIdB] });
+    } finally {
+      source.destroy();
+      a.destroy();
+      b.destroy();
+      db.doc?.destroy();
+    }
+  });
+
   it('enforces relation source limits and target database presence like Desktop', () => {
     const result = sanitizeTemplateCells(database(), {
       relationOne: { type: 'relation', value: [relatedRowIdA, relatedRowIdB] },
