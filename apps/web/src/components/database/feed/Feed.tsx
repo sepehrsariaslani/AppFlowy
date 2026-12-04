@@ -29,7 +29,7 @@ export function Feed() {
   const primaryFieldId = usePrimaryFieldId();
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
-  const { showCover, showContent, peekMode, propertyLayout, visiblePropertyIds, cardWidth } = useMemo(
+  const { showCover, showContent, showMedia, peekMode, propertyLayout, visiblePropertyIds, cardWidth } = useMemo(
     () => readNativeFeedPresentation(extra),
     [extra]
   );
@@ -116,6 +116,7 @@ export function Feed() {
             rows={rowOrders}
             showContent={showContent}
             showCover={showCover}
+            showMedia={showMedia}
             visibleRows={visibleRows ?? []}
           />
 
@@ -138,6 +139,7 @@ function FeedCards({
   rows,
   showContent,
   showCover,
+  showMedia,
   visibleRows,
 }: {
   fields: React.ComponentProps<typeof FeedCard>['fields'];
@@ -147,6 +149,7 @@ function FeedCards({
   rows: Row[];
   showContent: boolean;
   showCover: boolean;
+  showMedia: boolean;
   visibleRows: Row[];
 }) {
   const [draftIds, setDraftIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -177,6 +180,7 @@ function FeedCards({
           rowId={id}
           showContent={showContent}
           showCover={showCover}
+          showMedia={showMedia}
         />
       ))}
     </>
