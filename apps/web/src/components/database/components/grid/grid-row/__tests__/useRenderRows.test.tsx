@@ -98,6 +98,40 @@ describe('useRenderRows', () => {
     ]);
   });
 
+  it('shows sub-items within their own group without moving or hiding repeated rows', () => {
+    const group = (id: string, rowIds: string[]) => ({
+      id,
+      label: id,
+      rows: rowIds.map((rowId) => ({ id: rowId, height: 0 })),
+      isDefault: false,
+      visible: true,
+      hidden: false,
+      automaticallyHidden: false,
+      collapsed: false,
+    });
+    const grouping: GridGrouping = {
+      isGrouped: true,
+      hideEmptyGroups: true,
+      ready: true,
+      groups: [],
+      visibleGroups: [group('alpha', ['child', 'parent']), group('beta', ['child', 'other'])],
+    };
+    const subItems = {
+      tree: { enabled: true, parents: new Map([['child', 'parent'], ['filtered', 'parent']]) },
+      collapsed: new Set(['parent']),
+    };
+    const { result } = renderHook(() => useRenderRows([], { grouping, subItems }), { wrapper: createWrapper() });
+
+    expect(result.current.rows.filter((row) => row.type === RenderRowType.Row).map((row) =>
+      [row.key, row.subItem?.depth, row.subItem?.childCount]
+    )).toEqual([
+      ['group:alpha:row:parent', 0, 1],
+      ['group:alpha:row:child', 1, 0],
+      ['group:beta:row:child', 0, 0],
+      ['group:beta:row:other', 0, 0],
+    ]);
+  });
+
   it('keeps a collapsed group header mounted while removing its table rows', () => {
     const grouping: GridGrouping = {
       isGrouped: true,

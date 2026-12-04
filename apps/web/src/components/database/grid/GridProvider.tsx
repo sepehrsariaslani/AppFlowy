@@ -107,12 +107,12 @@ function GridProviderContent({
   const searching = useDatabaseSearchQuery() !== '';
   const subItems = useNativeGridSubItems(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
   const projectedSubItems = useMemo(() => {
-    if (grouping.isGrouped || hydrating || !subItems) return undefined;
+    if (hydrating || !subItems) return undefined;
 
     // Match the installed Sub-items panel: reveal matches without changing the user's folds.
     // The render projection only receives settled, already-filtered rowOrders.
     return searching ? { tree: subItems.tree, collapsed: SEARCH_EXPANDED_SUB_ITEMS } : subItems;
-  }, [grouping.isGrouped, hydrating, searching, subItems]);
+  }, [hydrating, searching, subItems]);
   // Each database view owns independent transient interaction state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const interactionStore = useMemo(() => createGridInteractionStore(), [activeViewId]);
@@ -139,7 +139,7 @@ function GridProviderContent({
   // The installed Grid drops selection for descendants hidden by folding.
   // Do this after the row projection commits, not from inside a state updater.
   useLayoutEffect(() => {
-    if (!projectedSubItems) return;
+    if (!projectedSubItems || grouping.isGrouped) return;
     const active = interactionStore.getActiveCell();
     const hovered = interactionStore.getHoverRowKey();
 
@@ -149,7 +149,7 @@ function GridProviderContent({
     if (hovered && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === hovered)) {
       interactionStore.setHoverRowKey(undefined);
     }
-  }, [initialRows, interactionStore, projectedSubItems]);
+  }, [grouping.isGrouped, initialRows, interactionStore, projectedSubItems]);
   const [optimisticRows, setOptimisticRows] = useState<{ base: RenderRow[]; value: RenderRow[] } | null>(null);
   const rows = grouping.isGrouped || projectedSubItems || optimisticRows?.base !== initialRows
     ? initialRows
@@ -280,7 +280,7 @@ function GridProviderContent({
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              <GridSubItemToggleContext.Provider value={searching || !projectedSubItems ? undefined : subItems?.toggle}>
+              <GridSubItemToggleContext.Provider value={grouping.isGrouped || searching || !projectedSubItems ? undefined : subItems?.toggle}>
                 {children}
               </GridSubItemToggleContext.Provider>
             </div>

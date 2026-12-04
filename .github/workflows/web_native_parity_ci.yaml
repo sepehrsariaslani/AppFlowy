@@ -1,6 +1,39 @@
 name: Web Native Parity CI
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/src/application/database-yjs/relation/**'
+      - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/sort.ts'
+      - 'apps/web/src/application/database-yjs/filter.ts'
+      - 'apps/web/src/components/database/components/cell/rollup/**'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
+      - 'apps/web/src/components/database/components/cell/relation/**'
+      - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
+      - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
+      - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/components/grid/grid-row/**'
+      - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
+      - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
+      - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
+      - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
+      - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
+      - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
+      - 'apps/web/src/application/database-yjs/template/**'
+      - 'apps/web/src/components/database/components/template/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - '.github/workflows/web_native_parity_ci.yaml'
   pull_request:
     paths:
       - 'apps/web/src/application/database-yjs/relation/**'

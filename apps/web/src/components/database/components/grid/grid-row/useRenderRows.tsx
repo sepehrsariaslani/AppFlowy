@@ -4,6 +4,8 @@ import { FieldType, useReadOnly } from '@/application/database-yjs';
 import { projectNativeSubItems, type NativeSubItemTree } from '@/application/database-yjs/native-sub-items';
 import type { GridGrouping, Row, RowOrdersHydration, SelectOption } from '@/application/database-yjs';
 
+const EXPANDED_GROUP_SUB_ITEMS: ReadonlySet<string> = new Set();
+
 export enum RenderRowType {
   Header = 'header',
   Row = 'row',
@@ -91,7 +93,14 @@ export function useRenderRows(
       let visibleRowsRemaining = visibleRowLimit ?? Number.POSITIVE_INFINITY;
       let hiddenRowCount = 0;
       const groupedRows = grouping.visibleGroups.flatMap((group): RenderRow[] => {
-        const visibleRows = group.collapsed ? [] : group.rows.slice(0, visibleRowsRemaining);
+        // Project each group independently: MultiSelect can repeat a row, and
+        // a parent from another group must never pull a row out of this one.
+        const entries = group.collapsed || !subItems || hydrating
+          ? undefined
+          : projectNativeSubItems(group.rows.map(({ id }) => id), subItems.tree, EXPANDED_GROUP_SUB_ITEMS);
+        const visibleRows = group.collapsed
+          ? []
+          : (entries ?? group.rows).slice(0, visibleRowsRemaining);
 
         if (!group.collapsed) {
           visibleRowsRemaining -= visibleRows.length;
@@ -124,6 +133,9 @@ export function useRenderRows(
                 rowId: row.id,
                 groupId: group.id,
                 groupFieldId: grouping.fieldId,
+                ...('depth' in row && {
+                  subItem: { depth: row.depth, childCount: row.childCount, expanded: true },
+                }),
               }))
             : []),
           !group.collapsed &&
