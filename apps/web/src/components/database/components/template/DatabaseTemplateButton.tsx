@@ -1085,7 +1085,8 @@ export function DatabaseTemplateButton({
         </DropdownMenu>
       </div>
       {canImportPortable && (
-        <input type='file' accept='.json,application/json' ref={portableInputRef} hidden onChange={importPortablePackage} />
+        <input type='file' accept='.json,application/json' ref={portableInputRef} hidden
+          data-testid='database-template-import-native-file' onChange={importPortablePackage} />
       )}
       {editing && activeTemplate ? (
         <DatabaseTemplateEditor

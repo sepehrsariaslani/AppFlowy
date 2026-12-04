@@ -73,3 +73,4 @@ jobs:
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
           src/application/database-yjs/template/__tests__/portable-package.test.ts
+          src/components/database/components/template/__tests__/DatabaseTemplateButton.test.tsx

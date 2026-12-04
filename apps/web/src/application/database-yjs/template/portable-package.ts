@@ -162,7 +162,7 @@ export function readPortableTemplatePackage(
   currentViewId: string,
   targets: readonly PortableField[]
 ): ImportedPortableTemplate[] {
-  if (new TextEncoder().encode(input).length > MAX_PORTABLE_TEMPLATE_BYTES) throw new PortableTemplateError('invalid');
+  if (new Blob([input]).size > MAX_PORTABLE_TEMPLATE_BYTES) throw new PortableTemplateError('invalid');
   let value: unknown;
 
   try { value = JSON.parse(input); } catch { throw new PortableTemplateError('invalid'); }

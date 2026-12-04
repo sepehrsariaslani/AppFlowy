@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { TextDecoder, TextEncoder } from 'node:util';
 import { toast } from 'sonner';
 import * as Y from 'yjs';
 
@@ -45,6 +46,10 @@ jest.mock('@/application/row-document/template-document', () => ({
   ensureAtomicTemplateDocument: jest.fn(async () => undefined),
 }));
 
+if (typeof globalThis.TextDecoder === 'undefined') {
+  Object.defineProperty(globalThis, 'TextDecoder', { configurable: true, value: TextDecoder });
+}
+
 const documentSnapshot = Array.from(Buffer.from(templateInterop.document_snapshot, 'base64'));
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -54,6 +59,7 @@ jest.mock('@/utils/runtime-config', () => ({
 jest.mock('sonner', () => ({
   toast: {
     error: jest.fn(),
+    success: jest.fn(),
   },
 }));
 
@@ -217,6 +223,57 @@ describe('DatabaseTemplateButton', () => {
     fireEvent.focus(trigger);
     fireEvent.keyDown(trigger, { key: 'ArrowRight' });
   }
+
+  const portableFile = () => {
+    const contents = JSON.stringify({
+      format: 'appflowy.database_row_templates', version: 1, source_view_id: viewId,
+      fields: { [nameFieldId]: { name: 'Name', type: FieldType.RichText } },
+      templates: [{ id: 'native-id', name: 'Portable project', description: '', body_markdown: '',
+        values: { [nameFieldId]: 'Milestone' } }],
+    });
+    const file = new File([contents], 'appflowy-database-templates.json', { type: 'application/json' });
+
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: async () => new TextEncoder().encode(contents).buffer,
+    });
+    return file;
+  };
+
+  it('imports the installed-app package through the existing Web template menu and registry', async () => {
+    const { Wrapper, context, database } = setup();
+    const loadViewMeta = jest.fn().mockResolvedValue({ view_id: viewId, workspace_id: 'workspace-id', is_locked: false });
+
+    context.canWrite = true;
+    context.loadViewMeta = loadViewMeta;
+    render(<DatabaseTemplateButton />, { wrapper: Wrapper });
+    await openMenu();
+    fireEvent.click(screen.getByTestId('database-template-import-native'));
+    fireEvent.change(screen.getByTestId('database-template-import-native-file'), { target: { files: [portableFile()] } });
+
+    const store = new DatabaseRowTemplateStore(database);
+
+    await waitFor(() => expect(store.read().templates).toHaveLength(1));
+    expect(loadViewMeta).toHaveBeenCalledWith(viewId, undefined, { authoritative: true });
+    expect(store.read().templates[0]).toMatchObject({
+      name: 'Portable project', isDocumentEmpty: true,
+      defaultCells: { [nameFieldId]: { type: 'text', value: 'Milestone' } },
+    });
+    expect(store.read().templates[0].templateId).not.toBe('native-id');
+  });
+
+  it('does not save a portable package after the destination view gets locked', async () => {
+    const { Wrapper, context, database } = setup();
+
+    context.canWrite = true;
+    context.loadViewMeta = jest.fn().mockResolvedValue({ view_id: viewId, workspace_id: 'workspace-id', is_locked: true });
+    render(<DatabaseTemplateButton />, { wrapper: Wrapper });
+    await openMenu();
+    fireEvent.click(screen.getByTestId('database-template-import-native'));
+    fireEvent.change(screen.getByTestId('database-template-import-native-file'), { target: { files: [portableFile()] } });
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(new DatabaseRowTemplateStore(database).read().templates).toHaveLength(0);
+  });
 
   it('uses the 24px compact controls requested by the Gallery action bar', () => {
     const { Wrapper } = setup();
