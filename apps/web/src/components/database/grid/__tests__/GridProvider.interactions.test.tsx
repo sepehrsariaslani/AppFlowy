@@ -71,6 +71,10 @@ describe('GridProvider interaction isolation', () => {
     function Probe() {
       const state = useGridContext();
       const toggle = useContext(GridSubItemToggleContext);
+      const { setActiveCell, setHoverRowKey } = useGridInteractionActions();
+      const childActive = useIsGridCellActive('child', 'name');
+      const childHovered = useIsGridRowHovered('child');
+      const parentActive = useIsGridCellActive('parent', 'name');
 
       return (
         <>
@@ -78,6 +82,16 @@ describe('GridProvider interaction isolation', () => {
             {state.rows.filter(({ type }) => type === RenderRowType.Row).map(({ rowId }) => rowId).join(',')}
           </output>
           <button type='button' onClick={() => toggle?.('parent')}>Toggle parent</button>
+          <button type='button' onClick={() => {
+            setActiveCell({ rowId: 'child', rowKey: 'child', fieldId: 'name' });
+            setHoverRowKey('child');
+          }}>Activate child</button>
+          <button type='button' onClick={() => setActiveCell({ rowId: 'parent', rowKey: 'parent', fieldId: 'name' })}>
+            Activate parent
+          </button>
+          <output data-testid='sub-items-grid-focus'>
+            {`${childActive},${childHovered},${parentActive}`}
+          </output>
         </>
       );
     }
@@ -95,10 +109,21 @@ describe('GridProvider interaction isolation', () => {
 
     await waitFor(() => expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other'));
     expect(loadViewMeta).toHaveBeenCalledWith('view-id', undefined, { authoritative: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    const toggleParent = () => fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    const focus = () => screen.getByTestId('sub-items-grid-focus').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activate child' }));
+    expect(focus()).toBe('true,true,false');
+    toggleParent();
     expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,other');
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    expect(focus()).toBe('false,false,false');
+
+    toggleParent();
     expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other');
+    expect(focus()).toBe('false,false,false');
+    fireEvent.click(screen.getByRole('button', { name: 'Activate parent' }));
+    toggleParent();
+    expect(focus()).toBe('false,false,true');
     expect(updatePage).not.toHaveBeenCalled();
     expect(view.extra).toEqual({ databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } });
   });

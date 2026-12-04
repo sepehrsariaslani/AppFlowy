@@ -128,6 +128,21 @@ function GridProviderContent({
   useLayoutEffect(() => {
     initialRowsRef.current = initialRows;
   }, [initialRows]);
+
+  // The installed Grid drops selection for descendants hidden by folding.
+  // Do this after the row projection commits, not from inside a state updater.
+  useLayoutEffect(() => {
+    if (!projectedSubItems) return;
+    const active = interactionStore.getActiveCell();
+    const hovered = interactionStore.getHoverRowKey();
+
+    if (active && !initialRows.some((row) => row.type === RenderRowType.Row && row.rowId === active.rowId)) {
+      interactionStore.setActiveCell(undefined);
+    }
+    if (hovered && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === hovered)) {
+      interactionStore.setHoverRowKey(undefined);
+    }
+  }, [initialRows, interactionStore, projectedSubItems]);
   const [optimisticRows, setOptimisticRows] = useState<{ base: RenderRow[]; value: RenderRow[] } | null>(null);
   const rows = grouping.isGrouped || projectedSubItems || optimisticRows?.base !== initialRows
     ? initialRows
