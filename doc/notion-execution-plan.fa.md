@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## P05.06/09 — جلوگیری از ثبت آماده‌سازی ناموفق ردیف (۲۰۲۶-۱۲-۰۴)
+
+- `DatabaseEditor::init_database_row` خطای `collab_builder.finalize` را پیش‌تر فقط log می‌کرد و همان ردیف را در cache آماده‌ها می‌گذاشت؛ اکنون خطا برمی‌گردد و نتیجهٔ ناموفق cache نمی‌شود تا تلاش بعدی ممکن باشد. آماده‌سازی هم‌زمان زیر mutex سری و reference cache فقط وقتی معتبر است که به همان instance ردیف اشاره کند. `update_row` پیش از نوشتن، آماده‌سازی را دوباره بررسی می‌کند.
+- دو تست `row_initialization_tests` در `database_editor.rs` برای شکست و retry، تماس هم‌زمان و instance جایگزین موفق شدند: `cargo test --locked -p flowy-database2 --lib --features flowy-error/impl_from_tantivy,flowy-error/impl_from_collab_document,flowy-error/impl_from_collab_persistence,flowy-error/impl_from_collab_database row_initialization_tests -- --nocapture`. این تست‌ها callback کنترل‌شده دارند و شکست واقعی اتصال سرور را بازتولید نمی‌کنند.
+- `cargo build --locked -p dart-ffi` موفق با هشدارهای قبلی؛ staticlib debug به dylib آزمایشی به‌صورت دستی لینک شد، با ۴۰۲ هشدار linker. تست واقعی `native_cloud_view_sync_test.dart` با dylib تازه، ردیف مقداردهی‌شده و سرور آزمایشی موفق (`01:27 +1`)؛ reader مستقل نیز موفق (`00:01 +1`). این build رسمی مک نیست. `git diff --check` موفق؛ `rustfmt --check` کل فایل به‌سبب قالب‌بندی موجود در بخش‌های دیگر شکست می‌خورد و تغییر قالب گسترده اعمال نشد.
+- **باز:** این اصلاح صف پایدار ردیف‌های بازنشده را ایجاد نمی‌کند و آزمایش بدون `initRow` همچنان شاهد شکست قبلی است. `get_plugins` ممکن است بدون plugin خروجی خالی دهد ولی `finalize` موفق برگردد؛ تشخیص این حالت، race حذف plugin هنگام eviction، هزینهٔ قفل، کنترل مجوز و ACK هنوز بررسی نشده‌اند. قدم بعد: طراحی و آزمون صف پایدار برای همهٔ ردیف‌های تغییرکرده و retry با مجوز و اثبات ACK، سپس تست مثبت بدون `initRow`، restart و چند دیتابیس. P05 و آمادگی سرویس پولی بازند.
+
 ## P05.06/09 — آزمایش سلول دیتابیس آفلاین (۲۰۲۶-۱۲-۰۴)
 
 - `native_cloud_view_sync_test.dart` در fixture ساختگی Grid، ستون متن و ردیف تازه می‌سازد، WebSocket را قطع و مقدار سلول را ویرایش می‌کند؛ مقدار پس از خروج و ورود مجدد محلی خوانده شد. پس از فراخوانی `initRow` برای ردیف نویسنده و بازماندن جدول برای ۳۰ ثانیه، `native_cloud_grid_reader_test.dart` در session و data directory مستقل با `initRow` همان ردیف، مقدار را از سرور آزمایشی 0.9.64 دریافت کرد. هر دو تست نهایی موفق (`01:29 +1` و `00:01 +1`) و `dart analyze` بدون مورد بود. dylib آزمایشی از build debug پیش از اصلاح سند commit `7ead74be7` است؛ build رسمی مک نیست.

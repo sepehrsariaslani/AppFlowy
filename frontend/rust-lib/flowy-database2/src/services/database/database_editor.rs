@@ -54,7 +54,7 @@ use std::time::Duration;
 use tokio::select;
 use tokio::sync::RwLock as TokioRwLock;
 use tokio::sync::oneshot::Sender;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{Mutex, broadcast, oneshot};
 use tokio::task::yield_now;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, event, info, instrument, trace, warn};
@@ -63,6 +63,33 @@ use uuid::Uuid;
 type OpenDatabaseResult = oneshot::Sender<FlowyResult<DatabasePB>>;
 
 const MAX_BULK_CELL_UPDATE_ROWS: usize = 1_000;
+
+// Serialize initialization so that an unsuccessful plugin attachment is never
+// cached as successful, and a cached weak reference belongs to this instance.
+async fn ensure_row_initialized<T, F>(
+  gate: &Mutex<()>,
+  cache: &moka::future::Cache<String, Weak<T>>,
+  row_id: &str,
+  row: &Arc<T>,
+  initialize: F,
+) -> FlowyResult<()>
+where
+  T: Send + Sync + 'static,
+  F: FnOnce() -> FlowyResult<()>,
+{
+  let _guard = gate.lock().await;
+  if cache
+    .get(row_id)
+    .await
+    .and_then(|cached| cached.upgrade())
+    .is_some_and(|cached| Arc::ptr_eq(&cached, row))
+  {
+    return Ok(());
+  }
+  initialize()?;
+  cache.insert(row_id.to_owned(), Arc::downgrade(row)).await;
+  Ok(())
+}
 
 #[derive(Clone, Copy, Debug, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -144,6 +171,7 @@ pub struct DatabaseEditor {
   database_cancellation: Arc<RwLock<Option<CancellationToken>>>,
   un_finalized_rows_cancellation: Arc<ArcSwapOption<CancellationToken>>,
   finalized_rows: Arc<moka::future::Cache<String, Weak<RwLock<DatabaseRow>>>>,
+  row_initialization_gate: Mutex<()>,
 }
 
 impl DatabaseEditor {
@@ -216,6 +244,7 @@ impl DatabaseEditor {
       database_cancellation,
       un_finalized_rows_cancellation: Arc::new(Default::default()),
       finalized_rows: Arc::new(finalized_rows),
+      row_initialization_gate: Mutex::new(()),
     });
     observe_block_event(&database_id, &this).await;
     observe_view_change(&database_id, &this).await;
@@ -967,29 +996,30 @@ impl DatabaseEditor {
           .with_context(format!("The row:{} in database not found", row_id))
       })?;
 
-    let is_finalized = self.finalized_rows.get(row_id.as_str()).await.is_some();
-    if !is_finalized {
-      trace!("[Database]: finalize database row: {}", row_id);
-      let row_id = Uuid::from_str(row_id.as_str())?;
-      let collab_object = collab_builder.collab_object(
-        &self.user.workspace_id()?,
-        self.user.user_id()?,
-        &row_id,
-        CollabType::DatabaseRow,
-      )?;
+    ensure_row_initialized(
+      &self.row_initialization_gate,
+      &self.finalized_rows,
+      row_id.as_str(),
+      &database_row,
+      || {
+        trace!("[Database]: finalize database row: {}", row_id);
+        let row_id = Uuid::from_str(row_id.as_str())?;
+        let collab_object = collab_builder.collab_object(
+          &self.user.workspace_id()?,
+          self.user.user_id()?,
+          &row_id,
+          CollabType::DatabaseRow,
+        )?;
 
-      if let Err(err) = collab_builder.finalize(
-        collab_object,
-        CollabBuilderConfig::default(),
-        database_row.clone(),
-      ) {
-        error!("Failed to init database row: {}", err);
-      }
-      self
-        .finalized_rows
-        .insert(row_id.to_string(), Arc::downgrade(&database_row))
-        .await;
-    }
+        collab_builder.finalize(
+          collab_object,
+          CollabBuilderConfig::default(),
+          database_row.clone(),
+        )?;
+        Ok(())
+      },
+    )
+    .await?;
 
     Ok(database_row)
   }
@@ -1598,13 +1628,7 @@ impl DatabaseEditor {
   where
     F: FnOnce(RowUpdate),
   {
-    if self.finalized_rows.get(row_id.as_str()).await.is_none() {
-      info!(
-        "[Database Row]: row:{} is not finalized when editing, init it",
-        row_id
-      );
-      self.init_database_row(&row_id).await?;
-    }
+    self.init_database_row(&row_id).await?;
     self.database.write().await.update_row(row_id, modify).await;
     Ok(())
   }
@@ -3068,6 +3092,66 @@ async fn remove_row_sync_plugin(row_id: &str, row: Weak<RwLock<DatabaseRow>>) {
         .await
         .remove_plugins_for_types(vec![CollabPluginType::CloudStorage]);
     }
+  }
+}
+
+#[cfg(test)]
+mod row_initialization_tests {
+  use super::ensure_row_initialized;
+  use flowy_error::FlowyError;
+  use std::sync::Arc;
+  use std::sync::atomic::{AtomicUsize, Ordering};
+  use tokio::sync::Mutex;
+
+  #[tokio::test]
+  async fn failed_initialization_is_not_cached_and_can_retry() {
+    let gate = Mutex::new(());
+    let cache = moka::future::Cache::new(8);
+    let row = Arc::new(());
+    assert!(
+      ensure_row_initialized(&gate, &cache, "row", &row, || Err(FlowyError::internal()))
+        .await
+        .is_err()
+    );
+    assert!(cache.get("row").await.is_none());
+    let calls = AtomicUsize::new(0);
+    ensure_row_initialized(&gate, &cache, "row", &row, || {
+      calls.fetch_add(1, Ordering::SeqCst);
+      Ok(())
+    })
+    .await
+    .unwrap();
+    ensure_row_initialized(&gate, &cache, "row", &row, || {
+      calls.fetch_add(1, Ordering::SeqCst);
+      Ok(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+  }
+
+  #[tokio::test]
+  async fn concurrent_calls_initialize_once_and_replaced_row_initializes_again() {
+    let gate = Mutex::new(());
+    let cache = moka::future::Cache::new(8);
+    let row = Arc::new(());
+    let calls = AtomicUsize::new(0);
+    let initialize = || {
+      calls.fetch_add(1, Ordering::SeqCst);
+      Ok(())
+    };
+    let (a, b) = tokio::join!(
+      ensure_row_initialized(&gate, &cache, "row", &row, initialize),
+      ensure_row_initialized(&gate, &cache, "row", &row, initialize),
+    );
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let replacement = Arc::new(());
+    ensure_row_initialized(&gate, &cache, "row", &replacement, initialize)
+      .await
+      .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
   }
 }
 
