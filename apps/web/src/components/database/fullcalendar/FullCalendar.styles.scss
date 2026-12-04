@@ -111,7 +111,7 @@
       }
       
       .fc-daygrid-day-events {
-        min-height: 60px; /* Minimum height for event area */
+        min-height: 0; /* The available week height controls the event area. */
         flex-grow: 1;
       }
       

@@ -369,8 +369,9 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   const memoizedHandleDatesSet = useCallback(
     (dateInfo: Parameters<typeof handleDatesSet>[0]) => {
       handleDatesSet(dateInfo, calendarApi);
+      updateDayMaxEventRows();
     },
-    [handleDatesSet, calendarApi]
+    [handleDatesSet, calendarApi, updateDayMaxEventRows]
   );
 
   // Memoized style object
