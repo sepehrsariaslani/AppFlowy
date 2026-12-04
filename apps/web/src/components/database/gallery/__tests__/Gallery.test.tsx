@@ -284,6 +284,25 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.getByTestId('gallery-load-more').textContent).toContain('1950');
   });
 
+  it('lets read-only standalone users explicitly load the rest of a filtered page', () => {
+    scrollHeight = 2_000;
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseDatabaseSearch.mockReturnValue({ query: 'matching rows', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(rows.slice(0, 80));
+
+    render(<Gallery />);
+
+    expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
+    expect(screen.getByRole('button', { name: /grid.row.loadMore/ }).textContent).toContain('(30)');
+
+    fireEvent.click(screen.getByRole('button', { name: /grid.row.loadMore/ }));
+
+    expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(80);
+    expect(screen.getByTestId('mock-gallery-card-row-79')).toBeTruthy();
+    expect(screen.queryByTestId('mock-gallery-card-row-80')).toBeNull();
+    expect(screen.queryByTestId('gallery-load-more')).toBeNull();
+  });
+
   it('loads the next search page when scrolling an overflowing standalone gallery', () => {
     scrollHeight = 2_000;
     mockUseDatabaseSearch.mockReturnValue({ query: 'row', setQuery: jest.fn() });

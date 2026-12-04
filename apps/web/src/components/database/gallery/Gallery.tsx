@@ -362,7 +362,7 @@ export function Gallery() {
       ))}
 
       {!readOnly ? <GalleryNewRow cardSize={settings.cardSize} /> : null}
-      {remainingRowCount > 0 && isDocumentBlock ? (
+      {remainingRowCount > 0 ? (
         <GalleryLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
       ) : null}
     </div>
