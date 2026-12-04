@@ -17,6 +17,7 @@ on:
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
       - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
       - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
       - 'apps/web/src/components/database/components/filters/advanced/**'
@@ -71,6 +72,7 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
+          src/components/database/components/grid/grid-cell/__tests__/GridSubItemLeading.test.tsx
           src/application/database-yjs/__tests__/advanced-filter-move.test.ts
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts

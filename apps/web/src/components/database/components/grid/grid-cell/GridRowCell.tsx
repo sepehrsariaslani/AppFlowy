@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 
 import { FieldType, useFieldWrap, useIsRowLoaded, useReadOnly } from '@/application/database-yjs';
 import { CellProps, Cell as CellType } from '@/application/database-yjs/cell.type';
 import { useFieldSelector } from '@/application/database-yjs/selector';
 import { FieldId, YjsDatabaseKey } from '@/application/types';
-import { ReactComponent as ChevronRightIcon } from '@/assets/icons/alt_arrow_right.svg';
 import { GridRowContext, GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { Cell, CellValue } from '@/components/database/components/cell';
 import { PrimaryCell } from '@/components/database/components/cell/primary';
 import { useGridInteractionActions, useIsGridCellActive } from '@/components/database/grid/useGridContext';
 import { isFieldEditingDisabled } from '@/components/database/utils/field-editing';
 import { cn } from '@/lib/utils';
+
+import { GridSubItemLeading } from './GridSubItemLeading';
 
 export interface GridCellProps {
   rowId: string;
@@ -23,7 +23,6 @@ export interface GridCellProps {
 
 export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const { t } = useTranslation();
   const subItem = React.useContext(GridRowContext)?.subItem;
   const toggleSubItem = React.useContext(GridSubItemToggleContext);
   const { field } = useFieldSelector(fieldId);
@@ -143,31 +142,7 @@ export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
       data-testid={`grid-cell-${rowId}-${fieldId}`}
       className={cn('grid-cell flex h-full w-full items-start overflow-hidden px-2 text-sm', paddingVertical)}
     >
-      {isPrimary && subItem && (subItem.depth > 0 || subItem.childCount > 0) && (
-        <span
-          className='flex shrink-0 items-center'
-          style={{ marginInlineStart: Math.min(subItem.depth, 8) * 12 }}
-        >
-          {subItem.childCount > 0 && toggleSubItem && (
-            <button
-              type='button'
-              className='inline-flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-              aria-expanded={subItem.expanded}
-              aria-label={t(subItem.expanded ? 'nativeSubItems.collapse' : 'nativeSubItems.expand')}
-              data-testid={`grid-sub-items-toggle-${rowId}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                toggleSubItem(rowId);
-              }}
-            >
-              <ChevronRightIcon
-                aria-hidden='true'
-                className={cn('size-4', subItem.expanded ? 'rotate-90' : 'rtl:rotate-180')}
-              />
-            </button>
-          )}
-        </span>
-      )}
+      {isPrimary && subItem && <GridSubItemLeading rowId={rowId} {...subItem} onToggle={toggleSubItem} />}
       {/* Only Rollup and Formula cells run the rollup and formula hooks (W17). */}
       <CellValue rowId={rowId} fieldId={fieldId} fieldType={fieldType as FieldType}>
         {renderCell}
