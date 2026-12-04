@@ -3,7 +3,9 @@ import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hi
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldType, Row, useDatabaseContext, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
+import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import type { GalleryCardSize, YDoc } from '@/application/types';
@@ -28,6 +30,7 @@ import { GalleryDeleteGroupConfirm } from './GalleryDeleteGroupConfirm';
 import { GalleryGroupFooter, GalleryGroupNewPageTile } from './GalleryGroupFooter';
 import { GalleryNewGroup } from './GalleryNewGroup';
 import GalleryNewRow from './GalleryNewRow';
+import { GallerySubgroupCards, readGallerySubgroupField } from './GallerySubgroupCards';
 import { GallerySortSubscription } from './GallerySortState';
 import { useGalleryFields } from './useGalleryFields';
 import { useGalleryView } from './GalleryViewContext';
@@ -172,7 +175,15 @@ export function Gallery() {
   }, [grouping.isGrouped, grouping.ready, matchingRows, visibleGroups]);
 
   usePublishRowOrders(navigationRows, true, { layout: 'gallery', query });
-  const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { extra } = useNativeViewExtra(grouping.isGrouped && dataSource?.type !== 'history');
+  const subgroup = readNativeSubgroupSettings(extra);
+  const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
+  const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
+  const subgroupModel = useMemo(() => {
+    void subgroupFieldVersion;
+    return readGallerySubgroupField(subgroupFieldId ? subgroupField : undefined);
+  }, [subgroupFieldId, subgroupField, subgroupFieldVersion]);
   const reorderRow = useReorderRowDispatch();
   const paginationScope = JSON.stringify([activeViewId, grouping.groupId, isDocumentBlock, query]);
   const [pagination, setPagination] = useState({
@@ -381,7 +392,22 @@ export function Gallery() {
         const rows = group.collapsed ? [] : group.rows.slice(0, limit);
         const remaining = group.rows.length - rows.length;
         // Figma puts "New page" in the last row's free slot and falls back to the footer when the row is full.
-        const showNewPageTile = !readOnly && remaining === 0 && rows.length % columnCount !== 0;
+        const showNewPageTile = !subgroupModel && !readOnly && remaining === 0 && rows.length % columnCount !== 0;
+        const gridStyle = { gap: GALLERY_GRID_GAP, gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` };
+        const renderCards = (sectionRows: Row[], sectionId = '') => sectionRows.map((row) => (
+          <GalleryCard
+            key={row.id}
+            rowId={row.id}
+            occurrenceId={sectionId ? JSON.stringify([group.id, sectionId, row.id]) : `${group.id}-${row.id}`}
+            fields={fields}
+            cardSize={settings.cardSize}
+            compactMode={compactMode}
+            cardPreview={settings.cardPreview}
+            coverFieldId={settings.coverFieldId}
+            fitImage={settings.fitImage}
+            reorderable={false}
+          />
+        ));
 
         return (
           <section key={group.id} className='mb-5' data-testid={`gallery-group-${group.id}`}>
@@ -402,20 +428,20 @@ export function Gallery() {
                   className='mt-2 grid items-stretch'
                   style={{ gap: GALLERY_GRID_GAP, gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }}
                 >
-                  {rows.map((row) => (
-                    <GalleryCard
-                      key={row.id}
-                      rowId={row.id}
-                      occurrenceId={`${group.id}-${row.id}`}
-                      fields={fields}
-                      cardSize={settings.cardSize}
-                      compactMode={compactMode}
-                      cardPreview={settings.cardPreview}
-                      coverFieldId={settings.coverFieldId}
-                      fitImage={settings.fitImage}
-                      reorderable={false}
-                    />
-                  ))}
+                  {subgroupModel && subgroupFieldId ? (
+                    <div className='col-span-full'>
+                      <GallerySubgroupCards
+                        key={subgroupFieldId}
+                        field={subgroupModel}
+                        fieldId={subgroupFieldId}
+                        hideEmpty={Boolean(subgroup?.hideEmpty && remaining === 0)}
+                        renderCards={(sectionRows, sectionId) => (
+                          <div className='grid items-stretch' style={gridStyle}>{renderCards(sectionRows, sectionId)}</div>
+                        )}
+                        rows={rows}
+                      />
+                    </div>
+                  ) : renderCards(rows)}
                   {showNewPageTile ? (
                     <GalleryGroupNewPageTile cardSize={settings.cardSize} fieldId={grouping.fieldId} groupId={group.id} />
                   ) : null}

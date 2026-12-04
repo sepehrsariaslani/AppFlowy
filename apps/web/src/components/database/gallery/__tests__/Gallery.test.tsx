@@ -1,15 +1,19 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as Y from 'yjs';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import {
   useDatabaseContext,
   useDatabaseGroupFieldIdSelector,
   useFieldsSelector,
+  useFieldSelector,
   useGalleryLayoutSettings,
   useReadOnly,
   useRowOrdersSelector,
 } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import { GalleryCardPreview, GalleryCardSize } from '@/application/types';
+import { GalleryCardPreview, GalleryCardSize, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
 
@@ -30,10 +34,12 @@ jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: jest.fn(),
   useDatabaseGroupFieldIdSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
+  useFieldSelector: jest.fn(),
   useGalleryLayoutSettings: jest.fn(),
   useReadOnly: jest.fn(),
   useRowOrdersSelector: jest.fn(),
 }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useReorderRowDispatch: () => jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
@@ -123,6 +129,8 @@ describe('Gallery pagination lifecycle', () => {
   beforeEach(() => {
     resizeObserverRecords = [];
     scrollHeight = 500;
+    jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery', extra: null });
+    jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     originalResizeObserver = globalThis.ResizeObserver;
     clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
     clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -378,6 +386,42 @@ describe('Gallery pagination lifecycle', () => {
       },
     });
   }
+
+  it('groups visible cards by checkbox values without dropping an unloaded row', () => {
+    const fieldDoc = new Y.Doc();
+    const rowDoc = new Y.Doc() as YDoc;
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const checkbox = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('complete', checkbox);
+    checkbox.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+    checkbox.set(YjsDatabaseKey.data, 'Yes');
+
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 2) }]);
+    mockUseDatabaseContext.mockReturnValue({
+      activeViewId: 'gallery-view',
+      rowMap: { 'task-0': rowDoc },
+    } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-view', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+
+    const { unmount } = render(<Gallery />);
+
+    expect(within(screen.getByTestId('gallery-subgroup-checked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+    expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-1')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
+
+    unmount();
+    rowDoc.destroy();
+    fieldDoc.destroy();
+  });
 
   it('pages each group on its own so Load more grows the group it was clicked in', () => {
     mockGroupedView([

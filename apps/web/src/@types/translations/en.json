@@ -4409,6 +4409,7 @@
   "gallery": {
     "menuName": "Gallery",
     "empty": "No pages in this gallery.",
+    "subgroups": { "checked": "Checked", "unchecked": "Unchecked", "empty": "Empty", "unknown": "Value unavailable" },
     "noGroupsForField": "No groups for {{field}}",
     "noGroupsHint": "Try selecting a different field to group by.",
     "newPage": "New page",
