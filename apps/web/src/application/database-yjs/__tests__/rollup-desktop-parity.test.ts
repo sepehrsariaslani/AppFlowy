@@ -9,6 +9,7 @@ import { parseYDatabaseDateTimeCellToCell } from '@/application/database-yjs/cel
 import { TextFilterCondition, parseSelectOptionTypeOptions } from '@/application/database-yjs/fields';
 import { evaluateFormulaExpression } from '@/application/database-yjs/fields/formula/evaluate';
 import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
+import { DateFilterCondition } from '@/application/database-yjs/fields/date/date.type';
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
 import { filterBy } from '@/application/database-yjs/filter';
 import { evaluateRollupCell, readRollupCellSync } from '@/application/database-yjs/rollup/cache';
@@ -135,7 +136,7 @@ function addRelatedRow(
   return rowId;
 }
 
-function createFilters(fieldId: string, condition: TextFilterCondition, content = ''): YDatabaseFilters {
+function createFilters(fieldId: string, condition: number, content = ''): YDatabaseFilters {
   const filtersDoc = new Y.Doc();
   const filters = new Y.Array() as YDatabaseFilters;
   filtersDoc.getMap('root').set('filters', filters);
@@ -467,7 +468,7 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(sorted.map((row) => row.id)).toEqual([baseRow2, baseRow1]);
   });
 
-  it('sorts Rollup date ranges by start, keeps ties stable, and follows native empty ordering', async () => {
+  it('sorts and filters legacy calculated Rollup date ranges by their typed endpoints', async () => {
     const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'sort-date-range' });
     const early = fixture.baseRows[0].id as RowId;
     const late = fixture.baseRows[1].id as RowId;
@@ -499,6 +500,8 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
       calculationType: CalculationType.DateRange,
       showAs: RollupDisplayMode.Calculated,
     });
+    // Installed data can omit show_as for a calculated Rollup.
+    rollupField.get(YjsDatabaseKey.type_option)?.get(String(FieldType.Rollup))?.delete(YjsDatabaseKey.show_as);
     const context = (rowId: RowId): RollupContext => ({
       baseDoc: fixture.baseDoc,
       database: fixture.baseDatabase,
@@ -523,6 +526,17 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(read(late).rawDate).toMatchObject({ data: '86400' });
     expect(sort(SortCondition.Ascending)).toEqual([empty, tied, early, late]);
     expect(sort(SortCondition.Descending)).toEqual([late, tied, early, empty]);
+
+    const filterDates = (condition: DateFilterCondition, timestamp?: number) => {
+      const filters = createFilters(fieldId, condition, timestamp === undefined ? '' : JSON.stringify({ timestamp }));
+
+      filters.get(0).set(YjsDatabaseKey.rollup_target_type, FieldType.DateTime);
+      return filterBy(rows, filters, fixture.baseFields, rowMetas, { getRollupCellValue: read }).map(({ id }) => id);
+    };
+
+    expect(filterDates(DateFilterCondition.DateStartsOn, 0)).toEqual([tied, early]);
+    expect(filterDates(DateFilterCondition.DateEndsOn, 86400)).toEqual([tied]);
+    expect(filterDates(DateFilterCondition.DateEndIsEmpty)).toEqual([empty]);
   });
 
   it('handles original vs unique list rollups', async () => {
