@@ -1,0 +1,72 @@
+export const SPRINT_METADATA_KEY = 'databaseSprintsV1';
+
+export type NativeSprintPhase = 'planned' | 'active' | 'closed';
+export type NativeSprint = {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+  phase: NativeSprintPhase;
+};
+export type NativeSprintPlan = {
+  sprints: ReadonlyMap<string, NativeSprint>;
+  assignments: ReadonlyMap<string, string>;
+};
+
+function isRecord(input: unknown): input is Record<string, unknown> {
+  return typeof input === 'object' && input !== null && !Array.isArray(input);
+}
+
+export function sprintDay(value: unknown): Date | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const day = new Date(value + 'T00:00:00.000Z');
+
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value ? day : null;
+}
+
+/** Read the installed client's versioned sprint assignments without exposing other rows. */
+export function readNativeSprintPlan(extra: unknown): NativeSprintPlan | null {
+  if (!isRecord(extra)) return null;
+  const plan = extra[SPRINT_METADATA_KEY];
+
+  if (!isRecord(plan) || plan.version !== 1 || !Array.isArray(plan.sprints) || !isRecord(plan.assignments) ||
+    (plan.doneField != null && (typeof plan.doneField !== 'string' || !plan.doneField))) return null;
+  const sprints = new Map<string, NativeSprint>();
+  let active = false;
+
+  for (const raw of plan.sprints) {
+    if (!isRecord(raw)) return null;
+    const { id, name, start, end, phase, closedTotal, closedDone, closedCompletion } = raw;
+
+    if (typeof id !== 'string' || !id || sprints.has(id) || typeof name !== 'string' || !name.trim() ||
+      typeof start !== 'string' || typeof end !== 'string' || !sprintDay(start) || !sprintDay(end) || start > end ||
+      (phase !== 'planned' && phase !== 'active' && phase !== 'closed')) return null;
+    if (closedCompletion != null && (!isRecord(closedCompletion) ||
+      Object.values(closedCompletion).some((value) => typeof value !== 'boolean'))) return null;
+    if (phase === 'closed') {
+      if (typeof closedTotal !== 'number' || typeof closedDone !== 'number' ||
+        !Number.isSafeInteger(closedTotal) || !Number.isSafeInteger(closedDone) || closedDone < 0 ||
+        closedTotal < closedDone) return null;
+    } else if (closedTotal != null || closedDone != null) return null;
+    if (phase === 'active') {
+      if (active) return null;
+      active = true;
+    }
+    sprints.set(id, { id, name, start, end, phase });
+  }
+
+  const assignments = new Map<string, string>();
+
+  for (const [rowId, sprintId] of Object.entries(plan.assignments)) {
+    if (!rowId || typeof sprintId !== 'string' || !sprints.has(sprintId)) return null;
+    assignments.set(rowId, sprintId);
+  }
+  return { sprints, assignments };
+}
+
+export function visibleRowSprint(plan: NativeSprintPlan | null, rowId: string, visibleIds: ReadonlySet<string>) {
+  if (!plan || !visibleIds.has(rowId)) return null;
+  const assigned = plan.assignments.get(rowId);
+
+  return assigned ? plan.sprints.get(assigned) ?? null : null;
+}

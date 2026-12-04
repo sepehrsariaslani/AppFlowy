@@ -22,6 +22,8 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
       - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
       - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -66,4 +68,5 @@ jobs:
           src/application/database-yjs/__tests__/advanced-filter-move.test.ts
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
+          src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx

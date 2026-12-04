@@ -1,0 +1,32 @@
+import { readNativeSprintPlan, sprintDay, visibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
+
+const sprint = { id: 's1', name: 'Release', start: '2026-12-01', end: '2026-12-07', phase: 'active' };
+function metadata(sprints: unknown[], assignments: Record<string, unknown>) {
+  return { databaseSprintsV1: { version: 1, sprints, assignments, doneField: 'done' } };
+}
+
+describe('installed sprint assignments in Web', () => {
+  it('shows only the visible row’s assigned sprint and does not expose unfiltered totals', () => {
+    const plan = readNativeSprintPlan(metadata([
+      { ...sprint, phase: 'closed', closedTotal: 3, closedDone: 2, closedCompletion: { private: true } },
+    ], { open: 's1', private: 's1' }));
+    const visible = new Set(['open']);
+
+    expect(visibleRowSprint(plan, 'open', visible)).toEqual({ ...sprint, phase: 'closed' });
+    expect(visibleRowSprint(plan, 'private', visible)).toBeNull();
+  });
+
+  it('rejects invalid days without silently projecting to a different date', () => {
+    expect(sprintDay('2026-02-30')).toBeNull();
+    expect(sprintDay('2024-02-29')?.toISOString()).toBe('2024-02-29T00:00:00.000Z');
+  });
+
+  it('rejects incompatible plans and leaves unassigned tasks without a sprint', () => {
+    expect(readNativeSprintPlan(metadata([sprint, { ...sprint, id: 's2' }], {}))).toBeNull();
+    expect(readNativeSprintPlan(metadata([sprint], { orphan: 'unknown' }))).toBeNull();
+    expect(readNativeSprintPlan(metadata([{ ...sprint, phase: 'closed' }], {}))).toBeNull();
+    const plan = readNativeSprintPlan(metadata([sprint], {}));
+
+    expect(visibleRowSprint(plan, 'open', new Set(['open']))).toBeNull();
+  });
+});

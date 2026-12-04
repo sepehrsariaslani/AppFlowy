@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeTaskDependencies, visibleTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
+import { readNativeSprintPlan, sprintDay, visibleRowSprint, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
 import { usePublishedRowOrders } from '@/application/database-yjs/row-orders-store';
 
 const PAGE_SIZE = 20;
@@ -47,7 +48,32 @@ function Links({ label, rowIds, onOpen }: { label: string; rowIds: string[]; onO
   );
 }
 
-/** Only show links in the currently mounted, authorized row result. */
+function RowSprint({ sprint }: { sprint: NativeSprint }) {
+  const { t, i18n } = useTranslation();
+  const locale = (i18n?.resolvedLanguage ?? i18n?.language ?? 'en').startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en';
+  const formatter = useMemo(() => new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium', timeZone: 'UTC',
+  }), [locale]);
+  const start = sprintDay(sprint.start);
+  const end = sprintDay(sprint.end);
+
+  return (
+    <div className='flex flex-wrap items-center gap-2 text-sm'>
+      <h4 className='font-medium text-text-secondary'>{t('nativeSprint.label')}</h4>
+      <span className='rounded border border-border-primary px-2 py-1'>{sprint.name}</span>
+      <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+      {start && end && (
+        <span className='text-text-secondary'>
+          <time dateTime={sprint.start}>{formatter.format(start)}</time>
+          {' – '}
+          <time dateTime={sprint.end}>{formatter.format(end)}</time>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Only show links and sprint assignments in the mounted, authorized row result. */
 export function DatabaseRowDependencies({ rowId }: { rowId: string }) {
   const { t } = useTranslation();
   const { dataSource, isDashboardWidget, templateEditingRowId, navigateToRow } = useDatabaseContext();
@@ -60,13 +86,17 @@ export function DatabaseRowDependencies({ rowId }: { rowId: string }) {
   const graph = useMemo(() => readNativeTaskDependencies(extra), [extra]);
   const { before, after } = useMemo(() => visibleTaskDependencies(graph, rowId, visibleIds), [graph, rowId, visibleIds]);
 
-  if (!enabled || (!before.length && !after.length)) return null;
+  const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
+  const sprint = useMemo(() => visibleRowSprint(plan, rowId, visibleIds), [plan, rowId, visibleIds]);
+
+  if (!enabled || (!before.length && !after.length && !sprint)) return null;
   const open = (id: string) => {
     if (visibleIds.has(id)) navigateToRow?.(id);
   };
 
   return (
-    <section aria-label={t('nativeTaskDependencies.title')} className='mb-2 flex flex-col gap-2 px-2 py-1'>
+    <section aria-label={t(sprint ? 'nativeSprint.project' : 'nativeTaskDependencies.title')} className='mb-2 flex flex-col gap-2 px-2 py-1'>
+      {sprint && <RowSprint sprint={sprint} />}
       <Links key={`${scope}:${rowId}:before`} label={t('nativeTaskDependencies.before')} rowIds={before} onOpen={open} />
       <Links key={`${scope}:${rowId}:after`} label={t('nativeTaskDependencies.after')} rowIds={after} onOpen={open} />
     </section>
