@@ -184,6 +184,70 @@ describe('GridProvider interaction isolation', () => {
     expect(updatePage).not.toHaveBeenCalled();
   });
 
+  it('folds one grouped branch without hiding the same sub-item in another group', async () => {
+    const loadViewMeta = jest.fn().mockResolvedValue({
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View);
+    const updatePage = jest.fn();
+    const database = { ...createContextValue(), loadViewMeta, updatePage };
+    const rows = [{ id: 'parent', height: 36 }, { id: 'child', height: 36 }];
+    const grouped: GridGrouping = {
+      ...grouping,
+      groupId: 'status',
+      isGrouped: true,
+      rowOrders: rows,
+      visibleGroups: ['alpha', 'beta'].map((id) => ({
+        id, label: id, rows, isDefault: false, visible: true, hidden: false,
+        automaticallyHidden: false, collapsed: false,
+      })),
+    };
+
+    function Probe() {
+      const { rows: stream } = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+      const { setActiveCell } = useGridInteractionActions();
+      const alphaActive = useIsGridCellActive('group:alpha:row:child', 'name');
+
+      return (
+        <>
+          <output data-testid='grouped-tree'>
+            {stream.filter((row) => row.type === RenderRowType.Row && row.rowId === 'child').map((row) => row.groupId).join(',')}
+          </output>
+          <button type='button' disabled={!toggle} onClick={() => toggle?.('parent', 'alpha')}>Toggle alpha</button>
+          <button type='button' onClick={() =>
+            setActiveCell({ rowId: 'child', rowKey: 'group:alpha:row:child', fieldId: 'name' })
+          }>Select alpha child</button>
+          <output data-testid='alpha-selection'>{String(alphaActive)}</output>
+        </>
+      );
+    }
+
+    render(
+      <DatabaseContext.Provider value={database}>
+        <GridProvider grouping={grouped}><Probe /></GridProvider>
+      </DatabaseContext.Provider>
+    );
+
+    const button = screen.getByRole('button', { name: 'Toggle alpha' }) as HTMLButtonElement;
+
+    await waitFor(() => expect(button.disabled).toBe(false));
+    const children = () => screen.getByTestId('grouped-tree').textContent;
+
+    expect(children()).toBe('alpha,beta');
+    const selected = () => screen.getByTestId('alpha-selection').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select alpha child' }));
+    expect(selected()).toBe('true');
+    fireEvent.click(button);
+    expect(children()).toBe('beta');
+    expect(selected()).toBe('false');
+    fireEvent.click(button);
+    expect(children()).toBe('alpha,beta');
+    expect(updatePage).not.toHaveBeenCalled();
+  });
+
   it('notifies only the interaction channel that changed', () => {
     const store = createGridInteractionStore();
     const activeCellListener = jest.fn();

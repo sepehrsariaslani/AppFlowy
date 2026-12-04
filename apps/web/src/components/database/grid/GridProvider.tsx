@@ -105,7 +105,10 @@ function GridProviderContent({
   }, []);
   const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource } = useDatabaseContext();
   const searching = useDatabaseSearchQuery() !== '';
-  const subItems = useNativeGridSubItems(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
+  const subItems = useNativeGridSubItems(
+    !isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history',
+    grouping.isGrouped ? grouping.groupId : undefined
+  );
   const projectedSubItems = useMemo(() => {
     if (hydrating || !subItems) return undefined;
 
@@ -139,17 +142,17 @@ function GridProviderContent({
   // The installed Grid drops selection for descendants hidden by folding.
   // Do this after the row projection commits, not from inside a state updater.
   useLayoutEffect(() => {
-    if (!projectedSubItems || grouping.isGrouped) return;
+    if (!projectedSubItems) return;
     const active = interactionStore.getActiveCell();
     const hovered = interactionStore.getHoverRowKey();
 
-    if (active && !initialRows.some((row) => row.type === RenderRowType.Row && row.rowId === active.rowId)) {
+    if (active && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === active.rowKey)) {
       interactionStore.setActiveCell(undefined);
     }
     if (hovered && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === hovered)) {
       interactionStore.setHoverRowKey(undefined);
     }
-  }, [grouping.isGrouped, initialRows, interactionStore, projectedSubItems]);
+  }, [initialRows, interactionStore, projectedSubItems]);
   const [optimisticRows, setOptimisticRows] = useState<{ base: RenderRow[]; value: RenderRow[] } | null>(null);
   const rows = grouping.isGrouped || projectedSubItems || optimisticRows?.base !== initialRows
     ? initialRows
@@ -280,7 +283,7 @@ function GridProviderContent({
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              <GridSubItemToggleContext.Provider value={grouping.isGrouped || searching || !projectedSubItems ? undefined : subItems?.toggle}>
+              <GridSubItemToggleContext.Provider value={searching || !projectedSubItems ? undefined : subItems?.toggle}>
                 {children}
               </GridSubItemToggleContext.Provider>
             </div>

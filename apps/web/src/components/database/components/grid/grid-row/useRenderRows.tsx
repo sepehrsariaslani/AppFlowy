@@ -57,7 +57,11 @@ export function useRenderRows(
     visibleRowLimit?: number;
     grouping?: GridGrouping;
     hydrating?: RowOrdersHydration;
-    subItems?: { tree: NativeSubItemTree; collapsed: ReadonlySet<string> };
+    subItems?: {
+      tree: NativeSubItemTree;
+      collapsed: ReadonlySet<string>;
+      groupCollapsed?: ReadonlyMap<string, ReadonlySet<string>>;
+    };
   }
 ) {
   const readOnly = useReadOnly();
@@ -95,16 +99,17 @@ export function useRenderRows(
       const groupedRows = grouping.visibleGroups.flatMap((group): RenderRow[] => {
         // Project each group independently: MultiSelect can repeat a row, and
         // a parent from another group must never pull a row out of this one.
+        const folded = subItems?.groupCollapsed?.get(group.id) ?? EXPANDED_GROUP_SUB_ITEMS;
         const entries = group.collapsed || !subItems || hydrating
           ? undefined
-          : projectNativeSubItems(group.rows.map(({ id }) => id), subItems.tree, EXPANDED_GROUP_SUB_ITEMS);
+          : projectNativeSubItems(group.rows.map(({ id }) => id), subItems.tree, folded);
         const visibleRows = group.collapsed
           ? []
           : (entries ?? group.rows).slice(0, visibleRowsRemaining);
 
         if (!group.collapsed) {
           visibleRowsRemaining -= visibleRows.length;
-          hiddenRowCount += group.rows.length - visibleRows.length;
+          hiddenRowCount += (entries?.length ?? group.rows.length) - visibleRows.length;
         }
 
         return [
@@ -134,7 +139,7 @@ export function useRenderRows(
                 groupId: group.id,
                 groupFieldId: grouping.fieldId,
                 ...('depth' in row && {
-                  subItem: { depth: row.depth, childCount: row.childCount, expanded: true },
+                  subItem: { depth: row.depth, childCount: row.childCount, expanded: !folded.has(row.id) },
                 }),
               }))
             : []),

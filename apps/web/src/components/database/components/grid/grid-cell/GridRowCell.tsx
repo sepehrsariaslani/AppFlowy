@@ -23,8 +23,11 @@ export interface GridCellProps {
 
 export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const subItem = React.useContext(GridRowContext)?.subItem;
-  const toggleSubItem = React.useContext(GridSubItemToggleContext);
+  const rowContext = React.useContext(GridRowContext);
+  const subItem = rowContext?.subItem;
+  const groupId = rowContext?.groupId;
+  const toggle = React.useContext(GridSubItemToggleContext);
+  const toggleSubItem = useMemo(() => toggle && ((id: string) => toggle(id, groupId)), [groupId, toggle]);
   const { field } = useFieldSelector(fieldId);
   const fieldType = Number(field?.get(YjsDatabaseKey.type));
   const readOnly = useReadOnly();

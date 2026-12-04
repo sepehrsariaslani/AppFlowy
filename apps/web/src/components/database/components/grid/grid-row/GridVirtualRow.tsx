@@ -80,7 +80,10 @@ function GridVirtualRow({
   const isRegularRow = rowType === RenderRowType.Row;
   // Header cells read this context: a new value on each render of the row
   // would re-render every header cell, with its field menu and dialogs.
-  const rowContextValue = useMemo(() => ({ isSticky, subItem: rowData.subItem }), [isSticky, rowData.subItem]);
+  const rowContextValue = useMemo(
+    () => ({ isSticky, subItem: rowData.subItem, groupId: rowData.groupId }),
+    [isSticky, rowData.groupId, rowData.subItem]
+  );
 
   useEffect(() => {
     const element = innerRef.current;
