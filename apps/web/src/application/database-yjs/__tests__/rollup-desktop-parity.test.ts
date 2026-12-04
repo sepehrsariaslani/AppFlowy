@@ -9,7 +9,7 @@ import { parseYDatabaseDateTimeCellToCell } from '@/application/database-yjs/cel
 import { TextFilterCondition, parseSelectOptionTypeOptions } from '@/application/database-yjs/fields';
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
 import { filterBy } from '@/application/database-yjs/filter';
-import { readRollupCellSync } from '@/application/database-yjs/rollup/cache';
+import { evaluateRollupCell, readRollupCellSync } from '@/application/database-yjs/rollup/cache';
 import { sortBy } from '@/application/database-yjs/sort';
 import { createRollupField } from '@/application/database-yjs/fields/rollup/utils';
 import {
@@ -1004,6 +1004,62 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(earliestValue.value).toBe(expectedEarliest);
     expect(latestValue.value).toBe(expectedLatest);
     expect(rangeValue.value).toBe('2 days');
+  });
+
+  it('keeps equal typed endpoints when exactly one related row has a date', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'singleton-date-range' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'singleton-date-range-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.DateTime, 'singleton-date-range-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.DateRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    const firstDoc = fixture.relatedFixture.rowMetas[first];
+
+    setCellValue(firstDoc, targetFieldId, FieldType.DateTime, '0');
+    const input = getRowFromDoc(firstDoc).get(YjsDatabaseKey.cells).get(targetFieldId) as YDatabaseCell;
+
+    input.set(YjsDatabaseKey.include_time, true);
+    const read = () => evaluateRollupCell({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+    const singleton = await read();
+
+    expect(singleton.value).toBe(getDateCellStr({
+      cell: parseYDatabaseDateTimeCellToCell(input),
+      field: fixture.relatedFixture.fields.get(targetFieldId) as YDatabaseField,
+    }));
+    expect(singleton.rawDate).toMatchObject({
+      data: '0', endTimestamp: '0', isRange: true, includeTime: true,
+    });
+
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '172800');
+    const multiple = await read();
+
+    expect(multiple.value).toBe('2 days');
+    expect(multiple.rawDate).toMatchObject({ data: '0', endTimestamp: '172800', isRange: true });
+
+    setCellValue(firstDoc, targetFieldId, FieldType.DateTime, '');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '');
+    const empty = await read();
+
+    expect(empty.value).toBe('');
+    expect(empty.rawDate).toBeUndefined();
   });
 
   it('calculates checked/unchecked counts and percents', async () => {

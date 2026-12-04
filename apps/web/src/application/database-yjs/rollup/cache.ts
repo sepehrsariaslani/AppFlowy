@@ -405,7 +405,7 @@ function normalizeTimestamp(value: unknown): number | null {
   if (typeof value === 'string' && !value.trim()) return null;
   const raw = typeof value === 'number' ? value : Number(value);
 
-  if (Number.isNaN(raw)) return null;
+  if (!Number.isFinite(raw)) return null;
   const abs = Math.abs(raw);
 
   if (abs >= 1_000_000_000_000) {
@@ -918,17 +918,28 @@ async function computeRollupCellValue(
       }
 
       case CalculationType.DateRange: {
-        if (timestampValues.length < 2) return { value: '' };
-        const min = Math.min(...timestampValues);
-        const max = Math.max(...timestampValues);
+        if (!timestampValues.length) return { value: '' };
+        let min = timestampValues[0];
+        let max = min;
+
+        for (const timestamp of timestampValues) {
+          min = Math.min(min, timestamp);
+          max = Math.max(max, timestamp);
+        }
+        const startIncludesTime = datesByTimestamp.get(min)?.includeTime;
+        const endIncludesTime = datesByTimestamp.get(max)?.includeTime;
 
         return {
-          value: formatDuration(max - min),
+          // With one valid related date the installed client still yields a
+          // range with equal endpoints. Leave multi-date duration labels alone.
+          value: timestampValues.length === 1
+            ? formatDateValue(targetField, min, startIncludesTime)
+            : formatDuration(max - min),
           rawDate: {
             data: String(min),
             endTimestamp: String(max),
             isRange: true,
-            includeTime: Boolean(datesByTimestamp.get(min)?.includeTime || datesByTimestamp.get(max)?.includeTime),
+            includeTime: Boolean(startIncludesTime || endIncludesTime),
             fieldType: FieldType.DateTime,
             createdAt: 0,
             lastModified: 0,
