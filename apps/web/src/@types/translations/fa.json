@@ -4,7 +4,7 @@
   "nativeSprint": {"project":"اطلاعات پروژه","label":"اسپرینت","phase":{"planned":"برنامه‌ریزی‌شده","active":"فعال","closed":"بسته‌شده"}},
   "nativeTaskDependencies": {"title":"وابستگی‌های تسک","before":"پیش‌نیازها","after":"تسک‌های وابسته","untitled":"تسک بی‌نام","loading":"در حال بارگذاری تسک","more":"نمایش وابستگی‌های بیشتر"},
   "advancedFilterStructure": {"title":"جابه‌جایی شرط‌ها و گروه‌ها","root":"گروه اصلی","group":"گروه {{number}} · {{operator}}","unnamed":"ویژگی بی‌نام","destination":"گروه مقصد برای {{name}}","up":"بردن {{name}} به بالا","down":"بردن {{name}} به پایین","changed":"ساختار فیلتر تغییر کرده؛ دوباره تلاش کنید."},
-  "nativeSubItems": { "expand": "باز کردن زیرتسک‌ها", "collapse": "جمع کردن زیرتسک‌ها" },
+  "nativeSubItems": { "expand": "باز کردن زیرتسک‌ها", "collapse": "جمع کردن زیرتسک‌ها", "parent": "تسک والد", "children": "زیرتسک‌ها" },
   "showPassword": "نمایش رمز عبور",
   "hidePassword": "پنهان کردن رمز عبور",
   "appName": "AppFlowy",

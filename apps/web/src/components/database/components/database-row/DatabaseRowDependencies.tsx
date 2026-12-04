@@ -5,6 +5,7 @@ import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId 
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeTaskDependencies, visibleTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 import { readNativeSprintPlan, sprintDay, visibleRowSprint, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
+import { readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import { usePublishedRowOrders } from '@/application/database-yjs/row-orders-store';
 
 const PAGE_SIZE = 20;
@@ -73,7 +74,7 @@ function RowSprint({ sprint }: { sprint: NativeSprint }) {
   );
 }
 
-/** Only show links and sprint assignments in the mounted, authorized row result. */
+/** Only show project links and sprint assignments in the mounted, authorized row result. */
 export function DatabaseRowDependencies({ rowId }: { rowId: string }) {
   const { t } = useTranslation();
   const { dataSource, isDashboardWidget, templateEditingRowId, navigateToRow } = useDatabaseContext();
@@ -89,14 +90,27 @@ export function DatabaseRowDependencies({ rowId }: { rowId: string }) {
   const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
   const sprint = useMemo(() => visibleRowSprint(plan, rowId, visibleIds), [plan, rowId, visibleIds]);
 
-  if (!enabled || (!before.length && !after.length && !sprint)) return null;
+  const hierarchy = useMemo(() => readNativeSubItems(extra), [extra]);
+  const { parents, children } = useMemo(() => {
+    const parent = hierarchy?.enabled ? hierarchy.parents.get(rowId) : undefined;
+    const parents = parent && visibleIds.has(parent) ? [parent] : [];
+    const children = hierarchy?.enabled && visibleIds.has(rowId)
+      ? [...visibleIds].filter((id) => hierarchy.parents.get(id) === rowId)
+      : [];
+
+    return { parents, children };
+  }, [hierarchy, rowId, visibleIds]);
+
+  if (!enabled || (!before.length && !after.length && !sprint && !parents.length && !children.length)) return null;
   const open = (id: string) => {
     if (visibleIds.has(id)) navigateToRow?.(id);
   };
 
   return (
-    <section aria-label={t(sprint ? 'nativeSprint.project' : 'nativeTaskDependencies.title')} className='mb-2 flex flex-col gap-2 px-2 py-1'>
+    <section aria-label={t(sprint || parents.length || children.length ? 'nativeSprint.project' : 'nativeTaskDependencies.title')} className='mb-2 flex flex-col gap-2 px-2 py-1'>
       {sprint && <RowSprint sprint={sprint} />}
+      <Links key={`${scope}:${rowId}:parent`} label={t('nativeSubItems.parent')} rowIds={parents} onOpen={open} />
+      <Links key={`${scope}:${rowId}:children`} label={t('nativeSubItems.children')} rowIds={children} onOpen={open} />
       <Links key={`${scope}:${rowId}:before`} label={t('nativeTaskDependencies.before')} rowIds={before} onOpen={open} />
       <Links key={`${scope}:${rowId}:after`} label={t('nativeTaskDependencies.after')} rowIds={after} onOpen={open} />
     </section>

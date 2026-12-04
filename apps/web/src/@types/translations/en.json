@@ -4,7 +4,7 @@
   "nativeSprint": {"project":"Project information","label":"Sprint","phase":{"planned":"Planned","active":"Active","closed":"Closed"}},
   "nativeTaskDependencies": {"title":"Task dependencies","before":"Blocked by","after":"Blocking","untitled":"Untitled task","loading":"Loading task","more":"Show more dependencies"},
   "advancedFilterStructure": {"title":"Move conditions and groups","root":"Root group","group":"Group {{number}} · {{operator}}","unnamed":"Untitled property","destination":"Destination group for {{name}}","up":"Move {{name}} up","down":"Move {{name}} down","changed":"The filter structure changed. Try again."},
-  "nativeSubItems": { "expand": "Expand sub-items", "collapse": "Collapse sub-items" },
+  "nativeSubItems": { "expand": "Expand sub-items", "collapse": "Collapse sub-items", "parent": "Parent task", "children": "Subtasks" },
   "showPassword": "show password",
   "hidePassword": "hide password",
   "databaseViewCreation": {
