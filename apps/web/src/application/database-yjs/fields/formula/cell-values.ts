@@ -1,6 +1,6 @@
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
 import { DateTimeCell, FileMediaCellData } from '@/application/database-yjs/cell.type';
-import { FieldType, RollupDisplayMode } from '@/application/database-yjs/database.type';
+import { CalculationType, FieldType, RollupDisplayMode } from '@/application/database-yjs/database.type';
 import { getChecked } from '@/application/database-yjs/fields/checkbox/utils';
 import { parseChecklistFlexible } from '@/application/database-yjs/fields/checklist/parse';
 import { parsePersonTypeOptions } from '@/application/database-yjs/fields/person/parse';
@@ -52,12 +52,23 @@ export function formulaTypeOfFieldType(fieldType: FieldType): FormulaType {
   }
 }
 
-/** How a Rollup reads in a formula: its number, its text, or its list of values. */
+/** A calculated date Rollup exposes typed endpoints, not its display label. */
 function rollupFormulaType(field: YDatabaseField): FormulaType {
-  if (isNumericRollupField(field)) return 'number';
-  const showAs = Number(parseRollupTypeOption(field)?.show_as ?? RollupDisplayMode.Calculated);
+  const options = parseRollupTypeOption(field);
+  const showAs = Number(options?.show_as ?? RollupDisplayMode.Calculated);
 
-  return showAs === RollupDisplayMode.OriginalList || showAs === RollupDisplayMode.UniqueList ? listOf('text') : 'text';
+  if (showAs === RollupDisplayMode.OriginalList || showAs === RollupDisplayMode.UniqueList) return listOf('text');
+  if (showAs === RollupDisplayMode.Calculated) {
+    switch (Number(options?.calculation_type)) {
+      case CalculationType.DateEarliest:
+      case CalculationType.DateLatest:
+      case CalculationType.DateRange:
+        return 'date';
+      default:
+        break;
+    }
+  }
+  return isNumericRollupField(field) ? 'number' : 'text';
 }
 
 /** Static formula type of a `prop()` reference to this field. */
@@ -159,6 +170,7 @@ function rollupValue(
     return raw !== undefined && Number.isFinite(raw) ? num(raw) : EMPTY;
   }
 
+  if (type === 'date') return dateCellToValue(value?.rawDate);
   return value?.value ? text(value.value) : EMPTY;
 }
 

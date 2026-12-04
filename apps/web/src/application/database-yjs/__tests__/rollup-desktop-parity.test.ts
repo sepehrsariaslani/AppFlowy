@@ -7,6 +7,8 @@ jest.mock('@/utils/runtime-config', () => ({
 import { CalculationType, FieldType, FilterType, RollupDisplayMode, SortCondition } from '@/application/database-yjs/database.type';
 import { parseYDatabaseDateTimeCellToCell } from '@/application/database-yjs/cell.parse';
 import { TextFilterCondition, parseSelectOptionTypeOptions } from '@/application/database-yjs/fields';
+import { evaluateFormulaExpression } from '@/application/database-yjs/fields/formula/evaluate';
+import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
 import { filterBy } from '@/application/database-yjs/filter';
 import { evaluateRollupCell, readRollupCellSync } from '@/application/database-yjs/rollup/cache';
@@ -1093,6 +1095,17 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
       createRow: fixture.createRow,
       getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
     });
+    const formulaId = ensureField(fixture.baseFields, FieldType.Formula, 'range-end-formula');
+    const evaluate = (operation: 'dateStart' | 'dateEnd', result: Awaited<ReturnType<typeof read>>) =>
+      evaluateFormulaExpression({
+        expression: `${operation}(prop("${fieldId}"))`,
+        schema: readFormulaSchema(fixture.baseFields),
+        field: fixture.baseFields.get(formulaId) as YDatabaseField,
+        fieldId: formulaId,
+        row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+        rowId,
+        getRollupValue: (id) => (id === fieldId ? result : undefined),
+      });
     const singleton = await read();
 
     expect(singleton.value).toBe(getDateCellStr({
@@ -1102,12 +1115,15 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(singleton.rawDate).toMatchObject({
       data: '0', endTimestamp: '0', isRange: true, includeTime: true,
     });
+    expect(evaluate('dateEnd', singleton)).toMatchObject({ resultType: 'date', rawDate: { start: 0, includeTime: true } });
 
     setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '172800');
     const multiple = await read();
 
     expect(multiple.value).toBe('2 days');
     expect(multiple.rawDate).toMatchObject({ data: '0', endTimestamp: '172800', isRange: true });
+    expect(evaluate('dateStart', multiple)).toMatchObject({ rawDate: { start: 0 } });
+    expect(evaluate('dateEnd', multiple)).toMatchObject({ rawDate: { start: 172800 } });
 
     setCellValue(firstDoc, targetFieldId, FieldType.DateTime, '');
     setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '');
@@ -1115,6 +1131,10 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
 
     expect(empty.value).toBe('');
     expect(empty.rawDate).toBeUndefined();
+    const formulaEmpty = evaluate('dateEnd', empty);
+
+    expect(formulaEmpty.error).toBeUndefined();
+    expect(formulaEmpty.rawDate).toBeUndefined();
   });
 
   it('calculates checked/unchecked counts and percents', async () => {
