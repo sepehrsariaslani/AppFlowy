@@ -70,6 +70,33 @@ describe('native portable row-template files', () => {
     })).toThrow(new PortableTemplateError('unsupported'));
   });
 
+  it('imports native dates using local midnight or the explicit offset, then exports an ISO instant', () => {
+    const fields = [{ id: 'date', name: 'Due', type: FieldType.DateTime }];
+    const data = {
+      ...fixture(),
+      source_view_id: 'view',
+      fields: { date: { name: 'Due', type: FieldType.DateTime } },
+      templates: [
+        { id: 'native-date', name: 'Deadline', description: '', body_markdown: '',
+          values: { date: '2026-12-04' } },
+        { id: 'native-timed-date', name: 'Local deadline', description: '', body_markdown: '',
+          values: { date: '2026-12-04T03:30:00+03:30' } },
+      ],
+    };
+    const [local, offset] = readPortableTemplatePackage(JSON.stringify(data), 'view', fields);
+
+    expect(local.defaultCells.date).toEqual({
+      type: 'date_time', value: Math.trunc(new Date('2026-12-04T00:00:00').getTime() / 1000),
+    });
+    expect(offset.defaultCells.date).toEqual({ type: 'date_time', value: Date.UTC(2026, 11, 4) / 1000 });
+    const exported = writePortableTemplatePackage('view', fields, { ...offset, templateId: 'installed-date' });
+
+    expect(JSON.parse(exported).templates[0].values.date).toBe('2026-12-04T00:00:00.000Z');
+    data.templates[0].values.date = '2026-02-30';
+    expect(() => readPortableTemplatePackage(JSON.stringify(data), 'view', fields))
+      .toThrow(new PortableTemplateError('invalid'));
+  });
+
   it('rejects malformed grouping and foreign option IDs', () => {
     const invalidNumber = fixture();
     const invalidOption = fixture();

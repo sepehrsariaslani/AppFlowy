@@ -110,6 +110,24 @@ function normalizedNumber(value: unknown): string {
   return raw;
 }
 
+function parsePortableDate(value: unknown): number {
+  if (typeof value !== 'string') throw new PortableTemplateError('invalid');
+  const match = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/.exec(value);
+
+  if (!match) throw new PortableTemplateError('invalid');
+  const day = new Date(match[1] + 'T00:00:00.000Z');
+
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== match[1]) {
+    throw new PortableTemplateError('invalid');
+  }
+  // Dart parses both zone-less forms in local time. JS treats the date-only
+  // form as UTC, so make local midnight explicit before converting to seconds.
+  const milliseconds = Date.parse(value.includes('T') ? value : value + 'T00:00:00');
+
+  if (!Number.isFinite(milliseconds)) throw new PortableTemplateError('invalid');
+  return Math.trunc(milliseconds / 1000);
+}
+
 function convertValue(value: unknown, source: PortableField, target: PortableField, sameView: boolean): TemplateCellValue {
   const invalid = () => new PortableTemplateError('invalid');
 
@@ -119,6 +137,8 @@ function convertValue(value: unknown, source: PortableField, target: PortableFie
       return { type: 'text', value: value.trim() };
     case FieldType.Number:
       return { type: 'number', value: normalizedNumber(value) };
+    case FieldType.DateTime:
+      return { type: 'date_time', value: parsePortableDate(value) };
     case FieldType.Checkbox:
       if (typeof value !== 'boolean') throw invalid();
       return { type: 'checkbox', value };
@@ -234,6 +254,15 @@ export function writePortableTemplatePackage(
       case 'checkbox':
         raw = cell.value;
         break;
+      case 'date_time': {
+        const date = new Date(cell.value * 1000);
+
+        if (field.type !== FieldType.DateTime || !Number.isSafeInteger(cell.value) || !Number.isFinite(date.getTime())) {
+          throw new PortableTemplateError('invalid');
+        }
+        raw = date.toISOString();
+        break;
+      }
       case 'select':
         if (field.type === FieldType.SingleSelect && cell.value.length !== 1) throw new PortableTemplateError('invalid');
         raw = field.type === FieldType.SingleSelect ? cell.value[0] : cell.value;
