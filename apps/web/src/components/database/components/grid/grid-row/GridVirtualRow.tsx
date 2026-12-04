@@ -5,7 +5,7 @@ import { VirtualItem } from '@tanstack/react-virtual';
 import { uniqBy } from 'lodash-es';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useReadOnly, useSortsSelector } from '@/application/database-yjs';
+import { useDatabaseContext, useReadOnly, useSortsSelector } from '@/application/database-yjs';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
 import { HOVER_CONTROLS_WIDTH, HoverControls } from '@/components/database/components/grid/controls/HoverControls';
 import {
@@ -25,6 +25,7 @@ import {
   useIsGridRowActive,
 } from '@/components/database/grid/useGridContext';
 import { cn } from '@/lib/utils';
+import { GridRowCheckbox } from '@/components/database/grid/GridRowSelection';
 
 const idleState: ItemState = { type: GridDragState.IDLE };
 
@@ -59,6 +60,7 @@ function GridVirtualRow({
   const { setHoverRowKey } = useGridInteractionActions();
   const hasActiveCell = useIsGridRowActive(rowKey);
   const readOnly = useReadOnly();
+  const { isDashboardWidget } = useDatabaseContext();
   const innerRef = useRef<HTMLDivElement>(null);
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
   // A stable ref callback keeps the memoized hover controls from re-rendering with the row.
@@ -183,10 +185,11 @@ function GridVirtualRow({
         ref={innerRef}
         className={cn('relative flex')}
       >
-        <div style={{ width: `${before}px` }}>
+        <div className='flex shrink-0 items-center' style={{ width: `${before}px` }}>
+          {isRegularRow && !isDashboardWidget && before >= 24 && <GridRowCheckbox rowId={rowId} />}
           {isRegularRow && !readOnly && (
             <HoverControls
-              compact={before < HOVER_CONTROLS_WIDTH}
+              compact={before - (!isDashboardWidget && before >= 24 ? 24 : 0) < HOVER_CONTROLS_WIDTH}
               state={state}
               dragHandleRef={setDragHandle}
               rowId={rowId}

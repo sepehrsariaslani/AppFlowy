@@ -2,6 +2,13 @@
 
 ## وب — پیش‌فرض فارسی، RTL و هویت بصری دسکتاپ (۲۰۲۶-۱۲-۰۴)
 
+### رنگ آیکون، نمای کناری RTL و انتخاب ردیف (۲۰۲۶-۱۲-۰۴)
+
+- انتخاب رنگ آیکون از قبل در یک پنجرهٔ ثانویه موجود بود؛ راهنمای فارسی/انگلیسی به انتخابگر اضافه شد و هر رنگ و گزینهٔ رنگ پیش‌فرض نام قابل‌دسترسی دارند. قالب ذخیرهٔ رنگ همان قالب قبلی است. نمای کناری ردیف در RTL از چپ ظاهر می‌شود، اندازه‌اش از لبهٔ مقابل با ماوس و صفحه‌کلید تغییر می‌کند و فضای سایدبار به سمت درست تخصیص می‌یابد.
+- انتخاب چند ردیف با چک‌باکس در نمای Grid به همراه تعداد و لغو انتخاب افزوده شد؛ انتخاب محلی و موقت است، در widget نمایش داده نمی‌شود و پس از حذف یا خروج ردیف از projection پاک می‌شود. عملیات گروهی، انتخاب همه و انتخاب بازه هنوز پیاده نشده‌اند و این قابلیت معادل کامل Notion نیست.
+- فایل‌ها: `apps/web/src/@types/translations/en.json`، `apps/web/src/@types/translations/fa.json`، `apps/web/src/components/_shared/icon-picker/IconItem.tsx`، `apps/web/src/components/_shared/icon-picker/IconPicker.tsx`، `apps/web/src/components/_shared/icon-picker/__tests__/IconItem.color.test.tsx`، `apps/web/src/components/app/MainLayout.tsx`، `apps/web/src/components/database/components/grid/grid-row/GridVirtualRow.tsx`، `apps/web/src/components/database/components/grid/grid-table/__tests__/GridVirtualizer.rerenders.test.tsx`، `apps/web/src/components/database/grid/Grid.tsx`، `apps/web/src/components/database/grid/GridProvider.tsx`، `apps/web/src/components/database/grid/GridRowSelection.tsx`، `apps/web/src/components/database/grid/__tests__/GridRowSelection.test.tsx`، `apps/web/src/components/database/row-peek/RowPeekLayout.tsx`، `apps/web/src/components/database/row-peek/row-peek.css`، `apps/web/src/components/database/row-peek/__tests__/RowPeek.test.tsx`، `doc/notion-execution-plan.fa.md`، `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی: پنج suite و ۷۴ تست موفق، ESLint هدفمند بدون خطا. type-check کامل همچنان در فایل‌های قدیمی List/template/search/Outline خطا دارد؛ فایل‌های این اصلاح در خروجی خطا نداشتند. workspace واقعی با نشست واردشده و ذخیره/بازگشایی آیکون روی سرور بررسی نشده؛ گام بعد QA واقعی و طراحی عملیات گروهی با مجوز و تأیید مناسب است.
+
 ### اصلاح دکمهٔ «جدید» در RTL (۲۰۲۶-۱۲-۰۴)
 
 - گوشه‌های دکمهٔ ساخت و منوی قالب به قاب مشترک منتقل شد و جداکننده از سمت شروع منطقی منو قرار می‌گیرد؛ در هر دو جهت دو عمل جدا و حالت فوکوس حفظ می‌شوند.

@@ -368,6 +368,7 @@
     }
   },
   "grid": {
+    "rowSelection": { "selectRow": "انتخاب ردیف", "count_one": "{{count}} ردیف انتخاب شده", "count_other": "{{count}} ردیف انتخاب شده", "clear": "لغو انتخاب" },
     "deleteView": "آیا مطمئن هستید که می خواهید این نما را حذف کنید؟",
     "createView": "جدید",
     "settings": {
@@ -753,6 +754,9 @@
     "gray": "خاکستری"
   },
   "emoji": {
+    "chooseIconColorHint": "یک آیکون انتخاب کنید، سپس رنگ آن را انتخاب کنید.",
+    "chooseIconColor": "انتخاب رنگ {{number}} برای آیکون {{icon}}",
+    "defaultIconColor": "رنگ پیش‌فرض آیکون {{icon}}",
     "filter": "فیلتر",
     "random": "تصادفی",
     "selectSkinTone": "انتخاب رنگ پوست",

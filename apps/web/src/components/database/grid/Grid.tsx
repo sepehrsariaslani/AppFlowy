@@ -6,6 +6,7 @@ import { useRenderFields } from '@/components/database/components/grid/grid-colu
 import GridVirtualizer from '@/components/database/components/grid/grid-table/GridVirtualizer';
 import { useGridGrouping } from '@/components/database/grid/GridGroupingContext';
 import { GridProvider } from '@/components/database/grid/GridProvider';
+import { GridSelectionSummary } from '@/components/database/grid/GridRowSelection';
 import {
   DASHBOARD_WIDGET_GRID_OPTIONS,
   DEFAULT_GRID_OPTIONS,
@@ -42,6 +43,7 @@ export function Grid() {
           data-hydrating={hydrating ? 'true' : undefined}
           className={`database-grid relative grid-table-${viewId} flex min-h-0 w-full flex-1 flex-col`}
         >
+          {!isDashboardWidget && <GridSelectionSummary />}
           {searchFoundNothing ? (
             <DatabaseSearchEmptyState />
           ) : (

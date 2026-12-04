@@ -498,6 +498,26 @@ function renderSwitchableGrid(data: ReturnType<typeof fixture>, { widget = false
   };
 }
 
+test('selects separate rows in the mounted grid without activating their cells', async () => {
+  const data = fixture();
+  const rendered = render(<Providers data={data}><GridVirtualizer columns={data.columns} /></Providers>);
+
+  try {
+    await waitFor(() => expect(screen.getByText('field-7 row-1')).toBeInTheDocument());
+    const first = screen.getByTestId('grid-row-select-row-1') as HTMLInputElement;
+    const second = screen.getByTestId('grid-row-select-row-2') as HTMLInputElement;
+
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(first.checked).toBe(true);
+    expect(second.checked).toBe(true);
+    expect(screen.getByText('field-7 row-1')).toBeInTheDocument();
+  } finally {
+    rendered.unmount();
+    data.destroy();
+  }
+});
+
 test('scrolling sideways within the rendered columns re-renders neither rows nor header cells', async () => {
   const data = fixture();
   const commits = jest.fn();

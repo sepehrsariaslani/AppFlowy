@@ -72,8 +72,8 @@ function MainLayoutContent() {
     <div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
-        leftOffset={drawerOpened ? drawerWidth : 0}
-        rightOffset={(chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        leftOffset={drawerOpened && direction === 'ltr' ? drawerWidth : 0}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller

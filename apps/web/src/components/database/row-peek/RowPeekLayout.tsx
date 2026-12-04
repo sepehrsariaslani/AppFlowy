@@ -1,6 +1,7 @@
 import { Portal } from '@mui/material';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getTextDirection } from '@/i18n/document-locale';
 
 import { loadSidePeekWidth, saveSidePeekWidth } from './side-peek-width';
 
@@ -59,7 +60,8 @@ export function RowPeekLayout({
   rightOffset?: number;
   disabled?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const rtl = getTextDirection(i18n?.resolvedLanguage ?? i18n?.language ?? 'en') === 'rtl';
   const viewport = useSyncExternalStore(
     subscribeToViewport,
     () => window.innerWidth,
@@ -133,12 +135,13 @@ export function RowPeekLayout({
           <Portal container={overlayContainer} disablePortal={!overlayContainer}>
             <aside
               data-testid='database-side-peek'
+              data-side={rtl ? 'left' : 'right'}
               aria-label={t('grid.rowPage.sidePeek')}
               hidden={!visible}
               // Covers the page and its header, below body-level overlays (MUI modals and Radix
               // menus are z-50), so editor panels and the peek's own menus stay on top.
               className='database-side-peek fixed inset-y-0 z-40 bg-surface-primary'
-              style={{ right: rightOffset, width }}
+              style={{ ...(rtl ? { left: leftOffset } : { right: rightOffset }), width }}
             >
               <div
                 role='separator'
@@ -149,7 +152,7 @@ export function RowPeekLayout({
                 aria-valuemax={Math.round(clampSidePeekWidth(Number.MAX_VALUE, available))}
                 aria-valuenow={Math.round(width)}
                 data-testid='row-peek-resizer'
-                className='row-peek-resizer absolute -left-1 top-0 z-10 h-full w-2 cursor-col-resize touch-none select-none focus-visible:outline-none'
+                className={`row-peek-resizer absolute ${rtl ? '-right-1' : '-left-1'} top-0 z-10 h-full w-2 cursor-col-resize touch-none select-none focus-visible:outline-none`}
                 onPointerDown={(event) => {
                   if (event.button !== 0) return;
                   event.preventDefault();
@@ -160,7 +163,8 @@ export function RowPeekLayout({
                 }}
                 onPointerMove={(event) => {
                   if (!drag.current) return;
-                  const next = clampSidePeekWidth(drag.current.width + drag.current.x - event.clientX, available);
+                  const delta = event.clientX - drag.current.x;
+                  const next = clampSidePeekWidth(drag.current.width + (rtl ? delta : -delta), available);
 
                   drag.current.nextWidth = next;
                   setPreferredWidth(next);
@@ -182,9 +186,9 @@ export function RowPeekLayout({
                 onKeyDown={(event) => {
                   const next =
                     event.key === 'ArrowLeft'
-                      ? width + 32
+                      ? width + (rtl ? -32 : 32)
                       : event.key === 'ArrowRight'
-                      ? width - 32
+                      ? width + (rtl ? 32 : -32)
                       : event.key === 'Home'
                       ? MIN_SIDE_PEEK_WIDTH
                       : event.key === 'End'
