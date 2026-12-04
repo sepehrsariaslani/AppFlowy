@@ -236,7 +236,8 @@ export function readPortableTemplatePackage(
 export function writePortableTemplatePackage(
   viewId: string,
   fields: readonly PortableField[],
-  template: { templateId: string; name: string; defaultCells: Record<string, TemplateCellValue> }
+  template: { templateId: string; name: string; defaultCells: Record<string, TemplateCellValue> },
+  bodyMarkdown = ''
 ): string {
   const usedFields = new Map<string, Record<string, unknown>>();
   const values = new Map<string, unknown>();
@@ -288,7 +289,7 @@ export function writePortableTemplatePackage(
     source_view_id: viewId,
     fields: Object.fromEntries(usedFields),
     templates: [{
-      id: template.templateId, name: template.name, description: '', body_markdown: '',
+      id: template.templateId, name: template.name, description: '', body_markdown: bodyMarkdown,
       values: Object.fromEntries(values),
     }],
   }, null, 2);

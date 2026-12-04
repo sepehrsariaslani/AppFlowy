@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { getBlock, getChildrenArray, getPageId, getText } from '@/application/slate-yjs/utils/yjs';
 import { BlockType, YjsEditorKey, type YSharedRoot } from '@/application/types';
 import { decodeTemplateDocumentSnapshot } from '../document';
+import { exportPortableMarkdown, exportPortableSnapshot } from '../portable-markdown-export';
 import { encodePortableMarkdown } from '../portable-markdown';
 
 describe('Markdown body in portable row templates', () => {
@@ -47,5 +48,39 @@ describe('Markdown body in portable row templates', () => {
     '~~`nested code loses the parent mark`~~',
   ])('rejects a body not handled faithfully by the converter', (input) => {
     expect(() => encodePortableMarkdown(input, '40000000-0000-4000-8000-000000000004')).toThrow('unsupported');
+  });
+});
+
+describe('portable Markdown export', () => {
+  const documentId = '40000000-0000-4000-8000-000000000004';
+
+  it('preserves a Persian heading, plain text and literal Markdown across snapshot export and reimport', () => {
+    const original = '## عنوان پروژه\n\nوضعیت: از \\*اول\\* شروع کن';
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(original, documentId))!;
+    const markdown = exportPortableSnapshot(snapshot.encodedState);
+
+    expect(markdown).toBe('## عنوان پروژه\n\nوضعیت\\: از \\*اول\\* شروع کن');
+    const importedAgain = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+
+    expect(exportPortableSnapshot(importedAgain.encodedState)).toBe(markdown);
+  });
+
+  it.each(['**must stay bold**', '- Parent\n  - Child', 'some `code`'])(
+    'refuses non-representable content instead of returning a lossy file',
+    (markdown) => {
+      const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+
+      expect(() => exportPortableSnapshot(snapshot.encodedState)).toThrow('unsupported');
+    }
+  );
+
+  it('refuses a partial document', () => {
+    const doc = new Y.Doc();
+
+    try {
+      expect(() => exportPortableMarkdown(doc)).toThrow('unsupported');
+    } finally {
+      doc.destroy();
+    }
   });
 });

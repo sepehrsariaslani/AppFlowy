@@ -812,29 +812,47 @@ export function DatabaseTemplateButton({
           (view.workspace_id && view.workspace_id !== workspaceId) || view.is_locked) {
           throw new Error('Template export unavailable');
         }
-        if (!template.isDocumentEmpty || template.embeddedDatabases.length || template.icon || template.cover) {
+        if (template.embeddedDatabases.length || template.icon || template.cover) {
           throw new PortableTemplateError('unsupported');
         }
         const snapshot = decodeTemplateDocumentSnapshot(template.documentData);
+        let readBodyMarkdown = () => '';
 
-        if (snapshot && !snapshot.isDocumentEmpty) throw new PortableTemplateError('unsupported');
-        if (!checkIfRowDocumentExists) throw new Error('Cannot verify the live template document');
-        const hasLiveDocument = await checkIfRowDocumentExists(template.docViewId);
+        // The stored Desktop snapshot is the source used when applying a
+        // snapshot-backed template. Do not substitute a cached orphan view.
+        if (snapshot) {
+          const { exportPortableSnapshot } = await import('@/application/database-yjs/template/portable-markdown-export');
 
-        owner.assertCurrent();
-        if (hasLiveDocument) {
-          // A cached empty flag alone is not proof that the source has no body.
-          const liveDoc = await loadRowDocument?.(template.docViewId);
+          readBodyMarkdown = () => exportPortableSnapshot(snapshot.encodedState);
+        } else {
+          if (!checkIfRowDocumentExists) throw new Error('Cannot verify the live template document');
+          const hasLiveDocument = await checkIfRowDocumentExists(template.docViewId);
 
-          if (!liveDoc || readTemplateDocumentEmptiness(liveDoc) !== true) throw new PortableTemplateError('unsupported');
+          owner.assertCurrent();
+          if (hasLiveDocument === true) {
+            const liveDoc = await loadRowDocument?.(template.docViewId);
+
+            if (!liveDoc) throw new PortableTemplateError('unsupported');
+            const { exportPortableMarkdown } = await import('@/application/database-yjs/template/portable-markdown-export');
+
+            readBodyMarkdown = () => exportPortableMarkdown(liveDoc);
+          } else if (hasLiveDocument !== false || !template.isDocumentEmpty) {
+            throw new PortableTemplateError('unsupported');
+          }
         }
+        owner.assertCurrent();
+        const latestView = await loadViewMeta?.(activeViewId, undefined, { authoritative: true });
+
         owner.assertCurrent();
         const latest = store.read().templates.find(({ templateId }) => templateId === template.templateId);
 
-        if (!portablePermission.current || !latest || JSON.stringify(latest) !== JSON.stringify(template)) {
+        if (!portablePermission.current || !latestView || latestView.view_id !== activeViewId ||
+          (latestView.workspace_id && latestView.workspace_id !== workspaceId) || latestView.is_locked ||
+          !latest || JSON.stringify(latest) !== JSON.stringify(template)) {
           throw new Error('Template changed during export');
         }
-        const contents = writePortableTemplatePackage(activeViewId, readPortableTargetFields(database), latest);
+        const contents = writePortableTemplatePackage(activeViewId, readPortableTargetFields(database), latest, readBodyMarkdown());
+        const revokeObjectUrl = URL.revokeObjectURL.bind(URL);
         const objectUrl = URL.createObjectURL(new Blob([contents], { type: 'application/json;charset=utf-8' }));
         const link = document.createElement('a');
 
@@ -845,7 +863,7 @@ export function DatabaseTemplateButton({
           link.click();
         } finally {
           link.remove();
-          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+          window.setTimeout(() => revokeObjectUrl(objectUrl), 1000);
         }
         toast.success(t('portableRowTemplates.exported'));
       } catch (error) {

@@ -280,6 +280,51 @@ describe('DatabaseTemplateButton', () => {
     expect(loadViewMeta).toHaveBeenCalledTimes(2);
   });
 
+  it('downloads the template snapshot body through the existing export menu', async () => {
+    const { Wrapper, context, database } = setup();
+    const createUrl = jest.fn((_blob: Blob) => 'blob:appflowy-template-test');
+    const oldCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const oldRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const clicked = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createUrl });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: jest.fn() });
+    try {
+      context.canWrite = true;
+      context.loadViewMeta = jest.fn().mockResolvedValue({ view_id: viewId, workspace_id: 'workspace-id', is_locked: false });
+      render(<DatabaseTemplateButton />, { wrapper: Wrapper });
+      await openMenu();
+      fireEvent.click(screen.getByTestId('database-template-import-native'));
+      fireEvent.change(screen.getByTestId('database-template-import-native-file'), {
+        target: { files: [portableFile('## پروژه\n\nاین یک نمونه است')] },
+      });
+      const registry = new DatabaseRowTemplateStore(database);
+
+      await waitFor(() => expect(registry.read().templates).toHaveLength(1));
+      const id = registry.read().templates[0].templateId;
+
+      await openTemplateActions(id);
+      fireEvent.click(await screen.findByTestId(`database-template-export-native-${id}`));
+      await waitFor(() => expect(createUrl).toHaveBeenCalledTimes(1));
+      expect(clicked).toHaveBeenCalledTimes(1);
+      const json = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsText(createUrl.mock.calls[0][0]);
+      });
+
+      expect(JSON.parse(json).templates[0].body_markdown).toBe('## پروژه\n\nاین یک نمونه است');
+    } finally {
+      clicked.mockRestore();
+      if (oldCreate) Object.defineProperty(URL, 'createObjectURL', oldCreate);
+      else Reflect.deleteProperty(URL, 'createObjectURL');
+      if (oldRevoke) Object.defineProperty(URL, 'revokeObjectURL', oldRevoke);
+      else Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+  });
+
   it('does not save a portable package after the destination view gets locked', async () => {
     const { Wrapper, context, database } = setup();
 
