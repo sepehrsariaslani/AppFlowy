@@ -215,6 +215,22 @@ test('Persian month views use Jalali month bounds and navigate by Jalali months'
     act(() => changeCalendarView(jalaliCalendar, CalendarViewType.DAY_GRID_MONTH, 'fa'));
     expect(jalaliCalendar.view.type).toBe(PERSIAN_MONTH_VIEW);
     expect(getPersianDateParts(jalaliCalendar.getDate())).toEqual({ year: 1405, month: 10, day: 13 });
+
+    const nowruz = new Date(2024, 2, 20);
+    const event = jalaliCalendar.addEvent({ id: 'nowruz-task', start: nowruz, allDay: true });
+
+    act(() => jalaliCalendar.gotoDate(nowruz));
+    expect(jalaliCalendar.view.activeStart).toEqual(new Date(2024, 2, 16));
+    expect(jalaliCalendar.view.activeEnd).toEqual(new Date(2024, 3, 20));
+
+    act(() => navigateCalendar(jalaliCalendar, -1, 'fa-IR'));
+    expect(getPersianDateParts(jalaliCalendar.getDate())).toEqual({ year: 1402, month: 12, day: 1 });
+    expect(jalaliCalendar.view.activeStart).toEqual(new Date(2024, 1, 17));
+    expect(jalaliCalendar.view.activeEnd).toEqual(new Date(2024, 2, 23));
+
+    act(() => navigateCalendar(jalaliCalendar, 1, 'fa-IR'));
+    expect(jalaliCalendar.getDate()).toEqual(nowruz);
+    expect(event?.start).toEqual(nowruz);
   } finally {
     jalaliCalendar.destroy();
     jalaliContainer.remove();
