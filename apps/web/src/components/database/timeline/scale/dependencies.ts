@@ -14,6 +14,8 @@ import {
   timelineLinkKey,
 } from '@/application/database-yjs';
 
+import type { NativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
+
 import { BarRect } from './geometry';
 
 export interface DependencyGraph {
@@ -72,6 +74,29 @@ export function buildDependencyGraph(
   });
 
   return { predecessors, dependents, links: options.links ?? {} };
+}
+
+/** Native finish-to-start links are a display overlay, never working graph edges. */
+export function buildNativeTimelineOverlay(
+  rowIds: string[],
+  native: NativeTaskDependencies | null,
+  editable: DependencyGraph
+): DependencyGraph {
+  const edges = new Map<string, string[]>();
+  const visible = new Set(rowIds.filter(Boolean));
+
+  if (native?.enabled) {
+    for (const successor of visible) {
+      const editableBefore = new Set(editable.predecessors.get(successor));
+      const before = native.prerequisites.get(successor)?.filter((predecessor) =>
+        visible.has(predecessor) && !editableBefore.has(predecessor)
+      );
+
+      if (before?.length) edges.set(successor, before);
+    }
+  }
+
+  return buildDependencyGraph([...visible], edges);
 }
 
 /** Every row that transitively depends on `rowId` (frappe's `get_all_dependent_tasks`). */

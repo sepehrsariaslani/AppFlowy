@@ -16,6 +16,10 @@ on:
       - 'apps/web/src/application/database-yjs/native-sub-items.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
+      - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
       - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
@@ -48,6 +52,10 @@ on:
       - 'apps/web/src/application/database-yjs/native-sub-items.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
+      - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
       - 'apps/web/src/components/database/components/grid/grid-row/**'
       - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
       - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
@@ -111,6 +119,7 @@ jobs:
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
+          src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
           src/application/database-yjs/template/__tests__/portable-package.test.ts
           src/application/database-yjs/template/__tests__/portable-markdown.test.ts

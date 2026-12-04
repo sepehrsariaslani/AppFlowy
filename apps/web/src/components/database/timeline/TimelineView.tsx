@@ -35,6 +35,8 @@ import {
 } from '@/application/database-yjs/dispatch/row';
 import { useSetUpTimelineDependenciesDispatch } from '@/application/database-yjs/dispatch/timeline-dependencies';
 import { getGroupRowCellsData } from '@/application/database-yjs/group-row';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 import { YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as CollapseIcon } from '@/assets/icons/double_arrow_left.svg';
 import { ReactComponent as ExpandIcon } from '@/assets/icons/double_arrow_right.svg';
@@ -79,7 +81,7 @@ import { TimelineRowModel, useTimelineRows } from './hooks/useTimelineRows';
 import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidths';
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
-import { buildDependencyGraph, collectDependents, linkOf } from './scale/dependencies';
+import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf } from './scale/dependencies';
 import {
   buildHeaderColumns,
   buildHeaderSegments,
@@ -140,7 +142,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     scrollerRef.current = element;
     setScrollerEl(element);
   }, []);
-  const { isDocumentBlock, variant, paddingStart, paddingEnd } = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, variant, paddingStart, paddingEnd, templateEditingRowId } = useDatabaseContext();
   const fixedViewport = shouldUseFixedDatabaseViewport({ isDocumentBlock, variant });
   const updateSetting = useUpdateTimelineSetting();
   const resizeColumn = useResizeColumnWidthDispatch();
@@ -286,6 +288,12 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
       }),
     [relations, rowIds, setting.dependencyDirection, setting.dependencyLinks]
   );
+  const { extra: nativeExtra } = useNativeViewExtra(!loading && Boolean(rowIds.length) &&
+    dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget && !templateEditingRowId);
+  const nativeTaskGraph = useMemo(() => readNativeTaskDependencies(nativeExtra), [nativeExtra]);
+  const nativeArrows = useMemo(() => buildNativeTimelineOverlay(itemRowIds, nativeTaskGraph, graph), [
+    graph, itemRowIds, nativeTaskGraph,
+  ]);
   const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
     layout,
     scrollerRef,
@@ -784,6 +792,20 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
               />
               <TimelineGrid columns={columns} left={sidebarWidth} todayX={todayX} showToday={showToday} />
 
+              {nativeArrows.predecessors.size > 0 && (
+                <TimelineArrows
+                  source='native'
+                  rowIds={itemRowIds}
+                  groupIds={itemGroupIds}
+                  rects={rects}
+                  graph={nativeArrows}
+                  firstVisibleIndex={firstVisibleIndex}
+                  lastVisibleIndex={lastVisibleIndex}
+                  canvasWidth={canvasWidth}
+                  bodyHeight={bodyHeight}
+                  left={sidebarWidth}
+                />
+              )}
               {graph.predecessors.size > 0 || link ? (
                 <TimelineArrows
                   pending={link}
