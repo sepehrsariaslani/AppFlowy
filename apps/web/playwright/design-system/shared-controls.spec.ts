@@ -11,6 +11,9 @@ async function withinViewport(page: Page, locator: Locator) {
 }
 
 test.beforeEach(async ({ page }) => {
+  // The project defaults did not reach the page in CI. Set and verify the
+  // browser preference before opening the fixture rather than skipping checks.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/playwright/support/design-system.fixture.html');
   await expect(page.getByTestId('fixture')).toBeVisible();
   expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);

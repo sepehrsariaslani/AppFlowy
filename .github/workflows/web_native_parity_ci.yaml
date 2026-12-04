@@ -59,3 +59,4 @@ jobs:
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
           src/application/database-yjs/__tests__/advanced-filter-move.test.ts
+          src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
