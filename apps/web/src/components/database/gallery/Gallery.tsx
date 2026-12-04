@@ -176,7 +176,7 @@ export function Gallery() {
 
   usePublishRowOrders(navigationRows, true, { layout: 'gallery', query });
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
-  const { extra } = useNativeViewExtra(grouping.isGrouped && dataSource?.type !== 'history');
+  const { extra, scope: subgroupScope } = useNativeViewExtra(grouping.isGrouped && dataSource?.type !== 'history');
   const subgroup = readNativeSubgroupSettings(extra);
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
@@ -431,7 +431,7 @@ export function Gallery() {
                   {subgroupModel && subgroupFieldId ? (
                     <div className='col-span-full'>
                       <GallerySubgroupCards
-                        key={subgroupFieldId}
+                        key={JSON.stringify([subgroupScope, activeViewId, subgroupFieldId])}
                         field={subgroupModel}
                         fieldId={subgroupFieldId}
                         hideEmpty={Boolean(subgroup?.hideEmpty && remaining === 0)}

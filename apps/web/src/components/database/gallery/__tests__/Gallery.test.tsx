@@ -387,7 +387,7 @@ describe('Gallery pagination lifecycle', () => {
     });
   }
 
-  it('groups visible cards by checkbox values without dropping an unloaded row', () => {
+  it('updates subgroups from the live row doc and does not carry values across views', async () => {
     const fieldDoc = new Y.Doc();
     const rowDoc = new Y.Doc() as YDoc;
     const field = fieldDoc.getMap('field') as YDatabaseField;
@@ -412,10 +412,25 @@ describe('Gallery pagination lifecycle', () => {
     });
     jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
 
-    const { unmount } = render(<Gallery />);
+    const { rerender, unmount } = render(<Gallery />);
 
     expect(within(screen.getByTestId('gallery-subgroup-checked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
     expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-1')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
+
+    await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
+    expect(within(screen.getByTestId('gallery-subgroup-unchecked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-checked')).toBeNull();
+
+    // A linked view of the same database can use the same field and row IDs.
+    // The new scope must not retain the old row doc or its bucket.
+    mockUseDatabaseContext.mockReturnValue({ activeViewId: 'other-gallery', rowMap: {} } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'other-gallery', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    rerender(<Gallery />);
+
+    expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
     expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
 
     unmount();
