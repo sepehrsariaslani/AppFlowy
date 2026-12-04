@@ -1,9 +1,14 @@
+import type { OpenPagesIn } from './open-pages-in';
+
+export type NativeFeedPeek = Extract<OpenPagesIn, 'center_peek' | 'side_peek'>;
+
 export type NativeFeedPropertyLayout = 'compact' | 'stacked';
 
 type NativeFeedPresentation = Readonly<{
   showCover: boolean;
   showContent: boolean;
   propertyLayout: NativeFeedPropertyLayout;
+  peekMode?: NativeFeedPeek;
   visiblePropertyIds: ReadonlySet<string> | null;
 }>;
 
@@ -28,6 +33,8 @@ export function readNativeFeedPresentation(extra: unknown): NativeFeedPresentati
   return {
     showCover: settings?.show_cover !== false,
     showContent: settings?.show_content !== false,
+    // Only local peek modes use this compatibility path. Full page requires the normal web route.
+    peekMode: settings?.open_mode === 'center' ? 'center_peek' : settings?.open_mode === 'side' ? 'side_peek' : undefined,
     propertyLayout: settings?.property_layout === 'stacked' ? 'stacked' : 'compact',
     // Null follows view field visibility; an explicit empty list keeps just the primary field.
     visiblePropertyIds: Array.isArray(selection)

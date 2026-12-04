@@ -31,12 +31,12 @@ jest.mock('../FeedMembersContext', () => ({
   FeedMembersProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../FeedCard', () => ({
-  FeedCard: ({ primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
-    primaryFieldId: string; propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
+  FeedCard: ({ peekMode, primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
+    peekMode?: string; primaryFieldId: string; propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
   }) => {
     mockRenderedRows.add(rowId);
     return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
-      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} />;
+      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} data-peek-mode={peekMode} />;
   },
 }));
 jest.mock('../FeedControls', () => ({
@@ -138,6 +138,25 @@ describe('Feed', () => {
     expect(mockUseFeedSearch).toHaveBeenLastCalledWith(
       expect.objectContaining({ fields: [fields[0], fields[2], fields[3]] })
     );
+  });
+
+  it('translates native side and center peeks but does not introduce automatic full-page routing', () => {
+    const setMode = (openMode: string) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { open_mode: openMode } },
+    });
+
+    setMode('side');
+    const { rerender } = render(<Feed />);
+    const card = screen.getByTestId('mock-feed-card-row-0');
+
+    expect(card.getAttribute('data-peek-mode')).toBe('side_peek');
+    setMode('center');
+    rerender(<Feed />);
+    expect(card.getAttribute('data-peek-mode')).toBe('center_peek');
+    setMode('fullPage');
+    rerender(<Feed />);
+    expect(card.hasAttribute('data-peek-mode')).toBe(false);
   });
 
   it('shows the loading indicator until row orders and the primary field resolve', () => {

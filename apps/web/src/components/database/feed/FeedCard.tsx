@@ -14,7 +14,7 @@ import { YDatabaseRow, YjsDatabaseKey } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { CommentDraftContext } from '@/components/database/components/database-row/comment/CommentDraftContext';
 import { notify } from '@/components/_shared/notify';
-import type { NativeFeedPropertyLayout } from '@/application/database-yjs/native-feed-presentation';
+import type { NativeFeedPeek, NativeFeedPropertyLayout } from '@/application/database-yjs/native-feed-presentation';
 import { useEditorPreviewId } from '@/components/editor/EditorPreviewContext';
 import { cn } from '@/lib/utils';
 import { useAppLocale } from '@/i18n/useAppLocale';
@@ -159,6 +159,7 @@ export interface FeedCardProps {
   fields?: Column[];
   hidden?: boolean;
   onDraftChange?: (rowId: string, hasDraft: boolean) => void;
+  peekMode?: NativeFeedPeek;
   primaryFieldId: string;
   propertyLayout?: NativeFeedPropertyLayout;
   rowId: string;
@@ -175,6 +176,7 @@ export const FeedCard = memo(function FeedCard({
   fields,
   hidden = false,
   onDraftChange,
+  peekMode,
   primaryFieldId,
   propertyLayout,
   rowId,
@@ -218,8 +220,9 @@ export const FeedCard = memo(function FeedCard({
   const showPreview = usePreviewNearViewport(cardRef, showContent && !previewId && !hidden && hasDocument);
 
   const openRow = useCallback(() => {
-    navigateToRow?.(rowId);
-  }, [navigateToRow, rowId]);
+    if (peekMode) navigateToRow?.(rowId, undefined, { openPagesIn: peekMode });
+    else navigateToRow?.(rowId);
+  }, [navigateToRow, peekMode, rowId]);
 
   // Same route the row peek's "Open as full page" takes for a database view.
   const openRowPage = useCallback(() => {

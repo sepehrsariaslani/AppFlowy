@@ -29,7 +29,7 @@ export function Feed() {
   const primaryFieldId = usePrimaryFieldId();
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
-  const { showCover, showContent, propertyLayout, visiblePropertyIds } = useMemo(() => readNativeFeedPresentation(extra), [extra]);
+  const { showCover, showContent, peekMode, propertyLayout, visiblePropertyIds } = useMemo(() => readNativeFeedPresentation(extra), [extra]);
   const viewFields = useFieldsSelector(visiblePropertyIds ? NATIVE_SELECTION_VISIBILITIES : undefined);
   const fields = useMemo(
     () => viewFields.filter((field) => {
@@ -101,6 +101,7 @@ export function Feed() {
           <FeedCards
             fields={fields}
             key={`${activeViewId}:${isDocumentBlock}`}
+            peekMode={peekMode}
             primaryFieldId={primaryFieldId}
             propertyLayout={propertyLayout}
             rows={rowOrders}
@@ -122,6 +123,7 @@ export default Feed;
 /** Retain only cards with drafts/uploads when a search hides their result. */
 function FeedCards({
   fields,
+  peekMode,
   primaryFieldId,
   propertyLayout,
   rows,
@@ -130,6 +132,7 @@ function FeedCards({
   visibleRows,
 }: {
   fields: React.ComponentProps<typeof FeedCard>['fields'];
+  peekMode: React.ComponentProps<typeof FeedCard>['peekMode'];
   primaryFieldId: string;
   propertyLayout: React.ComponentProps<typeof FeedCard>['propertyLayout'];
   rows: Row[];
@@ -159,6 +162,7 @@ function FeedCards({
           hidden={!visibleIds.has(id)}
           key={id}
           onDraftChange={handleDraftChange}
+          peekMode={peekMode}
           primaryFieldId={primaryFieldId}
           propertyLayout={propertyLayout}
           rowId={id}

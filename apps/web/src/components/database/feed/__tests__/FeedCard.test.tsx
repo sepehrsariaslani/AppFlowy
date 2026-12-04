@@ -97,6 +97,14 @@ describe('FeedCard', () => {
     });
   });
 
+  it.each(['side_peek', 'center_peek'] as const)('requests a %s through the existing row navigator', (mode) => {
+    render(<FeedCard rowId='row-1' primaryFieldId='primary' peekMode={mode} />);
+
+    fireEvent.click(screen.getByTestId('feed-card-open-row-1'));
+
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, { openPagesIn: mode });
+  });
+
   it('renders the title, binds row sync, and opens the row on card click', () => {
     render(<FeedCard primaryFieldId='primary' rowId='row-1' />);
 
