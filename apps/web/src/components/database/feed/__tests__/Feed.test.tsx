@@ -237,6 +237,35 @@ describe('Feed', () => {
     expect(mockRenderedRows.size).toBe(20);
   });
 
+  it('limits only embedded feeds with an explicit width preset and keeps their host insets', () => {
+    const host = { activeViewId: 'feed-view', isDocumentBlock: true, paddingStart: 12, paddingEnd: 8 };
+    mockUseDatabaseContext.mockReturnValue(host as ReturnType<typeof useDatabaseContext>);
+    const setWidth = (cardWidth: string) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { card_width: cardWidth } },
+    });
+
+    setWidth('reading');
+    const { rerender } = render(<Feed />);
+    const list = () => screen.getByTestId('feed-list');
+
+    expect(list().style.maxWidth).toBe('700px');
+    expect(list().classList.contains('mx-auto')).toBe(true);
+
+    setWidth('wide');
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('1020px');
+
+    setWidth('invalid');
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('');
+
+    setWidth('reading');
+    mockUseDatabaseContext.mockReturnValue({ ...host, isDocumentBlock: false } as ReturnType<typeof useDatabaseContext>);
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('');
+  });
+
   it('uses the Desktop inline insets unless the host provides padding', () => {
     const { rerender } = render(<Feed />);
 

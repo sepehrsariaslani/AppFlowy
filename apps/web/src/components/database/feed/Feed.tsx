@@ -29,7 +29,10 @@ export function Feed() {
   const primaryFieldId = usePrimaryFieldId();
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
-  const { showCover, showContent, peekMode, propertyLayout, visiblePropertyIds } = useMemo(() => readNativeFeedPresentation(extra), [extra]);
+  const { showCover, showContent, peekMode, propertyLayout, visiblePropertyIds, cardWidth } = useMemo(
+    () => readNativeFeedPresentation(extra),
+    [extra]
+  );
   const viewFields = useFieldsSelector(visiblePropertyIds ? NATIVE_SELECTION_VISIBILITIES : undefined);
   const fields = useMemo(
     () => viewFields.filter((field) => {
@@ -73,9 +76,15 @@ export function Feed() {
     'database-feed appflowy-custom-scroller min-h-0 w-full',
     isDocumentBlock ? 'overflow-visible' : 'h-full flex-1 overflow-y-auto overflow-x-hidden'
   );
+  const paddingInlineEnd = paddingEnd ?? FEED_DESKTOP_INLINE_PADDING;
+  const paddingInlineStart = paddingStart ?? FEED_DESKTOP_INLINE_PADDING;
+  // Desk's embedded Feed presets size the cards, not the container's inline insets.
+  // Leave standalone and older views without a stored preset at the host width.
+  const cardMaxWidth = isDocumentBlock && cardWidth ? (cardWidth === 'wide' ? 1000 : 680) : undefined;
   const contentStyle = {
-    paddingInlineEnd: paddingEnd ?? FEED_DESKTOP_INLINE_PADDING,
-    paddingInlineStart: paddingStart ?? FEED_DESKTOP_INLINE_PADDING,
+    paddingInlineEnd,
+    paddingInlineStart,
+    maxWidth: cardMaxWidth === undefined ? undefined : cardMaxWidth + paddingInlineStart + paddingInlineEnd,
   };
 
   if (rowOrders === undefined || !primaryFieldId) {
@@ -97,7 +106,7 @@ export function Feed() {
   return (
     <div className={containerClassName} data-testid='database-feed'>
       <FeedMembersProvider>
-        <div className='flex w-full flex-col gap-4 py-4' data-testid='feed-list' style={contentStyle}>
+        <div className={cn('flex w-full flex-col gap-4 py-4', cardMaxWidth !== undefined && 'mx-auto')} data-testid='feed-list' style={contentStyle}>
           <FeedCards
             fields={fields}
             key={`${activeViewId}:${isDocumentBlock}`}

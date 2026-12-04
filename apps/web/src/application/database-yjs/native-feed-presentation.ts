@@ -9,6 +9,7 @@ type NativeFeedPresentation = Readonly<{
   showContent: boolean;
   propertyLayout: NativeFeedPropertyLayout;
   peekMode?: NativeFeedPeek;
+  cardWidth?: 'reading' | 'wide';
   visiblePropertyIds: ReadonlySet<string> | null;
 }>;
 
@@ -36,6 +37,7 @@ export function readNativeFeedPresentation(extra: unknown): NativeFeedPresentati
     // Only local peek modes use this compatibility path. Full page requires the normal web route.
     peekMode: settings?.open_mode === 'center' ? 'center_peek' : settings?.open_mode === 'side' ? 'side_peek' : undefined,
     propertyLayout: settings?.property_layout === 'stacked' ? 'stacked' : 'compact',
+    cardWidth: settings?.card_width === 'wide' || settings?.card_width === 'reading' ? settings.card_width : undefined,
     // Null follows view field visibility; an explicit empty list keeps just the primary field.
     visiblePropertyIds: Array.isArray(selection)
       ? new Set(selection.filter((id): id is string => typeof id === 'string' && id.length > 0))
