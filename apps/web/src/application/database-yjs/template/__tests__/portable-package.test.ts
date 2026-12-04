@@ -1,4 +1,4 @@
-import { PortableTemplateError, readPortableTemplatePackage } from '../portable-package';
+import { PortableTemplateError, readPortableTemplatePackage, writePortableTemplatePackage } from '../portable-package';
 import { FieldType } from '../../database.type';
 
 const target = [
@@ -49,6 +49,23 @@ describe('native portable row-template files', () => {
     expect(() => readPortableTemplatePackage(JSON.stringify(fixture()), 'new-view', [
       ...target, { id: 'ambiguous', name: 'State', type: FieldType.SingleSelect },
     ])).toThrow(new PortableTemplateError('unmapped'));
+  });
+
+  it('exports native v1 shape and round-trips property-only defaults', () => {
+    const defaults = { done: { type: 'checkbox' as const, value: true },
+      state: { type: 'select' as const, value: ['new-id'] } };
+    const file = writePortableTemplatePackage('view', target, {
+      templateId: 'template', name: 'Release', defaultCells: defaults,
+    });
+
+    expect(JSON.parse(file).templates[0].values).toEqual({ done: true, state: 'new-id' });
+    expect(readPortableTemplatePackage(file, 'view', target)).toEqual([{ name: 'Release', defaultCells: defaults }]);
+  });
+
+  it('does not silently export unsupported cell types', () => {
+    expect(() => writePortableTemplatePackage('view', target, {
+      templateId: 'template', name: 'Release', defaultCells: { title: { type: 'relation', value: ['row'] } },
+    })).toThrow(new PortableTemplateError('unsupported'));
   });
 
   it('rejects malformed grouping and foreign option IDs', () => {

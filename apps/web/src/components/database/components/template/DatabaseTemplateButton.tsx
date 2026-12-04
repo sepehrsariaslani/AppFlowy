@@ -35,7 +35,7 @@ import {
 import { useDatabaseRowTemplates } from '@/application/database-yjs/template/hooks';
 import { materializeTemplateSource } from '@/application/database-yjs/template/materialize';
 import {
-  MAX_PORTABLE_TEMPLATE_BYTES, PortableTemplateError, readPortableTargetFields, readPortableTemplatePackage,
+  MAX_PORTABLE_TEMPLATE_BYTES, PortableTemplateError, readPortableTargetFields, readPortableTemplatePackage, writePortableTemplatePackage,
 } from '@/application/database-yjs/template/portable-package';
 import { getCachedProviderDoc } from '@/application/db';
 import { getRowDocumentSourceFromView, rowDocumentIdFromRowId } from '@/application/row-document/lifecycle';
@@ -780,6 +780,61 @@ export function DatabaseTemplateButton({
     [syncTemplateViewMetadata]
   );
 
+  const exportPortableTemplate = (template: DatabaseRowTemplate) => {
+    void runBusyAction('Failed to export database template', async () => {
+      try {
+        const owner = captureAtomicCreationOwner(workspaceId, assertWritable);
+        const view = await loadViewMeta?.(activeViewId, undefined, { authoritative: true });
+
+        owner.assertCurrent();
+        if (!portablePermission.current || !view || view.view_id !== activeViewId ||
+          (view.workspace_id && view.workspace_id !== workspaceId) || view.is_locked) {
+          throw new Error('Template export unavailable');
+        }
+        if (!template.isDocumentEmpty || template.embeddedDatabases.length || template.icon || template.cover) {
+          throw new PortableTemplateError('unsupported');
+        }
+        const snapshot = decodeTemplateDocumentSnapshot(template.documentData);
+
+        if (snapshot && !snapshot.isDocumentEmpty) throw new PortableTemplateError('unsupported');
+        if (!checkIfRowDocumentExists) throw new Error('Cannot verify the live template document');
+        const hasLiveDocument = await checkIfRowDocumentExists(template.docViewId);
+
+        owner.assertCurrent();
+        if (hasLiveDocument) {
+          // A cached empty flag alone is not proof that the source has no body.
+          const liveDoc = await loadRowDocument?.(template.docViewId);
+
+          if (!liveDoc || readTemplateDocumentEmptiness(liveDoc) !== true) throw new PortableTemplateError('unsupported');
+        }
+        owner.assertCurrent();
+        const latest = store.read().templates.find(({ templateId }) => templateId === template.templateId);
+
+        if (!portablePermission.current || !latest || JSON.stringify(latest) !== JSON.stringify(template)) {
+          throw new Error('Template changed during export');
+        }
+        const contents = writePortableTemplatePackage(activeViewId, readPortableTargetFields(database), latest);
+        const objectUrl = URL.createObjectURL(new Blob([contents], { type: 'application/json;charset=utf-8' }));
+        const link = document.createElement('a');
+
+        link.href = objectUrl;
+        link.download = 'appflowy-database-templates.json';
+        try {
+          document.body.appendChild(link);
+          link.click();
+        } finally {
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
+        toast.success(t('portableRowTemplates.exported'));
+      } catch (error) {
+        if (!mountedRef.current) return;
+        if (error instanceof PortableTemplateError) toast.error(t(`portableRowTemplates.${error.reason}`));
+        else toast.error(t('portableRowTemplates.exportFailed'));
+      }
+    });
+  };
+
   const activeTemplate = editing ? templates.find((template) => template.templateId === editing.templateId) : undefined;
 
   if (readOnly) return null;
@@ -988,6 +1043,14 @@ export function DatabaseTemplateButton({
                                 : t('grid.rowTemplate.setAsDefault', { defaultValue: 'Set as default' })}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator className='mx-0 my-0' />
+                            {canImportPortable && (
+                              <DropdownMenuItem
+                                onSelect={() => exportPortableTemplate(template)}
+                                data-testid={`database-template-export-native-${template.templateId}`}
+                              >
+                                {t('portableRowTemplates.export')}
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               variant='destructive'
                               onSelect={() => setPendingDelete(template)}

@@ -203,3 +203,60 @@ export function readPortableTemplatePackage(
     return { name: item.name.trim(), defaultCells: Object.fromEntries(cells) };
   });
 }
+
+
+export function writePortableTemplatePackage(
+  viewId: string,
+  fields: readonly PortableField[],
+  template: { templateId: string; name: string; defaultCells: Record<string, TemplateCellValue> }
+): string {
+  const usedFields = new Map<string, Record<string, unknown>>();
+  const values = new Map<string, unknown>();
+
+  for (const [fieldId, cell] of Object.entries(template.defaultCells)) {
+    const field = fields.find(({ id }) => id === fieldId);
+
+    if (!field) throw new PortableTemplateError('unmapped');
+    let raw: unknown;
+
+    switch (cell.type) {
+      case 'text':
+      case 'number':
+      case 'url':
+      case 'checkbox':
+        raw = cell.value;
+        break;
+      case 'select':
+        if (field.type === FieldType.SingleSelect && cell.value.length !== 1) throw new PortableTemplateError('invalid');
+        raw = field.type === FieldType.SingleSelect ? cell.value[0] : cell.value;
+        break;
+      default:
+        throw new PortableTemplateError('unsupported');
+    }
+
+    const reconstructed = convertValue(raw, field, field, true);
+
+    if (reconstructed.type !== cell.type) throw new PortableTemplateError('unsupported');
+    usedFields.set(fieldId, {
+      name: field.name,
+      type: field.type,
+      ...(isSelect(field.type) ? { options: field.options ?? [] } : {}),
+    });
+    values.set(fieldId, raw);
+  }
+
+  const output = JSON.stringify({
+    format: FORMAT,
+    version: 1,
+    source_view_id: viewId,
+    fields: Object.fromEntries(usedFields),
+    templates: [{
+      id: template.templateId, name: template.name, description: '', body_markdown: '',
+      values: Object.fromEntries(values),
+    }],
+  }, null, 2);
+
+  // Export must remain readable by the portable package contract, not just have valid JSON.
+  readPortableTemplatePackage(output, viewId, fields);
+  return output;
+}
