@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { isAIFieldType, usePrimaryFieldId, usePropertiesSelector, useReadOnly } from '@/application/database-yjs';
 import { useReorderColumnDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
+import { DatabaseRowDependencies } from '@/components/database/components/database-row/DatabaseRowDependencies';
 import RowNewProperty from '@/components/database/components/database-row/RowNewProperty';
 import RowProperty from '@/components/database/components/database-row/RowProperty';
 import RowSwitchFieldsHidden from '@/components/database/components/database-row/RowSwitchFieldsHidden';
@@ -84,6 +85,7 @@ export function DatabaseRowProperties({ rowId, templateStyle = false }: { rowId:
           templateStyle && 'px-0 py-0'
         )}
       >
+        {!templateStyle && <DatabaseRowDependencies rowId={rowId} />}
         {fields.map((field) => {
           return (
             <RowProperty

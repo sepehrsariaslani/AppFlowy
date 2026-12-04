@@ -17,6 +17,11 @@ on:
       - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
       - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
       - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
+      - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
+      - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
+      - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -60,3 +65,5 @@ jobs:
           src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
           src/application/database-yjs/__tests__/advanced-filter-move.test.ts
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
+          src/application/database-yjs/__tests__/native-task-dependencies.test.ts
+          src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
