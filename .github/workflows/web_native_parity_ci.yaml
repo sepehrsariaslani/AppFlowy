@@ -61,6 +61,8 @@ on:
       - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
       - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
       - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/native-subgroups.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-subgroups.test.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
       - 'apps/web/src/application/database-yjs/template/**'
       - 'apps/web/src/components/database/components/template/**'
@@ -126,6 +128,8 @@ on:
       - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
       - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
       - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/native-subgroups.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-subgroups.test.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
       - 'apps/web/src/application/database-yjs/template/**'
       - 'apps/web/src/components/database/components/template/**'
@@ -176,6 +180,7 @@ jobs:
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
+          src/application/database-yjs/__tests__/native-subgroups.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
