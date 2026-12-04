@@ -3426,6 +3426,8 @@
     "navigation": {
       "today": "Today",
       "jumpToday": "Jump to Today",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
       "previous": "Previous {{view}}",
       "next": "Next {{view}}",
       "views": {

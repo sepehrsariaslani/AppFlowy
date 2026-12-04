@@ -8,6 +8,9 @@
  */
 import dayjs from 'dayjs';
 
+import { changeJalaliMonth, jalaliMonthStart } from '@/components/ui/jalali-calendar';
+import { getPersianDateParts, usesPersianCalendar } from '@/utils/time';
+
 import { TimelineScalePreset } from './presets';
 
 export const MS_PER_MINUTE = 60_000;
@@ -193,24 +196,27 @@ export interface HeaderSegment {
   label: string;
 }
 
-export function isWeekend(date: Date): boolean {
+export function isWeekend(date: Date, appLocale?: string): boolean {
   const day = date.getDay();
+  const isPersianCalendar = usesPersianCalendar(appLocale);
 
-  return day === 0 || day === 6;
+  return isPersianCalendar ? day === 5 || day === 6 : day === 0 || day === 6;
 }
 
 function isColumnToday(preset: TimelineScalePreset, columnStartDate: Date, now: Date): boolean {
   return preset.unit === 'day' ? dayjs(columnStartDate).isSame(now, 'day') : dayjs(columnStartDate).isSame(now, 'hour');
 }
 
-function hasGridLine(preset: TimelineScalePreset, date: Date, firstDayOfWeek: number): boolean {
+function hasGridLine(preset: TimelineScalePreset, date: Date, firstDayOfWeek: number, appLocale?: string): boolean {
+  const isPersianCalendar = usesPersianCalendar(appLocale);
+
   switch (preset.gridLines) {
     case 'column':
       return true;
     case 'week':
       return date.getDay() === firstDayOfWeek;
     case 'month':
-      return date.getDate() === 1;
+      return isPersianCalendar ? getPersianDateParts(date).day === 1 : date.getDate() === 1;
     default:
       return false;
   }
@@ -223,7 +229,8 @@ export function buildHeaderColumns(
   toIndex: number,
   firstDayOfWeek: number,
   now: Date,
-  use24Hour = false
+  use24Hour = false,
+  appLocale?: string
 ): HeaderColumn[] {
   const { preset } = geometry;
   const first = Math.max(0, Math.floor(fromIndex));
@@ -238,10 +245,10 @@ export function buildHeaderColumns(
       start,
       x: index * preset.columnWidth,
       width: preset.columnWidth,
-      label: preset.lowerText(start, firstDayOfWeek, use24Hour),
-      isWeekend: preset.shadeWeekends && isWeekend(start),
+      label: preset.lowerText(start, firstDayOfWeek, use24Hour, appLocale),
+      isWeekend: preset.shadeWeekends && isWeekend(start, appLocale),
       isToday: isColumnToday(preset, start, now),
-      gridLine: hasGridLine(preset, start, firstDayOfWeek),
+      gridLine: hasGridLine(preset, start, firstDayOfWeek, appLocale),
     });
   }
 
@@ -253,14 +260,39 @@ export function buildHeaderColumns(
  * `[fromIndex, toIndex)`. Segment extents are clamped to the rendered range so
  * a sticky label never sits outside the canvas.
  */
-export function buildHeaderSegments(geometry: TimelineGeometry, fromIndex: number, toIndex: number): HeaderSegment[] {
+export function buildHeaderSegments(
+  geometry: TimelineGeometry,
+  fromIndex: number,
+  toIndex: number,
+  appLocale?: string
+): HeaderSegment[] {
   const { preset } = geometry;
+  const isPersianCalendar = usesPersianCalendar(appLocale);
   const unit = preset.unit === 'hour' ? 'day' : 'month';
   const rangeStart = geometry.origin;
   const rangeStop = rangeEnd(geometry);
   const windowStart = columnStart(geometry, Math.max(0, Math.floor(fromIndex)));
   const windowStop = columnStart(geometry, Math.min(geometry.columnCount, Math.ceil(toIndex)));
   const segments: HeaderSegment[] = [];
+
+  if (isPersianCalendar && unit === 'month') {
+    let cursor = jalaliMonthStart(windowStart);
+
+    if (cursor > windowStart) cursor = changeJalaliMonth(cursor, -1);
+
+    while (cursor < windowStop) {
+      const next = changeJalaliMonth(cursor, 1);
+      const segmentStart = cursor < rangeStart ? rangeStart : cursor;
+      const segmentEnd = next > rangeStop ? rangeStop : next;
+      const x = dateToX(geometry, segmentStart);
+      const width = dateToX(geometry, segmentEnd) - x;
+
+      if (width > 0) segments.push({ start: cursor, x, width, label: preset.upperText(cursor, appLocale) });
+      cursor = next;
+    }
+
+    return segments;
+  }
 
   let cursor = dayjs(windowStart).startOf(unit);
 
@@ -272,7 +304,7 @@ export function buildHeaderSegments(geometry: TimelineGeometry, fromIndex: numbe
     const width = dateToX(geometry, segmentEnd) - x;
 
     if (width > 0) {
-      segments.push({ start: cursor.toDate(), x, width, label: preset.upperText(cursor.toDate()) });
+      segments.push({ start: cursor.toDate(), x, width, label: preset.upperText(cursor.toDate(), appLocale) });
     }
 
     cursor = cursor.add(1, unit);

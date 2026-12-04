@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { CalendarLayout, useCalendarLayoutSetting, useDatabaseViewId, useReadOnly } from '@/application/database-yjs';
 import { useUpdateCalendarSetting } from '@/application/database-yjs/dispatch';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { Log } from '@/utils/log';
 
 import { changeCalendarView } from '../calendarNavigation';
@@ -19,6 +20,7 @@ export function useCalendarHandlers() {
   const setting = useCalendarLayoutSetting();
   const viewId = useDatabaseViewId();
   const readOnly = useReadOnly();
+  const appLocale = useAppLocale();
   const updateSetting = useUpdateCalendarSetting();
   const sharedView =
     !setting || (setting.layout !== CalendarLayout.WeekLayout && setting.layout !== CalendarLayout.DayLayout)
@@ -58,9 +60,9 @@ export function useCalendarHandlers() {
         });
       }
 
-      changeCalendarView(calendarApi, view);
+      changeCalendarView(calendarApi, view, appLocale);
     },
-    [currentView, readOnly, updateSetting, viewId]
+    [appLocale, currentView, readOnly, updateSetting, viewId]
   );
 
   // Handle calendar date range changes

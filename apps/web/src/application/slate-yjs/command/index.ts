@@ -75,7 +75,7 @@ import {
 } from '@/application/types';
 import { EditorInlineAttributes } from '@/slate-editor';
 import { Log } from '@/utils/log';
-import { renderDate } from '@/utils/time';
+import { renderDateInAppLocale } from '@/utils/time';
 
 type MentionTextContent = NonNullable<EditorInlineAttributes['mention']>;
 
@@ -90,7 +90,7 @@ function getMentionTextContent(mention: MentionTextContent): string {
     const date = mention.date || '';
     const isUnix = date?.length === 10;
 
-    return renderDate(date, 'MMM DD, YYYY', isUnix);
+    return renderDateInAppLocale(date, 'MMM DD, YYYY', isUnix);
   }
 
   if (mention.type === MentionType.Person) {

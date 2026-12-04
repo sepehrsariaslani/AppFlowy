@@ -48,6 +48,8 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { getErrorMessage, isAPIErrorCode } from '@/utils/errors';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 import type { TFunction } from 'i18next';
 
@@ -85,12 +87,12 @@ function roleLabel(role: Role, t: TFunction): string {
   }
 }
 
-function joinedLabel(joinedAt: string | null | undefined, t: TFunction): string | null {
+function joinedLabel(joinedAt: string | null | undefined, t: TFunction, appLocale?: string): string | null {
   if (!joinedAt) return null;
   const d = dayjs(joinedAt);
 
   if (!d.isValid()) return null;
-  return `${t('settings.appearance.members.joinedOn')} ${d.format('MMM D, YYYY')}`;
+  return `${t('settings.appearance.members.joinedOn')} ${formatDateForLocale(d.toDate(), 'MMM D, YYYY', appLocale)}`;
 }
 
 function buildInviteUrl(code: string): string {
@@ -167,6 +169,7 @@ function MembersPanelForWorkspace({
   isCurrentWorkspaceRequest: (workspaceId: CurrentWorkspaceId, generation: number) => boolean;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const userWorkspaceInfo = useUserWorkspaceInfo();
   const currentUser = useCurrentUser();
   const [tab, setTab] = useState<PeopleTab>('members');
@@ -618,7 +621,7 @@ function MembersPanelForWorkspace({
                     members.map((m, idx) => {
                       const subline = m.is_pending_invitation
                         ? t('settings.appearance.members.pending')
-                        : joinedLabel(m.joined_at, t);
+                        : joinedLabel(m.joined_at, t, appLocale);
                       const canRemove = isOwner && m.role !== Role.Owner;
 
                       return (

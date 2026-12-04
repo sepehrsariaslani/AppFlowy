@@ -30,6 +30,8 @@ import { Calendar } from '@/components/ui/calendar';
 import { DropdownMenuItemTick } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { normalizeDashboardText } from '@/utils/normalize-text';
+import { formatDateForLocale } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import {
   isDateFieldType,
@@ -227,13 +229,15 @@ function toDate(unix: number | undefined) {
  */
 function DateContent({ filter, onChange, autoFocus }: ContentProps & { autoFocus: boolean }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const currentUser = useCurrentUserOptional();
   const dateFormat = useGlobalFilterDateFormat();
   const range = isDateRangeCondition(filter.condition);
   const value = useMemo(() => parseDateContent(filter.content), [filter.content]);
   const startWeekOn = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0;
   const weekStartsOn = (startWeekOn >= 0 && startWeekOn <= 6 ? startWeekOn : 0) as WeekStart;
-  const format = (unix?: number) => (unix === undefined ? '' : dayjs(unix * 1000).format(dateFormat));
+  const format = (unix?: number) =>
+    unix === undefined ? '' : formatDateForLocale(dayjs(unix * 1000).toDate(), dateFormat, appLocale);
   const text = range
     ? value.start !== undefined || value.end !== undefined
       ? `${format(value.start)} – ${format(value.end)}`

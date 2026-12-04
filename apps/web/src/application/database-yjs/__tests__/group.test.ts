@@ -39,6 +39,7 @@ import {
 } from '@/application/types';
 
 import { createCell, createField, createFieldWithTypeOption, createRowDoc } from './test-helpers';
+import { formatDateForLocale } from '@/utils/time';
 
 function createFilter(fieldId: string, condition: number, content: string = ''): YDatabaseFilter {
   const doc = new Y.Doc();
@@ -595,6 +596,17 @@ describe('desktop DateTime grouping parity', () => {
     expect(getDateGroupId(localTimestamp(2026, 7, 14), DateGroupCondition.Relative, now)).toBe('2026/07/14');
     expect(getDateGroupId(localTimestamp(2026, 8, 25), DateGroupCondition.Relative, now)).toBe('2026/08/21');
     expect(getDateGroupId(localTimestamp(2026, 10, 1), DateGroupCondition.Relative, now)).toBe('2026/10/01');
+  });
+
+  it('formats date group labels with the active Persian calendar', () => {
+    const field = createField('date', FieldType.DateTime);
+    const date = new Date(2026, 11, 4);
+    const label = (groupId: string, condition: DateGroupCondition) =>
+      getGroupLabel(groupId, field, JSON.stringify({ condition }), new Date(), undefined, 'fa');
+
+    expect(label('2026/12/04', DateGroupCondition.Day)).toBe(formatDateForLocale(date, 'MMM DD, YYYY', 'fa'));
+    expect(label('2026/12/01', DateGroupCondition.Month)).toBe(formatDateForLocale(new Date(2026, 11, 1), 'MMM YYYY', 'fa'));
+    expect(label('2026/01/01', DateGroupCondition.Year)).toBe(formatDateForLocale(new Date(2026, 0, 1), 'YYYY', 'fa'));
   });
 
   it('keeps missing dates in the default group and sorts date groups chronologically', () => {

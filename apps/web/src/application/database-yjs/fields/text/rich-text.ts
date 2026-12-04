@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
 
+import { renderDateInAppLocale } from '@/utils/time';
+
 import { isTextWrittenCell } from '@/application/database-yjs/cell.field-type';
 import { FieldType } from '@/application/database-yjs/database.type';
 import { Mention, MentionType, YDatabaseCell, YjsDatabaseKey } from '@/application/types';
@@ -720,7 +722,7 @@ function formatMentionDate(mention: Mention) {
 
   if (!date.isValid()) return mention.date;
 
-  return date.format(mention.include_time ? 'MMM D, YYYY h:mm A' : 'MMM D, YYYY');
+  return renderDateInAppLocale(date.toDate(), mention.include_time ? 'MMM D, YYYY h:mm A' : 'MMM D, YYYY');
 }
 
 /**

@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +18,8 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { Switch } from '@/components/ui/switch';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 export const VersionList = memo(function VersionList({
   versions,
@@ -46,6 +47,7 @@ export const VersionList = memo(function VersionList({
   onClose?: () => void;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const isHosted = useIsOfficialHosted();
   const handleToggleOnlyMine = useCallback((event: Event) => {
     event.preventDefault();
@@ -71,7 +73,7 @@ export const VersionList = memo(function VersionList({
       <div data-testid="version-history-list" className='flex-1 overflow-y-auto p-3'>
         {versions.map((version, index) => {
           const createdAt = version.createdAt;
-          const title = version.name || format(createdAt, 'PPpp');
+          const title = version.name || formatDateForLocale(createdAt, 'MMM D, YYYY h:mm A', appLocale);
 
           return (
             <VersionHistoryItem

@@ -8,6 +8,8 @@ import { ViewIcon } from '@/components/_shared/view-icon';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import MobileRecentViewCover from '@/components/app/recent/MobileRecentViewCover';
 import { ThemeModeContext } from '@/components/main/useAppThemeMode';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 function MobileOutlineWithCover({
   view,
@@ -21,6 +23,7 @@ function MobileOutlineWithCover({
   time?: string;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const isDark = useContext(ThemeModeContext)?.isDark;
 
   const getRelativeTime = useCallback(
@@ -41,9 +44,9 @@ function MobileOutlineWithCover({
         return t('time.yesterday');
       }
 
-      return dayjs(time).format('MMM d, YYYY');
+      return formatDateForLocale(dayjs(time).toDate(), 'MMM D, YYYY', appLocale);
     },
-    [t]
+    [appLocale, t]
   );
 
   const viewIconProps = useMemo(() => {

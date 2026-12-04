@@ -7,9 +7,8 @@
  * Technologies Pvt. Ltd.). The seven presets themselves mirror Notion's
  * timeline zoom menu: Hours, Day, Week, Bi-week, Month, Quarter, Year.
  */
-import dayjs from 'dayjs';
-
 import { TimelineLayout } from '@/application/database-yjs';
+import { formatDateForLocale, getPersianDateParts, usesPersianCalendar } from '@/utils/time';
 
 export type TimelineUnit = 'hour' | 'day';
 
@@ -37,9 +36,9 @@ export interface TimelineScalePreset {
    * Toolbar title for the date at the left edge of the viewport, and the label
    * of a band segment (a day for hour presets, a month otherwise).
    */
-  upperText: (segmentStart: Date) => string;
+  upperText: (segmentStart: Date, appLocale?: string) => string;
   /** Label for a column cell; empty string hides the cell label. */
-  lowerText: (columnStart: Date, firstDayOfWeek: number, use24Hour: boolean) => string;
+  lowerText: (columnStart: Date, firstDayOfWeek: number, use24Hour: boolean, appLocale?: string) => string;
   /** Whether the header row shows per-column labels or per-segment labels. */
   headerMode: TimelineHeaderMode;
   /** Which columns get a gridline; coarse presets only draw week or month lines. */
@@ -48,18 +47,26 @@ export interface TimelineScalePreset {
   shadeWeekends: boolean;
 }
 
-const HOUR_UPPER = (segmentStart: Date) => dayjs(segmentStart).format('ddd, MMM D');
-const DAY_UPPER = (segmentStart: Date) => dayjs(segmentStart).format('MMMM D, YYYY');
-const MONTH_UPPER = (segmentStart: Date) => dayjs(segmentStart).format('MMMM YYYY');
+const HOUR_UPPER = (segmentStart: Date, locale?: string) => formatDateForLocale(segmentStart, 'ddd, MMM D', locale);
+const DAY_UPPER = (segmentStart: Date, locale?: string) => formatDateForLocale(segmentStart, 'MMMM D, YYYY', locale);
+const MONTH_UPPER = (segmentStart: Date, locale?: string) => formatDateForLocale(segmentStart, 'MMMM YYYY', locale);
 /** Hour labels follow the user's 12/24-hour preference, as the calendar's time grid does. */
-const HOUR_LOWER = (columnStart: Date, _firstDayOfWeek: number, use24Hour: boolean) =>
-  dayjs(columnStart).format(use24Hour ? 'HH:mm' : 'h A');
+const HOUR_LOWER = (columnStart: Date, _firstDayOfWeek: number, use24Hour: boolean, locale?: string) =>
+  formatDateForLocale(columnStart, use24Hour ? 'HH:mm' : 'h A', locale);
 /** Day number, with the month named on the first of each month so boundaries read while scrolling. */
-const DAY_NUMBER = (columnStart: Date) => dayjs(columnStart).format(columnStart.getDate() === 1 ? 'MMM D' : 'D');
+const isMonthStart = (date: Date, locale?: string) => {
+  const isPersianCalendar = usesPersianCalendar(locale);
+
+  return isPersianCalendar ? getPersianDateParts(date).day === 1 : date.getDate() === 1;
+};
+
+const DAY_NUMBER = (columnStart: Date, _firstDayOfWeek: number, _use24Hour: boolean, locale?: string) =>
+  formatDateForLocale(columnStart, isMonthStart(columnStart, locale) ? 'MMM D' : 'D', locale);
 /** Calendar week-header style: weekday name and day number. */
-const WEEKDAY_AND_DAY = (columnStart: Date) =>
-  dayjs(columnStart).format(columnStart.getDate() === 1 ? 'ddd MMM D' : 'ddd D');
-const SHORT_WEEKDAY_AND_DAY = (columnStart: Date) => dayjs(columnStart).format('dd D');
+const WEEKDAY_AND_DAY = (columnStart: Date, _firstDayOfWeek: number, _use24Hour: boolean, locale?: string) =>
+  formatDateForLocale(columnStart, isMonthStart(columnStart, locale) ? 'ddd MMM D' : 'ddd D', locale);
+const SHORT_WEEKDAY_AND_DAY = (columnStart: Date, _firstDayOfWeek: number, _use24Hour: boolean, locale?: string) =>
+  formatDateForLocale(columnStart, 'dd D', locale);
 
 export const TIMELINE_SCALE_PRESETS: Record<TimelineLayout, TimelineScalePreset> = {
   [TimelineLayout.Hours]: {
@@ -148,10 +155,14 @@ export const TIMELINE_SCALE_PRESETS: Record<TimelineLayout, TimelineScalePreset>
     snapMinutes: 24 * 60,
     upperText: MONTH_UPPER,
     // One label per week start; the first week of a month names the month.
-    lowerText: (columnStart, firstDayOfWeek) =>
-      columnStart.getDay() === firstDayOfWeek
-        ? dayjs(columnStart).format(columnStart.getDate() <= 7 ? 'MMM D' : 'D')
-        : '',
+    lowerText: (columnStart, firstDayOfWeek, _use24Hour, locale) => {
+      const isPersianCalendar = usesPersianCalendar(locale);
+      const dayOfMonth = isPersianCalendar ? getPersianDateParts(columnStart).day : columnStart.getDate();
+
+      return columnStart.getDay() === firstDayOfWeek
+        ? formatDateForLocale(columnStart, dayOfMonth <= 7 ? 'MMM D' : 'D', locale)
+        : '';
+    },
     headerMode: 'cells',
     gridLines: 'week',
     shadeWeekends: true,
@@ -165,7 +176,7 @@ export const TIMELINE_SCALE_PRESETS: Record<TimelineLayout, TimelineScalePreset>
     chunkColumns: 365,
     stepColumns: 365,
     snapMinutes: 24 * 60,
-    upperText: (segmentStart) => dayjs(segmentStart).format('MMM YYYY'),
+    upperText: (segmentStart, locale) => formatDateForLocale(segmentStart, 'MMM YYYY', locale),
     lowerText: () => '',
     headerMode: 'segments',
     gridLines: 'month',

@@ -36,7 +36,8 @@ import { DateFormat, YDatabaseField, YjsDatabaseKey } from '@/application/types'
 import { MetadataKey } from '@/application/user-metadata';
 import { Translate } from '@/components/database/components/filters/filter-conditions';
 import { useCurrentUser } from '@/components/main/app.hooks';
-import { getDateFormat } from '@/utils/time';
+import { getDateFormat, renderDateForLocale } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 export interface FilterChipLabel {
   /** Human description shown after "FieldName: " — mirrors desktop `getContentDescription`. */
@@ -181,10 +182,11 @@ export function dateChipDescription(
   condition: DateFilterCondition,
   value: { timestamp?: unknown; start?: unknown; end?: unknown; relative_date?: DateFilter['relative_date'] },
   dateFormat: string,
-  t: Translate
+  t: Translate,
+  appLocale?: string
 ): string {
   const base = toStartDateCondition(condition);
-  const format = (unix: number) => dayjs.unix(unix).format(dateFormat);
+  const format = (unix: number) => renderDateForLocale(dayjs.unix(unix).toDate(), dateFormat, appLocale);
   const { timestamp, start, end } = value;
   const relative = relativeDateForFilter({ condition, relative_date: value.relative_date });
   const operand = relative
@@ -232,11 +234,11 @@ export function dateChipDescription(
   }
 }
 
-function dateChipLabel(filter: DateFilter, dateFormat: string, t: Translate): FilterChipLabel {
+function dateChipLabel(filter: DateFilter, dateFormat: string, t: Translate, appLocale?: string): FilterChipLabel {
   // "Is relative to today": Past 7 days, This month, Next week.
   const description = isParameterizedRelativeCondition(filter.condition)
     ? relativeDateSummary(parseRelativeDateSpec(filter), t)
-    : dateChipDescription(filter.condition, filter, dateFormat, t);
+    : dateChipDescription(filter.condition, filter, dateFormat, t, appLocale);
 
   // Desktop DateTimeFilter inherits getContent = getContentDescription, so any
   // non-empty description highlights the chip.
@@ -325,6 +327,7 @@ function relationChipLabel(filter: Filter, t: Translate): FilterChipLabel {
  */
 export function useFilterChipLabel(filter: Filter | null): FilterChipLabel & { field: YDatabaseField | undefined } {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   // The field is returned alongside the label so chip components don't attach
   // a second useFieldSelector subscription on the same field.
   const { field } = useFieldSelector(filter?.fieldId ?? '');
@@ -342,7 +345,7 @@ export function useFilterChipLabel(filter: Filter | null): FilterChipLabel & { f
   // a stable identity, so a useMemo keyed on it would serve stale labels after
   // field-config edits (e.g. renaming a select option). useFieldSelector
   // re-renders us via its internal clock; the label is cheap string assembly.
-  const label = buildChipLabel(filter, field, dateFormat, t, undefined, predicateFieldTypeForResult(formulaResultType));
+  const label = buildChipLabel(filter, field, dateFormat, t, appLocale, undefined, predicateFieldTypeForResult(formulaResultType));
 
   return { ...label, field };
 }
@@ -352,6 +355,7 @@ function buildChipLabel(
   field: YDatabaseField | undefined,
   dateFormat: string,
   t: Translate,
+  appLocale: string,
   typeOverride?: FieldType,
   formulaPredicateType: FieldType = FieldType.RichText
 ): FilterChipLabel {
@@ -368,7 +372,7 @@ function buildChipLabel(
       return numberChipLabel(filter.condition as NumberFilterCondition, filter.content ?? '', t);
     case FieldType.Rollup: {
       const type = rollupPredicateType(filter, field);
-      const label = buildChipLabel(filter, resolvedRollupTarget(field) ?? field, dateFormat, t, type);
+      const label = buildChipLabel(filter, resolvedRollupTarget(field) ?? field, dateFormat, t, appLocale, type);
       const mode = rollupListMode(filter);
 
       return mode === undefined
@@ -382,7 +386,7 @@ function buildChipLabel(
     }
 
     case FieldType.Formula:
-      return buildChipLabel(filter, field, dateFormat, t, formulaPredicateType);
+      return buildChipLabel(filter, field, dateFormat, t, appLocale, formulaPredicateType);
 
     case FieldType.Media:
       return {
@@ -411,7 +415,7 @@ function buildChipLabel(
     case FieldType.DateTime:
     case FieldType.CreatedTime:
     case FieldType.LastEditedTime:
-      return dateChipLabel(filter as DateFilter, dateFormat, t);
+      return dateChipLabel(filter as DateFilter, dateFormat, t, appLocale);
     case FieldType.Person:
     case FieldType.CreatedBy:
     case FieldType.LastEditedBy:

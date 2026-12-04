@@ -10,7 +10,9 @@ import {
   useCalendarEventPast,
 } from '@/components/database/fullcalendar/event/eventAppearance';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
+import { formatDateForLocale } from '@/utils/time';
 
 import { timelineCardCellClassName } from './card-cell-style';
 import { TIMELINE_BAR_INSET, TIMELINE_ROW_HEIGHT } from './constants';
@@ -107,6 +109,7 @@ function BarHoverCardContent({
 /** frappe-style hover card: title, dates and duration (plus progress when bound). */
 function BarHoverCard({ row, progress }: { row: TimelineRowModel; progress?: number }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
 
   if (!row.start) return null;
   const span = getBarSpan(row.start, row.end, row.allDay);
@@ -114,9 +117,9 @@ function BarHoverCard({ row, progress }: { row: TimelineRowModel; progress?: num
   const lastDay = dayjs(span.endExclusive).subtract(1, 'day');
   const dates = row.allDay
     ? lastDay.isSame(start, 'day')
-      ? start.format('MMM D, YYYY')
-      : `${start.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`
-    : `${start.format('MMM D, h:mm A')} – ${dayjs(span.endExclusive).format('h:mm A')}`;
+      ? formatDateForLocale(span.start, 'MMM D, YYYY', appLocale)
+      : `${formatDateForLocale(span.start, 'MMM D', appLocale)} – ${formatDateForLocale(lastDay.toDate(), 'MMM D, YYYY', appLocale)}`
+    : `${formatDateForLocale(span.start, 'MMM D, h:mm A', appLocale)} – ${formatDateForLocale(span.endExclusive, 'h:mm A', appLocale)}`;
   const days = row.allDay ? calendarDaysBetween(span.start, span.endExclusive) : undefined;
 
   return (

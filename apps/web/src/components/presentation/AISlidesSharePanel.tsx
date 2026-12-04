@@ -4,6 +4,7 @@ import { useAppView, useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useViewActionPermissions } from '@/components/app/view-actions/useViewActionPermissions';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
+import { renderDateInAppLocale } from '@/utils/time';
 
 import { loadSavedDeck } from './presentation-client';
 import { preloadPresentation } from './presentation-preload';
@@ -116,7 +117,7 @@ export default function AISlidesSharePanel({
             <div key={deck.id} data-artifact-id={deck.id} className='flex flex-col gap-2'>
               <p className='truncate text-sm'>{deck.title ?? 'Saved presentation'}</p>
               <p className='text-xs text-text-secondary'>
-                {deck.slideCount !== undefined && `${deck.slideCount} slides · `}{new Date(deck.createdAt).toLocaleString()}
+                {deck.slideCount !== undefined && `${deck.slideCount} slides · `}{renderDateInAppLocale(deck.createdAt, 'MMM D, YYYY h:mm A')}
               </p>
               {(deck.error || (selected?.id === deck.id && selected.error)) && (
                 <p role='alert'>{(selected?.id === deck.id && selected.error) || deck.error}</p>

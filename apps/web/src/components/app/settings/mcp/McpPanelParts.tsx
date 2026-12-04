@@ -10,6 +10,7 @@ import { RAW_INTERPOLATION } from '@/components/mcp/rawInterpolation';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { formatMcpDateTime, formatMcpRelativeTime, mcpDate } from './format';
 
@@ -233,11 +234,12 @@ export function McpTime({
   testId?: string;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const container = useContext(McpPanelContainerContext);
   const date = mcpDate(value);
 
   if (!date) return null;
-  const relative = formatMcpRelativeTime(date, t);
+  const relative = formatMcpRelativeTime(date, t, Date.now(), appLocale);
 
   return (
     <Tooltip>
@@ -251,7 +253,7 @@ export function McpTime({
           {label ? label(relative) : relative}
         </time>
       </TooltipTrigger>
-      <TooltipContent container={container ?? undefined}>{formatMcpDateTime(date)}</TooltipContent>
+      <TooltipContent container={container ?? undefined}>{formatMcpDateTime(date, appLocale)}</TooltipContent>
     </Tooltip>
   );
 }

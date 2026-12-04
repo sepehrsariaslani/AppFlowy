@@ -49,7 +49,8 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { RowsLoadingPill } from '@/components/database/components/loading/RowsLoadingRow';
 import { cn } from '@/lib/utils';
-import { correctAllDayEndForStorage, dateToUnixTimestamp } from '@/utils/time';
+import { correctAllDayEndForStorage, dateToUnixTimestamp, formatDateForLocale } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import {
   TIMELINE_BOTTOM_PADDING,
@@ -115,23 +116,24 @@ import { TimelineToolbar } from './TimelineToolbar';
 // properties the user set to "always shown" in this view's Properties menu.
 const CARD_FIELD_VISIBILITIES = [FieldVisibility.AlwaysShown];
 
-function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
+function dragLabelFor(preview: TimelineDragPreview, appLocale?: string): TimelineBarDragLabel {
   if (preview.mode === 'progress') return { side: 'end', text: `${preview.progress ?? 0}%` };
   const side = preview.mode === 'resize-end' ? 'end' : 'start';
 
   if (preview.allDay) {
     const date = side === 'end' ? dayjs(preview.endExclusive).subtract(1, 'day') : dayjs(preview.start);
 
-    return { side, text: date.format('MMM D') };
+    return { side, text: formatDateForLocale(date.toDate(), 'MMM D', appLocale) };
   }
 
   const date = side === 'end' ? dayjs(preview.endExclusive) : dayjs(preview.start);
 
-  return { side, text: date.format('MMM D, h:mm A') };
+  return { side, text: formatDateForLocale(date.toDate(), 'MMM D, h:mm A', appLocale) };
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -317,17 +319,20 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const now = useMemo(() => new Date(), []);
 
   const columns = useMemo(
-    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour),
-    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour]
+    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, appLocale),
+    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, appLocale]
   );
-  const segments = useMemo(() => buildHeaderSegments(geometry, fromIndex, toIndex), [geometry, fromIndex, toIndex]);
+  const segments = useMemo(
+    () => buildHeaderSegments(geometry, fromIndex, toIndex, appLocale),
+    [appLocale, geometry, fromIndex, toIndex]
+  );
   const todayX = dateToX(geometry, now);
   const showToday = todayX >= 0 && todayX <= canvasWidth;
   // The toolbar names the month (or day) at the left edge, as the calendar's title does.
   const anchorColumn = Math.max(0, Math.floor(viewLeft / columnWidth));
   const title = useMemo(
-    () => geometry.preset.upperText(xToDate(geometry, anchorColumn * columnWidth)),
-    [anchorColumn, columnWidth, geometry]
+    () => geometry.preset.upperText(xToDate(geometry, anchorColumn * columnWidth), appLocale),
+    [anchorColumn, appLocale, columnWidth, geometry]
   );
 
   const handleOpen = useCallback((rowId: string) => navigateToRow?.(rowId), [navigateToRow]);
@@ -610,7 +615,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   );
   const { rects, previewRect } = useTimelineRects(items, geometry, preview);
   const followerIds = useMemo(() => new Set(preview?.followers.map((follower) => follower.rowId) ?? []), [preview]);
-  const dragLabel = useMemo(() => (preview ? dragLabelFor(preview) : undefined), [preview]);
+  const dragLabel = useMemo(() => (preview ? dragLabelFor(preview, appLocale) : undefined), [appLocale, preview]);
 
   const handleLayoutChange = useCallback(
     (nextLayout: TimelineLayout) => {

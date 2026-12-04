@@ -15,6 +15,7 @@ import {
 } from '@/application/services/domains/mcp';
 import { consentErrorMessageKey, toConsentErrorReason } from '@/components/mcp/consent/consentModel';
 import { RAW_INTERPOLATION } from '@/components/mcp/rawInterpolation';
+import { toIntlLocale } from '@/i18n/intl-locale';
 
 import type { TFunction } from 'i18next';
 
@@ -82,7 +83,7 @@ const DATE_FORMAT: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'short
 const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = { ...DATE_FORMAT, hour: 'numeric', minute: '2-digit' };
 
 /** "5 minutes ago" up to a week, then the date ("Oct 3, 2026"). */
-export function formatMcpRelativeTime(date: Date, t: TFunction, now = Date.now()): string {
+export function formatMcpRelativeTime(date: Date, t: TFunction, now = Date.now(), appLocale?: string): string {
   // Clock skew can put a fresh timestamp in the future; it reads as one second ago.
   const seconds = Math.max(1, Math.floor((now - date.getTime()) / 1000));
 
@@ -96,12 +97,12 @@ export function formatMcpRelativeTime(date: Date, t: TFunction, now = Date.now()
   const days = Math.floor(hours / 24);
 
   if (days < 7) return t('globalComment.showDays', { count: days });
-  return new Intl.DateTimeFormat(undefined, DATE_FORMAT).format(date);
+  return new Intl.DateTimeFormat(toIntlLocale(appLocale), DATE_FORMAT).format(date);
 }
 
 /** The absolute date and time, for tooltips. */
-export function formatMcpDateTime(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, DATE_TIME_FORMAT).format(date);
+export function formatMcpDateTime(date: Date, appLocale?: string): string {
+  return new Intl.DateTimeFormat(toIntlLocale(appLocale), DATE_TIME_FORMAT).format(date);
 }
 
 type McpClientNames = Pick<McpClientSummary, 'client_name' | 'client_host' | 'app_name' | 'verified_app'>;

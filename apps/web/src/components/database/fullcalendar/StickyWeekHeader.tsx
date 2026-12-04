@@ -10,7 +10,7 @@ import { CalendarViewType, isTimeGridView } from './types';
 interface HeaderCellData {
   date: Date;
   dayName: string;
-  dayNumber: number;
+  dayNumber: string;
   isToday: boolean;
   isWeekend: boolean;
 }
@@ -149,7 +149,7 @@ export function StickyWeekHeader({
                         textTransform: 'capitalize',
                       }}
                     >
-                      {cell.isToday && cell.dayNumber > 0 ? (
+                      {cell.isToday && cell.dayNumber ? (
                         <span className='flex items-center justify-center gap-1'>
                           {cell.dayName}{' '}
                           <span
@@ -170,7 +170,7 @@ export function StickyWeekHeader({
                             {cell.dayNumber}
                           </span>
                         </span>
-                      ) : cell.dayNumber > 0 ? (
+                      ) : cell.dayNumber ? (
                         `${cell.dayName} ${cell.dayNumber}`
                       ) : (
                         cell.dayName

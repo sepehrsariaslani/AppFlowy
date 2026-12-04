@@ -35,6 +35,7 @@ import {
   DateFilterValue,
   serializeDateFilterContent,
 } from '@/components/database/components/filters/value-controls/filter-value';
+import { renderDateForLocale } from '@/utils/time';
 
 import { countUsableTargets, GlobalFilterSource } from './global-filter.utils';
 
@@ -322,6 +323,7 @@ export interface GlobalFilterPillLabelInput {
   /** Display names of the selected people (person filters). */
   people?: string[];
   dateFormat: string;
+  appLocale?: string;
   t: Translate;
 }
 
@@ -375,10 +377,11 @@ function sameWordingStartCondition(condition: number): number {
   return condition === DateFilterCondition.DateEndsRelative ? DateFilterCondition.DateStartsRelative : condition;
 }
 
-function dateSummary(condition: number, content: string, dateFormat: string, t: Translate) {
+function dateSummary(condition: number, content: string, dateFormat: string, t: Translate, appLocale?: string) {
   const base = sameWordingStartCondition(condition);
   const value = parseDateContent(content);
-  const format = (unix: number | undefined) => (unix === undefined ? '' : dayjs.unix(unix).format(dateFormat));
+  const format = (unix: number | undefined) =>
+    unix === undefined ? '' : renderDateForLocale(dayjs.unix(unix).toDate(), dateFormat, appLocale);
 
   switch (base) {
     case DateFilterCondition.DateStartsRelative:
@@ -421,7 +424,7 @@ function dateSummary(condition: number, content: string, dateFormat: string, t: 
  */
 export function getGlobalFilterSummary(
   filter: DashboardGlobalFilter,
-  { mergedNames, people, dateFormat, t }: Omit<GlobalFilterPillLabelInput, 'active' | 'typeName' | 'primaryFieldName'>
+  { mergedNames, people, dateFormat, appLocale, t }: Omit<GlobalFilterPillLabelInput, 'active' | 'typeName' | 'primaryFieldName'>
 ): string {
   const { fieldType, condition, content } = filter;
 
@@ -477,7 +480,7 @@ export function getGlobalFilterSummary(
     case FieldType.DateTime:
     case FieldType.CreatedTime:
     case FieldType.LastEditedTime:
-      return dateSummary(condition, content, dateFormat, t);
+      return dateSummary(condition, content, dateFormat, t, appLocale);
     case FieldType.Person:
     case FieldType.CreatedBy:
     case FieldType.LastEditedBy: {

@@ -51,6 +51,11 @@ describe('toIntlLocale', () => {
     expect(toIntlLocale(null)).toBe(FALLBACK_INTL_LOCALE);
   });
 
+  it('pins Persian app dates to the Jalali calendar', () => {
+    expect(toIntlLocale('fa')).toBe('fa-IR-u-ca-persian');
+    expect(toIntlLocale('fa-IR')).toBe('fa-IR-u-ca-persian');
+  });
+
   it('never changes the default locale of Intl', () => {
     const before = new Intl.DateTimeFormat().resolvedOptions().locale;
 

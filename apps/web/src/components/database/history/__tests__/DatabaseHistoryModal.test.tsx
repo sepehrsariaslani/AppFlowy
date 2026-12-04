@@ -3,7 +3,6 @@ import '@testing-library/jest-dom';
 import EventEmitter from 'events';
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { format } from 'date-fns';
 import * as Y from 'yjs';
 
 import translations from '@/@types/translations/en.json';
@@ -11,6 +10,7 @@ import { APP_EVENTS } from '@/application/constants';
 import type { DatabaseRestoreJob } from '@/application/database-history.type';
 import { getDatabaseHistory, getDatabaseRestoreJob, startDatabaseRestore } from '@/application/services/domains/database-history';
 import { DatabaseRestoreNoticeProvider, useDatabaseRestoreNotice } from '@/components/app/DatabaseRestoreNotice';
+import { formatDateForLocale } from '@/utils/time';
 
 import DatabaseHistoryModal from '../DatabaseHistoryModal';
 import { loadDatabaseHistoryPreview } from '../databaseHistoryPreviewSession';
@@ -197,7 +197,9 @@ test('automatic and recovery versions use saved timestamps as their primary labe
   expect(screen.queryByText('Before restore')).not.toBeInTheDocument();
   versions.forEach((version, index) => {
     expect(version.querySelector('time')).toHaveAttribute('dateTime', named[index].created_at);
-    expect(version.querySelector('time')).toHaveTextContent(format(new Date(named[index].created_at), 'PPpp'));
+    expect(version.querySelector('time')).toHaveTextContent(
+      formatDateForLocale(new Date(named[index].created_at), 'MMM D, YYYY h:mm A', 'en')
+    );
     expect(version.querySelector('time')?.parentElement).toHaveClass(
       index === 0 ? 'text-text-info' : 'text-text-primary'
     );

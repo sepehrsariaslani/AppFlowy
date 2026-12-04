@@ -80,7 +80,12 @@ describe('toIntlLocale (dashboard-parity/date-labels.json#locale_map)', () => {
         .map((row) => [row.app, row.intl])
     );
 
-    expect({ ...INTL_LOCALE_ALIASES }).toEqual({ en: 'en-US', ...aliases });
+    expect({ ...INTL_LOCALE_ALIASES }).toEqual({
+      en: 'en-US',
+      ...aliases,
+      fa: 'fa-IR-u-ca-persian',
+      'fa-IR': 'fa-IR-u-ca-persian',
+    });
   });
 
   it('falls back to en-US for missing, invalid and unsupported tags', () => {

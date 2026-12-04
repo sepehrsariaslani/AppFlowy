@@ -103,6 +103,21 @@ describe('day-unit geometry', () => {
     expect(segments[1].x + segments[1].width).toBe(totalWidth(wide));
   });
 
+  test('Persian timeline headers follow Jalali month boundaries and weekend days', () => {
+    const appLocale = 'fa-IR-u-ca-persian';
+    const geometry = geometryFor(TimelineLayout.Year, local(2026, 11, 20), 45);
+    const columns = buildHeaderColumns(geometry, 0, 5, 0, local(2000, 1, 1), false, appLocale);
+    const monthGeometry = geometryFor(TimelineLayout.Month, local(2026, 11, 1), 60);
+    const weekendGeometry = geometryFor(TimelineLayout.Month, local(2026, 11, 20), 5);
+    const weekendColumns = buildHeaderColumns(weekendGeometry, 0, 5, 0, local(2000, 1, 1), false, appLocale);
+    const segments = buildHeaderSegments(monthGeometry, 0, 60, appLocale);
+
+    expect(columns.filter((column) => column.gridLine).map((column) => column.index)).toContain(2);
+    expect(weekendColumns.filter((column) => column.isWeekend).map((column) => column.index)).toEqual([0, 1]);
+    expect(segments.map((segment) => segment.label)).toEqual(['آبان ۱۴۰۵', 'آذر ۱۴۰۵', 'دی ۱۴۰۵']);
+    expect(segments[1].x).toBe(21 * monthGeometry.preset.columnWidth);
+  });
+
   test('quarter and year presets only draw week or month gridlines', () => {
     const quarter = buildHeaderColumns(geometryFor(TimelineLayout.Quarter, origin, 14), 0, 14, 1, local(2000, 1, 1));
 

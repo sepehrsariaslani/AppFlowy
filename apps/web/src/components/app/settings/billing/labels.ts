@@ -1,6 +1,6 @@
 import { DateFormat, SubscriptionInterval, SubscriptionPlan } from '@/application/types';
 import { MetadataKey } from '@/application/user-metadata';
-import { getDateFormat, renderDate } from '@/utils/time';
+import { getDateFormat, renderDateInAppLocale } from '@/utils/time';
 
 /** Minimal `t` shape so the helpers work with react-i18next and with test fakes. */
 export type SettingsTranslate = (key: string) => string;
@@ -44,5 +44,5 @@ export function userDateFormat(metadata?: Record<string, unknown>): DateFormat {
 }
 
 export function formatPeriodEnd(unixSeconds: number, dateFormat: DateFormat): string {
-  return renderDate(unixSeconds, getDateFormat(dateFormat), true);
+  return renderDateInAppLocale(unixSeconds, getDateFormat(dateFormat), true);
 }
