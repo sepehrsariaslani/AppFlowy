@@ -40,14 +40,15 @@ type MarkdownNode = {
   title?: string;
 };
 
-function allowedLink(value: string | undefined) {
-  if (!value) return false;
+export function getPortableHttpUrl(value: string | undefined): URL | undefined {
+  if (!value || !/^https?:\/\/[^/?#]/i.test(value) || /[\s\\<>\u0000-\u001f\u007f]/u.test(value)) return undefined;
   try {
     const url = new URL(value);
 
-    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+    if (!url.hostname || url.username || url.password) return undefined;
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -72,7 +73,7 @@ function assertPortableMarkdown(markdown: string) {
     const allowed = allowedChildren[node.type];
 
     if (!allowed || depth > MAX_DEPTH || ++count > MAX_NODES ||
-      (node.type === 'link' && (!allowedLink(node.url) || Boolean(node.title))) ||
+      (node.type === 'link' && (!getPortableHttpUrl(node.url) || Boolean(node.title))) ||
       (node.type === 'code' && Boolean(node.meta)) ||
       (node.type === 'inlineCode' && hasMark) ||
       (node.type === 'paragraph' && ['---', '***', '___'].includes(extractTextFromMDAST(node)))) {

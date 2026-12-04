@@ -5,12 +5,12 @@ import { getBlock, getBlocks, getChildrenArray, getPageId, getText } from '@/app
 import { BlockType, YjsEditorKey, type YSharedRoot } from '@/application/types';
 
 import { decodeTemplateDocumentSnapshot } from './document';
-import { encodePortableMarkdown } from './portable-markdown';
+import { encodePortableMarkdown, getPortableHttpUrl } from './portable-markdown';
 import { MAX_PORTABLE_TEMPLATE_BYTES, PortableTemplateError } from './portable-package';
 
 const delimiters = { bold: '**', italic: '*', strikethrough: '~~' } as const;
-type Mark = keyof typeof delimiters | 'code';
-type TextRun = { text: string; mark: Mark | null };
+type Mark = keyof typeof delimiters | 'code' | 'link';
+type TextRun = { text: string; mark: Mark | null; href?: string };
 type PortableBlock = {
   type: BlockType.Paragraph | BlockType.HeadingBlock | BlockType.BulletedListBlock |
     BlockType.NumberedListBlock | BlockType.TodoListBlock | BlockType.CodeBlock | BlockType.DividerBlock;
@@ -47,9 +47,37 @@ function escapeText(value: string) {
   }).join('');
 }
 
-function markdownRun({ text, mark }: TextRun) {
+function exportableHref(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 4096) return false;
+  const parsed = getPortableHttpUrl(value);
+
+  if (!parsed) return false;
+  // Don't include common auth parameters or signed-download credentials
+  // in a portable file. Unknown query names aren't proof of authorization.
+  const credentialKey = /^(?:password|passwd|token|access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|signature|sig|x-amz-.+|x-goog-signature)$/i;
+  let hasCredential = false;
+
+  parsed.searchParams.forEach((_value, key) => {
+    if (credentialKey.test(key)) hasCredential = true;
+  });
+  // Query-like fragments are also used by sign-in flows.
+  const fragment = new URLSearchParams(parsed.hash.slice(1).replace(/^.*?\?/, ''));
+
+  fragment.forEach((_value, key) => {
+    if (credentialKey.test(key)) hasCredential = true;
+  });
+  return !hasCredential;
+}
+
+function markdownRun({ text, mark, href }: TextRun) {
   if (!mark) return escapeText(text);
   if (!text.trim() || text.trim() !== text) return reject();
+  if (mark === 'link') {
+    if (!exportableHref(href)) return reject();
+    // Angle destinations keep parentheses literal. Encode '&' so an
+    // entity-looking substring in the URL cannot be decoded by Markdown.
+    return '[' + escapeText(text) + '](<' + href.replace(/&/g, '&amp;') + '>)';
+  }
   if (mark !== 'code') return delimiters[mark] + escapeText(text) + delimiters[mark];
 
   const size = (text.match(/`+/g) ?? []).reduce((n, run) => Math.max(n, run.length), 0) + 1;
@@ -128,13 +156,23 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
       const key = marks[0];
 
       if (type === BlockType.DividerBlock || (type === BlockType.CodeBlock && marks.length)) return reject();
-      if (marks.length > 1 || (key && (attributes?.[key] !== true ||
-        !(key === 'code' || Object.prototype.hasOwnProperty.call(delimiters, key))))) return reject();
-      const mark = key ? key as Mark : null;
+      if (marks.length > 1) return reject();
+      const attribute = key ? attributes?.[key] : undefined;
+      let mark: Mark | null = null;
+      let href: string | undefined;
+
+      if (key === 'href') {
+        if (!exportableHref(attribute)) return reject();
+        mark = 'link';
+        href = attribute;
+      } else if (key) {
+        if (attribute !== true || !(key === 'code' || Object.prototype.hasOwnProperty.call(delimiters, key))) return reject();
+        mark = key as Mark;
+      }
       const last = runs[runs.length - 1];
 
-      if (last?.mark === mark) last.text += insert;
-      else runs.push({ text: insert, mark });
+      if (last?.mark === mark && last.href === href) last.text += insert;
+      else runs.push({ text: insert, mark, ...(href === undefined ? {} : { href }) });
     }
 
     return {

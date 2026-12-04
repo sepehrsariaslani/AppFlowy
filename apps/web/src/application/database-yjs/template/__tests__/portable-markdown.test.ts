@@ -88,7 +88,7 @@ describe('portable Markdown export', () => {
     expect(exportPortableSnapshot(reimported.encodedState)).toBe(markdown);
   });
 
-  it.each(['***combined marks***', '- Parent\n\n  Extra paragraph', '[link](https://example.invalid)'])(
+  it.each(['***combined marks***', '- Parent\n\n  Extra paragraph', '[**mixed link formatting**](https://example.invalid)'])(
     'refuses non-representable content instead of returning a lossy file',
     (markdown) => {
       const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
@@ -124,6 +124,39 @@ describe('portable Markdown export', () => {
     } finally {
       doc.destroy();
     }
+  });
+
+  it('preserves the Persian link label and the exact URL through export and reimport', () => {
+    const href = 'https://example.invalid/a(b)?q=1&copy;#chapter';
+    const markdown = 'مرجع: [راهنما](<' + href.replace(/&/g, '&amp;') + '>)';
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+    const exported = exportPortableSnapshot(snapshot.encodedState);
+    const reimported = decodeTemplateDocumentSnapshot(encodePortableMarkdown(exported, documentId))!;
+    const doc = new Y.Doc();
+
+    try {
+      Y.applyUpdate(doc, fromBase64(reimported.encodedState));
+      const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+      const page = getBlock(getPageId(root), root);
+      const block = getBlock(getChildrenArray(page.get(YjsEditorKey.block_children), root).get(0), root);
+
+      expect(getText(block.get(YjsEditorKey.block_external_id), root).toDelta()).toEqual([
+        { insert: 'مرجع: ' }, { insert: 'راهنما', attributes: { href } },
+      ]);
+      expect(exported).toContain(href.replace(/&/g, '&amp;'));
+    } finally {
+      doc.destroy();
+    }
+  });
+
+  it.each([
+    'https://example.invalid/file?access_token=test',
+    'https://example.invalid/file?X-Amz-Signature=test',
+    'https://example.invalid/file#access_token=test',
+  ])('does not emit a URL with credential or signing parameters: %s', (href) => {
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown('[private resource](<' + href + '>)', documentId))!;
+
+    expect(() => exportPortableSnapshot(snapshot.encodedState)).toThrow('unsupported');
   });
 
   it('refuses a partial document', () => {
