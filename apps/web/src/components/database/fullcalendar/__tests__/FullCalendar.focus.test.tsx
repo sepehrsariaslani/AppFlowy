@@ -2,7 +2,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { Calendar } from '../FullCalendar';
 
-jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => ({}) }));
+let mockViewport: { isDocumentBlock?: boolean; embeddedHeight?: number; variant?: string } = {};
+
+jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => mockViewport }));
 jest.mock('@/utils/platform', () => ({ getPlatform: () => ({ isMobile: false }) }));
 jest.mock('../CalendarUnsupportedPage', () => ({ CalendarUnsupportedPage: () => null }));
 jest.mock('../StickyCalendarToolbar', () => ({ StickyCalendarToolbar: () => null }));
@@ -31,7 +33,7 @@ jest.mock('../CalendarContent', () => ({
   ),
 }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); mockViewport = {}; });
 
 it.each(['textbox', 'dialog'] as const)('focuses a calendar inside a containing %s without scrolling', (role) => {
   render(
@@ -76,4 +78,18 @@ it.each(['portal-menu-item', 'portal-dialog-content'])('does not steal focus fro
   expect(wrapper.contains(target)).toBe(false);
   fireEvent.pointerDown(target);
   expect(focus).not.toHaveBeenCalled();
+});
+
+it.each([
+  [{}, true],
+  [{ isDocumentBlock: true, embeddedHeight: 450 }, true],
+  [{ isDocumentBlock: true }, false],
+  [{ variant: 'publish' }, false],
+])('uses an inner scroll area only for a fixed viewport: %j', (context, scrollable) => {
+  mockViewport = context;
+  render(<Calendar />);
+  const wrapper = screen.getByTestId('blank-calendar-cell').closest('.calendar-wrapper');
+
+  expect(wrapper?.classList.contains('overflow-y-auto')).toBe(scrollable);
+  expect(wrapper?.classList.contains('appflowy-scroll-container')).toBe(scrollable);
 });

@@ -34,6 +34,7 @@ jest.mock('@/application/database-yjs', () => ({
 jest.mock('@/application/database-yjs/dispatch', () => ({ useUpdateCalendarSetting: () => jest.fn() }));
 jest.mock('@/utils/log', () => ({ Log: { debug: jest.fn() } }));
 let mockLocale = 'en-US';
+
 jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => mockLocale }));
 
 const today = new Date(2026, 2, 18, 12);
@@ -328,4 +329,38 @@ test('custom ranges show the current-time label only when their dates include to
 
   act(() => calendar.next());
   expect(document.querySelector('.custom-now-indicator-line')).toBeNull();
+});
+
+test('Persian month grid renders every day of each month across a full year', () => {
+  const target = document.createElement('div');
+
+  document.body.appendChild(target);
+  const initialDate = new Date(2026, 2, 21, 12);
+  const instance = new Calendar(target, {
+    plugins: [dayGridPlugin],
+    initialView: PERSIAN_MONTH_VIEW,
+    initialDate,
+    firstDay: 6,
+    direction: 'rtl',
+    headerToolbar: false,
+    views: { [PERSIAN_MONTH_VIEW]: { type: 'dayGrid', visibleRange: (date: Date) => getJalaliMonthRange(date, 6), fixedWeekCount: false } },
+  });
+
+  try {
+    instance.render();
+    for (let monthIndex = 0; monthIndex < 12; monthIndex++) {
+      const current = getPersianDateParts(instance.getDate());
+      const days = Array.from(target.querySelectorAll<HTMLElement>('.fc-daygrid-day[data-date]'))
+        .map((cell) => getPersianDateParts(new Date(`${cell.dataset.date}T12:00:00`)))
+        .filter((day) => day.year === current.year && day.month === current.month)
+        .map((day) => day.day);
+      const expectedLength = current.month <= 6 ? 31 : current.month <= 11 ? 30 : 29;
+
+      expect(days).toEqual(Array.from({ length: expectedLength }, (_, index) => index + 1));
+      act(() => navigateCalendar(instance, 1, 'fa-IR'));
+    }
+  } finally {
+    instance.destroy();
+    target.remove();
+  }
 });

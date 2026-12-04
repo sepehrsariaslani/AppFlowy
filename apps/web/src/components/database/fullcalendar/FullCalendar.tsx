@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { CalendarEvent, useDatabaseContext } from '@/application/database-yjs';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
+import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
 import { Log } from '@/utils/log';
 import { getPlatform } from '@/utils/platform';
 
@@ -61,7 +62,8 @@ function Calendar() {
 
   // Mobile detection
   const [isMobile, setIsMobile] = useState(false);
-  const { onRendered } = useDatabaseContext();
+  const { onRendered, embeddedHeight, isDocumentBlock, variant } = useDatabaseContext();
+  const fixedViewport = shouldUseFixedDatabaseViewport({ embeddedHeight, isDocumentBlock, variant });
   const appLocale = useAppLocale();
 
   // Check for mobile device on component mount
@@ -113,7 +115,7 @@ function Calendar() {
 
   return (
     <div
-      className='calendar-wrapper pb-5 outline-none'
+      className={`calendar-wrapper pb-5 outline-none ${fixedViewport ? 'appflowy-scroll-container min-h-0 flex-1 overflow-y-auto' : ''}`}
       tabIndex={0}
       onPointerDownCapture={(event) => {
         const target = event.target as HTMLElement;
