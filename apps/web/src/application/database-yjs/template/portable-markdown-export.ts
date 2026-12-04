@@ -13,10 +13,11 @@ type Mark = keyof typeof delimiters | 'code';
 type TextRun = { text: string; mark: Mark | null };
 type PortableBlock = {
   type: BlockType.Paragraph | BlockType.HeadingBlock | BlockType.BulletedListBlock |
-    BlockType.NumberedListBlock | BlockType.TodoListBlock;
+    BlockType.NumberedListBlock | BlockType.TodoListBlock | BlockType.CodeBlock | BlockType.DividerBlock;
   level?: number;
   number?: number;
   checked?: boolean;
+  language?: string;
   runs: TextRun[];
   children: PortableBlock[];
 };
@@ -83,9 +84,9 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
     const type = block?.get(YjsEditorKey.block_type);
 
     if (!block || (type !== BlockType.Paragraph && type !== BlockType.HeadingBlock &&
-      type !== BlockType.BulletedListBlock && type !== BlockType.NumberedListBlock && type !== BlockType.TodoListBlock) ||
-      block.get(YjsEditorKey.block_parent) !== parentId ||
-      block.get(YjsEditorKey.block_external_type) !== YjsEditorKey.text) return reject();
+      type !== BlockType.BulletedListBlock && type !== BlockType.NumberedListBlock && type !== BlockType.TodoListBlock &&
+      type !== BlockType.CodeBlock && type !== BlockType.DividerBlock) ||
+      block.get(YjsEditorKey.block_parent) !== parentId) return reject();
     const isList = type === BlockType.BulletedListBlock || type === BlockType.NumberedListBlock || type === BlockType.TodoListBlock;
 
     if (depth && !isList) return reject();
@@ -93,7 +94,7 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
 
     if (!children || (!isList && children.length)) return reject();
     const data = simpleData(block.get(YjsEditorKey.block_data));
-    const { level, number, checked } = data;
+    const { level, number, checked, language } = data;
     const keyCount = Object.keys(data).length;
 
     if (type === BlockType.HeadingBlock) {
@@ -102,21 +103,31 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
       if (keyCount !== 1 || typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 999999999) return reject();
     } else if (type === BlockType.TodoListBlock) {
       if (keyCount !== 1 || typeof checked !== 'boolean') return reject();
+    } else if (type === BlockType.CodeBlock) {
+      if (keyCount !== 1 || typeof language !== 'string' || !/^[a-zA-Z0-9_+#.-]{1,50}$/.test(language)) return reject();
     } else if (keyCount) {
       return reject();
     }
 
-    const yText = getText(block.get(YjsEditorKey.block_external_id), root);
+    const externalId = block.get(YjsEditorKey.block_external_id);
+    const externalType = block.get(YjsEditorKey.block_external_type);
+
+    if (type === BlockType.DividerBlock && !externalId && !externalType) {
+      return { type, runs: [], children: [] };
+    }
+    if (externalType !== YjsEditorKey.text) return reject();
+    const yText = getText(externalId, root);
 
     if (!(yText instanceof Y.Text) || (textUnits += yText.length) > MAX_PORTABLE_TEMPLATE_BYTES) return reject();
     const runs: TextRun[] = [];
+    const forbidden = type === BlockType.CodeBlock ? /[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/ : /[\u0000-\u001f\u007f\u2028\u2029]/;
 
     for (const { insert, attributes } of yText.toDelta() as { insert: unknown; attributes?: Record<string, unknown> }[]) {
-      if (typeof insert !== 'string' || !insert ||
-        /[\u0000-\u001f\u007f\u2028\u2029]/.test(insert)) return reject();
+      if (typeof insert !== 'string' || !insert || forbidden.test(insert)) return reject();
       const marks = Object.keys(attributes ?? {});
       const key = marks[0];
 
+      if (type === BlockType.DividerBlock || (type === BlockType.CodeBlock && marks.length)) return reject();
       if (marks.length > 1 || (key && (attributes?.[key] !== true ||
         !(key === 'code' || Object.prototype.hasOwnProperty.call(delimiters, key))))) return reject();
       const mark = key ? key as Mark : null;
@@ -131,6 +142,7 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
       ...(typeof level === 'number' ? { level } : {}),
       ...(typeof number === 'number' ? { number } : {}),
       ...(typeof checked === 'boolean' ? { checked } : {}),
+      ...(typeof language === 'string' ? { language } : {}),
     };
   };
   const blocks = ids.map((id) => readBlock(id, pageId, 0));
@@ -139,7 +151,15 @@ function readPortableBlocks(doc: Y.Doc): PortableBlock[] {
   return blocks;
 }
 
-function markdownBlock({ type, level, number, checked, runs, children }: PortableBlock, indent = ''): string {
+function markdownBlock({ type, level, number, checked, language, runs, children }: PortableBlock, indent = ''): string {
+  if (type === BlockType.DividerBlock) return '---';
+  if (type === BlockType.CodeBlock) {
+    const code = runs.map(({ text }) => text).join('');
+    const longest = (code.match(/~+/g) ?? []).reduce((n, run) => Math.max(n, run.length), 2);
+    const fence = '~'.repeat(longest + 1);
+
+    return [fence + language, code, fence].join('\n');
+  }
   if (!runs.length || runs[0].text.trimStart() !== runs[0].text ||
     runs[runs.length - 1].text.trimEnd() !== runs[runs.length - 1].text) return reject();
   const prefix = type === BlockType.TodoListBlock ? '- [' + (checked ? 'x' : ' ') + '] ' :

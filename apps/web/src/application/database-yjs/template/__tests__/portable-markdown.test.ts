@@ -97,6 +97,35 @@ describe('portable Markdown export', () => {
     }
   );
 
+  it('preserves a divider and multiline code including its language and literal fences', () => {
+    const source = 'قبل\n\n---\n\n```typescript\nconst message = "سلام";\n\t// keep spacing\n~~~~\n```\n\nبعد';
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(source, documentId))!;
+    const markdown = exportPortableSnapshot(snapshot.encodedState);
+
+    expect(markdown).toContain('\n\n---\n\n~~~~~typescript\nconst message = "سلام";\n\t// keep spacing\n~~~~\n~~~~~\n\n');
+    const imported = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+
+    expect(exportPortableSnapshot(imported.encodedState)).toBe(markdown);
+  });
+
+  it('refuses to flatten styling stored inside a code block', () => {
+    const data = encodePortableMarkdown('```js\nconst value = 1;\n```', documentId);
+    const snapshot = decodeTemplateDocumentSnapshot(data)!;
+    const doc = new Y.Doc();
+
+    try {
+      Y.applyUpdate(doc, fromBase64(snapshot.encodedState));
+      const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+      const page = getBlock(getPageId(root), root);
+      const code = getBlock(getChildrenArray(page.get(YjsEditorKey.block_children), root).get(0), root);
+
+      getText(code.get(YjsEditorKey.block_external_id), root).format(0, 5, { bold: true });
+      expect(() => exportPortableMarkdown(doc)).toThrow('unsupported');
+    } finally {
+      doc.destroy();
+    }
+  });
+
   it('refuses a partial document', () => {
     const doc = new Y.Doc();
 
