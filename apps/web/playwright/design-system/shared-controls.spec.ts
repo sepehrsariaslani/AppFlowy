@@ -13,6 +13,7 @@ async function withinViewport(page: Page, locator: Locator) {
 test.beforeEach(async ({ page }) => {
   await page.goto('/playwright/support/design-system.fixture.html');
   await expect(page.getByTestId('fixture')).toBeVisible();
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
 });
 
 test('actual RTL keyboard tabs skip disabled items', async ({ page }) => {
