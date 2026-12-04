@@ -17,6 +17,7 @@ import { TIMELINE_BAR_INSET, TIMELINE_ROW_HEIGHT } from './constants';
 import { TimelineDragMode } from './hooks/useTimelineDrag';
 import { TimelineRowModel } from './hooks/useTimelineRows';
 import { BarRect, calendarDaysBetween, getBarSpan, ICON_ONLY_BAR_WIDTH } from './scale/geometry';
+import { timelinePersianRange, timelineUsesPersianCalendar } from './scale/presets';
 import { useTimelineTableViewportWidth } from './TimelineTable';
 
 const CONTENT_GAP = 4;
@@ -63,6 +64,7 @@ interface TimelineBarProps {
   hoverCardBoundary?: Element | null;
   /** User-preference time formatter, owned by the view so bars don't subscribe individually. */
   formatTime: (date: Date) => string;
+  use24Hour?: boolean;
   /** A dependency field is bound: show the connector handle and accept link drops. */
   linkable?: boolean;
   /** Another bar's connector is being dragged over this one. */
@@ -105,18 +107,20 @@ function BarHoverCardContent({
 }
 
 /** frappe-style hover card: title, dates and duration (plus progress when bound). */
-function BarHoverCard({ row, progress }: { row: TimelineRowModel; progress?: number }) {
-  const { t } = useTranslation();
+function BarHoverCard({ row, progress, use24Hour }: { row: TimelineRowModel; progress?: number; use24Hour: boolean }) {
+  const { t, i18n } = useTranslation();
 
   if (!row.start) return null;
   const span = getBarSpan(row.start, row.end, row.allDay);
   const start = dayjs(span.start);
   const lastDay = dayjs(span.endExclusive).subtract(1, 'day');
-  const dates = row.allDay
-    ? lastDay.isSame(start, 'day')
-      ? start.format('MMM D, YYYY')
-      : `${start.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`
-    : `${start.format('MMM D, h:mm A')} – ${dayjs(span.endExclusive).format('h:mm A')}`;
+  const dates = timelineUsesPersianCalendar(i18n?.resolvedLanguage ?? i18n?.language)
+    ? timelinePersianRange(span.start, span.endExclusive, row.allDay, use24Hour)
+    : row.allDay
+      ? lastDay.isSame(start, 'day')
+        ? start.format('MMM D, YYYY')
+        : `${start.format('MMM D')} – ${lastDay.format('MMM D, YYYY')}`
+      : `${start.format('MMM D, h:mm A')} – ${dayjs(span.endExclusive).format('h:mm A')}`;
   const days = row.allDay ? calendarDaysBetween(span.start, span.endExclusive) : undefined;
 
   return (
@@ -156,6 +160,7 @@ export const TimelineBar = memo(
     hoverDisabled,
     hoverCardBoundary,
     formatTime,
+    use24Hour = false,
     linkable,
     linkTarget,
     onLinkPointerDown,
@@ -302,7 +307,7 @@ export const TimelineBar = memo(
           <TooltipTrigger asChild>{bar}</TooltipTrigger>
           {!hoverDisabled && hoverOpen ? (
             <BarHoverCardContent boundary={hoverCardBoundary}>
-              <BarHoverCard row={row} progress={progress} />
+              <BarHoverCard row={row} progress={progress} use24Hour={use24Hour} />
             </BarHoverCardContent>
           ) : null}
         </Tooltip>

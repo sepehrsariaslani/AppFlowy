@@ -81,7 +81,7 @@ import { TimelineRowModel, useTimelineRows } from './hooks/useTimelineRows';
 import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidths';
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
-import { timelineUpperText } from './scale/presets';
+import { timelinePersianEndpoint, timelineUpperText, timelineUsesPersianCalendar } from './scale/presets';
 import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts } from './scale/dependencies';
 import {
   buildHeaderColumns,
@@ -119,24 +119,24 @@ import { TimelineToolbar } from './TimelineToolbar';
 // properties the user set to "always shown" in this view's Properties menu.
 const CARD_FIELD_VISIBILITIES = [FieldVisibility.AlwaysShown];
 
-function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
+function dragLabelFor(preview: TimelineDragPreview, persian: boolean, use24Hour: boolean): TimelineBarDragLabel {
   if (preview.mode === 'progress') return { side: 'end', text: `${preview.progress ?? 0}%` };
   const side = preview.mode === 'resize-end' ? 'end' : 'start';
 
   if (preview.allDay) {
     const date = side === 'end' ? dayjs(preview.endExclusive).subtract(1, 'day') : dayjs(preview.start);
 
-    return { side, text: date.format('MMM D') };
+    return { side, text: persian ? timelinePersianEndpoint(date.toDate(), true, use24Hour) : date.format('MMM D') };
   }
 
   const date = side === 'end' ? dayjs(preview.endExclusive) : dayjs(preview.start);
 
-  return { side, text: date.format('MMM D, h:mm A') };
+  return { side, text: persian ? timelinePersianEndpoint(date.toDate(), false, use24Hour) : date.format('MMM D, h:mm A') };
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const { t, i18n } = useTranslation();
-  const persianDates = /^fa(?:-|$)/i.test(i18n?.resolvedLanguage ?? i18n?.language ?? '');
+  const persianDates = timelineUsesPersianCalendar(i18n?.resolvedLanguage ?? i18n?.language);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -625,7 +625,10 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   );
   const { rects, previewRect } = useTimelineRects(items, geometry, preview);
   const followerIds = useMemo(() => new Set(preview?.followers.map((follower) => follower.rowId) ?? []), [preview]);
-  const dragLabel = useMemo(() => (preview ? dragLabelFor(preview) : undefined), [preview]);
+  const dragLabel = useMemo(
+    () => (preview ? dragLabelFor(preview, persianDates, setting.use24Hour) : undefined),
+    [preview, persianDates, setting.use24Hour]
+  );
 
   const handleLayoutChange = useCallback(
     (nextLayout: TimelineLayout) => {
@@ -918,6 +921,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                       anyDragging={dragging}
                       hoverCardBoundary={scrollerEl}
                       formatTime={formatTimeDisplay}
+                      use24Hour={setting.use24Hour}
                       rowActions={rowActions}
                       tableFieldIds={tableFieldIds}
                       tableFieldTypes={tableFieldTypes}

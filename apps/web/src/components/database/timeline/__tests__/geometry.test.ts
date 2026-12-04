@@ -12,7 +12,7 @@ import {
   totalWidth,
   xToDate,
 } from '../scale/geometry';
-import { getTimelinePreset, TIMELINE_SCALE_PRESETS, TIMELINE_LAYOUT_ORDER } from '../scale/presets';
+import { getTimelinePreset, timelinePersianEndpoint, timelinePersianRange, timelineUsesPersianCalendar, TIMELINE_SCALE_PRESETS, TIMELINE_LAYOUT_ORDER } from '../scale/presets';
 
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
 
@@ -186,5 +186,35 @@ describe('Persian timeline headers', () => {
     expect(columns[0].label).toContain('فروردین');
     expect(columns[1].label).toBe('۲');
     expect(columns.map((c) => c.isWeekend)).toEqual([false, false, true, false]);
+  });
+});
+
+describe('Persian timeline task labels', () => {
+  it('uses a Jalali label for Persian tags only', () => {
+    expect(timelineUsesPersianCalendar('fa-IR')).toBe(true);
+    expect(timelineUsesPersianCalendar('en')).toBe(false);
+    expect(timelinePersianEndpoint(new Date(2024, 2, 20), true, false)).toContain('فروردین');
+  });
+
+  it('shows the inclusive all-day end without repeating a single day', () => {
+    const nowruz = new Date(2024, 2, 20);
+    const nextDay = new Date(2024, 2, 21);
+
+    expect(timelinePersianRange(nowruz, nextDay, true, false)).toBe(timelinePersianEndpoint(nowruz, true, false));
+    expect(timelinePersianRange(new Date(2024, 2, 19), nextDay, true, false)).toBe(
+      `${timelinePersianEndpoint(new Date(2024, 2, 19), true, false)} – ${timelinePersianEndpoint(nowruz, true, false)}`
+    );
+  });
+
+  it('shows both dates across midnight and respects the 24-hour preference', () => {
+    const start = new Date(2024, 2, 19, 23, 5);
+    const end = new Date(2024, 2, 20, 1, 15);
+    const range = timelinePersianRange(start, end, false, true);
+
+    expect(range).toContain('اسفند');
+    expect(range).toContain('فروردین');
+    expect(range).toContain('۲۳:۰۵');
+    expect(range).toContain('۰۱:۱۵');
+    expect(timelinePersianRange(start, end, false, false)).not.toContain('۲۳:۰۵');
   });
 });

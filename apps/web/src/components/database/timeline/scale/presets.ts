@@ -182,7 +182,30 @@ const persianWeekdayMonthDay = new Intl.DateTimeFormat(PERSIAN_LOCALE, { weekday
 const persianFullDate = new Intl.DateTimeFormat(PERSIAN_LOCALE, { year: 'numeric', month: 'long', day: 'numeric' });
 const persianMonthYear = new Intl.DateTimeFormat(PERSIAN_LOCALE, { year: 'numeric', month: 'long' });
 const persianHour24 = new Intl.DateTimeFormat(PERSIAN_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const persianTime12 = new Intl.DateTimeFormat(PERSIAN_LOCALE, { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' });
 const persianHour12 = new Intl.DateTimeFormat(PERSIAN_LOCALE, { hour: 'numeric', hour12: true });
+
+export function timelineUsesPersianCalendar(language?: string): boolean {
+  return /^fa(?:-|$)/i.test(language ?? '');
+}
+
+export function timelinePersianEndpoint(date: Date, allDay: boolean, use24Hour: boolean): string {
+  const label = persianFullDate.format(date);
+
+  return allDay ? label : `${label} ${(use24Hour ? persianHour24 : persianTime12).format(date)}`;
+}
+
+/** Date-only bars store an exclusive visual end, while the tooltip shows the last covered day. */
+export function timelinePersianRange(start: Date, endExclusive: Date, allDay: boolean, use24Hour: boolean): string {
+  const end = allDay ? dayjs(endExclusive).subtract(1, 'day').toDate() : endExclusive;
+  const first = timelinePersianEndpoint(start, allDay, use24Hour);
+
+  if (!dayjs(start).isSame(end, 'day')) {
+    return `${first} – ${timelinePersianEndpoint(end, allDay, use24Hour)}`;
+  }
+
+  return allDay ? first : `${first} – ${(use24Hour ? persianHour24 : persianTime12).format(end)}`;
+}
 
 export function timelinePersianDay(date: Date): number {
   return Number(persianNumericDay.formatToParts(date).find((part) => part.type === 'day')?.value);

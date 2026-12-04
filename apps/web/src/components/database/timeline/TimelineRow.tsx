@@ -45,6 +45,7 @@ interface TimelineRowProps {
   hoverCardBoundary?: Element | null;
   /** User-preference time formatter shared by all bars. */
   formatTime: (date: Date) => string;
+  use24Hour?: boolean;
   /** The table gutter's insert / duplicate actions. */
   rowActions: TimelineRowActions;
   /** Properties shown as table columns after the title. */
@@ -122,6 +123,7 @@ export const TimelineRow = memo(
     anyDragging,
     hoverCardBoundary,
     formatTime,
+    use24Hour,
     rowActions,
     tableFieldIds,
     tableFieldTypes,
@@ -234,6 +236,7 @@ export const TimelineRow = memo(
               hoverDisabled={anyDragging}
               hoverCardBoundary={hoverCardBoundary}
               formatTime={formatTime}
+              use24Hour={use24Hour}
               linkable={linkable}
               linkTarget={linkTarget}
               onLinkPointerDown={onLinkPointerDown ? handleLinkPointerDown : undefined}
