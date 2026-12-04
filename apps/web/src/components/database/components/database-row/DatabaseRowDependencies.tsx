@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldType, useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId } from '@/application/database-yjs';
+import { FieldType, useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch/cell';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeTaskDependencies, visibleTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 import { readNativeSprintPlan, readSprintCheckbox, sprintDay, visibleRowSprint, type VisibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
@@ -59,8 +60,59 @@ function LiveSprintStatus({ rowId, fieldId }: { rowId: string; fieldId: string }
     ? readSprintCheckbox(cell?.data)
     : undefined;
 
+  const readOnly = useReadOnly();
+  const update = useUpdateCellDispatch(rowId, fieldId);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const allowed = useRef(false);
+  const pending = useRef(false);
+
+  useLayoutEffect(() => {
+    allowed.current = !readOnly && done !== undefined;
+    return () => { allowed.current = false; };
+  }, [done, readOnly]);
+  useLayoutEffect(() => {
+    return () => { pending.current = false; };
+  }, []);
+
   if (done === undefined) return null;
-  return <span className='text-text-secondary'>{t(done ? 'nativeSprint.completed' : 'nativeSprint.unfinished')}</span>;
+  const label = t(done ? 'nativeSprint.completed' : 'nativeSprint.unfinished');
+
+  if (readOnly) return <span className='text-text-secondary'>{label}</span>;
+
+  return (
+    <div className='flex flex-wrap items-center gap-2 text-text-secondary'>
+      <label className='inline-flex items-center gap-1'>
+        <input
+          type='checkbox'
+          checked={done}
+          disabled={saving}
+          aria-label={t('nativeSprint.toggleCompletion')}
+          onChange={(event) => {
+            if (!allowed.current || pending.current) return;
+            const next = event.currentTarget.checked;
+
+            pending.current = true;
+            setSaving(true);
+            setFailed(false);
+            void update(next ? 'Yes' : 'No', undefined, {
+              // Do not overwrite a changed checkbox or write into a property converted during load.
+              shouldWrite: (current) =>
+                allowed.current && Number(field?.get(YjsDatabaseKey.type)) === FieldType.Checkbox &&
+                readSprintCheckbox(current?.get(YjsDatabaseKey.data)) === done,
+            }).then((result) => {
+              if (!pending.current) return;
+              pending.current = false;
+              setSaving(false);
+              setFailed(result !== 'written');
+            });
+          }}
+        />
+        {label}
+      </label>
+      {failed && <span role='status'>{t('nativeSprint.completionNotSaved')}</span>}
+    </div>
+  );
 }
 
 function RowSprint({ sprint, rowId, doneField }: { sprint: VisibleRowSprint; rowId: string; doneField?: string }) {
@@ -77,7 +129,9 @@ function RowSprint({ sprint, rowId, doneField }: { sprint: VisibleRowSprint; row
       <h4 className='font-medium text-text-secondary'>{t('nativeSprint.label')}</h4>
       <span className='rounded border border-border-primary px-2 py-1'>{sprint.name}</span>
       <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
-      {sprint.phase !== 'closed' && doneField && <LiveSprintStatus rowId={rowId} fieldId={doneField} />}
+      {sprint.phase !== 'closed' && doneField && (
+        <LiveSprintStatus key={JSON.stringify([sprint.id, rowId, doneField])} rowId={rowId} fieldId={doneField} />
+      )}
       {sprint.completedAtClose !== undefined && (
         <span className='text-text-secondary'>
           {t(sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}

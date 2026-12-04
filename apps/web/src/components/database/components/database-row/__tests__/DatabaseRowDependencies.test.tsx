@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { DatabaseRowDependencies } from '../DatabaseRowDependencies';
 
 const mockNavigate = jest.fn();
+const mockUpdateSprintCell = jest.fn();
+let mockReadOnly = false;
 const mockRows = [{ id: 'current' }, { id: 'prep' }, { id: 'after' }];
 let mockSprint: false | 'active' | 'closed' = false;
 let mockCheckboxValue: unknown;
@@ -16,6 +18,7 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) =>
 jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: () => ({ navigateToRow: mockNavigate, dataSource: mockSource ? { type: mockSource } : undefined }),
   usePrimaryFieldId: () => 'title',
+  useReadOnly: () => mockReadOnly,
   FieldType: { Checkbox: 4 },
   useCellSelector: ({ rowId, fieldId }: { rowId: string; fieldId: string }) => ({
     data: fieldId === 'done' ? mockCheckboxValue
@@ -23,6 +26,9 @@ jest.mock('@/application/database-yjs', () => ({
   }),
   useFieldSelector: () => ({ field: { get: () => mockFieldType } }),
   useIsRowLoaded: () => mockRowLoaded,
+}));
+jest.mock('@/application/database-yjs/dispatch/cell', () => ({
+  useUpdateCellDispatch: () => mockUpdateSprintCell,
 }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({
   usePublishedRowOrders: () => ({ published: true, rows: mockVisibleRows }),
@@ -54,6 +60,8 @@ describe('DatabaseRowDependencies', () => {
     mockSubItems = undefined;
     mockVisibleRows = mockRows;
     mockNavigate.mockReset();
+    mockReadOnly = false;
+    mockUpdateSprintCell.mockReset().mockResolvedValue('written');
   });
 
   it('navigates to visible prerequisites and dependents, not hidden IDs', () => {
@@ -95,6 +103,24 @@ describe('DatabaseRowDependencies', () => {
     expect(screen.queryByText('nativeSprint.completed')).toBeNull();
   });
 
+  it('edits the real checkbox only for an open sprint in an editable view', async () => {
+    mockSprint = 'active';
+    const { rerender } = render(<DatabaseRowDependencies rowId='current' />);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'nativeSprint.toggleCompletion' }));
+    expect(mockUpdateSprintCell).toHaveBeenCalledWith('Yes', undefined, { shouldWrite: expect.any(Function) });
+    const { shouldWrite } = mockUpdateSprintCell.mock.calls[0][2];
+
+    expect(shouldWrite({ get: () => 'No' })).toBe(true);
+    expect(shouldWrite({ get: () => 'Yes' })).toBe(false);
+    await waitFor(() => expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(false));
+
+    mockReadOnly = true;
+    rerender(<DatabaseRowDependencies rowId='current' />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(shouldWrite({ get: () => 'No' })).toBe(false);
+  });
+
   it('shows the unfinished snapshot only for the visible task in a closed sprint', () => {
     mockSprint = 'closed';
     mockCheckboxValue = 'Yes';
@@ -103,6 +129,7 @@ describe('DatabaseRowDependencies', () => {
     expect(screen.getByText('nativeSprint.incompleteAtClose')).toBeTruthy();
     expect(screen.queryByText('nativeSprint.completedAtClose')).toBeNull();
     expect(screen.queryByText('nativeSprint.completed')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
     rerender(<DatabaseRowDependencies rowId='private' />);
     expect(screen.queryByText('December release')).toBeNull();
   });
