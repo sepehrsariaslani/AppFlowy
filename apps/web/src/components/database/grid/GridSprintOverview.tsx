@@ -1,25 +1,88 @@
-import { useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useDatabaseContext, type GridGrouping } from '@/application/database-yjs';
+import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { countVisibleSprintRows, readNativeSprintPlan } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan } from '@/application/database-yjs/native-sprint-plan';
+
+const TASK_PAGE_SIZE = 20;
+
+function SprintTaskLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
+  const fieldId = usePrimaryFieldId();
+  const rowLoaded = useIsRowLoaded(rowId);
+  const cell = useCellSelector({ rowId, fieldId: fieldId ?? '' });
+  const name = typeof cell?.data === 'string' ? cell.data.trim() : '';
+
+  return (
+    <button
+      type='button'
+      className='block max-w-full truncate rounded px-2 py-1 text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+      onClick={() => onOpen(rowId)}
+    >
+      {name || t(rowLoaded ? 'nativeTaskDependencies.untitled' : 'nativeTaskDependencies.loading')}
+    </button>
+  );
+}
+
+function SprintOverviewEntry({ heading, rows, onOpen }: {
+  heading: ReactNode;
+  rows: string[];
+  onOpen?: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [opened, setOpened] = useState(false);
+  const [limit, setLimit] = useState(TASK_PAGE_SIZE);
+
+  return (
+    <li>
+      {onOpen ? (
+        <button
+          type='button'
+          aria-expanded={opened}
+          className='flex max-w-full flex-wrap gap-x-2 rounded text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+          onClick={() => {
+            if (opened) setLimit(TASK_PAGE_SIZE);
+            setOpened(!opened);
+          }}
+        >
+          {heading}
+        </button>
+      ) : <div className='flex flex-wrap gap-x-2'>{heading}</div>}
+      {opened && onOpen && (
+        <>
+          <ul className='ms-2 border-s border-border-primary'>
+            {rows.slice(0, limit).map((id) => (
+              <li key={id}><SprintTaskLink rowId={id} onOpen={onOpen} /></li>
+            ))}
+          </ul>
+          {rows.length > limit && (
+            <button type='button' className='rounded px-2 py-1 text-text-action'
+              onClick={() => setLimit((previous) => previous + TASK_PAGE_SIZE)}>
+              {t('nativeSprint.moreTasks')}
+            </button>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
 
 export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
   const { t, i18n } = useTranslation();
-  const { dataSource, isDashboardWidget, isDocumentBlock, templateEditingRowId } = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, navigateToRow, templateEditingRowId } = useDatabaseContext();
   const { rowOrders, visibleGroups, isGrouped, hydrating } = grouping;
   const enabled = !hydrating && Boolean(rowOrders?.length) && dataSource?.type !== 'history' &&
     !isDashboardWidget && !isDocumentBlock && !templateEditingRowId;
   const { scope, extra } = useNativeViewExtra(enabled);
   const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
-  const counts = useMemo(() => {
+  const summary = useMemo(() => {
     if (!plan || !enabled || !rowOrders) return null;
 
     // Search/filter membership comes from rowOrders. Visible groups further
     // constrain the view, but membership in several groups does not multiply it.
     const groupedIds = isGrouped ? new Set(visibleGroups.flatMap((group) => group.rows.map(({ id }) => id))) : undefined;
-    return countVisibleSprintRows(
+    return listVisibleSprintRows(
       plan,
       rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id)
     );
@@ -27,7 +90,7 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
   const locale = i18n?.resolvedLanguage ?? i18n?.language ?? 'en';
   const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
-  if (!counts?.sprints.length) return null;
+  if (!summary || (!summary.sprints.length && (!summary.backlog.length || !plan?.sprints.size))) return null;
 
   return (
     <details key={scope} className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
@@ -36,18 +99,26 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
       </summary>
       <p className='mt-1 text-text-secondary'>{t('nativeSprint.visibleOnly')}</p>
       <ul className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
-        {counts.sprints.map(({ sprint, count }) => (
-          <li key={sprint.id} className='flex flex-wrap items-center gap-x-2 gap-y-1'>
-            <span className='max-w-full truncate'>{sprint.name}</span>
-            <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
-            <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(count) })}</span>
-          </li>
+        {summary.sprints.map(({ sprint, rows }) => (
+          <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow}
+            heading={(
+              <>
+                <span className='max-w-full truncate'>{sprint.name}</span>
+                <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+                <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
+              </>
+            )}
+          />
         ))}
-        {counts.backlog > 0 && (
-          <li className='flex flex-wrap gap-x-2 text-text-secondary'>
-            <span>{t('nativeSprint.backlog')}</span>
-            <span>{t('nativeSprint.taskCount', { value: number.format(counts.backlog) })}</span>
-          </li>
+        {summary.backlog.length > 0 && (
+          <SprintOverviewEntry key='backlog' rows={summary.backlog} onOpen={navigateToRow}
+            heading={(
+              <>
+                <span>{t('nativeSprint.backlog')}</span>
+                <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(summary.backlog.length) })}</span>
+              </>
+            )}
+          />
         )}
       </ul>
     </details>
