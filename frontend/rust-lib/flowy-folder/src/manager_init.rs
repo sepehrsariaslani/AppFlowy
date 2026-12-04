@@ -8,7 +8,7 @@ use collab_folder::{Folder, FolderNotify};
 use collab_integrate::CollabKVDB;
 use flowy_error::{FlowyError, FlowyResult};
 use std::sync::{Arc, Weak};
-use tracing::{Level, event, info};
+use tracing::{Level, error, event, info};
 use uuid::Uuid;
 
 impl FolderManager {
@@ -89,7 +89,42 @@ impl FolderManager {
         }
       },
       FolderInitDataSource::Cloud(doc_state) => {
-        if doc_state.is_empty() {
+        // A server snapshot is only a bootstrap source. Once a local folder
+        // exists, it may contain acknowledged and pending CRDT updates that
+        // must be merged with the server by the sync plugin. Starting from the
+        // remote snapshot alone discards those local updates on re-login.
+        let is_exist = self.user.is_folder_exist_on_disk(uid, workspace_id)?;
+        if is_exist {
+          match self
+            .make_folder(
+              uid,
+              workspace_id,
+              collab_db.clone(),
+              None,
+              folder_notifier.clone(),
+            )
+            .await
+          {
+            Ok(folder) => folder,
+            Err(local_err) => {
+              // Keep the local record for recovery; a remote snapshot can
+              // still provide a usable session without overwriting it.
+              error!(
+                "Failed to open local folder for user {} ({}); loading Cloud snapshot while preserving local data: {}",
+                uid, workspace_id, local_err
+              );
+              self
+                .make_folder(
+                  uid,
+                  workspace_id,
+                  collab_db,
+                  Some(DataSource::DocStateV1(doc_state)),
+                  folder_notifier,
+                )
+                .await?
+            },
+          }
+        } else if doc_state.is_empty() {
           event!(Level::ERROR, "remote folder data is empty, open from local");
           self
             .make_folder(uid, workspace_id, collab_db, None, folder_notifier)

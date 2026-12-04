@@ -1,5 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/field_service.dart';
+
+import 'package:appflowy/plugins/document/application/document_service.dart';
+import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
 
 import 'package:appflowy/core/notification/folder_notification.dart';
 import 'package:appflowy/env/backend_env.dart';
@@ -28,7 +36,7 @@ class _TestApp implements EntryPoint {
 // This test changes a deliberately marked disposable view. Never use real data.
 void main() {
   test(
-    'native SDK and isolated Cloud exchange a view name',
+    'native SDK preserves offline view edits across logout and login',
     () async {
       final env = Platform.environment;
       final fixtureDir = env['APPFLOWY_NATIVE_CLOUD_FIXTURE'];
@@ -165,12 +173,13 @@ void main() {
         _RealHttpOverrides(),
       );
       addTearDown(() => client.close(force: true));
+      var accessToken = token.accessToken;
       Future<Map<String, dynamic>> http(
         String method, [
         Map<String, dynamic>? body,
       ]) async {
         final request = await client.openUrl(method, uri);
-        request.headers.set('Authorization', 'Bearer ${token.accessToken}');
+        request.headers.set('Authorization', 'Bearer $accessToken');
         request.headers.contentType = ContentType.json;
         if (body != null) request.write(jsonEncode(body));
         final response = await request.close();
@@ -241,6 +250,13 @@ void main() {
       expect(nativeSawCloud, isTrue, reason: 'native receives cloud rename');
 
       if (env['APPFLOWY_NATIVE_CLOUD_TEST_LOGOUT'] == 'yes') {
+        final controlToken =
+            (await File('$fixtureDir/.proxy-control-token').readAsString())
+                .trim();
+        if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(controlToken)) {
+          fail('Invalid local proxy control token.');
+        }
+
         Future<int> socketCount() async {
           final request =
               await client.getUrl(Uri.parse('$base/__test_socket_count'));
@@ -252,11 +268,169 @@ void main() {
           return data['open'] as int;
         }
 
+        Future<void> setSocketBlocked(bool value) async {
+          final request = await client.postUrl(
+            Uri.parse('$base/__test_set_websocket_block'),
+          );
+          request.headers.set('x-appflowy-test-token', controlToken);
+          request.headers.contentType = ContentType.json;
+          request.write(jsonEncode({'blocked': value}));
+          final response = await request.close();
+          final data = jsonDecode(await response.transform(utf8.decoder).join())
+              as Map<String, dynamic>;
+          expect(response.statusCode, 200);
+          expect(data['blocked'], value);
+        }
+
         expect(
           await socketCount(),
           greaterThan(0),
           reason: 'socket open before sign out',
         );
+        final created = await ViewBackendService.createView(
+          layoutType: ViewLayoutPB.Document,
+          parentViewId: workspace,
+          name: 'P05 disposable document $runId',
+        );
+        expect(created.isSuccess, isTrue, reason: 'create isolated document');
+        final documentId = created.fold((value) => value.id, (_) => '');
+        final docs = DocumentService();
+        final opened = await docs.openDocument(documentId: documentId);
+        expect(opened.isSuccess, isTrue, reason: 'open isolated document');
+        final document = opened.fold(
+          (value) => value,
+          (_) => throw StateError('Document unavailable'),
+        );
+        final textId = document.blocks.values
+            .firstWhere((b) => b.externalId.isNotEmpty)
+            .externalId;
+        final gridResult = await ViewBackendService.createView(
+          layoutType: ViewLayoutPB.Grid,
+          parentViewId: workspace,
+          name: 'P05 disposable grid $runId',
+        );
+        expect(gridResult.isSuccess, isTrue, reason: 'create isolated grid');
+        final gridView = gridResult.fold(
+          (value) => value,
+          (_) => throw StateError('grid missing'),
+        );
+        var grid = DatabaseController(view: gridView);
+        expect(
+          (await grid.open()).isSuccess,
+          isTrue,
+          reason: 'open isolated grid',
+        );
+        final field = await FieldBackendService.createField(
+          viewId: gridView.id,
+          fieldName: 'P05 text',
+        );
+        expect(field.isSuccess, isTrue, reason: 'create text field');
+        final fieldId = field.fold((value) => value.id, (_) => '');
+        final row = await RowBackendService.createRow(viewId: gridView.id);
+        expect(row.isSuccess, isTrue, reason: 'create isolated row');
+        final rowId = row.fold((value) => value.id, (_) => '');
+        final cell = CellContext(fieldId: fieldId, rowId: rowId);
+        await Future<void>.delayed(const Duration(seconds: 20));
+        await setSocketBlocked(true);
+        var disconnected = false;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          if (await socketCount() == 0) {
+            disconnected = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(disconnected, isTrue, reason: 'test proxy blocks websocket');
+
+        final offlineText = 'P05 offline document $runId';
+        final probeFile = File('${session.path}/document-probe.json');
+        await probeFile.create(exclusive: true);
+        await probeFile.writeAsString(
+          jsonEncode({
+            'document': documentId,
+            'text': textId,
+            'value': offlineText,
+          }),
+        );
+        debugPrint('Document probe: ${probeFile.path}');
+        expect(
+          (await docs.updateExternalText(
+            documentId: documentId,
+            textId: textId,
+            delta: jsonEncode([
+              {'insert': offlineText},
+            ]),
+          ))
+              .isSuccess,
+          isTrue,
+        );
+        final docOffline = await docs.getDocument(documentId: documentId);
+        expect(
+          docOffline
+              .fold((d) => d.meta.textMap[textId] ?? '', (_) => '')
+              .contains(offlineText),
+          isTrue,
+          reason: 'document text saved locally offline',
+        );
+        final offlineCell = 'P05 grid offline $runId';
+        expect(
+          (await CellBackendService.updateCell(
+            viewId: gridView.id,
+            cellContext: cell,
+            data: offlineCell,
+          ))
+              .isSuccess,
+          isTrue,
+          reason: 'offline cell write',
+        );
+        final cellResult = await CellBackendService.getCell(
+          viewId: gridView.id,
+          cellContext: cell,
+        );
+        expect(
+          cellResult.fold((c) => utf8.decode(c.data), (_) => ''),
+          offlineCell,
+          reason: 'offline cell is locally visible',
+        );
+        final gridProbe = File('${session.path}/grid-probe.json');
+        await gridProbe.create(exclusive: true);
+        await gridProbe.writeAsString(
+          jsonEncode({
+            'view': gridView.id,
+            'field': fieldId,
+            'row': rowId,
+            'value': offlineCell,
+          }),
+        );
+        debugPrint('Grid probe: ${gridProbe.path}');
+        await grid.dispose();
+        final offlineName = 'P05 offline $runId';
+        expect(
+          (await ViewBackendService.updateView(
+            viewId: viewId,
+            name: offlineName,
+          ))
+              .isSuccess,
+          isTrue,
+          reason: 'save view metadata locally while disconnected',
+        );
+        final localOffline = await ViewBackendService.getView(viewId);
+        expect(
+          localOffline.isSuccess &&
+              localOffline.fold((value) => value.name, (_) => '') ==
+                  offlineName,
+          isTrue,
+          reason: 'offline metadata is readable locally',
+        );
+        final remoteOffline = await http('GET');
+        final remoteView = (remoteOffline['data']
+            as Map<String, dynamic>)['view'] as Map<String, dynamic>;
+        expect(
+          remoteView['name'],
+          webName,
+          reason: 'offline metadata has not reached Cloud yet',
+        );
+
         expect((await UserBackendService.signOut()).isSuccess, isTrue);
         var closed = false;
         for (var attempt = 0; attempt < 50; attempt++) {
@@ -269,6 +443,7 @@ void main() {
         expect(closed, isTrue, reason: 'socket closes after local sign out');
         await Future<void>.delayed(const Duration(seconds: 12));
         expect(await socketCount(), 0, reason: 'old socket stays closed');
+        await setSocketBlocked(false);
 
         final nextLogin = await auth.signInWithEmailPassword(
           email: email,
@@ -279,6 +454,7 @@ void main() {
           (value) => value,
           (_) => throw StateError('Test login failed'),
         );
+        accessToken = nextToken.accessToken;
         final nextFragment = Uri(
           queryParameters: {
             'access_token': nextToken.accessToken,
@@ -293,6 +469,84 @@ void main() {
           onStateChange: (_, __) {},
         );
         expect(nextSession.isSuccess, isTrue, reason: 'new native session');
+        var nextProfileReady = false;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          if ((await UserBackendService.getCurrentUserProfile()).isSuccess) {
+            nextProfileReady = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(nextProfileReady, isTrue, reason: 'new user session is ready');
+
+        String? recoveredName;
+        for (var attempt = 0; attempt < 50; attempt++) {
+          final localRecovered = await ViewBackendService.getView(viewId);
+          if (localRecovered.isSuccess) {
+            recoveredName = localRecovered.fold(
+              (value) => value.name,
+              (_) => null,
+            );
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        states.add(
+          '${stopwatch.elapsedMilliseconds}ms:post-login-view=$recoveredName',
+        );
+        expect(
+          recoveredName,
+          offlineName,
+          reason: 'unsent local metadata survives sign out and re-login',
+        );
+        final reopenedDoc = await docs.openDocument(documentId: documentId);
+        expect(
+          reopenedDoc.isSuccess,
+          isTrue,
+          reason: 'document opens after login',
+        );
+        expect(
+          reopenedDoc
+              .fold((d) => d.meta.textMap[textId] ?? '', (_) => '')
+              .contains(offlineText),
+          isTrue,
+          reason: 'offline document text survives login',
+        );
+        final freshGridView = await ViewBackendService.getView(gridView.id);
+        expect(
+          freshGridView.isSuccess,
+          isTrue,
+          reason: 'grid visible after login',
+        );
+        grid = DatabaseController(
+          view: freshGridView.fold(
+            (v) => v,
+            (_) => throw StateError('grid missing'),
+          ),
+        );
+        expect(
+          (await grid.open()).isSuccess,
+          isTrue,
+          reason: 'grid opens after login',
+        );
+        if (env['APPFLOWY_NATIVE_CLOUD_SKIP_GRID_ROW_INIT'] != 'yes') {
+          expect(
+            (await RowBackendService(viewId: gridView.id).initRow(rowId))
+                .isSuccess,
+            isTrue,
+            reason: 'init visible row after login',
+          );
+        }
+        final recoveredCell = await CellBackendService.getCell(
+          viewId: gridView.id,
+          cellContext: cell,
+        );
+        expect(
+          recoveredCell.fold((c) => utf8.decode(c.data), (_) => ''),
+          offlineCell,
+          reason: 'offline cell survives login',
+        );
+
         var reopened = false;
         for (var attempt = 0; attempt < 150; attempt++) {
           if (await socketCount() > 0) {
@@ -302,6 +556,24 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 200));
         }
         expect(reopened, isTrue, reason: 'new session reconnects');
+        await Future<void>.delayed(const Duration(seconds: 30));
+        await grid.dispose();
+        var cloudRecovered = false;
+        for (var attempt = 0; attempt < 450; attempt++) {
+          final result = await http('GET');
+          final view = (result['data'] as Map<String, dynamic>)['view']
+              as Map<String, dynamic>;
+          if (view['name'] == offlineName) {
+            cloudRecovered = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 200));
+        }
+        expect(
+          cloudRecovered,
+          isTrue,
+          reason: 'unsent metadata syncs after the next login',
+        );
       }
     },
     skip: Platform.environment['APPFLOWY_ALLOW_NATIVE_CLOUD_TEST'] != 'yes',

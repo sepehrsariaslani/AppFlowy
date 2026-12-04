@@ -4,6 +4,7 @@
 // sockets without logging requests, headers, tokens or response bodies.
 const http = require("node:http");
 const net = require("node:net");
+const fs = require("node:fs");
 
 const [listenArg, targetArg] = process.argv.slice(2);
 if (
@@ -38,13 +39,80 @@ if (
 }
 
 let open = 0;
+let blocked = false;
+let controlToken = null;
+const sockets = new Set();
+const controlFile = process.env.APPFLOWY_LOCAL_PROXY_TEST_CONTROL_FILE;
+if (controlFile) {
+  if (
+    process.env.APPFLOWY_ALLOW_LOCAL_PROXY_TEST_CONTROL !== "yes" ||
+    !fs.existsSync(controlFile) ||
+    !fs.statSync(controlFile).isFile()
+  ) {
+    throw new Error("Offline test control requires an explicit private token file.");
+  }
+  controlToken = fs.readFileSync(controlFile, "utf8").trim();
+  if (!/^[0-9a-f]{64}$/.test(controlToken)) {
+    throw new Error("Offline test control token must be 32 random bytes in hex.");
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.url === "/__test_socket_count" && req.method === "GET") {
     res.writeHead(200, {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
     });
-    res.end(JSON.stringify({ kind: "appflowy-local-socket-probe-v1", open }));
+    res.end(
+      JSON.stringify({ kind: "appflowy-local-socket-probe-v1", open, blocked })
+    );
+    return;
+  }
+  if (req.url === "/__test_set_websocket_block" && req.method === "POST") {
+    if (
+      !controlToken ||
+      req.headers["x-appflowy-test-token"] !== controlToken
+    ) {
+      res.writeHead(403, { "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 1024) req.destroy();
+    });
+    req.on("end", () => {
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        res.writeHead(400, { "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      if (
+        !payload ||
+        Object.keys(payload).length !== 1 ||
+        typeof payload.blocked !== "boolean"
+      ) {
+        res.writeHead(400, { "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      blocked = payload.blocked;
+      if (blocked) {
+        for (const socket of sockets) {
+          socket.downstream.destroy();
+          socket.upstream.destroy();
+        }
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify({ blocked, open }));
+    });
     return;
   }
   const upstream = http.request(
@@ -68,16 +136,18 @@ const server = http.createServer((req, res) => {
 });
 
 server.on("upgrade", (req, downstream, head) => {
-  if (req.url !== "/ws/v1") {
+  if (req.url !== "/ws/v1" || blocked) {
     downstream.destroy();
     return;
   }
   const upstream = net.connect(Number(target.port), "127.0.0.1");
   let tracked = false;
   let closed = false;
+  const socket = { downstream, upstream };
   const end = () => {
     if (closed) return;
     closed = true;
+    sockets.delete(socket);
     if (tracked) open--;
   };
   upstream.on("connect", () => {
@@ -88,6 +158,7 @@ server.on("upgrade", (req, downstream, head) => {
     if (head.length) upstream.write(head);
     tracked = true;
     open++;
+    sockets.add(socket);
     downstream.pipe(upstream);
     upstream.pipe(downstream);
   });

@@ -1,10 +1,61 @@
-use std::{collections::HashMap, vec};
+use std::{collections::HashMap, sync::Arc, vec};
 
+use collab::core::collab::DataSource;
+use collab::preclude::CollabBuilder;
 use collab_document::blocks::{Block, BlockAction, BlockActionPayload, BlockActionType};
 use collab_document::document_data::{PARAGRAPH_BLOCK_TYPE, default_document_data};
+use collab_integrate::collab_builder::CollabPersistenceImpl;
+use collab_plugins::local_storage::kv::KVTransactionDB;
+use collab_plugins::local_storage::kv::doc::CollabKVAction;
 use serde_json::{Value, json, to_value};
 
 use crate::document::util::{DocumentTest, gen_document_id, gen_id};
+
+#[tokio::test]
+async fn invalid_local_document_is_preserved_when_open_fails() {
+  let test = DocumentTest::new();
+  let uid = test.user_service.user_id().unwrap();
+  let workspace_id = test.user_service.workspace_id().unwrap();
+  let doc_id = gen_document_id();
+  let db = test.user_service.collab_db(uid).unwrap().upgrade().unwrap();
+
+  // This CRDT has a marker, but lacks the required document structure.
+  // It represents recoverable local data and must not be deleted on failure.
+  let mut malformed = CollabBuilder::new(uid, &doc_id.to_string(), DataSource::DocStateV1(vec![]))
+    .with_device_id("test-device")
+    .build()
+    .unwrap();
+  malformed.insert("recovery_marker", "unsent-test-data");
+  db.with_write_txn(|txn| {
+    txn.create_new_doc(
+      uid,
+      &workspace_id.to_string(),
+      &doc_id.to_string(),
+      &malformed.transact(),
+    )?;
+    Ok(())
+  })
+  .unwrap();
+
+  let err = test.open_document(&doc_id).await.unwrap_err();
+  assert!(err.to_string().contains("Lack of document required data"));
+  assert!(
+    db.read_txn()
+      .is_exist(uid, &workspace_id.to_string(), &doc_id.to_string())
+  );
+  let recovered = CollabBuilder::new(
+    uid,
+    &doc_id.to_string(),
+    CollabPersistenceImpl::new(Arc::downgrade(&db), uid, workspace_id).into_data_source(),
+  )
+  .with_device_id("test-device")
+  .build()
+  .unwrap();
+  assert_eq!(
+    recovered.get::<String>("recovery_marker").as_deref(),
+    Some("unsent-test-data")
+  );
+}
 
 #[tokio::test]
 async fn restore_document() {
