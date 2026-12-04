@@ -296,7 +296,7 @@ describe('DatabaseTemplateButton', () => {
       await openMenu();
       fireEvent.click(screen.getByTestId('database-template-import-native'));
       fireEvent.change(screen.getByTestId('database-template-import-native-file'), {
-        target: { files: [portableFile('## پروژه\n\nاین یک نمونه است')] },
+        target: { files: [portableFile('## پروژه\n\nاین یک **نمونه** است')] },
       });
       const registry = new DatabaseRowTemplateStore(database);
 
@@ -315,7 +315,7 @@ describe('DatabaseTemplateButton', () => {
         reader.readAsText(createUrl.mock.calls[0][0]);
       });
 
-      expect(JSON.parse(json).templates[0].body_markdown).toBe('## پروژه\n\nاین یک نمونه است');
+      expect(JSON.parse(json).templates[0].body_markdown).toBe('## پروژه\n\nاین یک **نمونه** است');
     } finally {
       clicked.mockRestore();
       if (oldCreate) Object.defineProperty(URL, 'createObjectURL', oldCreate);

@@ -65,7 +65,17 @@ describe('portable Markdown export', () => {
     expect(exportPortableSnapshot(importedAgain.encodedState)).toBe(markdown);
   });
 
-  it.each(['**must stay bold**', '- Parent\n  - Child', 'some `code`'])(
+  it('keeps supported inline marks and literal backticks through the real importer', () => {
+    const original = '## **عنوان**\n\n**پررنگ** سپس *مورب* و ~~خط‌خورده~~ و `کد` و `` `نشان` ``';
+    const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(original, documentId))!;
+    const markdown = exportPortableSnapshot(snapshot.encodedState);
+    const reimported = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
+
+    expect(markdown).toBe(original);
+    expect(exportPortableSnapshot(reimported.encodedState)).toBe(original);
+  });
+
+  it.each(['***combined marks***', '- Parent\n  - Child', '[link](https://example.invalid)'])(
     'refuses non-representable content instead of returning a lossy file',
     (markdown) => {
       const snapshot = decodeTemplateDocumentSnapshot(encodePortableMarkdown(markdown, documentId))!;
