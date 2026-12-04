@@ -1,5 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/domain/cell_service.dart';
+import 'package:appflowy/plugins/database/domain/field_service.dart';
 
 import 'package:appflowy/plugins/document/application/document_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pbenum.dart';
@@ -299,6 +304,32 @@ void main() {
         final textId = document.blocks.values
             .firstWhere((b) => b.externalId.isNotEmpty)
             .externalId;
+        final gridResult = await ViewBackendService.createView(
+          layoutType: ViewLayoutPB.Grid,
+          parentViewId: workspace,
+          name: 'P05 disposable grid $runId',
+        );
+        expect(gridResult.isSuccess, isTrue, reason: 'create isolated grid');
+        final gridView = gridResult.fold(
+          (value) => value,
+          (_) => throw StateError('grid missing'),
+        );
+        var grid = DatabaseController(view: gridView);
+        expect(
+          (await grid.open()).isSuccess,
+          isTrue,
+          reason: 'open isolated grid',
+        );
+        final field = await FieldBackendService.createField(
+          viewId: gridView.id,
+          fieldName: 'P05 text',
+        );
+        expect(field.isSuccess, isTrue, reason: 'create text field');
+        final fieldId = field.fold((value) => value.id, (_) => '');
+        final row = await RowBackendService.createRow(viewId: gridView.id);
+        expect(row.isSuccess, isTrue, reason: 'create isolated row');
+        final rowId = row.fold((value) => value.id, (_) => '');
+        final cell = CellContext(fieldId: fieldId, rowId: rowId);
         await Future<void>.delayed(const Duration(seconds: 20));
         await setSocketBlocked(true);
         var disconnected = false;
@@ -341,6 +372,38 @@ void main() {
           isTrue,
           reason: 'document text saved locally offline',
         );
+        final offlineCell = 'P05 grid offline $runId';
+        expect(
+          (await CellBackendService.updateCell(
+            viewId: gridView.id,
+            cellContext: cell,
+            data: offlineCell,
+          ))
+              .isSuccess,
+          isTrue,
+          reason: 'offline cell write',
+        );
+        final cellResult = await CellBackendService.getCell(
+          viewId: gridView.id,
+          cellContext: cell,
+        );
+        expect(
+          cellResult.fold((c) => utf8.decode(c.data), (_) => ''),
+          offlineCell,
+          reason: 'offline cell is locally visible',
+        );
+        final gridProbe = File('${session.path}/grid-probe.json');
+        await gridProbe.create(exclusive: true);
+        await gridProbe.writeAsString(
+          jsonEncode({
+            'view': gridView.id,
+            'field': fieldId,
+            'row': rowId,
+            'value': offlineCell,
+          }),
+        );
+        debugPrint('Grid probe: ${gridProbe.path}');
+        await grid.dispose();
         final offlineName = 'P05 offline $runId';
         expect(
           (await ViewBackendService.updateView(
@@ -449,6 +512,41 @@ void main() {
           isTrue,
           reason: 'offline document text survives login',
         );
+        final freshGridView = await ViewBackendService.getView(gridView.id);
+        expect(
+          freshGridView.isSuccess,
+          isTrue,
+          reason: 'grid visible after login',
+        );
+        grid = DatabaseController(
+          view: freshGridView.fold(
+            (v) => v,
+            (_) => throw StateError('grid missing'),
+          ),
+        );
+        expect(
+          (await grid.open()).isSuccess,
+          isTrue,
+          reason: 'grid opens after login',
+        );
+        if (env['APPFLOWY_NATIVE_CLOUD_SKIP_GRID_ROW_INIT'] != 'yes') {
+          expect(
+            (await RowBackendService(viewId: gridView.id).initRow(rowId))
+                .isSuccess,
+            isTrue,
+            reason: 'init visible row after login',
+          );
+        }
+        final recoveredCell = await CellBackendService.getCell(
+          viewId: gridView.id,
+          cellContext: cell,
+        );
+        expect(
+          recoveredCell.fold((c) => utf8.decode(c.data), (_) => ''),
+          offlineCell,
+          reason: 'offline cell survives login',
+        );
+
         var reopened = false;
         for (var attempt = 0; attempt < 150; attempt++) {
           if (await socketCount() > 0) {
@@ -458,6 +556,8 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 200));
         }
         expect(reopened, isTrue, reason: 'new session reconnects');
+        await Future<void>.delayed(const Duration(seconds: 30));
+        await grid.dispose();
         var cloudRecovered = false;
         for (var attempt = 0; attempt < 450; attempt++) {
           final result = await http('GET');
