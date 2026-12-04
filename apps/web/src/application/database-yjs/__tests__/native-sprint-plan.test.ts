@@ -1,4 +1,4 @@
-import { readNativeSprintPlan, readSprintCheckbox, sprintDay, visibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan, readSprintCheckbox, sprintDay, visibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
 
 const sprint = { id: 's1', name: 'Release', start: '2026-12-01', end: '2026-12-07', phase: 'active' };
 function metadata(sprints: unknown[], assignments: Record<string, unknown>) {
@@ -26,6 +26,20 @@ describe('installed sprint assignments in Web', () => {
     expect(visibleRowSprint(plan, 'open', visible)?.completedAtClose).toBe(false);
     expect(visibleRowSprint(plan, 'legacy', visible)?.completedAtClose).toBeUndefined();
     expect(visibleRowSprint(plan, 'done', new Set(['open']))).toBeNull();
+  });
+
+  it('summarizes archival progress from visible rows, keeping missing snapshots distinct from unfinished', () => {
+    const plan = readNativeSprintPlan(metadata([
+      { ...sprint, phase: 'closed', closedTotal: 3, closedDone: 2,
+        closedCompletion: { done: true, hidden: true, open: false } },
+    ], { done: 's1', hidden: 's1', open: 's1', missing: 's1' }));
+
+    if (!plan) throw new Error('Expected valid fixture');
+    const { sprints, backlog } = listVisibleSprintRows(plan, ['open', 'done', 'done', 'missing', 'backlog']);
+
+    expect(sprints[0].rows).toEqual(['open', 'done', 'missing']);
+    expect(sprints[0].atClose).toEqual({ completed: 1, unknown: 1 });
+    expect(backlog).toEqual(['backlog']);
   });
 
   it('decodes stored checkboxes without mislabeling unsupported cell data', () => {

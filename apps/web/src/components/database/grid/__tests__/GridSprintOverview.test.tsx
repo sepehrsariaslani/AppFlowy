@@ -20,9 +20,12 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
-        assignments: { matched: 's1', hidden: 's1', outside: 's2' },
+        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2' },
         sprints: [
-          { id: 's1', name: 'Visible release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
+          {
+            id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
+            closedDone: 2, closedTotal: 2, closedCompletion: { matched: true, hidden: true },
+          },
           { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
         ],
       },
@@ -41,17 +44,20 @@ describe('GridSprintOverview', () => {
       hideEmptyGroups: true,
       ready: true,
       groups: [],
-      rowOrders: ['matched', 'hidden', 'backlog'].map((id) => ({ id, height: 0 })),
+      rowOrders: ['matched', 'hidden', 'unsnapshotted', 'backlog'].map((id) => ({ id, height: 0 })),
       visibleGroups: [
         group('alpha', ['matched', 'outside']),
-        group('beta', ['matched', 'backlog']),
+        group('beta', ['matched', 'unsnapshotted', 'backlog']),
       ],
     };
     const { rerender } = render(<GridSprintOverview grouping={grouping} />);
 
     expect(screen.getByText('Visible release')).toBeTruthy();
     expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
-    expect(screen.getAllByText('nativeSprint.taskCount:1')).toHaveLength(2);
+    expect(screen.getByText('nativeSprint.taskCount:1')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.taskCount:2')).toBeTruthy();
+    expect(screen.getByText(/nativeSprint.visibleCompletedAtClose:1/)).toBeTruthy();
+    expect(screen.getByText(/nativeSprint.visibleUnknownAtClose:1/)).toBeTruthy();
     expect(screen.queryByText('Outside release')).toBeNull();
 
     fireEvent.click(screen.getByText('Visible release'));

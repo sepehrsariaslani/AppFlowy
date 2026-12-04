@@ -99,13 +99,21 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
       </summary>
       <p className='mt-1 text-text-secondary'>{t('nativeSprint.visibleOnly')}</p>
       <ul className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
-        {summary.sprints.map(({ sprint, rows }) => (
+        {summary.sprints.map(({ sprint, rows, atClose }) => (
           <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow}
             heading={(
               <>
                 <span className='max-w-full truncate'>{sprint.name}</span>
                 <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
                 <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
+                {atClose && (
+                  <span className='text-text-secondary'>
+                    {t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) })}
+                    {atClose.unknown > 0 && (
+                      <> · {t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) })}</>
+                    )}
+                  </span>
+                )}
               </>
             )}
           />

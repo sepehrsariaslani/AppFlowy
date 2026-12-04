@@ -131,7 +131,20 @@ export function listVisibleSprintRows(plan: NativeSprintPlan, ids: Iterable<stri
   const sprints = Array.from(plan.sprints.values()).flatMap((sprint) => {
     const rows = rowsBySprint.get(sprint.id);
 
-    return rows?.length ? [{ sprint, rows }] : [];
+    if (!rows?.length) return [];
+    const snapshot = sprint.phase === 'closed' ? plan.closedCompletion.get(sprint.id) : undefined;
+    const atClose = sprint.phase === 'closed' ? { completed: 0, unknown: 0 } : undefined;
+
+    if (atClose) {
+      for (const id of rows) {
+        const done = snapshot?.get(id);
+
+        if (done === true) atClose.completed += 1;
+        else if (done === undefined) atClose.unknown += 1;
+      }
+    }
+
+    return [{ sprint, rows, atClose }];
   });
 
   return { sprints, backlog };
