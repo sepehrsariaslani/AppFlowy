@@ -467,6 +467,64 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(sorted.map((row) => row.id)).toEqual([baseRow2, baseRow1]);
   });
 
+  it('sorts Rollup date ranges by start, keeps ties stable, and follows native empty ordering', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'sort-date-range' });
+    const early = fixture.baseRows[0].id as RowId;
+    const late = fixture.baseRows[1].id as RowId;
+    const tied = 'date-sort-tied' as RowId;
+    const empty = 'date-sort-empty' as RowId;
+    const rowMetas = {
+      ...fixture.baseRowMetas,
+      [tied]: createRowDoc(tied, fixture.baseFixture.databaseId, {}),
+      [empty]: createRowDoc(empty, fixture.baseFixture.databaseId, {}),
+    };
+    const dateId = ensureField(fixture.relatedFixture.fields, FieldType.DateTime, 'date-sort-input');
+    const epoch = fixture.relatedFixture.rows[0].id as RowId;
+    const nextDay = fixture.relatedFixture.rows[1].id as RowId;
+
+    setCellValue(fixture.relatedFixture.rowMetas[epoch], dateId, FieldType.DateTime, '0');
+    setCellValue(fixture.relatedFixture.rowMetas[nextDay], dateId, FieldType.DateTime, '86400');
+    const thirdDay = addRelatedRow(fixture.relatedFixture, {
+      [dateId]: { fieldType: FieldType.DateTime, data: '259200' },
+    });
+
+    setRelationCellRowIds(rowMetas[early], fixture.relationFieldId, [epoch, thirdDay]);
+    setRelationCellRowIds(rowMetas[tied], fixture.relationFieldId, [epoch, nextDay]);
+    setRelationCellRowIds(rowMetas[late], fixture.relationFieldId, [nextDay, thirdDay]);
+    setRelationCellRowIds(rowMetas[empty], fixture.relationFieldId, []);
+    const fieldId = 'date-sort-range-result';
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId: dateId,
+      calculationType: CalculationType.DateRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    const context = (rowId: RowId): RollupContext => ({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(rowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+    const rows = [late, tied, early, empty].map((id) => ({ id, height: 0 }));
+
+    await primeRollupCache(rows.map(({ id }) => context(id)));
+    const read = (rowId: string) => readRollupCellSync(context(rowId as RowId));
+    const sort = (order: SortCondition) =>
+      sortBy(rows, createSorts(fieldId, order), fixture.baseFields, rowMetas, { getRollupCellValue: read })
+        .map(({ id }) => id);
+
+    expect(read(early).rawDate).toMatchObject({ data: '0', endTimestamp: '259200' });
+    expect(read(tied).rawDate).toMatchObject({ data: '0', endTimestamp: '86400' });
+    expect(read(late).rawDate).toMatchObject({ data: '86400' });
+    expect(sort(SortCondition.Ascending)).toEqual([empty, tied, early, late]);
+    expect(sort(SortCondition.Descending)).toEqual([late, tied, early, empty]);
+  });
+
   it('handles original vs unique list rollups', async () => {
     const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'list' });
     const baseRowId = fixture.baseRows[0].id as RowId;

@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/sort.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
       - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
       - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
