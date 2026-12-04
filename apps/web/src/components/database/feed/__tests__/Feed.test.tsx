@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { useDatabaseContext, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
@@ -10,10 +10,12 @@ import { useFeedRowData } from '../useFeedRowOrders';
 import { useFeedSearch } from '../useFeedSearch';
 
 jest.mock('@/application/database-yjs', () => ({
+  FieldType: jest.requireActual('@/application/database-yjs/database.type').FieldType,
+  FieldVisibility: jest.requireActual('@/application/database-yjs/database.type').FieldVisibility,
   useDatabaseContext: jest.fn(),
   usePrimaryFieldId: jest.fn(),
   useReadOnly: jest.fn(),
-  useFieldsSelector: jest.fn(() => []),
+  useFieldsSelector: jest.fn(),
 }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
@@ -73,6 +75,7 @@ describe('Feed', () => {
       isDocumentBlock: false,
       onRendered,
     } as unknown as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useFieldsSelector).mockReturnValue([]);
     mockUsePrimaryFieldId.mockReturnValue('primary');
     mockUseReadOnly.mockReturnValue(false);
     mockUseDatabaseSearch.mockReturnValue({ query: '', setQuery: jest.fn() });
@@ -104,6 +107,37 @@ describe('Feed', () => {
     expect(card.getAttribute('data-show-cover')).toBe('true');
     expect(card.getAttribute('data-show-content')).toBe('true');
     expect(card.getAttribute('data-property-layout')).toBe('compact');
+  });
+
+  it('uses the native field selection in view order, ignores deleted fields, and keeps the title', () => {
+    const fields = [
+      { fieldId: 'primary', fieldType: FieldType.RichText, visibility: FieldVisibility.AlwaysShown },
+      { fieldId: 'status', fieldType: FieldType.SingleSelect, visibility: FieldVisibility.AlwaysHidden },
+      { fieldId: 'owner', fieldType: FieldType.Person, visibility: FieldVisibility.AlwaysShown },
+      { fieldId: 'deleted', fieldType: NaN, visibility: FieldVisibility.AlwaysShown },
+    ] as ReturnType<typeof useFieldsSelector>;
+    jest.mocked(useFieldsSelector).mockReturnValue(fields);
+    const setSelection = (ids: unknown) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { visible_property_ids: ids } },
+    });
+
+    setSelection(['owner', 'status', 'deleted', 'missing', 22, 'status']);
+    const { rerender } = render(<Feed />);
+
+    expect(useFieldsSelector).toHaveBeenLastCalledWith(expect.arrayContaining([FieldVisibility.AlwaysHidden]));
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ fields: fields.slice(0, 3) }));
+
+    setSelection([]);
+    rerender(<Feed />);
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ fields: fields.slice(0, 1) }));
+
+    setSelection('owner');
+    rerender(<Feed />);
+    expect(useFieldsSelector).toHaveBeenLastCalledWith(undefined);
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fields: [fields[0], fields[2], fields[3]] })
+    );
   });
 
   it('shows the loading indicator until row orders and the primary field resolve', () => {

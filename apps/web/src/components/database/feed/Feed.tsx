@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeFeedPresentation } from '@/application/database-yjs/native-feed-presentation';
@@ -15,20 +15,35 @@ import { FeedMembersProvider } from './FeedMembersContext';
 import { useFeedRowData } from './useFeedRowOrders';
 import { useFeedSearch } from './useFeedSearch';
 
+const NATIVE_SELECTION_VISIBILITIES = [
+  FieldVisibility.AlwaysShown,
+  FieldVisibility.HideWhenEmpty,
+  FieldVisibility.AlwaysHidden,
+];
+
 /**
  * Feed layout (Desktop `DesktopFeedPage`): a vertical list of row cards,
  * newest first, with incremental rendering and a trailing "new page" action.
  */
 export function Feed() {
   const primaryFieldId = usePrimaryFieldId();
-  const fields = useFieldsSelector();
+  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
+  const { showCover, showContent, propertyLayout, visiblePropertyIds } = useMemo(() => readNativeFeedPresentation(extra), [extra]);
+  const viewFields = useFieldsSelector(visiblePropertyIds ? NATIVE_SELECTION_VISIBILITIES : undefined);
+  const fields = useMemo(
+    () => viewFields.filter((field) => {
+      if (visiblePropertyIds === null) return field.visibility !== FieldVisibility.AlwaysHidden;
+      if (!Number.isFinite(field.fieldType)) return false;
+
+      return field.fieldId === primaryFieldId || visiblePropertyIds.has(field.fieldId);
+    }),
+    [viewFields, visiblePropertyIds, primaryFieldId]
+  );
   const readOnly = useReadOnly();
   const { query } = useDatabaseSearch();
   const { rowOrders, cachedRowDocs } = useFeedRowData(Boolean(query.trim()));
   const matchingRows = useFeedSearch({ rows: rowOrders, fields, primaryFieldId, cachedRowDocs, query });
-  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
-  const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
-  const { showCover, showContent, propertyLayout } = readNativeFeedPresentation(extra);
 
   // The row peek's previous/next follow the cards as shown: newest-first and
   // narrowed by the search, not the raw view order.
