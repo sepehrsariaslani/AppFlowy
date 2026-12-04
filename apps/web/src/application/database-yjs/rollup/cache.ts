@@ -394,7 +394,7 @@ function parseNumber(value: unknown): number | null {
     if (!parsed) return null;
     const asNumber = Number(parsed);
 
-    return Number.isNaN(asNumber) ? null : asNumber;
+    return Number.isFinite(asNumber) ? asNumber : null;
   }
 
   return null;
@@ -848,11 +848,19 @@ async function computeRollupCellValue(
       }
 
       case CalculationType.NumberRange: {
-        if (numericValues.length < 2) return { value: '' };
-        const min = Math.min(...numericValues);
-        const max = Math.max(...numericValues);
+        if (!numericValues.length) return { value: '' };
+        // The installed client returns max - min even when both endpoints
+        // come from the same cell. Keep zero as a numeric (sortable) value.
+        let min = numericValues[0];
+        let max = min;
+
+        for (const value of numericValues) {
+          min = Math.min(min, value);
+          max = Math.max(max, value);
+        }
         const range = max - min;
 
+        if (!Number.isFinite(range)) return { value: '', error: 'Invalid computed number' };
         return { value: formatNumericResult(targetField, range), rawNumeric: range };
       }
 

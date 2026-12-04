@@ -648,6 +648,51 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     }
   });
 
+  it('keeps a singleton numeric range sortable as zero but leaves an all-empty range blank', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'singleton-range' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'singleton-range-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.Number, 'singleton-range-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.NumberRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    setCellValue(fixture.relatedFixture.rowMetas[first], targetFieldId, FieldType.Number, '-3.25');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '');
+    const read = () => resolveRollupValue({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+
+    const singleton = await read();
+
+    expect(singleton.value).not.toBe('');
+    expect(singleton.rawNumeric).toBe(0);
+
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '2.75');
+    expect((await read()).rawNumeric).toBe(6);
+
+    setCellValue(fixture.relatedFixture.rowMetas[first], targetFieldId, FieldType.Number, '');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '');
+    const empty = await read();
+
+    expect(empty.value).toBe('');
+    expect(empty.rawNumeric).toBeUndefined();
+  });
+
   it('calculates empty/non-empty counts and percents', async () => {
     const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'empty' });
     const baseRowId = fixture.baseRows[0].id as RowId;
