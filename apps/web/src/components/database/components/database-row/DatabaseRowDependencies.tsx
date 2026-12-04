@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeTaskDependencies, visibleTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
-import { readNativeSprintPlan, sprintDay, visibleRowSprint, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
+import { readNativeSprintPlan, sprintDay, visibleRowSprint, type VisibleRowSprint } from '@/application/database-yjs/native-sprint-plan';
 import { readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import { usePublishedRowOrders } from '@/application/database-yjs/row-orders-store';
 
@@ -49,7 +49,7 @@ function Links({ label, rowIds, onOpen }: { label: string; rowIds: string[]; onO
   );
 }
 
-function RowSprint({ sprint }: { sprint: NativeSprint }) {
+function RowSprint({ sprint }: { sprint: VisibleRowSprint }) {
   const { t, i18n } = useTranslation();
   const locale = (i18n?.resolvedLanguage ?? i18n?.language ?? 'en').startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en';
   const formatter = useMemo(() => new Intl.DateTimeFormat(locale, {
@@ -63,6 +63,11 @@ function RowSprint({ sprint }: { sprint: NativeSprint }) {
       <h4 className='font-medium text-text-secondary'>{t('nativeSprint.label')}</h4>
       <span className='rounded border border-border-primary px-2 py-1'>{sprint.name}</span>
       <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+      {sprint.completedAtClose !== undefined && (
+        <span className='text-text-secondary'>
+          {t(sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
+        </span>
+      )}
       {start && end && (
         <span className='text-text-secondary'>
           <time dateTime={sprint.start}>{formatter.format(start)}</time>

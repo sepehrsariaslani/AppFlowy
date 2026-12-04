@@ -11,6 +11,7 @@ export type NativeSprint = {
 export type NativeSprintPlan = {
   sprints: ReadonlyMap<string, NativeSprint>;
   assignments: ReadonlyMap<string, string>;
+  closedCompletion: ReadonlyMap<string, ReadonlyMap<string, boolean>>;
 };
 
 function isRecord(input: unknown): input is Record<string, unknown> {
@@ -32,6 +33,7 @@ export function readNativeSprintPlan(extra: unknown): NativeSprintPlan | null {
   if (!isRecord(plan) || plan.version !== 1 || !Array.isArray(plan.sprints) || !isRecord(plan.assignments) ||
     (plan.doneField != null && (typeof plan.doneField !== 'string' || !plan.doneField))) return null;
   const sprints = new Map<string, NativeSprint>();
+  const snapshots = new Map<string, ReadonlyMap<string, boolean>>();
   let active = false;
 
   for (const raw of plan.sprints) {
@@ -41,8 +43,16 @@ export function readNativeSprintPlan(extra: unknown): NativeSprintPlan | null {
     if (typeof id !== 'string' || !id || sprints.has(id) || typeof name !== 'string' || !name.trim() ||
       typeof start !== 'string' || typeof end !== 'string' || !sprintDay(start) || !sprintDay(end) || start > end ||
       (phase !== 'planned' && phase !== 'active' && phase !== 'closed')) return null;
-    if (closedCompletion != null && (!isRecord(closedCompletion) ||
-      Object.values(closedCompletion).some((value) => typeof value !== 'boolean'))) return null;
+    if (closedCompletion != null) {
+      if (!isRecord(closedCompletion)) return null;
+      const snapshot = new Map<string, boolean>();
+
+      for (const [rowId, done] of Object.entries(closedCompletion)) {
+        if (typeof done !== 'boolean') return null;
+        snapshot.set(rowId, done);
+      }
+      if (phase === 'closed') snapshots.set(id, snapshot);
+    }
     if (phase === 'closed') {
       if (typeof closedTotal !== 'number' || typeof closedDone !== 'number' ||
         !Number.isSafeInteger(closedTotal) || !Number.isSafeInteger(closedDone) || closedDone < 0 ||
@@ -61,12 +71,22 @@ export function readNativeSprintPlan(extra: unknown): NativeSprintPlan | null {
     if (!rowId || typeof sprintId !== 'string' || !sprints.has(sprintId)) return null;
     assignments.set(rowId, sprintId);
   }
-  return { sprints, assignments };
+  return { sprints, assignments, closedCompletion: snapshots };
 }
 
-export function visibleRowSprint(plan: NativeSprintPlan | null, rowId: string, visibleIds: ReadonlySet<string>) {
+export type VisibleRowSprint = NativeSprint & { completedAtClose?: boolean };
+
+export function visibleRowSprint(
+  plan: NativeSprintPlan | null,
+  rowId: string,
+  visibleIds: ReadonlySet<string>
+): VisibleRowSprint | null {
   if (!plan || !visibleIds.has(rowId)) return null;
   const assigned = plan.assignments.get(rowId);
+  const sprint = assigned ? plan.sprints.get(assigned) : undefined;
 
-  return assigned ? plan.sprints.get(assigned) ?? null : null;
+  if (!sprint) return null;
+  const snapshot = sprint.phase === 'closed' ? plan.closedCompletion.get(sprint.id)?.get(rowId) : undefined;
+
+  return snapshot === undefined ? sprint : { ...sprint, completedAtClose: snapshot };
 }

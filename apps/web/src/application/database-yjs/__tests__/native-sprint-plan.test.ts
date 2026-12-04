@@ -16,6 +16,18 @@ describe('installed sprint assignments in Web', () => {
     expect(visibleRowSprint(plan, 'private', visible)).toBeNull();
   });
 
+  it('distinguishes completed, unfinished and unsnapshotted rows at sprint close', () => {
+    const plan = readNativeSprintPlan(metadata([
+      { ...sprint, phase: 'closed', closedTotal: 2, closedDone: 1, closedCompletion: { done: true, open: false } },
+    ], { done: 's1', open: 's1', legacy: 's1' }));
+    const visible = new Set(['done', 'open', 'legacy']);
+
+    expect(visibleRowSprint(plan, 'done', visible)?.completedAtClose).toBe(true);
+    expect(visibleRowSprint(plan, 'open', visible)?.completedAtClose).toBe(false);
+    expect(visibleRowSprint(plan, 'legacy', visible)?.completedAtClose).toBeUndefined();
+    expect(visibleRowSprint(plan, 'done', new Set(['open']))).toBeNull();
+  });
+
   it('rejects invalid days without silently projecting to a different date', () => {
     expect(sprintDay('2026-02-30')).toBeNull();
     expect(sprintDay('2024-02-29')?.toISOString()).toBe('2024-02-29T00:00:00.000Z');

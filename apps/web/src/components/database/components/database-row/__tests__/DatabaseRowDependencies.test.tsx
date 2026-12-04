@@ -4,7 +4,7 @@ import { DatabaseRowDependencies } from '../DatabaseRowDependencies';
 
 const mockNavigate = jest.fn();
 const mockRows = [{ id: 'current' }, { id: 'prep' }, { id: 'after' }];
-let mockSprint = false;
+let mockSprint: false | 'active' | 'closed' = false;
 let mockSubItems: Record<string, unknown> | undefined;
 let mockVisibleRows = mockRows;
 let mockSource: 'history' | undefined;
@@ -25,7 +25,11 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? { databaseTaskDependenciesV1: {
       version: 1, prerequisites: { current: ['prep', 'private'], after: ['current'] },
     }, databaseSubItemsV1: mockSubItems, ...(mockSprint ? { databaseSprintsV1: {
-      version: 1, sprints: [{ id: 's1', name: 'December release', phase: 'active', start: '2026-12-01', end: '2026-12-04' }],
+      version: 1,
+      sprints: [{
+        id: 's1', name: 'December release', phase: mockSprint, start: '2026-12-01', end: '2026-12-04',
+        ...(mockSprint === 'closed' ? { closedTotal: 2, closedDone: 1, closedCompletion: { current: false, private: true } } : {}),
+      }],
       assignments: { current: 's1' },
     } } : {}) } : null,
   }),
@@ -52,11 +56,21 @@ describe('DatabaseRowDependencies', () => {
   });
 
   it('shows the assigned sprint in the real project-section component', () => {
-    mockSprint = true;
+    mockSprint = 'active';
     render(<DatabaseRowDependencies rowId='current' />);
 
     expect(screen.getByText('December release').textContent).toBe('December release');
     expect(screen.getByText('nativeSprint.phase.active').textContent).toBe('nativeSprint.phase.active');
+  });
+
+  it('shows the unfinished snapshot only for the visible task in a closed sprint', () => {
+    mockSprint = 'closed';
+    const { rerender } = render(<DatabaseRowDependencies rowId='current' />);
+
+    expect(screen.getByText('nativeSprint.incompleteAtClose')).toBeTruthy();
+    expect(screen.queryByText('nativeSprint.completedAtClose')).toBeNull();
+    rerender(<DatabaseRowDependencies rowId='private' />);
+    expect(screen.queryByText('December release')).toBeNull();
   });
 
   it('opens only visible direct parents and children without exposing hidden subtasks', () => {
