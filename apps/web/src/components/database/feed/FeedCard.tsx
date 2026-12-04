@@ -14,6 +14,7 @@ import { YDatabaseRow, YjsDatabaseKey } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { CommentDraftContext } from '@/components/database/components/database-row/comment/CommentDraftContext';
 import { notify } from '@/components/_shared/notify';
+import type { NativeFeedPropertyLayout } from '@/application/database-yjs/native-feed-presentation';
 import { useEditorPreviewId } from '@/components/editor/EditorPreviewContext';
 import { cn } from '@/lib/utils';
 import { useAppLocale } from '@/i18n/useAppLocale';
@@ -159,6 +160,7 @@ export interface FeedCardProps {
   hidden?: boolean;
   onDraftChange?: (rowId: string, hasDraft: boolean) => void;
   primaryFieldId: string;
+  propertyLayout?: NativeFeedPropertyLayout;
   rowId: string;
   showContent?: boolean;
   showCover?: boolean;
@@ -174,6 +176,7 @@ export const FeedCard = memo(function FeedCard({
   hidden = false,
   onDraftChange,
   primaryFieldId,
+  propertyLayout,
   rowId,
   showContent = true,
   showCover = true,
@@ -287,7 +290,9 @@ export const FeedCard = memo(function FeedCard({
             </h3>
           </div>
 
-          {fields ? <FeedCardProperties fields={fields} primaryFieldId={primaryFieldId} rowId={rowId} /> : null}
+          {fields ? (
+            <FeedCardProperties fields={fields} primaryFieldId={primaryFieldId} layout={propertyLayout} rowId={rowId} />
+          ) : null}
         </div>
 
         {showPreview && meta ? <FeedDocumentPreview documentId={meta.documentId} rowId={rowId} /> : null}

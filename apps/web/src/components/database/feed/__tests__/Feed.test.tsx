@@ -29,12 +29,12 @@ jest.mock('../FeedMembersContext', () => ({
   FeedMembersProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../FeedCard', () => ({
-  FeedCard: ({ primaryFieldId, rowId, showContent, showCover }: {
-    primaryFieldId: string; rowId: string; showContent: boolean; showCover: boolean;
+  FeedCard: ({ primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
+    primaryFieldId: string; propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
   }) => {
     mockRenderedRows.add(rowId);
     return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
-      data-show-content={showContent} data-show-cover={showCover} />;
+      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} />;
   },
 }));
 jest.mock('../FeedControls', () => ({
@@ -82,12 +82,13 @@ describe('Feed', () => {
   it('uses the native per-view cover and document preview settings with strict boolean values', () => {
     mockUseNativeViewExtra.mockReturnValue({
       scope: 'feed-view',
-      extra: { appflowy_feed_view_settings: { show_cover: false, show_content: false } },
+      extra: { appflowy_feed_view_settings: { show_cover: false, show_content: false, property_layout: 'stacked' } },
     });
     const { rerender } = render(<Feed />);
     const card = screen.getByTestId('mock-feed-card-row-0');
 
     expect(card.getAttribute('data-show-cover')).toBe('false');
+    expect(card.getAttribute('data-property-layout')).toBe('stacked');
     expect(card.getAttribute('data-show-content')).toBe('false');
 
     mockUseNativeViewExtra.mockReturnValue({
@@ -102,6 +103,7 @@ describe('Feed', () => {
     rerender(<Feed />);
     expect(card.getAttribute('data-show-cover')).toBe('true');
     expect(card.getAttribute('data-show-content')).toBe('true');
+    expect(card.getAttribute('data-property-layout')).toBe('compact');
   });
 
   it('shows the loading indicator until row orders and the primary field resolve', () => {

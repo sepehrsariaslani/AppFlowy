@@ -62,7 +62,7 @@ function createFixture(readOnly = false) {
   return { rowDoc, databaseDoc, fields, views, wrapper };
 }
 
-function Card({ onNavigate }: { onNavigate?: () => void }) {
+function Card({ onNavigate, layout }: { onNavigate?: () => void; layout?: 'compact' | 'stacked' }) {
   const fields = useFieldsSelector();
   const show = useShowPropertyDispatch();
   const hide = useHidePropertyDispatch();
@@ -76,13 +76,35 @@ function Card({ onNavigate }: { onNavigate?: () => void }) {
       <button onClick={() => hide('status')}>Hide status</button>
       <button onClick={() => reorder('estimate', 'title')}>Move estimate first</button>
       <div onClick={onNavigate}>
-        <FeedCardProperties fields={fields} primaryFieldId='title' rowId='row' />
+        <FeedCardProperties fields={fields} layout={layout} primaryFieldId='title' rowId='row' />
       </div>
     </>
   );
 }
 
 describe('Feed card properties', () => {
+  it('stacks visible properties in their existing order and shows their labels', () => {
+    const { wrapper } = createFixture();
+    const { rerender } = render(<Card />, { wrapper });
+
+    fireEvent.click(screen.getByText('Show status'));
+    fireEvent.click(screen.getByText('Show estimate'));
+
+    const properties = () => screen.getByTestId('feed-card-properties-row');
+    const fieldIds = () => Array.from(properties().children).map((field) => field.getAttribute('data-testid'));
+    const order = fieldIds();
+
+    expect(order).toEqual(['feed-field-status-row', 'feed-field-estimate-row']);
+    expect(properties().querySelector('dt')?.classList.contains('sr-only')).toBe(true);
+
+    rerender(<Card layout='stacked' />);
+
+    expect(properties().classList.contains('flex-col')).toBe(true);
+    expect(properties().querySelector('dt')?.classList.contains('sr-only')).toBe(false);
+    expect(fieldIds()).toEqual(order);
+    expect(screen.queryByTestId('feed-field-done-row')).toBeNull();
+  });
+
   it('uses saved visibility and order, updates values live and keeps settings specific to the view', () => {
     const { rowDoc, fields, views, wrapper } = createFixture();
     const { unmount } = render(<Card />, { wrapper });

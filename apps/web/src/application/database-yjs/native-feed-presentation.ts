@@ -1,4 +1,10 @@
-type NativeFeedPresentation = Readonly<{ showCover: boolean; showContent: boolean }>;
+export type NativeFeedPropertyLayout = 'compact' | 'stacked';
+
+type NativeFeedPresentation = Readonly<{
+  showCover: boolean;
+  showContent: boolean;
+  propertyLayout: NativeFeedPropertyLayout;
+}>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -20,5 +26,6 @@ export function readNativeFeedPresentation(extra: unknown): NativeFeedPresentati
   return {
     showCover: settings?.show_cover !== false,
     showContent: settings?.show_content !== false,
+    propertyLayout: settings?.property_layout === 'stacked' ? 'stacked' : 'compact',
   };
 }

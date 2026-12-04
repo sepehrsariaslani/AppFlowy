@@ -1,7 +1,9 @@
 import { memo } from 'react';
 
 import { Column, useCellSelector } from '@/application/database-yjs';
+import type { NativeFeedPropertyLayout } from '@/application/database-yjs/native-feed-presentation';
 import { ListCell } from '@/components/database/list/ListCell';
+import { cn } from '@/lib/utils';
 
 const propertyStyle = {
   fontSize: 12,
@@ -11,12 +13,12 @@ const propertyStyle = {
   overflow: 'hidden',
 };
 
-function FeedProperty({ field, rowId }: { field: Column; rowId: string }) {
+function FeedProperty({ field, rowId, stacked }: { field: Column; rowId: string; stacked: boolean }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
 
   return (
     <div className='min-w-0 max-w-full' data-testid={`feed-field-${field.fieldId}-${rowId}`} title={field.fieldName}>
-      <dt className='sr-only'>{field.fieldName}</dt>
+      <dt className={stacked ? 'truncate text-xs text-text-secondary' : 'sr-only'}>{field.fieldName}</dt>
       <dd className='min-w-0'>
         <ListCell cell={cell} field={field} rowId={rowId} style={propertyStyle} />
       </dd>
@@ -26,10 +28,12 @@ function FeedProperty({ field, rowId }: { field: Column; rowId: string }) {
 
 export const FeedCardProperties = memo(function FeedCardProperties({
   fields,
+  layout = 'compact',
   primaryFieldId,
   rowId,
 }: {
   fields: Column[];
+  layout?: NativeFeedPropertyLayout;
   primaryFieldId: string;
   rowId: string;
 }) {
@@ -39,13 +43,14 @@ export const FeedCardProperties = memo(function FeedCardProperties({
 
   return (
     <dl
-      className='mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1'
+      className={cn('mt-2 flex min-w-0', layout === 'stacked' ? 'flex-col gap-2' : 'flex-wrap items-center gap-x-3 gap-y-1')}
+      data-property-layout={layout}
       data-feed-interactive='true'
       data-testid={`feed-card-properties-${rowId}`}
       onClick={(event) => event.stopPropagation()}
     >
       {properties.map((field) => (
-        <FeedProperty field={field} key={field.fieldId} rowId={rowId} />
+        <FeedProperty field={field} key={field.fieldId} rowId={rowId} stacked={layout === 'stacked'} />
       ))}
     </dl>
   );

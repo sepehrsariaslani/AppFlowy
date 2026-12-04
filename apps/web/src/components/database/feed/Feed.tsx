@@ -28,7 +28,7 @@ export function Feed() {
   const matchingRows = useFeedSearch({ rows: rowOrders, fields, primaryFieldId, cachedRowDocs, query });
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
-  const { showCover, showContent } = readNativeFeedPresentation(extra);
+  const { showCover, showContent, propertyLayout } = readNativeFeedPresentation(extra);
 
   // The row peek's previous/next follow the cards as shown: newest-first and
   // narrowed by the search, not the raw view order.
@@ -87,6 +87,7 @@ export function Feed() {
             fields={fields}
             key={`${activeViewId}:${isDocumentBlock}`}
             primaryFieldId={primaryFieldId}
+            propertyLayout={propertyLayout}
             rows={rowOrders}
             showContent={showContent}
             showCover={showCover}
@@ -107,6 +108,7 @@ export default Feed;
 function FeedCards({
   fields,
   primaryFieldId,
+  propertyLayout,
   rows,
   showContent,
   showCover,
@@ -114,6 +116,7 @@ function FeedCards({
 }: {
   fields: React.ComponentProps<typeof FeedCard>['fields'];
   primaryFieldId: string;
+  propertyLayout: React.ComponentProps<typeof FeedCard>['propertyLayout'];
   rows: Row[];
   showContent: boolean;
   showCover: boolean;
@@ -142,6 +145,7 @@ function FeedCards({
           key={id}
           onDraftChange={handleDraftChange}
           primaryFieldId={primaryFieldId}
+          propertyLayout={propertyLayout}
           rowId={id}
           showContent={showContent}
           showCover={showCover}
