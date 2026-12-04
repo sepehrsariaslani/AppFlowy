@@ -30,12 +30,13 @@ export function readGallerySubgroupField(field?: YDatabaseField): NativeSubgroup
 }
 
 export function GallerySubgroupCards({
-  field, fieldId, hideEmpty, rows, renderCards,
+  field, fieldId, hideEmpty, rows, renderCards, testIdPrefix = 'gallery',
 }: {
   field: NativeSubgroupField;
   fieldId: string;
   hideEmpty: boolean;
   rows: Row[];
+  testIdPrefix?: 'gallery' | 'list';
   renderCards: (rows: Row[], sectionId: string) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -65,7 +66,7 @@ export function GallerySubgroupCards({
   return (
     <>
       {partitionNativeSubgroups(rows, field, snapshot.values, hideEmpty).map((section) => (
-        <div className='mt-2' data-testid={`gallery-subgroup-${section.id}`} key={section.id}>
+        <div className='mt-2' data-testid={`${testIdPrefix}-subgroup-${section.id}`} key={section.id}>
           <h4 className='text-xs font-medium text-text-secondary'>{section.label ?? t(`gallery.subgroups.${section.id}`)}</h4>
           {renderCards(section.rows, section.id)}
         </div>

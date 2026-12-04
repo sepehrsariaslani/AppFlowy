@@ -1,6 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
-import { useDatabaseContext, useFieldsSelector, useReadOnly, useSortsSelector } from '@/application/database-yjs';
+import * as Y from 'yjs';
+
+import { useDatabaseContext, useFieldSelector, useFieldsSelector, useReadOnly, useSortsSelector } from '@/application/database-yjs';
+
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 
 import { List } from '../List';
 
@@ -21,10 +27,13 @@ jest.mock('@/application/database-yjs', () => ({
   isAIFieldType: () => false,
   useDatabaseContext: jest.fn(),
   useDatabaseSearchQuery: () => mockSearchQuery,
+  useFieldSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
   useReadOnly: jest.fn(),
   useSortsSelector: jest.fn(),
 }));
+
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 
 jest.mock('@/application/database-yjs/dispatch', () => ({
   useNewRowDispatch: () => mockCreateRow,
@@ -94,6 +103,8 @@ describe('List incremental rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearchQuery = '';
+    jest.mocked(useNativeViewExtra).mockReturnValue({ extra: null, scope: 'list-view' });
+    jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     grouping.isGrouped = false;
     grouping.visibleGroups = [];
     grouping.rowOrders = Array.from({ length: 100 }, (_, index) => ({ height: 36, id: `row-${index + 1}` }));
@@ -393,6 +404,53 @@ describe('List incremental rendering', () => {
     fireEvent.click(screen.getAllByTestId('list-load-more')[0]);
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(60);
     expect(screen.queryByTestId('list-load-more')).toBeNull();
+  });
+
+  it('places only the rendered page into native subgroups and keeps unloaded data separate', async () => {
+    const doc = new Y.Doc() as YDoc;
+    const fieldDoc = new Y.Doc();
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const checkbox = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('complete', checkbox);
+    checkbox.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+    checkbox.set(YjsDatabaseKey.data, 'Yes');
+
+    grouping.isGrouped = true;
+    grouping.rowOrders = grouping.rowOrders.slice(0, 51);
+    grouping.visibleGroups = [{
+      collapsed: false, hidden: false, id: 'open', isDefault: false, label: 'Open',
+      rows: grouping.rowOrders, visible: true,
+    }];
+    const context = mockUseDatabaseContext.getMockImplementation()?.() as ReturnType<typeof useDatabaseContext>;
+    mockUseDatabaseContext.mockReturnValue({ ...context, rowMap: { 'row-51': doc } });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+
+    const { unmount } = render(<List />);
+
+    expect(screen.queryByTestId('list-row-row-51')).toBeNull();
+    expect(within(screen.getByTestId('list-subgroup-unknown')).getAllByTestId(/^list-row-row-/)).toHaveLength(50);
+
+    fireEvent.click(screen.getByTestId('list-load-more'));
+
+    expect(within(screen.getByTestId('list-subgroup-checked')).getByTestId('list-row-row-51')).toBeTruthy();
+    expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
+
+    await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
+    expect(within(screen.getByTestId('list-subgroup-unchecked')).getByTestId('list-row-row-51')).toBeTruthy();
+    expect(screen.queryByTestId('list-subgroup-checked')).toBeNull();
+
+    unmount();
+    doc.destroy();
+    fieldDoc.destroy();
   });
 
   it('does not leak ungrouped rows when all groups are hidden', () => {

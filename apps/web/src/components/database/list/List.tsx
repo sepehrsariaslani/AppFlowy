@@ -9,13 +9,17 @@ import {
   useDatabaseContext,
   useDatabaseSearchQuery,
   useFieldsSelector,
+  useFieldSelector,
   useReadOnly,
 } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import { useListViewSettings } from '@/application/database-yjs/list-view-settings';
 import type { Row } from '@/application/database-yjs';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
+import { GallerySubgroupCards as NativeSubgroupSections, readGallerySubgroupField as readSubgroupField } from '@/components/database/gallery/GallerySubgroupCards';
 import { cn } from '@/lib/utils';
 
 import {
@@ -62,11 +66,20 @@ function ListContent() {
     [aiEnabled, allFields, listSettings.propertySelectionAvailable, listSettings.visiblePropertyIds]
   );
   const readOnly = useReadOnly();
-  const { activeViewId, isDashboardWidget, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { activeViewId, dataSource, isDashboardWidget, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const rowOrders = grouping.rowOrders;
   // Stay in grouped mode even when every group is hidden. Falling back to the
   // ungrouped row order would leak rows that the user explicitly hid.
   const useGroupedView = grouping.isGrouped;
+  const canReadSubgroup = useGroupedView && dataSource?.type !== 'history';
+  const { extra, scope: subgroupScope } = useNativeViewExtra(canReadSubgroup);
+  const subgroup = canReadSubgroup ? readNativeSubgroupSettings(extra) : null;
+  const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
+  const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
+  const subgroupModel = useMemo(() => {
+    void subgroupFieldVersion;
+    return readSubgroupField(subgroupFieldId ? subgroupField : undefined);
+  }, [subgroupField, subgroupFieldId, subgroupFieldVersion]);
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -195,6 +208,22 @@ function ListContent() {
 
       remainingGroupedRowBudget -= groupRows.length;
 
+      const renderRows = (rows: Row[]) => rows.map((row) => (
+        <ListRow
+          fields={fields}
+          groupFieldId={grouping.fieldId}
+          groupId={group.id}
+          key={`${group.id}/${row.id}`}
+          openMode={isDashboardWidget ? undefined : listSettings.openMode}
+          previewMode={listSettings.cardPreview}
+          rowDensity={listSettings.rowDensity}
+          colorFieldId={listSettings.colorFieldId}
+          reorderable={false}
+          rowId={row.id}
+          rowOrders={rowOrders}
+        />
+      ));
+
       return (
         <section data-group-id={group.id} key={group.id}>
           <ListGroupHeader
@@ -208,21 +237,17 @@ function ListContent() {
           {!group.collapsed ? (
             <>
               <div className='py-1'>
-                {groupRows.map((row) => (
-                  <ListRow
-                    fields={fields}
-                    groupFieldId={grouping.fieldId}
-                    groupId={group.id}
-                    key={`${group.id}/${row.id}`}
-                    openMode={isDashboardWidget ? undefined : listSettings.openMode}
-                    previewMode={listSettings.cardPreview}
-                    rowDensity={listSettings.rowDensity}
-                    colorFieldId={listSettings.colorFieldId}
-                    reorderable={false}
-                    rowId={row.id}
-                    rowOrders={rowOrders}
+                {subgroupModel && subgroupFieldId ? (
+                  <NativeSubgroupSections
+                    key={JSON.stringify([subgroupScope, activeViewId, subgroupFieldId])}
+                    field={subgroupModel}
+                    fieldId={subgroupFieldId}
+                    hideEmpty={Boolean(subgroup?.hideEmpty && groupRemainingRowCount === 0)}
+                    renderCards={renderRows}
+                    rows={groupRows}
+                    testIdPrefix='list'
                   />
-                ))}
+                ) : renderRows(groupRows)}
               </div>
               {groupRemainingRowCount > 0 ? (
                 <ListLoadMore

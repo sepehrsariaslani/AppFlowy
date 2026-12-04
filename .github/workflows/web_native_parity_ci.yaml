@@ -29,6 +29,8 @@ on:
       - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
@@ -97,6 +99,8 @@ on:
       - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
@@ -187,6 +191,7 @@ jobs:
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/list/__tests__/List.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/components/database/feed/__tests__/FeedCardProperties.test.tsx
           src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx
