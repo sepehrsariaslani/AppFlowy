@@ -35,6 +35,7 @@ export function hitTestLink(svg: SVGSVGElement | null, clientX: number, clientY:
 interface TimelineArrowsProps {
   rowIds: string[];
   source?: 'editable' | 'native';
+  conflictKeys?: ReadonlySet<string>;
   groupIds?: (string | undefined)[];
   rects: (BarRect | null)[];
   graph: DependencyGraph;
@@ -61,6 +62,7 @@ export const TimelineArrows = memo(
   ({
     rowIds,
     source = 'editable',
+    conflictKeys,
     groupIds,
     rects,
     graph,
@@ -145,7 +147,8 @@ export const TimelineArrows = memo(
         data-testid={source === 'native' ? 'timeline-native-arrows' : 'timeline-arrows'}
       >
         {paths.map((path) => (
-          <g key={path.key} className={path.linkKey === selectedKey ? 'text-fill-theme-thick' : undefined}>
+          <g key={path.key} className={conflictKeys?.has(path.linkKey) ? 'text-text-error' :
+            path.linkKey === selectedKey ? 'text-fill-theme-thick' : undefined}>
             <path
               d={path.d}
               fill='none'
@@ -154,6 +157,7 @@ export const TimelineArrows = memo(
               strokeDasharray={source === 'native' ? '4 3' : undefined}
               data-testid={source === 'native' ? 'timeline-native-arrow' : 'timeline-arrow'}
               data-link={path.linkKey}
+              data-conflict={conflictKeys?.has(path.linkKey) ? 'true' : undefined}
             />
             {/* Wide invisible twin used by isPointInStroke when the canvas is clicked. */}
             {source === 'editable' && <path

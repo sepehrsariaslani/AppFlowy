@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 
 import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 
-import { buildDependencyGraph, buildNativeTimelineOverlay } from '../scale/dependencies';
+import { buildDependencyGraph, buildNativeTimelineOverlay, nativeTimelineConflicts } from '../scale/dependencies';
 import { TimelineArrows } from '../TimelineArrows';
 
 describe('native dependency overlay', () => {
@@ -22,11 +22,28 @@ describe('native dependency overlay', () => {
     const rects = [{ left: 10, width: 30 }, { left: 50, width: 30 }, { left: 90, width: 30 }];
     const { container } = render(
       <TimelineArrows source='native' graph={overlay} rowIds={rows} rects={rects}
+        conflictKeys={new Set(['before:after'])}
         firstVisibleIndex={0} lastVisibleIndex={2} canvasWidth={250} bodyHeight={150} left={0} />
     );
 
     expect(screen.getByTestId('timeline-native-arrow').getAttribute('data-link')).toBe('before:after');
+    expect(screen.getByTestId('timeline-native-arrow').getAttribute('data-conflict')).toBe('true');
     expect(container.querySelector('[data-hit-link]')).toBeNull();
     expect(buildNativeTimelineOverlay(rows, { ...native!, enabled: false }, editable).predecessors.size).toBe(0);
+  });
+
+  it('uses exact times for timed edges and inclusive dates for all-day or mixed edges', () => {
+    const graph = buildDependencyGraph(['before', 'after'], new Map([['after', ['before']]]));
+    const start = new Date(2026, 11, 4, 9);
+    const end = new Date(2026, 11, 4, 10);
+    const before = { rowId: 'before', allDay: false, start, end };
+    const after = { rowId: 'after', allDay: false, start: end };
+
+    expect(nativeTimelineConflicts(graph, [before, after]).size).toBe(0);
+    expect(nativeTimelineConflicts(graph, [before, { ...after, start }])).toEqual(new Set(['before:after']));
+    expect(nativeTimelineConflicts(graph, [before, { ...after, allDay: true }])).toEqual(new Set(['before:after']));
+    expect(nativeTimelineConflicts(graph, [before, { ...after, allDay: true, start: new Date(2026, 11, 5) }]).size).toBe(0);
+    expect(nativeTimelineConflicts(graph, [before]).size).toBe(0);
+    expect(nativeTimelineConflicts(graph, [{ ...before, end: undefined }, { ...after, start }]).size).toBe(0);
   });
 });

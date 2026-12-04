@@ -99,6 +99,38 @@ export function buildNativeTimelineOverlay(
   return buildDependencyGraph([...visible], edges);
 }
 
+type NativeTimelineDate = { rowId: string; start?: Date; end?: Date; allDay: boolean };
+
+function calendarDayKey(date: Date): number {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+}
+
+/** Native date conflicts are computed from stored dates, not clipped or synthetic bar widths. */
+export function nativeTimelineConflicts(graph: DependencyGraph, rows: NativeTimelineDate[]): ReadonlySet<string> {
+  const dates = new Map(rows.map((row) => [row.rowId, row]));
+  const conflicts = new Set<string>();
+
+  graph.predecessors.forEach((before, successorId) => {
+    const successor = dates.get(successorId);
+    const start = successor?.start;
+
+    if (!successor || !start || !Number.isFinite(start.getTime())) return;
+    before.forEach((predecessorId) => {
+      const predecessor = dates.get(predecessorId);
+      const end = predecessor?.end ?? predecessor?.start;
+
+      if (!predecessor?.start || !end || !Number.isFinite(end.getTime())) return;
+      // Match native: timed values may touch; date-only or mixed values use inclusive calendar days.
+      const overlaps = successor.allDay || predecessor.allDay
+        ? calendarDayKey(start) <= calendarDayKey(end)
+        : start.getTime() < end.getTime();
+      if (overlaps) conflicts.add(timelineLinkKey(predecessorId, successorId));
+    });
+  });
+
+  return conflicts;
+}
+
 /** Every row that transitively depends on `rowId` (frappe's `get_all_dependent_tasks`). */
 export function collectDependents(rowId: string, graph: DependencyGraph): string[] {
   const seen = new Set<string>();

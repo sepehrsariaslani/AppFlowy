@@ -81,7 +81,7 @@ import { TimelineRowModel, useTimelineRows } from './hooks/useTimelineRows';
 import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidths';
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
-import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf } from './scale/dependencies';
+import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts } from './scale/dependencies';
 import {
   buildHeaderColumns,
   buildHeaderSegments,
@@ -133,7 +133,7 @@ function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -294,6 +294,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const nativeArrows = useMemo(() => buildNativeTimelineOverlay(itemRowIds, nativeTaskGraph, graph), [
     graph, itemRowIds, nativeTaskGraph,
   ]);
+  const nativeConflictKeys = useMemo(() => nativeTimelineConflicts(nativeArrows, rows), [nativeArrows, rows]);
   const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
     layout,
     scrollerRef,
@@ -682,6 +683,11 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           onStep={handleStep}
           emptyEvents={emptyEvents}
         />
+        {nativeConflictKeys.size > 0 && (
+          <p role='status' className='mb-1 text-sm text-text-error'>
+            {t('nativeTaskDependencies.scheduleConflicts', { value: nativeConflictKeys.size.toLocaleString(i18n?.resolvedLanguage ?? i18n?.language) })}
+          </p>
+        )}
         <div
           ref={attachScroller}
           onScroll={handleScroll}
@@ -795,6 +801,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
               {nativeArrows.predecessors.size > 0 && (
                 <TimelineArrows
                   source='native'
+                  conflictKeys={nativeConflictKeys}
                   rowIds={itemRowIds}
                   groupIds={itemGroupIds}
                   rects={rects}
