@@ -5,6 +5,8 @@ import { useCallback, useMemo } from 'react';
 import { useTimeFormat } from '@/components/database/fullcalendar/hooks';
 import { cn } from '@/lib/utils';
 
+import { CalendarEventPropertyPreview } from '../CalendarEventPropertyPreview';
+
 import { EventIconButton } from './EventIconButton';
 
 interface WeekTimedEventProps {
@@ -39,7 +41,8 @@ export function WeekTimedEvent({ event, eventInfo, onClick, className, rowId }: 
   }, [isEventStart, isEventEnd, event.title]);
 
   const renderTimeEvent = useMemo(() => {
-    const moreThanHalfHour = dayjs(event.end).diff(dayjs(event.start), 'minute') > 30;
+    const durationMinutes = dayjs(event.end).diff(dayjs(event.start), 'minute');
+    const moreThanHalfHour = durationMinutes > 30;
     const isShortEvent = event.end && dayjs(event.end).diff(dayjs(event.start), 'minute') < 30;
 
     if (isShortEvent) {
@@ -107,6 +110,9 @@ export function WeekTimedEvent({ event, eventInfo, onClick, className, rowId }: 
             </span>
           )}
         </div>
+        {isEventStart && event.start && event.end && durationMinutes >= 60 && (
+          <CalendarEventPropertyPreview rowId={rowId} />
+        )}
       </div>
     );
   }, [event.end, event.start, rowId, getDisplayContent, isEventStart, formatTimeDisplay, isRange]);

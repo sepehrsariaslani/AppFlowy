@@ -66,6 +66,9 @@ on:
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
       - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
       - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/CalendarEventPropertyPreview.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/components/WeekTimedEvent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/CustomToolbar.tsx'
       - 'apps/web/src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx'
@@ -167,6 +170,9 @@ on:
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
       - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
       - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/CalendarEventPropertyPreview.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/components/WeekTimedEvent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/CustomToolbar.tsx'
       - 'apps/web/src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx'
@@ -243,6 +249,7 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx
+          src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/grid/__tests__/GridBulkFields.test.tsx
           src/components/database/grid/__tests__/GridBulkMultiSelect.test.tsx

@@ -1,4 +1,4 @@
-import { readNativeBoardPropertyIds } from '../native-board-properties';
+import { readNativeBoardPropertyIds, readNativeCardPropertyIds } from '../native-board-properties';
 
 it('matches the installed property list and keeps empty distinct from absent', () => {
   const extra = { appflowy_board_view_settings: { visible_property_ids: ['owner', '', null, 5, 'owner', 'status'] } };
@@ -8,4 +8,11 @@ it('matches the installed property list and keeps empty distinct from absent', (
   expect(readNativeBoardPropertyIds({ appflowy_board_view_settings: { visible_property_ids: 'owner' } })).toBeNull();
   expect(readNativeBoardPropertyIds('{broken')).toBeNull();
   expect(readNativeBoardPropertyIds(null)).toBeNull();
+});
+
+it('reads Calendar and Board property lists independently', () => {
+  const extra = { appflowy_calendar_view_settings: { visible_property_ids: ['priority'] } };
+
+  expect(readNativeCardPropertyIds(extra, 'calendar')).toEqual(new Set(['priority']));
+  expect(readNativeBoardPropertyIds(extra)).toBeNull();
 });

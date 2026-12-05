@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CalendarEvent, useDatabaseContext } from '@/application/database-yjs';
 import { DatabaseContext } from '@/application/database-yjs/context';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { UIVariant } from '@/application/types';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
@@ -11,6 +12,7 @@ import { Log } from '@/utils/log';
 import { getPlatform } from '@/utils/platform';
 
 import { CalendarContent } from './CalendarContent';
+import { CalendarEventPropertyProvider } from './event/CalendarEventPropertyPreview';
 import { CalendarUnsupportedPage } from './CalendarUnsupportedPage';
 import { StickyCalendarToolbar } from './StickyCalendarToolbar';
 import { StickyWeekHeader } from './StickyWeekHeader';
@@ -72,6 +74,8 @@ function Calendar() {
     variant !== UIVariant.Publish && dataSource?.type !== 'history';
   const { extra } = useNativeViewExtra(useNativeSettings);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, useNativeSettings ? extra : null, 'calendar');
+  const cardPropertyIds = useMemo(() => useNativeSettings ? readNativeCardPropertyIds(extra, 'calendar') : null,
+    [extra, useNativeSettings]);
   const fixedViewport = shouldUseFixedDatabaseViewport({ embeddedHeight, isDocumentBlock, variant });
   const appLocale = useAppLocale();
 
@@ -198,7 +202,11 @@ function Calendar() {
     </div>
   );
 
-  return <DatabaseContext.Provider value={scopedDatabaseContext}>{content}</DatabaseContext.Provider>;
+  return (
+    <DatabaseContext.Provider value={scopedDatabaseContext}>
+      <CalendarEventPropertyProvider allowed={cardPropertyIds}>{content}</CalendarEventPropertyProvider>
+    </DatabaseContext.Provider>
+  );
 }
 
 // Export the memoized component

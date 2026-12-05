@@ -9,7 +9,8 @@ import { Calendar } from '../FullCalendar';
 let mockViewport: { isDocumentBlock?: boolean; embeddedHeight?: number; variant?: string; activeViewId?: string; navigateToRow?: jest.Mock } = {};
 let mockNativeExtra: unknown = null;
 
-jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => mockViewport }));
+jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => mockViewport, useFieldsSelector: () => [] }));
+jest.mock('@/components/database/components/cell/Cell', () => ({ Cell: () => null }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
   useNativeViewExtra: (enabled: boolean) => ({ extra: enabled ? mockNativeExtra : null }),
 }));
