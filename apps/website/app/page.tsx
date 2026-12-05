@@ -9,10 +9,21 @@ import IntegrationsSection from '@/components/product/integrations-section';
 import PlatformSection from '@/components/product/platform-section';
 import ScrollIcons from '@/components/shared/scroll-icons';
 import React from 'react';
+import type { Metadata } from 'next';
 import { PricingCalculator } from '@/components/product/pricing-calculator';
 import DevInfoSection from '@/components/product/dev-info-section';
 import ShowcaseSection from '@/components/product/showcase-section';
 import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
+
+const title = 'هم‌بافت | Hambaft';
+const description = 'فضای کاری یکپارچه برای مدیریت پروژه‌ها، کارها و مستندات تیم.';
+
+export const metadata: Metadata = {
+  title,
+  description,
+  openGraph: { type: 'website', locale: 'fa_IR', siteName: 'هم‌بافت', title, description },
+  twitter: { card: 'summary', title, description },
+};
 
 export default function Page() {
   return (
@@ -21,17 +32,19 @@ export default function Page() {
         <div className={'af-box section-1'}>
           <div className={'hero-blob hero-blob-left'} />
           <div className={'hero-blob hero-blob-right'} />
-          <div className={'main-content'}>
-            <h1 className='text-style-h1 font-bold'>
-              <span className={'hero-highlight'}>
-                Self-hosted
-                <HeroUnderlineIcon />
-              </span>{' '}
-              AI Workspace for Enterprise Teams
-            </h1>
-            <p className={'text-base text-text-secondary font-normal max-w-[600px]'}>Bring projects, wikis, and teams together with AI</p>
+          <div lang='fa' dir='rtl' data-testid='hambaft-home-intro' className='flex w-full flex-col items-center gap-5'>
+            <div className={'main-content'}>
+              <h1 className='text-style-h1 font-bold'>
+                <span className={'hero-highlight'}>
+                  هم‌بافت
+                  <HeroUnderlineIcon />
+                </span>{' '}
+                فضای کار تیم شما
+              </h1>
+              <p className={'text-base text-text-secondary font-normal max-w-[600px]'}>پروژه‌ها، کارها و مستندات تیم را در یک جا مدیریت کنید.</p>
+            </div>
+            <MainDownload persian />
           </div>
-          <MainDownload />
           <div className={'flex w-full flex-col items-center'}>
             <MainProducts />
             <div className={'pointer-events-none w-full absolute inset-x-0 bottom-0 h-[90px] bg-gradient-to-b from-white/0 to-white sm:h-[180px]'} />
