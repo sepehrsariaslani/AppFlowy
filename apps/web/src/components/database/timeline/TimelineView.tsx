@@ -115,6 +115,7 @@ import { TimelineGroupFooter, TimelineGroupRow } from './TimelineGroupRow';
 import { TimelineHeader } from './TimelineHeader';
 import { limitTimelineItems, type TimelineDisplayLimit } from './timelineDisplayLimit';
 import { TimelineDisplayLimitControl } from './TimelineDisplayLimitControl';
+import { TimelineDependencyList, visibleTimelineDependencies } from './TimelineDependencyList';
 import { TimelineLinkEditor } from './TimelineLinkEditor';
 import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
@@ -336,6 +337,9 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const conflictGraph = useMemo(() => timelineConflictGraph([
     { graph, keys: webConflictKeys }, { graph: nativeArrows, keys: nativeConflictKeys },
   ]), [graph, nativeArrows, nativeConflictKeys, webConflictKeys]);
+  const dependencyEntries = useMemo(() => canUseDisplayLimit && !loading
+    ? visibleTimelineDependencies(rows, selectableRows, graph, nativeArrows) : [],
+  [canUseDisplayLimit, graph, loading, nativeArrows, rows, selectableRows]);
   const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
     layout,
     scrollerRef,
@@ -740,6 +744,17 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           onToday={handleToday}
           onStep={handleStep}
           emptyEvents={selectingTasks || limited ? [] : emptyEvents}
+          dependencyListControl={canUseDisplayLimit && !selectingTasks && (dependencyEntries.length > 0) ? (
+            <TimelineDependencyList
+              key={JSON.stringify([accountId, databaseContext.workspaceId, viewId])}
+              entries={dependencyEntries}
+              conflictKeys={conflictKeys}
+              disabled={dragging || Boolean(link)}
+              onOpenTask={navigateToRow ? (id) => {
+                if (selectableRows.has(id)) handleOpen(id);
+              } : undefined}
+            />
+          ) : undefined}
           displayLimitControl={canUseDisplayLimit ? (
             <TimelineDisplayLimitControl value={displayLimit}
               disabled={loading || dragging || Boolean(link) || selectingTasks || Boolean(activeColumnResize) || creatingRow}

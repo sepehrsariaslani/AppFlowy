@@ -1,0 +1,162 @@
+import { useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { timelineLinkKey } from '@/application/database-yjs/database.type';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { normalizeDashboardText } from '@/utils/normalize-text';
+
+import type { DependencyGraph } from './scale/dependencies';
+
+const PAGE_SIZE = 20;
+
+type DependencyRow = { rowId: string; title: string; start?: Date | null };
+type Entry = { from: string; to: string; fromTitle: string; toTitle: string; source: 'web' | 'native'; key: string };
+
+export function visibleTimelineDependencies(
+  rows: readonly DependencyRow[],
+  visible: ReadonlySet<string>,
+  web: DependencyGraph,
+  native: DependencyGraph
+): Entry[] {
+  const titles = new Map<string, string>();
+
+  rows.forEach(({ rowId, title, start }) => {
+    if (visible.has(rowId) && start && Number.isFinite(start.getTime())) titles.set(rowId, title);
+  });
+  const result = new Map<string, Entry>();
+
+  for (const [source, graph] of ([['web', web], ['native', native]] as const)) {
+    graph.predecessors.forEach((before, to) => {
+      const toTitle = titles.get(to);
+
+      if (toTitle === undefined) return;
+      for (const from of before) {
+        const fromTitle = titles.get(from);
+        const key = timelineLinkKey(from, to);
+
+        if (from !== to && fromTitle !== undefined && !result.has(key)) {
+          result.set(key, { from, to, fromTitle, toTitle, source, key });
+        }
+      }
+    });
+  }
+
+  return Array.from(result.values());
+}
+
+function searchText(text: string): string {
+  return normalizeDashboardText(text).replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/[\u200c\u200d\s]+/g, ' ').trim();
+}
+
+type Props = {
+  entries: readonly Entry[];
+  conflictKeys: ReadonlySet<string>;
+  disabled?: boolean;
+  onOpenTask?: (id: string) => void;
+};
+
+export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpenTask }: Props) {
+  const { t, i18n } = useTranslation();
+  const searchId = useId();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const navigating = useRef(false);
+  const untitled = t('nativeTaskDependencies.untitled');
+  const results = useMemo(() => {
+    const terms = searchText(query).split(' ').filter(Boolean);
+
+    if (terms.length === 0) return entries;
+    return entries.filter(({ fromTitle, toTitle }) => {
+      const label = searchText(`${fromTitle.trim() || untitled} ${toTitle.trim() || untitled}`);
+
+      return terms.every((term) => label.includes(term));
+    });
+  }, [entries, query, untitled]);
+
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      navigating.current = false;
+      setQuery('');
+      setLimit(PAGE_SIZE);
+    }
+    setOpen(next);
+  };
+  const endpoint = (id: string, title: string) => {
+    const label = title.trim() || untitled;
+
+    if (!onOpenTask) return <bdi>{label}</bdi>;
+    return (
+      <button type='button' className='max-w-full break-words rounded text-start text-text-action underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2'
+        aria-label={t('timeline.dependencyList.openTask', { title: label })}
+        onClick={() => {
+          navigating.current = true;
+          changeOpen(false);
+          onOpenTask(id);
+        }}
+      ><bdi>{label}</bdi></button>
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={changeOpen}>
+      <DialogTrigger asChild>
+        <Button type='button' size='sm' variant='outline' className='h-7' disabled={disabled || entries.length === 0}>
+          {t('timeline.dependencyList.title')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent dir={i18n?.dir?.()} className='flex min-h-0 flex-col overflow-y-auto'
+        onCloseAutoFocus={(event) => {
+          // A task opened from the list owns focus; Escape goes back to the trigger.
+          if (navigating.current) event.preventDefault();
+        }}
+      >
+        <DialogHeader className='pe-10'>
+          <DialogTitle>{t('timeline.dependencyList.title')}</DialogTitle>
+          <DialogDescription>{t('timeline.dependencyList.description')}</DialogDescription>
+        </DialogHeader>
+        <label className='mb-1 text-sm text-text-secondary' htmlFor={searchId}>{t('timeline.dependencyList.search')}</label>
+        <Input id={searchId} value={query} maxLength={120} onChange={(event) => {
+          setQuery(event.target.value);
+          setLimit(PAGE_SIZE);
+        }} />
+        <p role='status' className='mt-2 text-sm text-text-secondary'>
+          {results.length === 0
+            ? t('timeline.dependencyList.empty')
+            : t('timeline.dependencyList.count', {
+                value: new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language).format(results.length),
+              })}
+        </p>
+        <ul className='mt-2 space-y-2'>
+          {results.slice(0, limit).map((entry) => (
+            <li className='min-w-0 rounded-200 border border-border-primary p-2 text-sm' key={entry.key}>
+              <dl className='grid min-w-0 gap-1 break-words sm:grid-cols-2'>
+                <div className='min-w-0'>
+                  <dt className='text-xs text-text-secondary'>{t('nativeTaskDependencies.conflictPredecessor')}</dt>
+                  <dd>{endpoint(entry.from, entry.fromTitle)}</dd>
+                </div>
+                <div className='min-w-0'>
+                  <dt className='text-xs text-text-secondary'>{t('nativeTaskDependencies.conflictSuccessor')}</dt>
+                  <dd>{endpoint(entry.to, entry.toTitle)}</dd>
+                </div>
+              </dl>
+              {(entry.source === 'native' || conflictKeys.has(entry.key)) && (
+                <div className='mt-2 flex flex-wrap gap-2 text-xs'>
+                  {entry.source === 'native' && <span className='text-text-secondary'>{t('timeline.dependencyList.installed')}</span>}
+                  {conflictKeys.has(entry.key) && <span className='text-text-error'>{t('timeline.dependencyList.conflict')}</span>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {results.length > limit && (
+          <Button type='button' size='sm' variant='outline' className='mt-3 self-start'
+            onClick={() => setLimit((previous) => previous + PAGE_SIZE)}
+          >{t('timeline.dependencyList.more')}</Button>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

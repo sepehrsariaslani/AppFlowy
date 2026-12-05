@@ -29,11 +29,12 @@ interface TimelineToolbarProps {
   onStep: (direction: -1 | 1) => void;
   emptyEvents: CalendarEvent[];
   displayLimitControl?: ReactNode;
+  dependencyListControl?: ReactNode;
 }
 
 /** Same composition as the calendar toolbar: title left; No date, scale, ‹ Today › right. */
 export const TimelineToolbar = memo(
-  ({ title, layout, onLayoutChange, onToday, onStep, emptyEvents, displayLimitControl }: TimelineToolbarProps) => {
+  ({ title, layout, onLayoutChange, onToday, onStep, emptyEvents, displayLimitControl, dependencyListControl }: TimelineToolbarProps) => {
     const { t } = useTranslation();
     const preset = TIMELINE_SCALE_PRESETS[layout];
     const previousLabel = t('timeline.previous', { defaultValue: 'Earlier' });
@@ -53,6 +54,7 @@ export const TimelineToolbar = memo(
           </h2>
         </div>
         <div className='ml-auto flex max-w-full flex-wrap items-center justify-end gap-2'>
+          {dependencyListControl}
           {displayLimitControl}
           <NoDateButton emptyEvents={emptyEvents} isWeekView={false} />
           <div className='flex items-center gap-2'>
