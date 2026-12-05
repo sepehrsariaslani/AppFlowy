@@ -63,6 +63,9 @@ on:
       - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx'
       - 'apps/web/src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts'
       - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
+      - 'apps/web/src/components/database/components/tabs/DatabaseTabItem.tsx'
+      - 'apps/web/src/components/database/components/tabs/DatabaseViewTabs.tsx'
+      - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabItem.test.tsx'
       - 'apps/web/src/application/view-utils.ts'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
@@ -227,6 +230,9 @@ on:
       - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx'
       - 'apps/web/src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts'
       - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
+      - 'apps/web/src/components/database/components/tabs/DatabaseTabItem.tsx'
+      - 'apps/web/src/components/database/components/tabs/DatabaseViewTabs.tsx'
+      - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabItem.test.tsx'
       - 'apps/web/src/application/view-utils.ts'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
@@ -401,6 +407,7 @@ jobs:
           src/application/database-yjs/__tests__/timeline-layout.test.ts
           src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx
           src/components/database/components/tabs/__tests__/MobileDatabaseViewPill.test.tsx
+          src/components/database/components/tabs/__tests__/DatabaseTabItem.test.tsx
           src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx
           src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx

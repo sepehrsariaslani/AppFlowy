@@ -10,6 +10,7 @@ import { DatabaseViewLayout, View, ViewLayout, YDatabaseView, YjsDatabaseKey } f
 import { useReorderableItem } from '@/components/_shared/reorder/useReorderableItem';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import DropColumnIndicator from '@/components/database/components/drag-and-drop/DropColumnIndicator';
+import { useMobileViewAppearance as useTabAppearance } from '@/components/database/components/tabs/mobile-view-appearance';
 import { DatabaseViewActions } from '@/components/database/components/tabs/ViewActions';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { TabLabel, TabsTrigger } from '@/components/ui/tabs';
@@ -32,6 +33,7 @@ export interface DatabaseTabItemProps {
   menuViewId: string | null;
   readOnly: boolean;
   visibleViewIds: string[];
+  appearanceKey?: string;
   onSetMenuViewId: (id: string | null) => void;
   onOpenDeleteModal: (id: string) => void;
   onDuplicate?: (id: string) => void;
@@ -52,6 +54,7 @@ export const DatabaseTabItem = memo(
     menuViewId,
     readOnly,
     visibleViewIds,
+    appearanceKey,
     onSetMenuViewId,
     onOpenDeleteModal,
     onDuplicate,
@@ -62,6 +65,8 @@ export const DatabaseTabItem = memo(
     reorderInstanceId,
   }: DatabaseTabItemProps) => {
     const { t } = useTranslation();
+    const { mode, setMode } = useTabAppearance(appearanceKey);
+    const canOpenMenu = !readOnly || Boolean(appearanceKey);
     const tabRef = useRef<HTMLElement | null>(null);
     const subscribeToView = useCallback(
       (onStoreChange: () => void) => {
@@ -144,7 +149,17 @@ export const DatabaseTabItem = memo(
         id={`view-tab-${viewId}`}
         data-testid={`view-tab-${viewId}`}
         data-parity-id='dash-view-tab'
-        className={cn('min-w-[80px] max-w-[360px]', dragState.type === 'dragging' && 'opacity-40')}
+        aria-label={mode === 'icon' ? name : undefined}
+        title={mode === 'icon' ? name : undefined}
+        className={cn(mode === 'icon' ? 'min-w-9' : 'min-w-[80px] max-w-[360px]',
+          dragState.type === 'dragging' && 'opacity-40')}
+        onKeyDown={(event) => {
+          if (!canOpenMenu || event.target !== event.currentTarget ||
+              (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onSetMenuViewId(viewId);
+        }}
         ref={setRefs}
         onClickCapture={(e) => {
           // Swallow the click that fires right after a drag so the dragged tab
@@ -166,7 +181,7 @@ export const DatabaseTabItem = memo(
             e.preventDefault();
             e.stopPropagation();
 
-            if (readOnly) return;
+            if (!canOpenMenu) return;
 
             if (viewId !== menuViewId) {
               onSetMenuViewId(viewId);
@@ -176,9 +191,13 @@ export const DatabaseTabItem = memo(
           }}
           className={'flex items-center gap-1.5 overflow-hidden'}
         >
-          <PageIcon iconSize={16} view={{ layout: computedLayout }} className={'!h-4 !w-4 text-base leading-[1.3rem]'} />
+          {mode !== 'name' && (
+            <span aria-hidden='true' className='shrink-0'>
+              <PageIcon iconSize={16} view={{ layout: computedLayout }} className='!h-4 !w-4 text-base leading-[1.3rem]' />
+            </span>
+          )}
 
-          <Tooltip delayDuration={500}>
+          {mode !== 'icon' && <Tooltip delayDuration={500}>
             <TooltipTrigger asChild>
               <span
                 onContextMenu={(e) => {
@@ -192,7 +211,7 @@ export const DatabaseTabItem = memo(
             <TooltipContent sideOffset={10} side={'right'}>
               {name}
             </TooltipContent>
-          </Tooltip>
+          </Tooltip>}
         </TabLabel>
         <DropdownMenu
           modal
@@ -206,7 +225,10 @@ export const DatabaseTabItem = memo(
           <DropdownMenuTrigger asChild>
             <div className={'pointer-events-none absolute bottom-0 left-0 opacity-0'} />
           </DropdownMenuTrigger>
-          <DropdownMenuContent side={'bottom'} align={'start'} onCloseAutoFocus={(e) => e.preventDefault()}>
+          <DropdownMenuContent side={'bottom'} align={'start'} onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            if (appearanceKey && document.activeElement === document.body) tabRef.current?.focus();
+          }}>
             {menuViewId === viewId && (
               <DatabaseViewActions
                 onOpenDeleteModal={onOpenDeleteModal}
@@ -216,6 +238,8 @@ export const DatabaseTabItem = memo(
                 duplicateDisabled={duplicateDisabled}
                 duplicateDisabledReason={duplicateDisabledReason}
                 view={viewForActions}
+                appearance={appearanceKey ? { mode, setMode } : undefined}
+                readOnly={readOnly}
               />
             )}
           </DropdownMenuContent>

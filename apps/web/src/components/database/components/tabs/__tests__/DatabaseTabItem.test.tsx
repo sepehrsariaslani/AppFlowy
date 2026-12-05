@@ -1,8 +1,10 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import * as Y from 'yjs';
 
 import { DatabaseViewLayout, ViewLayout, YDatabaseView, YjsDatabaseKey } from '@/application/types';
 import { DatabaseTabItem } from '@/components/database/components/tabs/DatabaseTabItem';
+import { desktopViewAppearanceKey, mobileViewAppearanceKey } from '../mobile-view-appearance';
 import { Tabs, TabsList } from '@/components/ui/tabs';
 
 jest.mock('@/components/_shared/reorder/useReorderableItem', () => ({
@@ -20,6 +22,10 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
   }),
+}));
+
+jest.mock('../useCopyDatabaseViewLink', () => ({
+  useCopyDatabaseViewLink: () => ({ canCopyViewLink: false }),
 }));
 
 const viewId = 'database-view-id';
@@ -271,5 +277,55 @@ describe('DatabaseTabItem', () => {
     });
 
     expect(screen.getByTestId(`view-tab-${viewId}`).textContent).toContain('Synced Board');
+  });
+});
+
+describe('personal desktop tab appearance', () => {
+  afterEach(() => localStorage.clear());
+
+  it('uses the keyboard menu, affects only one tab, and remembers the choice after remount', async () => {
+    const doc = new Y.Doc();
+    const task = doc.getMap('task') as YDatabaseView;
+    const sprint = doc.getMap('sprint') as YDatabaseView;
+    task.set(YjsDatabaseKey.name, 'کارهای من');
+    sprint.set(YjsDatabaseKey.name, 'اسپرینت');
+    task.set(YjsDatabaseKey.layout, DatabaseViewLayout.Grid);
+    sprint.set(YjsDatabaseKey.layout, DatabaseViewLayout.Board);
+
+    const Harness = ({ account, readOnly = false }: { account: string; readOnly?: boolean }) => {
+      const [open, setOpen] = useState<string | null>(null);
+      const scope = mobileViewAppearanceKey(account, 'workspace', 'database');
+      return (
+        <Tabs value='task' dir='rtl'>
+          <TabsList>
+            {([['task', task], ['sprint', sprint]] as const).map(([id, view]) => (
+              <DatabaseTabItem key={id} viewId={id} view={view} databasePageId='database'
+                menuViewId={open} onSetMenuViewId={setOpen} readOnly={readOnly}
+                onOpenDeleteModal={jest.fn()} onOpenRenameModal={jest.fn()} setTabRef={jest.fn()}
+                visibleViewIds={['task', 'sprint']}
+                appearanceKey={scope && desktopViewAppearanceKey(scope, id)}
+              />
+            ))}
+          </TabsList>
+        </Tabs>
+      );
+    };
+
+    const { unmount } = render(<Harness account='one' readOnly />);
+    const tab = screen.getByRole('tab', { name: 'کارهای من' });
+    fireEvent.keyDown(tab, { key: 'F10', shiftKey: true });
+    const appearance = await screen.findByRole('menuitem', { name: 'databaseMobileAppearance.action' });
+    expect(screen.queryByTestId('database-view-action-delete')).toBeNull();
+    fireEvent.keyDown(appearance, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'databaseMobileAppearance.icon' }));
+    expect(screen.getByRole('tab', { name: 'کارهای من' }).textContent).not.toContain('کارهای من');
+    expect(screen.getByRole('tab', { name: 'اسپرینت' }).textContent).toContain('اسپرینت');
+    expect(task.get(YjsDatabaseKey.name)).toBe('کارهای من');
+
+    unmount();
+    const persisted = render(<Harness account='one' />);
+    expect(screen.getByRole('tab', { name: 'کارهای من' }).textContent).not.toContain('کارهای من');
+    persisted.rerender(<Harness account='other' />);
+    expect(screen.getByRole('tab', { name: 'کارهای من' }).textContent).toContain('کارهای من');
   });
 });

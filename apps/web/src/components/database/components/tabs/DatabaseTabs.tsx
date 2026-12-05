@@ -110,7 +110,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     const duplicateView = useDuplicateDatabaseView();
     // Below 768px (or on a mobile browser) a view pill replaces the tab strip (WP14 W-11).
     const mobileContext = useMobileContext();
-    const mobileAppearanceKey = mobileContext && context.workspaceId &&
+    const appearanceScope = context.workspaceId &&
       context.variant !== UIVariant.Publish && context.dataSource?.type !== 'history' &&
       !context.isDocumentBlock && !context.isDashboardWidget && !context.templateEditingRowId
       ? mobileViewAppearanceKey(captureTokenSession().userId ?? '', context.workspaceId, databasePageId)
@@ -717,7 +717,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
                   ? (id) => void duplicateMobileView(id)
                   : undefined}
                 duplicateDisabled={Boolean(duplicatingViewId)}
-                appearanceKey={mobileAppearanceKey}
+                appearanceKey={appearanceScope}
               />
             </div>
           ) : (
@@ -730,6 +730,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
               views={views}
               readOnly={!!readOnly}
               visibleViewIds={viewIds}
+              appearanceScope={appearanceScope}
               menuViewId={menuViewId}
               setMenuViewId={setMenuViewId}
               setDeleteConfirmOpen={setDeleteConfirmOpen}

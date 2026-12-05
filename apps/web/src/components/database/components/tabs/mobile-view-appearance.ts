@@ -8,6 +8,10 @@ export function mobileViewAppearanceKey(account: string, workspace: string, data
   return 'hambaft:mobile-view-appearance:v1:' + JSON.stringify([account, workspace, database]);
 }
 
+export function desktopViewAppearanceKey(scope: string, viewId: string): string {
+  return 'hambaft:desktop-tab-appearance:v1:' + JSON.stringify([scope, viewId]);
+}
+
 function readAppearance(storageKey: string): MobileViewAppearance {
   try {
     const value = window.localStorage.getItem(storageKey);

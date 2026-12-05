@@ -8,6 +8,7 @@ import { type ReorderResult, useReorderMonitor } from '@/components/_shared/reor
 import { AFScroller } from '@/components/_shared/scroller';
 import { AddViewButton } from '@/components/database/components/tabs/AddViewButton';
 import { DatabaseTabItem } from '@/components/database/components/tabs/DatabaseTabItem';
+import { desktopViewAppearanceKey } from '@/components/database/components/tabs/mobile-view-appearance';
 import { revealTabInScroller } from '@/components/database/components/tabs/tab-reveal';
 import { useTabScroller } from '@/components/database/components/tabs/useTabScroller';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export interface DatabaseViewTabsProps {
   views: Y.Map<YDatabaseView> | undefined;
   readOnly: boolean;
   visibleViewIds: string[];
+  appearanceScope?: string;
   menuViewId: string | null;
   setMenuViewId: (id: string | null) => void;
   setDeleteConfirmOpen: (id: string | null) => void;
@@ -54,6 +56,7 @@ export function DatabaseViewTabs({
   views,
   readOnly,
   visibleViewIds,
+  appearanceScope,
   menuViewId,
   setMenuViewId,
   setDeleteConfirmOpen,
@@ -296,6 +299,7 @@ export function DatabaseViewTabs({
                     menuViewId={menuViewId}
                     readOnly={!!readOnly}
                     visibleViewIds={visibleViewIds}
+                    appearanceKey={appearanceScope && desktopViewAppearanceKey(appearanceScope, viewId)}
                     onSetMenuViewId={setMenuViewId}
                     onOpenDeleteModal={setDeleteConfirmOpen}
                     onDuplicate={onDuplicateView}
