@@ -79,4 +79,7 @@ jobs:
             cat "$RUNNER_TEMP/next-website.log"
             exit 1
           fi
-          pnpm exec cypress run --headless --spec cypress/e2e/home-fa.cy.ts
+          if ! pnpm exec cypress run --headless --spec cypress/e2e/home-fa.cy.ts; then
+            tail -100 "$RUNNER_TEMP/next-website.log"
+            exit 1
+          fi

@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChunkLoadErrorBoundary } from '@/components/error-boundary/chunk-load-error-boundary';
 
 function Trigger() {
   const [broken, setBroken] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   if (broken) {
     const error = new Error('Hambaft smoke fixture chunk failure');
@@ -13,7 +15,7 @@ function Trigger() {
   }
 
   return (
-    <button type='button' onClick={() => setBroken(true)} data-testid='hambaft-test-chunk-trigger'>
+    <button type='button' disabled={!ready} onClick={() => setBroken(true)} data-testid='hambaft-test-chunk-trigger'>
       Trigger chunk failure
     </button>
   );

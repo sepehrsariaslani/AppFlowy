@@ -394,8 +394,8 @@ describe('Persian Hambaft asset recovery', () => {
         win.sessionStorage.setItem('hambaft-chunk-retry-v1', String(Date.now()));
       },
     });
-    cy.get('[data-testid="hambaft-test-chunk-trigger"]').click();
-    cy.get('[data-testid="hambaft-chunk-recovery"]')
+    cy.get('[data-testid="hambaft-test-chunk-trigger"]').should('be.enabled').click();
+    cy.get('[data-testid="hambaft-chunk-recovery"]', { timeout: 12000 })
       .should(($recovery) => {
         expect($recovery).to.have.attr('lang', 'fa');
         expect($recovery).to.have.attr('dir', 'rtl');
