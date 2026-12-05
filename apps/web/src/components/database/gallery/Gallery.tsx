@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from 'react-i18next';
 
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
@@ -176,14 +177,17 @@ export function Gallery() {
   }, [grouping.isGrouped, grouping.ready, matchingRows, visibleGroups]);
 
   usePublishRowOrders(navigationRows, true, { layout: 'gallery', query });
+  const databaseContext = useDatabaseContext();
   const { activeViewId, dataSource, isDocumentBlock, isDashboardWidget, onRendered,
-    paddingEnd, paddingStart, templateEditingRowId, variant } = useDatabaseContext();
+    paddingEnd, paddingStart, templateEditingRowId, variant } = databaseContext;
   const loadNativeSubgroups = grouping.isGrouped && dataSource?.type !== 'history';
-  const useNativeProperties = Boolean(activeViewId && rowOrders?.length) && dataSource?.type !== 'history' &&
+  const useNativeGallerySettings = Boolean(activeViewId && rowOrders?.length) && dataSource?.type !== 'history' &&
     !isDocumentBlock && !isDashboardWidget && !templateEditingRowId && variant !== UIVariant.Publish;
-  const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeProperties);
+  const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeGallerySettings);
+  const nativeExtra = useNativeGallerySettings ? extra : null;
+  const { navigateToRow: openGalleryRow } = useNativeRowOpeningContext(databaseContext, nativeExtra, 'gallery');
   const cardFields = useMemo(() => {
-    const propertyIds = useNativeProperties ? readNativeCardPropertyIds(extra, 'gallery') : null;
+    const propertyIds = readNativeCardPropertyIds(nativeExtra, 'gallery');
 
     // Search and navigation still use the full set of existing Gallery fields.
     // Narrow the card display only and keep its established title fallback.
@@ -191,7 +195,7 @@ export function Gallery() {
     const primary = fields.find((field) => field.isPrimary) ?? fields[0];
 
     return fields.filter((field) => field === primary || propertyIds.has(field.fieldId));
-  }, [extra, fields, useNativeProperties]);
+  }, [fields, nativeExtra]);
   const subgroup = loadNativeSubgroups ? readNativeSubgroupSettings(extra) : null;
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
@@ -382,6 +386,7 @@ export function Gallery() {
           key={row.id}
           onDropRow={handleDropRow}
           onKeyboardMoveRow={handleKeyboardMoveRow}
+          onOpenRow={openGalleryRow}
           reorderable={!readOnly && (visibleRows?.length ?? 0) > 1}
           rowId={row.id}
         />
@@ -420,6 +425,7 @@ export function Gallery() {
             cardPreview={settings.cardPreview}
             coverFieldId={settings.coverFieldId}
             fitImage={settings.fitImage}
+            onOpenRow={openGalleryRow}
             reorderable={false}
           />
         ));
