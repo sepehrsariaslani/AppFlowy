@@ -30,3 +30,6 @@ export const BoardColumnCalculationsContext = createContext<ReadonlyMap<string, 
 export function useBoardColumnCalculations() {
   return useContext(BoardColumnCalculationsContext);
 }
+
+/** Optional narrowing of the already visible properties on installed Board cards. */
+export const BoardCardPropertySelectionContext = createContext<ReadonlySet<string> | null>(null);

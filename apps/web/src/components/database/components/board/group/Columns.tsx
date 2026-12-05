@@ -38,6 +38,7 @@ import {
 } from '@/components/database/components/board/column/CardList';
 import HiddenGroupColumn from '@/components/database/components/board/column/HiddenGroupColumn';
 import { BoardDragContext } from '@/components/database/components/board/drag-and-drop/board-context';
+import { BoardCardPropertySelectionContext } from '@/components/database/components/board/group/board-display-context';
 import AddGroupColumn from '@/components/database/components/board/group/AddGroupColumn';
 
 /**
@@ -65,6 +66,7 @@ const NO_CARD_FIELDS: CardFieldInfo[] = [];
  * its identity while no field, type or visibility changes.
  */
 function useBoardCardFields(): CardFieldInfo[] {
+  const allowedProperties = useContext(BoardCardPropertySelectionContext);
   const database = useDatabase();
   const view = useDatabaseView();
   const fields = database?.get(YjsDatabaseKey.fields);
@@ -88,6 +90,12 @@ function useBoardCardFields(): CardFieldInfo[] {
   const getSnapshot = useCallback(() => {
     if (!fields || !fieldOrders) return NO_CARD_FIELDS;
     const next = (fieldOrders.toJSON() as { id: string }[])
+      .filter(({ id }) => {
+        if (!allowedProperties) return true;
+        const field = fields.get(id);
+
+        return Boolean(field && (field.get(YjsDatabaseKey.is_primary) || allowedProperties.has(id)));
+      })
       .map(({ id }) => ({
         fieldId: id,
         fieldType: Number(fields.get(id)?.get(YjsDatabaseKey.type)) as FieldType,
@@ -100,7 +108,7 @@ function useBoardCardFields(): CardFieldInfo[] {
 
     if (key !== snapshot.current.key) snapshot.current = { key, fields: next };
     return snapshot.current.fields;
-  }, [fieldOrders, fieldSettings, fields]);
+  }, [allowedProperties, fieldOrders, fieldSettings, fields]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

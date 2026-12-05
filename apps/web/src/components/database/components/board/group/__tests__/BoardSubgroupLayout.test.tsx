@@ -214,3 +214,37 @@ it('applies the native Board mode in subgroup and ordinary cards without changin
   fieldDoc.destroy();
   doc.destroy();
 });
+
+it('narrows subgroup card fields without showing hidden fields or removing the title', () => {
+  const { fieldDoc } = setFixture();
+  const scope = 'board-a';
+  const metadata = (ids: string[]) => ({
+    scope,
+    extra: {
+      appflowy_board_view_settings: { visible_property_ids: ids },
+      databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true },
+    },
+  });
+  const ui = () => (
+    <BoardSubgroupLayout columns={[{ id: 'todo' }]} fieldId='status'
+      groupResult={new Map([['todo', [{ id: 'task', height: 36 }]]])} groupingRows={{}}>
+      <span>ordinary</span>
+    </BoardSubgroupLayout>
+  );
+
+  jest.mocked(useNativeViewExtra).mockReturnValue(metadata(['due', 'hidden-property', 'status', 'ai-property']));
+  const { rerender, unmount } = render(ui());
+
+  expect(screen.getByTestId('board-subgroup-task-task').textContent).toBe('task');
+  expect(screen.getByText('due')).toBeTruthy();
+  expect(screen.queryByText('hidden-property')).toBeNull();
+  expect(screen.queryByText('ai-property')).toBeNull();
+  expect(screen.queryByText('status')).toBeNull();
+
+  jest.mocked(useNativeViewExtra).mockReturnValue(metadata([]));
+  rerender(ui());
+  expect(screen.getByTestId('board-subgroup-task-task').textContent).toBe('task');
+  expect(screen.queryByText('due')).toBeNull();
+  unmount();
+  fieldDoc.destroy();
+});

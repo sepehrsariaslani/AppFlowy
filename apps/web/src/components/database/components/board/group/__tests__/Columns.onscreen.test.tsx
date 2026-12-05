@@ -11,6 +11,7 @@ import {
 } from '@/components/database/components/board/column/CardList';
 import { BoardDragContext, BoardDragContextValue } from '@/components/database/components/board/drag-and-drop/board-context';
 
+import { BoardCardPropertySelectionContext } from '../board-display-context';
 import Columns, { LARGE_WIDGET_BOARD_CARDS } from '../Columns';
 
 /** The monitor the columns registered for card drags. */
@@ -31,6 +32,7 @@ FIELD_IDS.forEach((id) => {
 
   mockFields.set(id, field);
   field.set('ty', 0);
+  if (id === 'title') field.set('is_primary', true);
 });
 mockView.set('field_orders', Y.Array.from(FIELD_IDS.map((id) => ({ id }))));
 mockView.set('field_settings', new Y.Map());
@@ -108,11 +110,12 @@ function rect(left: number, width: number) {
   return { left, right: left + width, top: 0, bottom: 300, width, height: 300, x: left, y: 0, toJSON: () => ({}) } as DOMRect;
 }
 
-function renderBoard(scroller: HTMLDivElement, groupResult = LARGE_BOARD) {
+function renderBoard(scroller: HTMLDivElement, groupResult = LARGE_BOARD, selected: ReadonlySet<string> | null = null) {
   const drag = { instanceId: Symbol('board') } as unknown as BoardDragContextValue;
 
   return render(
     <BoardDragContext.Provider value={drag}>
+      <BoardCardPropertySelectionContext.Provider value={selected}>
       <Columns
         fieldId='status'
         groupId='group'
@@ -122,6 +125,7 @@ function renderBoard(scroller: HTMLDivElement, groupResult = LARGE_BOARD) {
         addCardBefore={() => undefined}
         scrollElement={scroller}
       />
+      </BoardCardPropertySelectionContext.Provider>
     </BoardDragContext.Provider>
   );
 }
@@ -255,4 +259,33 @@ describe('Board columns inside a dashboard widget (W5)', () => {
     expect(onScreenColumns()).toEqual(COLUMN_IDS);
     expect(screen.getByTestId('column-todo').dataset.overscan).toBe('5');
   });
+});
+
+it.each([
+  [new Set(['owner', 'hidden', 'missing']), 'title,owner', 2],
+  [new Set<string>(), 'title', 1],
+])('uses the same narrowed fields for normal card rendering and sizing', (selection, expected, count) => {
+  mockIsDashboardWidget = false;
+  const settings = mockView.get('field_settings') as Y.Map<Y.Map<unknown>>;
+  const hidden = new Y.Map();
+
+  mockFields.set('hidden', new Y.Map());
+  settings.set('hidden', hidden);
+  hidden.set('visibility', 2);
+  const order = mockView.get('field_orders') as Y.Array<{ id: string }>;
+
+  order.push([{ id: 'hidden' }, { id: 'missing' }]);
+  try {
+    const { unmount } = renderBoard(document.createElement('div'), groupResultOf(3), selection);
+    const column = screen.getByTestId('column-todo');
+
+    expect(column.dataset.fields).toBe(expected);
+    expect(column.dataset.estimate).toBe(String(estimateCardHeight(count)));
+    unmount();
+  } finally {
+    order.delete(FIELD_IDS.length, 2);
+    settings.delete('hidden');
+    mockFields.delete('hidden');
+    mockIsDashboardWidget = true;
+  }
 });

@@ -27,6 +27,11 @@ on:
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
+      - 'apps/web/src/application/database-yjs/native-board-properties.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-board-properties.test.ts'
+      - 'apps/web/src/components/database/components/board/group/board-display-context.ts'
+      - 'apps/web/src/components/database/components/board/group/Columns.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/Columns.onscreen.test.tsx'
       - 'apps/web/src/components/database/grid/GridBulkFields.tsx'
       - 'apps/web/src/components/database/grid/GridRowSelection.tsx'
       - 'apps/web/src/components/database/grid/grid-bulk-limits.ts'
@@ -122,6 +127,11 @@ on:
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
+      - 'apps/web/src/application/database-yjs/native-board-properties.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-board-properties.test.ts'
+      - 'apps/web/src/components/database/components/board/group/board-display-context.ts'
+      - 'apps/web/src/components/database/components/board/group/Columns.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/Columns.onscreen.test.tsx'
       - 'apps/web/src/components/database/grid/GridBulkFields.tsx'
       - 'apps/web/src/components/database/grid/GridRowSelection.tsx'
       - 'apps/web/src/components/database/grid/grid-bulk-limits.ts'
@@ -249,6 +259,8 @@ jobs:
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
+          src/application/database-yjs/__tests__/native-board-properties.test.ts
+          src/components/database/components/board/group/__tests__/Columns.onscreen.test.tsx
           src/components/database/components/field/__tests__/CardField.memo.test.tsx
           src/components/database/components/board/group/__tests__/Group.loading.test.tsx
           src/components/database/list/__tests__/List.test.tsx

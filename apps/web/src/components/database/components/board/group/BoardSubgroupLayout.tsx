@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
@@ -7,6 +7,7 @@ import { getRenderedBoardColumns } from '@/application/database-yjs/board-groupi
 import { DatabaseContext } from '@/application/database-yjs/context';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeBoardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
 import type { YDoc } from '@/application/types';
@@ -18,6 +19,8 @@ import {
   readGallerySubgroupField,
   useNativeSubgroupValues,
 } from '@/components/database/gallery/GallerySubgroupCards';
+
+import { BoardCardPropertySelectionContext } from './board-display-context';
 
 const PAGE_SIZE = 50;
 const COLUMN_LAYOUT = 'grid auto-cols-[16rem] grid-flow-col gap-2';
@@ -32,10 +35,12 @@ type BoardSubgroupProps = {
 
 export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) {
   const databaseContext = useDatabaseContext();
-  const { dataSource, isDashboardWidget } = databaseContext;
+  const { dataSource, isDashboardWidget, isDocumentBlock } = databaseContext;
   const enabled = dataSource?.type !== 'history' && !isDashboardWidget;
   const { extra, scope } = useNativeViewExtra(enabled);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, extra, 'board');
+  const propertyIds = useMemo(() => enabled && !isDocumentBlock ? readNativeBoardPropertyIds(extra) : null,
+    [enabled, extra, isDocumentBlock]);
   const settings = enabled ? readNativeSubgroupSettings(extra) : null;
   const fieldId = settings?.fieldId !== props.fieldId ? settings?.fieldId : undefined;
   const { field, clock } = useFieldSelector(fieldId ?? '');
@@ -46,17 +51,19 @@ export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) 
 
   return (
     <DatabaseContext.Provider value={scopedDatabaseContext}>
-      {settings && fieldId && model ? (
-        <BoardSubgroupMode
-          {...props}
-          key={JSON.stringify([scope, fieldId, props.fieldId])}
-          secondaryFieldId={fieldId}
-          model={model}
-          hideEmpty={settings.hideEmpty}
-        >
-          {children}
-        </BoardSubgroupMode>
-      ) : children}
+      <BoardCardPropertySelectionContext.Provider value={propertyIds}>
+        {settings && fieldId && model ? (
+          <BoardSubgroupMode
+            {...props}
+            key={JSON.stringify([scope, fieldId, props.fieldId])}
+            secondaryFieldId={fieldId}
+            model={model}
+            hideEmpty={settings.hideEmpty}
+          >
+            {children}
+          </BoardSubgroupMode>
+        ) : children}
+      </BoardCardPropertySelectionContext.Provider>
     </DatabaseContext.Provider>
   );
 }
@@ -104,10 +111,12 @@ function BoardLanes({
   const primaryFieldId = usePrimaryFieldId();
   const fields = useFieldsSelector();
   const aiEnabled = useAIEnabled();
+  const allowedProperties = useContext(BoardCardPropertySelectionContext);
   const propertyIds = useMemo(() => fields.filter((field) => (
     !field.isPrimary && field.fieldId !== primaryFieldId && field.fieldId !== fieldId &&
-    field.visibility !== FieldVisibility.AlwaysHidden && (aiEnabled || !isAIFieldType(field.fieldType))
-  )).map(({ fieldId }) => fieldId), [aiEnabled, fieldId, fields, primaryFieldId]);
+    field.visibility !== FieldVisibility.AlwaysHidden && (aiEnabled || !isAIFieldType(field.fieldType)) &&
+    (!allowedProperties || allowedProperties.has(field.fieldId))
+  )).map(({ fieldId }) => fieldId), [aiEnabled, allowedProperties, fieldId, fields, primaryFieldId]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
