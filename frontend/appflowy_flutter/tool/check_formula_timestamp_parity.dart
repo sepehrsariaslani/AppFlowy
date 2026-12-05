@@ -166,7 +166,7 @@ void main() {
       'https://user:pass@example.com',
       'https://example.com:70000/brief',
       'https://example.com/a b',
-      'https://example.com/' + List.filled(2050, 'a').join(),
+      'https://example.com/${List.filled(2050, 'a').join()}',
     ]) {
       expect(
         evaluator.evaluate(
@@ -190,6 +190,63 @@ void main() {
     expect(result.runs[0].url, 'https://example.com/one');
     expect(result.runs[1].url, null);
     expect(result.runs[2].url, 'https://example.com/two');
+  });
+
+  check('deduplicates an imported list of 10,000 Persian task names', () {
+    final titles = List.generate(10000, (index) => 'کار ${index + 1}');
+    final imported = [...titles, titles.first, titles[319], titles.last];
+    final result = evaluator.evaluate(
+      'prop("Imported").unique()',
+      propertyValue: (_) => imported,
+    ) as List<Object?>;
+
+    expect(result.length, titles.length);
+    for (var index = 0; index < titles.length; index++) {
+      expect(result[index], titles[index]);
+    }
+    expect(imported.length, titles.length + 3);
+  });
+
+  check('keeps the original styled link and native scalar equality', () {
+    final result = evaluate(
+      '[link("کار", "https://example.com/first").style("b"), "کار", '
+      'link("کار", "https://example.com/second"), "دیگر"].unique()',
+    ) as List<Object?>;
+    final first = result.first as FormulaRichText;
+
+    expect(result.length, 2);
+    expect(first.text, 'کار');
+    expect(first.runs.single.url, 'https://example.com/first');
+    expect(first.runs.single.styles.contains('b'), true);
+    expect(result.last, 'دیگر');
+
+    final scalars = evaluator.evaluate(
+      'unique(prop("Input"))',
+      propertyValue: (_) => [false, false, null, 0, -0.0, true, null, '0'],
+    ) as List<Object?>;
+    expect(scalars.length, 5);
+    expect(scalars[0], false);
+    expect(scalars[1], null);
+    expect(scalars[2], 0);
+    expect(scalars[3], true);
+    expect(scalars[4], '0');
+  });
+
+  check('preserves native equality for nested lists, dates and pages', () {
+    final day = DateTime.utc(2026, 12, 5);
+    final instant = DateTime.fromMillisecondsSinceEpoch(day.millisecondsSinceEpoch);
+    final firstPage = FormulaPageReference(id: 'one', properties: const {});
+    final samePage = FormulaPageReference(id: 'one', properties: const {'name': 'other'});
+    final secondPage = FormulaPageReference(id: 'two', properties: const {});
+    final distinct = evaluator.evaluate(
+      'unique(prop("Input"))',
+      propertyValue: (_) => [[1, 2], [1, 2], [2, 1], day, instant, firstPage, samePage, secondPage],
+    ) as List<Object?>;
+
+    expect(distinct.length, 5);
+    expect(distinct[2], day);
+    expect(identical(distinct[3], firstPage), true);
+    expect(identical(distinct[4], secondPage), true);
   });
 
   check('matches the web minute boundary before and after the Unix epoch', () {

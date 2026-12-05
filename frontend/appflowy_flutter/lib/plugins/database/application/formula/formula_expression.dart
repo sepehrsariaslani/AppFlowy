@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
-final _formulaWebLink = RegExp(r'^https?://[^/?#]', caseSensitive: false);
+final _formulaWebLink = RegExp('^https?://[^/?#]', caseSensitive: false);
 
 /// Match web formula link activation, not Dart's permissive URI parsing.
 Uri? formulaLinkUri(String? input) {
@@ -947,6 +947,19 @@ class _FormulaParser {
           throw const FormatException('ورودی unique باید فهرست باشد.');
         }
         final values = <Object?>[];
+        // Plain and styled strings compare by label, not by style or URL.
+        // Keep the original item and the slow comparison for complex values.
+        if (value is List && value.every(_isSimpleUniqueValue)) {
+          final seen = <Object?>{};
+          for (final Object? item in value) {
+            final key = item is FormulaRichText ? item.text : item;
+            if ((key is num && key.isNaN) || seen.add(key)) {
+              values.add(item);
+            }
+          }
+          return values;
+        }
+
         for (final item in value) {
           if (!values.any((existing) => _sameValue(existing, item))) {
             values.add(item);
@@ -1504,6 +1517,13 @@ class _FormulaParser {
       yield value;
     }
   }
+
+  bool _isSimpleUniqueValue(Object? value) =>
+      value == null ||
+      value is String ||
+      value is FormulaRichText ||
+      value is num ||
+      value is bool;
 
   bool _sameValue(Object? left, Object? right) {
     if (left is FormulaRichText) left = left.text;
