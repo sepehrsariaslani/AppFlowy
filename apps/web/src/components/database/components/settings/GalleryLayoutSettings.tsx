@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldType, FieldVisibility, useFieldsSelector, useGalleryLayoutSettings } from '@/application/database-yjs';
+import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, useGalleryLayoutSettings } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { canReadNativeGallerySettings, resolveGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { useUpdateGalleryLayoutSettings } from '@/application/database-yjs/dispatch';
 import { GalleryCardPreview, GalleryCardSize } from '@/application/types';
 import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPointerGuard';
@@ -110,6 +112,9 @@ function GalleryToggle({
 export function GalleryLayoutSettings() {
   const { t } = useTranslation();
   const settings = useGalleryLayoutSettings();
+  const useNativeSize = canReadNativeGallerySettings(useDatabaseContext()) && settings.storedCardSize === undefined;
+  const { extra } = useNativeViewExtra(useNativeSize);
+  const cardSize = resolveGalleryCardSize(settings, useNativeSize ? extra : null);
   const update = useUpdateGalleryLayoutSettings();
   const { compactMode, setCompactMode } = useGalleryView();
   const fields = useFieldsSelector(FIELD_VISIBILITIES);
@@ -167,7 +172,7 @@ export function GalleryLayoutSettings() {
       />
       <GalleryChoice
         label={t('gallery.cardSize', 'Card size')}
-        value={settings.cardSize}
+        value={cardSize}
         testId='gallery-card-size'
         options={[
           { label: t('gallery.small', 'Small'), value: GalleryCardSize.Small, testId: 'gallery-card-size-small' },

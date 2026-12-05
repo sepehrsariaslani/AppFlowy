@@ -6,11 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { canReadNativeGallerySettings, resolveGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import { type GalleryCardSize, UIVariant, type YDoc } from '@/application/types';
+import type { GalleryCardSize, YDoc } from '@/application/types';
 import { ReactComponent as GalleryIcon } from '@/assets/icons/gallery.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useLatest } from '@/components/_shared/hooks/useLatest';
@@ -178,13 +179,12 @@ export function Gallery() {
 
   usePublishRowOrders(navigationRows, true, { layout: 'gallery', query });
   const databaseContext = useDatabaseContext();
-  const { activeViewId, dataSource, isDocumentBlock, isDashboardWidget, onRendered,
-    paddingEnd, paddingStart, templateEditingRowId, variant } = databaseContext;
+  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = databaseContext;
   const loadNativeSubgroups = grouping.isGrouped && dataSource?.type !== 'history';
-  const useNativeGallerySettings = Boolean(activeViewId && rowOrders?.length) && dataSource?.type !== 'history' &&
-    !isDocumentBlock && !isDashboardWidget && !templateEditingRowId && variant !== UIVariant.Publish;
+  const useNativeGallerySettings = canReadNativeGallerySettings(databaseContext);
   const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeGallerySettings);
   const nativeExtra = useNativeGallerySettings ? extra : null;
+  const cardSize = resolveGalleryCardSize(settings, nativeExtra);
   const { navigateToRow: openGalleryRow } = useNativeRowOpeningContext(databaseContext, nativeExtra, 'gallery');
   const cardFields = useMemo(() => {
     const propertyIds = readNativeCardPropertyIds(nativeExtra, 'gallery');
@@ -225,7 +225,7 @@ export function Gallery() {
   const gridRef = useRef<HTMLDivElement>(null);
   const columnCount = useGalleryColumnCount(
     gridRef,
-    settings.cardSize,
+    cardSize,
     rowOrders !== undefined && (!grouping.isGrouped || grouping.ready)
   );
 
@@ -367,7 +367,7 @@ export function Gallery() {
   ) : (
     <div
       className='grid w-full items-stretch'
-      data-card-size={settings.cardSize}
+      data-card-size={cardSize}
       data-column-count={columnCount}
       data-testid='gallery-grid'
       style={{
@@ -378,7 +378,7 @@ export function Gallery() {
       {visibleRows?.map((row: Row) => (
         <GalleryCard
           cardPreview={settings.cardPreview}
-          cardSize={settings.cardSize}
+          cardSize={cardSize}
           compactMode={compactMode}
           coverFieldId={settings.coverFieldId}
           fields={cardFields}
@@ -392,7 +392,7 @@ export function Gallery() {
         />
       ))}
 
-      {!readOnly ? <GalleryNewRow cardSize={settings.cardSize} /> : null}
+      {!readOnly ? <GalleryNewRow cardSize={cardSize} /> : null}
       {remainingRowCount > 0 ? (
         <GalleryLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
       ) : null}
@@ -420,7 +420,7 @@ export function Gallery() {
             rowId={row.id}
             occurrenceId={sectionId ? JSON.stringify([group.id, sectionId, row.id]) : `${group.id}-${row.id}`}
             fields={cardFields}
-            cardSize={settings.cardSize}
+            cardSize={cardSize}
             compactMode={compactMode}
             cardPreview={settings.cardPreview}
             coverFieldId={settings.coverFieldId}
@@ -464,7 +464,7 @@ export function Gallery() {
                     </div>
                   ) : renderCards(rows)}
                   {showNewPageTile ? (
-                    <GalleryGroupNewPageTile cardSize={settings.cardSize} fieldId={grouping.fieldId} groupId={group.id} />
+                    <GalleryGroupNewPageTile cardSize={cardSize} fieldId={grouping.fieldId} groupId={group.id} />
                   ) : null}
                   {remaining > 0 ? (
                     <GalleryLoadMore onLoadMore={() => loadMoreGroupRows(group.id)} remainingCount={remaining} />

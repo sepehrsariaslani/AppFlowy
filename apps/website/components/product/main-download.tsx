@@ -11,7 +11,7 @@ import Link from 'next/link';
 
 const selfHostGuideUrl = 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production';
 
-function MainDownload({ showDesc = true }: { showDesc?: boolean }) {
+function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean; persian?: boolean }) {
   const ref = useRef(null);
   const { isClient } = useClient();
   const inView = useInView(ref, {
@@ -52,7 +52,7 @@ function MainDownload({ showDesc = true }: { showDesc?: boolean }) {
               });
             }}
           >
-            Self-host AppFlowy
+            {persian ? 'راهنمای نصب روی سرور (AppFlowy)' : 'Self-host AppFlowy'}
           </Link>
         </Button>
         <Button
@@ -67,11 +67,11 @@ function MainDownload({ showDesc = true }: { showDesc?: boolean }) {
           variant={'outline'}
           className={'h-[48px] max-sm:w-full'}
         >
-          Get started free
+          {persian ? 'باز کردن نسخهٔ وب' : 'Get started free'}
         </Button>
       </div>
 
-      {showDesc && <HeroDesc inView={inView} />}
+      {showDesc && <HeroDesc inView={inView} persian={persian} />}
     </div>
   );
 }

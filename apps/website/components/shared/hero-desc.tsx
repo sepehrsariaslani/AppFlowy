@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { GitContext } from '@/lib/hooks/use-git-context';
 import { collectEvent, EventName } from '@/lib/collect';
 
-function HeroDesc({ inView }: { inView?: boolean }) {
+function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boolean }) {
   const gitData = useContext(GitContext);
 
   useEffect(() => {
@@ -34,15 +34,15 @@ function HeroDesc({ inView }: { inView?: boolean }) {
         className='no-underline text-sm hover:text-[#6931E2]'
         onClick={() => onClick(EventName.homePageWhatIsNewLink)}
         href={'/what-is-new'}
-      >{`What's new in ${gitData?.lastVersion}`}</Link>
+      >{persian ? 'تازه‌های نسخه' : gitData?.lastVersion ? `What's new in ${gitData.lastVersion}` : "What's new"}</Link>
       <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
-      <Link className='no-underline text-sm hover:text-[#6931E2]' onClick={() => onClick(EventName.homePageGetTemplatesLink)} href={'/templates'}>{`Get templates`}</Link>
+      <Link className='no-underline text-sm hover:text-[#6931E2]' onClick={() => onClick(EventName.homePageGetTemplatesLink)} href={'/templates'}>{persian ? 'قالب‌های آماده' : 'Get templates'}</Link>
       <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
       <Link
         className='no-underline text-sm hover:text-[#6931E2]'
         onClick={() => onClick(EventName.homePageMorePlatformsLink)}
         href={'/download#across'}
-      >{`More platforms`}</Link>
+      >{persian ? 'نسخه‌های دیگر' : 'More platforms'}</Link>
     </div>
   );
 }

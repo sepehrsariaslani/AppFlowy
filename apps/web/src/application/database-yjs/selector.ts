@@ -144,7 +144,6 @@ import {
   DatabaseViewLayout,
   FieldId,
   GalleryCardPreview,
-  GalleryCardSize,
   GalleryLayoutSettings,
   MentionablePerson,
   RowId,
@@ -172,6 +171,7 @@ import { useCurrentUser } from '@/components/main/app.hooks';
 import { useWeekStart } from '@/i18n/useWeekStart';
 import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
+import { parseStoredGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { sameChartExtendedSettings } from './chart-extended-settings';
 import { ChartLayoutSettings, parseChartLayoutSettings } from './chart.type';
 import {
@@ -5667,6 +5667,7 @@ export function useChartLayoutSetting(): ChartLayoutSettings | null {
 function readGalleryLayoutSettings(view?: YDatabaseView): GalleryLayoutSettings {
   const map = view?.get(YjsDatabaseKey.layout_settings)?.get('5');
   const coverFieldId = map?.get(YjsDatabaseKey.cover_field_id);
+  const storedCardSize = parseStoredGalleryCardSize(map?.get(YjsDatabaseKey.card_size));
 
   return {
     // Flutter Desktop always renders Gallery covers and writes true whenever
@@ -5674,7 +5675,8 @@ function readGalleryLayoutSettings(view?: YDatabaseView): GalleryLayoutSettings 
     // cards and the add-row card keep the same geometry.
     showCover: true,
     fitImage: map?.get(YjsDatabaseKey.fit_image) ?? DEFAULT_GALLERY_LAYOUT_SETTINGS.fitImage,
-    cardSize: Number(map?.get(YjsDatabaseKey.card_size) ?? DEFAULT_GALLERY_LAYOUT_SETTINGS.cardSize) as GalleryCardSize,
+    cardSize: storedCardSize ?? DEFAULT_GALLERY_LAYOUT_SETTINGS.cardSize,
+    ...(storedCardSize !== undefined ? { storedCardSize } : {}),
     cardWidth: Number(map?.get(YjsDatabaseKey.card_width) ?? DEFAULT_GALLERY_LAYOUT_SETTINGS.cardWidth),
     cardPreview: Number(
       map?.get(YjsDatabaseKey.card_preview) ?? DEFAULT_GALLERY_LAYOUT_SETTINGS.cardPreview

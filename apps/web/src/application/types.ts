@@ -1317,6 +1317,8 @@ export interface GalleryLayoutSettings {
   showCover: boolean;
   fitImage: boolean;
   cardSize: GalleryCardSize;
+  /** Distinguish a saved web preference (including Medium) from a default. */
+  storedCardSize?: GalleryCardSize;
   cardWidth: number;
   cardPreview: GalleryCardPreview;
   coverFieldId?: string;

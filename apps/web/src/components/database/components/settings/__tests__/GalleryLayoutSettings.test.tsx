@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { GalleryCardPreview, GalleryCardSize } from '@/application/types';
 import GalleryLayoutSettings from '@/components/database/components/settings/GalleryLayoutSettings';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 
 const mockUpdate = jest.fn();
 const mockSetCompactMode = jest.fn();
@@ -29,6 +32,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/application/database-yjs', () => ({
   FieldType: { Media: 12 },
   FieldVisibility: { AlwaysHidden: 2, AlwaysShown: 0, HideWhenEmpty: 1 },
+  useDatabaseContext: () => ({ activeViewId: 'gallery-view' }),
   useFieldsSelector: () => mockFields,
   useGalleryLayoutSettings: () => mockSettings,
 }));
@@ -60,6 +64,7 @@ describe('GalleryLayoutSettings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFields.length = 0;
+    jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery-view', extra: null });
   });
 
   it('shows the four Gallery options inline in the Layout submenu', () => {
@@ -69,6 +74,18 @@ describe('GalleryLayoutSettings', () => {
     expect(screen.getByTestId('gallery-card-size-trigger').textContent).toBe('Card sizeMedium');
     expect(screen.getByRole('menuitemcheckbox', { name: 'Fit image' }).getAttribute('aria-checked')).toBe('false');
     expect(screen.getByRole('menuitemcheckbox', { name: 'Compact mode' }).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows the native size and allows the web size to replace it without an automatic write', async () => {
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-view', extra: { appflowy_gallery_view_settings: { card_size: 'small' } },
+    });
+    render(<GalleryLayoutMenu />);
+    expect(screen.getByTestId('gallery-card-size-trigger').textContent).toBe('Card sizeSmall');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    await openSubmenu('gallery-card-size-trigger', 'gallery-card-size-menu');
+    fireEvent.click(screen.getByTestId('gallery-card-size-medium'));
+    expect(mockUpdate).toHaveBeenCalledWith({ cardSize: GalleryCardSize.Medium, showCover: true });
   });
 
   it('updates card size without dismissing the Layout submenu', async () => {
