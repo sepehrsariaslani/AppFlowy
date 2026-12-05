@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 import { useDatabaseContext } from '@/application/database-yjs';
 import { useResizeColumnWidthDispatch } from '@/application/database-yjs/dispatch';
@@ -19,7 +19,7 @@ type ResizeDrag = {
   removeListeners: () => void;
 };
 
-export function useColumnResize(columns: RenderColumn[]) {
+export function useColumnResize(columns: RenderColumn[], gridRef?: RefObject<HTMLElement | null>) {
   const [isResizing, setIsResizing] = useState(false);
   const { readOnly } = useDatabaseContext();
   const resizeColumn = useResizeColumnWidthDispatch();
@@ -88,7 +88,9 @@ export function useColumnResize(columns: RenderColumn[]) {
       fieldId,
       initialWidth: column.width,
       currentDelta: 0,
-      direction: window.getComputedStyle(element).direction === 'rtl' ? -1 : 1,
+      // The grid's layout, not text direction on a nested header or its
+      // content, determines which edge is being dragged.
+      direction: window.getComputedStyle(gridRef?.current ?? element).direction === 'rtl' ? -1 : 1,
       header,
       originalWidth: header?.style.width ?? '',
       previewWidth: null,
@@ -109,7 +111,7 @@ export function useColumnResize(columns: RenderColumn[]) {
     document.body.style.cursor = 'col-resize';
     document.body.classList.add('resize-active');
     header?.classList.add('resizing');
-  }, [columns, readOnly, finishResize]);
+  }, [columns, readOnly, finishResize, gridRef]);
 
   return {
     columns,

@@ -8,6 +8,7 @@ import svgr from 'vite-plugin-svgr';
 import { totalBundleSize } from 'vite-plugin-total-bundle-size';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { VITE_DEDUPED_DEPENDENCIES, VITE_OPTIMIZED_DEPENDENCIES } from './vite.dependencies';
+import { getViteCacheDir } from './vite.cache';
 import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';
 
 const resourcesPath = path.resolve(__dirname, '../resources');
@@ -208,6 +209,10 @@ export default defineConfig(async ({ command, mode }) => {
   const localDevProxy = command === 'serve' && mode !== 'test' ? await localDevProxyConfig() : {};
 
   return {
+    // Worktrees may share node_modules. Vite's default cache then mixes
+    // optimized modules built from different source paths, creating two React
+    // dispatchers when a lazy view is opened. Keep one cache per real root.
+    cacheDir: getViteCacheDir(__dirname),
     define: {
       __APPFLOWY_WEB_VERSION__: JSON.stringify(webClientVersion),
     },

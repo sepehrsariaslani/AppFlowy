@@ -12,7 +12,10 @@ export const VITE_DEDUPED_DEPENDENCIES = ['react', 'react-dom'] as const;
  */
 export const VITE_OPTIMIZED_DEPENDENCIES = [
   'react',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
   'react-dom',
+  'react-dom/client',
   'recharts',
   'react-beautiful-dnd',
   'react-katex',

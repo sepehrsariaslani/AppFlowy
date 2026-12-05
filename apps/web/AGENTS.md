@@ -301,6 +301,11 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 ## Grid column resize in RTL (2026-12-05)
 
 - Place the Grid resize handle on inline-end and read the actual grid direction for pointer delta, not the application locale. Test both directions, embedded overrides, minimum width and stored width; the Timeline table currently has its own LTR axis.
+- Follow-up: read direction from the grid scroll container, including when a header descendant overrides text direction; the sticky header is portaled. Simulate an actual Yjs field-setting write in both directions. The configured local preview can be stale even while source tests pass.
+
+## Form developer preview (2026-12-05)
+
+- Form authoring opens a lazy drag-and-drop dependency. When worktrees share `node_modules`, they must not share Vite's optimized cache: mixing the two module graphs can load separate React hook dispatchers and crash the form. Keep each real project root's cache isolated and verify the actual served dependency graph after restarting a preview server.
 
 ## Persian number, history and comments (2026-12-05)
 

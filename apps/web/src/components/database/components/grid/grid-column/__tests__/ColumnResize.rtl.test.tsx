@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react';
+import { useRef } from 'react';
 
 import { ResizeHandle } from '../ResizeHandle';
 import { useColumnResize } from '../useColumnResize';
@@ -11,11 +12,12 @@ let mockReadOnly = false;
 jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => ({ readOnly: mockReadOnly }) }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useResizeColumnWidthDispatch: () => mockResize }));
 
-function Fixture({ direction }: { direction: 'ltr' | 'rtl' }) {
+function Fixture({ direction, headerDirection = direction }: { direction: 'ltr' | 'rtl'; headerDirection?: 'ltr' | 'rtl' }) {
   const columns = [{ fieldId: 'title', width: 100 }] as RenderColumn[];
-  const { handleResizeStart } = useColumnResize(columns);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const { handleResizeStart } = useColumnResize(columns, gridRef);
 
-  return <div data-column-id='title'><ResizeHandle fieldId='title' style={{ direction }} onResizeStart={handleResizeStart} /></div>;
+  return <div ref={gridRef} style={{ direction }}><div data-column-id='title'><ResizeHandle fieldId='title' style={{ direction: headerDirection }} onResizeStart={handleResizeStart} /></div></div>;
 }
 
 function move(delta: number) {
@@ -41,6 +43,19 @@ test.each([
   fireEvent.mouseDown(handle, { button: 0 });
   move(delta);
   expect(cell.style.width).toBe('130px');
+  fireEvent.mouseUp(document);
+  expect(mockResize).toHaveBeenCalledWith('title', 130);
+});
+
+test.each([
+  ['rtl', 'ltr', -30],
+  ['ltr', 'rtl', 30],
+] as const)('uses the %s grid direction when a nested header uses %s', (direction, headerDirection, delta) => {
+  const { container } = render(<Fixture direction={direction} headerDirection={headerDirection} />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(delta);
   fireEvent.mouseUp(document);
   expect(mockResize).toHaveBeenCalledWith('title', 130);
 });

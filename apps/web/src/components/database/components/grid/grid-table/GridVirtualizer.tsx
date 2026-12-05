@@ -42,7 +42,6 @@ function GridLoadingRow() {
 
 function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   const { rows: data, rowOrders } = useGridContext();
-  const { handleResizeStart, isResizing } = useColumnResize(columns);
   const { dataSource, embeddedHeight, isDocumentBlock, paddingEnd } = useDatabaseContext();
   const isHistoryPreview = dataSource?.type === 'history';
 
@@ -51,6 +50,7 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
       data,
       columns,
     });
+  const { handleResizeStart, isResizing } = useColumnResize(columns, parentRef);
 
   const rowItems = virtualizer.getVirtualItems();
   // Rows take the column items as a prop: a sideways scroll that renders the
