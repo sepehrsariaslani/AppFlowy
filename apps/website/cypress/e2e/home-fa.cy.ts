@@ -91,7 +91,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
-    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help']) {
+    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help', '/compare/hambaft-vs-notion']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -206,12 +206,43 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('compares Hambaft and Notion on mobile without inheriting AppFlowy claims', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('#hambaft-capabilities').contains('a', 'مقایسهٔ هم‌بافت و Notion').click();
+    cy.location('pathname', { timeout: 20000 }).should('eq', '/compare/hambaft-vs-notion');
+    cy.get('[data-testid="hambaft-notion-comparison"]').should(($page) => {
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+      expect($page.text()).not.to.match(/#1 Self-Hosted|air-gapped|SOC 2|HIPAA/);
+    }).within(() => {
+      for (const id of ['board', 'schedule', 'csv']) {
+        cy.get(`[data-testid="comparison-${id}"]`).within(() => {
+          cy.get('dt').should('have.length', 2);
+          cy.get('a').should('have.attr', 'href').and('match', /^https:\/\/www\.notion\.com\/help\//);
+        });
+      }
+      cy.contains('a', 'دریافت جدول نمونه').should('have.attr', 'href', '/starter-kits');
+      if (configuredUrl) {
+        cy.get('[data-testid="comparison-workspace"]').should('have.attr', 'href', workspaceHref);
+      } else {
+        cy.get('[data-testid="comparison-workspace"]').should('not.exist');
+      }
+    });
+    cy.get('.appflowy-footer').contains('a', 'مقایسهٔ AppFlowy و Notion')
+      .should('have.attr', 'href', '/compare/notion-vs-appflowy');
+    cy.visit('/compare/notion-vs-appflowy');
+    cy.get('[data-testid="upstream-comparison-notice"]').contains('a', 'مقایسهٔ هم‌بافت و Notion')
+      .should('have.attr', 'href', '/compare/hambaft-vs-notion');
+  });
+
   it('serves independent robots and sitemap without upstream URLs', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/compare/hambaft-vs-notion'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

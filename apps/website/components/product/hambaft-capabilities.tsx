@@ -41,9 +41,14 @@ export default function HambaftCapabilities() {
             پروژه، اطلاعات و یادداشت‌های تیم را از هم جدا نکنید. این‌ها چند راه برای شروع کار در هم‌بافت‌اند.
           </p>
         </div>
-        <Link href='/starter-kits' className='rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'>
-          دیدن قالب‌های آماده
-        </Link>
+        <div className='flex flex-wrap gap-2'>
+          <Link href='/starter-kits' className='rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'>
+            دیدن قالب‌های آماده
+          </Link>
+          <Link href='/compare/hambaft-vs-notion' className='rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'>
+            مقایسهٔ هم‌بافت و Notion
+          </Link>
+        </div>
       </div>
       <div className='grid min-w-0 gap-4 md:grid-cols-3'>
         {capabilities.map((item) => (

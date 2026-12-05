@@ -7,6 +7,7 @@ import SeoData from '@/components/layout/seo-data';
 import { generateBreadcrumbSchema } from '@/lib/schema';
 
 import React from 'react';
+import Link from 'next/link';
 import 'styles/vs-notion.scss';
 import { QASection } from '../components/qa-section';
 import { ComparisonTable } from '../components/comparison-table';
@@ -309,6 +310,10 @@ function Page() {
       <SeoData id='ld-json' data={generateListSchema()} />
       <div className={'vs-notion-page'}>
         <div className={'af-container'}>
+          <aside lang='fa' dir='rtl' data-testid='upstream-comparison-notice' className='mx-auto mb-4 w-full max-w-[960px] rounded-xl border border-border bg-white p-4 text-start text-sm text-text-primary'>
+            این صفحه دربارهٔ AppFlowy است، نه هم‌بافت.{' '}
+            <Link href='/compare/hambaft-vs-notion' className='font-medium underline underline-offset-4'>مقایسهٔ هم‌بافت و Notion</Link>
+          </aside>
           <div className={'af-box section-1'}>
             <HeroApps competitorName='Notion' competitorImage={NotionImage} />
             <div className={'main-content'}>

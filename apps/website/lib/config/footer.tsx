@@ -145,11 +145,15 @@ export const links = [
     name: 'مقایسه',
     children: [
       {
-        name: 'مقایسه با Notion',
+        name: 'مقایسهٔ هم‌بافت و Notion',
+        link: '/compare/hambaft-vs-notion',
+      },
+      {
+        name: 'مقایسهٔ AppFlowy و Notion',
         link: '/compare/notion-vs-appflowy',
       },
       {
-        name: 'مقایسه با Confluence',
+        name: 'مقایسهٔ AppFlowy و Confluence',
         link: '/compare/appflowy-vs-confluence',
       },
     ],
