@@ -30,6 +30,17 @@ Uri? formulaLinkUri(String? input) {
   return uri;
 }
 
+final _localizedDecimalDigits = RegExp('[۰-۹٠-٩]');
+
+String _normalizeDecimalDigits(String input) => input.replaceAllMapped(
+      _localizedDecimalDigits,
+      (match) {
+        final code = match.group(0)!.codeUnitAt(0);
+        final base = code >= 0x06f0 ? 0x06f0 : 0x0660;
+        return String.fromCharCode(0x30 + code - base);
+      },
+    );
+
 final _isoCalendarDate = RegExp(
   r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$',
   caseSensitive: false,
@@ -38,7 +49,10 @@ final _isoCalendarDate = RegExp(
 /// Match the web formula's extended ISO calendar input. Other date
 /// coercions keep their existing behavior and are not changed here.
 DateTime? _parseIsoCalendarDate(String source) {
-  final match = _isoCalendarDate.firstMatch(source.trim());
+  if (source.length > 100000) return null;
+  final match = _isoCalendarDate.firstMatch(
+    _normalizeDecimalDigits(source.trim()),
+  );
   if (match == null) return null;
   int number(int group) => int.parse(match[group] ?? '0');
 
@@ -2095,34 +2109,7 @@ class _FormulaParser {
     String value, {
     bool preserveGrouping = false,
   }) {
-    const digits = <String, String>{
-      '۰': '0',
-      '۱': '1',
-      '۲': '2',
-      '۳': '3',
-      '۴': '4',
-      '۵': '5',
-      '۶': '6',
-      '۷': '7',
-      '۸': '8',
-      '۹': '9',
-      '٠': '0',
-      '١': '1',
-      '٢': '2',
-      '٣': '3',
-      '٤': '4',
-      '٥': '5',
-      '٦': '6',
-      '٧': '7',
-      '٨': '8',
-      '٩': '9',
-    };
-    var normalized = value
-        .replaceAllMapped(
-          RegExp('[۰-۹٠-٩]'),
-          (match) => digits[match.group(0)]!,
-        )
-        .replaceAll('٫', '.');
+    var normalized = _normalizeDecimalDigits(value).replaceAll('٫', '.');
     if (preserveGrouping) {
       return normalized.replaceAll('٬', ',').replaceAll('−', '-');
     }

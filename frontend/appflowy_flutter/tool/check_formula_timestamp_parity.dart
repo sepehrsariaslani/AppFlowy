@@ -493,6 +493,45 @@ Future<void> main() async {
     expect(evaluate('fromTimestamp(-8640000000000001)'), null);
     expect(evaluate('timestamp(fromTimestamp(8640000000000001))'), null);
   });
+  check('reads imported Gregorian ISO dates with Persian and Arabic digits', () {
+    const original = '۲۰۲۴-۰۳-۰۱';
+    final local = evaluator.evaluate(
+      'parseDate(prop("ImportedDeadline"))',
+      propertyValue: (_) => original,
+    );
+    expect(local, DateTime(2024, 3, 1));
+    expect(
+      evaluate('timestamp(parseDate("٢٠٢٤-٠٧-١٠T١٧:٣٥:١٠.١٢٣+٠٣:٣٠"))'),
+      DateTime.utc(2024, 7, 10, 14, 5, 10, 123).millisecondsSinceEpoch,
+    );
+    expect(
+      evaluate('parseDate("۲۰۲۴-۰۳-۰۱") == parseDate("2024-03-01")'),
+      true,
+    );
+  });
+
+  check('still rejects invalid localized dates and separator guesses', () {
+    for (final invalid in [
+      '۲۰۲۳-۰۲-۲۹',
+      '۲۰۲۴/۰۳/۰۱',
+      '۲۰۲۴-۰۳-۰۱T09:30+۰۳:۸۰',
+      '۲۰٬۲۴-۰۳-۰۱',
+    ]) {
+      expect(evaluate('parseDate("$invalid")'), null);
+    }
+  });
+
+  check('rejects an excessively large imported date without guessing', () {
+    final longFraction = List.filled(100001, '۰').join();
+    expect(
+      evaluator.evaluate(
+        'parseDate(prop("ImportedDeadline"))',
+        propertyValue: (_) => '۲۰۲۴-۰۳-۰۱T01:00:00.${longFraction}Z',
+      ),
+      null,
+    );
+  });
+
   check('matches the web parser for valid ISO dates and rejects rollover', () {
     final local = evaluate('parseDate("2024-02-29")') as DateTime;
     expect(local.year, 2024);
