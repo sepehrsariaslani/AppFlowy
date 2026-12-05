@@ -3,6 +3,8 @@ import { useCallback, useRef, useState } from 'react';
 
 import { FieldVisibility, TimelineLayout } from '@/application/database-yjs/database.type';
 
+import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
+
 import { useTimelineRange } from '../hooks/useTimelineRange';
 import { timelineColumnWidthVars, TIMELINE_SIDEBAR_WIDTH_PROPERTY } from '../table-layout';
 import { TimelineColumnResizeHandle } from '../TimelineColumnResizeHandle';
@@ -12,6 +14,9 @@ import { TimelineTableProvider, timelineTableViewportWidth } from '../TimelineTa
 const mockPropertyRender = jest.fn();
 const mockTranslation = { t: (key: string) => key };
 
+jest.mock('@/components/database/grid/GridBulkFields', () => ({
+  GridBulkFields: ({ ids }: { ids: () => string[] }) => <output data-testid='timeline-selected-ids'>{ids().join(',')}</output>,
+}));
 jest.mock('react-i18next', () => ({ useTranslation: () => mockTranslation }));
 jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs/database.type'),
@@ -155,4 +160,48 @@ test('resize previews and cancellation do not rerender unchanged bar or table pr
     window.PointerEvent = originalPointerEvent;
     Object.assign(HTMLElement.prototype, originalCapture);
   }
+});
+
+function SelectionHarness({ scope = 'first', allowed = true, omitFirst = false }: {
+  scope?: string; allowed?: boolean; omitFirst?: boolean;
+}) {
+  const displayed = omitFirst ? [rows[1]] : [rows[0], rows[0], rows[1]];
+  const mode = useDatabaseBulkSelection({ canSelect: allowed, rowIds: new Set(displayed.map((row) => row.rowId)), scope });
+
+  return (
+    <TimelineTableProvider contentWidth={420} viewportWidth={420}>
+      <DatabaseBulkToolbar canSelect={allowed} mode={mode} />
+      {displayed.map((row, index) => (
+        <TimelineRow key={index} row={{ ...row, title: 'Task ' + row.rowId }} rowIndex={index} rect={null}
+          showSidebar={index !== 1} editable={!mode.active} dateEditable={!mode.active}
+          offscreenLeft={false} offscreenRight={false} propertyFields={properties} rowActions={rowActions}
+          formatTime={formatTime} tableFieldIds={tableFieldIds} tableFieldTypes={tableFieldTypes}
+          bulkSelection={mode.active ? mode.selection : undefined} bulkBusy={mode.busy} />
+      ))}
+    </TimelineTableProvider>
+  );
+}
+
+test('bulk checkboxes stay synchronized across lanes and drop hidden or stale targets', () => {
+  const { rerender } = render(<SelectionHarness />);
+  const begin = () => fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
+
+  begin();
+  const [tableCheck, dockCheck] = screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'Task 0' });
+
+  fireEvent.click(dockCheck);
+  expect(tableCheck.checked).toBe(true);
+  expect(screen.queryByTestId('timeline-row-empty-0')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Task 1' }));
+  expect(screen.getByTestId('timeline-selected-ids').textContent).toBe('0,1');
+
+  rerender(<SelectionHarness omitFirst />);
+  expect(screen.getByTestId('timeline-selected-ids').textContent).toBe('1');
+  rerender(<SelectionHarness scope='second' />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  begin();
+  rerender(<SelectionHarness scope='second' allowed={false} />);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByTestId('timeline-selected-ids')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'grid.rowSelection.begin' })).toBeNull();
 });

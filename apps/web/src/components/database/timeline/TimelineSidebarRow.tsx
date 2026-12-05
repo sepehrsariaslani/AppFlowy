@@ -1,4 +1,4 @@
-import { memo, MutableRefObject, useCallback, useRef } from 'react';
+import { memo, MutableRefObject, type ReactNode, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { type FieldType, useRowMetaSelector } from '@/application/database-yjs';
@@ -26,6 +26,7 @@ interface TimelineSidebarRowProps {
   row: TimelineRowModel;
   editable: boolean;
   selected?: boolean;
+  selectionControl?: ReactNode;
   /** The gutter's insert / duplicate actions, owned by the view. */
   rowActions: TimelineRowActions;
   /** Properties shown as columns after the title. */
@@ -72,6 +73,7 @@ export const TimelineSidebarRow = memo(
     row,
     editable,
     selected,
+    selectionControl,
     rowActions,
     tableFieldIds,
     tableFieldTypes,
@@ -124,7 +126,7 @@ export const TimelineSidebarRow = memo(
           )}
           data-testid={`timeline-sidebar-cell-${row.rowId}`}
         >
-          {editable ? (
+          {selectionControl || (editable ? (
             <RowActionsMenu
               dragHandleRef={(element) => {
                 dragHandleRef.current = element;
@@ -137,7 +139,7 @@ export const TimelineSidebarRow = memo(
             />
           ) : (
             <div className='w-2 shrink-0' />
-          )}
+          ))}
           <button
             type='button'
             className='flex min-w-0 flex-1 basis-0 items-center gap-2 truncate rounded-200 px-1 py-0.5 text-left hover:bg-fill-content-hover'
@@ -145,6 +147,7 @@ export const TimelineSidebarRow = memo(
               if (dnd.ignoreClickRef.current) return;
               onSelect?.(row.rowId);
             }}
+            disabled={Boolean(selectionControl)}
             onDoubleClick={() => onOpen?.(row.rowId)}
             data-testid={`timeline-sidebar-row-${row.rowId}`}
           >
@@ -161,7 +164,7 @@ export const TimelineSidebarRow = memo(
           ))}
           {/* Trailing control slot, the same width as the header's table toggle, so
             the property columns line up with their headers. */}
-          <Tooltip>
+          {selectionControl ? <div className='w-7 shrink-0' /> : <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 variant='ghost'
@@ -178,7 +181,7 @@ export const TimelineSidebarRow = memo(
               </Button>
             </TooltipTrigger>
             <TooltipContent>{t('timeline.openRow', { defaultValue: 'Open' })}</TooltipContent>
-          </Tooltip>
+          </Tooltip>}
           {dnd.closestEdge ? <DropRowIndicator edge={dnd.closestEdge} /> : null}
           {dnd.clearSortsDialog}
         </div>

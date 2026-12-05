@@ -1,10 +1,11 @@
-import { memo, MouseEvent, PointerEvent as ReactPointerEvent, useCallback, useRef } from 'react';
+import { memo, MouseEvent, PointerEvent as ReactPointerEvent, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Column, type FieldType } from '@/application/database-yjs';
 import { ReactComponent as ArrowLeft } from '@/assets/icons/arrow_left.svg';
 import { ReactComponent as ArrowRight } from '@/assets/icons/arrow_right.svg';
 import { type Edge } from '@/components/database/components/drag-and-drop/useRowDnd';
+import type { DatabaseRowSelection } from '@/components/database/grid/DatabaseBulkSelection';
 import { cn } from '@/lib/utils';
 
 import { TIMELINE_ROW_HEIGHT } from './constants';
@@ -34,6 +35,8 @@ interface TimelineRowProps {
   editable: boolean;
   dateEditable: boolean;
   selected?: boolean;
+  bulkSelection?: DatabaseRowSelection;
+  bulkBusy?: boolean;
   dragging?: boolean;
   following?: boolean;
   dragLabel?: TimelineBarDragLabel;
@@ -103,6 +106,8 @@ function OffscreenPill({ direction, onClick }: { direction: 'left' | 'right'; on
   );
 }
 
+const emptySubscribe = () => () => undefined;
+
 export const TimelineRow = memo(
   ({
     row,
@@ -115,6 +120,8 @@ export const TimelineRow = memo(
     editable,
     dateEditable,
     selected,
+    bulkSelection,
+    bulkBusy,
     dragging,
     following,
     dragLabel,
@@ -144,6 +151,19 @@ export const TimelineRow = memo(
     const rowRef = useRef<HTMLDivElement | null>(null);
     const showLeftPill = rect !== null && offscreenLeft;
     const showRightPill = rect !== null && offscreenRight;
+    const bulkChecked = useCallback(() => bulkSelection?.has(row.rowId) ?? false, [bulkSelection, row.rowId]);
+    const checked = useSyncExternalStore(bulkSelection?.subscribe ?? emptySubscribe, bulkChecked);
+    const rowSelected = bulkSelection ? checked : selected;
+    const selectionControl = bulkSelection ? (
+      <input
+        type='checkbox'
+        aria-label={row.title || t('grid.row.titlePlaceholder')}
+        className='relative z-[1] mx-2 h-4 w-4 shrink-0 accent-fill-theme-thick'
+        checked={checked}
+        disabled={bulkBusy}
+        onChange={() => { if (!bulkBusy) bulkSelection.toggle(row.rowId); }}
+      />
+    ) : null;
     const canAssignDate = dateEditable && rect === null;
     const handleBarPointerDown = useCallback(
       (event: ReactPointerEvent<HTMLElement>, mode: TimelineDragMode) => {
@@ -179,13 +199,14 @@ export const TimelineRow = memo(
         ref={rowRef}
         className='group/row flex h-full w-full'
         data-testid={`timeline-row-${row.rowId}`}
-        data-selected={selected ? 'true' : undefined}
+        data-selected={rowSelected ? 'true' : undefined}
       >
         {showSidebar ? (
           <TimelineSidebarRow
             row={row}
             editable={editable}
-            selected={selected}
+            selected={rowSelected}
+            selectionControl={selectionControl}
             rowActions={rowActions}
             tableFieldIds={tableFieldIds}
             tableFieldTypes={tableFieldTypes}
@@ -199,11 +220,11 @@ export const TimelineRow = memo(
         ) : (
           <div
             className={cn(
-              'sticky left-0 z-10 h-full shrink-0 border-b border-r border-border-primary bg-background-primary',
-              selected && 'before:pointer-events-none before:absolute before:inset-0 before:bg-fill-theme-select'
+              'sticky left-0 z-10 flex h-full shrink-0 items-center justify-center border-b border-r border-border-primary bg-background-primary',
+              rowSelected && 'before:pointer-events-none before:absolute before:inset-0 before:bg-fill-theme-select'
             )}
             style={{ width: TIMELINE_SIDEBAR_WIDTH_CSS }}
-          />
+          >{selectionControl}</div>
         )}
 
         <div
@@ -227,7 +248,7 @@ export const TimelineRow = memo(
               propertyFields={propertyFields}
               editable={editable}
               dateEditable={dateEditable}
-              selected={selected}
+              selected={rowSelected}
               dragging={dragging}
               following={following}
               dragLabel={dragLabel}

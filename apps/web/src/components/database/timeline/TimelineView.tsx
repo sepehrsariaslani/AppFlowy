@@ -46,6 +46,7 @@ import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { type Edge } from '@/components/database/components/drag-and-drop/useRowDnd';
 import { FieldDisplay } from '@/components/database/components/field';
+import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
 import { useTimeFormat } from '@/components/database/fullcalendar/hooks/useTimeFormat';
 import { RowCreationSpinner, useRowCreationAction } from '@/components/database/hooks/useRowCreationAction';
 import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
@@ -225,6 +226,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const items = useTimelineItems(rows, grouping, permissions.editable);
   // Bars and arrows are addressed by item index; non-row items carry no id.
   const itemRowIds = useMemo(() => items.map((item) => (item.kind === 'row' ? item.row.rowId : '')), [items]);
+  const selectableRows = useMemo(() => new Set(itemRowIds.filter(Boolean)), [itemRowIds]);
+  const bulkScope = useMemo(() => ({ viewId, doc: databaseContext.databaseDoc }), [viewId, databaseContext.databaseDoc]);
+  const canSelectTasks = Boolean(viewId && viewId === databaseContext.activeViewId) && databaseContext.canWrite === true && permissions.editable && !loading &&
+    variant !== UIVariant.Publish && dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget &&
+    !templateEditingRowId;
+  const bulkMode = useDatabaseBulkSelection({ canSelect: canSelectTasks, rowIds: selectableRows, scope: bulkScope });
+  const selectingTasks = bulkMode.active;
   const itemGroupIds = useMemo(() => items.map((item) => (item.kind === 'row' ? item.groupId : undefined)), [items]);
   const reorderRow = useReorderRowDispatch();
   // The row gutter's actions, created once here rather than by every row:
@@ -670,7 +678,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   }, [newRow, runRowCreation]);
 
   // Grouped views create rows from their group footers instead of one global footer.
-  const showNewRowFooter = !permissions.readOnly && !grouping.isGrouped;
+  const showNewRowFooter = !selectingTasks && !permissions.readOnly && !grouping.isGrouped;
   const footerRows = (showNewRowFooter ? 1 : 0) + (showSidebar ? 1 : 0);
   const bodyHeight = virtualizer.getTotalSize() + footerRows * TIMELINE_ROW_HEIGHT + TIMELINE_BOTTOM_PADDING;
   const virtualItems = virtualizer.getVirtualItems();
@@ -697,11 +705,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           onLayoutChange={handleLayoutChange}
           onToday={handleToday}
           onStep={handleStep}
-          emptyEvents={emptyEvents}
+          emptyEvents={selectingTasks ? [] : emptyEvents}
         />
+        <DatabaseBulkToolbar canSelect={canSelectTasks} mode={bulkMode} testId='timeline-bulk-toolbar'
+          startDisabled={!selectableRows.size || dragging || Boolean(link) || Boolean(activeColumnResize) || creatingRow} />
         {nativeConflictKeys.size > 0 && (
           <TimelineNativeConflicts key={viewId} graph={nativeArrows} conflictKeys={nativeConflictKeys}
-            rows={rows} onOpen={navigateToRow ? handleOpen : undefined} />
+            rows={rows} onOpen={!selectingTasks && navigateToRow ? handleOpen : undefined} />
         )}
         <div
           ref={attachScroller}
@@ -845,7 +855,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                   selectedKey={selectedLinkKey}
                 />
               ) : null}
-              {selectedLink && selectedLinkMeta && editorTitles ? (
+              {!selectingTasks && selectedLink && selectedLinkMeta && editorTitles ? (
                 <TimelineLinkEditor
                   selection={editorSelection}
                   link={selectedLinkMeta}
@@ -882,14 +892,14 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                           sidebarWidth={sidebarWidth}
                           showSidebar={showSidebar}
                         />
-                      ) : (
+                      ) : !selectingTasks ? (
                         <TimelineGroupFooter
                           group={item.group}
                           fieldId={grouping.fieldId}
                           sidebarWidth={sidebarWidth}
                           showSidebar={showSidebar}
                         />
-                      )}
+                      ) : null}
                     </div>
                   );
                 }
@@ -918,8 +928,10 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                       offscreenRight={offscreenRight}
                       showSidebar={showSidebar}
                       propertyFields={propertyFields}
-                      editable={permissions.editable}
-                      dateEditable={permissions.dateEditable}
+                      editable={!selectingTasks && permissions.editable}
+                      dateEditable={!selectingTasks && permissions.dateEditable}
+                      bulkSelection={selectingTasks ? bulkMode.selection : undefined}
+                      bulkBusy={bulkMode.busy}
                       selected={selectedRowId === row.rowId}
                       dragging={isDragged}
                       following={followerIds.has(row.rowId)}
@@ -933,16 +945,16 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                       rowActions={rowActions}
                       tableFieldIds={tableFieldIds}
                       tableFieldTypes={tableFieldTypes}
-                      onOpen={handleOpen}
-                      onSelect={setSelectedRowId}
+                      onOpen={selectingTasks ? undefined : handleOpen}
+                      onSelect={selectingTasks ? undefined : setSelectedRowId}
                       onScrollTo={handleScrollToX}
-                      onBarPointerDown={handleBarPointerDown}
-                      onEmptyClick={handleEmptyClick}
-                      onCanvasClick={handleCanvasClick}
-                      onDropRow={permissions.editable && !grouping.isGrouped ? handleDropRow : undefined}
+                      onBarPointerDown={selectingTasks ? undefined : handleBarPointerDown}
+                      onEmptyClick={selectingTasks ? undefined : handleEmptyClick}
+                      onCanvasClick={selectingTasks ? undefined : handleCanvasClick}
+                      onDropRow={!selectingTasks && permissions.editable && !grouping.isGrouped ? handleDropRow : undefined}
                       groupFieldId={grouping.isGrouped ? grouping.fieldId : undefined}
                       groupId={item.groupId}
-                      linkable={permissions.editable}
+                      linkable={!selectingTasks && permissions.editable}
                       linkTarget={link?.targetRowId === row.rowId}
                       onLinkPointerDown={handleLinkPointerDown}
                     />
