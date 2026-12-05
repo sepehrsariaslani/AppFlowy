@@ -621,7 +621,14 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   );
 
   const selectedLinkKey = selectedLink ? timelineLinkKey(selectedLink.predecessorId, selectedLink.successorId) : '';
-  const selectedLinkMeta = selectedLink ? linkOf(graph, selectedLink.predecessorId, selectedLink.successorId) : null;
+  const selectedLinkMeta = selectedLink && graph.predecessors.get(selectedLink.successorId)?.includes(selectedLink.predecessorId)
+    ? linkOf(graph, selectedLink.predecessorId, selectedLink.successorId)
+    : null;
+  const canEditSelectedLink = permissions.editable && databaseContext.canWrite !== false &&
+    dataSource?.type !== 'history' && variant !== UIVariant.Publish && Boolean(selectedLinkMeta);
+  useEffect(() => {
+    if (selectedLink && !selectedLinkMeta) setSelectedLink(null);
+  }, [selectedLink, selectedLinkMeta]);
   // Canvas → body coordinates for the popover anchor; stable across scroll frames.
   const editorSelection = useMemo(
     () => (selectedLink ? { ...selectedLink, x: selectedLink.x + sidebarWidth, y: selectedLink.y } : null),
@@ -630,7 +637,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const closeLinkEditor = useCallback(() => setSelectedLink(null), []);
   const handleLinkChange = useCallback(
     (next: TimelineDependencyLink) => {
-      if (!selectedLink) return;
+      if (!selectedLink || !canEditSelectedLink) return;
       updateSetting({
         dependencyLinks: {
           ...setting.dependencyLinks,
@@ -638,17 +645,17 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
         },
       });
     },
-    [selectedLink, setting.dependencyLinks, updateSetting]
+    [canEditSelectedLink, selectedLink, setting.dependencyLinks, updateSetting]
   );
   const handleLinkRemove = useCallback(() => {
-    if (!selectedLink) return;
+    if (!selectedLink || !canEditSelectedLink) return;
     const { [selectedLinkKey]: removed, ...rest } = setting.dependencyLinks;
 
     void removed;
     if (selectedLinkKey in setting.dependencyLinks) updateSetting({ dependencyLinks: rest });
     writeLink(selectedLink.predecessorId, selectedLink.successorId, 'remove');
     setSelectedLink(null);
-  }, [selectedLink, selectedLinkKey, setting.dependencyLinks, updateSetting, writeLink]);
+  }, [canEditSelectedLink, selectedLink, selectedLinkKey, setting.dependencyLinks, updateSetting, writeLink]);
   const editorTitles = useMemo(() => {
     if (!selectedLink) return null;
     const titleOf = (rowId: string) => rowById.get(rowId)?.title || t('grid.row.titlePlaceholder');
@@ -904,11 +911,12 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
               ) : null}
               {!selectingTasks && selectedLink && selectedLinkMeta && editorTitles ? (
                 <TimelineLinkEditor
+                  key={selectedLinkKey}
                   selection={editorSelection}
                   link={selectedLinkMeta}
                   predecessorTitle={editorTitles.predecessor}
                   successorTitle={editorTitles.successor}
-                  readOnly={!permissions.editable}
+                  readOnly={!canEditSelectedLink}
                   onChange={handleLinkChange}
                   onRemove={handleLinkRemove}
                   onClose={closeLinkEditor}

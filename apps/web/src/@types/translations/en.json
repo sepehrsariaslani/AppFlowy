@@ -5305,6 +5305,9 @@
       "finishToFinish": "Finish to finish",
       "startToFinish": "Start to finish",
       "lag": "Lag (days)",
+      "lagHint": "Use zero for no offset, or a negative number to start earlier.",
+      "invalidLag": "Enter a whole number from −36,500 to 36,500.",
+      "apply": "Apply changes",
       "remove": "Remove dependency"
     },
     "openRow": "Open"

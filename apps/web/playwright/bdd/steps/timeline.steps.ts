@@ -1136,14 +1136,17 @@ When('I click the arrow from {string} to {string}', async ({ page }, from, to) =
 });
 
 Then('the link editor shows {string}', async ({ page }, title) => {
-  await expect(page.getByTestId('timeline-link-editor-title')).toHaveText(title);
+  await expect(page.getByTestId('timeline-link-editor-title').locator('bdi')).toHaveText(title.split(' → '));
 });
 
 const LINK_TYPE_INDEX: Record<string, number> = { FS: 0, SS: 1, FF: 2, SF: 3 };
 
 When('I choose the {string} link type', async ({ page }, type) => {
-  await page.getByTestId(`timeline-link-type-${LINK_TYPE_INDEX[type]}`).click();
-  await expect(page.getByTestId(`timeline-link-type-${LINK_TYPE_INDEX[type]}`)).toHaveAttribute('aria-checked', 'true');
+  const option = page.getByTestId(`timeline-link-type-${LINK_TYPE_INDEX[type]}`);
+
+  await option.locator('..').click();
+  await expect(option).toBeChecked();
+  await page.getByTestId('timeline-link-apply').click();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('timeline-link-editor')).toHaveCount(0);
 });
