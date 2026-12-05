@@ -40,7 +40,7 @@ const localFieldTypes = new Set([
 const localFunctions = new Set(
   (
     'if ifs empty equal unequal and or not let lets ' +
-    'length substring contains test match replace replaceAll lower upper repeat trim style unstyle split join format toNumber ' +
+    'length substring contains test match replace replaceAll lower upper repeat trim link style unstyle split join format toNumber ' +
     'add subtract multiply divide mod pow abs round ceil floor sqrt cbrt exp ln log10 log2 sign ' +
     'min max sum mean median pi e formatNumber ' +
     'at first last slice concat sort reverse unique includes flat map filter find findIndex some every id'
@@ -226,7 +226,7 @@ function cloneValue(value: FormulaValue): FormulaValue {
 }
 
 function cloneRuns(runs: FormulaTextRun[]): FormulaTextRun[] {
-  return runs.map((run) => ({ text: run.text, styles: [...run.styles] }));
+  return runs.map((run) => ({ ...run, styles: [...run.styles] }));
 }
 
 function cloneType(type: FormulaType): FormulaType {

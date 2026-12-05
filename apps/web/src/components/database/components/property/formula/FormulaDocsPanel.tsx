@@ -125,7 +125,9 @@ function FormulaDocsPanelContent({
     case 'function':
       title = <span className={'font-mono'}>{item.spec.name}()</span>;
       signature = item.spec.signature;
-      description = item.spec.description;
+      description = item.spec.name === 'link'
+        ? t('grid.formula.linkDescription', { defaultValue: item.spec.description })
+        : item.spec.description;
       examples = item.spec.examples;
       break;
     case 'builtin':

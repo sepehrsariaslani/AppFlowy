@@ -26,7 +26,7 @@ export class FormulaEvaluationBudget {
 
     this.consume(Math.max(1, textLength), position);
     if (value.type === 'text' && value.runs) {
-      for (const run of value.runs) this.consume(1 + run.styles.length, position);
+      for (const run of value.runs) this.consume(1 + run.styles.length + (run.href?.length ?? 0), position);
     }
 
     if (value.type === 'list') {

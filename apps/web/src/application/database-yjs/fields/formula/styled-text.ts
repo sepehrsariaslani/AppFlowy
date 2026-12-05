@@ -35,7 +35,7 @@ function normalizeStyles(names: readonly string[]): FormulaTextStyle[] {
 
 /** Include copied attributes as well as text and run slots in the work budget. */
 export function textWork(value: FormulaTextValue): number {
-  return value.value.length + (value.runs?.reduce((total, run) => total + 1 + run.styles.length, 0) ?? 0);
+  return value.value.length + (value.runs?.reduce((total, run) => total + 1 + run.styles.length + (run.href?.length ?? 0), 0) ?? 0);
 }
 
 function runsOf(value: FormulaTextValue): FormulaTextRun[] {
@@ -44,7 +44,7 @@ function runsOf(value: FormulaTextValue): FormulaTextRun[] {
 
 /** Merge runs once, without repeatedly copying a growing string. */
 function fromRuns(runs: Iterable<FormulaTextRun>): FormulaTextValue {
-  const groups: Array<{ parts: string[]; styles: FormulaTextStyle[] }> = [];
+  const groups: Array<{ parts: string[]; styles: FormulaTextStyle[]; href?: string }> = [];
 
   for (const run of runs) {
     if (!run.text) continue;
@@ -52,19 +52,26 @@ function fromRuns(runs: Iterable<FormulaTextRun>): FormulaTextValue {
 
     if (
       previous &&
+      previous.href === run.href &&
       previous.styles.length === run.styles.length &&
       previous.styles.every((s, i) => s === run.styles[i])
     ) {
       previous.parts.push(run.text);
     } else {
-      groups.push({ parts: [run.text], styles: [...run.styles] });
+      groups.push({ parts: [run.text], styles: [...run.styles], href: run.href });
     }
   }
 
-  const normalized = groups.map(({ parts, styles }) => ({ text: parts.join(''), styles }));
+  const normalized = groups.map(({ parts, styles, href }) => ({ text: parts.join(''), styles, ...(href ? { href } : {}) }));
   const value = normalized.map((run) => run.text).join('');
 
-  return normalized.some((run) => run.styles.length) ? { type: 'text', value, runs: normalized } : text(value);
+  return normalized.some((run) => run.styles.length || run.href) ? { type: 'text', value, runs: normalized } : text(value);
+}
+
+/** Attach one destination to the label, preserving the label's styling. */
+export function linkText(value: FormulaTextValue, href: string, consumeWork: (amount: number) => void) {
+  consumeWork(textWork(value) + href.length * (value.runs?.length ?? 1));
+  return fromRuns(runsOf(value).map((run) => ({ ...run, href })));
 }
 
 /** Apply only recognized tokens; arbitrary formula text never becomes CSS. */
@@ -80,16 +87,19 @@ export function styleText(
   // expansion before mapping them; charging only the final value misses it.
   consumeWork?.(additions.length * (value.runs?.length ?? (value.value ? 1 : 0)));
   return fromRuns(
-    runsOf(value).map((run) => ({ text: run.text, styles: normalizeStyles([...run.styles, ...additions]) }))
+    runsOf(value).map((run) => ({ ...run, styles: normalizeStyles([...run.styles, ...additions]) }))
   );
 }
 
 export function unstyleText(value: FormulaTextValue, names: readonly string[]): FormulaTextValue {
-  if (!value.runs || names.length === 0) return text(value.value);
+  if (!value.runs) return text(value.value);
   const removed = new Set(names);
 
   return fromRuns(
-    value.runs.map((run) => ({ text: run.text, styles: run.styles.filter((style) => !removed.has(style)) }))
+    value.runs.map((run) => ({
+      ...run,
+      styles: names.length ? run.styles.filter((style) => !removed.has(style)) : [],
+    }))
   );
 }
 

@@ -131,7 +131,13 @@ export function FormulaCell({
       />
     );
   } else {
-    content = <FormulaTextContent text={value || (cell?.isBlank ? placeholder : '') || ''} runs={display.runs} />;
+    content = (
+      <FormulaTextContent
+        text={value || (cell?.isBlank ? placeholder : '') || ''}
+        runs={display.runs}
+        enableLinks={!isCardCell && !editing}
+      />
+    );
   }
 
   return (

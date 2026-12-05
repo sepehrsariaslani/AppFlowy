@@ -500,3 +500,37 @@ describe('formula language: functions', () => {
     expectError('[1, 2].filter(current + 1)', /expects a condition that returns a boolean/);
   });
 });
+
+describe('formula link results', () => {
+  it('keeps a Persian label as text while preserving HTTP links and styles', () => {
+    const source = 'link("شرح کار", "https://example.com/brief").style("b")';
+    expect(typeOf(source)).toBe('text');
+    expect(run(source)).toEqual({
+      type: 'text',
+      value: 'شرح کار',
+      runs: [{ text: 'شرح کار', styles: ['b'], href: 'https://example.com/brief' }],
+    });
+    expect(run(`${source}.unstyle() == "شرح کار"`)).toEqual(bool(true));
+  });
+
+  it('does not merge adjacent labels with different destinations or link the separator', () => {
+    expect(run('[link("الف", "https://example.com/one"), link("ب", "http://example.com/two")].join(" / ")')).toEqual({
+      type: 'text',
+      value: 'الف / ب',
+      runs: [
+        { text: 'الف', styles: [], href: 'https://example.com/one' },
+        { text: ' / ', styles: [] },
+        { text: 'ب', styles: [], href: 'http://example.com/two' },
+      ],
+    });
+  });
+
+  it.each([
+    '', '/internal', '//example.com', 'mailto:user@example.com',
+    'data:text/plain,hello', 'javascript:void(0)',
+    'https://user:pass@example.com', 'https://example.com/a b',
+    'https://example.com/' + 'a'.repeat(2050),
+  ])('treats invalid input as plain label', (destination) => {
+    expect(run(`link("برچسب", ${JSON.stringify(destination)})`)).toEqual(text('برچسب'));
+  });
+});

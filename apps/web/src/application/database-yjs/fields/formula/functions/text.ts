@@ -4,8 +4,9 @@ import { normalizeNumericInput } from '@/utils/persian-number';
 
 import { asList, asNumber, asText, asTextValueWithBudget } from '../coerce';
 import { FormulaError, SourcePosition } from '../errors';
+import { formulaLinkHref } from '../link';
 import { EvalContext, FormulaFunctionSpec, FormulaParam } from '../registry';
-import { joinText, repeatText, styleText, textWork, unstyleText } from '../styled-text';
+import { joinText, linkText, repeatText, styleText, textWork, unstyleText } from '../styled-text';
 import { bool, EMPTY, FormulaValue, list, listOf, num, text } from '../values';
 
 // Localized and grouped values must be valid decimals before removing separators.
@@ -279,6 +280,25 @@ export const textFunctions: FormulaFunctionSpec[] = [
     params: [{ name: 'text', type: 'text' }],
     returnType: 'text',
     impl: ([value]) => text(asText(value).trim()),
+  },
+  {
+    name: 'link',
+    category: 'text',
+    signature: 'link(label, url)',
+    description: 'Creates a clickable web link from a label and an absolute HTTP or HTTPS URL.',
+    examples: [{ expression: 'link("Project brief", "https://example.com/brief")', result: '"Project brief"' }],
+    params: [{ name: 'label', type: 'text' }, { name: 'url', type: 'text' }],
+    returnType: 'text',
+    impl: ([label, url], ctx, _nodes, position) => {
+      const destination = asText(url);
+      ctx.consumeWork(destination.length, position);
+      const href = formulaLinkHref(destination);
+
+      if (!href) return text(asText(label));
+      const consumeWork = (size: number) => ctx.consumeWork(size, position);
+
+      return linkText(asTextValueWithBudget(label, consumeWork), href, consumeWork);
+    },
   },
   {
     name: 'style',

@@ -2222,6 +2222,7 @@
       "properties": "خواص",
       "builtins": "توکار",
       "functions": "توابع",
+      "linkDescription": "از متن و نشانی کامل HTTP یا HTTPS، پیوند قابل‌کلیک می‌سازد. اگر نشانی معتبر نباشد، فقط متن نمایش داده می‌شود.",
       "propertyDescription": "ویژگی از نوع {{type}}.",
       "insertExample": "این مثال را وارد کنید",
       "error": "خطا",

@@ -1,6 +1,7 @@
 import { CSSProperties } from 'react';
 
 import { FormulaTextRun } from '@/application/database-yjs/fields/formula';
+import { formulaLinkHref } from '@/application/database-yjs/fields/formula/link';
 
 // Reuse the editor's theme palettes so named formula colors adapt to dark mode.
 const COLOR_PALETTE: Record<string, number> = {
@@ -50,21 +51,51 @@ function runStyle(run: FormulaTextRun): CSSProperties {
 }
 
 /** Cells and draft previews paint the same inline runs, without an editor per result. */
-export function FormulaTextContent({ text, runs }: { text: string; runs?: FormulaTextRun[] }) {
+export function FormulaTextContent({
+  text,
+  runs,
+  enableLinks = false,
+}: {
+  text: string;
+  runs?: FormulaTextRun[];
+  enableLinks?: boolean;
+}) {
   if (!runs?.length) return <>{text}</>;
 
   // One inline container keeps a cell's flex gap from inserting spaces between runs.
   return (
     <span>
-      {runs.map((run, index) => (
-        <span
-          key={index}
-          style={runStyle(run)}
-          className={run.styles.includes('c') ? 'rounded-100 bg-fill-content-visible font-mono' : undefined}
-        >
-          {run.text}
-        </span>
-      ))}
+      {runs.map((run, index) => {
+        const href = enableLinks && run.href ? formulaLinkHref(run.href) : undefined;
+        const style = runStyle(run);
+        const codeClass = run.styles.includes('c') ? 'rounded-100 bg-fill-content-visible font-mono' : undefined;
+
+        if (!href) {
+          return <span key={index} style={style} className={codeClass}>{run.text}</span>;
+        }
+
+        return (
+          <a
+            key={index}
+            href={href}
+            title={href}
+            target={'_blank'}
+            rel={'noopener noreferrer'}
+            style={style}
+            className={['rounded-100 text-text-action underline focus-visible:outline focus-visible:outline-2', codeClass]
+              .filter(Boolean).join(' ')}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            }}
+          >
+            {run.text}
+          </a>
+        );
+      })}
     </span>
   );
 }

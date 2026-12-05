@@ -29,6 +29,7 @@ export type FormulaTextStyle = 'b' | 'i' | 'u' | 's' | 'c' | FormulaTextColor | 
 export interface FormulaTextRun {
   text: string;
   styles: FormulaTextStyle[];
+  href?: string;
 }
 
 export interface FormulaTextValue {

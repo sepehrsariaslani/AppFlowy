@@ -2448,6 +2448,7 @@
       "properties": "Properties",
       "builtins": "Built-ins",
       "functions": "Functions",
+      "linkDescription": "Creates a clickable link from a label and an absolute HTTP or HTTPS address. An invalid address displays plain text.",
       "propertyDescription": "Property of type {{type}}.",
       "insertExample": "Insert this example",
       "error": "Error",

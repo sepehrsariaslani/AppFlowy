@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server.node';
 
 import { FormulaTextStyle } from '@/application/database-yjs/fields/formula';
@@ -110,5 +110,37 @@ describe('FormulaTextContent', () => {
     rerender(<FormulaTextContent text={'90'} />);
     expect(container.textContent).toBe('90');
     expect(container.querySelectorAll('span')).toHaveLength(0);
+  });
+});
+
+describe('formula link rendering', () => {
+  it('only activates valid web links on explicit opt-in without selecting the row', () => {
+    const onSelect = jest.fn();
+    const runs = [
+      { text: 'شرح کار', styles: [], href: 'https://example.com/brief' },
+      { text: 'بدون پیوند', styles: [], href: 'javascript:void(0)' },
+    ];
+
+    render(
+      <div onClick={onSelect} onKeyDown={onSelect}>
+        <FormulaTextContent text={'شرح کار بدون پیوند'} runs={runs} enableLinks />
+      </div>
+    );
+    const link = screen.getByRole('link', { name: 'شرح کار' });
+    expect(link).toHaveAttribute('href', 'https://example.com/brief');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByText('بدون پیوند')).not.toHaveAttribute('href');
+    fireEvent.keyDown(link, { key: 'Enter' });
+    fireEvent.click(link);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not activate links in a draft preview by default', () => {
+    render(<FormulaTextContent text={'شرح کار'} runs={[{
+      text: 'شرح کار', styles: [], href: 'https://example.com/brief',
+    }]} />);
+    expect(screen.getByText('شرح کار')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

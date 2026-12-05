@@ -19,6 +19,12 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/text.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/link.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/styled-text.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/result-cache.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/budget.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/values.ts'
+      - 'apps/web/src/components/database/components/cell/formula/**'
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
@@ -169,6 +175,12 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/text.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/link.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/styled-text.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/result-cache.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/budget.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/values.ts'
+      - 'apps/web/src/components/database/components/cell/formula/**'
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
@@ -341,6 +353,8 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
+          src/components/database/components/cell/formula/FormulaTextContent.test.tsx
+          src/components/database/components/cell/formula/FormulaCell.test.tsx
           src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx
           src/components/database/fullcalendar/__tests__/CalendarBulkSelection.test.tsx
           src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx
