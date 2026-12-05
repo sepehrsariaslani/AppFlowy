@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_display_window.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_geometry.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_calendar.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
@@ -123,6 +124,13 @@ class _TimelinePageState extends State<TimelinePage> {
   String _searchQuery = '';
   int _searchGeneration = 0;
   bool _searchLoading = false;
+  TimelineDisplayLimit _displayLimit = TimelineDisplayLimit.all;
+  ({String account, String workspace, String view})? _displayScope;
+  bool _displayReview = false;
+
+  bool get _displayLimitBusy =>
+      _rowSelectionController.isSelecting || _savingDependency ||
+      _activeDateDrag != null || _creationAnchor != null || _creatingRow;
   final _rowTitles = <String, String>{};
   bool _didPositionInitialDate = false;
   final GridRowSelectionController _rowSelectionController =
@@ -147,7 +155,7 @@ class _TimelinePageState extends State<TimelinePage> {
   bool get _usesPersianCalendar => _persianLocale ?? false;
 
   bool _canLink(String source, String target) =>
-      !_savingDependency && _dependencies?.enabled == true &&
+      !_displayReview && !_savingDependency && _dependencies?.enabled == true &&
       _dependencies!.canAdd(target, source) &&
       _gridBloc.state.rowInfos.any((r) => r.rowId == source) &&
       _gridBloc.state.rowInfos.any((r) => r.rowId == target);
@@ -311,6 +319,13 @@ class _TimelinePageState extends State<TimelinePage> {
   void didUpdateWidget(covariant TimelinePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.view.id != widget.view.id ||
+        oldWidget.databaseController != widget.databaseController ||
+        oldWidget.shrinkWrap != widget.shrinkWrap) {
+      _displayScope = null;
+      _displayLimit = TimelineDisplayLimit.all;
+      _displayReview = false;
+    }
+    if (oldWidget.view.id != widget.view.id ||
         oldWidget.view.extra != widget.view.extra) {
       _currentView = widget.view;
       _readDependencies(widget.view.extra);
@@ -398,7 +413,21 @@ class _TimelinePageState extends State<TimelinePage> {
           field.id == _settings.endDateFieldId && field.id != selectedField?.id,
     );
     final access = context.watch<PageAccessLevelBloc>().state;
-    final editable = access.isEditable && !access.isLoadingLockStatus;
+    final workspaceState = context.watch<UserWorkspaceBloc?>()?.state;
+    final workspace = workspaceState?.currentWorkspace?.workspaceId;
+    final account = workspaceState?.userProfile.id.toString();
+    final displayScope = !widget.shrinkWrap && selectedField != null &&
+            widget.databaseController.viewId == widget.view.id &&
+            workspace != null && workspace.isNotEmpty &&
+            account != null && account.isNotEmpty && account != '0'
+        ? (account: account, workspace: workspace, view: widget.view.id)
+        : null;
+    final displayLimit = displayScope != null && _displayScope == displayScope
+        ? _displayLimit
+        : TimelineDisplayLimit.all;
+    // A finite window is for review, also during loading and scope changes.
+    _displayReview = displayLimit != TimelineDisplayLimit.all;
+    final editable = access.isEditable && !access.isLoadingLockStatus && !_displayReview;
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates = selectedField != null &&
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId) && !_dateReadErrors.contains(row.rowId));
@@ -408,20 +437,34 @@ class _TimelinePageState extends State<TimelinePage> {
       final range = _dateByRowId[row.rowId];
       return range != null;
     }).toList();
-    final sections = _projectGroups(datedCandidates, state.fields);
-    final datedRows = sections.expand((section) => section.rows).toList();
-    final scheduleConflicts = !widget.shrinkWrap && !isLoadingDates && selectedField != null
-        ? _timelineScheduleConflicts(datedRows)
-        : const <TaskScheduleConflict>[];
-    final undatedRows = matchingRows.where((row) {
+    final groups = _projectGroups(datedCandidates, state.fields);
+    final dated = groups.expand((section) => section.rows).toList();
+    final undated = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
     }).toList();
 
+    final display = _displayReview ? TimelineDisplayWindow(
+      dated.map((row) => row.rowId),
+      displayLimit,
+    ) : null;
+    final window = display != null && display.truncated ? display : null;
+    final sections = window == null ? groups : groups.map((group) {
+      if (group.rows.isEmpty) return group;
+      final rows = group.rows.where((row) => window.allowed.contains(row.rowId)).toList();
+      return _TimelineGroupSection(group.category, rows, rows.length);
+    }).toList();
+    final datedRows = window == null ? dated :
+        sections.expand((section) => section.rows).toList();
+    final undatedRows = _displayReview ? const <RowInfo>[] : undated;
+    final scheduleConflicts = !widget.shrinkWrap && !isLoadingDates && selectedField != null
+        ? _timelineScheduleConflicts(datedRows)
+        : const <TaskScheduleConflict>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!widget.shrinkWrap)
+        if (!widget.shrinkWrap && !_displayReview)
           GridRowSelectionToolbar(controller: _rowSelectionController),
         _buildToolbar(
           context,
@@ -431,7 +474,38 @@ class _TimelinePageState extends State<TimelinePage> {
           editable,
           undatedRows,
           state.rowInfos.length > state.visibleRows || isLoadingDates || _dateReadErrors.isNotEmpty,
+          displayLimitControl: displayScope == null ? null : ListenableBuilder(
+            listenable: _rowSelectionController,
+            builder: (_, __) => TimelineDisplayLimitMenu(
+              label: 'databaseTimeline.displayLimit.label'.tr(),
+              value: displayLimit,
+              labels: {
+                for (final limit in TimelineDisplayLimit.values)
+                  limit: limit.rows == null
+                      ? 'databaseTimeline.displayLimit.all'.tr()
+                      : _localizedDigits(limit.rows.toString()),
+              },
+              onChanged: isLoadingDates || _displayLimitBusy ? null : (value) {
+                if (!mounted || _displayLimitBusy) return;
+                setState(() {
+                  _displayScope = displayScope;
+                  _displayLimit = value;
+                });
+              },
+            ),
+          ),
         ),
+        if (display != null && !isLoadingDates)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 6),
+            child: Semantics(
+              liveRegion: true,
+              child: Text('databaseTimeline.displayLimit.summary'.tr(args: [
+                _localizedDigits(display.shown.toString()),
+                _localizedDigits(display.total.toString()),
+              ])),
+            ),
+          ),
         if (_searchVisible) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: TextField(autofocus: true, onChanged: (value) {
             setState(() => _searchQuery = value.trim());
@@ -503,8 +577,9 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo? selectedEndField,
     bool editable,
     List<RowInfo> undatedRows,
-    bool moreDates,
-  ) {
+    bool moreDates, {
+    Widget? displayLimitControl,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     return Theme(
@@ -529,6 +604,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 size: 18,
               ),
             ),
+            if (displayLimitControl != null) displayLimitControl,
             if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
             Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
@@ -565,7 +641,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 size: 20,
               ),
             ),
-            TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
+            if (!_displayReview) TextButton(onPressed: selectedField == null ? null : () => _showUndated(undatedRows, selectedField, editable, moreDates),
               child: Text('databaseTimeline.noDateCount'.tr(args: [
                 _localizedDigits(undatedRows.length.toString()),
                 moreDates ? '+' : '',
@@ -587,7 +663,7 @@ class _TimelinePageState extends State<TimelinePage> {
               tooltip: 'databaseTimeline.layoutSettings'.tr(),
               icon: const Icon(Icons.tune, size: 20),
               onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
-            if (!UniversalPlatform.isMobile)
+            if (!_displayReview && !UniversalPlatform.isMobile)
               AppFlowyPopover(
                 controller: _propertySettingsController,
                 constraints: BoxConstraints.loose(const Size(360, 460)),
@@ -1727,6 +1803,7 @@ class _TimelinePageState extends State<TimelinePage> {
     _TimelineDateRange range,
     _TimelineDateDragMode mode,
   ) {
+    if (_displayReview) return;
     _activeDateDrag = _TimelineDateDrag(
       rowId: rowId,
       original: range,
@@ -1795,6 +1872,10 @@ class _TimelinePageState extends State<TimelinePage> {
     final drag = _activeDateDrag;
     if (drag == null) return;
     _activeDateDrag = null;
+    if (_displayReview) {
+      if (mounted) setState(() => _dateByRowId[drag.rowId] = drag.original);
+      return;
+    }
     if (_sameTimelineRange(drag.original, drag.preview)) return;
 
     if (_effectiveDateFieldId(_gridBloc.state.fields) !=
@@ -2208,7 +2289,8 @@ class _TimelinePageState extends State<TimelinePage> {
     FieldInfo dateField,
     DateTime date, {DateTime? endDate, bool includeTime = false}
   ) async {
-    if (_creatingRow || !await canWriteView(widget.view.id) || !mounted || !context.mounted || _creatingRow) return;
+    if (_displayReview || _creatingRow || !await canWriteView(widget.view.id) ||
+        !mounted || !context.mounted || _displayReview || _creatingRow) return;
     if (_effectiveDateFieldId(_gridBloc.state.fields) != dateField.id) return;
     final separateEnd = _effectiveEndDateFieldId(_gridBloc.state.fields);
     setState(() => _creatingRow = true);

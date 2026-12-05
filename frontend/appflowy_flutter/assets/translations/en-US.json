@@ -4410,6 +4410,7 @@
     "copy": "Copy link to view"
   },
   "databaseTimeline": {
+    "displayLimit": {"label":"Timeline display limit","all":"All tasks","summary":"Reviewing {} of {} loaded tasks with dates. Choose All tasks to edit in the timeline."},
     "name": "Timeline",
     "createView": "Create Timeline view",
     "previousRange": "Previous range",

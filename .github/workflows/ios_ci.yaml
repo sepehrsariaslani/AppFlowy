@@ -25,7 +25,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Cold SDK builds can outlast the interval between native commits.
+  # Keep the active main build; a newer push replaces only the queued run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   integration-tests:
