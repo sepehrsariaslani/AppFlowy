@@ -434,7 +434,23 @@ fn find_parent_child_csv_relationships(dir: &PathBuf) -> Result<CSVRelation, any
   }
 
   let mut csv_map: HashMap<String, PathBuf> = HashMap::new();
+  let mut ambiguous_names = HashSet::new();
   let mut csv_cache = CSVContentCache::new();
+
+  // Full exports are frequently linked directly from Markdown. Register each
+  // source CSV as its own target. A filename present in multiple directories
+  // is deliberately unresolved: choosing one by iteration order can send a
+  // link to the wrong database.
+  for parent_csv in &parent_csvs {
+    if let Some(name) = parent_csv.file_name().and_then(|name| name.to_str()) {
+      insert_unambiguous_csv(
+        &mut csv_map,
+        &mut ambiguous_names,
+        name.to_lowercase(),
+        parent_csv,
+      );
+    }
+  }
 
   // Iterate over parent-child combinations
   for parent_csv in &parent_csvs {
@@ -450,7 +466,12 @@ fn find_parent_child_csv_relationships(dir: &PathBuf) -> Result<CSVRelation, any
       if is_contained {
         if let Some(child_csv_str) = child_csv.to_str() {
           let normalized_child_name = extract_file_name(child_csv_str);
-          csv_map.insert(normalized_child_name, parent_csv.clone());
+          insert_unambiguous_csv(
+            &mut csv_map,
+            &mut ambiguous_names,
+            normalized_child_name,
+            parent_csv,
+          );
         }
       } else {
         // println!(
@@ -463,6 +484,91 @@ fn find_parent_child_csv_relationships(dir: &PathBuf) -> Result<CSVRelation, any
   }
 
   Ok(CSVRelation::new(Arc::new(csv_map)))
+}
+
+fn insert_unambiguous_csv(
+  map: &mut HashMap<String, PathBuf>,
+  ambiguous: &mut HashSet<String>,
+  name: String,
+  target: &PathBuf,
+) {
+  if ambiguous.contains(&name) {
+    return;
+  }
+  match map.get(&name) {
+    Some(existing) if existing != target => {
+      map.remove(&name);
+      ambiguous.insert(name);
+    },
+    Some(_) => {},
+    None => {
+      map.insert(name, target.clone());
+    },
+  }
+}
+
+#[cfg(test)]
+mod direct_database_link_tests {
+  use super::*;
+
+  #[test]
+  fn repeated_filenames_are_not_resolved_by_iteration_order() {
+    let mut map = HashMap::new();
+    let mut ambiguous = HashSet::new();
+    let first = PathBuf::from("first/Tasks_all.csv");
+    let second = PathBuf::from("second/Tasks_all.csv");
+    insert_unambiguous_csv(&mut map, &mut ambiguous, "tasks_all.csv".into(), &first);
+    insert_unambiguous_csv(&mut map, &mut ambiguous, "tasks_all.csv".into(), &second);
+    insert_unambiguous_csv(&mut map, &mut ambiguous, "tasks_all.csv".into(), &first);
+    assert!(!map.contains_key("tasks_all.csv"));
+    assert!(ambiguous.contains("tasks_all.csv"));
+  }
+
+  #[tokio::test]
+  async fn full_csv_link_resolves_to_imported_database() {
+    let root = tempfile::tempdir().unwrap();
+    let page = "Page 11111111111111111111111111111111";
+    let database = "Tasks 22222222222222222222222222222222_all.csv";
+    std::fs::create_dir(root.path().join(page)).unwrap();
+    std::fs::write(
+      root.path().join(format!("{page}.md")),
+      format!(
+        "# Page\n\n[Tasks]({}/{})\n",
+        page.replace(' ', "%20"),
+        database.replace(' ', "%20")
+      ),
+    )
+    .unwrap();
+    std::fs::write(root.path().join(page).join(database), "Name\nExample\n").unwrap();
+
+    let mut importer = NotionImporter::new(
+      1,
+      root.path(),
+      uuid::Uuid::new_v4(),
+      "http://localhost".to_string(),
+    )
+    .unwrap();
+    let pages = importer.collect_pages().await.unwrap();
+    let source = pages
+      .iter()
+      .find(|view| view.notion_name == "Page")
+      .unwrap();
+    let linked = source.get_external_link_notion_view();
+    let target = linked.get("22222222222222222222222222222222").unwrap();
+    assert_eq!(target.notion_name, "Tasks");
+    assert!(matches!(target.notion_file, NotionFile::CSV { .. }));
+
+    let (document, _) = source.as_document().await.unwrap();
+    let linked_ids: Vec<_> = document
+      .get_all_block_ids()
+      .iter()
+      .filter_map(|block_id| document.get_block_delta(block_id))
+      .flat_map(|(_, deltas)| deltas)
+      .filter_map(|delta| crate::document::blocks::mention_block_content_from_delta(&delta))
+      .map(|mention| mention.page_id)
+      .collect();
+    assert!(linked_ids.contains(&target.view_id));
+  }
 }
 
 pub fn is_csv_contained_cached(

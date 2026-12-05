@@ -403,13 +403,13 @@ fn process_csv_file(
   let (name, id) = name_and_id_from_path(path).ok()?;
   let file_size = get_file_size(&file_path).ok()?;
   let notion_file = NotionFile::CSV {
-    file_path,
+    file_path: file_path.clone(),
     size: file_size,
     resources,
     row_documents: vec![],
   };
 
-  Some(NotionPage {
+  let page = NotionPage {
     notion_name: name,
     notion_id: id,
     children: vec![],
@@ -420,7 +420,15 @@ fn process_csv_file(
     workspace_id: workspace_id.to_string(),
     is_dir: false,
     csv_relation: notion_export.csv_relation.clone(),
-  })
+  };
+
+  // Direct links to a standalone *_all.csv need the same lookup as a CSV
+  // whose rows have their own directory. Register the actual path, not only
+  // the view's generated id.
+  notion_export
+    .csv_relation
+    .set_page_by_path_buf(file_path, page.clone());
+  Some(page)
 }
 
 fn process_md_file(
@@ -516,7 +524,9 @@ fn link_type_from_extension(extension: Option<&str>) -> ExternalLinkType {
 pub(crate) fn extract_external_links(path_str: &str) -> Result<Vec<ExternalLink>, CollabError> {
   let path_str = percent_decode_str(path_str).decode_utf8()?.to_string();
   let mut result = Vec::new();
-  let re = Regex::new(r"^(.*?)\s*([a-f0-9]{32})(?:\.(\w+))?$").unwrap();
+  // Notion's full database export uses `<id>_all.csv`; `_all` is not part of
+  // the page id. Only accept that suffix for CSV, not for arbitrary links.
+  let re = Regex::new(r"^(.*?)\s*([a-f0-9]{32})(?:_all(?=\.csv$))?(?:\.(\w+))?$").unwrap();
   let path = Path::new(&path_str);
 
   for component in path.components() {
@@ -896,6 +906,30 @@ mod extract_external_links_tests {
     assert_eq!(link.name, "Marketing_campaign");
     assert_eq!(link.id, "e445ee1fb7ff4591be2de17d906df97e");
     assert_eq!(link.link_type, ExternalLinkType::CSV);
+  }
+
+  #[test]
+  fn test_extract_external_links_full_database_csv_with_escaped_name() {
+    let path = "Page/Tasks%20e445ee1fb7ff4591be2de17d906df97e_all.csv";
+    let links = extract_external_links(path).unwrap();
+
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].name, "Tasks");
+    assert_eq!(links[0].id, "e445ee1fb7ff4591be2de17d906df97e");
+    assert_eq!(links[0].link_type, ExternalLinkType::CSV);
+    assert_eq!(
+      links[0].file_name,
+      "Tasks e445ee1fb7ff4591be2de17d906df97e_all.csv"
+    );
+  }
+
+  #[test]
+  fn test_all_suffix_is_not_accepted_for_non_csv_links() {
+    assert!(
+      extract_external_links("Tasks e445ee1fb7ff4591be2de17d906df97e_all.md")
+        .unwrap()
+        .is_empty()
+    );
   }
 
   #[test]
