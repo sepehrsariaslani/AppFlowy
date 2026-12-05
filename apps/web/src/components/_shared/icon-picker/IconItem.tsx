@@ -87,7 +87,7 @@ function IconItem({
                 });
               }}
             >
-              <div style={{ backgroundColor: renderColor(color) }} className={'h-full w-full rounded-[8px]'} />
+              <div style={{ color: renderColor(color) }} className='h-5 w-5' dangerouslySetInnerHTML={{ __html: icon.cleanSvg }} />
             </Button>
           ))}
         </div>

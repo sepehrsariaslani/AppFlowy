@@ -61,3 +61,22 @@ describe('NumberCellEditing', () => {
     expect(updateCell).toHaveBeenCalledWith(value);
   });
 });
+
+describe('Persian number entry', () => {
+  const updateCell = jest.fn();
+  beforeEach(() => {
+    updateCell.mockReset();
+    (useUpdateCellDispatch as jest.Mock).mockReturnValue(updateCell);
+  });
+
+  it.each([
+    ['۱۲۳۴۵۶۷۸۹', '123456789'],
+    ['−۱٬۲۳۴٫۵۶', '-1234.56'],
+    ['١٢٣٫٤', '123.4'],
+  ])('stores %s as the compatible decimal %s', (input, expected) => {
+    render(<NumberCellEditing defaultValue='' fieldId='number' rowId='row' />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: input } });
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(updateCell).toHaveBeenCalledWith(expected);
+  });
+});

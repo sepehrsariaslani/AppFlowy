@@ -72,8 +72,8 @@ function MainLayoutContent() {
     <div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
-        leftOffset={drawerOpened && direction === 'ltr' ? drawerWidth : 0}
-        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        leftOffset={(drawerOpened && direction === 'ltr' ? drawerWidth : 0) + (isPanelOpen && direction === 'rtl' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen && direction === 'ltr' ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller
@@ -129,6 +129,7 @@ function MainLayoutContent() {
           // usable while commenting on a page opened in the modal.
           elevated={!!openPageModalViewId}
           rightOffset={chatViewDrawerOpen ? openViewDrawerWidth : 0}
+          direction={direction}
         />
       </RowPeekLayout>
     </div>

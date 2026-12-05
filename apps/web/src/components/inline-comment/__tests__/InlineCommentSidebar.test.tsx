@@ -521,3 +521,15 @@ describe('InlineCommentSidebar', () => {
     expect(screen.queryByTestId('inline-comment-add-reaction-button')).toBeNull();
   });
 });
+
+
+it('places the comments panel on the left in RTL and respects the right offset in LTR', () => {
+  const { rerender } = render(<InlineCommentSidebar direction='rtl' rightOffset={100} />);
+  const panel = screen.getByTestId('inline-comment-sidebar');
+
+  expect(panel.style.left).toBe('0px');
+  expect(panel.style.right).toBe('');
+  rerender(<InlineCommentSidebar direction='ltr' rightOffset={100} />);
+  expect(panel.style.right).toBe('100px');
+  expect(panel.style.left).toBe('');
+});

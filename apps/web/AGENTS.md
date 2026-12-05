@@ -290,3 +290,8 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 ## Grid column resize in RTL (2026-12-05)
 
 - Place the Grid resize handle on inline-end and read the actual grid direction for pointer delta, not the application locale. Test both directions, embedded overrides, minimum width and stored width; the Timeline table currently has its own LTR axis.
+
+## Persian number, history and comments (2026-12-05)
+
+- Normalize Persian and Arabic-Indic numeric input before the database number parser, but localize only the rendered digits; keep exact stored decimal strings and English behavior. Check both row and grid editors.
+- History timeline markers use logical start offsets. The inline comment panel sits on the left in RTL; account for it in side peek and page-modal geometry. Color previews show the selected icon itself, and stale icon loads must not replace a newer color.

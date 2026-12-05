@@ -50,14 +50,14 @@ export function VersionHistoryDialog({ open, onClose, title, testId, sidebar, ch
       onClose();
     }} aria-labelledby={titleId} fullWidth maxWidth={false}
       keepMounted={false} disableRestoreFocus PaperProps={DIALOG_PAPER_PROPS}>
-      <DialogContent data-testid={testId} className='relative flex h-full w-full flex-col overflow-hidden !p-0 md:flex-row'>
-        <div {...blockedContent} className='order-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl md:order-1 md:rounded-l-2xl md:rounded-tr-none'>
+      <DialogContent data-testid={testId} className='relative flex h-full w-full flex-col overflow-hidden !p-0 md:flex-row md:rtl:flex-row-reverse'>
+        <div {...blockedContent} className='order-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-t-2xl md:order-1 md:rounded-l-2xl md:rounded-tr-none md:rtl:rounded-l-none md:rtl:rounded-r-2xl'>
           <DialogTitle id={titleId} className='border-b border-border px-6 py-4 text-base font-bold text-text-primary'>
             {title}
           </DialogTitle>
           <div className='min-h-0 flex-1 overflow-hidden'>{children}</div>
         </div>
-        <aside {...blockedContent} className='order-1 flex max-h-[45%] min-h-0 w-full max-w-full shrink-0 flex-col overflow-hidden rounded-r-2xl border-border-primary bg-surface-container-layer-01 md:order-2 md:max-h-none md:w-[280px] md:border-l'>
+        <aside {...blockedContent} className='order-1 flex max-h-[45%] min-h-0 w-full max-w-full shrink-0 flex-col overflow-hidden rounded-r-2xl border-border-primary bg-surface-container-layer-01 md:order-2 md:max-h-none md:w-[280px] md:border-l md:rtl:border-l-0 md:rtl:border-r'>
           {sidebar}
         </aside>
         {overlay && <FocusTrap open>
@@ -137,18 +137,18 @@ export const VersionHistoryItem = memo(function VersionHistoryItem({
   return (
     <Button data-testid={testId} type='button' variant='ghost' aria-pressed={selected} onClick={handleSelect}
       className={cn(
-        'group relative flex w-full items-start justify-start gap-3 whitespace-normal rounded-400 py-0 pl-4 pr-3 text-left',
+        'group relative flex w-full items-start justify-start gap-3 whitespace-normal rounded-400 py-0 ps-4 pe-3 text-start',
         selected && 'bg-fill-content-hover'
       )}>
-      {!isFirst && <div aria-hidden className='absolute left-[25px] top-0 h-[22px] w-0.5 bg-icon-quaternary' />}
-      {!isLast && <div aria-hidden className='absolute bottom-0 left-[25px] top-[22px] w-0.5 bg-icon-quaternary' />}
+      {!isFirst && <div aria-hidden className='absolute start-[25px] top-0 h-[22px] w-0.5 bg-icon-quaternary' />}
+      {!isLast && <div aria-hidden className='absolute bottom-0 start-[25px] top-[22px] w-0.5 bg-icon-quaternary' />}
       <div aria-hidden className={cn(
-        'absolute top-3 m-1 h-3 w-3 shrink-0 rounded-200 border-[2px] bg-surface-container-layer-01',
+        'absolute start-4 top-3 m-1 h-3 w-3 shrink-0 rounded-200 border-[2px] bg-surface-container-layer-01',
         selected ? 'border-border-theme-thick' : 'border-icon-tertiary'
       )}>
         <div className={cn('h-2 w-2 rounded-100', selected ? 'bg-fill-content-hover' : 'group-hover:bg-fill-content-hover')} />
       </div>
-      <span className='ml-8 flex min-w-0 flex-1 flex-col items-start break-words py-3 text-sm'>
+      <span className='ms-8 flex min-w-0 flex-1 flex-col items-start break-words py-3 text-sm'>
         <span className={selected ? 'font-medium text-text-info' : 'text-text-primary'}>{title}</span>
         {children}
       </span>

@@ -135,7 +135,7 @@ function setup() {
     return field;
   }
 
-  return { createField, switchType, writeText, reloadField };
+  return { createField, switchType, writeText, reloadField, result, databaseDoc };
 }
 
 function expectNativeTextMetadata(field: YDatabaseField): void {
@@ -196,4 +196,15 @@ describe('issue #9052: Web Text field metadata required by native clients', () =
     await fixture.writeText(replacementFieldId);
     expectNativeTextMetadata(fixture.reloadField(replacementFieldId));
   });
+});
+
+
+it('creates a localized default field name and persists it in the shared database', () => {
+  const fixture = setup();
+  let id = '';
+
+  act(() => { id = fixture.result.current.createField(FieldType.RichText, 'متن'); });
+  const reloaded = reloadDoc(fixture.databaseDoc);
+
+  expect(getField(reloaded, id).get(YjsDatabaseKey.name)).toBe('متن');
 });

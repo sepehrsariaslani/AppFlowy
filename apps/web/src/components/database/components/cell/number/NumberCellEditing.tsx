@@ -5,6 +5,7 @@ import EnhancedBigStats from '@/application/database-yjs/fields/number/EnhancedB
 import { FieldId } from '@/application/types';
 import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import { createHotkey, HOT_KEY_NAME } from '@/utils/hotkeys';
+import { normalizeNumericInput } from '@/utils/persian-number';
 
 function NumberCellEditing ({
   defaultValue,
@@ -22,7 +23,7 @@ function NumberCellEditing ({
   const [inputValue, setInputValue] = useState<string>(defaultValue);
 
   const handleUpdateCell = useCallback((value: string) => {
-    const decimalValue = EnhancedBigStats.parse(value);
+    const decimalValue = EnhancedBigStats.parse(normalizeNumericInput(value));
 
     void onUpdateCell(decimalValue || '');
   }, [onUpdateCell]);
@@ -60,7 +61,8 @@ function NumberCellEditing ({
       }}
       variant={'ghost'}
       size={'sm'}
-      className={'w-full px-0 rounded-none'}
+      className={'w-full rounded-none px-0 focus-visible:ring-0 focus-visible:bg-fill-content-hover'}
+      inputMode='decimal'
     />
   );
 }

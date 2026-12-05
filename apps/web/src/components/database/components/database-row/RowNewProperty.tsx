@@ -12,7 +12,7 @@ function RowNewProperty({ setActivePropertyId }: { setActivePropertyId: (id: str
     <button
       type='button'
       onClick={() => {
-        const id = onNewProperty(FieldType.RichText);
+        const id = onNewProperty(FieldType.RichText, t('grid.field.textFieldName'));
 
         setActivePropertyId(id);
       }}

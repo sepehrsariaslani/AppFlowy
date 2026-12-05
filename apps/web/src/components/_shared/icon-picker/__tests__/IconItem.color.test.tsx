@@ -14,7 +14,11 @@ it('lets the user choose a color and sends it with the original icon', async () 
 
   render(<TooltipGroupProvider><IconItem icon={icon} onSelect={onSelect} /></TooltipGroupProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'star' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'emoji.chooseIconColor:1' }));
+  const color = await screen.findByRole('button', { name: 'emoji.chooseIconColor:1' });
+
+  expect(color.querySelector('svg')).toBeTruthy();
+  expect(color.querySelector('div')?.style.color).toBeTruthy();
+  fireEvent.click(color);
   expect(onSelect).toHaveBeenCalledWith({ value: icon.id, color: IconColors[0], content: icon.content });
 });
 

@@ -146,3 +146,13 @@ test('non-hosted free plans do not show the cloud upgrade banner', () => {
   expect(screen.queryByText('versionHistory.upgrade')).not.toBeInTheDocument();
   expect(screen.getByTestId('version-history-restore-button')).toBeEnabled();
 });
+
+
+test('timeline indicators use logical start spacing for both directions', () => {
+  render(<VersionList {...listProps()} />);
+  const item = screen.getByTestId('version-history-item-latest');
+
+  expect(item.className).toContain('text-start');
+  expect(item.querySelector('[aria-hidden="true"]')?.className).toContain('start-');
+  expect(item.querySelector('span')?.className).toContain('ms-8');
+});

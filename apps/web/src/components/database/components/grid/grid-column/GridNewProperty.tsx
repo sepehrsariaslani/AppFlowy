@@ -16,7 +16,7 @@ function GridNewProperty ({ rowKey }: { rowKey: string }) {
   return <div
     data-testid="grid-new-property-button"
     onClick={() => {
-      const id = onNewProperty(FieldType.RichText);
+      const id = onNewProperty(FieldType.RichText, t('grid.field.textFieldName'));
 
       setActivePropertyId(id, rowKey);
     }}

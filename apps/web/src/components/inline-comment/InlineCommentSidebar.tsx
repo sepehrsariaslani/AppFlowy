@@ -708,9 +708,11 @@ const EMPTY_STATE_KEY: Record<InlineCommentFilter, 'noComments' | 'noOpenComment
 export function InlineCommentSidebar({
   elevated = false,
   rightOffset = 0,
+  direction = 'ltr',
 }: {
   elevated?: boolean;
   rightOffset?: number;
+  direction?: 'ltr' | 'rtl';
 }) {
   const { t } = useTranslation();
   const {
@@ -802,11 +804,12 @@ export function InlineCommentSidebar({
         aria-label={t('inlineComment.comments')}
         data-testid={'inline-comment-sidebar'}
         className={cn(
-          'fixed bottom-0 top-0 flex flex-col border-l border-border-primary bg-background-primary shadow-lg',
+          'fixed bottom-0 top-0 flex flex-col border-border-primary bg-background-primary shadow-lg',
+          direction === 'rtl' ? 'border-r' : 'border-l',
           // Above the MUI page-modal dialog (z-index 1300) when commenting there.
           elevated ? 'z-[1350]' : 'z-[60]'
         )}
-        style={{ right: rightOffset, width: INLINE_COMMENT_DRAWER_WIDTH }}
+        style={{ ...(direction === 'rtl' ? { left: 0 } : { right: rightOffset }), width: INLINE_COMMENT_DRAWER_WIDTH }}
       >
         <div className={'flex h-9 shrink-0 items-center bg-surface-container-layer-01 px-4'}>
           <h2 className={'flex-1 truncate text-sm font-semibold text-text-primary'}>{t('inlineComment.comments')}</h2>

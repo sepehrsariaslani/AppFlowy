@@ -573,7 +573,7 @@ function ViewModal({ viewId, open, onClose }: { viewId?: string; open: boolean; 
         // Keep the dialog clear of the comments panel while it is open.
         className: cn(
           'max-w-[70vw] appflowy-scroll-container transform relative w-[1188px] flex flex-col h-[80vh] appflowy-scroller',
-          isCommentPanelOpen && 'mr-[352px]'
+          isCommentPanelOpen && 'mr-[352px] rtl:ml-[352px] rtl:mr-0'
         ),
       }}
     >

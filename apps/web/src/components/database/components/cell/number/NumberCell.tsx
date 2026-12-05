@@ -7,6 +7,8 @@ import { YjsDatabaseKey } from '@/application/types';
 import { useFieldTypeOption } from '@/components/database/components/cell/Cell.hooks';
 import NumberCellEditing from '@/components/database/components/cell/number/NumberCellEditing';
 import { cn } from '@/lib/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { localizeNumberDigits } from '@/utils/persian-number';
 
 export function NumberCell({
   cell,
@@ -20,14 +22,15 @@ export function NumberCell({
   wrap,
 }: CellProps<NumberCellType>) {
   const typeOption = useFieldTypeOption(fieldId);
+  const locale = useAppLocale();
 
   const format = typeOption ? (Number(typeOption.get(YjsDatabaseKey.format)) as NumberFormat) : NumberFormat.Num;
 
   const value = useMemo(() => {
     if (!cell) return '';
 
-    return EnhancedBigStats.parse(cell.data, format) || '';
-  }, [cell, format]);
+    return localizeNumberDigits(EnhancedBigStats.parse(cell.data, format) || '', locale);
+  }, [cell, format, locale]);
 
   const focusToEnd = useCallback((el: HTMLTextAreaElement) => {
     if (el) {

@@ -98,12 +98,15 @@ function PageIcon({
   }, [emoji]);
 
   useEffect(() => {
+    let stale = false;
+
     if (view.icon && view.icon.ty === ViewIconType.Icon && view.icon.value) {
       try {
         const json = JSON.parse(view.icon.value);
         const id = `${json.groupName}/${json.iconName}`;
 
         void getIcon(id).then((item) => {
+          if (stale) return;
           setIconContent(
             item?.content
               .replaceAll('black', json.color ? renderColor(json.color) : 'currentColor')
@@ -116,6 +119,8 @@ function PageIcon({
     } else {
       setIconContent(undefined);
     }
+
+    return () => { stale = true; };
   }, [view.icon]);
 
   const icon = useMemo(() => {

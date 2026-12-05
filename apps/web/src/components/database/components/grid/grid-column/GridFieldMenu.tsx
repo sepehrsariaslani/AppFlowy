@@ -137,7 +137,7 @@ function GridFieldMenu({
         label: t('grid.field.insertLeft'),
         icon: <LeftIcon />,
         onSelect: () => {
-          const id = onAddPropertyLeft(fieldId);
+          const id = onAddPropertyLeft(fieldId, t('grid.field.textFieldName'));
 
           setActivePropertyId(id, rowKey);
         },
@@ -147,7 +147,7 @@ function GridFieldMenu({
         label: t('grid.field.insertRight'),
         icon: <RightIcon />,
         onSelect: () => {
-          const id = onAddPropertyRight(fieldId);
+          const id = onAddPropertyRight(fieldId, t('grid.field.textFieldName'));
 
           setActivePropertyId(id, rowKey);
         },

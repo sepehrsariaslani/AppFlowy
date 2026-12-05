@@ -681,6 +681,7 @@
     "createdByField": "Automatically records who created the item. This value is read-only",
     "lastEditedByField": "Automatically records who edited the item last. This value is read-only",
     "timeField": "Add a time value. Useful for tracking duration or specific times",
+    "rollupField": "Aggregate values from related rows",
     "formulaField": "Compute a value from other properties with a formula"
   },
   "sideBar": {
@@ -2154,6 +2155,7 @@
       "copiedCreatedAt": "Created at copied to clipboard",
       "copiedUpdatedAt": "Last modified copied to clipboard",
       "copiedDate": "Date copied to clipboard",
+      "rollupFieldName": "Rollup",
       "formulaFieldName": "Formula"
     },
     "rowPage": {

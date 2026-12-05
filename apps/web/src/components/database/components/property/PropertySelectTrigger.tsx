@@ -6,7 +6,7 @@ import { useSwitchPropertyType } from '@/application/database-yjs/dispatch';
 import { YjsDatabaseKey } from '@/application/types';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { FieldTypeIcon } from '@/components/database/components/field';
-import FieldLabel from '@/components/database/components/field/FieldLabel';
+import FieldLabel, { getFieldTypeName } from '@/components/database/components/field/FieldLabel';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -72,7 +72,7 @@ export function PropertySelectTrigger({
     if (!aiEnabled && isAIFieldType(property)) return false;
 
     try {
-      await switchType(fieldId, property);
+      await switchType(fieldId, property, { previous: getFieldTypeName(type, t), next: getFieldTypeName(property, t) });
       return true;
     } catch (error) {
       Log.warn('[PropertySelectTrigger] Failed to switch field type', { fieldId, property, error });

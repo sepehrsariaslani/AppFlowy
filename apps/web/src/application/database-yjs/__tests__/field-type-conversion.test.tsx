@@ -715,3 +715,29 @@ describe('round-trip A -> B -> A preserves cell data (desktop parity)', () => {
     expect(cellOf().get(YjsDatabaseKey.source_field_type)).toBeUndefined();
   });
 });
+
+test('localized default property names change with the field type without renaming custom names', async () => {
+  const { databaseDoc, switchType } = setup();
+  const field = getField(databaseDoc);
+
+  act(() => {
+    field.set(YjsDatabaseKey.name, 'چندانتخابی');
+    field.set(YjsDatabaseKey.created_at, '123');
+    field.set(YjsDatabaseKey.last_modified, '123');
+  });
+  await act(async () => { await switchType(fieldId, FieldType.RichText, { previous: 'چندانتخابی', next: 'متن' }); });
+  expect(field.get(YjsDatabaseKey.name)).toBe('متن');
+});
+
+test('changing field type preserves a user-defined Persian property name', async () => {
+  const { databaseDoc, switchType } = setup();
+  const field = getField(databaseDoc);
+
+  act(() => {
+    field.set(YjsDatabaseKey.name, 'بودجه پروژه');
+    field.set(YjsDatabaseKey.created_at, '123');
+    field.set(YjsDatabaseKey.last_modified, '123');
+  });
+  await act(async () => { await switchType(fieldId, FieldType.RichText, { previous: 'چندانتخابی', next: 'متن' }); });
+  expect(field.get(YjsDatabaseKey.name)).toBe('بودجه پروژه');
+});

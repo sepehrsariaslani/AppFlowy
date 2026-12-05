@@ -1909,7 +1909,7 @@ export function useNewPropertyDispatch() {
   const sharedRoot = useSharedRoot();
 
   return useCallback(
-    (fieldType: FieldType) => {
+    (fieldType: FieldType, fieldName?: string) => {
       const fieldId = nanoid(6);
 
       executeOperationWithAllViews(
@@ -1924,7 +1924,7 @@ export function useNewPropertyDispatch() {
             throw new Error(`Field not found`);
           }
 
-          const field: YDatabaseField = createField(fieldType, fieldId);
+          const field: YDatabaseField = createField(fieldType, fieldId, fieldName);
 
           fields.set(fieldId, field);
           const setting = new Y.Map() as YDatabaseFieldSetting;
@@ -1960,7 +1960,7 @@ export function useAddPropertyLeftDispatch() {
   const sharedRoot = useSharedRoot();
 
   return useCallback(
-    (fieldId: string) => {
+    (fieldId: string, fieldName?: string) => {
       const newId = nanoid(6);
 
       executeOperationWithAllViews(
@@ -1975,7 +1975,7 @@ export function useAddPropertyLeftDispatch() {
             throw new Error(`Field not found`);
           }
 
-          const field: YDatabaseField = createField(FieldType.RichText, newId);
+          const field: YDatabaseField = createField(FieldType.RichText, newId, fieldName);
 
           fields.set(newId, field);
           const setting = new Y.Map() as YDatabaseFieldSetting;
@@ -2007,7 +2007,7 @@ export function useAddPropertyRightDispatch() {
   const sharedRoot = useSharedRoot();
 
   return useCallback(
-    (fieldId: string) => {
+    (fieldId: string, fieldName?: string) => {
       const newId = nanoid(6);
 
       executeOperationWithAllViews(
@@ -2022,7 +2022,7 @@ export function useAddPropertyRightDispatch() {
             throw new Error(`Field not found`);
           }
 
-          const field: YDatabaseField = createField(FieldType.RichText, newId);
+          const field: YDatabaseField = createField(FieldType.RichText, newId, fieldName);
 
           fields.set(newId, field);
           const setting = new Y.Map() as YDatabaseFieldSetting;
@@ -3433,7 +3433,7 @@ export function useSwitchPropertyType() {
     useDatabaseContext();
 
   return useCallback(
-    (fieldId: string, fieldType: FieldType) => {
+    (fieldId: string, fieldType: FieldType, labels?: { previous: string; next: string }) => {
       if (!rowMap) {
         throw new Error(`Row docs not found`);
       }
@@ -3703,8 +3703,8 @@ export function useSwitchPropertyType() {
                 createdAt !== undefined && lastModified !== undefined && String(createdAt) === String(lastModified);
 
               // Only auto-rename for untouched default fields (desktop parity).
-              if (isNewField && (!currentName || currentName === oldDefaultName)) {
-                field.set(YjsDatabaseKey.name, getFieldName(fieldType));
+              if (isNewField && (!currentName || currentName === oldDefaultName || (labels && currentName === labels.previous))) {
+                field.set(YjsDatabaseKey.name, labels?.next || getFieldName(fieldType));
               }
 
               field.set(YjsDatabaseKey.last_modified, String(dayjs().unix()));

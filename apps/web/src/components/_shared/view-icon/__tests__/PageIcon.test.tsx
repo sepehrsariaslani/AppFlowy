@@ -5,6 +5,12 @@ import PageIcon from '@/components/_shared/view-icon/PageIcon';
 
 const mockGetImageUrl = jest.fn<Promise<string>, [string | undefined]>();
 const mockRevokeBlobUrl = jest.fn<void, [string]>();
+const mockGetIcon = jest.fn();
+
+jest.mock('@/utils/emoji', () => ({
+  ...jest.requireActual('@/utils/emoji'),
+  getIcon: (...args: unknown[]) => mockGetIcon(...args),
+}));
 
 jest.mock('@/utils/authenticated-image', () => ({
   getImageUrl: (url: string | undefined) => mockGetImageUrl(url),
@@ -123,4 +129,23 @@ describe('PageIcon', () => {
       expect(mockRevokeBlobUrl).not.toHaveBeenCalled();
     });
   });
+});
+
+
+it('keeps the most recently selected icon color when older icon loading finishes late', async () => {
+  let resolveFirst!: (value: { content: string }) => void;
+  let resolveSecond!: (value: { content: string }) => void;
+
+  mockGetIcon.mockReset().mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+  const icon = (color: string) => ({ layout: ViewLayout.Document, icon: { ty: ViewIconType.Icon, value: JSON.stringify({ groupName: 'group', iconName: 'star', color }) } });
+  const { container, rerender } = render(<PageIcon view={icon('0xFFFF0000')} />);
+
+  rerender(<PageIcon view={icon('0xFF0000FF')} />);
+  await act(async () => { resolveSecond({ content: '<svg><path fill="black" d="M0 0" /></svg>' }); });
+  const selectedColor = container.querySelector('path')?.getAttribute('fill');
+
+  expect(selectedColor).toBeTruthy();
+  await act(async () => { resolveFirst({ content: '<svg><path fill="black" d="M0 0" /></svg>' }); });
+  expect(container.querySelector('path')?.getAttribute('fill')).toBe(selectedColor);
 });
