@@ -1,5 +1,4 @@
-import 'package:appflowy/plugins/database/grid/presentation/map_tile_provider_stub.dart'
-    as platform;
+import 'package:appflowy/plugins/database/grid/presentation/map_tile_transport_adapter.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,7 +7,7 @@ void main() {
   test('the fallback transport satisfies the actual NetworkTileProvider contract',
       () async {
     final transport = _TileTransport();
-    final client = platform.createOsmTileClient(transport: transport);
+    final client = MapTileTransportAdapter(transport);
     final provider = NetworkTileProvider(httpClient: client);
     addTearDown(() {
       if (!transport.closed) client.close();

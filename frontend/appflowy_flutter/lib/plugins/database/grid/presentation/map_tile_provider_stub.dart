@@ -1,23 +1,9 @@
 import 'package:appflowy/shared/appflowy_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
-http.BaseClient createOsmTileClient({http.Client? transport}) =>
-    _TileTransportAdapter(transport ?? http.Client());
+import 'map_tile_transport_adapter.dart';
 
-/// The conditional factory must return the BaseClient expected by flutter_map.
-/// Keep the browser transport, headers, response stream, and close behavior.
-class _TileTransportAdapter extends http.BaseClient {
-  _TileTransportAdapter(this._transport);
-
-  final http.Client _transport;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      _transport.send(request);
-
-  @override
-  void close() => _transport.close();
-}
+http.BaseClient createOsmTileClient() => MapTileTransportAdapter(http.Client());
 
 ICache createOsmTileCache() => _BrowserTileCache();
 
