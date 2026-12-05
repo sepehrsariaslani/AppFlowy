@@ -12,6 +12,7 @@ import {
 } from '@/application/database-yjs';
 import { RowCoverType } from '@/application/types';
 import ImageRender from '@/components/_shared/image-render/ImageRender';
+import { BoardBulkCardCheckbox } from '@/components/database/board/BoardBulkSelection';
 import { useBoardActions, useBoardSelection } from '@/components/database/board/BoardProvider';
 import CardToolbar from '@/components/database/components/board/card/CardToolbar';
 import CardField from '@/components/database/components/field/CardField';
@@ -183,6 +184,7 @@ const CardBody = forwardRef<HTMLDivElement, CardProps & { fields: CardFieldInfo[
           className
         )}
       >
+        <BoardBulkCardCheckbox rowId={rowId} />
         {cover && <div className={'h-[100px] w-full bg-cover bg-center'}>{renderCoverImage(cover)}</div>}
         <div className={'flex flex-col gap-2 truncate px-3 py-2'}>
           {showFields.map((field, index) => {

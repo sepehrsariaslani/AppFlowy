@@ -1,7 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { useRowsByGroup } from '@/application/database-yjs';
 import { Group } from '@/components/database/components/board/group/Group';
+
+let mockWritable = false;
+let mockActiveView = 'board-a';
+let mockVisibleCards: string[] = [];
 
 let mockSearchQuery = '';
 let mockSorts: { id: string }[] = [];
@@ -10,7 +14,11 @@ const mockUseColumnsDrag = jest.fn();
 jest.mock('@/application/database-yjs', () => ({
   PADDING_END: 100,
   useBoardLayoutSettings: () => ({ groupCalculation: undefined, showColorColumns: false }),
-  useDatabaseContext: () => ({ navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0 }),
+  useDatabaseContext: () => ({
+    activeViewId: mockActiveView, canWrite: mockWritable, navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0,
+  }),
+  usePrimaryFieldId: () => 'title',
+  useCellSelector: ({ rowId }: { rowId: string }) => ({ data: rowId }),
   useDatabaseSearchQuery: () => mockSearchQuery,
   useFieldSelector: () => ({ field: undefined, clock: 0 }),
   useReadOnly: () => false,
@@ -37,6 +45,7 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
 }));
 jest.mock('@/components/database/board/BoardProvider', () => ({
   useBoardActions: () => ({ setEditingCardId: jest.fn(), setSelectedCardIds: jest.fn() }),
+  useBoardSelection: () => ({}),
 }));
 jest.mock('@/components/database/components/board/drag-and-drop/useColumnsDrag', () => ({
   useColumnsDrag: (...args: unknown[]) => {
@@ -46,10 +55,20 @@ jest.mock('@/components/database/components/board/drag-and-drop/useColumnsDrag',
 }));
 jest.mock('@/components/database/components/board/group/Columns', () => {
   const React = jest.requireActual('react') as typeof import('react');
+  const { DatabaseContext } = jest.requireActual('@/application/database-yjs/context') as
+    typeof import('@/application/database-yjs/context');
+  const { BoardBulkCardCheckbox } = jest.requireActual('@/components/database/board/BoardBulkSelection') as
+    typeof import('@/components/database/board/BoardBulkSelection');
 
   return {
     __esModule: true,
-    default: React.forwardRef<HTMLDivElement>(() => <div data-testid='board-columns'>Hydrated board</div>),
+    default: React.forwardRef<HTMLDivElement>(() => {
+      const context = React.useContext(DatabaseContext);
+
+      return <div data-testid='board-columns' data-read-only={String(context?.readOnly)}>Hydrated board
+        {mockVisibleCards.map((row, index) => <BoardBulkCardCheckbox key={index} rowId={row} />)}
+      </div>;
+    }),
   };
 });
 jest.mock('@/components/database/components/board/group/GroupStickyHeader', () => {
@@ -80,6 +99,10 @@ jest.mock('@/components/database/components/sticky-overlay/DatabaseStickyTopOver
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+jest.mock('@/components/database/grid/GridBulkFields', () => ({
+  GridBulkFields: ({ ids }: { ids: () => string[] }) => <output data-testid='board-selected-rows'>{ids().join(',')}</output>,
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -101,6 +124,9 @@ describe('Board group loading state', () => {
     mockUseColumnsDrag.mockReset();
     mockSearchQuery = '';
     mockSorts = [];
+    mockWritable = false;
+    mockActiveView = 'board-a';
+    mockVisibleCards = [];
   });
 
   it('keeps the Kanban skeleton through group metadata and first row hydration', () => {
@@ -175,4 +201,54 @@ describe('Board group loading state', () => {
       true
     );
   });
+});
+
+it('edits only selected cards in rendered columns, deduplicates placements, and resets on view change', () => {
+  mockWritable = true;
+  mockVisibleCards = ['task', 'task', 'other', 'hidden'];
+  const task = { id: 'task', height: 36 };
+  const other = { id: 'other', height: 36 };
+  const hidden = { id: 'hidden', height: 36 };
+  const columns = ['todo', 'doing'].map((id) => ({ id, name: id, visible: true })) as ReturnType<typeof useRowsByGroup>['columns'];
+  mockUseRowsByGroup.mockReturnValue({
+    ...loadingResult, groupRowsReady: true, columns,
+    groupResult: new Map([['todo', [task, other]], ['doing', [task]], ['hidden', [hidden]]]),
+  });
+
+  const { rerender, unmount } = render(<Group groupId='status-group-id' />);
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
+    expect(screen.getByTestId('board-columns').getAttribute('data-read-only')).toBe('true');
+    const [first, second] = screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'task' });
+
+    expect(screen.queryByRole('checkbox', { name: 'hidden' })).toBeNull();
+    fireEvent.click(first);
+    expect(second.checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'other' }));
+    expect(screen.getByTestId('board-selected-rows').textContent).toBe('task,other');
+
+    mockUseRowsByGroup.mockReturnValue({
+      ...loadingResult, columns, groupRowsReady: true, groupResult: new Map([['todo', [other]], ['hidden', [task]]]),
+    });
+    rerender(<Group groupId='status-group-id' />);
+    expect(screen.getByTestId('board-selected-rows').textContent).toBe('other');
+
+    mockActiveView = 'board-b';
+    rerender(<Group groupId='status-group-id' />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByTestId('board-selected-rows')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'other' }));
+    mockWritable = false;
+    rerender(<Group groupId='status-group-id' />);
+    expect(screen.queryByTestId('board-bulk-toolbar')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  } finally {
+    unmount();
+    mockWritable = false;
+    mockActiveView = 'board-a';
+    mockVisibleCards = [];
+    mockUseRowsByGroup.mockReset();
+  }
 });

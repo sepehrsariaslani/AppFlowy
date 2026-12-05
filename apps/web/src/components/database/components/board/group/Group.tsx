@@ -1,4 +1,4 @@
-import { type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   GroupColumn,
@@ -11,10 +11,12 @@ import {
   useRowsByGroup,
   useSortsSelector,
 } from '@/application/database-yjs';
-import { RowId, YDoc } from '@/application/types';
+import { DatabaseContext } from '@/application/database-yjs/context';
+import { RowId, UIVariant, YDoc } from '@/application/types';
 import { registerSharedAutoScroll } from '@/components/_shared/reorder/sharedAutoScroll';
 import KanbanSkeleton from '@/components/_shared/skeleton/KanbanSkeleton';
-import { useBoardActions } from '@/components/database/board/BoardProvider';
+import { BoardBulkSelectionContext, visibleBoardBulkRows } from '@/components/database/board/BoardBulkSelection';
+import { useBoardActions, useBoardSelection } from '@/components/database/board/BoardProvider';
 import { useBoardGroupCalculations } from '@/components/database/board/useBoardGroupCalculations';
 import { BoardDragContext } from '@/components/database/components/board/drag-and-drop/board-context';
 import { useColumnsDrag } from '@/components/database/components/board/drag-and-drop/useColumnsDrag';
@@ -30,6 +32,7 @@ import { DeleteRowConfirm } from '@/components/database/components/database-row/
 import DatabaseStickyBottomOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyBottomOverlay';
 import DatabaseStickyHorizontalScrollbar from '@/components/database/components/sticky-overlay/DatabaseStickyHorizontalScrollbar';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
+import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
 import { getScrollParent } from '@/components/global-comment/utils';
 import { TooltipGroupProvider } from '@/components/ui/tooltip';
 
@@ -88,7 +91,40 @@ interface HydratedGroupProps extends GroupProps {
   groupRowsReady: boolean;
 }
 
-const HydratedGroup = ({ groupId, columns, groupResult, groupingRows, fieldId, groupRowsReady }: HydratedGroupProps) => {
+function HydratedGroup(props: HydratedGroupProps) {
+  const context = useDatabaseContext();
+  const readOnly = useReadOnly();
+  const { activeViewId, canWrite, databaseDoc, dataSource, isDashboardWidget, isDocumentBlock,
+    templateEditingRowId, variant } = context;
+  const { editingCardId, creatingColumnId, pendingColumnId } = useBoardSelection();
+  const { columns, groupResult, groupId, fieldId } = props;
+  const rowIds = useMemo(() => visibleBoardBulkRows(columns, groupResult), [columns, groupResult]);
+  const scope = useMemo(() => ({ activeViewId, databaseDoc, groupId, fieldId }), [activeViewId, databaseDoc, groupId, fieldId]);
+  const canSelect = Boolean(activeViewId) && canWrite === true && !readOnly && !isDocumentBlock && !isDashboardWidget &&
+    !templateEditingRowId && variant !== UIVariant.Publish && dataSource?.type !== 'history';
+  const mode = useDatabaseBulkSelection({ canSelect, rowIds, scope });
+  const bulkContext = useMemo(() => mode.active ? { selection: mode.selection, busy: mode.busy, rowIds } : null,
+    [mode.active, mode.selection, mode.busy, rowIds]);
+  // Freeze card mutations, ordinary navigation and drag handling within the board
+  // only; the toolbar remains inside the original view's writable context.
+  const canvasContext = useMemo(() => mode.active
+    ? { ...context, readOnly: true, canWrite: false, navigateToRow: undefined } : context,
+  [context, mode.active]);
+
+  return (
+    <>
+      <DatabaseBulkToolbar canSelect={canSelect} mode={mode} testId='board-bulk-toolbar'
+        startDisabled={!rowIds.size || Boolean(editingCardId || creatingColumnId || pendingColumnId)} />
+      <DatabaseContext.Provider value={canvasContext}>
+        <BoardBulkSelectionContext.Provider value={bulkContext}>
+          <HydratedGroupContent {...props} />
+        </BoardBulkSelectionContext.Provider>
+      </DatabaseContext.Provider>
+    </>
+  );
+}
+
+const HydratedGroupContent = memo(function HydratedGroupContent({ groupId, columns, groupResult, groupingRows, fieldId, groupRowsReady }: HydratedGroupProps) {
   const context = useDatabaseContext();
   // Sorts order the cards inside each column (WP09 §1.4), so drag places by the sort.
   const sorted = useSortsSelector().length > 0;
@@ -343,6 +379,6 @@ const HydratedGroup = ({ groupId, columns, groupResult, groupingRows, fieldId, g
       </BoardColumnCalculationsContext.Provider>
     </BoardColumnDisplayContext.Provider>
   );
-};
+});
 
 export default Group;
