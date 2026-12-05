@@ -9,12 +9,13 @@ import { createDatabaseHistoryGroup } from '@/application/database-yjs/history';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 import { parseGridBulkNumber } from './grid-bulk-number';
+import { parseGridBulkUrl } from './grid-bulk-url';
 
 export function GridBulkFields({ ids, disabled, onBusyChange }: { ids: () => string[]; disabled: boolean; onBusyChange: (busy: boolean) => void }) {
   const fields = useFieldsSelector();
 
   return <>{fields.map((field) => {
-    if (field.isPrimary || ![FieldType.SingleSelect, FieldType.MultiSelect, FieldType.Checkbox, FieldType.Number].includes(field.fieldType)) return null;
+    if (field.isPrimary || ![FieldType.SingleSelect, FieldType.MultiSelect, FieldType.Checkbox, FieldType.Number, FieldType.URL].includes(field.fieldType)) return null;
     return <BulkField key={field.fieldId} fieldId={field.fieldId} name={field.fieldName || ''} type={field.fieldType} ids={ids} disabled={disabled} onBusyChange={onBusyChange} />;
   })}</>;
 }
@@ -22,6 +23,8 @@ export function GridBulkFields({ ids, disabled, onBusyChange }: { ids: () => str
 function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { fieldId: string; name: string; type: FieldType; ids: () => string[]; disabled: boolean; onBusyChange: (busy: boolean) => void }) {
   const { t } = useTranslation();
   const isNumber = type === FieldType.Number;
+  const isUrl = type === FieldType.URL;
+  const parseValue = isNumber ? parseGridBulkNumber : isUrl ? parseGridBulkUrl : undefined;
   const options = useSelectFieldOptions(type === FieldType.SingleSelect || type === FieldType.MultiSelect ? fieldId : '');
   const database = useDatabase();
   const { activeViewId, canWrite, dataSource, databaseDoc } = useDatabaseContext();
@@ -30,8 +33,8 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
   const current = useRef({ activeViewId, databaseDoc, sourceId, readOnly, ids });
   current.current = { activeViewId, databaseDoc, sourceId, readOnly, ids };
   const multi = type === FieldType.MultiSelect;
-  const [numberInput, setNumberInput] = useState('');
-  const numericValue = isNumber ? parseGridBulkNumber(numberInput) : null;
+  const [scalarInput, setScalarInput] = useState('');
+  const scalarValue = parseValue?.(scalarInput) ?? null;
   const [operation, setOperation] = useState<'replace' | 'add' | 'remove'>('replace');
   const [selectedOptions, setSelectedOptions] = useState<ReadonlySet<string>>(() => new Set());
   const update = useUpdateAnyCellDispatch();
@@ -54,7 +57,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
     const optionIds = typeof input === 'string' ? (input ? [input] : []) : input;
     if (patch && (!multi || !optionIds.length)) return;
     const value = optionIds.join(',');
-    if (isNumber && value !== '' && parseGridBulkNumber(value) === null) return;
+    if (parseValue && value !== '' && parseValue(value) === null) return;
     const shouldWrite = () => {
       const updated = current.current;
       const field = database?.get(YjsDatabaseKey.fields)?.get(fieldId);
@@ -66,7 +69,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
 
       if (latestIds.length !== expectedIds.size || latestIds.some((id) => !expectedIds.has(id))) return false;
       if (type === FieldType.Checkbox) return value === 'Yes' || value === 'No';
-      if (isNumber) return true;
+      if (parseValue) return true;
 
       const options = parseSelectOptionTypeOptions(field).options;
 
@@ -101,7 +104,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
       setOpen(false);
       setSelectedOptions(new Set());
       setOperation('replace');
-      setNumberInput('');
+      setScalarInput('');
     }
 
     if (failed) toast.error(t('grid.rowSelection.updateFailed', { count: failed }));
@@ -114,34 +117,34 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
       if (!value) {
         setSelectedOptions(new Set());
         setOperation('replace');
-        setNumberInput('');
+        setScalarInput('');
       }
     }}>
       <PopoverTrigger asChild><button type='button' disabled={disabled || busy || readOnly} className='shrink-0 rounded px-2 py-1 text-text-primary hover:bg-fill-content-hover disabled:opacity-50'>{name}</button></PopoverTrigger>
       <PopoverContent className='w-56 p-1' align='start'>
         <div className='px-2 py-1 text-xs text-text-secondary'>{t('grid.rowSelection.setProperty')}</div>
-        {isNumber ? (
+        {parseValue ? (
           <>
             <label className='flex flex-col gap-1 px-2 py-1 text-xs text-text-secondary'>
-              {t('grid.rowSelection.numberValue')}
+              {t(isNumber ? 'grid.rowSelection.numberValue' : 'grid.rowSelection.urlValue')}
               <input
-                aria-invalid={Boolean(numberInput.trim() && numericValue === null)}
+                aria-invalid={Boolean(scalarInput.trim() && scalarValue === null)}
                 className='rounded border border-border-primary bg-surface-primary p-1 text-text-primary'
                 dir='ltr'
                 disabled={busy}
-                inputMode='decimal'
-                onChange={(event) => setNumberInput(event.currentTarget.value)}
+                inputMode={isNumber ? 'decimal' : 'url'}
+                onChange={(event) => setScalarInput(event.currentTarget.value)}
                 type='text'
-                value={numberInput}
+                value={scalarInput}
               />
             </label>
-            {numberInput.trim() && numericValue === null ? (
-              <p className='px-2 text-xs text-text-error' role='status'>{t('grid.rowSelection.invalidNumber')}</p>
+            {scalarInput.trim() && scalarValue === null ? (
+              <p className='px-2 text-xs text-text-error' role='status'>{t(isNumber ? 'grid.rowSelection.invalidNumber' : 'grid.rowSelection.invalidUrl')}</p>
             ) : null}
             <button
               className='block w-full rounded px-2 py-1 text-start text-sm hover:bg-fill-content-hover disabled:opacity-50'
-              disabled={busy || numericValue === null}
-              onClick={() => { if (numericValue !== null) void apply(numericValue); }}
+              disabled={busy || scalarValue === null}
+              onClick={() => { if (scalarValue !== null) void apply(scalarValue); }}
               type='button'
             >
               {t('button.apply')}
