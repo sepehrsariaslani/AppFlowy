@@ -7,10 +7,12 @@ import { DatabaseTabItem } from '@/components/database/components/tabs/DatabaseT
 import { desktopViewAppearanceKey, mobileViewAppearanceKey } from '../mobile-view-appearance';
 import { Tabs, TabsList } from '@/components/ui/tabs';
 
+let mockSuppressClick = false;
+
 jest.mock('@/components/_shared/reorder/useReorderableItem', () => ({
   useReorderableItem: () => ({
     dragState: { type: 'idle' },
-    shouldSuppressClick: () => false,
+    shouldSuppressClick: () => mockSuppressClick,
   }),
 }));
 
@@ -327,5 +329,58 @@ describe('personal desktop tab appearance', () => {
     expect(screen.getByRole('tab', { name: 'کارهای من' }).textContent).not.toContain('کارهای من');
     persisted.rerender(<Harness account='other' />);
     expect(screen.getByRole('tab', { name: 'کارهای من' }).textContent).toContain('کارهای من');
+  });
+});
+
+describe('primary click on an active desktop view', () => {
+  afterEach(() => { mockSuppressClick = false; });
+
+  it('switches before opening and never opens after a drag or modified click', async () => {
+    const doc = new Y.Doc();
+    const first = doc.getMap('first') as YDatabaseView;
+    const second = doc.getMap('second') as YDatabaseView;
+    first.set(YjsDatabaseKey.name, 'جدول');
+    second.set(YjsDatabaseKey.name, 'برد');
+
+    function Harness() {
+      const [active, setActive] = useState('first');
+      const [menu, setMenu] = useState<string | null>(null);
+      return (
+        <Tabs value={active} onValueChange={setActive} dir='rtl'>
+          <TabsList>
+            {([['first', first], ['second', second]] as const).map(([id, view]) => (
+              <DatabaseTabItem key={id} viewId={id} view={view} databasePageId='database'
+                menuViewId={menu} onSetMenuViewId={setMenu} readOnly={false}
+                onOpenDeleteModal={jest.fn()} onOpenRenameModal={jest.fn()} setTabRef={jest.fn()}
+                visibleViewIds={['first', 'second']}
+                appearanceKey={desktopViewAppearanceKey('scoped-test', id)}
+              />
+            ))}
+          </TabsList>
+        </Tabs>
+      );
+    }
+
+    render(<Harness />);
+    const board = screen.getByRole('tab', { name: 'برد' });
+    fireEvent.mouseDown(board, { button: 0 });
+    expect(board.getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(board, { detail: 1 });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.mouseDown(board, { button: 0, ctrlKey: true });
+    fireEvent.click(board, { detail: 1, ctrlKey: true });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.mouseDown(board, { button: 0 });
+    mockSuppressClick = true;
+    fireEvent.click(board, { detail: 1 });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    mockSuppressClick = false;
+    fireEvent.mouseDown(board, { button: 0 });
+    fireEvent.click(board, { detail: 1 });
+    expect(await screen.findByRole('menuitem', { name: 'button.rename' })).toBeTruthy();
+    expect(board.getAttribute('aria-expanded')).toBe('true');
   });
 });

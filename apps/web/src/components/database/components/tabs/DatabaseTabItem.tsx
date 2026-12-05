@@ -68,6 +68,7 @@ export const DatabaseTabItem = memo(
     const { mode, setMode } = useTabAppearance(appearanceKey);
     const canOpenMenu = !readOnly || Boolean(appearanceKey);
     const tabRef = useRef<HTMLElement | null>(null);
+    const activeClickScope = useRef<string>();
     const subscribeToView = useCallback(
       (onStoreChange: () => void) => {
         view.observe(onStoreChange);
@@ -150,6 +151,9 @@ export const DatabaseTabItem = memo(
         data-testid={`view-tab-${viewId}`}
         data-parity-id='dash-view-tab'
         aria-label={mode === 'icon' ? name : undefined}
+        aria-haspopup={canOpenMenu ? 'menu' : undefined}
+        aria-expanded={canOpenMenu ? menuViewId === viewId : undefined}
+        aria-keyshortcuts={canOpenMenu ? 'Shift+F10' : undefined}
         title={mode === 'icon' ? name : undefined}
         className={cn(mode === 'icon' ? 'min-w-9' : 'min-w-[80px] max-w-[360px]',
           dragState.type === 'dragging' && 'opacity-40')}
@@ -161,12 +165,32 @@ export const DatabaseTabItem = memo(
           onSetMenuViewId(viewId);
         }}
         ref={setRefs}
+        onMouseDownCapture={(event) => {
+          // Radix selects tabs on mouse-down. Remember which tab was already
+          // active before that selection, so a switch can't also open a menu.
+          activeClickScope.current = event.target instanceof Node && event.currentTarget.contains(event.target) &&
+            event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+            event.currentTarget.getAttribute('aria-selected') === 'true' ? appearanceKey : undefined;
+        }}
+        onPointerCancel={() => { activeClickScope.current = undefined; }}
         onClickCapture={(e) => {
+          // Portaled menu items can bubble through the React tree, but aren't tab clicks.
+          if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+          const originalScope = activeClickScope.current;
+
+          activeClickScope.current = undefined;
           // Swallow the click that fires right after a drag so the dragged tab
           // isn't (re-)selected on drop.
           if (shouldSuppressClick()) {
             e.preventDefault();
             e.stopPropagation();
+            return;
+          }
+
+          if (originalScope && originalScope === appearanceKey && e.detail > 0 &&
+              e.currentTarget.getAttribute('aria-selected') === 'true' && !e.ctrlKey && !e.metaKey &&
+              !e.shiftKey && !e.altKey && menuViewId !== viewId) {
+            onSetMenuViewId(viewId);
           }
         }}
       >
