@@ -31,7 +31,11 @@ CTAs show a product overview instead when it is absent, invalid, or one of
 the inherited AppFlowy hosts. This does not configure a payment provider or
 change the upstream links still used by legacy pages.
 
-### Cloud pricing
+### Hambaft plans and upstream Cloud pricing
+
+Hambaft’s Persian `/plans` page does not announce prices or enable checkout. It is
+linked from the Hambaft header, footer and homepage. The separate legacy `/pricing`
+page labels its plans as upstream AppFlowy, not Hambaft.
 
 `/pricing` reads Cloud Pro prices on the server from the public
 `https://beta.appflowy.cloud/billing/api/v1/pricing` catalog. Set the server-only

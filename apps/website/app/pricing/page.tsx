@@ -140,6 +140,9 @@ async function PricingPage() {
       <PricingStateProvider cloudProPricing={cloudProPricing}>
         {/* Opaque so the global body gradient in globals.scss does not show through. */}
         <div className='pricing-page bg-white pt-[72px]'>
+          <p lang='en' dir='ltr' className='mx-auto mb-2 px-4 text-center text-sm text-text-secondary'>
+            These are upstream AppFlowy plans, not Hambaft plans.
+          </p>
           <PricingHeroContainer>
             <h1 className='pricing-hero-title mx-auto mb-0 flex h-[72px] flex-col items-center justify-center sm:h-[136px]'>
               <span className='w-full font-inter text-[28px] font-bold leading-9 tracking-[-0.03em] text-[#140F28] sm:hidden'>

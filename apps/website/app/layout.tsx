@@ -118,18 +118,11 @@ function generateListSchema() {
     url: site_url,
     applicationCategory: 'ProductivityApplication',
     operatingSystem: ['Windows', 'macOS', 'Linux', 'iOS', 'Android'],
-    isAccessibleForFree: true,
     license: 'https://github.com/AppFlowy-IO/AppFlowy/blob/main/LICENSE',
     creator: {
       '@type': 'Organization',
       name: 'AppFlowy',
       url: site_url,
-    },
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-      category: 'Free and paid plans available',
     },
     featureList: [
       'Self-hosted deployment',

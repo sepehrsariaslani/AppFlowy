@@ -10,7 +10,7 @@ import PlatformSection from '@/components/product/platform-section';
 import ScrollIcons from '@/components/shared/scroll-icons';
 import React from 'react';
 import type { Metadata } from 'next';
-import { PricingCalculator } from '@/components/product/pricing-calculator';
+import HambaftPricingNotice from '@/components/product/hambaft-pricing-notice';
 import DevInfoSection from '@/components/product/dev-info-section';
 import HambaftCapabilities from '@/components/product/hambaft-capabilities';
 import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
@@ -57,7 +57,7 @@ export default function Page() {
       <HambaftCapabilities />
       <DevInfoSection />
       <PlatformSection />
-      <PricingCalculator />
+      <HambaftPricingNotice />
       <IntegrationsSection />
       <ReviewsSection />
       <TestimonialSection />

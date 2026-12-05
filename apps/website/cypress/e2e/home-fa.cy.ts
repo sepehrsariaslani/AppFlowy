@@ -36,6 +36,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
     cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
+      cy.contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans');
       cy.contains('button', 'دانلود').click();
       cy.get('.drawer-nav-submenu-list').contains('a', workspaceLabel).should('have.attr', 'href', workspaceHref);
       cy.get('button[aria-label="بستن منو"]').click();
@@ -53,6 +54,31 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-start"]').within(() => {
       cy.contains('دیدن قالب‌ها').should('have.attr', 'href', '/templates');
       if (!configuredUrl) cy.contains('لینک مستقیم ورود به هم‌بافت').should('exist');
+    });
+  });
+
+  it('keeps AppFlowy billing separate and explains Hambaft pricing on mobile', () => {
+    cy.viewport(1280, 900);
+    cy.visit('/');
+    cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').contains('button', 'تعرفه‌ها').click();
+    cy.location('pathname').should('eq', '/plans');
+    cy.visit('/');
+    cy.get('.appflowy-footer').contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans');
+    cy.get('[data-testid="hambaft-home-pricing"]').contains('a', 'وضعیت تعرفه‌ها').click();
+    cy.location('pathname').should('eq', '/plans');
+    cy.viewport(390, 844);
+    cy.get('[data-testid="hambaft-plans"]').should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
+    cy.get('[data-testid="hambaft-plans"]').within(() => {
+      cy.contains('تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند').should('be.visible');
+      cy.get('a').should('have.length', 1).and('have.attr', 'href', workspaceHref);
+      cy.get('summary').click();
+      cy.get('details').should('have.attr', 'open');
+      cy.contains('تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است').should('be.visible');
+      cy.get('form').should('not.exist');
+    });
+    cy.title().should('contain', 'تعرفه‌ها و اشتراک هم‌بافت');
+    cy.get('script[type="application/ld+json"]').should(($scripts) => {
+      for (const script of $scripts) expect(script.textContent).not.to.contain('"offers"');
     });
   });
 

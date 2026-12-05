@@ -159,8 +159,8 @@ export const navigation: Item[] = [
     ],
   },
   {
-    name: 'قیمت‌ها',
-    href: '/pricing',
+    name: 'تعرفه‌ها',
+    href: '/plans',
     key: 'pricing',
   },
   {

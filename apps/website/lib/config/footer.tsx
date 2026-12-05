@@ -70,8 +70,8 @@ export const links = [
         badge: 1,
       },
       {
-        name: 'قیمت‌ها',
-        link: '/pricing',
+        name: 'تعرفه‌ها',
+        link: '/plans',
       },
     ],
   },
