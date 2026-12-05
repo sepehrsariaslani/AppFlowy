@@ -8,6 +8,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_provider*.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
   pull_request:
     paths:
@@ -15,6 +17,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_provider*.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
 
 permissions:
@@ -35,8 +39,9 @@ jobs:
           flutter-version: '3.27.4'
           cache: true
       - run: flutter pub get
-      - name: Check desktop and mobile row semantics and settings widgets
+      - name: Check row semantics, settings widgets and map transport
         run: >-
           flutter test
           test/unit_test/row_card_keyboard_activation_test.dart
           test/widget_test/settings_radio_select_test.dart
+          test/unit_test/map_tile_provider_contract_test.dart
