@@ -1,4 +1,5 @@
-import type { Metadata } from 'next';
+import SeoData from '@/components/layout/seo-data';
+import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import Link from 'next/link';
 
 import { hambaftWorkspaceAction } from '@/lib/web-application';
@@ -6,18 +7,14 @@ import { hambaftWorkspaceAction } from '@/lib/web-application';
 const title = 'تعرفه‌ها و اشتراک هم‌بافت | Hambaft';
 const description = 'وضعیت تعرفه‌ها، اشتراک و خرید هم‌بافت را ببینید و با امکانات فضای کار آشنا شوید.';
 
-export const metadata: Metadata = {
-  title,
-  description,
-  openGraph: { type: 'website', locale: 'fa_IR', siteName: 'هم‌بافت', title, description },
-  twitter: { card: 'summary', title, description },
-};
+export const metadata = hambaftPageMetadata('/plans', title, description);
 
 export default function HambaftPlansPage() {
   return (
     <section lang='fa' dir='rtl' aria-labelledby='hambaft-plans-title' data-testid='hambaft-plans'
       className='mx-auto w-full max-w-[960px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
+      <SeoData id='hambaft-page-schema' data={hambaftPageSchema('/plans', title, description)} />
       <div className='rounded-2xl border border-border bg-white p-5 sm:p-9'>
         <h1 id='hambaft-plans-title' className='text-style-h1 font-bold text-text-primary'>تعرفه‌های هم‌بافت</h1>
         <p className='mt-4 max-w-[620px] text-base leading-8 text-text-secondary'>

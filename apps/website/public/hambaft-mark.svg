@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Hambaft</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#211935"/>
+  <path d="M17 18h8v28h-8zm22 0h8v28h-8z" fill="#fff"/>
+  <path d="M25 29h14v6H25z" fill="#d0c4ff"/>
+</svg>

@@ -17,7 +17,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workspace_url: ['', 'https://workspace.example.invalid/app']
+        include:
+          - workspace_url: ''
+            site_origin: ''
+            expected_origin: ''
+          - workspace_url: 'https://workspace.example.invalid/app'
+            site_origin: 'https://hambaft.example.invalid'
+            expected_origin: 'https://hambaft.example.invalid'
+          - workspace_url: ''
+            site_origin: 'https://appflowy.com'
+            expected_origin: ''
     defaults:
       run:
         working-directory: apps/website
@@ -26,6 +35,8 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       NEXT_PUBLIC_WEB_APPLICATION_URL: ${{ matrix.workspace_url }}
       CYPRESS_HAMBAFT_WEB_URL: ${{ matrix.workspace_url }}
+      NEXT_PUBLIC_HAMBAFT_SITE_URL: ${{ matrix.site_origin }}
+      CYPRESS_HAMBAFT_SITE_EXPECTED: ${{ matrix.expected_origin }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

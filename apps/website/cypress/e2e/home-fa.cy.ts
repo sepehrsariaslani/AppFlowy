@@ -88,6 +88,32 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('does not advertise upstream SEO identity on branded routes', () => {
+    const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
+
+    for (const path of ['/', '/plans']) {
+      cy.visit(path);
+      cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
+      cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
+      cy.get('head meta[name="robots"]').should('have.attr', 'content', 'noindex, nofollow');
+      cy.get('head meta[property="og:image"]').should('not.exist');
+      cy.get('#hambaft-page-schema').should(($script) => {
+        const graph = JSON.parse($script.text())['@graph'];
+        const page = graph.find((entry) => entry['@type'] === 'WebPage');
+        expect(page.inLanguage).to.equal('fa');
+        expect(page.url).to.equal(origin ? origin + path : undefined);
+        expect(graph.some((entry) => entry['@type'] === 'Organization')).to.equal(false);
+        expect($script.text()).not.to.contain('appflowy.com');
+      });
+      if (origin) {
+        cy.get('head link[rel="canonical"]').should('have.attr', 'href', origin + path);
+        cy.get('head meta[property="og:url"]').should('have.attr', 'content', origin + path);
+      } else {
+        cy.get('head link[rel="canonical"], head meta[property="og:url"]').should('not.exist');
+      }
+    }
+  });
+
   it('uses a Persian sample and guide instead of upstream endorsements and claims', () => {
     cy.viewport(390, 844);
     cy.visit('/');

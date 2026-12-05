@@ -1,0 +1,76 @@
+import type { Metadata } from 'next';
+
+const upstreamHosts = ['appflowy.com', 'appflowy.io', 'appflowy.cloud'];
+const brandName = 'هم‌بافت';
+const icon = '/hambaft-mark.svg';
+
+export function resolveHambaftSiteOrigin(value?: string): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value.trim());
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+        url.pathname !== '/' || url.search || url.hash || !host.includes('.') ||
+        host === 'localhost' || host.endsWith('.localhost') ||
+        upstreamHosts.some((upstream) => host === upstream || host.endsWith(`.${upstream}`))) {
+      return undefined;
+    }
+    return `https://${host}`;
+  } catch {
+    return undefined;
+  }
+}
+
+export const hambaftSiteOrigin = resolveHambaftSiteOrigin(process.env.NEXT_PUBLIC_HAMBAFT_SITE_URL);
+export const isMarketingPreview =
+  process.env.ENVIRONMENT === 'test' ||
+  process.env.ENVIRONMENT === 'development' ||
+  process.env.VERCEL_ENV === 'preview' ||
+  process.env.NODE_ENV !== 'production';
+
+type HambaftPath = '/' | '/plans';
+
+function hambaftCanonical(path: HambaftPath): string | undefined {
+  return hambaftSiteOrigin ? new URL(path, hambaftSiteOrigin).href : undefined;
+}
+
+export function hambaftPageMetadata(path: HambaftPath, title: string, description: string): Metadata {
+  const canonical = hambaftCanonical(path);
+  const index = Boolean(canonical) && !isMarketingPreview;
+
+  return {
+    title,
+    description,
+    alternates: canonical ? { canonical } : null,
+    robots: { index, follow: index },
+    icons: { icon: [{ url: icon, type: 'image/svg+xml', sizes: 'any' }] },
+    openGraph: { type: 'website', locale: 'fa_IR', siteName: brandName, title, description, url: canonical, images: [] },
+    twitter: { card: 'summary', title, description, images: [] },
+  };
+}
+
+export function hambaftPageSchema(path: HambaftPath, title: string, description: string): Record<string, unknown> {
+  const canonical = hambaftCanonical(path);
+  const page = {
+    '@type': 'WebPage',
+    name: title,
+    description,
+    inLanguage: 'fa',
+    ...(canonical ? { url: canonical, '@id': `${canonical}#page`, isPartOf: { '@id': `${hambaftSiteOrigin}/#site` } } : {}),
+  };
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      ...(hambaftSiteOrigin ? [{
+        '@type': 'WebSite',
+        '@id': `${hambaftSiteOrigin}/#site`,
+        url: `${hambaftSiteOrigin}/`,
+        name: brandName,
+        alternateName: 'Hambaft',
+        inLanguage: 'fa',
+      }] : []),
+      page,
+    ],
+  };
+}

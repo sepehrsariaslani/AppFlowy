@@ -31,6 +31,18 @@ CTAs show a product overview instead when it is absent, invalid, or one of
 the inherited AppFlowy hosts. This does not configure a payment provider or
 change the upstream links still used by legacy pages.
 
+### Hambaft search and sharing identity
+
+Set `NEXT_PUBLIC_HAMBAFT_SITE_URL` to the verified HTTPS origin of the **marketing
+site**, without a path. This is separate from the workspace/app address. The
+Persian homepage and `/plans` publish their own canonical URLs only if this origin
+is valid. When it is missing or rejected, those pages remain available but use
+`noindex` and don't announce an upstream canonical. Test and preview builds
+remain `noindex` even with a configured address.
+
+The legacy publishing sitemap is not part of this metadata change; don't
+submit it as a Hambaft sitemap. Legacy pages keep their individual metadata.
+
 ### Hambaft plans and upstream Cloud pricing
 
 Hambaft’s Persian `/plans` page does not announce prices or enable checkout. It is
