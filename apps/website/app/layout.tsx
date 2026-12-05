@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from 'next';
 import Favicon from '../public/appflowy.ico';
 import OpenGraph from '../public/images/og-image.png';
 import App from '@/components/layout/app';
+import { OptionalPeydaStylesheet } from '@/components/layout/optional-peyda-stylesheet';
 import { getGitData } from '@/lib/get-git';
 import { getUAFromServer } from '@/lib/get-os';
 import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
@@ -82,10 +83,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       data-hambaft-peyda={hasPeydaWebFont ? 'enabled' : 'disabled'}
       className={inter.variable}
     >
-      <head>
-        {hasPeydaWebFont ? <link rel='stylesheet' href='/fonts/hambaft/peyda.css' /> : null}
-      </head>
       <body id={'body'}>
+        <OptionalPeydaStylesheet enabled={hasPeydaWebFont} />
         <ChunkLoadErrorBoundary>
           <App ua={ua} gitData={gitData}>
             {children}
