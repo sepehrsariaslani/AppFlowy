@@ -3,6 +3,33 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+final _formulaWebLink = RegExp(r'^https?://[^/?#]', caseSensitive: false);
+
+/// Match web formula link activation, not Dart's permissive URI parsing.
+Uri? formulaLinkUri(String? input) {
+  if (input == null ||
+      input.isEmpty ||
+      input.length > 2048 ||
+      input.contains('\\') ||
+      !_formulaWebLink.hasMatch(input)) {
+    return null;
+  }
+  for (final code in input.codeUnits) {
+    if (code <= 32 || (code >= 127 && code <= 159)) return null;
+  }
+
+  final uri = Uri.tryParse(input);
+  if (uri == null ||
+      !uri.hasAuthority ||
+      uri.host.isEmpty ||
+      uri.authority.contains('@') ||
+      (uri.hasPort && (uri.port < 0 || uri.port > 65535)) ||
+      uri.toString().length > 2048) {
+    return null;
+  }
+  return uri;
+}
+
 final _isoCalendarDate = RegExp(
   r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$',
   caseSensitive: false,
@@ -750,11 +777,15 @@ class _FormulaParser {
             : value.unstyled(requested);
       case 'link':
         _requireArgumentCount(name, arguments, 2);
+        final label = FormulaExpressionEvaluator.formulaText(arguments.first);
         final url = arguments[1];
-        if (url is! String || url.trim().isEmpty) {
-          throw const FormatException('نشانی لینک معتبر نیست.');
-        }
-        return FormulaRichText.fromValue(arguments.first).linked(url);
+        final uri = formulaLinkUri(
+          url is String || url is FormulaRichText
+              ? FormulaExpressionEvaluator.formulaText(url)
+              : null,
+        );
+        if (uri == null || label.isEmpty) return label;
+        return FormulaRichText.fromValue(arguments.first).linked(uri.toString());
       case 'empty':
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;

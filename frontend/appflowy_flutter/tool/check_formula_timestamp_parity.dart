@@ -140,6 +140,58 @@ void main() {
     expect(evaluate('abs("1,5")'), 1.5);
   });
 
+  check('keeps valid formula destinations and Persian labels with styles', () {
+    final first = evaluate(
+      'link("شرح کار", "https://example.com/brief").style("b")',
+    ) as FormulaRichText;
+    expect(first.text, 'شرح کار');
+    expect(first.runs.single.url, 'https://example.com/brief');
+    expect(first.runs.single.styles.contains('b'), true);
+    expect(
+      evaluate('link("شرح کار", "http://example.com/brief") == "شرح کار"'),
+      true,
+    );
+    expect(evaluate('link("", "https://example.com/brief")'), '');
+  });
+
+  check('invalid and non-web formula addresses remain plain text', () {
+    for (final address in [
+      '',
+      '/brief',
+      '//example.com/brief',
+      'mailto:team@example.com',
+      'tel:12345',
+      'javascript:void(0)',
+      'data:text/plain,hello',
+      'https://user:pass@example.com',
+      'https://example.com:70000/brief',
+      'https://example.com/a b',
+      'https://example.com/' + List.filled(2050, 'a').join(),
+    ]) {
+      expect(
+        evaluator.evaluate(
+          'link("جزئیات کار", prop("address"))',
+          propertyValue: (_) => address,
+        ),
+        'جزئیات کار',
+      );
+      expect(formulaLinkUri(address), null);
+    }
+    expect(evaluate('link("جزئیات کار", prop("missing"))'), 'جزئیات کار');
+  });
+
+  check('keeps separate result links and leaves the separator unlinked', () {
+    final result = evaluate(
+      'link("الف", "https://example.com/one") + " / " + '
+      'link("ب", "https://example.com/two")',
+    ) as FormulaRichText;
+    expect(result.text, 'الف / ب');
+    expect(result.runs.length, 3);
+    expect(result.runs[0].url, 'https://example.com/one');
+    expect(result.runs[1].url, null);
+    expect(result.runs[2].url, 'https://example.com/two');
+  });
+
   check('matches the web minute boundary before and after the Unix epoch', () {
     expect(evaluate('timestamp(fromTimestamp(1689024959999))'), 1689024900000);
     expect(evaluate('timestamp(fromTimestamp(1000))'), 0);

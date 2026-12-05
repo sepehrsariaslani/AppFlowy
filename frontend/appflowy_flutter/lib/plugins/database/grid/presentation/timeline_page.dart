@@ -859,13 +859,15 @@ class _TimelinePageState extends State<TimelinePage> {
       if (primary == null) return titles;
       for (var start = 0; start < ids.length; start += 12) {
         if (!await allowed()) return null;
-        final values = await Future.wait(ids.skip(start).take(12).map((id) async {
-          try {
-            return MapEntry(id, (await _readTitle(id, primary.id)).trim());
-          } catch (_) {
-            return MapEntry(id, '');
-          }
-        }));
+        final values = await Future.wait(
+          ids.skip(start).take(12).map((id) async {
+            try {
+              return MapEntry(id, (await _readTitle(id, primary.id)).trim());
+            } catch (_) {
+              return MapEntry(id, '');
+            }
+          }),
+        );
         if (!current()) return null;
         titles.addEntries(values.where((entry) => entry.value.isNotEmpty));
       }

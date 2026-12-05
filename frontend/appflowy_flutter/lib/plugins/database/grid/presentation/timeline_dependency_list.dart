@@ -17,15 +17,17 @@ typedef TimelineDependency = ({String before, String after, bool conflict});
       final prerequisite = dates[before];
       if (prerequisite == null) continue;
       if (pairs.length == limit) return (pairs: pairs, limited: true);
-      pairs.add((
-        before: before,
-        after: task.key,
-        conflict: TaskDependencyGraph.overlaps(
-          task.value.start,
-          prerequisite.end,
-          timed: task.value.startTimed && prerequisite.endTimed,
+      pairs.add(
+        (
+          before: before,
+          after: task.key,
+          conflict: TaskDependencyGraph.overlaps(
+            task.value.start,
+            prerequisite.end,
+            timed: task.value.startTimed && prerequisite.endTimed,
+          ),
         ),
-      ));
+      );
     }
   }
   return (pairs: pairs, limited: false);

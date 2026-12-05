@@ -37,7 +37,8 @@ void main() {
 
   testWidgets('RTL search matches both ends, Persian digits and half-space', (tester) async {
     String? opened;
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(
+      MaterialApp(
       home: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
@@ -63,7 +64,8 @@ void main() {
           ),
         ),
       ),
-    ));
+      ),
+    );
 
     expect(Directionality.of(tester.element(find.byType(TextField))), TextDirection.rtl);
     await tester.enterText(find.byType(TextField), 'پيش نويس 12');

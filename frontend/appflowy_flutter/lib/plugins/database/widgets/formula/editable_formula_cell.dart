@@ -510,25 +510,13 @@ class _FormulaRichTextCell extends StatefulWidget {
 class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
   final Map<int, TapGestureRecognizer> _recognizers = {};
 
-  Uri? _safeUri(String? url) {
-    final uri = url == null ? null : Uri.tryParse(url);
-    if (uri == null) return null;
-    if (uri.scheme == 'https' || uri.scheme == 'http') {
-      return uri.host.isNotEmpty ? uri : null;
-    }
-    if (uri.scheme == 'mailto' || uri.scheme == 'tel') {
-      return uri.path.isNotEmpty ? uri : null;
-    }
-    return null;
-  }
-
   void _syncRecognizers() {
     for (final recognizer in _recognizers.values) {
       recognizer.dispose();
     }
     _recognizers.clear();
     for (var index = 0; index < widget.value.runs.length; index++) {
-      final uri = _safeUri(widget.value.runs[index].url);
+      final uri = formulaLinkUri(widget.value.runs[index].url);
       if (uri == null) continue;
       _recognizers[index] = TapGestureRecognizer()
         ..onTap = () async {
