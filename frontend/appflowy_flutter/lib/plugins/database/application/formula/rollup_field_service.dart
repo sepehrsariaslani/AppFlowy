@@ -886,10 +886,12 @@ class RollupFieldService {
     }
     final start = _dateFromSeconds(cell.timestamp.toInt());
     if (start == null) return null;
-    if (!cell.isRange || !cell.hasEndTimestamp()) return start;
-    return FormulaDateRangeValue(
-      start: start,
-      end: _dateFromSeconds(cell.endTimestamp.toInt()),
+    final end = cell.isRange && cell.hasEndTimestamp()
+        ? _dateFromSeconds(cell.endTimestamp.toInt())
+        : null;
+    return formulaDateFromStorage(
+      start,
+      end: end,
       includeTime: cell.hasIncludeTime() ? cell.includeTime : null,
     );
   }
@@ -914,6 +916,7 @@ class RollupFieldService {
       return (0, value.microsecondsSinceEpoch);
     }
     if (value is FormulaDateRangeValue) {
+      if (value.end == null) return (0, value.start.microsecondsSinceEpoch);
       return (
         1,
         value.start.microsecondsSinceEpoch,
@@ -937,6 +940,9 @@ class RollupFieldService {
 
   static String _display(Object? value) {
     if (value is DateTime) return _formatDate(value);
+    if (value is FormulaDateRangeValue && value.end == null) {
+      return _formatDate(value.start);
+    }
     return FormulaExpressionEvaluator.displayValue(value);
   }
 

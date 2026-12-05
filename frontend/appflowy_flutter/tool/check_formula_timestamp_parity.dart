@@ -312,6 +312,60 @@ Future<void> main() async {
     expect(identical(distinct[4], secondPage), true);
   });
 
+  check('stored single date precision never guesses from the underlying hour', () {
+    final stored = DateTime(2026, 9, 24, 18, 40);
+    final dateOnly = formulaDateFromStorage(stored, includeTime: false) as FormulaDateRangeValue;
+    final timed = formulaDateFromStorage(stored, includeTime: true);
+    final legacy = formulaDateFromStorage(stored);
+
+    expect(identical(timed, stored), true);
+    expect(identical(legacy, stored), true);
+    expect(dateOnly.start, stored);
+    expect(dateOnly.end, null);
+    expect(dateOnly.includeTime, false);
+
+    Object? shift(Object value) => evaluator.evaluate(
+          'dateAdd(prop("Due"), 2, "hours")',
+          propertyValue: (_) => value,
+        );
+    expect(shift(dateOnly), DateTime(2026, 9, 24, 2));
+    expect(shift(timed), DateTime(2026, 9, 24, 20, 40));
+    expect(shift(legacy), DateTime(2026, 9, 24, 20, 40));
+  });
+
+  check('whole-day shifts and dateStart retain hidden-time precision', () {
+    final stored = formulaDateFromStorage(
+      DateTime(2026, 9, 24, 18, 40),
+      includeTime: false,
+    );
+    final result = evaluator.evaluate(
+      'dateSubtract(dateStart(dateAdd(prop("Due"), 1, "days")), 30, "minutes")',
+      propertyValue: (_) => stored,
+    );
+    expect(result, DateTime(2026, 9, 24, 23, 30));
+
+    final days = evaluator.evaluate(
+      'dateAdd(prop("Due"), 1, "days")',
+      propertyValue: (_) => stored,
+    ) as FormulaDateRangeValue;
+    expect(days.includeTime, false);
+    expect(days.start, DateTime(2026, 9, 25));
+  });
+
+  check('keeps existing raw timestamp and comparisons for a date-only property', () {
+    final stored = DateTime(2026, 9, 24, 18, 40);
+    final dateOnly = formulaDateFromStorage(stored, includeTime: false);
+    Object? evaluateDate(String source) => evaluator.evaluate(
+          source,
+          propertyValue: (id) => id == 'DateOnly' ? dateOnly : stored,
+        );
+    expect(evaluateDate('timestamp(prop("DateOnly"))'), stored.millisecondsSinceEpoch);
+    expect(evaluateDate('prop("DateOnly") == prop("Timed")'), true);
+    expect(evaluateDate('prop("DateOnly") < prop("Timed")'), false);
+    final label = FormulaExpressionEvaluator.displayValue(dateOnly);
+    expect(label.contains(':'), false);
+  });
+
   check('moves both ends of a formula-created date range', () {
     final value = 'dateRange(parseDate("2026-09-24T18:40"), parseDate("2026-09-26T09:15"))';
     final shifted = evaluate('dateAdd($value, 2, "hours")') as FormulaDateRangeValue;

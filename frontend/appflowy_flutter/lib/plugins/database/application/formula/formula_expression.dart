@@ -343,6 +343,7 @@ class FormulaExpressionEvaluator {
   }
 
   static double? parseNumber(Object? value) {
+    value = _scalarDateInstant(value);
     if (value is num) return value.toDouble();
     if (value is bool) return value ? 1 : 0;
     if (value == null) return 0;
@@ -408,6 +409,15 @@ class FormulaExpressionEvaluator {
     return displayValue(value);
   }
 
+  static String _displayDateWithoutTime(DateTime value) {
+    if (_isPersianLocale) {
+      final jalali = Jalali.fromDateTime(value);
+      final date = jalali.formatter;
+      return _toPersianDigits('${date.d} ${date.mN} ${jalali.year}');
+    }
+    return DateFormat.yMd(Intl.defaultLocale).format(value);
+  }
+
   static String displayValue(Object? value) {
     if (value == null) return '';
     if (value is FormulaRichText) return value.text;
@@ -423,9 +433,15 @@ class FormulaExpressionEvaluator {
       return DateFormat.yMd(Intl.defaultLocale).add_jm().format(value);
     }
     if (value is FormulaDateRangeValue) {
-      final start = displayValue(value.start);
-      final end = value.end == null ? '' : displayValue(value.end);
-      return end.isEmpty ? start : '$start – $end';
+      final endValue = value.end;
+      final start = value.includeTime == false
+          ? _displayDateWithoutTime(value.start)
+          : displayValue(value.start);
+      if (endValue == null) return start;
+      final end = value.includeTime == false
+          ? _displayDateWithoutTime(endValue)
+          : displayValue(endValue);
+      return '$start – $end';
     }
     if (value is FormulaPageReference) {
       final primary = value.primaryValue;
@@ -528,6 +544,16 @@ class FormulaDateRangeValue {
   /// Null is a legacy/formula-created range whose precision is not known.
   final bool? includeTime;
 }
+
+/// Preserve an explicit date-only flag without changing the stored instant.
+/// Legacy and timed single dates retain their existing DateTime representation.
+Object formulaDateFromStorage(DateTime start, {DateTime? end, bool? includeTime}) {
+  if (end == null && includeTime != false) return start;
+  return FormulaDateRangeValue(start: start, end: end, includeTime: includeTime);
+}
+
+Object? _scalarDateInstant(Object? value) =>
+    value is FormulaDateRangeValue && value.end == null ? value.start : value;
 
 class FormulaPageReference {
   const FormulaPageReference({
@@ -1180,8 +1206,8 @@ class _FormulaParser {
           final start = shift(date);
           if (range == null) return start;
           final end = range.end;
-          return FormulaDateRangeValue(
-            start: start,
+          return formulaDateFromStorage(
+            start,
             end: end == null ? null : shift(end),
             includeTime: isSubday ? true : range.includeTime,
           );
@@ -1211,7 +1237,8 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         if (value is FormulaDateRangeValue) {
-          return name == 'datestart' ? value.start : value.end ?? value.start;
+          final date = name == 'datestart' ? value.start : value.end ?? value.start;
+          return formulaDateFromStorage(date, includeTime: value.includeTime);
         }
         final date = _date(value);
         if (date == null) {
@@ -1565,6 +1592,8 @@ class _FormulaParser {
       value is bool;
 
   bool _sameValue(Object? left, Object? right) {
+    left = _scalarDateInstant(left);
+    right = _scalarDateInstant(right);
     if (left is FormulaRichText) left = left.text;
     if (right is FormulaRichText) right = right.text;
     if (left is FormulaPageReference && right is FormulaPageReference) {
@@ -1583,6 +1612,8 @@ class _FormulaParser {
   }
 
   int _compareValues(Object? left, Object? right) {
+    left = _scalarDateInstant(left);
+    right = _scalarDateInstant(right);
     if (left is num && right is num) return left.compareTo(right);
     if (left is DateTime && right is DateTime) return left.compareTo(right);
     return FormulaExpressionEvaluator.displayValue(left)
@@ -1590,6 +1621,7 @@ class _FormulaParser {
   }
 
   DateTime? _date(Object? value) {
+    value = _scalarDateInstant(value);
     if (value is DateTime) return value;
     if (value is num && value.isFinite) {
       final timestamp = value.toInt();
@@ -1879,6 +1911,8 @@ class _FormulaParser {
   }
 
   int _compare(Object? left, Object? right) {
+    left = _scalarDateInstant(left);
+    right = _scalarDateInstant(right);
     if (left is DateTime && right is DateTime) return left.compareTo(right);
     if (left is num && right is num) return left.compareTo(right);
     if (left is String && right is String) return left.compareTo(right);

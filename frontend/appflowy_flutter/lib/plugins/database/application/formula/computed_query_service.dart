@@ -419,6 +419,7 @@ class ComputedQueryService {
             'dateRange',
             range.start.toUtc().toIso8601String(),
             range.end?.toUtc().toIso8601String(),
+            range.includeTime,
           ],
         FormulaRichText text => ['richText', text.text],
         FormulaPageReference page => ['page', page.id],
