@@ -9,6 +9,25 @@ const title = 'هم‌بافت یا Notion برای مدیریت پروژه؟ | 
 const description = 'مقایسهٔ کاربردی هم‌بافت و Notion برای برد پروژه، موعدهای تیم و شروع با فایل CSV.';
 const linkClass = 'inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
 
+const migrationSteps = [
+  {
+    title: 'با چند ردیف غیرحساس شروع کنید',
+    text: 'از یک دیتابیس کوچک خروجی Markdown و CSV بگیرید. فایل اصلی را نگه دارید و صرفاً یک کپی نمونه را برای آزمون وارد کنید.',
+  },
+  {
+    title: 'ردیف‌ها و ستون‌ها را مقایسه کنید',
+    text: 'تعداد ردیف‌ها، چند عنوان فارسی، وضعیت‌ها و تاریخ‌ها را در دو طرف ببینید. اگر کارتان موعد دقیق دارد، ساعت و منطقهٔ زمانی را هم روی همان چند ردیف بررسی کنید.',
+  },
+  {
+    title: 'رفتارهای خارج از CSV را جداگانه امتحان کنید',
+    text: 'یک رابطه، فرمول یا نمای مهم را در فضای آزمایشی بازسازی و نتیجه را مقایسه کنید. فایل CSV جای انتقال دسترسی‌ها، تاریخچه و فایل‌های پیوست نیست.',
+  },
+  {
+    title: 'قبل از جابه‌جایی کل تیم، یک کار واقعی را تمام کنید',
+    text: 'یک نفر مسئول و موعد را تغییر دهد و نفر بعدی کار را از نمای پروژه پیدا کند. تا وقتی این مسیر درست کار نمی‌کند، فضای قبلی را کنار نگذارید.',
+  },
+] as const;
+
 const comparisons = [
   {
     key: 'board',
@@ -84,9 +103,33 @@ export default function CompareHambaftWithNotionPage() {
         <div className='mt-4 flex flex-wrap gap-x-5 gap-y-2'>
           <Link className={linkClass} href='/starter-kits'>دریافت جدول نمونه</Link>
           <Link className={linkClass} href='/help'>راهنمای شروع</Link>
+          <a className={linkClass} href='#csv-migration-pilot'>چک‌لیست آزمون انتقال</a>
           {hambaftWorkspaceUrl && <Link className={linkClass} data-testid='comparison-workspace' href={hambaftWorkspaceAction.href}>
             {hambaftWorkspaceAction.label}
           </Link>}
+        </div>
+      </section>
+
+      <section id='csv-migration-pilot' data-testid='hambaft-csv-migration-pilot'
+        aria-labelledby='csv-migration-pilot-title' className='mt-8 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'
+      >
+        <h2 id='csv-migration-pilot-title' className='text-style-h4 font-bold text-text-primary'>
+          چک‌لیست آزمون انتقال یک دیتابیس
+        </h2>
+        <p className='mt-3 max-w-[720px] text-sm leading-7 text-text-secondary'>
+          این چک‌لیست برای یک انتقال آزمایشی است؛ این صفحه فایل شما را دریافت نمی‌کند و ابزار انتقال کامل فضای کار نیست.
+        </p>
+        <ol className='mt-4 list-decimal space-y-4 ps-5 text-sm leading-7 text-text-secondary'>
+          {migrationSteps.map(({ title, text }) => (
+            <li key={title}>
+              <h3 className='font-bold text-text-primary'>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+        <div className='mt-5 flex flex-wrap gap-x-5 gap-y-2'>
+          <a className={linkClass} href='https://www.notion.com/help/export-your-content'>مستند رسمی خروجی گرفتن از Notion</a>
+          <Link className={linkClass} href='/starter-kits#hambaft-starter-import'>راهنمای وارد کردن جدول در هم‌بافت</Link>
         </div>
       </section>
 

@@ -79,7 +79,10 @@ export default function HambaftHelpPage() {
           <p className='mt-3'>
             اگر همهٔ داده‌ها در یک ستون افتادند یا فارسی به‌هم‌ریخت، قبل از وارد کردن دوباره، جداکنندهٔ ویرگول و قالب <bdi lang='en'>UTF-8</bdi> فایل را بررسی کنید. اگر نوع «موعد» یا «مسئول» درست نیست، نوع ستون را بعد از ورود بررسی کنید.
           </p>
-          <Link className={`mt-3 ${actionClass}`} href='/starter-kits#hambaft-starter-import'>دریافت قالب و مراحل وارد کردن</Link>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/starter-kits#hambaft-starter-import'>دریافت قالب و مراحل وارد کردن</Link>
+            <Link className={actionClass} href='/compare/hambaft-vs-notion#csv-migration-pilot'>چک‌لیست آزمون انتقال از Notion</Link>
+          </div>
         </section>
 
         <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>

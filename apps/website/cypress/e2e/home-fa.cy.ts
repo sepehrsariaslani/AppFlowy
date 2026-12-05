@@ -263,6 +263,24 @@ describe('Persian Hambaft home introduction', () => {
       .should('have.attr', 'href', '/compare/hambaft-vs-notion');
   });
 
+  it('opens the four-step trial migration checklist without accepting uploaded data', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help#starter-csv');
+    cy.get('#starter-csv').contains('a', 'چک‌لیست آزمون انتقال از Notion')
+      .should('have.attr', 'href', '/compare/hambaft-vs-notion#csv-migration-pilot').click();
+    cy.location('pathname').should('eq', '/compare/hambaft-vs-notion');
+    cy.location('hash').should('eq', '#csv-migration-pilot');
+    cy.get('[data-testid="hambaft-csv-migration-pilot"]').within(() => {
+      cy.get('ol li').should('have.length', 4);
+      cy.contains('منطقهٔ زمانی').should('be.visible');
+      cy.get('input, form').should('not.exist');
+      cy.contains('a', 'مستند رسمی خروجی گرفتن از Notion')
+        .should('have.attr', 'href', 'https://www.notion.com/help/export-your-content');
+      cy.contains('a', 'راهنمای وارد کردن جدول در هم‌بافت')
+        .should('have.attr', 'href', '/starter-kits#hambaft-starter-import');
+    });
+  });
+
   it('keeps AppFlowy terms and privacy identifiable, even when the DOCX preview fails', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
