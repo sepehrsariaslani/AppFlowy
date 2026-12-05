@@ -82,10 +82,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       data-hambaft-peyda={hasPeydaWebFont ? 'enabled' : 'disabled'}
       className={inter.variable}
     >
+      <head>
+        {hasPeydaWebFont ? <link rel='stylesheet' href='/fonts/hambaft/peyda.css' /> : null}
+      </head>
       <body id={'body'}>
-        {hasPeydaWebFont ? (
-          <style>{"@font-face{font-family:'Peyda Website';src:url('/fonts/hambaft/peyda-variable.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap;}"}</style>
-        ) : null}
         <ChunkLoadErrorBoundary>
           <App ua={ua} gitData={gitData}>
             {children}
