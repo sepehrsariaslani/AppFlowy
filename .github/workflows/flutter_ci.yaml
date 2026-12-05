@@ -29,6 +29,9 @@ env:
   RUST_TOOLCHAIN: "1.85.0"
   CARGO_MAKE_VERSION: "0.37.18"
   CLOUD_VERSION: 0.9.49-amd64
+  # The locked RocksDB revision relies on libstdc++ headers including cstdint
+  # transitively. Newer GCC no longer does that. Keep this at the Linux x64 build target.
+  CXXFLAGS_x86_64_unknown_linux_gnu: "-include cstdint"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -48,6 +51,13 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
+      - name: Verify the RocksDB integer header on this compiler
+        shell: bash
+        run: |
+          c++ --version
+          read -r -a flags <<< "$CXXFLAGS_x86_64_unknown_linux_gnu"
+          printf 'uint64_t zero = 0;\n' | c++ "${flags[@]}" -x c++ -fsyntax-only -
+
       # the following step is required to avoid running out of space
       - name: Maximize build space
         run: |
