@@ -1,8 +1,13 @@
-/** Normalize Persian and Arabic-Indic numeric input without using floating-point conversion. */
-export function normalizeNumericInput(value: string): string {
+/** Normalize decimal digits only; don't reinterpret punctuation or the calendar. */
+export function normalizeDecimalDigits(value: string): string {
   return value
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+}
+
+/** Normalize Persian and Arabic-Indic numeric input without using floating-point conversion. */
+export function normalizeNumericInput(value: string): string {
+  return normalizeDecimalDigits(value)
     .replace(/٫/g, '.')
     .replace(/٬/g, '')
     .replace(/−/g, '-');

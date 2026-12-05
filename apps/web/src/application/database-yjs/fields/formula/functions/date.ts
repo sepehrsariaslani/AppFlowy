@@ -6,6 +6,8 @@ import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import weekYear from 'dayjs/plugin/weekYear';
 
+import { normalizeDecimalDigits } from '@/utils/persian-number';
+
 import { asDate, asNumber, asText } from '../coerce';
 import { FormulaError, SourcePosition } from '../errors';
 import { FormulaFunctionSpec } from '../registry';
@@ -361,12 +363,18 @@ export const dateFunctions: FormulaFunctionSpec[] = [
     name: 'parseDate',
     category: 'date',
     signature: 'parseDate(text)',
-    description: 'Parses a calendar date from ISO 8601 text such as "2024-03-01" or "2024-03-01T09:30:00".',
-    examples: [{ expression: 'parseDate("2024-03-01")', result: 'March 1, 2024' }],
+    description: 'Parses a Gregorian ISO 8601 date, including text written with Persian or Arabic-Indic digits. Not a Jalali date converter.',
+    examples: [
+      { expression: 'parseDate("2024-03-01")', result: 'March 1, 2024' },
+      { expression: 'parseDate("۲۰۲۴-۰۳-۰۱")', result: '2024-03-01' },
+    ],
     params: [{ name: 'text', type: 'text' }],
     returnType: 'date',
-    impl: ([value]) => {
-      const parsed = parseIsoCalendarDate(asText(value).trim());
+    impl: ([value], ctx, _nodes, position) => {
+      const source = asText(value);
+
+      ctx.consumeWork(source.length, position);
+      const parsed = parseIsoCalendarDate(normalizeDecimalDigits(source.trim()));
 
       return parsed ? date(parsed) : EMPTY;
     },

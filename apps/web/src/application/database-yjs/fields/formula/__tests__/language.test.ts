@@ -8,6 +8,7 @@ import { bool, date, EMPTY, FormulaType, FormulaValue, list, num, text, typeToSt
 
 const props: Record<string, { type: FormulaType; value: FormulaValue }> = {
   Price: { type: 'number', value: num(12.5) },
+  ImportedDeadline: { type: 'text', value: text('۲۰۲۴-۰۳-۰۱') },
   ImportedBudget: { type: 'text', value: text('۱٬۲۵۰٫۵') },
   Qty: { type: 'number', value: num(4) },
   EmptyNumber: { type: 'number', value: EMPTY },
@@ -463,6 +464,20 @@ describe('formula language: functions', () => {
     expect(run('parseDate("2024-06-15T09:30+02:80")')).toEqual(EMPTY);
     expect(run('parseDate("04/30/2024")')).toEqual(EMPTY);
   });
+
+  it('parses Gregorian ISO text with Persian and Arabic-Indic digits', () => {
+    expect(run('formatDate(parseDate(prop("ImportedDeadline")), "YYYY-MM-DD")')).toEqual(text('2024-03-01'));
+    expect(run('timestamp(parseDate("٢٠٢٤-٠٧-١٠T١٧:٣٥:١٠.١٢٣+٠٣:٣٠"))')).toEqual(
+      num(Date.UTC(2024, 6, 10, 14, 5, 10, 123))
+    );
+    expect(run('parseDate("۲۰۲۴-۰۳-۰۱") == parseDate("2024-03-01")')).toEqual(bool(true));
+    expect(run('prop("ImportedDeadline")')).toEqual(text('۲۰۲۴-۰۳-۰۱'));
+  });
+
+  it.each(['۲۰۲۳-۰۲-۲۹', '۲۰۲۴/۰۳/۰۱', '۲۰۲۴-۰۳-۰۱T09:30+۰۳:۸۰', '۲۰٬۲۴-۰۳-۰۱'])(
+    'still rejects impossible dates or non-ISO punctuation: %s',
+    (invalid) => expect(run(`parseDate("${invalid}")`)).toEqual(EMPTY)
+  );
 
   it('propagates empty dates instead of failing', () => {
     expect(run('dateAdd(prop("NoDate"), 1, "days")')).toEqual(EMPTY);
