@@ -534,3 +534,30 @@ describe('formula link results', () => {
     expect(run(`link("برچسب", ${JSON.stringify(destination)})`)).toEqual(text('برچسب'));
   });
 });
+
+describe('unique formula lists', () => {
+  it('deduplicates a long imported task list without spending the comparison budget', () => {
+    const titles = Array.from({ length: 720 }, (_, index) => `کار ${index}`);
+    const source = JSON.stringify([...titles, titles[0], titles[319], titles[719]].join('|'));
+    const expression = `split(${source}, "|").unique()`;
+    expect(run(`${expression}.length()`)).toEqual(num(titles.length));
+    expect(run(`${expression}.first()`)).toEqual(text(titles[0]));
+    expect(run(`${expression}.last()`)).toEqual(text(titles[719]));
+  });
+
+  it('keeps the original styling and destination of the first matching label', () => {
+    const source = '[link("کار", "https://example.com/first").style("b"), "کار", ' +
+      'link("کار", "https://example.com/second"), "دیگر"].unique()';
+    expect(run(source)).toEqual(list([
+      { type: 'text', value: 'کار', runs: [{ text: 'کار', styles: ['b'], href: 'https://example.com/first' }] },
+      text('دیگر'),
+    ]));
+  });
+
+  it('keeps numeric, checkbox and nested equality behavior', () => {
+    expect(run('[0, -0, 2, 1, 2].unique()')).toEqual(list([num(0), num(2), num(1)]));
+    expect(run('[false, true, true, false].unique()')).toEqual(list([bool(false), bool(true)]));
+    expect(run('[toNumber("bad"), 0, 1].unique()')).toEqual(list([EMPTY, num(1)]));
+    expect(run('[[1, 2], [1, 2], [2, 1]].unique().length()')).toEqual(num(2));
+  });
+});

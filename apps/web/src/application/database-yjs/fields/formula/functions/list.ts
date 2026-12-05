@@ -226,12 +226,38 @@ export const listFunctions: FormulaFunctionSpec[] = [
     params: [{ name: 'list', type: LIST_ANY }],
     returnType: ([listType]) => listOf(elementType(listType)),
     impl: ([value], ctx, _nodes, position) => {
+      const items = asList(value);
       const result: FormulaValue[] = [];
+
+      ctx.consumeWork(items.length, position);
+      // Scalar text, numbers and checkboxes use strict equality. The original
+      // item keeps its style/link. Empty and date comparisons aren't always
+      // transitive, so keep the sequential comparison for those and nested lists.
+      if (items.every((item) => item.type === 'text' || item.type === 'number' || item.type === 'boolean')) {
+        const seen = new Set<string | number | boolean>();
+
+        for (const item of items) {
+          if (item.type !== 'text' && item.type !== 'number' && item.type !== 'boolean') continue;
+          const key = item.value;
+
+          if (typeof key === 'string') ctx.consumeWork(key.length, position);
+          if (typeof key === 'number' && Number.isNaN(key)) {
+            // Strict equality intentionally does not identify NaN with itself.
+            result.push(item);
+          } else if (!seen.has(key)) {
+            seen.add(key);
+            result.push(item);
+          }
+        }
+
+        return list(result);
+      }
+
       const visit = () => ctx.consumeWork(1, position);
 
-      asList(value).forEach((item) => {
+      for (const item of items) {
         if (!result.some((existing) => valuesEqual(existing, item, visit))) result.push(item);
-      });
+      }
 
       return list(result);
     },
