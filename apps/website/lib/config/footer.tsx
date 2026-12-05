@@ -57,11 +57,11 @@ export const links = [
         link: '/about',
       },
       {
-        name: 'حریم خصوصی',
+        name: 'سیاست حریم خصوصی AppFlowy',
         link: '/privacy',
       },
       {
-        name: 'شرایط استفاده',
+        name: 'شرایط استفادهٔ AppFlowy',
         link: '/terms',
       },
       {

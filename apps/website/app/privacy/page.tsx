@@ -1,5 +1,6 @@
 import DocxPreview from '@/components/privacy/docx-preview';
 import { Metadata } from 'next';
+import { UpstreamLegalNotice } from '@/components/privacy/upstream-legal-notice';
 
 const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL;
 
@@ -17,7 +18,8 @@ export async function generateMetadata(): Promise<Metadata> {
 function Page() {
   return (
     <div className={'privacy-policy'}>
-      <DocxPreview docxUrl={'/privacy.docx'} />
+      <UpstreamLegalNotice kind='privacy' />
+      <DocxPreview docxUrl={'/privacy.docx'} showPersianStatus />
     </div>
   );
 }

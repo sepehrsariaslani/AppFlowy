@@ -27,6 +27,14 @@ export default function HambaftPlansPage() {
           {hambaftWorkspaceAction.label}
         </Link>
       </div>
+      <section aria-labelledby='hambaft-purchase-status' data-testid='hambaft-purchase-status'
+        className='mt-6 rounded-xl border border-border bg-gray-50 p-4 text-sm leading-7 text-text-secondary sm:p-5'
+      >
+        <h2 id='hambaft-purchase-status' className='text-style-h4 font-bold text-text-primary'>پیش از خرید چه چیزهایی اعلام می‌شود؟</h2>
+        <p className='mt-2'>
+          شرایط خرید و اشتراک هم‌بافت در این سایت هنوز منتشر نشده است. هنگام فعال شدن خرید، مبلغ، دورهٔ اشتراک و شرایط تمدید و لغو باید در مسیر خرید هم‌بافت مشخص باشند. اسناد AppFlowy در پاورقی جای این اطلاعات را نمی‌گیرند.
+        </p>
+      </section>
       <section aria-labelledby='hambaft-plans-faq' className='mt-9'>
         <h2 id='hambaft-plans-faq' className='text-style-h4 font-bold text-text-primary'>پرسش‌های متداول</h2>
         <details className='mt-4 rounded-xl border border-border bg-white p-4'>
