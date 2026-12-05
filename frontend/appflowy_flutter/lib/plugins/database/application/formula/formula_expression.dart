@@ -325,6 +325,47 @@ class FormulaExpressionEvaluator {
     return double.tryParse(normalized);
   }
 
+  static final _groupedDecimal = RegExp(
+    r'^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$',
+  );
+  static final _asciiRadix = RegExp(r'^0([xXbBoO])([0-9a-fA-F]+)$');
+
+  /// Explicit toNumber conversion. Keep arithmetic's legacy coercion separate.
+  static double? _convertToNumber(Object? value) {
+    if (value is num) return value.isFinite ? value.toDouble() : null;
+    if (value is bool) return value ? 1 : 0;
+    if (value is DateTime) return value.millisecondsSinceEpoch.toDouble();
+    if (value is FormulaDateRangeValue) {
+      return value.start.millisecondsSinceEpoch.toDouble();
+    }
+    final raw = value is FormulaRichText ? value.text : value;
+    if (raw is! String || raw.length > 100000) return null;
+    final source = raw.trim();
+    if (source.isEmpty) return null;
+
+    final normalized = _FormulaParser._normalizeNumber(
+      source,
+      preserveGrouping: true,
+    );
+    final decimalOnly = normalized != source || normalized.contains(',');
+    if (decimalOnly && !_groupedDecimal.hasMatch(normalized)) return null;
+
+    // As on Web, keep ungrouped ASCII radix strings separate from localized input.
+    final base = !decimalOnly ? _asciiRadix.firstMatch(normalized) : null;
+    final double? number;
+    if (base != null) {
+      final radix = switch (base.group(1)!.toLowerCase()) {
+        'x' => 16,
+        'b' => 2,
+        _ => 8,
+      };
+      number = BigInt.tryParse(base.group(2)!, radix: radix)?.toDouble();
+    } else {
+      number = double.tryParse(normalized.replaceAll(',', ''));
+    }
+    return number != null && number.isFinite ? number : null;
+  }
+
   /// Formula string conversion is distinct from localized cell presentation.
   /// Preserve boolean tokens, full numeric precision and list separators.
   static String formulaText(Object? value) {
@@ -890,11 +931,7 @@ class _FormulaParser {
         return _flatten(value);
       case 'tonumber':
         _requireArgumentCount(name, arguments, 1);
-        final number = FormulaExpressionEvaluator.parseNumber(arguments.single);
-        if (number == null) {
-          throw FormatException('«${arguments.single}» عدد نیست.');
-        }
-        return number;
+        return FormulaExpressionEvaluator._convertToNumber(arguments.single);
       case 'tostring':
       case 'format':
         _requireArgumentCount(name, arguments, 1);
@@ -1918,7 +1955,10 @@ class _FormulaParser {
     return tokens;
   }
 
-  static String _normalizeNumber(String value) {
+  static String _normalizeNumber(
+    String value, {
+    bool preserveGrouping = false,
+  }) {
     const digits = <String, String>{
       '۰': '0',
       '۱': '1',
@@ -1946,8 +1986,11 @@ class _FormulaParser {
           RegExp('[۰-۹٠-٩]'),
           (match) => digits[match.group(0)]!,
         )
-        .replaceAll('٫', '.')
-        .replaceAll('٬', '');
+        .replaceAll('٫', '.');
+    if (preserveGrouping) {
+      return normalized.replaceAll('٬', ',').replaceAll('−', '-');
+    }
+    normalized = normalized.replaceAll('٬', '');
     if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(normalized)) {
       normalized = normalized.replaceAll(',', '');
     } else {

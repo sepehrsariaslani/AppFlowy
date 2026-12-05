@@ -98,6 +98,48 @@ void main() {
         propertyValue: (_) => null,
       );
 
+  check('converts imported Persian and Arabic numeric text as Web does', () {
+    expect(evaluate('toNumber("۱٬۲۵۰٫۵")'), 1250.5);
+    expect(evaluate('toNumber("  −١٢٣٫٤٥  ")'), -123.45);
+    expect(evaluate('toNumber("۰")'), 0);
+    expect(evaluate('toNumber("٫۵")'), 0.5);
+    expect(evaluate('toNumber("+۱۲,۳۴۵٫۶e-1")'), 1234.56);
+    expect(evaluate('toNumber("1,234,567.50")'), 1234567.5);
+    expect(evaluate('toNumber("0x20")'), 32);
+    expect(evaluate('toNumber("0b10")'), 2);
+    expect(evaluate('toNumber("0o12")'), 10);
+    final imported = evaluator.evaluate(
+      'prop("Budget").toNumber() * prop("Qty")',
+      propertyValue: (id) => id == 'Budget' ? '۱٬۲۵۰٫۵' : 4,
+    );
+    expect(imported, 5002);
+  });
+
+  check('keeps invalid or excessively long numeric text empty without guessing', () {
+    for (final input in [
+      '', '۱٬۲', '12,34', ',123', '1,,234', '۱٫۲٫۳', '۱۲ ریال',
+      '٢e999', '۰x۲۰', '0b2', 'Infinity',
+    ]) {
+      expect(evaluate('toNumber("$input")'), null);
+    }
+    expect(evaluate('toNumber(prop("missing"))'), null);
+    final oversized = List.filled(100001, '۱').join();
+    expect(evaluator.evaluate('toNumber(prop("Large"))', propertyValue: (_) => oversized), null);
+  });
+
+  check('preserves boolean, date and text coercion outside explicit conversion', () {
+    expect(evaluate('toNumber(true)'), 1);
+    expect(evaluate('toNumber(false)'), 0);
+    final date = DateTime.utc(2024, 7, 10, 14, 5, 10);
+    final later = date.add(const Duration(days: 1));
+    expect(evaluator.evaluate(
+      'toNumber(prop("date"))',
+      propertyValue: (_) => FormulaDateRangeValue(start: date, end: later),
+    ), date.millisecondsSinceEpoch);
+    expect(evaluate('toNumber("۲".style("b"))'), 2);
+    expect(evaluate('abs("1,5")'), 1.5);
+  });
+
   check('matches the web minute boundary before and after the Unix epoch', () {
     expect(evaluate('timestamp(fromTimestamp(1689024959999))'), 1689024900000);
     expect(evaluate('timestamp(fromTimestamp(1000))'), 0);
