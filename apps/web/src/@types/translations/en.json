@@ -5240,6 +5240,7 @@
     "revertedDismiss": "Got it"
   },
   "timeline": {
+    "displayLimit": {"label":"Show tasks","all":"All","description":"Showing {{shown}} of {{total}} tasks. Choose All to edit here."},
     "menuName": "Timeline",
     "creationRequiresPro": "Creating a Timeline view requires a Pro workspace.",
     "creationCheckingPlan": "Checking workspace plan…",

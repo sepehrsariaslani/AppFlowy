@@ -25,6 +25,10 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
+      - 'apps/web/src/components/database/timeline/timelineDisplayLimit.ts'
+      - 'apps/web/src/components/database/timeline/TimelineDisplayLimit.tsx'
+      - 'apps/web/src/components/database/timeline/__tests__/groupOccurrences.test.tsx'
       - 'apps/web/src/application/database-yjs/timeline-layout.ts'
       - 'apps/web/src/application/database-yjs/dispatch/timeline-table-fields.ts'
       - 'apps/web/src/components/database/components/settings/TimelineLayoutSettings.tsx'
@@ -159,6 +163,10 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
+      - 'apps/web/src/components/database/timeline/timelineDisplayLimit.ts'
+      - 'apps/web/src/components/database/timeline/TimelineDisplayLimit.tsx'
+      - 'apps/web/src/components/database/timeline/__tests__/groupOccurrences.test.tsx'
       - 'apps/web/src/application/database-yjs/timeline-layout.ts'
       - 'apps/web/src/application/database-yjs/dispatch/timeline-table-fields.ts'
       - 'apps/web/src/components/database/components/settings/TimelineLayoutSettings.tsx'
@@ -328,6 +336,7 @@ jobs:
           src/application/database-yjs/__tests__/native-subgroups.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
+          src/components/database/timeline/__tests__/groupOccurrences.test.tsx
           src/components/database/components/settings/__tests__/TimelineTableColumnsMenu.test.tsx
           src/application/database-yjs/__tests__/timeline-layout.test.ts
           src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx

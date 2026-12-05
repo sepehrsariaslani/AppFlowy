@@ -44,6 +44,7 @@ import { ReactComponent as CollapseIcon } from '@/assets/icons/double_arrow_left
 import { ReactComponent as ExpandIcon } from '@/assets/icons/double_arrow_right.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useAIEnabled } from '@/components/app/app.hooks';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { type Edge } from '@/components/database/components/drag-and-drop/useRowDnd';
 import { FieldDisplay } from '@/components/database/components/field';
 import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
@@ -112,6 +113,8 @@ import { TimelineGrid } from './TimelineGrid';
 import { useTimelineGrouping } from './TimelineGroupingContext';
 import { TimelineGroupFooter, TimelineGroupRow } from './TimelineGroupRow';
 import { TimelineHeader } from './TimelineHeader';
+import { limitTimelineItems, type TimelineDisplayLimit } from './timelineDisplayLimit';
+import { TimelineDisplayLimitControl } from './TimelineDisplayLimit';
 import { TimelineLinkEditor } from './TimelineLinkEditor';
 import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
@@ -157,7 +160,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const newRow = useNewRowDispatch();
   const aiEnabled = useAIEnabled();
-  const permissions = useTimelinePermissions(setting.fieldId, setting.endFieldId);
+  const basePermissions = useTimelinePermissions(setting.fieldId, setting.endFieldId);
   // One subscription to the user's time format, shared by every bar.
   const { formatTimeDisplay } = useTimeFormat();
   const primaryFieldId = usePrimaryFieldId();
@@ -174,9 +177,26 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     showTable?: boolean;
   }>();
   const viewId = useDatabaseViewId();
-  const localOverride = permissions.readOnly && localSetting?.viewId === viewId ? localSetting : undefined;
+  const localOverride = basePermissions.readOnly && localSetting?.viewId === viewId ? localSetting : undefined;
   const layout = localOverride?.layout ?? setting.layout;
   const showSidebar = localOverride?.showTable ?? setting.showTable;
+  const { rows, emptyEvents, rowOrders, hasEndField, loading } = useTimelineRows(showSidebar);
+  const grouping = useTimelineGrouping();
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
+  const limitScope = useMemo(() => ({ accountId, viewId, doc: databaseContext.databaseDoc, workspaceId: databaseContext.workspaceId }),
+    [accountId, viewId, databaseContext.databaseDoc, databaseContext.workspaceId]);
+  const canUseDisplayLimit = authenticated && Boolean(accountId && viewId && databaseContext.workspaceId) && viewId === databaseContext.activeViewId &&
+    !isDocumentBlock && !isDashboardWidget && !templateEditingRowId && variant !== UIVariant.Publish && dataSource?.type !== 'history';
+  const [limitSetting, setLimitSetting] = useState<{ scope: typeof limitScope; value: TimelineDisplayLimit }>();
+  const displayLimit = canUseDisplayLimit && limitSetting?.scope === limitScope ? limitSetting.value : 'all';
+  const allItems = useTimelineItems(rows, grouping, basePermissions.editable);
+  const displayed = useMemo(() => limitTimelineItems(allItems, loading ? 'all' : displayLimit),
+    [allItems, displayLimit, loading]);
+  const { items, limited } = displayed;
+  // A truncated canvas is for reviewing. Do not shift hidden dependencies,
+  // write a partial aggregate, add rows, or apply bulk edits against it.
+  const permissions = limited ? { ...basePermissions, editable: false, dateEditable: false } : basePermissions;
   // Only columns whose field still exists are shown, in the setting's order.
   const databaseFields = useDatabaseFields();
   const savedColumnWidths = useTimelineSavedColumnWidths();
@@ -220,15 +240,11 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     [columnWidths, sidebarWidth]
   );
 
-  const { rows, emptyEvents, rowOrders, hasEndField, loading } = useTimelineRows(showSidebar);
-  const grouping = useTimelineGrouping();
-  // Rows, or group headers / rows / "+ New" footers when the view is grouped.
-  const items = useTimelineItems(rows, grouping, permissions.editable);
   // Bars and arrows are addressed by item index; non-row items carry no id.
   const itemRowIds = useMemo(() => items.map((item) => (item.kind === 'row' ? item.row.rowId : '')), [items]);
   const selectableRows = useMemo(() => new Set(itemRowIds.filter(Boolean)), [itemRowIds]);
   const bulkScope = useMemo(() => ({ viewId, doc: databaseContext.databaseDoc }), [viewId, databaseContext.databaseDoc]);
-  const canSelectTasks = Boolean(viewId && viewId === databaseContext.activeViewId) && databaseContext.canWrite === true && permissions.editable && !loading &&
+  const canSelectTasks = !limited && Boolean(viewId && viewId === databaseContext.activeViewId) && databaseContext.canWrite === true && permissions.editable && !loading &&
     variant !== UIVariant.Publish && dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget &&
     !templateEditingRowId;
   const bulkMode = useDatabaseBulkSelection({ canSelect: canSelectTasks, rowIds: selectableRows, scope: bulkScope });
@@ -408,6 +424,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
 
   const handleDragCommit = useCallback(
     (preview: TimelineDragPreview) => {
+      if (limited) return;
       if (preview.mode === 'progress') {
         const progressField = databaseFields?.get(setting.progressFieldId);
 
@@ -443,7 +460,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
       // Resolve every live target before the root or any follower is written.
       void updateDateCells(updates);
     },
-    [getSpanUpdates, databaseFields, setting.progressFieldId, updateAnyCell, updateDateCells]
+    [getSpanUpdates, databaseFields, limited, setting.progressFieldId, updateAnyCell, updateDateCells]
   );
 
   const {
@@ -556,6 +573,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   );
   const handleLinkCommit = useCallback(
     (sourceRowId: string, targetRowId: string) => {
+      if (limited) return;
       const current = graphRef.current;
 
       if (sourceRowId === targetRowId) return;
@@ -574,7 +592,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
         writeLink(sourceRowId, targetRowId, 'insert', { fieldId, direction: TimelineDependencyDirection.BlockedBy });
       }
     },
-    [setUpDependencies, setting.dependencyFieldId, writeLink]
+    [limited, setUpDependencies, setting.dependencyFieldId, writeLink]
   );
 
   const {
@@ -686,8 +704,9 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   }, [newRow, runRowCreation]);
 
   // Grouped views create rows from their group footers instead of one global footer.
-  const showNewRowFooter = !selectingTasks && !permissions.readOnly && !grouping.isGrouped;
-  const footerRows = (showNewRowFooter ? 1 : 0) + (showSidebar ? 1 : 0);
+  const showNewRowFooter = !limited && !selectingTasks && !permissions.readOnly && !grouping.isGrouped;
+  const showCalculations = showSidebar && !limited;
+  const footerRows = (showNewRowFooter ? 1 : 0) + (showCalculations ? 1 : 0);
   const bodyHeight = virtualizer.getTotalSize() + footerRows * TIMELINE_ROW_HEIGHT + TIMELINE_BOTTOM_PADDING;
   const virtualItems = virtualizer.getVirtualItems();
   const firstVisibleIndex = virtualItems[0]?.index ?? 0;
@@ -713,8 +732,27 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           onLayoutChange={handleLayoutChange}
           onToday={handleToday}
           onStep={handleStep}
-          emptyEvents={selectingTasks ? [] : emptyEvents}
+          emptyEvents={selectingTasks || limited ? [] : emptyEvents}
+          displayLimitControl={canUseDisplayLimit ? (
+            <TimelineDisplayLimitControl value={displayLimit}
+              disabled={loading || dragging || Boolean(link) || selectingTasks || Boolean(activeColumnResize) || creatingRow}
+              onChange={(value) => {
+                setLimitSetting({ scope: limitScope, value });
+                setSelectedLink(null);
+                setSelectedRowId(null);
+              }}
+            />
+          ) : undefined}
         />
+        {limited && (
+          <p role='status' className='mb-2 px-1 text-sm text-text-secondary'>
+            {t('timeline.displayLimit.description', {
+              defaultValue: 'Showing {{shown}} of {{total}} tasks. Choose All to edit here.',
+              shown: new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(displayed.shown),
+              total: new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(displayed.total),
+            })}
+          </p>
+        )}
         <DatabaseBulkToolbar canSelect={canSelectTasks} mode={bulkMode} testId='timeline-bulk-toolbar'
           startDisabled={!selectableRows.size || dragging || Boolean(link) || Boolean(activeColumnResize) || creatingRow} />
         {conflictKeys.size > 0 && (
@@ -1007,7 +1045,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                 </div>
               ) : null}
 
-              {showSidebar ? (
+              {showCalculations ? (
                 // Borderless like the grid: empty calculation controls appear on hover.
                 <div
                   className='absolute left-0 z-[2] flex w-full'
@@ -1053,7 +1091,11 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     </TimelineTableProvider>
   );
 
-  return <DatabaseContext.Provider value={scopedDatabaseContext}>{content}</DatabaseContext.Provider>;
+  return (
+    <DatabaseContext.Provider value={limited ? { ...scopedDatabaseContext, readOnly: true, canWrite: false } : scopedDatabaseContext}>
+      {content}
+    </DatabaseContext.Provider>
+  );
 }
 
 export default TimelineView;

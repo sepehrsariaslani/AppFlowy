@@ -1,4 +1,4 @@
-import { render, renderHook, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 import { DatabaseGrouping, GridGroup, TimelineLayout } from '@/application/database-yjs';
 
@@ -9,7 +9,9 @@ import { TimelineRowModel } from '../hooks/useTimelineRows';
 import { buildDependencyGraph } from '../scale/dependencies';
 import { dateToX, TimelineGeometry } from '../scale/geometry';
 import { getTimelinePreset } from '../scale/presets';
+import { limitTimelineItems, parseTimelineDisplayLimit } from '../timelineDisplayLimit';
 import { TimelineArrows } from '../TimelineArrows';
+import { TimelineDisplayLimitControl } from '../TimelineDisplayLimit';
 
 const day = (date: number) => new Date(2026, 2, date);
 const rows: TimelineRowModel[] = ['a', 'b'].map((rowId, index) => ({
@@ -110,4 +112,41 @@ test('each duplicated successor gets a connector in its group without cross-prod
   expect(origins[0]).toBeLessThanOrEqual(72);
   expect(origins[1] - origins[0]).toBe(144);
   expect(arrows.every((arrow) => arrow.getAttribute('data-link') === 'a:b')).toBe(true);
+});
+
+test('counts distinct timeline tasks, keeps group occurrences, and excludes footer actions when limited', () => {
+  const many = Array.from({ length: 11 }, (_, i) => ({ ...rows[0], rowId: `task-${i}` }));
+  const items = [
+    { kind: 'group' as const, key: 'first', group: { ...groups[0], rows: many.map((row) => ({ id: row.rowId, height: 36 })) } },
+    ...many.map((row) => ({ kind: 'row' as const, key: row.rowId, row })),
+    { kind: 'footer' as const, key: 'footer-first', group: groups[0] },
+    { kind: 'group' as const, key: 'second', group: { ...groups[1], rows: [{ id: 'task-8', height: 36 }] } },
+    { kind: 'row' as const, key: 'duplicate', row: many[8], groupId: 'second' },
+    { kind: 'group' as const, key: 'collapsed', group: { ...groups[0], collapsed: true } },
+  ];
+
+  const limited = limitTimelineItems(items, 10);
+
+  expect(limited).toMatchObject({ limited: true, shown: 10, total: 11 });
+  expect(limited.items.filter(({ kind }) => kind === 'row')).toHaveLength(11);
+  expect(limited.items.find(({ key }) => key === 'task-10')).toBeUndefined();
+  expect(limited.items.find(({ key }) => key === 'duplicate')).toBeDefined();
+  expect(limited.items.find(({ key }) => key === 'collapsed')).toBeDefined();
+  expect(limited.items.some(({ kind }) => kind === 'footer')).toBe(false);
+  expect(limitTimelineItems(items, 25).items).toBe(items);
+  expect(limitTimelineItems(items, 'all').items).toBe(items);
+  expect(parseTimelineDisplayLimit('10')).toBe(10);
+  expect(parseTimelineDisplayLimit('11')).toBe('all');
+});
+
+test('the concrete timeline limit control offers only supported modes', () => {
+  const change = jest.fn();
+  const { rerender } = render(<TimelineDisplayLimitControl value='all' onChange={change} disabled={false} />);
+  const selector = screen.getByRole('combobox') as HTMLSelectElement;
+
+  expect(Array.from(selector.options).map(({ value }) => value)).toEqual(['all', '10', '25', '50', '100']);
+  fireEvent.change(selector, { target: { value: '25' } });
+  expect(change).toHaveBeenLastCalledWith(25);
+  rerender(<TimelineDisplayLimitControl value={25} onChange={change} disabled />);
+  expect(selector.disabled).toBe(true);
 });

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CalendarEvent, TimelineLayout } from '@/application/database-yjs';
@@ -28,11 +28,12 @@ interface TimelineToolbarProps {
   onToday: () => void;
   onStep: (direction: -1 | 1) => void;
   emptyEvents: CalendarEvent[];
+  displayLimitControl?: ReactNode;
 }
 
 /** Same composition as the calendar toolbar: title left; No date, scale, ‹ Today › right. */
 export const TimelineToolbar = memo(
-  ({ title, layout, onLayoutChange, onToday, onStep, emptyEvents }: TimelineToolbarProps) => {
+  ({ title, layout, onLayoutChange, onToday, onStep, emptyEvents, displayLimitControl }: TimelineToolbarProps) => {
     const { t } = useTranslation();
     const preset = TIMELINE_SCALE_PRESETS[layout];
     const previousLabel = t('timeline.previous', { defaultValue: 'Earlier' });
@@ -52,6 +53,7 @@ export const TimelineToolbar = memo(
           </h2>
         </div>
         <div className='ml-auto flex max-w-full flex-wrap items-center justify-end gap-2'>
+          {displayLimitControl}
           <NoDateButton emptyEvents={emptyEvents} isWeekView={false} />
           <div className='flex items-center gap-2'>
             <DropdownMenu>
