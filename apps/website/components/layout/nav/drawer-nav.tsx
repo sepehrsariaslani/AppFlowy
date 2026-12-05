@@ -218,7 +218,7 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
         '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
       }}
     >
-      <div lang='fa' dir='rtl' className={'appflowy-drawer-nav text-black'}>
+      <div id='hambaft-mobile-menu' lang='fa' dir='rtl' className={'appflowy-drawer-nav text-black'}>
         <div className={'header'}>
           <Link href='/' aria-label='خانهٔ هم‌بافت' className='logo inline-flex items-center' onClick={onClose}>
             <HambaftWordmark />

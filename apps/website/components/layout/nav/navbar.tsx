@@ -28,6 +28,9 @@ function Navbar() {
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | undefined>();
   const debounceClose = useMemo(() => debounce(() => setAnchorEl(undefined), closeDuration), []);
   const [openDrawer, setOpenDrawer] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => { setReady(true); }, []);
   // The drawer is an MUI modal with its own focus trap; opening the contact
   // dialog on top of it makes the form untypable. Queue it for after the
   // drawer's exit transition instead.
@@ -120,7 +123,9 @@ function Navbar() {
         <button
           type='button'
           aria-label='باز کردن منو'
+          aria-controls='hambaft-mobile-menu'
           aria-expanded={openDrawer}
+          disabled={!ready}
           onClick={() => {
             // Reopening cancels any queued contact-sales open from a
             // still-in-flight close, so it can't fire on a later,

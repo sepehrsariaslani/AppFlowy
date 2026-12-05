@@ -27,12 +27,15 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('.appflowy-footer').contains('قالب‌های آماده').should('have.attr', 'href', '/templates');
 
     cy.viewport(390, 844);
-    cy.get('button[aria-label="باز کردن منو"]').click();
-    cy.get('.appflowy-drawer-nav:visible').within(() => {
+    cy.visit('/');
+    cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
+    cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
+    cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
       cy.contains('button', 'دانلود').click();
       cy.contains('a', 'نسخهٔ وب').should('have.attr', 'href', '/app');
       cy.get('button[aria-label="بستن منو"]').click();
     });
-    cy.get('.appflowy-drawer-nav:visible').should('not.exist');
+    cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'false');
+    cy.get('#hambaft-mobile-menu').should('not.be.visible');
   });
 });
