@@ -9,6 +9,8 @@ import { RenderRowType } from '@/components/database/components/grid/grid-row';
 import { useGridContext } from '@/components/database/grid/useGridContext';
 import { GridBulkFields } from '@/components/database/grid/GridBulkFields';
 
+import { GRID_BULK_EDIT_MAX_ROWS } from './grid-bulk-limits';
+
 type Listener = () => void;
 
 export function createRowSelection() {
@@ -121,17 +123,21 @@ export function GridSelectionSummary() {
     }
   };
 
-  if (!selection || !count) return null;
+  if (!selection || (!count && (!visibleIds.length || readOnly))) return null;
+  const overBulkLimit = count > GRID_BULK_EDIT_MAX_ROWS;
+  const allVisibleSelected = visibleIds.length === 0 || visibleIds.every(selection.has);
   return (
     <>
       <div className='mx-4 my-1 flex min-w-0 items-center gap-2 overflow-x-auto rounded-lg border border-border-primary bg-surface-container-layer-00 px-2 py-1 text-sm text-text-secondary'>
-        <span role='status' className='shrink-0 text-text-action'>{label}</span>
-        {!readOnly && <GridBulkFields ids={selection.ids} disabled={deleting || editing} onBusyChange={setEditing} />}
-        <button type='button' className='shrink-0 whitespace-nowrap text-text-action' disabled={editing || deleting} onClick={() => selection.select(visibleIds)}>{t('grid.rowSelection.selectVisible')}</button>
-        <button type='button' className='shrink-0 whitespace-nowrap text-text-action' disabled={editing || deleting} onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>
-        {!readOnly && <button type='button' className='shrink-0 whitespace-nowrap text-text-error' disabled={editing || deleting} onClick={() => setConfirmOpen(true)}>{t('grid.rowSelection.delete')}</button>}
+        {count > 0 && <span role='status' className='shrink-0 text-text-action'>{label}</span>}
+        {!readOnly && count > 0 && (overBulkLimit
+          ? <span role='note' className='shrink-0 text-text-secondary'>{t('grid.rowSelection.bulkEditTooMany', { count: GRID_BULK_EDIT_MAX_ROWS })}</span>
+          : <GridBulkFields ids={selection.ids} disabled={deleting || editing} onBusyChange={setEditing} />)}
+        <button type='button' className='shrink-0 whitespace-nowrap text-text-action disabled:opacity-50' disabled={editing || deleting || allVisibleSelected} onClick={() => selection.select(visibleIds)}>{t('grid.rowSelection.selectVisible')}</button>
+        {count > 0 && <button type='button' className='shrink-0 whitespace-nowrap text-text-action' disabled={editing || deleting} onClick={selection.clear}>{t('grid.rowSelection.clear')}</button>}
+        {!readOnly && count > 0 && <button type='button' className='shrink-0 whitespace-nowrap text-text-error' disabled={editing || deleting} onClick={() => setConfirmOpen(true)}>{t('grid.rowSelection.delete')}</button>}
       </div>
-      {confirmOpen && !readOnly && <ConfirmModal open onClose={() => { if (!deleting) setConfirmOpen(false); }} onConfirm={() => void handleDelete()}
+      {confirmOpen && !readOnly && count > 0 && <ConfirmModal open onClose={() => { if (!deleting) setConfirmOpen(false); }} onConfirm={() => void handleDelete()}
         title={t('grid.rowSelection.delete')} description={t('grid.rowSelection.deleteConfirm', { count })} loading={deleting}
         confirmTestId='grid-selection-confirm-delete' />}
     </>

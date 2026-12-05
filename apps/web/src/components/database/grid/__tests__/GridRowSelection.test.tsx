@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { createRowSelection, GridRowCheckbox, GridRowSelectionContext, GridSelectionSummary } from '../GridRowSelection';
 
-jest.mock('@/components/database/grid/GridBulkFields', () => ({ GridBulkFields: () => null }));
+jest.mock('@/components/database/grid/GridBulkFields', () => ({ GridBulkFields: () => <span data-testid='bulk-fields' /> }));
 
 const mockDelete = jest.fn();
 let mockReadOnly = false;
@@ -79,4 +79,30 @@ it('removes selection for rows no longer present', () => {
   selection.retain(new Set(['b']));
   expect(selection.has('a')).toBe(false);
   expect(selection.has('b')).toBe(true);
+});
+
+it('selects visible rows without selecting a first row manually', () => {
+  mockReadOnly = false;
+  const selection = createRowSelection();
+
+  render(<GridRowSelectionContext.Provider value={selection}><GridSelectionSummary /></GridRowSelectionContext.Provider>);
+
+  const selectVisible = screen.getByRole<HTMLButtonElement>('button', { name: 'grid.rowSelection.selectVisible:' });
+
+  expect(screen.queryByTestId('bulk-fields')).toBeNull();
+  fireEvent.click(selectVisible);
+  expect(selection.ids()).toEqual(['a', 'b']);
+  expect(selectVisible.disabled).toBe(true);
+});
+
+it.each([1000, 1001])('enforces the installed bulk edit boundary without trimming %s selections', (count) => {
+  mockReadOnly = false;
+  const selection = createRowSelection();
+
+  selection.select(Array.from({ length: count }, (_, index) => 'row-' + index));
+  render(<GridRowSelectionContext.Provider value={selection}><GridSelectionSummary /></GridRowSelectionContext.Provider>);
+
+  expect(Boolean(screen.queryByTestId('bulk-fields'))).toBe(count === 1000);
+  expect(Boolean(screen.queryByRole('note'))).toBe(count > 1000);
+  expect(selection.ids()).toHaveLength(count);
 });

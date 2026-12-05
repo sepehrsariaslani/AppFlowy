@@ -83,3 +83,15 @@ it('stops a pending bulk link update when the row selection changes', async () =
   expect(mockUpdate).toHaveBeenCalledTimes(1);
   expect(writes).toEqual([]);
 });
+
+it('does not dispatch bulk edits above the installed 1000-row limit', () => {
+  mockUpdate.mockReset();
+  const ids = Array.from({ length: 1001 }, (_, index) => 'row-' + index);
+
+  render(<GridBulkFields disabled={false} ids={() => ids} onBusyChange={jest.fn()} />);
+  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowSelection.urlValue' }), { target: { value: 'https://example.com' } });
+  fireEvent.click(screen.getByRole('button', { name: 'button.apply' }));
+
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(ids).toHaveLength(1001);
+});

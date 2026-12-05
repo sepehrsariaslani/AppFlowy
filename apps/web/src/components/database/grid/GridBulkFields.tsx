@@ -8,6 +8,7 @@ import { useUpdateAnyCellDispatch } from '@/application/database-yjs/dispatch/ce
 import { createDatabaseHistoryGroup } from '@/application/database-yjs/history';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
+import { GRID_BULK_EDIT_MAX_ROWS } from './grid-bulk-limits';
 import { parseGridBulkNumber } from './grid-bulk-number';
 import { parseGridBulkUrl } from './grid-bulk-url';
 
@@ -52,7 +53,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
     if (running.current || disabled || readOnly) return;
     const selected = ids();
 
-    if (!selected.length) return;
+    if (!selected.length || selected.length > GRID_BULK_EDIT_MAX_ROWS) return;
     const expectedIds = new Set(selected);
     const optionIds = typeof input === 'string' ? (input ? [input] : []) : input;
     if (patch && (!multi || !optionIds.length)) return;
