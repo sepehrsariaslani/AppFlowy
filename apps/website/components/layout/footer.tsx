@@ -3,12 +3,9 @@ import React from 'react';
 import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import { externalLinks, links } from '@/lib/config/footer';
 import Link from 'next/link';
-import { useContactDialog } from '@/components/shared/contact-dialog-provider';
 
 function Footer() {
-  const { openContactDialog } = useContactDialog();
-
-  const renderLink = (name: string, link?: string, badge?: number, action?: string) => {
+  const renderLink = (name: string, link?: string, badge?: number) => {
     const content = (
       <span className='text-style-body-standard relative inline-flex items-center'>
         {name}
@@ -19,17 +16,6 @@ function Footer() {
         )}
       </span>
     );
-
-    if (action === 'contact-sales') {
-      return (
-        <button
-          type={'button'}
-          onClick={() => openContactDialog({ title: 'تماس با فروش AppFlowy', source: 'footer' })}
-        >
-          {content}
-        </button>
-      );
-    }
 
     if (!link) {
       return content;
@@ -78,7 +64,6 @@ function Footer() {
                         child.name,
                         'link' in child ? child.link : undefined,
                         'badge' in child ? Number(child.badge) : undefined,
-                        'action' in child ? child.action : undefined,
                       )}
                     </div>
                   ))}

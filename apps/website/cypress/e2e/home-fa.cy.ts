@@ -108,7 +108,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
-    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help', '/compare/hambaft-vs-notion']) {
+    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -290,6 +290,34 @@ describe('Persian Hambaft home introduction', () => {
       cy.contains('a', 'وضعیت خرید و اشتراک هم‌بافت').should('have.attr', 'href', '/plans');
     });
     cy.get('#preview-container .docx-wrapper', { timeout: 20000 }).should('exist');
+  });
+
+  it('takes desktop and phone visitors to Hambaft help without a third-party form', () => {
+    cy.viewport(1440, 900);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-header-contact"]').should('be.visible')
+      .and('have.attr', 'href', '/help/contact').click();
+    cy.location('pathname').should('eq', '/help/contact');
+    cy.get('[data-testid="hambaft-contact"]').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.contains('h1', 'راهنما و پشتیبانی هم‌بافت').should('be.visible');
+      cy.get('form, input, iframe').should('not.exist');
+      cy.contains('a', 'راهنمای ورود و دسترسی').should('have.attr', 'href', '/help#login');
+      cy.contains('a', 'وضعیت تعرفه‌های هم‌بافت').should('have.attr', 'href', '/plans');
+    });
+    cy.get('.appflowy-footer').contains('a', 'راهنما و پشتیبانی هم‌بافت').should('have.attr', 'href', '/help/contact');
+
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
+    cy.get('[data-testid="hambaft-drawer-contact"]').scrollIntoView().should('be.visible').click();
+    cy.location('pathname').should('eq', '/help/contact');
+    cy.get('[data-testid="hambaft-contact"]').should(($content) => {
+      expect($content[0].scrollWidth).to.be.lte($content[0].clientWidth);
+    });
+
+    cy.visit('/contact');
+    cy.get('[data-testid="appflowy-legacy-contact"]')
+      .contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help/contact');
   });
 
   it('serves independent robots and sitemap without upstream URLs', () => {

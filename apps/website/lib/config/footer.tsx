@@ -170,9 +170,8 @@ export const links = [
         link: 'mailto:support@appflowy.io',
       },
       {
-        name: 'تماس با فروش AppFlowy',
-        // Opens the contact dialog in place instead of navigating.
-        action: 'contact-sales' as const,
+        name: 'راهنما و پشتیبانی هم‌بافت',
+        link: '/help/contact',
       },
       {
         name: 'گزارش خطا به AppFlowy',

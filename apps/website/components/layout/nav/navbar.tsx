@@ -14,7 +14,6 @@ import Menu from '@/components/icons/menu';
 import DrawerNavbar from '@/components/layout/nav/drawer-nav';
 import { collectEvent, EventName } from '@/lib/collect';
 import { useInView } from 'framer-motion';
-import { useContactDialog } from '@/components/shared/contact-dialog-provider';
 
 const closeDuration = 200;
 
@@ -31,19 +30,6 @@ function Navbar() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => { setReady(true); }, []);
-  // The drawer is an MUI modal with its own focus trap; opening the contact
-  // dialog on top of it makes the form untypable. Queue it for after the
-  // drawer's exit transition instead.
-  const [contactSalesPending, setContactSalesPending] = useState(false);
-  const { openContactDialog } = useContactDialog();
-
-  const openContactSales = (source: string) => {
-    collectEvent(EventName.navigatorContactSalesBtn, {
-      type: 'click',
-    });
-    openContactDialog({ title: 'تماس با فروش AppFlowy', source });
-  };
-
   useEffect(() => {
     if (!inView) return;
     collectEvent(EventName.navigatorStartForFreeBtn, {
@@ -87,14 +73,9 @@ function Navbar() {
           <GithubBtn />
         </div> */}
 
-        {/* Contact Sales Button */}
-        <div className={'max-lg:hidden'}>
-          <Button
-            variant={'outline'}
-            size={'lg'}
-            onClick={() => openContactSales('navbar')}
-          >
-            تماس با فروش AppFlowy
+        <div className='max-lg:hidden'>
+          <Button variant='outline' size='lg' asChild>
+            <Link href='/help/contact' data-testid='hambaft-header-contact'>راهنما و پشتیبانی</Link>
           </Button>
         </div>
 
@@ -127,13 +108,7 @@ function Navbar() {
           aria-controls='hambaft-mobile-menu'
           aria-expanded={openDrawer}
           disabled={!ready}
-          onClick={() => {
-            // Reopening cancels any queued contact-sales open from a
-            // still-in-flight close, so it can't fire on a later,
-            // unrelated close once the exit transition finally completes.
-            setContactSalesPending(false);
-            setOpenDrawer(true);
-          }}
+          onClick={() => setOpenDrawer(true)}
           className={'trigger-btn'}
         >
           <Menu />
@@ -147,15 +122,6 @@ function Navbar() {
       />
       <DrawerNavbar
         onClose={() => setOpenDrawer(false)}
-        onContactSales={() => {
-          setContactSalesPending(true);
-          setOpenDrawer(false);
-        }}
-        onExited={() => {
-          if (!contactSalesPending) return;
-          setContactSalesPending(false);
-          openContactSales('mobile-drawer');
-        }}
         open={openDrawer}
       />
     </nav>

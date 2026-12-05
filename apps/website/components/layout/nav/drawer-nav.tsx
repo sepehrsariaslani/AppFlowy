@@ -14,10 +14,6 @@ const drawerWidth = '100vw';
 
 interface DrawerNavbarProps {
   onClose: () => void;
-  /** Asks the navbar to close the drawer and queue the contact dialog. */
-  onContactSales?: () => void;
-  /** Fired once the drawer has finished sliding out. */
-  onExited?: () => void;
   activePageKey?: string;
   open: boolean;
 }
@@ -43,7 +39,7 @@ function isExpandable(item: Item) {
   return Boolean(item.children?.length && (item.key === 'download' || item.key === 'resources'));
 }
 
-export default function DrawerNavbar({ onClose, onContactSales, onExited, activePageKey, open }: DrawerNavbarProps) {
+export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNavbarProps) {
   const [expanded, setExpanded] = useState<string>();
   const container = typeof window !== 'undefined' ? () => window.document.body : undefined;
 
@@ -207,9 +203,6 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
       ModalProps={{
         keepMounted: true,
       }}
-      SlideProps={{
-        onExited,
-      }}
       BackdropProps={{
         sx: {
           backgroundColor: 'rgba(0, 0, 0, 0.8)',
@@ -236,9 +229,10 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
               <Link href={hambaftWorkspaceAction.href} className={'drawer-nav-actions__primary'} onClick={onClose}>
                 {hambaftWorkspaceAction.label}
               </Link>
-              <button type='button' className={'drawer-nav-actions__secondary'} onClick={onContactSales}>
-                تماس با فروش AppFlowy
-              </button>
+              <Link href='/help/contact' className='drawer-nav-actions__secondary'
+                onClick={onClose} data-testid='hambaft-drawer-contact'>
+                راهنما و پشتیبانی
+              </Link>
             </div>
           </div>
         </div>

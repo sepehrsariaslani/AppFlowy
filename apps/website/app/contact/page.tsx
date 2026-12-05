@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import React from 'react';
+import Link from 'next/link';
 import { contactPageConfig } from '@/lib/config/pages';
 import '@/styles/contact.scss';
 import Form from '@/components/contact/form';
@@ -23,6 +24,12 @@ function Page() {
       <div className={'ellipse'} />
       <h1 className={'title'}>{contactPageConfig.title}</h1>
       <div className={'desc'}>{contactPageConfig.desc}</div>
+      <aside lang='fa' dir='rtl' data-testid='appflowy-legacy-contact'
+        className='mx-auto my-5 w-full max-w-[640px] rounded-lg border border-border bg-white p-4 text-sm leading-7 text-text-primary'
+      >
+        فرم زیر متعلق به AppFlowy است، نه هم‌بافت. برای پیگیری مشکلات هم‌بافت به{' '}
+        <Link href='/help/contact' className='font-semibold underline underline-offset-4'>راهنمای هم‌بافت</Link>{' '}بروید.
+      </aside>
       <Form />
       <div className={'icon icon-1'}>
         <svg
