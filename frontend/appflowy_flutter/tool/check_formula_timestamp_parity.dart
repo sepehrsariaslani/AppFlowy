@@ -351,11 +351,22 @@ Future<void> main() async {
   check('out-of-range and missing date shifts return empty', () {
     expect(evaluate('dateAdd(today(), 100000000, "years")'), null);
     expect(evaluate('dateAdd(today(), 400000, "years")'), null);
+    expect(evaluate('dateAdd(today(), 195000000, "days")'), null);
+    expect(evaluate('dateSubtract(today(), 4000000000, "hours")'), null);
     expect(evaluate('dateSubtract(prop("missing"), 1, "hours")'), null);
     expect(
       evaluate('dateAdd(dateRange(today(), today()), 400000, "years")'),
       null,
     );
+  });
+
+  check('hourly shifts preserve elapsed time across a repeated hour', () {
+    final first = DateTime.utc(2024, 11, 3, 5, 30).toLocal();
+    final shifted = evaluator.evaluate(
+      'dateAdd(prop("Due"), 1, "hours")',
+      propertyValue: (_) => first,
+    ) as DateTime;
+    expect(shifted.toUtc(), DateTime.utc(2024, 11, 3, 6, 30));
   });
 
   check('matches the web minute boundary before and after the Unix epoch', () {

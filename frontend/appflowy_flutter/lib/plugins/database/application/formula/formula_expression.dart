@@ -1146,7 +1146,9 @@ class _FormulaParser {
       case 'datesubtract':
         _requireArgumentCount(name, arguments, 3);
         final source = arguments[0];
-        if (source == null) return null;
+        if (source == null || (source is num && source.abs() > 8640000000000000)) {
+          return null;
+        }
         final range = source is FormulaDateRangeValue ? source : null;
         final DateTime? date;
         try {
@@ -1628,83 +1630,68 @@ class _FormulaParser {
         _ => 17280000000000,
       };
 
+  static final _dateLimitMicros = BigInt.from(8640000000000000000);
+
+  DateTime _boundedDateShift(DateTime date, int amount, int microseconds) {
+    final instant = BigInt.from(date.microsecondsSinceEpoch) +
+        BigInt.from(amount) * BigInt.from(microseconds);
+    if (instant.abs() > _dateLimitMicros) {
+      throw RangeError('Formula date outside the supported range');
+    }
+    return DateTime.fromMicrosecondsSinceEpoch(
+      instant.toInt(),
+      isUtc: date.isUtc,
+    );
+  }
+
   DateTime _addToDate(DateTime date, int amount, String unit) {
     if (unit == 'year' || unit == 'quarter' || unit == 'month') {
       final monthDelta = switch (unit) {
         'year' => amount * 12,
         'quarter' => amount * 3,
-        'month' => amount,
-        _ => 0,
+        _ => amount,
       };
       final monthIndex = date.year * 12 + date.month - 1 + monthDelta;
-      final year = monthIndex ~/ 12;
+      final year = (monthIndex / 12).floor();
       final month = monthIndex % 12 + 1;
-      final lastDay = DateTime(year, month + 1, 0).day;
-      return _dateWithParts(
-        date,
-        year: year,
-        month: month,
-        day: math.min(date.day, lastDay),
-      );
+      // Reject before Dart's internal microsecond arithmetic can wrap.
+      if (year < -271821 || year > 275760) {
+        throw RangeError('Formula date outside the supported range');
+      }
+      final leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+      final lastDay = switch (month) {
+        2 => leap ? 29 : 28,
+        4 || 6 || 9 || 11 => 30,
+        _ => 31,
+      };
+      return _dateWithParts(date, year, month, math.min(date.day, lastDay));
     }
 
-    final (days, hours, minutes, seconds) = switch (unit) {
-      'week' => (amount * 7, 0, 0, 0),
-      'day' => (amount, 0, 0, 0),
-      'hour' => (0, amount, 0, 0),
-      'minute' => (0, 0, amount, 0),
-      'second' => (0, 0, 0, amount),
+    if (unit == 'day' || unit == 'week') {
+      // Move civil days first, then restore the endpoint's wall-clock time.
+      final civil = _boundedDateShift(
+        DateTime.utc(date.year, date.month, date.day),
+        unit == 'week' ? amount * 7 : amount,
+        Duration.microsecondsPerDay,
+      );
+      return _dateWithParts(date, civil.year, civil.month, civil.day);
+    }
+
+    final microseconds = switch (unit) {
+      'hour' => Duration.microsecondsPerHour,
+      'minute' => Duration.microsecondsPerMinute,
+      'second' => Duration.microsecondsPerSecond,
       _ => throw FormatException('واحد تاریخ «$unit» پشتیبانی نمی‌شود.'),
     };
-    return _dateWithParts(
-      date,
-      day: date.day + days,
-      hour: date.hour + hours,
-      minute: date.minute + minutes,
-      second: date.second + seconds,
-    );
+    return _boundedDateShift(date, amount, microseconds);
   }
 
-  DateTime _dateWithParts(
-    DateTime date, {
-    int? year,
-    int? month,
-    int? day,
-    int? hour,
-    int? minute,
-    int? second,
-  }) {
-    final parts = [
-      year ?? date.year,
-      month ?? date.month,
-      day ?? date.day,
-      hour ?? date.hour,
-      minute ?? date.minute,
-      second ?? date.second,
-      date.millisecond,
-      date.microsecond,
-    ];
-    return date.isUtc
-        ? DateTime.utc(
-            parts[0],
-            parts[1],
-            parts[2],
-            parts[3],
-            parts[4],
-            parts[5],
-            parts[6],
-            parts[7],
-          )
-        : DateTime(
-            parts[0],
-            parts[1],
-            parts[2],
-            parts[3],
-            parts[4],
-            parts[5],
-            parts[6],
-            parts[7],
-          );
+  DateTime _dateWithParts(DateTime date, int year, int month, int day) {
+    final makeDate = date.isUtc ? DateTime.utc : DateTime.new;
+    return makeDate(
+      year, month, day, date.hour, date.minute, date.second,
+      date.millisecond, date.microsecond,
+    );
   }
 
   int _dateDifference(DateTime start, DateTime end, String unit) {
