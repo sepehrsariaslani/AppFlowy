@@ -85,4 +85,20 @@ describe('Grid bulk select options', () => {
     await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
     expect(mockUpdate).not.toHaveBeenCalled();
   });
+
+  it('sends add and remove intent separately from replacement and hides clear while patching', async () => {
+    const busy = jest.fn();
+    render(<GridBulkFields disabled={false} ids={() => mockIds} onBusyChange={busy} />);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.rowSelection.multiOperation' }), { target: { value: 'add' } });
+    expect(screen.queryByRole('button', { name: 'grid.rowSelection.clearProperty' })).toBeNull();
+    chooseOptions();
+    await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+    expect(mockUpdate.mock.calls.slice(0, 2).map((call) => call[3].multiSelectPatch)).toEqual(['add', 'add']);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.rowSelection.multiOperation' }), { target: { value: 'remove' } });
+    chooseOptions();
+    await waitFor(() => expect(busy).toHaveBeenLastCalledWith(false));
+    expect(mockUpdate.mock.calls.slice(2).map((call) => call[3].multiSelectPatch)).toEqual(['remove', 'remove']);
+  });
 });

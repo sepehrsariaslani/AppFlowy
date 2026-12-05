@@ -27,6 +27,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
   const current = useRef({ activeViewId, databaseDoc, sourceId, readOnly, ids });
   current.current = { activeViewId, databaseDoc, sourceId, readOnly, ids };
   const multi = type === FieldType.MultiSelect;
+  const [operation, setOperation] = useState<'replace' | 'add' | 'remove'>('replace');
   const [selectedOptions, setSelectedOptions] = useState<ReadonlySet<string>>(() => new Set());
   const update = useUpdateAnyCellDispatch();
   const [open, setOpen] = useState(false);
@@ -39,13 +40,14 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
     return () => { active.current = false; };
   }, []);
 
-  const apply = async (input: string | readonly string[]) => {
+  const apply = async (input: string | readonly string[], patch?: 'add' | 'remove') => {
     if (running.current || disabled || readOnly) return;
     const selected = ids();
 
     if (!selected.length) return;
     const expectedIds = new Set(selected);
     const optionIds = typeof input === 'string' ? (input ? [input] : []) : input;
+    if (patch && (!multi || !optionIds.length)) return;
     const value = optionIds.join(',');
     const shouldWrite = () => {
       const updated = current.current;
@@ -77,7 +79,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
       }
 
       try {
-        const result = await update(id, fieldId, value, { historyGroup, shouldWrite });
+        const result = await update(id, fieldId, value, { historyGroup, shouldWrite, ...(patch ? { multiSelectPatch: patch } : {}) });
 
         if (result !== 'written' && result !== 'noop') failed++;
       } catch {
@@ -91,6 +93,7 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
       setBusy(false);
       setOpen(false);
       setSelectedOptions(new Set());
+      setOperation('replace');
     }
 
     if (failed) toast.error(t('grid.rowSelection.updateFailed', { count: failed }));
@@ -100,14 +103,34 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
   return (
     <Popover open={open && (!disabled || busy)} onOpenChange={(value) => {
       setOpen(value);
-      if (!value) setSelectedOptions(new Set());
+      if (!value) {
+        setSelectedOptions(new Set());
+        setOperation('replace');
+      }
     }}>
       <PopoverTrigger asChild><button type='button' disabled={disabled || busy || readOnly} className='shrink-0 rounded px-2 py-1 text-text-primary hover:bg-fill-content-hover disabled:opacity-50'>{name}</button></PopoverTrigger>
       <PopoverContent className='w-56 p-1' align='start'>
         <div className='px-2 py-1 text-xs text-text-secondary'>{t('grid.rowSelection.setProperty')}</div>
         {multi ? (
           <>
-            <p className='px-2 py-1 text-xs text-text-secondary'>{t('grid.rowSelection.replaceMultiOptions')}</p>
+            <label className='flex flex-col gap-1 px-2 py-1 text-xs text-text-secondary'>
+              {t('grid.rowSelection.multiOperation')}
+              <select
+                className='rounded border border-border-primary bg-surface-primary p-1 text-text-primary'
+                disabled={busy}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+
+                  if (value === 'replace' || value === 'add' || value === 'remove') setOperation(value);
+                }}
+                value={operation}
+              >
+                <option value='replace'>{t('grid.rowSelection.multiReplace')}</option>
+                <option value='add'>{t('grid.rowSelection.multiAdd')}</option>
+                <option value='remove'>{t('grid.rowSelection.multiRemove')}</option>
+              </select>
+            </label>
+            {operation === 'replace' ? <p className='px-2 py-1 text-xs text-text-secondary'>{t('grid.rowSelection.replaceMultiOptions')}</p> : null}
             <div className='max-h-48 overflow-y-auto'>
               {options.map((option) => (
                 <label className='flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-fill-content-hover' key={option.id}>
@@ -131,14 +154,14 @@ function BulkField({ fieldId, name, type, ids, disabled, onBusyChange }: { field
                 </label>
               ))}
             </div>
-            <button type='button' disabled={busy || !selectedOptions.size} onClick={() => void apply([...selectedOptions])} className='block w-full rounded px-2 py-1 text-start text-sm hover:bg-fill-content-hover disabled:opacity-50'>{t('button.apply')}</button>
+            <button type='button' disabled={busy || !selectedOptions.size} onClick={() => void apply([...selectedOptions], operation === 'replace' ? undefined : operation)} className='block w-full rounded px-2 py-1 text-start text-sm hover:bg-fill-content-hover disabled:opacity-50'>{t('button.apply')}</button>
           </>
         ) : (
           (type === FieldType.Checkbox ? [{ id: 'Yes', name: t('grid.rowSelection.checked') }, { id: 'No', name: t('grid.rowSelection.unchecked') }] : options).map((option) => (
           <button key={option.id} type='button' disabled={busy} onClick={() => void apply(option.id)} className='block w-full rounded px-2 py-1 text-start text-sm hover:bg-fill-content-hover disabled:opacity-50'>{option.name}</button>
           ))
         )}
-        {type !== FieldType.Checkbox && <button type='button' disabled={busy} onClick={() => void apply('')} className='block w-full rounded px-2 py-1 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('grid.rowSelection.clearProperty')}</button>}
+        {type !== FieldType.Checkbox && (!multi || operation === 'replace') && <button type='button' disabled={busy} onClick={() => void apply('')} className='block w-full rounded px-2 py-1 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('grid.rowSelection.clearProperty')}</button>}
       </PopoverContent>
     </Popover>
   );

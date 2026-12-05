@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import * as Y from 'yjs';
 
 import { AttributionUid, resolveUserAttributionUid, touchRowAttribution } from '@/application/database-yjs/attribution';
-import { setCellStoredType } from '@/application/database-yjs/cell.field-type';
+import { getStoredCellFieldType, setCellStoredType } from '@/application/database-yjs/cell.field-type';
 import { useDatabase, useDatabaseContext } from '@/application/database-yjs/context';
 import { FieldType } from '@/application/database-yjs/database.type';
 import {
@@ -62,6 +62,8 @@ type CellHistoryOptions = {
   richText?: string;
   /** Recheck a deferred editor save against the current cell inside its write transaction. */
   shouldWrite?: (cell: YDatabaseCell | undefined) => boolean;
+  /** Apply the option IDs in data to the cell value read inside the write transaction. */
+  multiSelectPatch?: 'add' | 'remove';
 };
 
 type WritableRowTarget = {
@@ -217,7 +219,7 @@ export function writeCellToRow({
   fieldId,
   fieldType,
   rowId,
-  data,
+  data: submittedData,
   dateOpts,
   historyOptions,
   actorUid,
@@ -233,7 +235,7 @@ export function writeCellToRow({
   historyOptions?: CellHistoryOptions;
   actorUid?: AttributionUid;
 }): CellWriteStatus {
-  const { richText: requestedRichText, shouldWrite, ...historyDescriptor } = historyOptions ?? {};
+  const { richText: requestedRichText, shouldWrite, multiSelectPatch, ...historyDescriptor } = historyOptions ?? {};
   // Formatting belongs to Text cells only (URL cells share the text editor).
   const richText = fieldType === FieldType.RichText ? requestedRichText : undefined;
   let status: CellWriteStatus = 'written';
@@ -245,6 +247,41 @@ export function writeCellToRow({
     if (shouldWrite && !shouldWrite(cell)) {
       status = 'cancelled';
       return;
+    }
+
+    let data = submittedData;
+
+    if (multiSelectPatch) {
+      if (fieldType !== FieldType.MultiSelect || typeof data !== 'string' || !data ||
+          (cell && getStoredCellFieldType(cell, fieldType) !== FieldType.MultiSelect)) {
+        status = 'cancelled';
+        return;
+      }
+
+      const raw = cell?.get(YjsDatabaseKey.data);
+      if (raw != null && typeof raw !== 'string') {
+        status = 'cancelled';
+        return;
+      }
+
+      const existing = typeof raw === 'string' && raw ? raw.split(',') : [];
+      const requested = new Set(data.split(','));
+      if (requested.has('') || existing.includes('')) {
+        status = 'cancelled';
+        return;
+      }
+
+      const current = new Set(existing);
+      const next = multiSelectPatch === 'add'
+        ? [...existing, ...[...requested].filter((id) => !current.has(id))]
+        : existing.filter((id) => !requested.has(id));
+
+      if (next.length === existing.length) {
+        status = 'noop';
+        return;
+      }
+
+      data = next.join(',');
     }
 
     if (!cell) {
