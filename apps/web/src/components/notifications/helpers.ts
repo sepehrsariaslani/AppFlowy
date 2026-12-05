@@ -1,3 +1,5 @@
+import { formatDateForLocale, usesPersianCalendar } from '@/utils/time';
+
 import { AFNotification, Notification, NotificationType } from './types';
 
 const KNOWN_TYPES: Set<string> = new Set([
@@ -45,13 +47,20 @@ export function humanizeType(rawType: string): string {
  * - Today: HH:mm (24-hour)
  * - Other days: M/D
  */
-export function formatTimestamp(isoDate: string): string {
+export function formatTimestamp(isoDate: string, appLocale?: string): string {
   const date = new Date(isoDate);
+
+  if (Number.isNaN(date.getTime())) return '';
   const now = new Date();
   const today =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
+
+  if (appLocale && usesPersianCalendar(appLocale)) {
+    if (today) return new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+    return formatDateForLocale(date, 'D MMMM', appLocale);
+  }
 
   if (today) {
     const hour = String(date.getHours()).padStart(2, '0');

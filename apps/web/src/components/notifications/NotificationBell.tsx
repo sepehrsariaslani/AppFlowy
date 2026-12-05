@@ -1,7 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ReactComponent as BellIcon } from '@/assets/icons/mention_send_notification.svg';
+import { Inbox } from 'lucide-react';
+
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { getTextDirection } from '@/i18n/document-locale';
 import { useCurrentWorkspaceIdOptional } from '@/components/app/app.hooks';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -11,6 +14,7 @@ import { useNotifications } from './useNotifications';
 
 function NotificationBell() {
   const { t } = useTranslation();
+  const locale = useAppLocale();
   const workspaceId = useCurrentWorkspaceIdOptional();
   const hook = useNotifications(workspaceId);
   const { hasLoaded, isLoading, refresh, unreadCount } = hook;
@@ -36,12 +40,13 @@ function NotificationBell() {
           <PopoverTrigger asChild>
             {/* Desktop: SizedBox.square(28), Stack with bell + red dot top-right */}
             <button
-              aria-label={t('settings.notifications.titles.notifications')}
+              aria-label={t('settings.notifications.tabs.inbox')}
+              aria-expanded={open}
               className={
                 'relative flex h-7 w-7 shrink-0 items-center justify-center rounded-300 text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary'
               }
             >
-              <BellIcon className={'h-5 w-5 opacity-70'} />
+              <Inbox aria-hidden='true' className={'h-5 w-5'} />
               {unreadCount > 0 && (
                 <span
                   className={
@@ -53,13 +58,15 @@ function NotificationBell() {
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent>
-          {t('settings.notifications.titles.notifications')}
+          {t('settings.notifications.tabs.inbox')}
         </TooltipContent>
       </Tooltip>
       <PopoverContent
         align={'start'}
+        side={getTextDirection(locale) === 'rtl' ? 'left' : 'right'}
         sideOffset={8}
-        className={'p-0'}
+        collisionPadding={8}
+        className={'w-auto max-w-[calc(100vw-16px)] p-0'}
       >
         <NotificationPanel hook={hook} onClose={handleClose} />
       </PopoverContent>

@@ -6,8 +6,9 @@ import { ReactComponent as TrashIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as TemplateIcon } from '@/assets/icons/template.svg';
 import { useIsOfficialHosted } from '@/components/app/hooks/useServerInfo';
 import { QuickNote } from '@/components/quick-note';
+import { SidebarUpdates } from '@/components/app/SidebarUpdates';
 
-function SideBarBottom() {
+function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isOfficial = useIsOfficialHosted();
@@ -15,7 +16,8 @@ function SideBarBottom() {
   return (
     <div className={'sticky bottom-0 bg-surface-container-layer-00 px-4'}>
       <div className={'flex items-center  justify-around gap-1 border-t border-border-primary py-4'}>
-        {isOfficial && (
+        <SidebarUpdates />
+        {showWorkspaceActions && isOfficial && (
           <Tooltip title={t('template.label')}>
             <IconButton
               size={'small'}
@@ -28,7 +30,7 @@ function SideBarBottom() {
           </Tooltip>
         )}
 
-        <Tooltip title={t('trash.text')}>
+        {showWorkspaceActions && <Tooltip title={t('trash.text')}>
           <IconButton
             data-testid="sidebar-trash-button"
             size={'small'}
@@ -38,9 +40,9 @@ function SideBarBottom() {
           >
             <TrashIcon />
           </IconButton>
-        </Tooltip>
+        </Tooltip>}
 
-        <QuickNote />
+        {showWorkspaceActions && <QuickNote />}
       </div>
     </div>
   );

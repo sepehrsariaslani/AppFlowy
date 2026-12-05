@@ -29,16 +29,17 @@ export interface UseNotificationsReturn {
   archivedNotifications: Notification[];
   unreadCount: number;
   hasLoaded: boolean;
+  hasLoadError: boolean;
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMoreInbox: boolean;
   hasMoreArchive: boolean;
   refresh: () => Promise<void>;
   loadMore: (archived: boolean) => Promise<void>;
-  markRead: (ids: string[]) => Promise<void>;
-  markAllRead: () => Promise<void>;
-  archive: (ids: string[]) => Promise<void>;
-  archiveAll: () => Promise<void>;
+  markRead: (ids: string[]) => Promise<boolean>;
+  markAllRead: () => Promise<boolean>;
+  archive: (ids: string[]) => Promise<boolean>;
+  archiveAll: () => Promise<boolean>;
 }
 
 export function useNotifications(workspaceId: string | undefined): UseNotificationsReturn {
@@ -46,6 +47,7 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [hasLoadError, setHasLoadError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMoreInbox, setHasMoreInbox] = useState(true);
@@ -99,6 +101,7 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
     setNotifications([]);
     setUnreadCount(0);
     setHasLoaded(false);
+    setHasLoadError(false);
     setHasMoreInbox(true);
     setHasMoreArchive(true);
     setIsLoading(false);
@@ -145,6 +148,7 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
         const merged = mergeNotifications([...inboxItems, ...archiveItems]);
 
         setHasLoaded(true);
+        setHasLoadError(false);
         setNotifications(merged);
         setUnreadCount(countRes.unread_count);
         setHasMoreInbox(inboxRes.has_more);
@@ -153,6 +157,9 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
         archiveOffsetRef.current = archiveItems.length;
       } catch (e) {
         console.error('[useNotifications] refresh failed', e);
+        if (mountedRef.current && refreshSessionRef.current === refreshSession && activeWorkspaceIdRef.current === currentWorkspaceId) {
+          setHasLoadError(true);
+        }
       } finally {
         if (
           mountedRef.current &&
@@ -254,83 +261,24 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
     [workspaceId, hasMoreArchive, hasMoreInbox]
   );
 
-  const markRead = useCallback(
-    async (ids: string[]) => {
-      if (!workspaceId) return;
-
-      // Optimistic update
-      setNotifications((prev) =>
-        prev.map((n) => (ids.includes(n.id) ? { ...n, isRead: true } : n))
-      );
-      setUnreadCount((prev) => {
-        const actuallyUnread = notificationsRef.current.filter((n) => ids.includes(n.id) && !n.isRead).length;
-
-        return Math.max(0, prev - actuallyUnread);
-      });
-
-      try {
-        await NotificationService.markRead(workspaceId, ids);
-      } catch {
-        await refresh();
-      }
-    },
-    [workspaceId, refresh]
-  );
-
-  const markAllRead = useCallback(async () => {
-    if (!workspaceId) return;
-
-    // Optimistic update
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    setUnreadCount(0);
-
+  // Only update the local list after the server confirms the action. If either
+  // the write or the subsequent refresh fails, the panel reports the error.
+  const runAction = useCallback(async (action: (id: string) => Promise<unknown>) => {
+    if (!workspaceId) return false;
     try {
-      await NotificationService.markAllRead(workspaceId);
+      await action(workspaceId);
+      if (activeWorkspaceIdRef.current === workspaceId) await refresh();
+      return true;
     } catch {
-      await refresh();
+      if (activeWorkspaceIdRef.current === workspaceId) await refresh();
+      return false;
     }
   }, [workspaceId, refresh]);
 
-  const notificationsRef = useRef(notifications);
-
-  notificationsRef.current = notifications;
-
-  const archive = useCallback(
-    async (ids: string[]) => {
-      if (!workspaceId) return;
-
-      // Optimistic update
-      setNotifications((prev) =>
-        prev.map((n) => (ids.includes(n.id) ? { ...n, isArchived: true, isRead: true } : n))
-      );
-      setUnreadCount((prev) => {
-        const unreadArchived = notificationsRef.current.filter((n) => ids.includes(n.id) && !n.isRead).length;
-
-        return Math.max(0, prev - unreadArchived);
-      });
-
-      try {
-        await NotificationService.archive(workspaceId, ids);
-      } catch {
-        await refresh();
-      }
-    },
-    [workspaceId, refresh]
-  );
-
-  const archiveAll = useCallback(async () => {
-    if (!workspaceId) return;
-
-    // Optimistic update
-    setNotifications((prev) => prev.map((n) => ({ ...n, isArchived: true, isRead: true })));
-    setUnreadCount(0);
-
-    try {
-      await NotificationService.archiveAll(workspaceId);
-    } catch {
-      await refresh();
-    }
-  }, [workspaceId, refresh]);
+  const markRead = useCallback((ids: string[]) => runAction((id) => NotificationService.markRead(id, ids)), [runAction]);
+  const markAllRead = useCallback(() => runAction((id) => NotificationService.markAllRead(id)), [runAction]);
+  const archive = useCallback((ids: string[]) => runAction((id) => NotificationService.archive(id, ids)), [runAction]);
+  const archiveAll = useCallback(() => runAction((id) => NotificationService.archiveAll(id)), [runAction]);
 
   // Refresh immediately when the server pushes a new inbox notification over workspace WS.
   useEffect(() => {
@@ -386,6 +334,7 @@ export function useNotifications(workspaceId: string | undefined): UseNotificati
     archivedNotifications,
     unreadCount,
     hasLoaded,
+    hasLoadError,
     isLoading,
     isLoadingMore,
     hasMoreInbox,

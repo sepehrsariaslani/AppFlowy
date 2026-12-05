@@ -384,3 +384,39 @@ describe('useNotifications', () => {
     expect(result.current.unreadCount).toBe(1);
   });
 });
+
+describe('inbox failure states', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    mockNotificationService.list.mockResolvedValue(listResponse);
+    mockNotificationService.getUnreadCount.mockResolvedValue({ unread_count: 0 });
+  });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it('exposes loading failure and clears it after a successful retry', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockNotificationService.list.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useNotifications('workspace-id'), { wrapper: createWrapper() });
+
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.hasLoaded).toBe(false);
+    expect(result.current.hasLoadError).toBe(true);
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.hasLoaded).toBe(true);
+    expect(result.current.hasLoadError).toBe(false);
+    log.mockRestore();
+  });
+
+  it('does not claim a failed archive succeeded or optimistically remove the item', async () => {
+    mockNotificationService.list.mockResolvedValue({ notifications: [createRawNotification('n1')], has_more: false });
+    mockNotificationService.archive.mockRejectedValueOnce(new Error('denied'));
+    const { result } = renderHook(() => useNotifications('workspace-id'), { wrapper: createWrapper() });
+
+    await act(async () => { await result.current.refresh(); });
+    let success: boolean | undefined;
+    await act(async () => { success = await result.current.archive(['n1']); });
+    expect(success).toBe(false);
+    expect(result.current.inboxNotifications.some((n) => n.id === 'n1')).toBe(true);
+  });
+});

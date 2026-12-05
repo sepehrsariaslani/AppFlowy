@@ -52,7 +52,7 @@ function NotificationTab({
 
   if (isInitialLoading) {
     return (
-      <div className={'flex h-[420px] items-center justify-center'}>
+      <div className={'flex h-[min(420px,calc(100dvh-180px))] items-center justify-center'}>
         <CircularProgress size={24} sx={{ strokeWidth: 2 }} />
       </div>
     );
@@ -60,7 +60,7 @@ function NotificationTab({
 
   if (items.length === 0) {
     return (
-      <div className={'flex h-[420px] items-center justify-center'}>
+      <div className={'flex h-[min(420px,calc(100dvh-180px))] items-center justify-center'}>
         <NotificationEmpty tab={tab} />
       </div>
     );
@@ -70,7 +70,7 @@ function NotificationTab({
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className={'flex h-[420px] flex-col overflow-y-auto'}
+      className={'flex h-[min(420px,calc(100dvh-180px))] flex-col overflow-y-auto'}
     >
       {todayItems.length > 0 && (
         <>

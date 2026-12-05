@@ -613,6 +613,7 @@
   "questionBubble": {
     "shortcuts": "Shortcuts",
     "whatsNew": "What's new?",
+    "updates": { "hint": "Updates reflect this version of the app.", "timelineBulk": "Edit selected timeline tasks together", "calendarBulk": "Select and edit calendar events together", "gridBulk": "Bulk edit numbers, links and multi-select fields" },
     "documentation": "Help & documentation",
     "help": "Get support",
     "markdown": "Markdown",
@@ -1677,7 +1678,11 @@
         "unread": "Unread",
         "archived": "Archived"
       },
+      "types": {"mention": "Mentioned you", "comment_reply": "Reply to your comment", "comment_on_page": "Comment on a page", "reminder": "Reminder", "access_request": "Access request", "access_request_approved": "Access request approved", "access_request_rejected": "Access request declined", "page_shared": "Page shared", "page_permission_changed": "Page access changed", "page_access_revoked": "Page access revoked", "person_property_assigned": "Assigned to you", "workspace_invite": "Workspace invitation", "workspace_role_changed": "Workspace role changed", "unknown": "Notification"},
       "refreshSuccess": "Notifications refreshed successfully",
+      "loadFailed": "Could not load your inbox.",
+      "retry": "Try again",
+      "actionFailed": "Could not update the notification. Try again.",
       "titles": {
         "notifications": "Notifications",
         "reminder": "Reminder"

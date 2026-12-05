@@ -69,11 +69,9 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
 
         {/* Local boundary: without it the first mount of this lazy chunk suspends
             up to the root Suspense and hides the already-rendered app. */}
-        {role === Role.Guest ? null : (
-          <Suspense fallback={null}>
-            <SideBarBottom />
-          </Suspense>
-        )}
+        <Suspense fallback={null}>
+          <SideBarBottom showWorkspaceActions={role !== Role.Guest} />
+        </Suspense>
       </div>
     </OutlineDrawer>
   );

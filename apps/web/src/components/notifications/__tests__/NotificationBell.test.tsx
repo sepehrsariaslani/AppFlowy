@@ -40,7 +40,7 @@ jest.mock('@/components/ui/popover', () => ({
     </div>
   ),
   PopoverTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  PopoverContent: ({ children, side }: { children: ReactNode; side: string }) => <div data-testid='inbox-panel-placement' data-side={side}>{children}</div>,
 }));
 
 jest.mock('@/components/ui/tooltip', () => ({
@@ -49,9 +49,7 @@ jest.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-jest.mock('@/assets/icons/mention_send_notification.svg', () => ({
-  ReactComponent: () => <svg data-testid='notification-bell-icon' />,
-}));
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => 'fa-IR' }));
 
 const createHookValue = (overrides: Partial<ReturnType<typeof createHookValueBase>> = {}) => ({
   ...createHookValueBase(),
@@ -93,7 +91,7 @@ describe('NotificationBell', () => {
 
     expect(mockUseNotifications).toHaveBeenCalledWith(undefined);
     expect(
-      screen.queryByRole('button', { name: 'settings.notifications.titles.notifications' })
+      screen.queryByRole('button', { name: 'settings.notifications.tabs.inbox' })
     ).toBeNull();
   });
 
@@ -102,7 +100,7 @@ describe('NotificationBell', () => {
 
     expect(mockUseNotifications).toHaveBeenCalledWith('workspace-id');
     expect(
-      screen.getByRole('button', { name: 'settings.notifications.titles.notifications' })
+      screen.getByRole('button', { name: 'settings.notifications.tabs.inbox' })
     ).toBeTruthy();
   });
 
@@ -127,4 +125,9 @@ describe('NotificationBell', () => {
 
     expect(hookValue.refresh).not.toHaveBeenCalled();
   });
+});
+
+it('opens the inbox beside the right-hand sidebar in Persian', () => {
+  render(<NotificationBell />);
+  expect(screen.getByTestId('inbox-panel-placement').getAttribute('data-side')).toBe('left');
 });

@@ -14,9 +14,27 @@ import { useToView } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
-import { buildSecondary, formatTimestamp, humanizeType, pickText } from './helpers';
-import { Notification, NotificationTabType } from './types';
+import { buildSecondary, formatTimestamp, pickText } from './helpers';
+import { Notification, NotificationTabType, NotificationType } from './types';
+
+const notificationTypeKeys: Record<NotificationType, `settings.notifications.types.${NotificationType}`> = {
+  mention: 'settings.notifications.types.mention',
+  comment_reply: 'settings.notifications.types.comment_reply',
+  comment_on_page: 'settings.notifications.types.comment_on_page',
+  reminder: 'settings.notifications.types.reminder',
+  access_request: 'settings.notifications.types.access_request',
+  access_request_approved: 'settings.notifications.types.access_request_approved',
+  access_request_rejected: 'settings.notifications.types.access_request_rejected',
+  page_shared: 'settings.notifications.types.page_shared',
+  page_permission_changed: 'settings.notifications.types.page_permission_changed',
+  page_access_revoked: 'settings.notifications.types.page_access_revoked',
+  person_property_assigned: 'settings.notifications.types.person_property_assigned',
+  workspace_invite: 'settings.notifications.types.workspace_invite',
+  workspace_role_changed: 'settings.notifications.types.workspace_role_changed',
+  unknown: 'settings.notifications.types.unknown',
+};
 
 interface NotificationItemProps {
   notification: Notification;
@@ -68,13 +86,15 @@ function NotificationHeader({
   createdAt: string;
   isRead: boolean;
 }) {
+  const locale = useAppLocale();
+
   return (
     <div className={'flex h-[22px] items-center'}>
       <span className={'flex-1 truncate text-sm font-medium leading-[22px] text-text-primary'}>
         {title}
       </span>
       <span className={'shrink-0 text-xs leading-4 text-text-secondary'}>
-        {formatTimestamp(createdAt)}
+        {formatTimestamp(createdAt, locale)}
       </span>
       {!isRead && (
         <span className={'ml-1 inline-block h-[7px] w-[7px] shrink-0 rounded-full bg-fill-error-thick'} />
@@ -87,16 +107,14 @@ function NotificationHeader({
 // Type-specific content
 // ---------------------------------------------------------------------------
 function MentionContent({ notification }: { notification: Notification }) {
+  const { t } = useTranslation();
   const actor = pickText(notification.metadata, ['actor_name', 'requester_name', 'inviter_name']);
   const pageName = pickText(notification.metadata, ['page_name']);
   const pagePath = pickText(notification.metadata, ['page_path']);
   const secondary = buildSecondary(actor, pageName);
   const detail = pagePath || pageName;
 
-  const title =
-    notification.type === 'mention'
-      ? 'Mentioned You'
-      : humanizeType(notification.type);
+  const title = t(notificationTypeKeys[notification.type]);
 
   return (
     <div className={'flex min-w-0 flex-1 flex-col'}>
@@ -159,6 +177,7 @@ function ReminderContent({ notification }: { notification: Notification }) {
 }
 
 function GenericContent({ notification }: { notification: Notification }) {
+  const { t } = useTranslation();
   const actor = pickText(notification.metadata, ['actor_name', 'requester_name', 'inviter_name']);
   const pageName = pickText(notification.metadata, ['page_name']);
   const workspace = pickText(notification.metadata, ['workspace_name']);
@@ -175,7 +194,7 @@ function GenericContent({ notification }: { notification: Notification }) {
   return (
     <div className={'flex min-w-0 flex-1 flex-col'}>
       <NotificationHeader
-        title={humanizeType(notification.type)}
+        title={t(notificationTypeKeys[notification.type])}
         createdAt={notification.createdAt}
         isRead={notification.isRead}
       />

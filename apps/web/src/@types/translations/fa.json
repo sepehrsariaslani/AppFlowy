@@ -358,6 +358,7 @@
   "questionBubble": {
     "shortcuts": "میانبرها",
     "whatsNew": "تازه‌ترین‌ها",
+    "updates": { "hint": "تازه‌ها با نسخهٔ برنامه به‌روز می‌شوند.", "timelineBulk": "ویرایش گروهی تسک‌های انتخاب‌شده در تایم‌لاین", "calendarBulk": "انتخاب و ویرایش گروهی رویدادهای تقویم", "gridBulk": "ویرایش گروهی عدد، پیوند و گزینه‌های چندانتخابی جدول" },
     "help": "پشتیبانی و مستندات",
     "markdown": "Markdown",
     "debug": {
@@ -1684,7 +1685,11 @@
         "unread": "خوانده نشده",
         "archived": "بایگانی شده"
       },
+      "types": {"mention": "از شما نام برده شد", "comment_reply": "پاسخ به دیدگاه شما", "comment_on_page": "دیدگاه در صفحه", "reminder": "یادآوری", "access_request": "درخواست دسترسی", "access_request_approved": "درخواست دسترسی پذیرفته شد", "access_request_rejected": "درخواست دسترسی رد شد", "page_shared": "صفحه با شما به اشتراک گذاشته شد", "page_permission_changed": "دسترسی صفحه تغییر کرد", "page_access_revoked": "دسترسی صفحه لغو شد", "person_property_assigned": "به شما اختصاص داده شد", "workspace_invite": "دعوت به فضای کاری", "workspace_role_changed": "نقش فضای کاری تغییر کرد", "unknown": "اعلان"},
       "refreshSuccess": "اعلان‌ها با موفقیت بازخوانی شد",
+      "loadFailed": "بارگذاری صندوق ورودی انجام نشد.",
+      "retry": "تلاش دوباره",
+      "actionFailed": "به‌روزرسانی اعلان انجام نشد. دوباره تلاش کنید.",
       "titles": {
         "notifications": "اعلان‌ها",
         "reminder": "یادآوری"

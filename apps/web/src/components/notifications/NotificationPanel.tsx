@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ReactComponent as ArchiveIcon } from '@/assets/icons/archive.svg';
 import { ReactComponent as CheckCircleIcon } from '@/assets/icons/check_circle.svg';
 import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
+import { ReactComponent as CloseIcon } from '@/assets/icons/close.svg';
 import { notify } from '@/components/_shared/notify';
 import {
   DropdownMenu,
@@ -28,23 +29,32 @@ function NotificationPanel({ hook, onClose }: NotificationPanelProps) {
   const {
     markAllRead, archiveAll, markRead, archive, loadMore,
     inboxNotifications, unreadNotifications, archivedNotifications,
-    hasLoaded, isLoading, isLoadingMore, hasMoreInbox, hasMoreArchive,
+    hasLoaded, hasLoadError, isLoading, isLoadingMore, hasMoreInbox, hasMoreArchive, refresh,
   } = hook;
   const isInitialLoading = !hasLoaded && isLoading;
 
   const handleMarkAllRead = useCallback(async () => {
-    await markAllRead();
+    const updated = await markAllRead();
+
+    if (!updated) { notify.error(t('settings.notifications.actionFailed')); return; }
+
     notify.success(t('settings.notifications.markAsReadNotifications.allSuccess'));
   }, [markAllRead, t]);
 
   const handleArchiveAll = useCallback(async () => {
-    await archiveAll();
+    const updated = await archiveAll();
+
+    if (!updated) { notify.error(t('settings.notifications.actionFailed')); return; }
+
     notify.success(t('settings.notifications.archiveNotifications.allSuccess'));
   }, [archiveAll, t]);
 
   const handleMarkRead = useCallback(
     async (ids: string[]) => {
-      await markRead(ids);
+      const updated = await markRead(ids);
+
+      if (!updated) { notify.error(t('settings.notifications.actionFailed')); return; }
+
       notify.success(t('settings.notifications.markAsReadNotifications.success'));
     },
     [markRead, t]
@@ -52,7 +62,10 @@ function NotificationPanel({ hook, onClose }: NotificationPanelProps) {
 
   const handleArchive = useCallback(
     async (ids: string[]) => {
-      await archive(ids);
+      const updated = await archive(ids);
+
+      if (!updated) { notify.error(t('settings.notifications.actionFailed')); return; }
+
       notify.success(t('settings.notifications.archiveNotifications.success'));
     },
     [archive, t]
@@ -67,15 +80,15 @@ function NotificationPanel({ hook, onClose }: NotificationPanelProps) {
   }, [loadMore]);
 
   return (
-    <div className={'flex w-[380px] flex-col py-3.5'}>
+    <div className={'flex w-[min(380px,calc(100vw-16px))] flex-col py-3.5'}>
       {/* Header — height 24px, horizontal padding 16px */}
       <div className={'flex h-6 items-center px-4'}>
         <h2 className={'flex-1 text-base font-medium leading-6 text-text-primary'}>
-          {t('settings.notifications.titles.notifications')}
+          {t('settings.notifications.tabs.inbox')}
         </h2>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className={'flex h-6 w-6 items-center justify-center rounded-300 text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary'}>
+            <button type='button' aria-label={t('settings.notifications.settings.settings')} className={'flex h-6 w-6 items-center justify-center rounded-300 text-icon-secondary hover:bg-fill-content-hover hover:text-icon-primary'}>
               <MoreIcon className={'h-5 w-5'} />
             </button>
           </DropdownMenuTrigger>
@@ -90,10 +103,19 @@ function NotificationPanel({ hook, onClose }: NotificationPanelProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <button type='button' aria-label={t('button.close')} onClick={onClose} className='flex h-7 w-7 items-center justify-center rounded-300 text-icon-secondary hover:bg-fill-content-hover'>
+          <CloseIcon className='h-4 w-4' />
+        </button>
       </div>
+      {hasLoadError && (
+        <div role='alert' className='mx-4 mt-3 flex items-center justify-between gap-2 text-sm text-text-error'>
+          <span>{t('settings.notifications.loadFailed')}</span>
+          <button type='button' onClick={() => void refresh()} className='shrink-0 rounded px-2 py-1 text-text-action hover:bg-fill-content-hover'>{t('settings.notifications.retry')}</button>
+        </div>
+      )}
 
       {/* Gap 12px, then tabs */}
-      <Tabs defaultValue={NotificationTabType.Inbox} className={'mt-3 flex flex-1 flex-col gap-0'}>
+      {(!hasLoadError || hasLoaded || isLoading) && <Tabs defaultValue={NotificationTabType.Inbox} className={'mt-3 flex flex-1 flex-col gap-0'}>
         <TabsList className={'px-4'}>
           <TabsTrigger value={NotificationTabType.Inbox} className={'min-w-0 justify-start'}>
             {t('settings.notifications.tabs.inbox')}
@@ -150,7 +172,7 @@ function NotificationPanel({ hook, onClose }: NotificationPanelProps) {
             />
           </TabsContent>
         </div>
-      </Tabs>
+      </Tabs>}
     </div>
   );
 }
