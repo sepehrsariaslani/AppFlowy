@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import * as Y from 'yjs';
 
-import { useDatabaseContext, useFieldSelector } from '@/application/database-yjs';
+import { useDatabaseContext, useFieldSelector, useRowMetaSelector } from '@/application/database-yjs';
 import { FieldType } from '@/application/database-yjs/database.type';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { RowCoverType, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import type { YDatabaseField, YDoc } from '@/application/types';
 
+import { SubgroupBoardCover } from '../../card/SubgroupBoardCover';
 import { BoardSubgroupLayout } from '../BoardSubgroupLayout';
 
 jest.mock('@/application/database-yjs', () => ({
@@ -23,6 +24,7 @@ jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: jest.fn(),
   useFieldSelector: jest.fn(),
   usePrimaryFieldId: () => 'title',
+  useRowMetaSelector: jest.fn(),
 }));
 
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
@@ -42,6 +44,7 @@ function setFixture() {
   const fieldDoc = new Y.Doc();
   const field = fieldDoc.getMap('field') as YDatabaseField;
   const navigateToRow = jest.fn();
+  jest.mocked(useRowMetaSelector).mockReturnValue(undefined);
 
   field.set(YjsDatabaseKey.type, FieldType.Checkbox);
   jest.mocked(useDatabaseContext).mockReturnValue({ navigateToRow } as ReturnType<typeof useDatabaseContext>);
@@ -60,6 +63,12 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   const cells = new Y.Map();
   const cell = new Y.Map();
   const shared = { id: 'shared', height: 36 };
+
+  jest.mocked(useRowMetaSelector).mockImplementation((id) => ({
+    cover: id === 'shared'
+      ? { cover_type: RowCoverType.AssetCover, data: '2', offset: 0 }
+      : { cover_type: RowCoverType.FileCover, data: 'https://invalid.example/external.png', offset: 0 },
+  }) as ReturnType<typeof useRowMetaSelector>);
 
   doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
   row.set(YjsDatabaseKey.cells, cells);
@@ -81,6 +90,9 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
 
   expect(checked.getByRole('button', { name: 'gallery.subgroups.checked 1' })).toBeTruthy();
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  expect(checked.getAllByTestId('board-subgroup-cover-image').map((img) => img.getAttribute('src')))
+    .toEqual(['/covers/m_cover_image_2.png', '/covers/m_cover_image_2.png']);
+  expect(within(screen.getByTestId('board-subgroup-unknown')).queryByTestId('board-subgroup-cover-image')).toBeNull();
   expect(screen.queryByText('hidden')).toBeNull();
   expect(checked.getAllByText('due')).toHaveLength(2);
   expect(checked.getAllByText('due').every((node) => node.dataset.readonly === 'true')).toBe(true);
@@ -132,4 +144,14 @@ it('bounds card placements and preserves the historical board without live metad
   expect(screen.queryByTestId('board-subgroups')).toBeNull();
   unmount();
   fieldDoc.destroy();
+});
+
+it('accepts theme gradients but ignores arbitrary color values', () => {
+  const { rerender } = render(
+    <SubgroupBoardCover cover={{ cover_type: RowCoverType.GradientCover, data: 'appflowy_them_color_gradient1' }} />
+  );
+
+  expect(screen.getByTestId('board-subgroup-cover-paint').getAttribute('aria-hidden')).toBe('true');
+  rerender(<SubgroupBoardCover cover={{ cover_type: RowCoverType.ColorCover, data: 'url(https://invalid.example/color.png)' }} />);
+  expect(screen.queryByTestId('board-subgroup-cover-paint')).toBeNull();
 });

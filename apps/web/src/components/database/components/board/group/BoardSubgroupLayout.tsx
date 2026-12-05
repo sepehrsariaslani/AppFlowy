@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId } from '@/application/database-yjs';
+import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
 import { getRenderedBoardColumns } from '@/application/database-yjs/board-grouping';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
@@ -9,6 +9,7 @@ import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application
 import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
 import type { YDoc } from '@/application/types';
 import { useAIEnabled } from '@/components/app/app.hooks';
+import { SubgroupBoardCover } from '@/components/database/components/board/card/SubgroupBoardCover';
 import { useRenderColumn } from '@/components/database/components/board/column/useRenderColumn';
 import CardField from '@/components/database/components/field/CardField';
 import {
@@ -190,6 +191,7 @@ function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; proper
   const { t } = useTranslation();
   const { navigateToRow } = useDatabaseContext();
   const cell = useCellSelector({ fieldId, rowId });
+  const meta = useRowMetaSelector(rowId);
   const title = typeof cell?.data === 'string' && cell.data.trim() ? cell.data : t('grid.row.titlePlaceholder');
 
   return (
@@ -201,7 +203,8 @@ function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; proper
         onClick={() => navigateToRow?.(rowId)}
         type='button'
       >
-        {title}
+        <SubgroupBoardCover cover={meta?.cover} />
+        <span className='block truncate'>{title}</span>
       </button>
       {propertyIds.length ? (
         <div className='flex min-w-0 flex-col gap-1 px-2 pb-2' data-testid={`board-subgroup-properties-${rowId}`}>
