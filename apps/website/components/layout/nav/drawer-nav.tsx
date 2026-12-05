@@ -1,6 +1,6 @@
 'use client';
 
-import Logo from '@/components/icons/logo';
+import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import Close from '@/components/icons/close';
 import { navigation, type Item } from '@/lib/config/navigation';
 import { webApplicationUrl } from '@/lib/web-application';
@@ -32,11 +32,7 @@ function ToggleIcon({ expanded }: { expanded: boolean }) {
 
 function getItemLabel(item: Item) {
   if (item.key === 'self-host') {
-    return 'Self-host AppFlowy';
-  }
-
-  if (item.key === '3' && item.name === 'Web app') {
-    return 'Webapp';
+    return 'راهنمای نصب AppFlowy';
   }
 
   return item.name;
@@ -103,6 +99,7 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
         <div key={item.key} className={'drawer-nav-section'}>
           <button
             type='button'
+            aria-expanded={isOpen}
             className={`drawer-nav-row ${isOpen ? 'expanded' : ''}`}
             onClick={() => {
               setExpanded((value) => (value === item.key ? undefined : item.key));
@@ -173,7 +170,7 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
         >
           <span className={'drawer-nav-resource-banner__overlay'} />
           <span className={'drawer-nav-resource-banner__content'}>
-            <span className={'drawer-nav-resource-banner__title'}>Self-hosting with AppFlowy Cloud</span>
+            <span className={'drawer-nav-resource-banner__title'}>{featuredResource.name}</span>
             <span className={'drawer-nav-resource-banner__indicators'} aria-hidden>
               <span className={'active'} />
               <span />
@@ -221,13 +218,13 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
         '& .MuiDrawer-paper': { boxSizing: 'border-box', width: drawerWidth },
       }}
     >
-      <div className={'appflowy-drawer-nav text-black'}>
+      <div lang='fa' dir='rtl' className={'appflowy-drawer-nav text-black'}>
         <div className={'header'}>
-          <Link href='/' className={'logo'} onClick={onClose}>
-            <Logo />
+          <Link href='/' aria-label='خانهٔ هم‌بافت' className='logo inline-flex items-center' onClick={onClose}>
+            <HambaftWordmark />
           </Link>
 
-          <button type='button' className={'drawer-nav-close-btn'} aria-label='Close menu' onClick={onClose}>
+          <button type='button' className={'drawer-nav-close-btn'} aria-label='بستن منو' onClick={onClose}>
             <Close />
           </button>
         </div>
@@ -236,10 +233,10 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
             <div className={'drawer-nav-main'}>{topLevelItems.map(renderTopLevelItem)}</div>
             <div className={'drawer-nav-actions'}>
               <Link href={webApplicationUrl} className={'drawer-nav-actions__primary'} onClick={onClose}>
-                Start for free
+                باز کردن نسخهٔ وب
               </Link>
               <button type='button' className={'drawer-nav-actions__secondary'} onClick={onContactSales}>
-                Contact sales
+                تماس با فروش AppFlowy
               </button>
             </div>
           </div>

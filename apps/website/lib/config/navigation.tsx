@@ -16,38 +16,38 @@ import {
  */
 export const navigation: Item[] = [
   {
-    name: 'Product',
+    name: 'محصول',
     href: '/',
     key: 'product',
   },
   {
-    name: 'Download',
+    name: 'دانلود',
     href: '/download',
     key: 'download',
     placement: 'left',
     children: [
       {
-        name: 'Download',
+        name: 'دانلود',
         key: 'download-group-1',
 
         children: [
           {
             key: '1',
-            name: 'iOS & Android',
+            name: 'آی‌اواس و اندروید',
             href: '/download#ios-and-android',
             icon: <MobileIcon />,
             desc: '',
           },
           {
             key: '2',
-            name: 'macOS & Windows & Linux',
+            name: 'مک، ویندوز و لینوکس',
             href: '/download#macOS',
             icon: <DesktopIcon />,
             desc: '',
           },
           {
             key: '3',
-            name: 'Web app',
+            name: 'نسخهٔ وب',
             href: '/app',
             icon: <WebAppIcon />,
             desc: '',
@@ -58,30 +58,30 @@ export const navigation: Item[] = [
   },
   {
     key: 'resources',
-    name: 'Resources',
+    name: 'منابع',
     children: [
       {
         key: 'resources-group-1',
-        name: 'Discover',
+        name: 'مطالب و ابزارها',
         children: [
           {
             key: 'menu.updates',
-            name: "What's new",
-            desc: 'The latest and greatest from AppFlowy',
+            name: 'تازه‌های نسخه',
+            desc: 'آخرین تغییرات و قابلیت‌ها',
             icon: <WhatsNewIcon />,
             href: '/what-is-new',
           },
           {
             key: 'menu.newsletter',
-            name: 'Blog',
-            desc: 'Receive the latest updates and stories from AppFlowy',
+            name: 'وبلاگ',
+            desc: 'مطالب و خبرهای محصول',
             icon: <BlogIcon />,
             href: '/blog',
           },
           {
             key: 'menu.templates',
-            name: 'Templates',
-            desc: 'Ready-made pages from industry leaders and the community',
+            name: 'قالب‌های آماده',
+            desc: 'صفحه‌های آماده برای شروع کار',
             icon: <TemplatesIcon />,
             href: '/templates',
           },
@@ -89,33 +89,33 @@ export const navigation: Item[] = [
       },
       {
         key: 'resources-group-2',
-        name: 'Learn',
+        name: 'آموزش',
         children: [
           {
             key: '1',
-            name: 'Product Guides',
-            desc: 'Achieve more with AppFlowy',
+            name: 'راهنمای AppFlowy',
+            desc: 'راهنمای پروژهٔ بالادست',
             icon: <ProductGuideIcon />,
             href: 'https://appflowy.com/guide/getting-started-with-appflowy',
           },
           {
             key: '2',
-            name: 'Developers Docs',
-            desc: 'Everything technical',
+            name: 'مستندات فنی AppFlowy',
+            desc: 'اسناد فنی و راهنمای نصب',
             icon: <DeveloperDocsIcon />,
             href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
           },
           {
             key: '3',
-            name: 'Video Tutorials',
-            desc: 'Learn how to use and self-host AppFlowy',
+            name: 'آموزش تصویری AppFlowy',
+            desc: 'آموزش کار با برنامه و نصب روی سرور',
             icon: <VideoTutorialsIcon />,
             href: 'https://www.youtube.com/@AppFlowyHQ',
           },
           {
             key: '4',
-            name: 'Request a resource',
-            desc: 'Suggest a topic for a new guide or tutorial',
+            name: 'پیشنهاد موضوع به AppFlowy',
+            desc: 'پیشنهاد موضوع برای راهنما یا آموزش',
             icon: <RequestResourcesIcon />,
             href: 'https://tally.so/r/npoyeb',
           },
@@ -123,33 +123,33 @@ export const navigation: Item[] = [
       },
       {
         key: 'featured',
-        name: 'Featured',
+        name: 'پیشنهادها',
         children: [
           {
             key: '1',
-            name: 'Getting Started With AppFlowy',
+            name: 'شروع کار با AppFlowy',
             href: 'https://appflowy.com/guide/getting-started-with-appflowy',
             image: {
               src: '/images/getting-started.webp',
-              alt: 'Getting Started With AppFlowy',
+              alt: 'شروع کار با AppFlowy',
             },
           },
           {
             key: '2',
-            name: 'Self-hosting AppFlowy with AppFlowy Cloud',
+            name: 'نصب AppFlowy Cloud روی سرور شخصی',
             href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
             image: {
               src: '/images/self-hosting-appflowy.webp',
-              alt: 'Self-hosting AppFlowy with AppFlowy Cloud',
+              alt: 'نصب AppFlowy Cloud روی سرور شخصی',
             },
           },
           {
             key: '3',
-            name: 'How to Contribute to AppFlowy',
+            name: 'مشارکت در توسعهٔ AppFlowy',
             href: '/blog/how-to-contribute-to-appflowy/',
             image: {
               src: '/images/how-to-contribute-to-appflowy.webp',
-              alt: 'How to Contribute to AppFlowy',
+              alt: 'مشارکت در توسعهٔ AppFlowy',
             },
           },
         ],
@@ -157,12 +157,12 @@ export const navigation: Item[] = [
     ],
   },
   {
-    name: 'Pricing',
+    name: 'قیمت‌ها',
     href: '/pricing',
     key: 'pricing',
   },
   {
-    name: 'Self-host',
+    name: 'راهنمای نصب',
     href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
     key: 'self-host',
   },

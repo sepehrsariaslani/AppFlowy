@@ -12,7 +12,7 @@ describe('Navigation', () => {
   });
 
   it('hover the resources and download should open the popover', () => {
-    const menus = ['Resources', 'Download'];
+    const menus = ['منابع', 'دانلود'];
     menus.forEach((menu) => {
       cy.wait(1000);
       // Find the menu and click it

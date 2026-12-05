@@ -19,12 +19,14 @@ function NavbarItem({
 
   return (
     <button
+      type='button'
+      aria-expanded={children ? Boolean(isPopoverOpen) : undefined}
       onClick={
         href
           ? () => {
             router.push(href);
           }
-          : undefined
+          : children ? onMouseEnter : undefined
       }
       className={`navigation-item navigation-item-${item.key} ${isPopoverOpen ? 'popover-open' : ''}`}
       onMouseEnter={children ? onMouseEnter : undefined}

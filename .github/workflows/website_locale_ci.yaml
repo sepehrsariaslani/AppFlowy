@@ -1,0 +1,50 @@
+name: Website Persian Smoke
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/website/**', '.github/workflows/website_locale_ci.yaml']
+  pull_request:
+    paths: ['apps/website/**', '.github/workflows/website_locale_ci.yaml']
+
+permissions:
+  contents: read
+
+jobs:
+  persian-home:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/website
+    env:
+      NEXT_PUBLIC_SITE_BASE_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/website/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/website/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec cypress install
+      - name: Run Persian homepage and navigation in the browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec next dev --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/next-website.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for _ in {1..18}; do
+            if curl -sf --max-time 10 http://127.0.0.1:3000/ -o /dev/null; then break; fi
+            sleep 2
+          done
+          if ! curl -sf --max-time 15 http://127.0.0.1:3000/ -o /dev/null; then
+            cat "$RUNNER_TEMP/next-website.log"
+            exit 1
+          fi
+          pnpm exec cypress run --headless --spec cypress/e2e/home-fa.cy.ts

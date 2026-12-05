@@ -1,7 +1,7 @@
 'use client';
 import { webApplicationUrl } from '@/lib/web-application';
 import React, { useEffect, useMemo, useState } from 'react';
-import Logo from '@/components/icons/logo';
+import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import { navigation } from '@/lib/config/navigation';
 import Link from 'next/link';
 // import GithubBtn from '@/components/shared/github-btn';
@@ -38,7 +38,7 @@ function Navbar() {
     collectEvent(EventName.navigatorContactSalesBtn, {
       type: 'click',
     });
-    openContactDialog({ title: 'Contact sales', source });
+    openContactDialog({ title: 'تماس با فروش AppFlowy', source });
   };
 
   useEffect(() => {
@@ -50,15 +50,15 @@ function Navbar() {
 
   return (
 
-    <nav className={`appflowy-navbar ${scrolled ? 'sticky' : ''}`}>
+    <nav lang='fa' dir='rtl' aria-label='منوی اصلی هم‌بافت' className={`appflowy-navbar ${scrolled ? 'sticky' : ''}`}>
       {/* Logo */}
       <div className={'logo-wrapper'}>
         <Link
           href={'/'}
-          className={'logo text-black dark:text-white'}
-          aria-label={'AppFlowy Home'}
+          className={'logo inline-flex items-center text-black dark:text-white'}
+          aria-label={'خانهٔ هم‌بافت'}
         >
-          <Logo />
+          <HambaftWordmark />
         </Link>
       </div>
 
@@ -91,11 +91,11 @@ function Navbar() {
             size={'lg'}
             onClick={() => openContactSales('navbar')}
           >
-            Contact sales
+            تماس با فروش AppFlowy
           </Button>
         </div>
 
-        {/* Start for free Button */}
+        {/* باز کردن نسخهٔ وب Button */}
         <div
           ref={ref}
           className={'navbar-btn-download'}
@@ -113,11 +113,14 @@ function Navbar() {
               }}
               href={webApplicationUrl}
             >
-              Start for free
+              باز کردن نسخهٔ وب
             </Link>
           </Button>
         </div>
-        <span
+        <button
+          type='button'
+          aria-label='باز کردن منو'
+          aria-expanded={openDrawer}
           onClick={() => {
             // Reopening cancels any queued contact-sales open from a
             // still-in-flight close, so it can't fire on a later,
@@ -128,7 +131,7 @@ function Navbar() {
           className={'trigger-btn'}
         >
           <Menu />
-        </span>
+        </button>
       </div>
       <NavbarPopover
         type={popoverType}

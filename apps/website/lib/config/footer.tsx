@@ -46,41 +46,41 @@ export const externalLinks = [
 
 export const links = [
   {
-    name: 'Company',
+    name: 'شرکت',
     children: [
       {
-        name: 'Contacts',
+        name: 'تماس با AppFlowy',
         link: 'mailto:support@appflowy.io',
       },
       {
-        name: 'About Us',
+        name: 'دربارهٔ محصول',
         link: '/about',
       },
       {
-        name: 'Privacy',
+        name: 'حریم خصوصی',
         link: '/privacy',
       },
       {
-        name: 'Terms',
+        name: 'شرایط استفاده',
         link: '/terms',
       },
       {
-        name: 'Careers',
+        name: 'فرصت‌های شغلی',
         link: '/join',
         badge: 1,
       },
       {
-        name: 'Pricing',
+        name: 'قیمت‌ها',
         link: '/pricing',
       },
     ],
   },
   {
-    name: 'Download',
+    name: 'دانلود',
     link: '/download',
     children: [
       {
-        name: 'iOS & Android',
+        name: 'آی‌اواس و اندروید',
         link: '/download#ios-and-android',
       },
 
@@ -99,40 +99,40 @@ export const links = [
         link: '/download#Linux',
       },
       {
-        name: 'Browser',
+        name: 'نسخهٔ وب',
         link: webApplicationUrl,
       },
     ],
   },
   {
-    name: 'Resources',
+    name: 'منابع',
     children: [
       {
-        name: 'Product guides',
+        name: 'راهنمای AppFlowy',
         link: 'https://appflowy.com/guide/getting-started-with-appflowy',
       },
       {
-        name: 'Developer docs',
+        name: 'مستندات فنی AppFlowy',
         link: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
       },
       {
-        name: 'Templates',
+        name: 'قالب‌های آماده',
         link: '/templates',
       },
       {
-        name: 'Videos',
+        name: 'ویدیوهای AppFlowy',
         link: 'https://www.youtube.com/@AppFlowyHQ',
       },
       {
-        name: "What's new",
+        name: 'تازه‌های نسخه',
         link: '/what-is-new',
       },
       {
-        name: 'Zapier integration',
+        name: 'اتصال Zapier به AppFlowy',
         link: 'https://zapier.com/apps/appflowy/integrations',
       },
       {
-        name: 'AppFlowy Blocks',
+        name: 'بلوک‌های AppFlowy',
         link: '/appflowy-blocks',
       },
       {
@@ -142,44 +142,44 @@ export const links = [
     ],
   },
   {
-    name: 'Compare',
+    name: 'مقایسه',
     children: [
       {
-        name: 'vs Notion',
+        name: 'مقایسه با Notion',
         link: '/compare/notion-vs-appflowy',
       },
       {
-        name: 'vs Confluence',
+        name: 'مقایسه با Confluence',
         link: '/compare/appflowy-vs-confluence',
       },
     ],
   },
   {
-    name: 'Support',
+    name: 'پشتیبانی',
     children: [
       {
-        name: 'General support',
+        name: 'پشتیبانی AppFlowy',
         link: 'mailto:support@appflowy.io',
       },
       {
-        name: 'Contact sales',
+        name: 'تماس با فروش AppFlowy',
         // Opens the contact dialog in place instead of navigating.
         action: 'contact-sales' as const,
       },
       {
-        name: 'Report a bug',
+        name: 'گزارش خطا به AppFlowy',
         link: 'https://github.com/AppFlowy-IO/AppFlowy/issues/new/choose',
       },
       {
-        name: 'Request a feature',
+        name: 'درخواست قابلیت از AppFlowy',
         link: 'https://github.com/AppFlowy-IO/AppFlowy/issues/new/choose',
       },
       {
-        name: 'Community server',
+        name: 'انجمن AppFlowy',
         link: 'https://discord.gg/9Q2xaN37tV',
       },
       {
-        name: 'Forums',
+        name: 'گفت‌وگوهای AppFlowy',
         link: 'https://forum.appflowy.com/',
       },
     ],

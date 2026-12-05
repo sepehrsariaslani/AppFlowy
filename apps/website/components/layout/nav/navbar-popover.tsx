@@ -18,11 +18,12 @@ function NavbarPopover({
 }) {
   const open = Boolean(anchorEl);
   const item = useMemo(() => navigation.find((item) => item.key === type), [type]);
+  const horizontal = item?.placement === 'left' ? 'right' : item?.placement === 'right' ? 'left' : 'center';
   const renderPopoverContent = useCallback(() => {
     const children = item?.children;
 
     return (
-      <div className={'menu-popover-content'}>
+      <div lang='fa' dir='rtl' className={'menu-popover-content'}>
         {children?.map((group) =>
           group.key === 'featured' ? (
             <div
@@ -49,7 +50,7 @@ function NavbarPopover({
                   className={`group-item ${item.desc ? '' : 'items-center'}`}
                 >
                   {item.icon && <div className='flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#d6d6d6] bg-white'>{item.icon}</div>}
-                  <div className='ml-[16px] flex max-w-[280px] flex-col justify-center gap-1'>
+                  <div className='ms-[16px] flex max-w-[280px] flex-col justify-center gap-1'>
                     <p className='text-font-size-body-standard font-medium'>{item.name}</p>
                     {item.desc && <div className='text-text-style-caption text-text-secondary'>{item.desc}</div>}
                   </div>
@@ -70,11 +71,11 @@ function NavbarPopover({
       disableRestoreFocus={true}
       transformOrigin={{
         vertical: -10,
-        horizontal: item?.placement || 'center',
+        horizontal,
       }}
       anchorOrigin={{
         vertical: 'bottom',
-        horizontal: item?.placement || 'center',
+        horizontal,
       }}
       anchorEl={anchorEl}
       onClose={() => setAnchorEl(undefined)}
