@@ -1,0 +1,49 @@
+name: Installed Formula Parity
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart'
+      - 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart'
+      - '.github/workflows/native_formula_parity_ci.yaml'
+  pull_request:
+    paths:
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart'
+      - 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart'
+      - '.github/workflows/native_formula_parity_ci.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  timestamp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.6.2'
+      - name: Test the actual Dart evaluator without Flutter or Cloud
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          mkdir -p "$fixture/lib/plugins/database/application/formula" "$fixture/tool"
+          cp 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart' "$fixture/lib/plugins/database/application/formula/"
+          cp 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart' "$fixture/tool/"
+          cd "$fixture"
+          cat > pubspec.yaml <<'YAML'
+          name: appflowy
+          publish_to: none
+          environment:
+            sdk: '>=3.6.0 <4.0.0'
+          dependencies:
+            intl: 0.19.0
+            shamsi_date: 1.1.1
+          YAML
+          dart pub get
+          dart run tool/check_formula_timestamp_parity.dart

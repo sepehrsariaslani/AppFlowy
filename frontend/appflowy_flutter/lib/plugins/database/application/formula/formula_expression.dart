@@ -1086,6 +1086,7 @@ class _FormulaParser {
           return DateTime.now().millisecondsSinceEpoch;
         }
         _requireArgumentCount(name, arguments, 1);
+        if (arguments.single == null) return null;
         final date = _date(arguments.single);
         if (date == null) {
           throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
@@ -1093,14 +1094,17 @@ class _FormulaParser {
         return date.millisecondsSinceEpoch;
       case 'fromtimestamp':
         _requireArgumentCount(name, arguments, 1);
-        final timestamp = _number(arguments.single).toInt();
-        final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-        return DateTime(
-          date.year,
-          date.month,
-          date.day,
-          date.hour,
-          date.minute,
+        if (arguments.single == null) return null;
+        final value = _number(arguments.single);
+        const maxEpochMilliseconds = 8640000000000000;
+        if (!value.isFinite || value.abs() > maxEpochMilliseconds) return null;
+
+        final timestamp = value.toInt();
+        const minute = Duration.millisecondsPerMinute;
+        // Truncate the instant, not its local clock fields: rebuilding the
+        // repeated fall-back hour can select the other offset.
+        return DateTime.fromMillisecondsSinceEpoch(
+          timestamp - timestamp % minute,
         );
       default:
         throw FormatException('تابع «$functionName» پشتیبانی نمی‌شود.');
