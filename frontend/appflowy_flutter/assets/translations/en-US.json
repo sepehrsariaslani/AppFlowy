@@ -1647,6 +1647,7 @@
   },
   "grid": {
     "flatSubItems": "Show sub-items as separate rows",
+    "subItemInclude": {"label":"Include rows","all":"Parent rows and sub-items","parents":"Parent rows only","children":"Sub-items only","count":"{count} visible sub-items"},
     "deleteView": "Are you sure you want to delete this view?",
     "createView": "New",
     "title": {

@@ -6,6 +6,7 @@ import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_ca
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/plugins/database/forms/presentation/standalone_form_page.dart';
@@ -342,7 +343,10 @@ class _GridPageContentState extends State<GridPageContent> {
                   PositionedDirectional(
                     bottom: 16,
                     end: 16,
-                    child: getGridFabs(context),
+                    child: Builder(builder: (context) =>
+                        InlineSubItemsScope.watch(context)?.include == SubItemInclude.children
+                            ? const SizedBox.shrink()
+                            : getGridFabs(context)),
                   ),
               ],
             ),
@@ -442,18 +446,20 @@ class _GridRows extends StatelessWidget {
         !isSelecting &&
         hierarchy?.hasHierarchy != true;
     final rowsById = {for (final row in state.rowInfos) row.rowId: row};
-    final projected = hierarchy
-            ?.project(rowsById.keys, flat: subItemScope?.isFlat == true)
-            .map((e) => rowsById[e.id]!)
-            .toList() ??
-        state.rowInfos.toList();
-    final children = projected.mapIndexed((index, rowInfo) {
-      final child = _renderRow(
+    final include = subItemScope?.include ?? SubItemInclude.all;
+    final projected = subItemScope?.project(rowsById.keys) ??
+        rowsById.keys.map((id) => SubItemEntry(id, 0, 0)).toList();
+    final children = projected.mapIndexed((index, entry) {
+      final rowInfo = rowsById[entry.id]!;
+      final row = _renderRow(
         context,
         rowInfo.rowId,
         isDraggable: canReorder,
         index: index,
       );
+      final child = include == SubItemInclude.parents
+          ? InlineSubItemCount(count: entry.childCount, child: row)
+          : row;
       return canReorder
           ? ReorderableDelayedDragStartListener(
               key: ValueKey(rowInfo.rowMeta.id),
@@ -486,7 +492,7 @@ class _GridRows extends StatelessWidget {
       },
       itemCount: children.length,
       itemBuilder: (context, index) => children[index],
-      footer: editable
+      footer: editable && include != SubItemInclude.children
           ? Padding(
               padding: GridSize.footerContentInsets,
               child: _AddRowButton(),

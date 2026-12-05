@@ -1,3 +1,5 @@
+enum SubItemInclude { all, parents, children }
+
 /// Versioned, per-view parent relationships. Row IDs are real database IDs;
 /// changing a parent never copies or deletes a row.
 class SubItemTree {
@@ -83,10 +85,27 @@ class SubItemTree {
     Iterable<String> rowIds,
     Set<String> collapsed, {
     bool flat = false,
+    SubItemInclude include = SubItemInclude.all,
   }) {
     final order = rowIds.where((id) => id.isNotEmpty).toSet().toList();
-    if (!enabled || flat) {
-      return order.map((id) => SubItemEntry(id, 0, 0)).toList();
+    if (!enabled) return order.map((id) => SubItemEntry(id, 0, 0)).toList();
+    if (flat) {
+      final counts = <String, int>{};
+      final visible = order.toSet();
+      if (include == SubItemInclude.parents) {
+        for (final id in order) {
+          final parent = parents[id];
+          if (parent != null && visible.contains(parent)) {
+            counts[parent] = (counts[parent] ?? 0) + 1;
+          }
+        }
+      }
+      return [
+        for (final id in order)
+          if (include == SubItemInclude.all ||
+              parents.containsKey(id) == (include == SubItemInclude.children))
+            SubItemEntry(id, 0, counts[id] ?? 0),
+      ];
     }
     final visible = order.toSet();
     final children = <String, List<String>>{};

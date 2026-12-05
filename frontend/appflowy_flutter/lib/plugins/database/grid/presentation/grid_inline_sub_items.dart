@@ -11,10 +11,12 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/grid_sub_item_include_menu.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart' as intl;
 
 String subItemText(BuildContext c,String fa,String en)=>c.locale.languageCode=='fa'?fa:en;
 
@@ -66,6 +68,11 @@ class InlineSubItemsScope extends InheritedNotifier<InlineSubItemsController>{
 
   bool get isFlat => allowFlat && notifier?.hasHierarchy == true &&
       notifier?.flatRequested == true;
+  SubItemInclude get include =>
+      isFlat ? notifier!.include : SubItemInclude.all;
+
+  List<SubItemEntry> project(Iterable<String> ids) =>
+      notifier!.project(ids, flat: isFlat, include: include);
 
   @override
   bool updateShouldNotify(InlineSubItemsScope oldWidget) =>
@@ -80,6 +87,8 @@ class InlineSubItemsController extends ChangeNotifier{
   final Set<String> _collapsed={};
   bool _flatRequested = false;
   bool get flatRequested => _flatRequested;
+  SubItemInclude _include = SubItemInclude.all;
+  SubItemInclude get include => _include;
   bool _disposed=false;
   bool busy=false;
   int _revision=0;
@@ -118,14 +127,32 @@ class InlineSubItemsController extends ChangeNotifier{
       if(!_disposed&&revision==_revision){_tree=tree;_invalidateProjection();notifyListeners();}
     }catch(_){}
   }
-  List<SubItemEntry> project(Iterable<String> ids, {bool flat = false}) =>
-      (_tree ?? SubItemTree.empty()).project(ids, _collapsed, flat: flat);
+  List<SubItemEntry> project(
+    Iterable<String> ids, {
+    bool flat = false,
+    SubItemInclude include = SubItemInclude.all,
+  }) =>
+      (_tree ?? SubItemTree.empty())
+          .project(ids, _collapsed, flat: flat, include: include);
+
+  void setInclude(
+    SubItemInclude value,
+    Iterable<String> ids,
+    GridRowSelectionController? selection,
+  ) {
+    if (_disposed || !hasHierarchy || !flatRequested || _include == value) return;
+    _include = value;
+    selection?.retainRows(
+      project(ids, flat: true, include: _include).map((entry) => entry.id).toSet(),
+    );
+    notifyListeners();
+  }
 
   void toggleFlat(Iterable<String> ids, GridRowSelectionController? selection) {
     if (_disposed || !hasHierarchy) return;
     _flatRequested = !_flatRequested;
     selection?.retainRows(
-      project(ids, flat: _flatRequested).map((entry) => entry.id).toSet(),
+      project(ids, flat: _flatRequested, include: _include).map((entry) => entry.id).toSet(),
     );
     notifyListeners();
   }
@@ -188,24 +215,51 @@ class GridSubItemDisplayButton extends StatelessWidget {
     final selection = GridRowSelectionScope.maybeOf(context);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
-      child: Semantics(
-        toggled: scope.isFlat,
-        child: TextButton(
-          onPressed: () {
-            if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
-                bloc.isClosed) {
-              return;
-            }
-            controller.toggleFlat(
-              bloc.state.rowInfos.map((row) => row.rowId),
-              selection,
-            );
-          },
-          child: Text('grid.flatSubItems'.tr()),
-        ),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            toggled: scope.isFlat,
+            child: TextButton(
+              onPressed: () {
+                if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
+                    bloc.isClosed) return;
+                controller.toggleFlat(bloc.state.rowInfos.map((row) => row.rowId), selection);
+              },
+              child: Text('grid.flatSubItems'.tr()),
+            ),
+          ),
+          if (scope.isFlat)
+            GridSubItemIncludeMenu(
+              label: 'grid.subItemInclude.label'.tr(),
+              labels: {
+                SubItemInclude.all: 'grid.subItemInclude.all'.tr(),
+                SubItemInclude.parents: 'grid.subItemInclude.parents'.tr(),
+                SubItemInclude.children: 'grid.subItemInclude.children'.tr(),
+              },
+              value: scope.include,
+              onChanged: (value) {
+                if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
+                    bloc.isClosed) return;
+                controller.setInclude(value, bloc.state.rowInfos.map((row) => row.rowId), selection);
+              },
+            ),
+        ],
       ),
     );
   }
+}
+
+class InlineSubItemCount extends InheritedWidget {
+  const InlineSubItemCount({super.key, required this.count, required super.child});
+  final int count;
+
+  static int? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<InlineSubItemCount>()?.count;
+
+  @override
+  bool updateShouldNotify(InlineSubItemCount oldWidget) => count != oldWidget.count;
 }
 
 /// Placed inside the primary/title cell, so indentation never moves other
@@ -217,6 +271,19 @@ class InlineSubItemLeading extends StatelessWidget{
   Widget build(BuildContext context){
     final scope = InlineSubItemsScope.watch(context);
     final controller = scope?.notifier;
+    if (scope?.include == SubItemInclude.parents) {
+      final count = InlineSubItemCount.of(context) ?? 0;
+      if (count == 0) return const SizedBox.shrink();
+      final displayCount = intl.NumberFormat.decimalPattern(context.locale.toLanguageTag()).format(count);
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 5),
+        child: Semantics(
+          label: 'grid.subItemInclude.count'.tr(namedArgs: {'count': displayCount}),
+          excludeSemantics: true,
+          child: Text(displayCount, style: Theme.of(context).textTheme.labelSmall),
+        ),
+      );
+    }
     if (controller == null || !controller.ready || scope?.isFlat == true) {
       return const SizedBox.shrink();
     }

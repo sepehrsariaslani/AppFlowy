@@ -8,6 +8,9 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sub_item_include_menu.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
@@ -17,6 +20,9 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sub_item_include_menu.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
@@ -45,6 +51,7 @@ jobs:
           flutter test
           test/unit_test/row_card_keyboard_activation_test.dart
           test/widget_test/settings_radio_select_test.dart
+          test/unit_test/grid_sub_item_include_menu_test.dart
       - name: Verify the tile provider contract
         id: map
         if: always() && steps.pub.outcome == 'success'

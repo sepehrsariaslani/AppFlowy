@@ -5,6 +5,20 @@ import 'package:appflowy/plugins/database/application/row/task_dependency_graph.
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard_policy.dart';
 
 void main() {
+  check('filters flat parents and children inside already visible rows without editing relationships', () {
+    final tree = SubItemTree.empty().move('child', 'parent').move('grandchild', 'child');
+    final rows = ['child', 'parent', 'other', 'grandchild'];
+    String show(List<SubItemEntry> values) =>
+        values.map((entry) => '${entry.id}:${entry.childCount}').join(',');
+
+    expect(show(tree.project(rows, {}, flat: true, include: SubItemInclude.parents)), 'parent:1,other:0');
+    expect(show(tree.project(rows, {}, flat: true, include: SubItemInclude.children)), 'child:0,grandchild:0');
+    expect(show(tree.project(['parent'], {}, flat: true, include: SubItemInclude.parents)), 'parent:0');
+    expect(show(tree.project(['child'], {}, flat: true, include: SubItemInclude.parents)), '');
+    expect(show(tree.project(rows, {'parent'}, include: SubItemInclude.children)), 'parent:1,other:0');
+    expect(tree.parents['grandchild'], 'child');
+  });
+
   check('restores a calendar civil month without crossing account or workspace boundaries', () {
     final key = calendarMonthKey(accountId: '5', workspaceId: 'ws', viewId: 'calendar')!;
     final next = calendarMonthKey(accountId: '9', workspaceId: 'ws', viewId: 'calendar')!;

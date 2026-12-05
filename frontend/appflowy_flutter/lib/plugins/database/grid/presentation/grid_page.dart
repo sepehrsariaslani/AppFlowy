@@ -7,6 +7,7 @@ import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_query_service.dart';
 import 'package:appflowy/plugins/database/application/tab_bar_bloc.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -709,6 +710,7 @@ class _GridRowsState extends State<_GridRows> {
 
   Widget _renderList(BuildContext context) {
     final state = context.read<GridBloc>().state;
+    final include = InlineSubItemsScope.watch(context)?.include ?? SubItemInclude.all;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -716,22 +718,20 @@ class _GridRowsState extends State<_GridRows> {
         widget.shrinkWrap
             ? _reorderableListView(state)
             : Expanded(child: _reorderableListView(state)),
-        if (showFloatingCalculations && !widget.shrinkWrap) ...[
-          _PositionedCalculationsRow(
-            viewId: widget.viewId,
-            isAtBottom: isAtBottom,
-          ),
-        ],
+        if (showFloatingCalculations && !widget.shrinkWrap && include == SubItemInclude.all)
+          _PositionedCalculationsRow(viewId: widget.viewId, isAtBottom: isAtBottom),
       ],
     );
   }
 
   Widget _reorderableListView(GridState state) {
+    final outerInclude = InlineSubItemsScope.watch(context)?.include ?? SubItemInclude.all;
     final List<Widget> footer = [
-      const GridRowBottomBar(),
+      if (outerInclude != SubItemInclude.children) const GridRowBottomBar(),
       if (widget.shrinkWrap && state.visibleRows < state.rowInfos.length)
         const GridRowLoadMoreButton(),
-      if (!showFloatingCalculations) GridCalculationsRow(viewId: widget.viewId),
+      if (!showFloatingCalculations && outerInclude == SubItemInclude.all)
+        GridCalculationsRow(viewId: widget.viewId),
     ];
     final controller = context.read<GridBloc>().databaseController;
     return ValueListenableBuilder<int>(
@@ -761,17 +761,17 @@ class _GridRowsState extends State<_GridRows> {
         // Embeds cap visible rows; section headers do not consume that limit.
         final subItemScope = InlineSubItemsScope.watch(context);
         final hierarchy = subItemScope?.notifier;
-        final projected = hierarchy
-                ?.project(
-                  state.rowInfos.map((row) => row.rowId),
-                  flat: subItemScope?.isFlat == true,
-                )
-                .map((entry) => entry.id)
-                .toList() ??
-            state.rowInfos.map((row) => row.rowId).toList();
+        final include = subItemScope?.include ?? SubItemInclude.all;
+        final baseIds = state.rowInfos.map((row) => row.rowId);
+        final projected = subItemScope?.project(baseIds) ??
+            baseIds.map((id) => SubItemEntry(id, 0, 0)).toList();
+        final allCounts = include == SubItemInclude.parents
+            ? {for (final entry in projected) entry.id: entry.childCount}
+            : const <String, int>{};
+        final projectedIds = projected.map((entry) => entry.id).toList();
         final visibleRowIds = widget.shrinkWrap
-            ? projected.take(state.visibleRows).toList(growable: false)
-            : projected;
+            ? projectedIds.take(state.visibleRows).toList(growable: false)
+            : projectedIds;
         final items = <_GridListItem>[];
         final grouped = controller.hasComputedGrouping;
         if (grouped) {
@@ -781,19 +781,28 @@ class _GridRowsState extends State<_GridRows> {
                 .where(memberIds.contains)
                 .toList(growable: false);
             if (rows.isEmpty) continue;
-            items.add(_GridListItem.group(group));
+            items.add(_GridListItem.group(
+              group,
+              shownCount: include == SubItemInclude.all ? null : rows.length,
+            ));
             if (!controller.isComputedGroupCollapsed(group.id)) {
+              final counts = include == SubItemInclude.parents
+                  ? {for (final entry in subItemScope!.project(baseIds.where(memberIds.contains))) entry.id: entry.childCount}
+                  : const <String, int>{};
               for (final rowId in rows) {
                 items.add(_GridListItem.row(
                   rowId,
                   visibleRowIds.indexOf(rowId),
+                  visibleChildCount: counts[rowId],
+                  groupId: group.id,
                 ));
               }
             }
           }
         } else {
           for (var index = 0; index < visibleRowIds.length; index++) {
-            items.add(_GridListItem.row(visibleRowIds[index], index));
+            final id = visibleRowIds[index];
+            items.add(_GridListItem.row(id, index, visibleChildCount: allCounts[id]));
           }
         }
 
@@ -862,13 +871,20 @@ class _GridRowsState extends State<_GridRows> {
                 key: ValueKey('computed_group_${group.id}'),
                 controller: controller,
                 group: group,
+                shownCount: item.shownCount,
               );
             }
-            return _renderRow(
+            final row = _renderRow(
               context,
               item.rowId!,
               index: item.index,
               reorderable: !grouped,
+            );
+            if (item.groupId == null && item.visibleChildCount == null) return row;
+            return InlineSubItemCount(
+              key: ValueKey(('grid-occurrence', item.groupId, item.rowId)),
+              count: item.visibleChildCount ?? 0,
+              child: row,
             );
           },
         );
@@ -928,15 +944,21 @@ class _GridRowsState extends State<_GridRows> {
 }
 
 class _GridListItem {
-  const _GridListItem.group(this.group)
+  const _GridListItem.group(this.group, {this.shownCount})
       : rowId = null,
-        index = -1;
+        index = -1,
+        visibleChildCount = null,
+        groupId = null;
 
-  const _GridListItem.row(this.rowId, this.index) : group = null;
+  const _GridListItem.row(this.rowId, this.index, {this.visibleChildCount, this.groupId})
+      : group = null, shownCount = null;
 
   final ComputedQueryGroup? group;
   final RowId? rowId;
   final int index;
+  final int? shownCount;
+  final int? visibleChildCount;
+  final String? groupId;
 }
 
 class _ComputedGroupHeader extends StatelessWidget {
@@ -944,10 +966,12 @@ class _ComputedGroupHeader extends StatelessWidget {
     super.key,
     required this.controller,
     required this.group,
+    this.shownCount,
   });
 
   final DatabaseController controller;
   final ComputedQueryGroup group;
+  final int? shownCount;
 
   @override
   Widget build(BuildContext context) {
@@ -965,7 +989,7 @@ class _ComputedGroupHeader extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'databaseComputedGrouping.groupHeader'.tr(
-        namedArgs: {'name': label, 'count': '${group.rows.length}'},
+        namedArgs: {'name': label, 'count': '${shownCount ?? group.rows.length}'},
       ),
       child: Material(
         color: colors.surfaceContainerLow,
@@ -1011,7 +1035,7 @@ class _ComputedGroupHeader extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${group.rows.length}',
+                  '${shownCount ?? group.rows.length}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
