@@ -15,7 +15,7 @@ void main() {
     expect(evaluate('timestamp(fromTimestamp(-60001))'), -120000);
   });
 
-  test('does not jump to the other occurrence of a repeated local hour', () {
+  check('does not jump to the other occurrence of a repeated local hour', () {
     final instant = DateTime.utc(2024, 11, 3, 6, 30, 59, 999);
     final minute = DateTime.utc(2024, 11, 3, 6, 30);
 
@@ -25,7 +25,7 @@ void main() {
     );
   });
 
-  test('keeps missing values and out-of-range timestamps empty', () {
+  check('keeps missing values and out-of-range timestamps empty', () {
     expect(evaluate('fromTimestamp(prop("missing"))'), null);
     expect(evaluate('timestamp(fromTimestamp(prop("missing")))'), null);
     expect(evaluate('fromTimestamp(8640000000000001)'), null);
