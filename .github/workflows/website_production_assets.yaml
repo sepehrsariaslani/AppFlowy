@@ -12,9 +12,15 @@ on:
       - 'apps/website/lib/static-asset-prefix.mjs'
       - 'apps/website/public/hambaft-mark.svg'
       - 'apps/website/public/images/**'
+      - 'apps/website/cypress/**'
+      - 'apps/website/tsconfig.json'
 
 permissions:
   contents: read
+
+concurrency:
+  group: website-production-assets-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   standalone:
