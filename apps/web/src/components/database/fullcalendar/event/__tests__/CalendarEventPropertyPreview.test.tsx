@@ -3,8 +3,6 @@ import { render, screen } from '@testing-library/react';
 import { CalendarEventPropertyPreview, CalendarEventPropertyProvider } from '../CalendarEventPropertyPreview';
 
 jest.mock('@/application/database-yjs', () => ({
-  FieldType: { Number: 1, Checkbox: 5, SingleSelect: 3, MultiSelect: 4 },
-  FieldVisibility: { AlwaysHidden: 2 },
   useFieldsSelector: () => [
     { fieldId: 'title', fieldType: 1, isPrimary: true },
     { fieldId: 'hidden', fieldType: 1, visibility: 2 },

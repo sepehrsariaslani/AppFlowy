@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 
-import { FieldType, FieldVisibility, useCellSelector, useFieldsSelector } from '@/application/database-yjs';
+import { useCellSelector, useFieldsSelector } from '@/application/database-yjs';
+import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { Cell } from '@/components/database/components/cell/Cell';
 
 const SUPPORTED_TYPES: readonly FieldType[] = [FieldType.Number, FieldType.Checkbox, FieldType.SingleSelect, FieldType.MultiSelect];
