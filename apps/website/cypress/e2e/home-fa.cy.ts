@@ -347,3 +347,38 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 });
+
+describe('Persian Hambaft missing pages', () => {
+  const missing = '/hambaft-page-not-found-test';
+
+  it('serves a real 404 with useful Persian recovery on mobile', () => {
+    cy.viewport(390, 844);
+    cy.request({ url: missing, failOnStatusCode: false, followRedirect: false }).then((response) => {
+      expect(response.status).to.equal(404);
+      expect(response.headers['content-type']).to.include('text/html');
+    });
+    cy.visit(missing, { failOnStatusCode: false });
+    cy.get('meta[name="robots"][content*="noindex"]').should('exist');
+    cy.get('[data-testid="hambaft-not-found"]')
+      .should(($message) => {
+        expect($message).to.have.attr('lang', 'fa');
+        expect($message).to.have.attr('dir', 'rtl');
+      })
+      .within(() => {
+        cy.get('h1').should('have.text', 'این صفحه پیدا نشد');
+        cy.contains('a', 'خانهٔ هم‌بافت').should('have.attr', 'href', '/');
+        cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help');
+      });
+    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'راهنمای هم‌بافت').click();
+    cy.location('pathname').should('eq', '/help');
+    cy.get('[data-testid="hambaft-help"]').should('be.visible');
+  });
+
+  it('leaves the direct home recovery link usable on desktop', () => {
+    cy.viewport(1280, 900);
+    cy.visit(missing, { failOnStatusCode: false });
+    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'خانهٔ هم‌بافت').click();
+    cy.location('pathname').should('eq', '/');
+    cy.get('[data-testid="hambaft-home-intro"]').should('be.visible');
+  });
+});
