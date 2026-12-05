@@ -254,7 +254,11 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
     final isSelecting = controller.isSelecting;
     final selectedCount = controller.selectedRowIds.length;
     final rows = context.watch<GridBloc>().state.rowInfos.map((row) => row.rowId);
-    final availableIds = (InlineSubItemsScope.of(context)?.project(rows).map((e) => e.id) ?? rows).toSet();
+    final subItemScope = InlineSubItemsScope.watch(context);
+    final availableIds = (subItemScope?.notifier
+            ?.project(rows, flat: subItemScope?.isFlat == true)
+            .map((entry) => entry.id) ??
+        rows).toSet();
 
     if (!isSelecting) {
       if (!widget.showStartButton) return const SizedBox.shrink();

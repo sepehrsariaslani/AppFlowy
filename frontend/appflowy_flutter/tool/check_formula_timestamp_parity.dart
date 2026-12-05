@@ -1,8 +1,25 @@
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard_policy.dart';
 
 void main() {
+  check('flattens the existing visible sub-items in input order without changing folds', () {
+    final tree = SubItemTree.empty().move('child', 'parent');
+    final folded = {'parent'};
+    final rows = ['other', 'child', 'parent'];
+    String order(List<SubItemEntry> entries) =>
+        entries.map((entry) => '${entry.id}:${entry.depth}:${entry.childCount}').join(',');
+
+    expect(order(tree.project(rows, folded)), 'other:0:0,parent:0:1');
+    expect(order(tree.project(rows, folded, flat: true)), 'other:0:0,child:0:0,parent:0:0');
+    expect(order(tree.project(['child'], folded, flat: true)), 'child:0:0');
+    expect(order(tree.project(['parent'], folded, flat: true)), 'parent:0:0');
+    expect(order(tree.project(rows, folded)), 'other:0:0,parent:0:1');
+    expect(tree.parents['child'], 'parent');
+    expect(folded.contains('parent'), true);
+  });
+
   const evaluator = FormulaExpressionEvaluator();
   check('accepts only the private route to the exact database tab', () {
     String? validate(String url) => validateDatabaseViewClipboardUrl(

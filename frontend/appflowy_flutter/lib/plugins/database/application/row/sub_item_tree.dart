@@ -79,9 +79,15 @@ class SubItemTree {
 
   /// A filtered-out or deleted parent does not hide its visible children.
   /// Projection never deletes stored relationships based on a filtered view.
-  List<SubItemEntry> project(Iterable<String> rowIds, Set<String> collapsed) {
+  List<SubItemEntry> project(
+    Iterable<String> rowIds,
+    Set<String> collapsed, {
+    bool flat = false,
+  }) {
     final order = rowIds.where((id) => id.isNotEmpty).toSet().toList();
-    if (!enabled) return order.map((id) => SubItemEntry(id, 0, 0)).toList();
+    if (!enabled || flat) {
+      return order.map((id) => SubItemEntry(id, 0, 0)).toList();
+    }
     final visible = order.toSet();
     final children = <String, List<String>>{};
     final roots = <String>[];

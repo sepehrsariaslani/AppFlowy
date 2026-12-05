@@ -13,6 +13,11 @@ on:
       - 'frontend/appflowy_flutter/lib/mobile/presentation/database/view/database_view_list.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/mobile/mobile_tab_bar_header.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/row/task_dependency_graph.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_inline_sub_items.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/mobile_grid_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_row_selection.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
       - '.github/workflows/native_formula_parity_ci.yaml'
   pull_request:
@@ -26,6 +31,11 @@ on:
       - 'frontend/appflowy_flutter/lib/mobile/presentation/database/view/database_view_list.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/mobile/mobile_tab_bar_header.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/row/task_dependency_graph.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_inline_sub_items.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/mobile_grid_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_row_selection.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
       - '.github/workflows/native_formula_parity_ci.yaml'
 
@@ -51,6 +61,7 @@ jobs:
           mkdir -p "$fixture/lib/plugins/database/application/formula" "$fixture/lib/plugins/database/application/row" "$fixture/tool"
           cp 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart' "$fixture/lib/plugins/database/application/formula/"
           cp 'frontend/appflowy_flutter/lib/plugins/database/application/row/task_dependency_graph.dart' "$fixture/lib/plugins/database/application/row/"
+          cp 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart' "$fixture/lib/plugins/database/application/row/"
           mkdir -p "$fixture/lib/plugins/database/tab_bar"
           cp 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard_policy.dart' "$fixture/lib/plugins/database/tab_bar/"
           cp 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart' "$fixture/tool/"

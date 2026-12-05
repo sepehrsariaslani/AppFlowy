@@ -492,6 +492,8 @@ class _GridPageContentState extends State<GridPageContent> {
       child: GridInlineSubItems(
         key: ValueKey(widget.view.id),
         viewId: widget.view.id,
+        allowFlat: !widget.shrinkWrap &&
+            context.watch<PageAccessLevelBloc>().state.isEditable,
         child: BlocListener<GridBloc, GridState>(
           listenWhen: (previous, current) =>
               previous.rowInfos != current.rowInfos,
@@ -502,6 +504,7 @@ class _GridPageContentState extends State<GridPageContent> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!widget.shrinkWrap) const GridSubItemDisplayButton(),
               if (!widget.shrinkWrap)
                 GridRowSelectionToolbar(
                     controller: _rowSelectionController,
@@ -756,9 +759,13 @@ class _GridRowsState extends State<_GridRows> {
           );
         }
         // Embeds cap visible rows; section headers do not consume that limit.
-        final hierarchy = InlineSubItemsScope.of(context);
+        final subItemScope = InlineSubItemsScope.watch(context);
+        final hierarchy = subItemScope?.notifier;
         final projected = hierarchy
-                ?.project(state.rowInfos.map((row) => row.rowId))
+                ?.project(
+                  state.rowInfos.map((row) => row.rowId),
+                  flat: subItemScope?.isFlat == true,
+                )
                 .map((entry) => entry.id)
                 .toList() ??
             state.rowInfos.map((row) => row.rowId).toList();

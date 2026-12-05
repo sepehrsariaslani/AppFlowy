@@ -21,9 +21,15 @@ String subItemText(BuildContext c,String fa,String en)=>c.locale.languageCode=='
 /// The previous metadata format is preserved. The inline table is a projection
 /// of the real row cache, not a second list of independent tasks.
 class GridInlineSubItems extends StatefulWidget {
-  const GridInlineSubItems({super.key,required this.viewId,required this.child});
+  const GridInlineSubItems({
+    super.key,
+    required this.viewId,
+    required this.child,
+    this.allowFlat = false,
+  });
   final String viewId;
   final Widget child;
+  final bool allowFlat;
   @override
   State<GridInlineSubItems> createState()=>_GridInlineSubItemsState();
 }
@@ -35,14 +41,35 @@ class _GridInlineSubItemsState extends State<GridInlineSubItems>{
   @override
   void dispose(){_controller.dispose();super.dispose();}
   @override
-  Widget build(BuildContext context)=>InlineSubItemsScope(controller:_controller,child:widget.child);
+  Widget build(BuildContext context) => InlineSubItemsScope(
+    controller: _controller,
+    allowFlat: widget.allowFlat,
+    child: widget.child,
+  );
 }
 
 class InlineSubItemsScope extends InheritedNotifier<InlineSubItemsController>{
-  const InlineSubItemsScope({super.key,required InlineSubItemsController controller,required super.child})
-    :super(notifier:controller);
-  static InlineSubItemsController? of(BuildContext context)=>
-    context.dependOnInheritedWidgetOfExactType<InlineSubItemsScope>()?.notifier;
+  const InlineSubItemsScope({
+    super.key,
+    required InlineSubItemsController controller,
+    required super.child,
+    this.allowFlat = false,
+  }) : super(notifier: controller);
+
+  final bool allowFlat;
+
+  static InlineSubItemsScope? watch(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<InlineSubItemsScope>();
+
+  static InlineSubItemsController? of(BuildContext context) =>
+      watch(context)?.notifier;
+
+  bool get isFlat => allowFlat && notifier?.hasHierarchy == true &&
+      notifier?.flatRequested == true;
+
+  @override
+  bool updateShouldNotify(InlineSubItemsScope oldWidget) =>
+      allowFlat != oldWidget.allowFlat || super.updateShouldNotify(oldWidget);
 }
 
 class InlineSubItemsController extends ChangeNotifier{
@@ -51,6 +78,8 @@ class InlineSubItemsController extends ChangeNotifier{
   late final ViewListener _listener=ViewListener(viewId:viewId);
   SubItemTree? _tree;
   final Set<String> _collapsed={};
+  bool _flatRequested = false;
+  bool get flatRequested => _flatRequested;
   bool _disposed=false;
   bool busy=false;
   int _revision=0;
@@ -89,8 +118,17 @@ class InlineSubItemsController extends ChangeNotifier{
       if(!_disposed&&revision==_revision){_tree=tree;_invalidateProjection();notifyListeners();}
     }catch(_){}
   }
-  List<SubItemEntry> project(Iterable<String> ids)=>
-    (_tree??SubItemTree.empty()).project(ids,_collapsed);
+  List<SubItemEntry> project(Iterable<String> ids, {bool flat = false}) =>
+      (_tree ?? SubItemTree.empty()).project(ids, _collapsed, flat: flat);
+
+  void toggleFlat(Iterable<String> ids, GridRowSelectionController? selection) {
+    if (_disposed || !hasHierarchy) return;
+    _flatRequested = !_flatRequested;
+    selection?.retainRows(
+      project(ids, flat: _flatRequested).map((entry) => entry.id).toSet(),
+    );
+    notifyListeners();
+  }
   bool collapsed(String id)=>_collapsed.contains(id);
   void toggle(String id,Iterable<String> ids,GridRowSelectionController? selection){
     if(!_collapsed.add(id))_collapsed.remove(id);
@@ -136,6 +174,40 @@ class InlineSubItemsController extends ChangeNotifier{
   void dispose(){_disposed=true;++_revision;unawaited(_listener.stop());super.dispose();}
 }
 
+class GridSubItemDisplayButton extends StatelessWidget {
+  const GridSubItemDisplayButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = InlineSubItemsScope.watch(context);
+    final controller = scope?.notifier;
+    if (scope == null || !scope.allowFlat || controller == null || !controller.hasHierarchy) {
+      return const SizedBox.shrink();
+    }
+    final bloc = context.read<GridBloc>();
+    final selection = GridRowSelectionScope.maybeOf(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+      child: Semantics(
+        toggled: scope.isFlat,
+        child: TextButton(
+          onPressed: () {
+            if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
+                bloc.isClosed) {
+              return;
+            }
+            controller.toggleFlat(
+              bloc.state.rowInfos.map((row) => row.rowId),
+              selection,
+            );
+          },
+          child: Text('grid.flatSubItems'.tr()),
+        ),
+      ),
+    );
+  }
+}
+
 /// Placed inside the primary/title cell, so indentation never moves other
 /// columns or changes their widths.
 class InlineSubItemLeading extends StatelessWidget{
@@ -143,8 +215,11 @@ class InlineSubItemLeading extends StatelessWidget{
   final String rowId;
   @override
   Widget build(BuildContext context){
-    final controller=InlineSubItemsScope.of(context);
-    if(controller==null||!controller.ready)return const SizedBox.shrink();
+    final scope = InlineSubItemsScope.watch(context);
+    final controller = scope?.notifier;
+    if (controller == null || !controller.ready || scope?.isFlat == true) {
+      return const SizedBox.shrink();
+    }
     final state=context.watch<GridBloc>().state;
     final ids=state.rowInfos.map((r)=>r.rowId);
     final entry=controller.entry(state,rowId);

@@ -1646,6 +1646,7 @@
     }
   },
   "grid": {
+    "flatSubItems": "Show sub-items as separate rows",
     "deleteView": "Are you sure you want to delete this view?",
     "createView": "New",
     "title": {

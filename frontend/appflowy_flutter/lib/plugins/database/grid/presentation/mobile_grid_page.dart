@@ -281,6 +281,7 @@ class _GridPageContentState extends State<GridPageContent> {
       child: GridInlineSubItems(
         key: ValueKey(widget.view.id),
         viewId: widget.view.id,
+        allowFlat: !widget.shrinkWrap && isEditable,
         child: BlocListener<GridBloc, GridState>(
           listenWhen: (previous, current) =>
               previous.rowInfos != current.rowInfos,
@@ -311,6 +312,7 @@ class _GridPageContentState extends State<GridPageContent> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (!widget.shrinkWrap) const GridSubItemDisplayButton(),
                     if (!widget.shrinkWrap)
                       GridRowSelectionToolbar(
                         controller: _rowSelectionController,
@@ -433,14 +435,15 @@ class _GridRows extends StatelessWidget {
         context.watch<PageAccessLevelBloc?>()?.state.isEditable ?? false;
     final isSelecting =
         GridRowSelectionScope.maybeOf(context)?.isSelecting ?? false;
-    final hierarchy = InlineSubItemsScope.of(context);
+    final subItemScope = InlineSubItemsScope.watch(context);
+    final hierarchy = subItemScope?.notifier;
     final canReorder = editable &&
         state.reorderable &&
         !isSelecting &&
         hierarchy?.hasHierarchy != true;
     final rowsById = {for (final row in state.rowInfos) row.rowId: row};
     final projected = hierarchy
-            ?.project(rowsById.keys)
+            ?.project(rowsById.keys, flat: subItemScope?.isFlat == true)
             .map((e) => rowsById[e.id]!)
             .toList() ??
         state.rowInfos.toList();
