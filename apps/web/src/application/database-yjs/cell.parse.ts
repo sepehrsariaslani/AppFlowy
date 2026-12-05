@@ -1,4 +1,3 @@
-import dayjs from 'dayjs';
 import * as Y from 'yjs';
 
 import { FieldType } from '@/application/database-yjs/database.type';
@@ -11,6 +10,7 @@ import {
 } from '@/application/database-yjs/fields/checklist/parse';
 import { parseDesktopDateToUnixSeconds } from '@/application/database-yjs/fields/date/desktop-parse';
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
+import { renderDateInAppLocale } from '@/utils/time';
 import {
   parseDesktopNumberValue,
   parseNumberTypeOptions,
@@ -575,7 +575,7 @@ function stringifyFromSource(
       const parsedTimestamp = parseDesktopI64(data);
 
       if (parsedTimestamp === null) return '';
-      return dayjs.unix(Number(parsedTimestamp)).format('MMM DD, YYYY HH:mm');
+      return renderDateInAppLocale(Number(parsedTimestamp), 'MMM DD, YYYY HH:mm', true);
     }
 
     case FieldType.Media: {

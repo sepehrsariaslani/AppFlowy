@@ -1,5 +1,4 @@
 import { Button, CircularProgress, IconButton, Tooltip } from '@mui/material';
-import dayjs from 'dayjs';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +17,7 @@ import { PublishNameSetting } from '@/components/app/publish-manage/PublishNameS
 import { PublishService } from '@/application/services/domains';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { copyTextToClipboard } from '@/utils/copy';
+import { renderDateInAppLocale } from '@/utils/time';
 import { openUrl } from '@/utils/url';
 
 function PublishedPageItem({ namespace, onClose, view, onUnPublish }: {
@@ -177,7 +177,7 @@ function PublishedPageItem({ namespace, onClose, view, onUnPublish }: {
         </Tooltip>
       </div>
       <div className={'flex-1  overflow-hidden flex gap-2 justify-between'}>
-        {view?.publish_timestamp ? dayjs(view.publish_timestamp).format('MMM D, YYYY') : ''}
+        {view?.publish_timestamp ? renderDateInAppLocale(view.publish_timestamp, 'MMM D, YYYY') : ''}
         <IconButton
           onClick={(e) => {
             setAnchorEl(e.currentTarget);

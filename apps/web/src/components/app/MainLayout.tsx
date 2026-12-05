@@ -11,15 +11,17 @@ import { ClientCompatibilityBanner } from '@/components/app/compatibility/Client
 import { ConnectBanner } from '@/components/app/ConnectBanner';
 import { AppHeader } from '@/components/app/header';
 import { GoogleCalendarIntegration } from '@/components/app/integrations/GoogleCalendarIntegration';
+import { getDrawerContentTransform } from '@/components/app/layout-direction';
 import Main from '@/components/app/Main';
-import { WorkspacePageTabs } from '@/components/app/tabs/WorkspacePageTabs';
 import SideBar from '@/components/app/SideBar';
+import { WorkspacePageTabs } from '@/components/app/tabs/WorkspacePageTabs';
 import { RowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
 import DeletedPageComponent from '@/components/error/PageHasBeenDeleted';
 import RecordNotFound from '@/components/error/RecordNotFound';
 import SomethingError from '@/components/error/SomethingError';
 import { INLINE_COMMENT_DRAWER_WIDTH, useInlineCommentPanel } from '@/components/inline-comment/InlineCommentContext';
 import { InlineCommentSidebar } from '@/components/inline-comment/InlineCommentSidebar';
+import { getTextDirection } from '@/i18n/document-locale';
 
 function MainLayoutContent() {
   const { drawerOpened, drawerWidth, setDrawerWidth, toggleOpenDrawer } = useOutlineDrawer();
@@ -33,7 +35,8 @@ function MainLayoutContent() {
   const openPageModalViewId = useOpenModalViewId();
   const viewId = useAppViewId();
   const { notFound, deleted, noAccess } = useViewErrorStatus();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const direction = getTextDirection(i18n.resolvedLanguage ?? i18n.language);
 
   const main = useMemo(() => {
     if (deleted) {
@@ -69,15 +72,15 @@ function MainLayoutContent() {
     <div className={'h-screen w-screen'}>
       <GoogleCalendarIntegration />
       <RowPeekLayout
-        leftOffset={drawerOpened ? drawerWidth : 0}
-        rightOffset={(chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
+        leftOffset={drawerOpened && direction === 'ltr' ? drawerWidth : 0}
+        rightOffset={(drawerOpened && direction === 'rtl' ? drawerWidth : 0) + (chatViewDrawerOpen ? openViewDrawerWidth : 0) + (isPanelOpen ? INLINE_COMMENT_DRAWER_WIDTH : 0)}
         disabled={!!openPageModalViewId}
       >
         <AFScroller
           overflowXHidden
           overflowYHidden={false}
           style={{
-            transform: drawerOpened ? `translateX(${drawerWidth}px)` : 'none',
+            transform: getDrawerContentTransform(drawerOpened, drawerWidth, direction),
             width: `calc(100% - ${contentOffset}px)`,
             transition: 'width 0.2s ease-in-out, transform 0.2s ease-in-out',
           }}

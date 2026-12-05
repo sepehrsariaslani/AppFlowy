@@ -139,7 +139,22 @@ function evaluateFormulaExpressionWithCache(
 
     if (!entry) throw new FormulaError(`Unknown property "${ref}"`, position, ref);
     if (entry.type !== FieldType.Formula) {
-      const value = values.get(entry.id) ?? readFieldFormulaValue(entry, row, options);
+      const cached = values.get(entry.id);
+
+      if (cached !== undefined) return cached;
+      let readContext: ReadFieldValueContext = options;
+
+      if (entry.type === FieldType.Rollup) {
+        const rollup = options.getRollupValue?.(entry.id);
+
+        // Only explicit invalid data is an error. Missing or not yet
+        // loaded Rollups still follow the existing empty-value semantics.
+        if (rollup?.errorCode === 'invalid-number') {
+          throw new FormulaError(`Property "${entry.name}" contains an invalid number in its related rows`, position);
+        }
+        readContext = { ...options, getRollupValue: () => rollup };
+      }
+      const value = readFieldFormulaValue(entry, row, readContext);
 
       values.set(entry.id, value);
       return value;

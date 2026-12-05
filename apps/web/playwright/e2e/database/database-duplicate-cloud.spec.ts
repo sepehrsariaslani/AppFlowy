@@ -1,10 +1,8 @@
 /**
  * Cloud Database Duplication Tests
  *
- * Tests that duplicating a database creates an independent copy:
- * - Row counts match
- * - Edits in duplicate don't affect original
- * - Row document content is independent
+ * Smoke test for duplicating a database and reopening the resulting view with
+ * the expected row count. It does not assert independent data or row documents.
  *
  * Migrated from: cypress/e2e/database/database-duplicate-cloud.cy.ts
  *
@@ -90,7 +88,7 @@ test.describe('Cloud Database Duplication', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
   });
 
-  test('should duplicate Database 1 and verify data independence', async ({ page }) => {
+  test('should duplicate Database 1 and verify the reopened row count', async ({ page }) => {
     testLog.info(`[TEST START] Testing cloud database duplication with: ${_exportUserEmail}`);
 
     // Enable test-mode behaviors: always show page-more-actions buttons
@@ -206,10 +204,8 @@ test.describe('Cloud Database Duplication', () => {
     testLog.info(`[STEP 18.1] Duplicated database has ${duplicatedRowCount} rows`);
     expect(duplicatedRowCount).toBe(originalRowCount);
 
-    // NOTE: Data independence assertion (editing duplicate shouldn't affect original)
-    // is skipped because web database duplication creates a linked view that shares
-    // underlying row data, unlike the desktop/Flutter implementation which creates
-    // a fully independent copy.
+    // Same row count is compatible with either a linked view or a deep copy.
+    // Project-template isolation requires a separate mutation and fresh-session check (W04.03).
 
     // And: cleanup by deleting the duplicated database (non-fatal)
     testLog.info('[STEP 24] Cleaning up - deleting duplicated database');

@@ -1,12 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import * as Y from 'yjs';
 
-import { DatabaseContext } from '@/application/database-yjs';
+import { DatabaseContext, DatabaseSearchQueryContext } from '@/application/database-yjs';
 import type { DatabaseContextState, GridGrouping } from '@/application/database-yjs';
-import type { YDoc } from '@/application/types';
+import type { View, YDoc } from '@/application/types';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { useIsDatabaseHistoryScopeActive } from '@/components/database/databaseHistoryScopeCoordinator';
+import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
+import { RenderRowType } from '@/components/database/components/grid/grid-row/useRenderRows';
 import { GridProvider } from '@/components/database/grid/GridProvider';
 import {
   createGridInteractionStore,
@@ -54,6 +57,195 @@ describe('GridProvider interaction isolation', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('reads native sub-items for the active Grid and collapses without a server write', async () => {
+    const view = {
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View;
+    const loadViewMeta = jest.fn().mockResolvedValue(view);
+    const updatePage = jest.fn();
+
+    function Probe() {
+      const state = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+      const { setActiveCell, setHoverRowKey } = useGridInteractionActions();
+      const childActive = useIsGridCellActive('child', 'name');
+      const childHovered = useIsGridRowHovered('child');
+      const parentActive = useIsGridCellActive('parent', 'name');
+
+      return (
+        <>
+          <output data-testid='sub-items-grid-order'>
+            {state.rows.filter(({ type }) => type === RenderRowType.Row).map(({ rowId }) => rowId).join(',')}
+          </output>
+          <button type='button' onClick={() => toggle?.('parent')}>Toggle parent</button>
+          <button type='button' onClick={() => {
+            setActiveCell({ rowId: 'child', rowKey: 'child', fieldId: 'name' });
+            setHoverRowKey('child');
+          }}>Activate child</button>
+          <button type='button' onClick={() => setActiveCell({ rowId: 'parent', rowKey: 'parent', fieldId: 'name' })}>
+            Activate parent
+          </button>
+          <output data-testid='sub-items-grid-focus'>
+            {`${childActive},${childHovered},${parentActive}`}
+          </output>
+        </>
+      );
+    }
+
+    render(
+      <DatabaseContext.Provider value={{ ...createContextValue(), loadViewMeta, updatePage }}>
+        <GridProvider grouping={{
+          ...grouping,
+          rowOrders: [{ id: 'child', height: 36 }, { id: 'parent', height: 36 }, { id: 'other', height: 36 }],
+        }}>
+          <Probe />
+        </GridProvider>
+      </DatabaseContext.Provider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other'));
+    expect(loadViewMeta).toHaveBeenCalledWith('view-id', undefined, { authoritative: true });
+    const toggleParent = () => fireEvent.click(screen.getByRole('button', { name: 'Toggle parent' }));
+    const focus = () => screen.getByTestId('sub-items-grid-focus').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activate child' }));
+    expect(focus()).toBe('true,true,false');
+    toggleParent();
+    expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,other');
+    expect(focus()).toBe('false,false,false');
+
+    toggleParent();
+    expect(screen.getByTestId('sub-items-grid-order').textContent).toBe('parent,child,other');
+    expect(focus()).toBe('false,false,false');
+    fireEvent.click(screen.getByRole('button', { name: 'Activate parent' }));
+    toggleParent();
+    expect(focus()).toBe('false,false,true');
+    expect(updatePage).not.toHaveBeenCalled();
+    expect(view.extra).toEqual({ databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } });
+  });
+
+  it('keeps the matching sub-item hierarchy visible while searching without changing normal folds', async () => {
+    const loadViewMeta = jest.fn().mockResolvedValue({
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View);
+    const updatePage = jest.fn();
+    const database = { ...createContextValue(), loadViewMeta, updatePage };
+
+    function Probe() {
+      const { rows } = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+
+      return (
+        <>
+          <output data-testid='search-tree'>
+            {rows.filter((row) => row.type === RenderRowType.Row).map((row) => `${row.rowId}:${row.subItem?.depth}`).join(',')}
+          </output>
+          <button type='button' disabled={!toggle} onClick={() => toggle?.('parent')}>
+            Toggle search parent
+          </button>
+        </>
+      );
+    }
+
+    const renderGrid = (query: string, ids: string[]) => (
+      <DatabaseContext.Provider value={database}>
+        <DatabaseSearchQueryContext.Provider value={query}>
+          <GridProvider grouping={{ ...grouping, rowOrders: ids.map((id) => ({ id, height: 36 })) }}>
+            <Probe />
+          </GridProvider>
+        </DatabaseSearchQueryContext.Provider>
+      </DatabaseContext.Provider>
+    );
+
+    const allRows = ['child', 'parent', 'other'];
+    const { rerender } = render(renderGrid('', allRows));
+    const tree = () => screen.getByTestId('search-tree').textContent;
+    const toggle = () => (screen.getByRole('button', { name: 'Toggle search parent' }) as HTMLButtonElement);
+
+    await waitFor(() => expect(tree()).toBe('parent:0,child:1,other:0'));
+    fireEvent.click(toggle());
+    expect(tree()).toBe('parent:0,other:0');
+
+    rerender(renderGrid('تسک', ['child', 'parent']));
+    expect(tree()).toBe('parent:0,child:1');
+    expect(toggle().disabled).toBe(true);
+    rerender(renderGrid('زیرتسک', ['child']));
+    expect(tree()).toBe('child:0');
+
+    rerender(renderGrid('', allRows));
+    expect(tree()).toBe('parent:0,other:0');
+    expect(toggle().disabled).toBe(false);
+    expect(updatePage).not.toHaveBeenCalled();
+  });
+
+  it('folds one grouped branch without hiding the same sub-item in another group', async () => {
+    const loadViewMeta = jest.fn().mockResolvedValue({
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View);
+    const updatePage = jest.fn();
+    const database = { ...createContextValue(), loadViewMeta, updatePage };
+    const rows = [{ id: 'parent', height: 36 }, { id: 'child', height: 36 }];
+    const grouped: GridGrouping = {
+      ...grouping,
+      groupId: 'status',
+      isGrouped: true,
+      rowOrders: rows,
+      visibleGroups: ['alpha', 'beta'].map((id) => ({
+        id, label: id, rows, isDefault: false, visible: true, hidden: false,
+        automaticallyHidden: false, collapsed: false,
+      })),
+    };
+
+    function Probe() {
+      const { rows: stream } = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+      const { setActiveCell } = useGridInteractionActions();
+      const alphaActive = useIsGridCellActive('group:alpha:row:child', 'name');
+
+      return (
+        <>
+          <output data-testid='grouped-tree'>
+            {stream.filter((row) => row.type === RenderRowType.Row && row.rowId === 'child').map((row) => row.groupId).join(',')}
+          </output>
+          <button type='button' disabled={!toggle} onClick={() => toggle?.('parent', 'alpha')}>Toggle alpha</button>
+          <button type='button' onClick={() =>
+            setActiveCell({ rowId: 'child', rowKey: 'group:alpha:row:child', fieldId: 'name' })
+          }>Select alpha child</button>
+          <output data-testid='alpha-selection'>{String(alphaActive)}</output>
+        </>
+      );
+    }
+
+    render(
+      <DatabaseContext.Provider value={database}>
+        <GridProvider grouping={grouped}><Probe /></GridProvider>
+      </DatabaseContext.Provider>
+    );
+
+    const button = screen.getByRole('button', { name: 'Toggle alpha' }) as HTMLButtonElement;
+
+    await waitFor(() => expect(button.disabled).toBe(false));
+    const children = () => screen.getByTestId('grouped-tree').textContent;
+
+    expect(children()).toBe('alpha,beta');
+    const selected = () => screen.getByTestId('alpha-selection').textContent;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select alpha child' }));
+    expect(selected()).toBe('true');
+    fireEvent.click(button);
+    expect(children()).toBe('beta');
+    expect(selected()).toBe('false');
+    fireEvent.click(button);
+    expect(children()).toBe('alpha,beta');
+    expect(updatePage).not.toHaveBeenCalled();
   });
 
   it('notifies only the interaction channel that changed', () => {

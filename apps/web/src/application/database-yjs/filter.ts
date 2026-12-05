@@ -1819,9 +1819,10 @@ export function rollupFilterCheck(
     const option = parseRollupTypeOption(field);
 
     if (
-      option?.show_as !== RollupDisplayMode.Calculated ||
+      !option ||
+      Number(option.show_as ?? RollupDisplayMode.Calculated) !== RollupDisplayMode.Calculated ||
       ![CalculationType.DateEarliest, CalculationType.DateLatest, CalculationType.DateRange].includes(
-        option.calculation_type
+        Number(option.calculation_type)
       ) ||
       !value ||
       (!value.targetField && !value.rawDate)

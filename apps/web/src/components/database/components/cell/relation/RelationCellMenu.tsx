@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { RelationCell as RelationCellType, RelationCellData } from '@/application/database-yjs/cell.type';
+import { RelationCell as RelationCellType } from '@/application/database-yjs/cell.type';
 import { useDatabaseContext } from '@/application/database-yjs/context';
 import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
+import { normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
 import LoadingDots from '@/components/_shared/LoadingDots';
 import NoDatabaseSelectedContent from '@/components/database/components/cell/relation/NoDatabaseSelectedContent';
 import RelationCellMenuContent from '@/components/database/components/cell/relation/RelationCellMenuContent';
@@ -27,8 +28,9 @@ function RelationCellMenu ({
   onOpenChange?: (open: boolean) => void;
 }) {
   const { templateEditingRowId } = useDatabaseContext();
-  const data = cell?.data;
-  const relationRowIds = useMemo(() => (data?.toJSON() as RelationCellData) ?? [], [data]);
+  // Y.Array mutates in place: a memo keyed by its identity leaves stale links
+  // in the menu after an unlink or a concurrent edit from another session.
+  const relationRowIds = normalizeRelationRowIds(cell?.data?.toArray() ?? []);
 
   // Delay hook activation to allow the popover to establish before data fetching
   const [hookEnabled, setHookEnabled] = useState(false);

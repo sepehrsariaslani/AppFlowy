@@ -1,10 +1,108 @@
 import dayjs from 'dayjs';
 
 import { DateFormat, TimeFormat } from '@/application/types';
+import { toIntlLocale } from '@/i18n/intl-locale';
+
+const intlFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getIntlFormatter(locale: string, options: Intl.DateTimeFormatOptions = {}): Intl.DateTimeFormat {
+  const key = `${locale}:${JSON.stringify(options)}`;
+  const cached = intlFormatterCache.get(key);
+
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat(locale, options);
+
+  intlFormatterCache.set(key, formatter);
+  return formatter;
+}
+
+export function usesPersianCalendar(appLocale?: string): boolean {
+  return getIntlFormatter(toIntlLocale(appLocale)).resolvedOptions().calendar === 'persian';
+}
+
+function dateFormatOptions(format: string): Intl.DateTimeFormatOptions {
+  const tokens = format.replace(/\[[^\]]*\]/g, '');
+  const options: Intl.DateTimeFormatOptions = {};
+
+  if (/dddd/.test(tokens)) options.weekday = 'long';
+  else if (/ddd/.test(tokens)) options.weekday = 'short';
+  else if (/dd/.test(tokens)) options.weekday = 'narrow';
+
+
+  if (/YYYY/.test(tokens)) options.year = 'numeric';
+  else if (/YY/.test(tokens)) options.year = '2-digit';
+
+  if (/MMMM/.test(tokens)) options.month = 'long';
+  else if (/MMM/.test(tokens)) options.month = 'short';
+  else if (/MM/.test(tokens)) options.month = '2-digit';
+  else if (/M/.test(tokens)) options.month = 'numeric';
+
+  if (/DD/.test(tokens)) options.day = '2-digit';
+  else if (/D/.test(tokens)) options.day = 'numeric';
+
+  if (/H|h/.test(tokens)) {
+    options.hour = 'numeric';
+    options.hourCycle = /H/.test(tokens) ? 'h23' : 'h12';
+  }
+
+  if (/m/.test(tokens)) options.minute = /mm/.test(tokens) ? '2-digit' : 'numeric';
+  if (/s/.test(tokens)) options.second = /ss/.test(tokens) ? '2-digit' : 'numeric';
+
+  return options;
+}
+
+/** Format a UI date using the active app calendar while leaving stored dates Gregorian. */
+export function formatDateForLocale(date: Date, format: string, appLocale?: string): string {
+  const locale = toIntlLocale(appLocale);
+
+  if (!usesPersianCalendar(locale)) return dayjs(date).format(format);
+
+  const options = dateFormatOptions(format);
+
+  if (!Object.keys(options).length) return dayjs(date).format(format);
+
+  if (options.month && options.year && !options.day && !options.weekday && !options.hour) {
+    const month = getIntlFormatter(locale, { month: options.month }).format(date);
+    const year = getIntlFormatter(locale, { year: options.year }).format(date);
+
+    return /M/.test(format.slice(0, format.indexOf('Y'))) ? `${month} ${year}` : `${year} ${month}`;
+  }
+
+  return getIntlFormatter(locale, options).format(date);
+}
+
+export function getPersianDateParts(date: Date) {
+  const parts = getIntlFormatter('en-US-u-ca-persian-nu-latn', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(date);
+  const value = (type: 'year' | 'month' | 'day') => Number(parts.find((part) => part.type === type)?.value);
+
+  return { year: value('year'), month: value('month'), day: value('day') };
+}
+
+export function renderDateForLocale(
+  date: string | number | Date,
+  format: string,
+  appLocale?: string,
+  isUnix?: boolean
+): string {
+  const value = isUnix ? dayjs.unix(Number(date)) : dayjs(date);
+
+  return formatDateForLocale(value.toDate(), format, appLocale);
+}
 
 export function renderDate(date: string | number, format: string, isUnix?: boolean): string {
   if (isUnix) return dayjs.unix(Number(date)).format(format);
   return dayjs(date).format(format);
+}
+
+/** Localized display-only date formatting. Stored timestamps remain Gregorian. */
+export function renderDateInAppLocale(date: string | number | Date, format: string, isUnix?: boolean): string {
+  const appLocale = typeof document === 'undefined' ? undefined : document.documentElement.lang;
+
+  return renderDateForLocale(date, format, appLocale, isUnix);
 }
 
 /**

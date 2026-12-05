@@ -23,8 +23,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { i18nInstance } from '@/i18n/config';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/utils/errors';
+import { formatDateForLocale } from '@/utils/time';
 
 import { SetupPasswordDialog } from './SetupPasswordDialog';
 
@@ -601,13 +603,14 @@ function StartWeekOnDropdown({
   onSelect: (next: number) => void;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const [isOpen, setIsOpen] = useState(false);
   const items = useMemo(
     () => [
-      { value: 0, label: dayjs().day(0).format('dddd') },
-      { value: 1, label: dayjs().day(1).format('dddd') },
+      { value: 0, label: formatDateForLocale(dayjs().day(0).toDate(), 'dddd', appLocale) },
+      { value: 1, label: formatDateForLocale(dayjs().day(1).toDate(), 'dddd', appLocale) },
     ],
-    []
+    [appLocale]
   );
   const current = items.find((i) => i.value === startWeekOn);
 

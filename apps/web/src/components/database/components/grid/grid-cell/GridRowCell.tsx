@@ -4,11 +4,14 @@ import { FieldType, useFieldWrap, useIsRowLoaded, useReadOnly } from '@/applicat
 import { CellProps, Cell as CellType } from '@/application/database-yjs/cell.type';
 import { useFieldSelector } from '@/application/database-yjs/selector';
 import { FieldId, YjsDatabaseKey } from '@/application/types';
+import { GridRowContext, GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { Cell, CellValue } from '@/components/database/components/cell';
 import { PrimaryCell } from '@/components/database/components/cell/primary';
 import { useGridInteractionActions, useIsGridCellActive } from '@/components/database/grid/useGridContext';
 import { isFieldEditingDisabled } from '@/components/database/utils/field-editing';
 import { cn } from '@/lib/utils';
+
+import { GridSubItemLeading } from './GridSubItemLeading';
 
 export interface GridCellProps {
   rowId: string;
@@ -20,6 +23,11 @@ export interface GridCellProps {
 
 export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const rowContext = React.useContext(GridRowContext);
+  const subItem = rowContext?.subItem;
+  const groupId = rowContext?.groupId;
+  const toggle = React.useContext(GridSubItemToggleContext);
+  const toggleSubItem = useMemo(() => toggle && ((id: string) => toggle(id, groupId)), [groupId, toggle]);
   const { field } = useFieldSelector(fieldId);
   const fieldType = Number(field?.get(YjsDatabaseKey.type));
   const readOnly = useReadOnly();
@@ -137,6 +145,7 @@ export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
       data-testid={`grid-cell-${rowId}-${fieldId}`}
       className={cn('grid-cell flex h-full w-full items-start overflow-hidden px-2 text-sm', paddingVertical)}
     >
+      {isPrimary && subItem && <GridSubItemLeading rowId={rowId} {...subItem} onToggle={toggleSubItem} />}
       {/* Only Rollup and Formula cells run the rollup and formula hooks (W17). */}
       <CellValue rowId={rowId} fieldId={fieldId} fieldType={fieldType as FieldType}>
         {renderCell}

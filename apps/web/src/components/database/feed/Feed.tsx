@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeFeedPresentation } from '@/application/database-yjs/native-feed-presentation';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { cn } from '@/lib/utils';
@@ -13,18 +15,38 @@ import { FeedMembersProvider } from './FeedMembersContext';
 import { useFeedRowData } from './useFeedRowOrders';
 import { useFeedSearch } from './useFeedSearch';
 
+const NATIVE_SELECTION_VISIBILITIES = [
+  FieldVisibility.AlwaysShown,
+  FieldVisibility.HideWhenEmpty,
+  FieldVisibility.AlwaysHidden,
+];
+
 /**
  * Feed layout (Desktop `DesktopFeedPage`): a vertical list of row cards,
  * newest first, with incremental rendering and a trailing "new page" action.
  */
 export function Feed() {
   const primaryFieldId = usePrimaryFieldId();
-  const fields = useFieldsSelector();
+  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
+  const { showCover, showContent, showMedia, peekMode, propertyLayout, visiblePropertyIds, cardWidth } = useMemo(
+    () => readNativeFeedPresentation(extra),
+    [extra]
+  );
+  const viewFields = useFieldsSelector(visiblePropertyIds ? NATIVE_SELECTION_VISIBILITIES : undefined);
+  const fields = useMemo(
+    () => viewFields.filter((field) => {
+      if (visiblePropertyIds === null) return field.visibility !== FieldVisibility.AlwaysHidden;
+      if (!Number.isFinite(field.fieldType)) return false;
+
+      return field.fieldId === primaryFieldId || visiblePropertyIds.has(field.fieldId);
+    }),
+    [viewFields, visiblePropertyIds, primaryFieldId]
+  );
   const readOnly = useReadOnly();
   const { query } = useDatabaseSearch();
   const { rowOrders, cachedRowDocs } = useFeedRowData(Boolean(query.trim()));
   const matchingRows = useFeedSearch({ rows: rowOrders, fields, primaryFieldId, cachedRowDocs, query });
-  const { activeViewId, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
 
   // The row peek's previous/next follow the cards as shown: newest-first and
   // narrowed by the search, not the raw view order.
@@ -54,9 +76,15 @@ export function Feed() {
     'database-feed appflowy-custom-scroller min-h-0 w-full',
     isDocumentBlock ? 'overflow-visible' : 'h-full flex-1 overflow-y-auto overflow-x-hidden'
   );
+  const paddingInlineEnd = paddingEnd ?? FEED_DESKTOP_INLINE_PADDING;
+  const paddingInlineStart = paddingStart ?? FEED_DESKTOP_INLINE_PADDING;
+  // Desk's embedded Feed presets size the cards, not the container's inline insets.
+  // Leave standalone and older views without a stored preset at the host width.
+  const cardMaxWidth = isDocumentBlock && cardWidth ? (cardWidth === 'wide' ? 1000 : 680) : undefined;
   const contentStyle = {
-    paddingInlineEnd: paddingEnd ?? FEED_DESKTOP_INLINE_PADDING,
-    paddingInlineStart: paddingStart ?? FEED_DESKTOP_INLINE_PADDING,
+    paddingInlineEnd,
+    paddingInlineStart,
+    maxWidth: cardMaxWidth === undefined ? undefined : cardMaxWidth + paddingInlineStart + paddingInlineEnd,
   };
 
   if (rowOrders === undefined || !primaryFieldId) {
@@ -78,12 +106,17 @@ export function Feed() {
   return (
     <div className={containerClassName} data-testid='database-feed'>
       <FeedMembersProvider>
-        <div className='flex w-full flex-col gap-4 py-4' data-testid='feed-list' style={contentStyle}>
+        <div className={cn('flex w-full flex-col gap-4 py-4', cardMaxWidth !== undefined && 'mx-auto')} data-testid='feed-list' style={contentStyle}>
           <FeedCards
             fields={fields}
             key={`${activeViewId}:${isDocumentBlock}`}
+            peekMode={peekMode}
             primaryFieldId={primaryFieldId}
+            propertyLayout={propertyLayout}
             rows={rowOrders}
+            showContent={showContent}
+            showCover={showCover}
+            showMedia={showMedia}
             visibleRows={visibleRows ?? []}
           />
 
@@ -100,13 +133,23 @@ export default Feed;
 /** Retain only cards with drafts/uploads when a search hides their result. */
 function FeedCards({
   fields,
+  peekMode,
   primaryFieldId,
+  propertyLayout,
   rows,
+  showContent,
+  showCover,
+  showMedia,
   visibleRows,
 }: {
   fields: React.ComponentProps<typeof FeedCard>['fields'];
+  peekMode: React.ComponentProps<typeof FeedCard>['peekMode'];
   primaryFieldId: string;
+  propertyLayout: React.ComponentProps<typeof FeedCard>['propertyLayout'];
   rows: Row[];
+  showContent: boolean;
+  showCover: boolean;
+  showMedia: boolean;
   visibleRows: Row[];
 }) {
   const [draftIds, setDraftIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -131,8 +174,13 @@ function FeedCards({
           hidden={!visibleIds.has(id)}
           key={id}
           onDraftChange={handleDraftChange}
+          peekMode={peekMode}
           primaryFieldId={primaryFieldId}
+          propertyLayout={propertyLayout}
           rowId={id}
+          showContent={showContent}
+          showCover={showCover}
+          showMedia={showMedia}
         />
       ))}
     </>

@@ -12,7 +12,7 @@ import {
   totalWidth,
   xToDate,
 } from '../scale/geometry';
-import { getTimelinePreset, TIMELINE_SCALE_PRESETS, TIMELINE_LAYOUT_ORDER } from '../scale/presets';
+import { getTimelinePreset, timelinePersianEndpoint, timelinePersianRange, timelineUsesPersianCalendar, TIMELINE_SCALE_PRESETS, TIMELINE_LAYOUT_ORDER } from '../scale/presets';
 
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
 
@@ -103,6 +103,21 @@ describe('day-unit geometry', () => {
     expect(segments[1].x + segments[1].width).toBe(totalWidth(wide));
   });
 
+  test('Persian timeline headers follow Jalali month boundaries and weekend days', () => {
+    const appLocale = 'fa-IR-u-ca-persian';
+    const geometry = geometryFor(TimelineLayout.Year, local(2026, 11, 20), 45);
+    const columns = buildHeaderColumns(geometry, 0, 5, 0, local(2000, 1, 1), false, appLocale);
+    const monthGeometry = geometryFor(TimelineLayout.Month, local(2026, 11, 1), 60);
+    const weekendGeometry = geometryFor(TimelineLayout.Month, local(2026, 11, 20), 5);
+    const weekendColumns = buildHeaderColumns(weekendGeometry, 0, 5, 0, local(2000, 1, 1), false, appLocale);
+    const segments = buildHeaderSegments(monthGeometry, 0, 60, appLocale);
+
+    expect(columns.filter((column) => column.gridLine).map((column) => column.index)).toContain(2);
+    expect(weekendColumns.filter((column) => column.isWeekend).map((column) => column.index)).toEqual([0, 1]);
+    expect(segments.map((segment) => segment.label)).toEqual(['آبان ۱۴۰۵', 'آذر ۱۴۰۵', 'دی ۱۴۰۵']);
+    expect(segments[1].x).toBe(21 * monthGeometry.preset.columnWidth);
+  });
+
   test('quarter and year presets only draw week or month gridlines', () => {
     const quarter = buildHeaderColumns(geometryFor(TimelineLayout.Quarter, origin, 14), 0, 14, 1, local(2000, 1, 1));
 
@@ -157,5 +172,64 @@ describe('hour-unit geometry', () => {
 
     expect(columns.map((column) => column.label)).toEqual(['1 PM', '2 PM', '3 PM']);
     expect(columns.find((column) => column.isToday)?.index).toBe(14);
+  });
+});
+
+describe('Persian timeline headers', () => {
+  test('changes labels and month boundaries at Nowruz without changing event positions', () => {
+    const origin = local(2024, 3, 18);
+    const year = geometryFor(TimelineLayout.Year, origin, 8);
+    const persian = buildHeaderSegments(year, 0, 8, true);
+    const english = buildHeaderSegments(year, 0, 8);
+    const { columnWidth } = year.preset;
+
+    expect(persian.map((s) => [s.x, s.width])).toEqual([[0, 2 * columnWidth], [2 * columnWidth, 6 * columnWidth]]);
+    expect(persian[0].label).toContain('اسفند');
+    expect(persian[1].label).toContain('فروردین');
+    expect(persian[1].start).toEqual(local(2024, 3, 20));
+    expect(english).toHaveLength(1);
+    expect(dateToX(year, local(2024, 3, 20))).toBe(2 * columnWidth);
+    const columns = buildHeaderColumns(year, 0, 8, 0, origin, false, true);
+
+    expect(columns.filter((c) => c.gridLine).map((c) => c.index)).toEqual([2]);
+  });
+
+  test('uses Persian day labels and shades Friday and Saturday', () => {
+    const month = geometryFor(TimelineLayout.Month, local(2024, 3, 20), 4);
+    const columns = buildHeaderColumns(month, 0, 4, 0, local(2024, 3, 20), false, true);
+
+    expect(columns[0].label).toContain('فروردین');
+    expect(columns[1].label).toBe('۲');
+    expect(columns.map((c) => c.isWeekend)).toEqual([false, false, true, true]);
+  });
+});
+
+describe('Persian timeline task labels', () => {
+  it('uses a Jalali label for Persian tags only', () => {
+    expect(timelineUsesPersianCalendar('fa-IR')).toBe(true);
+    expect(timelineUsesPersianCalendar('en')).toBe(false);
+    expect(timelinePersianEndpoint(new Date(2024, 2, 20), true, false)).toContain('فروردین');
+  });
+
+  it('shows the inclusive all-day end without repeating a single day', () => {
+    const nowruz = new Date(2024, 2, 20);
+    const nextDay = new Date(2024, 2, 21);
+
+    expect(timelinePersianRange(nowruz, nextDay, true, false)).toBe(timelinePersianEndpoint(nowruz, true, false));
+    expect(timelinePersianRange(new Date(2024, 2, 19), nextDay, true, false)).toBe(
+      `${timelinePersianEndpoint(new Date(2024, 2, 19), true, false)} – ${timelinePersianEndpoint(nowruz, true, false)}`
+    );
+  });
+
+  it('shows both dates across midnight and respects the 24-hour preference', () => {
+    const start = new Date(2024, 2, 19, 23, 5);
+    const end = new Date(2024, 2, 20, 1, 15);
+    const range = timelinePersianRange(start, end, false, true);
+
+    expect(range).toContain('اسفند');
+    expect(range).toContain('فروردین');
+    expect(range).toContain('۲۳:۰۵');
+    expect(range).toContain('۰۱:۱۵');
+    expect(timelinePersianRange(start, end, false, false)).not.toContain('۲۳:۰۵');
   });
 });

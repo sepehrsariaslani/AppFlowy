@@ -14,8 +14,11 @@ import { YDatabaseRow, YjsDatabaseKey } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { CommentDraftContext } from '@/components/database/components/database-row/comment/CommentDraftContext';
 import { notify } from '@/components/_shared/notify';
+import { FieldType } from '@/application/database-yjs/database.type';
+import type { NativeFeedPeek, NativeFeedPropertyLayout } from '@/application/database-yjs/native-feed-presentation';
 import { useEditorPreviewId } from '@/components/editor/EditorPreviewContext';
 import { cn } from '@/lib/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { FEED_CARD_INTRINSIC_HEIGHT, FEED_CARD_MAX_HEIGHT, FEED_EDITED_THRESHOLD_SECONDS } from './feed.constants';
 import { formatFeedCreatorDate, isFeedInteractiveTarget, isFeedRowEdited, toUnixSeconds } from './feed.utils';
@@ -119,10 +122,11 @@ export function useFeedRowAttribution(rowId: string): FeedRowAttribution {
 
 function FeedCreatorInfo({ attribution, rowId }: { attribution: FeedRowAttribution; rowId: string }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const { resolveMember } = useFeedMembers();
   const creator = resolveMember(attribution.createdBy);
   const createdText =
-    attribution.createdAt === undefined ? '' : formatFeedCreatorDate(attribution.createdAt, t, dayjs());
+    attribution.createdAt === undefined ? '' : formatFeedCreatorDate(attribution.createdAt, t, dayjs(), appLocale);
   const edited = isFeedRowEdited(attribution.createdAt, attribution.modifiedAt, FEED_EDITED_THRESHOLD_SECONDS);
   const dateText = createdText && edited ? `${createdText} ${t('globalComment.edited')}` : createdText;
 
@@ -156,8 +160,13 @@ export interface FeedCardProps {
   fields?: Column[];
   hidden?: boolean;
   onDraftChange?: (rowId: string, hasDraft: boolean) => void;
+  peekMode?: NativeFeedPeek;
   primaryFieldId: string;
+  propertyLayout?: NativeFeedPropertyLayout;
   rowId: string;
+  showContent?: boolean;
+  showCover?: boolean;
+  showMedia?: boolean;
 }
 
 /**
@@ -169,8 +178,13 @@ export const FeedCard = memo(function FeedCard({
   fields,
   hidden = false,
   onDraftChange,
+  peekMode,
   primaryFieldId,
+  propertyLayout,
   rowId,
+  showContent = true,
+  showCover = true,
+  showMedia = false,
 }: FeedCardProps) {
   const { t } = useTranslation();
   const readOnly = useReadOnly();
@@ -206,11 +220,14 @@ export const FeedCard = memo(function FeedCard({
   const hasCover = !hidden && Boolean(meta?.cover?.data);
   // Linked databases still render inside a preview, but their Feed cards must
   // not load another row document (which can link straight back to this Feed).
-  const showPreview = usePreviewNearViewport(cardRef, !previewId && !hidden && hasDocument);
+  const hasMediaField = showMedia && Boolean(fields?.some(({ fieldType }) => fieldType === FieldType.Media));
+  const previewNearViewport = usePreviewNearViewport(cardRef, !previewId && !hidden && ((showContent && hasDocument) || hasMediaField));
+  const showPreview = previewNearViewport && showContent && hasDocument;
 
   const openRow = useCallback(() => {
-    navigateToRow?.(rowId);
-  }, [navigateToRow, rowId]);
+    if (peekMode) navigateToRow?.(rowId, undefined, { openPagesIn: peekMode });
+    else navigateToRow?.(rowId);
+  }, [navigateToRow, peekMode, rowId]);
 
   // Same route the row peek's "Open as full page" takes for a database view.
   const openRowPage = useCallback(() => {
@@ -257,7 +274,7 @@ export const FeedCard = memo(function FeedCard({
         type='button'
       />
 
-      {hasCover && meta ? <FeedCardCover cover={meta.cover} rowId={rowId} /> : null}
+      {showCover && hasCover && meta ? <FeedCardCover cover={meta.cover} rowId={rowId} /> : null}
 
       {hasCreator ? <FeedCreatorInfo attribution={attribution} rowId={rowId} /> : null}
 
@@ -281,7 +298,15 @@ export const FeedCard = memo(function FeedCard({
             </h3>
           </div>
 
-          {fields ? <FeedCardProperties fields={fields} primaryFieldId={primaryFieldId} rowId={rowId} /> : null}
+          {fields ? (
+            <FeedCardProperties
+              fields={fields}
+              layout={propertyLayout}
+              previewMedia={previewNearViewport && hasMediaField}
+              primaryFieldId={primaryFieldId}
+              rowId={rowId}
+            />
+          ) : null}
         </div>
 
         {showPreview && meta ? <FeedDocumentPreview documentId={meta.documentId} rowId={rowId} /> : null}

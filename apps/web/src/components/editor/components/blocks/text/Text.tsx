@@ -30,7 +30,10 @@ export const Text = forwardRef<HTMLSpanElement, EditorElementProps<TextNode>>(
     const content = useMemo(() => {
       return <>
 
-        <span className={`relative text-content leading-[1.5em] ${isEmpty ? 'empty-text' : ''}`}>
+        <span
+          dir={isEmpty ? undefined : 'auto'}
+          className={`relative text-content leading-[1.5em] ${isEmpty ? 'empty-text' : ''}`}
+        >
           {placeholder}{children}</span>
       </>;
     }, [placeholder, isEmpty, children]);

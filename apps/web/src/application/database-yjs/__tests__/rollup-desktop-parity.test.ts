@@ -7,9 +7,12 @@ jest.mock('@/utils/runtime-config', () => ({
 import { CalculationType, FieldType, FilterType, RollupDisplayMode, SortCondition } from '@/application/database-yjs/database.type';
 import { parseYDatabaseDateTimeCellToCell } from '@/application/database-yjs/cell.parse';
 import { TextFilterCondition, parseSelectOptionTypeOptions } from '@/application/database-yjs/fields';
+import { evaluateFormulaExpression } from '@/application/database-yjs/fields/formula/evaluate';
+import { readFormulaSchema } from '@/application/database-yjs/fields/formula/schema';
+import { DateFilterCondition } from '@/application/database-yjs/fields/date/date.type';
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
 import { filterBy } from '@/application/database-yjs/filter';
-import { readRollupCellSync } from '@/application/database-yjs/rollup/cache';
+import { evaluateRollupCell, readRollupCellSync } from '@/application/database-yjs/rollup/cache';
 import { sortBy } from '@/application/database-yjs/sort';
 import { createRollupField } from '@/application/database-yjs/fields/rollup/utils';
 import {
@@ -133,7 +136,7 @@ function addRelatedRow(
   return rowId;
 }
 
-function createFilters(fieldId: string, condition: TextFilterCondition, content = ''): YDatabaseFilters {
+function createFilters(fieldId: string, condition: number, content = ''): YDatabaseFilters {
   const filtersDoc = new Y.Doc();
   const filters = new Y.Array() as YDatabaseFilters;
   filtersDoc.getMap('root').set('filters', filters);
@@ -465,6 +468,77 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(sorted.map((row) => row.id)).toEqual([baseRow2, baseRow1]);
   });
 
+  it('sorts and filters legacy calculated Rollup date ranges by their typed endpoints', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'sort-date-range' });
+    const early = fixture.baseRows[0].id as RowId;
+    const late = fixture.baseRows[1].id as RowId;
+    const tied = 'date-sort-tied' as RowId;
+    const empty = 'date-sort-empty' as RowId;
+    const rowMetas = {
+      ...fixture.baseRowMetas,
+      [tied]: createRowDoc(tied, fixture.baseFixture.databaseId, {}),
+      [empty]: createRowDoc(empty, fixture.baseFixture.databaseId, {}),
+    };
+    const dateId = ensureField(fixture.relatedFixture.fields, FieldType.DateTime, 'date-sort-input');
+    const epoch = fixture.relatedFixture.rows[0].id as RowId;
+    const nextDay = fixture.relatedFixture.rows[1].id as RowId;
+
+    setCellValue(fixture.relatedFixture.rowMetas[epoch], dateId, FieldType.DateTime, '0');
+    setCellValue(fixture.relatedFixture.rowMetas[nextDay], dateId, FieldType.DateTime, '86400');
+    const thirdDay = addRelatedRow(fixture.relatedFixture, {
+      [dateId]: { fieldType: FieldType.DateTime, data: '259200' },
+    });
+
+    setRelationCellRowIds(rowMetas[early], fixture.relationFieldId, [epoch, thirdDay]);
+    setRelationCellRowIds(rowMetas[tied], fixture.relationFieldId, [epoch, nextDay]);
+    setRelationCellRowIds(rowMetas[late], fixture.relationFieldId, [nextDay, thirdDay]);
+    setRelationCellRowIds(rowMetas[empty], fixture.relationFieldId, []);
+    const fieldId = 'date-sort-range-result';
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId: dateId,
+      calculationType: CalculationType.DateRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    // Installed data can omit show_as for a calculated Rollup.
+    rollupField.get(YjsDatabaseKey.type_option)?.get(String(FieldType.Rollup))?.delete(YjsDatabaseKey.show_as);
+    const context = (rowId: RowId): RollupContext => ({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(rowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+    const rows = [late, tied, early, empty].map((id) => ({ id, height: 0 }));
+
+    await primeRollupCache(rows.map(({ id }) => context(id)));
+    const read = (rowId: string) => readRollupCellSync(context(rowId as RowId));
+    const sort = (order: SortCondition) =>
+      sortBy(rows, createSorts(fieldId, order), fixture.baseFields, rowMetas, { getRollupCellValue: read })
+        .map(({ id }) => id);
+
+    expect(read(early).rawDate).toMatchObject({ data: '0', endTimestamp: '259200' });
+    expect(read(tied).rawDate).toMatchObject({ data: '0', endTimestamp: '86400' });
+    expect(read(late).rawDate).toMatchObject({ data: '86400' });
+    expect(sort(SortCondition.Ascending)).toEqual([empty, tied, early, late]);
+    expect(sort(SortCondition.Descending)).toEqual([late, tied, early, empty]);
+
+    const filterDates = (condition: DateFilterCondition, timestamp?: number) => {
+      const filters = createFilters(fieldId, condition, timestamp === undefined ? '' : JSON.stringify({ timestamp }));
+
+      filters.get(0).set(YjsDatabaseKey.rollup_target_type, FieldType.DateTime);
+      return filterBy(rows, filters, fixture.baseFields, rowMetas, { getRollupCellValue: read }).map(({ id }) => id);
+    };
+
+    expect(filterDates(DateFilterCondition.DateStartsOn, 0)).toEqual([tied, early]);
+    expect(filterDates(DateFilterCondition.DateEndsOn, 86400)).toEqual([tied]);
+    expect(filterDates(DateFilterCondition.DateEndIsEmpty)).toEqual([empty]);
+  });
+
   it('handles original vs unique list rollups', async () => {
     const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'list' });
     const baseRowId = fixture.baseRows[0].id as RowId;
@@ -646,6 +720,122 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
       expect(value.rawNumeric).toBeDefined();
       expect(Math.abs((value.rawNumeric ?? 0) - expected)).toBeLessThan(0.001);
     }
+  });
+
+  it('keeps a singleton numeric range sortable as zero but leaves an all-empty range blank', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'singleton-range' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'singleton-range-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.Number, 'singleton-range-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.NumberRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    setCellValue(fixture.relatedFixture.rowMetas[first], targetFieldId, FieldType.Number, '-3.25');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '');
+    const read = () => resolveRollupValue({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+
+    const singleton = await read();
+
+    expect(singleton.value).not.toBe('');
+    expect(singleton.rawNumeric).toBe(0);
+
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '2.75');
+    expect((await read()).rawNumeric).toBe(6);
+
+    setCellValue(fixture.relatedFixture.rowMetas[first], targetFieldId, FieldType.Number, '');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.Number, '');
+    const empty = await read();
+
+    expect(empty.value).toBe('');
+    expect(empty.rawNumeric).toBeUndefined();
+  });
+
+  it('reports a malformed numeric source instead of a partial total and recovers after correction', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'strict-numeric-rollup' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'strict-sum-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.Number, 'strict-sum-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.Sum,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    const countId = 'strict-count-result';
+    const countField = addRollupField(fixture.baseFields, countId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.Count,
+      showAs: RollupDisplayMode.Calculated,
+    });
+    const firstDoc = fixture.relatedFixture.rowMetas[first];
+    const secondDoc = fixture.relatedFixture.rowMetas[second];
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    setCellValue(firstDoc, targetFieldId, FieldType.Number, '10');
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, '12oops');
+    const read = (id = fieldId, field = rollupField) => evaluateRollupCell({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField: field,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId: id,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+
+    const formulaId = ensureField(fixture.baseFields, FieldType.Formula, 'strict-numeric-formula');
+    const evaluate = (expression: string, rollup?: Awaited<ReturnType<typeof read>>) =>
+      evaluateFormulaExpression({
+        expression,
+        schema: readFormulaSchema(fixture.baseFields),
+        field: fixture.baseFields.get(formulaId) as YDatabaseField,
+        fieldId: formulaId,
+        row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+        rowId,
+        getRollupValue: (id) => (id === fieldId ? rollup : undefined),
+      });
+    const prop = `prop("${fieldId}")`;
+    const invalid = await read();
+
+    expect(invalid.errorCode).toBe('invalid-number');
+    expect(invalid.value).toBe('');
+    expect(invalid.rawNumeric).toBeUndefined();
+    expect(evaluate(`empty(${prop})`, invalid).error).toContain('invalid number');
+    expect(evaluate(`if(false, ${prop}, 7)`, invalid)).toMatchObject({ rawNumeric: 7 });
+    expect(evaluate(`empty(${prop})`)).toMatchObject({ rawBoolean: true });
+    expect((await read(countId, countField)).rawNumeric).toBe(2);
+
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, '۱٬۲۳۴٫۵');
+    const corrected = await read();
+
+    expect(corrected.errorCode).toBeUndefined();
+    expect(corrected.rawNumeric).toBe(1244.5);
+    expect(evaluate(`${prop} + 1`, corrected)).toMatchObject({ rawNumeric: 1245.5 });
+
+    setCellValue(secondDoc, targetFieldId, FieldType.Number, ' ');
+    expect((await read()).rawNumeric).toBe(10);
   });
 
   it('calculates empty/non-empty counts and percents', async () => {
@@ -959,6 +1149,80 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     expect(earliestValue.value).toBe(expectedEarliest);
     expect(latestValue.value).toBe(expectedLatest);
     expect(rangeValue.value).toBe('2 days');
+  });
+
+  it('keeps equal typed endpoints when exactly one related row has a date', async () => {
+    const fixture = createBlogPostsAuthorsRelationFixture({ suffix: 'singleton-date-range' });
+    const rowId = fixture.baseRows[0].id as RowId;
+    const first = fixture.relatedFixture.rows[0].id as RowId;
+    const second = fixture.relatedFixture.rows[1].id as RowId;
+    const fieldId = 'singleton-date-range-result';
+    const targetFieldId = ensureField(fixture.relatedFixture.fields, FieldType.DateTime, 'singleton-date-range-input');
+    const rollupField = addRollupField(fixture.baseFields, fieldId, {
+      relationFieldId: fixture.relationFieldId,
+      targetFieldId,
+      calculationType: CalculationType.DateRange,
+      showAs: RollupDisplayMode.Calculated,
+    });
+
+    setRelationCellRowIds(fixture.baseRowMetas[rowId], fixture.relationFieldId, [first, second]);
+    const firstDoc = fixture.relatedFixture.rowMetas[first];
+
+    setCellValue(firstDoc, targetFieldId, FieldType.DateTime, '0');
+    const input = getRowFromDoc(firstDoc).get(YjsDatabaseKey.cells).get(targetFieldId) as YDatabaseCell;
+
+    input.set(YjsDatabaseKey.include_time, true);
+    const read = () => evaluateRollupCell({
+      baseDoc: fixture.baseDoc,
+      database: fixture.baseDatabase,
+      rollupField,
+      row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+      rowId,
+      fieldId,
+      loadView: fixture.loadView,
+      createRow: fixture.createRow,
+      getViewIdFromDatabaseId: fixture.getViewIdFromDatabaseId,
+    });
+    const formulaId = ensureField(fixture.baseFields, FieldType.Formula, 'range-end-formula');
+    const evaluate = (operation: 'dateStart' | 'dateEnd', result: Awaited<ReturnType<typeof read>>) =>
+      evaluateFormulaExpression({
+        expression: `${operation}(prop("${fieldId}"))`,
+        schema: readFormulaSchema(fixture.baseFields),
+        field: fixture.baseFields.get(formulaId) as YDatabaseField,
+        fieldId: formulaId,
+        row: getRowFromDoc(fixture.baseRowMetas[rowId]),
+        rowId,
+        getRollupValue: (id) => (id === fieldId ? result : undefined),
+      });
+    const singleton = await read();
+
+    expect(singleton.value).toBe(getDateCellStr({
+      cell: parseYDatabaseDateTimeCellToCell(input),
+      field: fixture.relatedFixture.fields.get(targetFieldId) as YDatabaseField,
+    }));
+    expect(singleton.rawDate).toMatchObject({
+      data: '0', endTimestamp: '0', isRange: true, includeTime: true,
+    });
+    expect(evaluate('dateEnd', singleton)).toMatchObject({ resultType: 'date', rawDate: { start: 0, includeTime: true } });
+
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '172800');
+    const multiple = await read();
+
+    expect(multiple.value).toBe('2 days');
+    expect(multiple.rawDate).toMatchObject({ data: '0', endTimestamp: '172800', isRange: true });
+    expect(evaluate('dateStart', multiple)).toMatchObject({ rawDate: { start: 0 } });
+    expect(evaluate('dateEnd', multiple)).toMatchObject({ rawDate: { start: 172800 } });
+
+    setCellValue(firstDoc, targetFieldId, FieldType.DateTime, '');
+    setCellValue(fixture.relatedFixture.rowMetas[second], targetFieldId, FieldType.DateTime, '');
+    const empty = await read();
+
+    expect(empty.value).toBe('');
+    expect(empty.rawDate).toBeUndefined();
+    const formulaEmpty = evaluate('dateEnd', empty);
+
+    expect(formulaEmpty.error).toBeUndefined();
+    expect(formulaEmpty.rawDate).toBeUndefined();
   });
 
   it('calculates checked/unchecked counts and percents', async () => {

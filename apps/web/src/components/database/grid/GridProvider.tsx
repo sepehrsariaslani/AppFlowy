@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { useDatabaseContext } from '@/application/database-yjs';
+import { useDatabaseContext, useDatabaseSearchQuery } from '@/application/database-yjs';
 import type { GridGrouping } from '@/application/database-yjs';
 import {
   EMBEDDED_GRID_INITIAL_ROW_LIMIT,
@@ -10,6 +10,9 @@ import {
   useRenderRows,
 } from '@/components/database/components/grid/grid-row';
 import type { RenderRow } from '@/components/database/components/grid/grid-row';
+import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
+import { useNativeGridSubItems } from '@/components/database/grid/useNativeGridSubItems';
+import { createRowSelection, GridRowSelectionContext } from '@/components/database/grid/GridRowSelection';
 import { useDatabaseHistoryScopeContext } from '@/components/database/DatabaseHistoryScope';
 import { useDatabaseHistoryScope } from '@/components/database/databaseHistoryScopeCoordinator';
 import {
@@ -19,6 +22,8 @@ import {
   GridInteractionContext,
   GridStickyHeaderContext,
 } from '@/components/database/grid/useGridContext';
+
+const SEARCH_EXPANDED_SUB_ITEMS = new Set<string>();
 
 type GridProviderProps = {
   children: ReactNode;
@@ -99,10 +104,25 @@ function GridProviderContent({
   const setActivePropertyId = useCallback((fieldId?: string, rowKey?: string) => {
     setActiveProperty(fieldId ? { fieldId, rowKey } : undefined);
   }, []);
-  const { isDocumentBlock, activeViewId } = useDatabaseContext();
+  const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource } = useDatabaseContext();
+  const searching = useDatabaseSearchQuery() !== '';
+  const subItems = useNativeGridSubItems(
+    !isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history',
+    grouping.isGrouped ? grouping.groupId : undefined
+  );
+  const projectedSubItems = useMemo(() => {
+    if (hydrating || !subItems) return undefined;
+
+    // Match the installed Sub-items panel: reveal matches without changing the user's folds.
+    // The render projection only receives settled, already-filtered rowOrders.
+    return searching ? { tree: subItems.tree, collapsed: SEARCH_EXPANDED_SUB_ITEMS } : subItems;
+  }, [hydrating, searching, subItems]);
   // Each database view owns independent transient interaction state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const interactionStore = useMemo(() => createGridInteractionStore(), [activeViewId]);
+  // Selection is transient and belongs to the current view.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const selection = useMemo(() => createRowSelection(), [activeViewId]);
   const [visibleRowLimit, setVisibleRowLimit] = useState(EMBEDDED_GRID_INITIAL_ROW_LIMIT);
   const embeddedVisibleRowLimit = isDocumentBlock ? visibleRowLimit : undefined;
   const {
@@ -113,16 +133,40 @@ function GridProviderContent({
     grouping,
     hydrating,
     visibleRowLimit: embeddedVisibleRowLimit,
+    subItems: projectedSubItems,
   });
   const initialRowsRef = useRef(initialRows);
+
+  useEffect(() => {
+    if (hydrating || rowOrders === undefined) return;
+    selection.retain(new Set(initialRows.filter((row) => row.type === RenderRowType.Row && row.rowId).map((row) => row.rowId as string)));
+  }, [hydrating, initialRows, rowOrders, selection]);
 
   // Publish the latest committed render rows for DnD callbacks. Updating this
   // ref during render would expose data from an interrupted concurrent render.
   useLayoutEffect(() => {
     initialRowsRef.current = initialRows;
   }, [initialRows]);
+
+  // The installed Grid drops selection for descendants hidden by folding.
+  // Do this after the row projection commits, not from inside a state updater.
+  useLayoutEffect(() => {
+    if (!projectedSubItems) return;
+    const active = interactionStore.getActiveCell();
+    const hovered = interactionStore.getHoverRowKey();
+
+    if (active && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === active.rowKey)) {
+      interactionStore.setActiveCell(undefined);
+    }
+
+    if (hovered && !initialRows.some((row) => row.type === RenderRowType.Row && getRenderRowKey(row) === hovered)) {
+      interactionStore.setHoverRowKey(undefined);
+    }
+  }, [initialRows, interactionStore, projectedSubItems]);
   const [optimisticRows, setOptimisticRows] = useState<{ base: RenderRow[]; value: RenderRow[] } | null>(null);
-  const rows = grouping.isGrouped || optimisticRows?.base !== initialRows ? initialRows : optimisticRows.value;
+  const rows = grouping.isGrouped || projectedSubItems || optimisticRows?.base !== initialRows
+    ? initialRows
+    : optimisticRows.value;
   const setRows = useCallback((value: RenderRow[]) => {
     setOptimisticRows({ base: initialRowsRef.current, value });
   }, []);
@@ -244,13 +288,17 @@ function GridProviderContent({
       <GridStickyHeaderContext.Provider value={showStickyHeader}>
         <GridHydrationContext.Provider value={hydrating}>
           <GridInteractionContext.Provider value={interactionContextValue}>
+            <GridRowSelectionContext.Provider value={selection}>
             <div
               ref={ref}
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              {children}
+              <GridSubItemToggleContext.Provider value={searching || !projectedSubItems ? undefined : subItems?.toggle}>
+                {children}
+              </GridSubItemToggleContext.Provider>
             </div>
+            </GridRowSelectionContext.Provider>
           </GridInteractionContext.Provider>
         </GridHydrationContext.Provider>
       </GridStickyHeaderContext.Provider>

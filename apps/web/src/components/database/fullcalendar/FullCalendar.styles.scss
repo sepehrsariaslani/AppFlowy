@@ -111,7 +111,7 @@
       }
       
       .fc-daygrid-day-events {
-        min-height: 60px; /* Minimum height for event area */
+        min-height: 0; /* The available week height controls the event area. */
         flex-grow: 1;
       }
       
@@ -762,6 +762,17 @@
       @apply text-xs;
     }
   }
+}
+
+/* In the Persian calendar the weekend is Friday and Saturday. */
+.database-calendar[data-calendar='persian'] .fc-daygrid-day.fc-day-sun:not(.fc-day-today),
+.database-calendar[data-calendar='persian'] .fc-timegrid-col.fc-day-sun:not(.fc-day-today) {
+  background-color: transparent;
+}
+
+.database-calendar[data-calendar='persian'] .fc-daygrid-day.fc-day-fri:not(.fc-day-today),
+.database-calendar[data-calendar='persian'] .fc-timegrid-col.fc-day-fri:not(.fc-day-today) {
+  background-color: var(--surface-container-layer-00);
 }
 
 /* =============================================

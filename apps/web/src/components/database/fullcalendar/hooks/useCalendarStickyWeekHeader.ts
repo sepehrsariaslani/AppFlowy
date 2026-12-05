@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getScrollParent } from '@/components/global-comment/utils';
+import { formatDateForLocale, usesPersianCalendar } from '@/utils/time';
 
 import { CalendarViewType, getCalendarDayCount, isTimeGridView } from '../types';
 
@@ -12,7 +13,7 @@ import type { CalendarApi } from '@fullcalendar/core';
 interface HeaderCellData {
   date: Date;
   dayName: string;
-  dayNumber: number;
+  dayNumber: string;
   isToday: boolean;
   isWeekend: boolean;
 }
@@ -26,11 +27,15 @@ export function useCalendarStickyWeekHeader(
   {
     currentView,
     firstDayOfWeek,
+    appLocale,
+    persianTimeGrid = false,
     numberOfDays = getCalendarDayCount(currentView) ?? 7,
   }: {
     currentView: CalendarViewType,
     firstDayOfWeek: number,
+    appLocale?: string,
     numberOfDays?: number,
+    persianTimeGrid?: boolean,
   }
 ) {
   const parentRef = useRef<HTMLDivElement | null>(null);
@@ -43,6 +48,7 @@ export function useCalendarStickyWeekHeader(
   const generateHeaderCells = useCallback(() => {
     if (!calendarApi) return [];
 
+    const locale = appLocale ?? (persianTimeGrid ? 'fa-IR' : 'en-US');
     const view = calendarApi.view;
     const currentDate = view.currentStart;
 
@@ -59,13 +65,14 @@ export function useCalendarStickyWeekHeader(
 
         date.setDate(startOfWeek.getDate() + i);
         
-        const dayName = date.toLocaleDateString('en-US', { weekday: 'short' });
-        const dayNumber = date.getDate();
+        const dayName = formatDateForLocale(date, 'ddd', locale);
+        const dayNumber = formatDateForLocale(date, 'D', locale);
         const isToday = 
           date.getDate() === today.getDate() &&
           date.getMonth() === today.getMonth() &&
           date.getFullYear() === today.getFullYear();
-        const isWeekend = date.getDay() === 0 || date.getDay() === 6; // Sunday or Saturday
+        const isPersianCalendar = usesPersianCalendar(locale);
+        const isWeekend = isPersianCalendar ? date.getDay() === 5 || date.getDay() === 6 : date.getDay() === 0 || date.getDay() === 6;
 
         cellsData.push({
           date: new Date(date),
@@ -85,13 +92,14 @@ export function useCalendarStickyWeekHeader(
         const tempDate = new Date();
 
         tempDate.setDate(tempDate.getDate() - tempDate.getDay() + dayIndex);
-        const dayName = tempDate.toLocaleDateString('en-US', { weekday: 'short' });
-        const isWeekend = dayIndex === 0 || dayIndex === 6;
+        const dayName = formatDateForLocale(tempDate, 'ddd', locale);
+        const isPersianCalendar = usesPersianCalendar(locale);
+        const isWeekend = isPersianCalendar ? dayIndex === 5 || dayIndex === 6 : dayIndex === 0 || dayIndex === 6;
 
         cellsData.push({
           date: new Date(), // Not specific date for month view
           dayName,
-          dayNumber: 0, // Not applicable for month view
+          dayNumber: '', // Not applicable for month view
           isToday: false, // Not applicable for month view header
           isWeekend,
         });
@@ -99,7 +107,7 @@ export function useCalendarStickyWeekHeader(
     }
 
     return cellsData;
-  }, [calendarApi, currentView, firstDayOfWeek, numberOfDays]);
+  }, [appLocale, calendarApi, currentView, firstDayOfWeek, numberOfDays, persianTimeGrid]);
 
   /**
    * Update header cells data

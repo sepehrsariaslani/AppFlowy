@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 interface AddButtonProps {
   visible: boolean;
@@ -18,6 +20,7 @@ interface AddButtonProps {
 export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(
   ({ visible, position, date, onClick, onMouseLeave, container }, ref) => {
     const { t } = useTranslation();
+    const appLocale = useAppLocale();
 
     if (!visible || !date) {
       return null;
@@ -46,7 +49,7 @@ export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          {t('calendar.addEventOn')} {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+          {t('calendar.addEventOn')} {formatDateForLocale(date, 'MMM D', appLocale)}
         </TooltipContent>
       </Tooltip>,
       container || document.body

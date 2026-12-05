@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { useDatabaseContext, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 
@@ -9,11 +10,14 @@ import { useFeedRowData } from '../useFeedRowOrders';
 import { useFeedSearch } from '../useFeedSearch';
 
 jest.mock('@/application/database-yjs', () => ({
+  FieldType: jest.requireActual('@/application/database-yjs/database.type').FieldType,
+  FieldVisibility: jest.requireActual('@/application/database-yjs/database.type').FieldVisibility,
   useDatabaseContext: jest.fn(),
   usePrimaryFieldId: jest.fn(),
   useReadOnly: jest.fn(),
-  useFieldsSelector: jest.fn(() => []),
+  useFieldsSelector: jest.fn(),
 }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
   useDatabaseSearch: jest.fn(),
@@ -27,9 +31,12 @@ jest.mock('../FeedMembersContext', () => ({
   FeedMembersProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../FeedCard', () => ({
-  FeedCard: ({ primaryFieldId, rowId }: { primaryFieldId: string; rowId: string }) => {
+  FeedCard: ({ peekMode, primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
+    peekMode?: string; primaryFieldId: string; propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
+  }) => {
     mockRenderedRows.add(rowId);
-    return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`} />;
+    return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
+      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} data-peek-mode={peekMode} />;
   },
 }));
 jest.mock('../FeedControls', () => ({
@@ -43,6 +50,7 @@ jest.mock('../FeedControls', () => ({
   FeedNewRow: () => <button data-testid='feed-new-row' type='button' />,
 }));
 
+const mockUseNativeViewExtra = jest.mocked(useNativeViewExtra);
 const mockRenderedRows = new Set<string>();
 const mockUseFeedSearch = useFeedSearch as jest.MockedFunction<typeof useFeedSearch>;
 const mockUseDatabaseContext = useDatabaseContext as jest.MockedFunction<typeof useDatabaseContext>;
@@ -60,16 +68,95 @@ describe('Feed', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRenderedRows.clear();
+    mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view', extra: null });
     mockUseFeedSearch.mockImplementation(({ rows }) => rows);
     mockUseDatabaseContext.mockReturnValue({
       activeViewId: 'feed-view',
       isDocumentBlock: false,
       onRendered,
     } as unknown as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useFieldsSelector).mockReturnValue([]);
     mockUsePrimaryFieldId.mockReturnValue('primary');
     mockUseReadOnly.mockReturnValue(false);
     mockUseDatabaseSearch.mockReturnValue({ query: '', setQuery: jest.fn() });
     mockUseFeedRowData.mockReturnValue({ rowOrders: rows, cachedRowDocs: {} });
+  });
+
+  it('uses the native per-view cover and document preview settings with strict boolean values', () => {
+    mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { show_cover: false, show_content: false, property_layout: 'stacked' } },
+    });
+    const { rerender } = render(<Feed />);
+    const card = screen.getByTestId('mock-feed-card-row-0');
+
+    expect(card.getAttribute('data-show-cover')).toBe('false');
+    expect(card.getAttribute('data-property-layout')).toBe('stacked');
+    expect(card.getAttribute('data-show-content')).toBe('false');
+
+    mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view-2',
+      extra: JSON.stringify({ appflowy_feed_view_settings: { show_cover: 'false', show_content: false } }),
+    });
+    rerender(<Feed />);
+    expect(card.getAttribute('data-show-cover')).toBe('true');
+    expect(card.getAttribute('data-show-content')).toBe('false');
+
+    mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view-3', extra: 'invalid' });
+    rerender(<Feed />);
+    expect(card.getAttribute('data-show-cover')).toBe('true');
+    expect(card.getAttribute('data-show-content')).toBe('true');
+    expect(card.getAttribute('data-property-layout')).toBe('compact');
+  });
+
+  it('uses the native field selection in view order, ignores deleted fields, and keeps the title', () => {
+    const fields = [
+      { fieldId: 'primary', fieldType: FieldType.RichText, visibility: FieldVisibility.AlwaysShown },
+      { fieldId: 'status', fieldType: FieldType.SingleSelect, visibility: FieldVisibility.AlwaysHidden },
+      { fieldId: 'owner', fieldType: FieldType.Person, visibility: FieldVisibility.AlwaysShown },
+      { fieldId: 'deleted', fieldType: NaN, visibility: FieldVisibility.AlwaysShown },
+    ] as ReturnType<typeof useFieldsSelector>;
+    jest.mocked(useFieldsSelector).mockReturnValue(fields);
+    const setSelection = (ids: unknown) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { visible_property_ids: ids } },
+    });
+
+    setSelection(['owner', 'status', 'deleted', 'missing', 22, 'status']);
+    const { rerender } = render(<Feed />);
+
+    expect(useFieldsSelector).toHaveBeenLastCalledWith(expect.arrayContaining([FieldVisibility.AlwaysHidden]));
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ fields: fields.slice(0, 3) }));
+
+    setSelection([]);
+    rerender(<Feed />);
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ fields: fields.slice(0, 1) }));
+
+    setSelection('owner');
+    rerender(<Feed />);
+    expect(useFieldsSelector).toHaveBeenLastCalledWith(undefined);
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fields: [fields[0], fields[2], fields[3]] })
+    );
+  });
+
+  it('translates native side and center peeks but does not introduce automatic full-page routing', () => {
+    const setMode = (openMode: string) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { open_mode: openMode } },
+    });
+
+    setMode('side');
+    const { rerender } = render(<Feed />);
+    const card = screen.getByTestId('mock-feed-card-row-0');
+
+    expect(card.getAttribute('data-peek-mode')).toBe('side_peek');
+    setMode('center');
+    rerender(<Feed />);
+    expect(card.getAttribute('data-peek-mode')).toBe('center_peek');
+    setMode('fullPage');
+    rerender(<Feed />);
+    expect(card.hasAttribute('data-peek-mode')).toBe(false);
   });
 
   it('shows the loading indicator until row orders and the primary field resolve', () => {
@@ -148,6 +235,35 @@ describe('Feed', () => {
     rerender(<Feed />);
     expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(20);
     expect(mockRenderedRows.size).toBe(20);
+  });
+
+  it('limits only embedded feeds with an explicit width preset and keeps their host insets', () => {
+    const host = { activeViewId: 'feed-view', isDocumentBlock: true, paddingStart: 12, paddingEnd: 8 };
+    mockUseDatabaseContext.mockReturnValue(host as ReturnType<typeof useDatabaseContext>);
+    const setWidth = (cardWidth: string) => mockUseNativeViewExtra.mockReturnValue({
+      scope: 'feed-view',
+      extra: { appflowy_feed_view_settings: { card_width: cardWidth } },
+    });
+
+    setWidth('reading');
+    const { rerender } = render(<Feed />);
+    const list = () => screen.getByTestId('feed-list');
+
+    expect(list().style.maxWidth).toBe('700px');
+    expect(list().classList.contains('mx-auto')).toBe(true);
+
+    setWidth('wide');
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('1020px');
+
+    setWidth('invalid');
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('');
+
+    setWidth('reading');
+    mockUseDatabaseContext.mockReturnValue({ ...host, isDocumentBlock: false } as ReturnType<typeof useDatabaseContext>);
+    rerender(<Feed />);
+    expect(list().style.maxWidth).toBe('');
   });
 
   it('uses the Desktop inline insets unless the host provides padding', () => {

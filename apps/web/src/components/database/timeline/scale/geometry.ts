@@ -8,7 +8,9 @@
  */
 import dayjs from 'dayjs';
 
-import { TimelineScalePreset } from './presets';
+import { usesPersianCalendar } from '@/utils/time';
+
+import { timelineLowerText, timelinePersianDay, timelineUpperText, type TimelineScalePreset } from './presets';
 
 export const MS_PER_MINUTE = 60_000;
 export const MS_PER_HOUR = 3_600_000;
@@ -193,24 +195,25 @@ export interface HeaderSegment {
   label: string;
 }
 
-export function isWeekend(date: Date): boolean {
+export function isWeekend(date: Date, appLocale?: string): boolean {
   const day = date.getDay();
+  const isPersianCalendar = usesPersianCalendar(appLocale);
 
-  return day === 0 || day === 6;
+  return isPersianCalendar ? day === 5 || day === 6 : day === 0 || day === 6;
 }
 
 function isColumnToday(preset: TimelineScalePreset, columnStartDate: Date, now: Date): boolean {
   return preset.unit === 'day' ? dayjs(columnStartDate).isSame(now, 'day') : dayjs(columnStartDate).isSame(now, 'hour');
 }
 
-function hasGridLine(preset: TimelineScalePreset, date: Date, firstDayOfWeek: number): boolean {
+function hasGridLine(preset: TimelineScalePreset, date: Date, firstDayOfWeek: number, persian: boolean): boolean {
   switch (preset.gridLines) {
     case 'column':
       return true;
     case 'week':
       return date.getDay() === firstDayOfWeek;
     case 'month':
-      return date.getDate() === 1;
+      return (persian ? timelinePersianDay(date) : date.getDate()) === 1;
     default:
       return false;
   }
@@ -223,8 +226,10 @@ export function buildHeaderColumns(
   toIndex: number,
   firstDayOfWeek: number,
   now: Date,
-  use24Hour = false
+  use24Hour = false,
+  locale: boolean | string = false
 ): HeaderColumn[] {
+  const persian = typeof locale === 'string' ? usesPersianCalendar(locale) : locale;
   const { preset } = geometry;
   const first = Math.max(0, Math.floor(fromIndex));
   const last = Math.min(geometry.columnCount, Math.ceil(toIndex));
@@ -238,10 +243,10 @@ export function buildHeaderColumns(
       start,
       x: index * preset.columnWidth,
       width: preset.columnWidth,
-      label: preset.lowerText(start, firstDayOfWeek, use24Hour),
-      isWeekend: preset.shadeWeekends && isWeekend(start),
+      label: timelineLowerText(preset, start, firstDayOfWeek, use24Hour, persian),
+      isWeekend: preset.shadeWeekends && (persian ? isWeekend(start, 'fa-IR') : isWeekend(start)),
       isToday: isColumnToday(preset, start, now),
-      gridLine: hasGridLine(preset, start, firstDayOfWeek),
+      gridLine: hasGridLine(preset, start, firstDayOfWeek, persian),
     });
   }
 
@@ -253,8 +258,11 @@ export function buildHeaderColumns(
  * `[fromIndex, toIndex)`. Segment extents are clamped to the rendered range so
  * a sticky label never sits outside the canvas.
  */
-export function buildHeaderSegments(geometry: TimelineGeometry, fromIndex: number, toIndex: number): HeaderSegment[] {
+export function buildHeaderSegments(
+  geometry: TimelineGeometry, fromIndex: number, toIndex: number, locale: boolean | string = false
+): HeaderSegment[] {
   const { preset } = geometry;
+  const persian = typeof locale === 'string' ? usesPersianCalendar(locale) : locale;
   const unit = preset.unit === 'hour' ? 'day' : 'month';
   const rangeStart = geometry.origin;
   const rangeStop = rangeEnd(geometry);
@@ -262,20 +270,26 @@ export function buildHeaderSegments(geometry: TimelineGeometry, fromIndex: numbe
   const windowStop = columnStart(geometry, Math.min(geometry.columnCount, Math.ceil(toIndex)));
   const segments: HeaderSegment[] = [];
 
-  let cursor = dayjs(windowStart).startOf(unit);
+  const persianMonth = persian && unit === 'month';
+  const startOfPersianMonth = (date: Date) => dayjs(date)
+    .subtract(timelinePersianDay(date) - 1, 'day').startOf('day').toDate();
+  let cursor = persianMonth ? startOfPersianMonth(windowStart) : dayjs(windowStart).startOf(unit).toDate();
 
-  while (cursor.toDate() < windowStop) {
-    const segmentStart = cursor.toDate() < rangeStart ? rangeStart : cursor.toDate();
-    const next = cursor.add(1, unit).toDate();
+  while (cursor < windowStop) {
+    const segmentStart = cursor < rangeStart ? rangeStart : cursor;
+    // Every Persian month has at most 31 days; day 32 is inside the next month.
+    const next = persianMonth
+      ? startOfPersianMonth(dayjs(cursor).add(32, 'day').toDate())
+      : dayjs(cursor).add(1, unit).toDate();
     const segmentEnd = next > rangeStop ? rangeStop : next;
     const x = dateToX(geometry, segmentStart);
     const width = dateToX(geometry, segmentEnd) - x;
 
     if (width > 0) {
-      segments.push({ start: cursor.toDate(), x, width, label: preset.upperText(cursor.toDate()) });
+      segments.push({ start: cursor, x, width, label: timelineUpperText(preset, cursor, persian) });
     }
 
-    cursor = cursor.add(1, unit);
+    cursor = next;
   }
 
   return segments;

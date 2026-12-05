@@ -34,6 +34,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 import { CommentDraft, EMPTY_COMMENT_DRAFT, InlineCommentInput } from './InlineCommentInput';
 
 import {
@@ -90,13 +92,13 @@ interface ParsedCommentTimestamp {
   value: number;
 }
 
-function parseCommentTimestamp(createdAt: string): ParsedCommentTimestamp | null {
+function parseCommentTimestamp(createdAt: string, appLocale?: string): ParsedCommentTimestamp | null {
   const parsed = dayjs(createdAt);
 
   return parsed.isValid()
     ? {
-        absolute: parsed.format('MMM D, YYYY'),
-        tooltip: parsed.format('YYYY-MM-DD HH:mm:ss'),
+        absolute: formatDateForLocale(parsed.toDate(), 'MMM D, YYYY', appLocale),
+        tooltip: formatDateForLocale(parsed.toDate(), 'YYYY-MM-DD HH:mm:ss', appLocale),
         value: parsed.valueOf(),
       }
     : null;
@@ -108,7 +110,8 @@ function parseCommentTimestamp(createdAt: string): ParsedCommentTimestamp | null
  */
 function useCommentDate(createdAt: string) {
   const { t } = useTranslation();
-  const timestamp = useMemo(() => parseCommentTimestamp(createdAt), [createdAt]);
+  const appLocale = useAppLocale();
+  const timestamp = useMemo(() => parseCommentTimestamp(createdAt, appLocale), [appLocale, createdAt]);
 
   if (!timestamp) return INVALID_COMMENT_DATE;
 

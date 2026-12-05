@@ -13,6 +13,7 @@ import { CommentComposer } from '@/components/database/components/database-row/c
 import { cn } from '@/lib/utils';
 
 import { formatFeedRelativeTime } from './feed.utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { FeedAvatar } from './FeedAvatar';
 import { useFeedMembers } from './FeedMembersContext';
 
@@ -125,9 +126,10 @@ function FeedCommentSummary({
   rowId: string;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const { resolveMember } = useFeedMembers();
   const commenter = latest ? resolveMember(latest.authorId) : undefined;
-  const relativeTime = latest ? formatFeedRelativeTime(latest.createdAt, t, dayjs()) : '';
+  const relativeTime = latest ? formatFeedRelativeTime(latest.createdAt, t, dayjs(), appLocale) : '';
 
   return (
     <button

@@ -1,5 +1,4 @@
 import { Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
-import { format } from 'date-fns';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +17,7 @@ import {
   VersionHistoryItem,
 } from '@/components/_shared/version-history';
 import { Button } from '@/components/ui/button';
+import { renderDateInAppLocale } from '@/utils/time';
 
 import { DatabaseHistoryPreview } from './DatabaseHistoryPreviewProvider';
 import { DatabaseHistoryPreviewSession, loadDatabaseHistoryPreview } from './databaseHistoryPreviewSession';
@@ -192,7 +192,7 @@ export default function DatabaseHistoryModal({
             </VersionHistoryHeader>
             <div data-testid='database-history-list' className='min-h-0 flex-1 overflow-y-auto p-3'>
               {versions.map((version, index) => {
-                const timestamp = <time dateTime={version.created_at}>{format(new Date(version.created_at), 'PPpp')}</time>;
+                const timestamp = <time dateTime={version.created_at}>{renderDateInAppLocale(version.created_at, 'MMM D, YYYY h:mm A')}</time>;
 
                 return (
                   <VersionHistoryItem key={version.version} id={version.version} title={timestamp}

@@ -35,6 +35,8 @@ import {
 } from '@/application/database-yjs/dispatch/row';
 import { useSetUpTimelineDependenciesDispatch } from '@/application/database-yjs/dispatch/timeline-dependencies';
 import { getGroupRowCellsData } from '@/application/database-yjs/group-row';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 import { YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as CollapseIcon } from '@/assets/icons/double_arrow_left.svg';
 import { ReactComponent as ExpandIcon } from '@/assets/icons/double_arrow_right.svg';
@@ -79,7 +81,8 @@ import { TimelineRowModel, useTimelineRows } from './hooks/useTimelineRows';
 import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidths';
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
-import { buildDependencyGraph, collectDependents, linkOf } from './scale/dependencies';
+import { timelinePersianEndpoint, timelineUpperText, timelineUsesPersianCalendar } from './scale/presets';
+import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts } from './scale/dependencies';
 import {
   buildHeaderColumns,
   buildHeaderSegments,
@@ -107,6 +110,7 @@ import { useTimelineGrouping } from './TimelineGroupingContext';
 import { TimelineGroupFooter, TimelineGroupRow } from './TimelineGroupRow';
 import { TimelineHeader } from './TimelineHeader';
 import { TimelineLinkEditor } from './TimelineLinkEditor';
+import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
 import { TimelineTableProvider, TimelineTableViewport, timelineTableViewportWidth } from './TimelineTable';
 import { TimelineToolbar } from './TimelineToolbar';
@@ -115,23 +119,24 @@ import { TimelineToolbar } from './TimelineToolbar';
 // properties the user set to "always shown" in this view's Properties menu.
 const CARD_FIELD_VISIBILITIES = [FieldVisibility.AlwaysShown];
 
-function dragLabelFor(preview: TimelineDragPreview): TimelineBarDragLabel {
+function dragLabelFor(preview: TimelineDragPreview, persian: boolean, use24Hour: boolean): TimelineBarDragLabel {
   if (preview.mode === 'progress') return { side: 'end', text: `${preview.progress ?? 0}%` };
   const side = preview.mode === 'resize-end' ? 'end' : 'start';
 
   if (preview.allDay) {
     const date = side === 'end' ? dayjs(preview.endExclusive).subtract(1, 'day') : dayjs(preview.start);
 
-    return { side, text: date.format('MMM D') };
+    return { side, text: persian ? timelinePersianEndpoint(date.toDate(), true, use24Hour) : date.format('MMM D') };
   }
 
   const date = side === 'end' ? dayjs(preview.endExclusive) : dayjs(preview.start);
 
-  return { side, text: date.format('MMM D, h:mm A') };
+  return { side, text: persian ? timelinePersianEndpoint(date.toDate(), false, use24Hour) : date.format('MMM D, h:mm A') };
 }
 
 export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const persianDates = timelineUsesPersianCalendar(i18n?.resolvedLanguage ?? i18n?.language);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   // The element itself, as state, so rows rendered before the scroller
   // mounted still get it as their hover-card boundary.
@@ -140,7 +145,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     scrollerRef.current = element;
     setScrollerEl(element);
   }, []);
-  const { isDocumentBlock, variant, paddingStart, paddingEnd } = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, variant, paddingStart, paddingEnd, templateEditingRowId } = useDatabaseContext();
   const fixedViewport = shouldUseFixedDatabaseViewport({ isDocumentBlock, variant });
   const updateSetting = useUpdateTimelineSetting();
   const resizeColumn = useResizeColumnWidthDispatch();
@@ -286,6 +291,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
       }),
     [relations, rowIds, setting.dependencyDirection, setting.dependencyLinks]
   );
+  const { extra: nativeExtra } = useNativeViewExtra(!loading && Boolean(rowIds.length) &&
+    dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget && !templateEditingRowId);
+  const nativeTaskGraph = useMemo(() => readNativeTaskDependencies(nativeExtra), [nativeExtra]);
+  const nativeArrows = useMemo(() => buildNativeTimelineOverlay(itemRowIds, nativeTaskGraph, graph), [
+    graph, itemRowIds, nativeTaskGraph,
+  ]);
+  const nativeConflictKeys = useMemo(() => nativeTimelineConflicts(nativeArrows, rows), [nativeArrows, rows]);
   const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
     layout,
     scrollerRef,
@@ -317,17 +329,20 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const now = useMemo(() => new Date(), []);
 
   const columns = useMemo(
-    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour),
-    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour]
+    () => buildHeaderColumns(geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, persianDates),
+    [geometry, fromIndex, toIndex, setting.firstDayOfWeek, now, setting.use24Hour, persianDates]
   );
-  const segments = useMemo(() => buildHeaderSegments(geometry, fromIndex, toIndex), [geometry, fromIndex, toIndex]);
+  const segments = useMemo(
+    () => buildHeaderSegments(geometry, fromIndex, toIndex, persianDates),
+    [geometry, fromIndex, toIndex, persianDates]
+  );
   const todayX = dateToX(geometry, now);
   const showToday = todayX >= 0 && todayX <= canvasWidth;
   // The toolbar names the month (or day) at the left edge, as the calendar's title does.
   const anchorColumn = Math.max(0, Math.floor(viewLeft / columnWidth));
   const title = useMemo(
-    () => geometry.preset.upperText(xToDate(geometry, anchorColumn * columnWidth)),
-    [anchorColumn, columnWidth, geometry]
+    () => timelineUpperText(geometry.preset, xToDate(geometry, anchorColumn * columnWidth), persianDates),
+    [anchorColumn, columnWidth, geometry, persianDates]
   );
 
   const handleOpen = useCallback((rowId: string) => navigateToRow?.(rowId), [navigateToRow]);
@@ -610,7 +625,10 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   );
   const { rects, previewRect } = useTimelineRects(items, geometry, preview);
   const followerIds = useMemo(() => new Set(preview?.followers.map((follower) => follower.rowId) ?? []), [preview]);
-  const dragLabel = useMemo(() => (preview ? dragLabelFor(preview) : undefined), [preview]);
+  const dragLabel = useMemo(
+    () => (preview ? dragLabelFor(preview, persianDates, setting.use24Hour) : undefined),
+    [preview, persianDates, setting.use24Hour]
+  );
 
   const handleLayoutChange = useCallback(
     (nextLayout: TimelineLayout) => {
@@ -674,8 +692,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           onStep={handleStep}
           emptyEvents={emptyEvents}
         />
+        {nativeConflictKeys.size > 0 && (
+          <TimelineNativeConflicts key={viewId} graph={nativeArrows} conflictKeys={nativeConflictKeys}
+            rows={rows} onOpen={navigateToRow ? handleOpen : undefined} />
+        )}
         <div
           ref={attachScroller}
+          dir='ltr'
           onScroll={handleScroll}
           className={cn('appflowy-scroller relative w-full overflow-auto', fixedViewport ? 'h-full min-h-0 flex-1' : '')}
           style={fixedViewport ? undefined : { maxHeight: '75vh' }}
@@ -784,6 +807,21 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
               />
               <TimelineGrid columns={columns} left={sidebarWidth} todayX={todayX} showToday={showToday} />
 
+              {nativeArrows.predecessors.size > 0 && (
+                <TimelineArrows
+                  source='native'
+                  conflictKeys={nativeConflictKeys}
+                  rowIds={itemRowIds}
+                  groupIds={itemGroupIds}
+                  rects={rects}
+                  graph={nativeArrows}
+                  firstVisibleIndex={firstVisibleIndex}
+                  lastVisibleIndex={lastVisibleIndex}
+                  canvasWidth={canvasWidth}
+                  bodyHeight={bodyHeight}
+                  left={sidebarWidth}
+                />
+              )}
               {graph.predecessors.size > 0 || link ? (
                 <TimelineArrows
                   pending={link}
@@ -884,6 +922,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
                       anyDragging={dragging}
                       hoverCardBoundary={scrollerEl}
                       formatTime={formatTimeDisplay}
+                      use24Hour={setting.use24Hour}
                       rowActions={rowActions}
                       tableFieldIds={tableFieldIds}
                       tableFieldTypes={tableFieldTypes}

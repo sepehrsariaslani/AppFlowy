@@ -2,9 +2,11 @@ import type { PublishedPageSnapshot } from '@/application/publish-snapshot/types
 import { useOutlineDrawer } from '@/components/_shared/outline/outline.hooks';
 import { AFScroller } from '@/components/_shared/scroller';
 import { restoreServerRenderedScroll } from '@/components/_shared/ServerRenderedFallback';
+import { getDrawerContentTransform } from '@/components/app/layout-direction';
 import { PublishViewHeader } from '@/components/publish/header';
 import PublishMain from '@/components/publish/PublishMain';
 import SideBar from '@/components/publish/SideBar';
+import { useControlDirection } from '@/components/ui/control-direction';
 
 function PublishLayout({
   isTemplateThumb,
@@ -16,6 +18,7 @@ function PublishLayout({
   snapshot?: PublishedPageSnapshot;
 }) {
   const { drawerOpened, drawerWidth, setDrawerWidth, toggleOpenDrawer } = useOutlineDrawer();
+  const direction = useControlDirection();
 
   return (
     <div
@@ -38,7 +41,7 @@ function PublishLayout({
         overflowXHidden
         overflowYHidden={isTemplateThumb}
         style={{
-          transform: drawerOpened ? `translateX(${drawerWidth}px)` : 'none',
+          transform: getDrawerContentTransform(drawerOpened, drawerWidth, direction),
           width: drawerOpened ? `calc(100% - ${drawerWidth}px)` : '100%',
           transition: 'width 0.2s ease-in-out, transform 0.2s ease-in-out',
         }}

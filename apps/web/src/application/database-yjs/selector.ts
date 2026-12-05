@@ -169,7 +169,7 @@ import { MetadataKey } from '@/application/user-metadata';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { useMentionableUsersWithAutoFetch } from '@/components/database/components/cell/person/useMentionableUsers';
 import { useCurrentUser } from '@/components/main/app.hooks';
-import { getDateFormat, getTimeFormat, renderDate } from '@/utils/time';
+import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 import { sameChartExtendedSettings } from './chart-extended-settings';
 import { ChartLayoutSettings, parseChartLayoutSettings } from './chart.type';
@@ -4417,6 +4417,7 @@ function useRollupCellValue({
     lastModified: 0,
     fieldType: FieldType.Rollup,
     data: value.value,
+    errorCode: value.errorCode,
     rawNumeric: value.rawNumeric,
     list: value.list,
     listItems: value.listItems,
@@ -5455,7 +5456,7 @@ export const useRowTimeString = (rowId: string, fieldId: string, attrName: strin
         format.push(timeFormat);
       }
 
-      return renderDate(timeStamp, format.join(' '), true);
+      return renderDateInAppLocale(timeStamp, format.join(' '), true);
     },
     [typeOptionValue]
   );

@@ -1,6 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
-import { useDatabaseContext, useFieldsSelector, useReadOnly, useSortsSelector } from '@/application/database-yjs';
+import * as Y from 'yjs';
+
+import { useDatabaseContext, useFieldSelector, useFieldsSelector, useReadOnly, useSortsSelector } from '@/application/database-yjs';
+
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 
 import { List } from '../List';
 
@@ -21,10 +27,13 @@ jest.mock('@/application/database-yjs', () => ({
   isAIFieldType: () => false,
   useDatabaseContext: jest.fn(),
   useDatabaseSearchQuery: () => mockSearchQuery,
+  useFieldSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
   useReadOnly: jest.fn(),
   useSortsSelector: jest.fn(),
 }));
+
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 
 jest.mock('@/application/database-yjs/dispatch', () => ({
   useNewRowDispatch: () => mockCreateRow,
@@ -37,6 +46,19 @@ jest.mock('@/components/app/app.hooks', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+// These settings are fetched independently; this suite models a settled List.
+jest.mock('@/application/database-yjs/list-view-settings', () => {
+  const { DEFAULT_LIST_VIEW_SETTINGS } = jest.requireActual<
+    typeof import('@/application/database-yjs/list-view-settings')
+  >('@/application/database-yjs/list-view-settings');
+
+  return { useListViewSettings: () => DEFAULT_LIST_VIEW_SETTINGS };
+});
+
+jest.mock('../useListDisplaySettings', () => ({
+  useListDisplaySettings: () => ({ showIcon: true, showCover: true }),
 }));
 
 jest.mock('../ListGroupingContext', () => ({
@@ -94,6 +116,8 @@ describe('List incremental rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearchQuery = '';
+    jest.mocked(useNativeViewExtra).mockReturnValue({ extra: null, scope: 'list-view' });
+    jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     grouping.isGrouped = false;
     grouping.visibleGroups = [];
     grouping.rowOrders = Array.from({ length: 100 }, (_, index) => ({ height: 36, id: `row-${index + 1}` }));
@@ -149,7 +173,7 @@ describe('List incremental rendering', () => {
     render(<List />);
 
     const list = screen.getByTestId('database-list');
-    const indicator = screen.getByRole('status', { name: 'Loading rows' });
+    const indicator = screen.getByRole('status', { name: 'grid.row.loadingRows' });
 
     expect(indicator.parentElement).toBe(list);
     expect(indicator.className).toContain('pt-[30px]');
@@ -168,7 +192,7 @@ describe('List incremental rendering', () => {
     } as ReturnType<typeof useDatabaseContext>);
     render(<List />);
 
-    const indicator = screen.getByRole('status', { name: 'Loading rows' });
+    const indicator = screen.getByRole('status', { name: 'grid.row.loadingRows' });
 
     expect(indicator.className).toContain('h-full');
     expect(indicator.className).toContain('items-center');
@@ -196,7 +220,7 @@ describe('List incremental rendering', () => {
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(50);
     fireEvent.scroll(list);
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(100);
-    expect(screen.queryByLabelText('Loading more rows')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'grid.row.loadingRows' })).toBeNull();
   });
 
   it('fills a tall standalone viewport even when the initial 50 rows cannot emit a scroll event', () => {
@@ -393,6 +417,64 @@ describe('List incremental rendering', () => {
     fireEvent.click(screen.getAllByTestId('list-load-more')[0]);
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(60);
     expect(screen.queryByTestId('list-load-more')).toBeNull();
+  });
+
+  it('places only the rendered page into native subgroups and keeps unloaded data separate', async () => {
+    const doc = new Y.Doc() as YDoc;
+    const fieldDoc = new Y.Doc();
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const checkbox = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('complete', checkbox);
+    checkbox.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+    checkbox.set(YjsDatabaseKey.data, 'Yes');
+
+    grouping.isGrouped = true;
+    grouping.rowOrders = grouping.rowOrders.slice(0, 51);
+    grouping.visibleGroups = [{
+      collapsed: false, hidden: false, id: 'open', isDefault: false, label: 'Open',
+      rows: grouping.rowOrders, visible: true,
+    }];
+    const context = mockUseDatabaseContext.getMockImplementation()?.() as ReturnType<typeof useDatabaseContext>;
+    mockUseDatabaseContext.mockReturnValue({ ...context, rowMap: { 'row-51': doc } });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+
+    const { rerender, unmount } = render(<List />);
+
+    expect(screen.queryByTestId('list-row-row-51')).toBeNull();
+    expect(within(screen.getByTestId('list-subgroup-unknown')).getAllByTestId(/^list-row-row-/)).toHaveLength(50);
+
+    fireEvent.click(screen.getByTestId('list-load-more'));
+
+    expect(within(screen.getByTestId('list-subgroup-checked')).getByTestId('list-row-row-51')).toBeTruthy();
+    expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
+
+    await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
+    expect(within(screen.getByTestId('list-subgroup-unchecked')).getByTestId('list-row-row-51')).toBeTruthy();
+    expect(screen.queryByTestId('list-subgroup-checked')).toBeNull();
+
+    // History must never show the live subgroup settings or its cell snapshot.
+    mockUseDatabaseContext.mockReturnValue({
+      ...context,
+      dataSource: { type: 'history', id: 'list-snapshot' },
+    } as ReturnType<typeof useDatabaseContext>);
+    rerender(<List />);
+    expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId('list-subgroup-unknown')).toBeNull();
+    expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
+    expect(screen.getByTestId('list-row-row-51')).toBeTruthy();
+
+    unmount();
+    doc.destroy();
+    fieldDoc.destroy();
   });
 
   it('does not leak ungrouped rows when all groups are hidden', () => {

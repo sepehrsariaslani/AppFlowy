@@ -1,15 +1,19 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as Y from 'yjs';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import {
   useDatabaseContext,
   useDatabaseGroupFieldIdSelector,
   useFieldsSelector,
+  useFieldSelector,
   useGalleryLayoutSettings,
   useReadOnly,
   useRowOrdersSelector,
 } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import { GalleryCardPreview, GalleryCardSize } from '@/application/types';
+import { GalleryCardPreview, GalleryCardSize, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
 
@@ -30,10 +34,12 @@ jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: jest.fn(),
   useDatabaseGroupFieldIdSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
+  useFieldSelector: jest.fn(),
   useGalleryLayoutSettings: jest.fn(),
   useReadOnly: jest.fn(),
   useRowOrdersSelector: jest.fn(),
 }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useReorderRowDispatch: () => jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
@@ -123,6 +129,8 @@ describe('Gallery pagination lifecycle', () => {
   beforeEach(() => {
     resizeObserverRecords = [];
     scrollHeight = 500;
+    jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery', extra: null });
+    jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     originalResizeObserver = globalThis.ResizeObserver;
     clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
     clientWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -195,6 +203,31 @@ describe('Gallery pagination lifecycle', () => {
     }
   });
 
+  it('distinguishes a confirmed empty read-only gallery from loading', () => {
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseRowOrdersSelector.mockReturnValue(undefined);
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByTestId('gallery-loading')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-empty')).toBeNull();
+
+    mockUseRowOrdersSelector.mockReturnValue([]);
+    rerender(<Gallery />);
+
+    expect(screen.getByTestId('gallery-empty').textContent).toBe('gallery.empty');
+    expect(screen.queryByTestId('gallery-loading')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New row' })).toBeNull();
+  });
+
+  it('retains the creation tile in an editable empty gallery', () => {
+    mockUseRowOrdersSelector.mockReturnValue([]);
+
+    render(<Gallery />);
+
+    expect(screen.getByRole('button', { name: 'New row' })).toBeTruthy();
+    expect(screen.queryByTestId('gallery-empty')).toBeNull();
+  });
+
   it('keeps loading until a non-overflowing viewport is filled', async () => {
     render(<Gallery />);
 
@@ -257,6 +290,25 @@ describe('Gallery pagination lifecycle', () => {
     rerender(<Gallery />);
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
     expect(screen.getByTestId('gallery-load-more').textContent).toContain('1950');
+  });
+
+  it('lets read-only standalone users explicitly load the rest of a filtered page', () => {
+    scrollHeight = 2_000;
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseDatabaseSearch.mockReturnValue({ query: 'matching rows', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(rows.slice(0, 80));
+
+    render(<Gallery />);
+
+    expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
+    expect(screen.getByRole('button', { name: /grid.row.loadMore/ }).textContent).toContain('(30)');
+
+    fireEvent.click(screen.getByRole('button', { name: /grid.row.loadMore/ }));
+
+    expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(80);
+    expect(screen.getByTestId('mock-gallery-card-row-79')).toBeTruthy();
+    expect(screen.queryByTestId('mock-gallery-card-row-80')).toBeNull();
+    expect(screen.queryByTestId('gallery-load-more')).toBeNull();
   });
 
   it('loads the next search page when scrolling an overflowing standalone gallery', () => {
@@ -334,6 +386,57 @@ describe('Gallery pagination lifecycle', () => {
       },
     });
   }
+
+  it('updates subgroups from the live row doc and does not carry values across views', async () => {
+    const fieldDoc = new Y.Doc();
+    const rowDoc = new Y.Doc() as YDoc;
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const checkbox = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('complete', checkbox);
+    checkbox.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+    checkbox.set(YjsDatabaseKey.data, 'Yes');
+
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 2) }]);
+    mockUseDatabaseContext.mockReturnValue({
+      activeViewId: 'gallery-view',
+      rowMap: { 'task-0': rowDoc },
+    } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-view', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+
+    const { rerender, unmount } = render(<Gallery />);
+
+    expect(within(screen.getByTestId('gallery-subgroup-checked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+    expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-1')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
+
+    await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
+    expect(within(screen.getByTestId('gallery-subgroup-unchecked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-checked')).toBeNull();
+
+    // A linked view of the same database can use the same field and row IDs.
+    // The new scope must not retain the old row doc or its bucket.
+    mockUseDatabaseContext.mockReturnValue({ activeViewId: 'other-gallery', rowMap: {} } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'other-gallery', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+    });
+    rerender(<Gallery />);
+
+    expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+    expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
+
+    unmount();
+    rowDoc.destroy();
+    fieldDoc.destroy();
+  });
 
   it('pages each group on its own so Load more grows the group it was clicked in', () => {
     mockGroupedView([

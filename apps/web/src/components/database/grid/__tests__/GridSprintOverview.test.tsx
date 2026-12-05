@@ -1,0 +1,81 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+
+import type { GridGrouping } from '@/application/database-yjs';
+
+import { GridSprintOverview } from '../GridSprintOverview';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key }),
+}));
+const mockNavigate = jest.fn();
+jest.mock('@/application/database-yjs', () => ({
+  useDatabaseContext: () => ({ navigateToRow: mockNavigate }),
+  usePrimaryFieldId: () => 'title',
+  useIsRowLoaded: () => true,
+  useCellSelector: ({ rowId }: { rowId: string }) => ({ data: `Task ${rowId}` }),
+}));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
+  useNativeViewExtra: (enabled: boolean) => ({
+    scope: 'view',
+    extra: enabled ? {
+      databaseSprintsV1: {
+        version: 1,
+        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2' },
+        sprints: [
+          {
+            id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
+            closedDone: 2, closedTotal: 2, closedCompletion: { matched: true, hidden: true },
+          },
+          { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
+        ],
+      },
+    } : null,
+  }),
+}));
+
+describe('GridSprintOverview', () => {
+  it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
+    const group = (id: string, ids: string[]) => ({
+      id, label: id, rows: ids.map((id) => ({ id, height: 0 })), isDefault: false, visible: true,
+      hidden: false, automaticallyHidden: false, collapsed: false,
+    });
+    const grouping: GridGrouping = {
+      isGrouped: true,
+      hideEmptyGroups: true,
+      ready: true,
+      groups: [],
+      rowOrders: ['matched', 'hidden', 'unsnapshotted', 'backlog'].map((id) => ({ id, height: 0 })),
+      visibleGroups: [
+        group('alpha', ['matched', 'outside']),
+        group('beta', ['matched', 'unsnapshotted', 'backlog']),
+      ],
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+
+    expect(screen.getByText('Visible release')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.taskCount:1')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.taskCount:2')).toBeTruthy();
+    expect(screen.getByText(/nativeSprint.visibleCompletedAtClose:1/)).toBeTruthy();
+    expect(screen.getByText(/nativeSprint.visibleUnknownAtClose:1/)).toBeTruthy();
+    expect(screen.queryByText('Outside release')).toBeNull();
+
+    fireEvent.click(screen.getByText('Visible release'));
+    expect(screen.getAllByText('Task matched')).toHaveLength(1);
+    expect(screen.queryByText('Task hidden')).toBeNull();
+    expect(screen.queryByText('Task outside')).toBeNull();
+    fireEvent.click(screen.getByText('Task matched'));
+    expect(mockNavigate).toHaveBeenCalledWith('matched');
+
+    fireEvent.click(screen.getByText('nativeSprint.backlog'));
+    fireEvent.click(screen.getByText('Task backlog'));
+    expect(mockNavigate).toHaveBeenCalledWith('backlog');
+
+    rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'backlog', height: 0 }] }} />);
+    expect(screen.queryByText('Task matched')).toBeNull();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+
+    rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+});

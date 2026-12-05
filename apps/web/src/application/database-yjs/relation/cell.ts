@@ -4,8 +4,19 @@ import { getStoredCellFieldType } from '@/application/database-yjs/cell.field-ty
 import { FieldType } from '@/application/database-yjs/database.type';
 import { RowId, YDatabaseCell, YjsDatabaseKey } from '@/application/types';
 
-function uniq(ids: RowId[]) {
-  return Array.from(new Set(ids.filter(Boolean)));
+export function normalizeRelationRowIds(values: readonly unknown[]): RowId[] {
+  const ids = new Set<RowId>();
+
+  for (const value of values) {
+    // Never turn null, numbers or objects into row IDs. Count all operates
+    // on this decoded membership, not on how many raw entries were stored.
+    if (typeof value !== 'string') continue;
+    const id = value.trim();
+
+    if (id) ids.add(id);
+  }
+
+  return Array.from(ids);
 }
 
 /**
@@ -25,17 +36,17 @@ export function getRelationRowIdsFromCell(cell?: YDatabaseCell): RowId[] {
   if (!data) return [];
 
   if (data instanceof Y.Array) {
-    return uniq(data.toArray().map(String));
+    return normalizeRelationRowIds(data.toArray());
   }
 
-  if (typeof data === 'object' && 'toJSON' in data) {
-    const ids = (data as { toJSON: () => unknown }).toJSON();
+  if (typeof data === 'object' && 'toJSON' in data && typeof data.toJSON === 'function') {
+    const ids = data.toJSON();
 
-    return Array.isArray(ids) ? uniq(ids.map(String)) : [];
+    return Array.isArray(ids) ? normalizeRelationRowIds(ids) : [];
   }
 
   if (Array.isArray(data)) {
-    return uniq(data.map(String));
+    return normalizeRelationRowIds(data);
   }
 
   if (typeof data === 'string') {
@@ -43,10 +54,12 @@ export function getRelationRowIdsFromCell(cell?: YDatabaseCell): RowId[] {
       const parsed = JSON.parse(data);
 
       if (Array.isArray(parsed)) {
-        return uniq(parsed.map(String));
+        return normalizeRelationRowIds(parsed);
       }
     } catch {
-      return uniq(data.split(',').map((id) => id.trim()));
+      // A truncated JSON payload is not a legacy comma-delimited ID list.
+      if (['[', '{', '"'].includes(data.trimStart().charAt(0))) return [];
+      return normalizeRelationRowIds(data.split(','));
     }
   }
 

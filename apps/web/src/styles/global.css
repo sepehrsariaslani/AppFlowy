@@ -5,6 +5,59 @@
 @import "./variables/semantic.dark.css";
 @import "./dashboard-tokens.css";
 @import "./template.css";
+@import "./variables/desktop-parity.light.css";
+@import "./variables/desktop-parity.dark.css";
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Medium.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-SemiBold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Peyda";
+    src: url("/fonts/peyda/Peyda-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
+:root {
+    --app-font-family: "Peyda", "Inter", system-ui, sans-serif;
+    /* This web-only surface follows the desktop neutral container in both themes. */
+    --surface-container-layer-00: var(--surface-container-layer-01);
+    font-family: var(--app-font-family);
+}
+
+html,
+body {
+    font-family: var(--app-font-family);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
 
 :root {
     --shadow-color: rgba(31, 35, 41, 0.10);
@@ -14,6 +67,7 @@
 }
 
 :root[data-dark-mode=true] {
+    --surface-container-layer-00: var(--surface-container-layer-01);
     --shadow-color: rgba(0, 0, 0, 0.10);
     /* new shadow */
     --custom-shadow-sm: 0px 2px 16px 0px var(--shadow-color);
@@ -46,5 +100,28 @@
     50% {
         transform: translateY(-15px) scale(1.1);
         opacity: 0.4;
+    }
+}
+
+/* Size against the Radix collision boundary. The viewport fallback also
+   keeps long menus scrollable before the positioning variables hydrate. */
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"] {
+    max-height: min(var(--radix-dropdown-menu-content-available-height, 100dvh), calc(100dvh - 16px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+
+/* Keep this out of a utility layer so the accessibility preference wins
+   over state-specific enter classes and the indeterminate spinner. */
+@media (prefers-reduced-motion: reduce) {
+    [data-slot="popover-content"],
+    [data-slot="dialog-content"],
+    [data-slot="dialog-overlay"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    .animate-progress-container {
+        animation: none;
     }
 }

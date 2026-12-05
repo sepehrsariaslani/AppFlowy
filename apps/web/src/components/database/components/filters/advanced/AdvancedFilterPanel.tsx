@@ -25,6 +25,7 @@ import {
 
 import { useConditionsContext } from '../../conditions/context';
 
+import { AdvancedFilterStructure } from './AdvancedFilterStructure';
 import { FilterPanelRow } from './FilterPanelRow';
 
 export function AdvancedFilterPanel() {
@@ -92,6 +93,7 @@ export function AdvancedFilterPanel() {
         ))}
       </div>
 
+      {!readOnly && <AdvancedFilterStructure />}
       {!readOnly && <div className='mx-2 mb-1 mt-3 border-t border-border-primary' />}
 
       {/* Add filter rule button */}

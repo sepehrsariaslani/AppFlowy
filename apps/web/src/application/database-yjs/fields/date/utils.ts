@@ -4,7 +4,7 @@ import { DateTimeCell } from '@/application/database-yjs/cell.type';
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { DateFormat, TimeFormat, User, YDatabaseField, YjsDatabaseKey, YMapFieldTypeOption } from '@/application/types';
 import { MetadataKey } from '@/application/user-metadata';
-import { getDateFormat, getTimeFormat, renderDate } from '@/utils/time';
+import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 function getDateTimeStr({
   timeStamp,
@@ -27,7 +27,7 @@ function getDateTimeStr({
     format.push(timeFormat);
   }
 
-  return renderDate(timeStamp, format.join(' '), true);
+  return renderDateInAppLocale(timeStamp, format.join(' '), true);
 }
 
 export const RIGHTWARDS_ARROW = '→';

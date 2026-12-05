@@ -8,6 +8,7 @@ import { getFieldTypeName } from '@/components/database/components/field/FieldLa
 import { usePersonFilterOptions } from '@/components/database/components/filters/value-controls/usePersonFilterOptions';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { getDateFormat } from '@/utils/time';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import {
   getGlobalFilterPillLabel,
@@ -88,6 +89,7 @@ export function globalFilterSourceLines(
  */
 export function useGlobalFilterLabel(filter: DashboardGlobalFilter, sources: GlobalFilterSource[]) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const dateFormat = useGlobalFilterDateFormat();
   const people = useGlobalFilterPeople(filter);
 
@@ -107,6 +109,7 @@ export function useGlobalFilterLabel(filter: DashboardGlobalFilter, sources: Glo
         mergedNames,
         people,
         dateFormat,
+        appLocale,
         t,
       }),
       active,
@@ -114,5 +117,5 @@ export function useGlobalFilterLabel(filter: DashboardGlobalFilter, sources: Glo
       sourceCount,
       sourceLines: globalFilterSourceLines(filter, sources, t),
     };
-  }, [filter, sources, people, dateFormat, t]);
+  }, [filter, sources, people, dateFormat, appLocale, t]);
 }

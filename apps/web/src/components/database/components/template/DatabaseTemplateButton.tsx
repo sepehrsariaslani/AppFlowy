@@ -1,6 +1,6 @@
 import { Dialog } from '@mui/material';
 import { ChevronDown, LoaderCircle } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -34,6 +34,9 @@ import {
 } from '@/application/database-yjs/template/document';
 import { useDatabaseRowTemplates } from '@/application/database-yjs/template/hooks';
 import { materializeTemplateSource } from '@/application/database-yjs/template/materialize';
+import {
+  MAX_PORTABLE_TEMPLATE_BYTES, PortableTemplateError, readPortableTargetFields, readPortableTemplatePackage, writePortableTemplatePackage,
+} from '@/application/database-yjs/template/portable-package';
 import { getCachedProviderDoc } from '@/application/db';
 import { getRowDocumentSourceFromView, rowDocumentIdFromRowId } from '@/application/row-document/lifecycle';
 import { ensureAtomicTemplateDocument } from '@/application/row-document/template-document';
@@ -249,6 +252,9 @@ export function DatabaseTemplateButton({
   const currentView = useDatabaseView();
   const {
     activeViewId,
+    canWrite,
+    dataSource,
+    isDashboardWidget,
     createRowDocument,
     duplicateRowDocument,
     loadRowDocument,
@@ -259,6 +265,13 @@ export function DatabaseTemplateButton({
     checkIfRowDocumentExists,
   } = useDatabaseContext();
   const writableRef = useRef(!readOnly);
+  const portableInputRef = useRef<HTMLInputElement>(null);
+  const portableOwner = useRef<ReturnType<typeof captureAtomicCreationOwner> | null>(null);
+  const canImportPortable = !readOnly && canWrite === true && dataSource?.type !== 'history' &&
+    !isDashboardWidget && Boolean(loadViewMeta && activeViewId && workspaceId);
+  const portablePermission = useRef(canImportPortable);
+
+  portablePermission.current = canImportPortable;
   const mountedRef = useRef(true);
   const sourceRef = useRef({ workspaceId, databaseDoc, activeViewId });
 
@@ -334,6 +347,94 @@ export function DatabaseTemplateButton({
       setBusy(false);
     }
   }, []);
+
+  const choosePortablePackage = () => {
+    if (!canImportPortable || busyRef.current) return;
+    portableOwner.current = captureAtomicCreationOwner(workspaceId, assertWritable);
+    portableInputRef.current?.click();
+  };
+
+  const importPortablePackage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    const owner = portableOwner.current;
+
+    event.currentTarget.value = '';
+    portableOwner.current = null;
+    if (!file || !owner || !loadViewMeta || !canImportPortable) return;
+
+    void runBusyAction('Failed to import database templates', async () => {
+      try {
+        owner.assertCurrent();
+        if (file.size > MAX_PORTABLE_TEMPLATE_BYTES) throw new PortableTemplateError('invalid');
+        const bytes = await file.arrayBuffer();
+        const view = await loadViewMeta(activeViewId, undefined, { authoritative: true });
+
+        owner.assertCurrent();
+        if (!portablePermission.current || !view || view.view_id !== activeViewId ||
+          (view.workspace_id && view.workspace_id !== workspaceId) || view.is_locked) {
+          throw new Error('Template import unavailable');
+        }
+        let contents: string;
+
+        try { contents = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+        catch { throw new PortableTemplateError('invalid'); }
+        let batch = readPortableTemplatePackage(contents, activeViewId, readPortableTargetFields(database));
+        const encodeMarkdown = batch.some(({ bodyMarkdown }) => bodyMarkdown)
+          ? (await import('@/application/database-yjs/template/portable-markdown')).encodePortableMarkdown
+          : undefined;
+
+        if (encodeMarkdown) {
+          const latestView = await loadViewMeta(activeViewId, undefined, { authoritative: true });
+
+          owner.assertCurrent();
+          if (!portablePermission.current || !latestView || latestView.view_id !== activeViewId ||
+            (latestView.workspace_id && latestView.workspace_id !== workspaceId) || latestView.is_locked) {
+            throw new Error('Template import unavailable');
+          }
+          batch = readPortableTemplatePackage(contents, activeViewId, readPortableTargetFields(database));
+        }
+        const current = store.read().templates;
+
+        if (current.length + batch.length > 100) throw new PortableTemplateError('invalid');
+        const names = new Set(current.map(({ name }) => name));
+        const now = Date.now();
+        let snapshotBytes = 0;
+        const additions = batch.map((draft) => {
+          let name = draft.name;
+          let version = 2;
+
+          while (names.has(name)) {
+            const suffix = ` (${version++})`;
+
+            name = draft.name.slice(0, 120 - suffix.length) + suffix;
+          }
+          names.add(name);
+          const templateId = uuidv4();
+          const docViewId = rowDocumentIdFromRowId(templateId);
+
+          if (draft.bodyMarkdown && !encodeMarkdown) throw new PortableTemplateError('unsupported');
+          const documentData = draft.bodyMarkdown ? encodeMarkdown?.(draft.bodyMarkdown, docViewId) : undefined;
+
+          snapshotBytes += documentData?.length ?? 0;
+          if (snapshotBytes > MAX_PORTABLE_TEMPLATE_BYTES) throw new PortableTemplateError('unsupported');
+          return {
+            templateId, name, docViewId,
+            documentData, isDocumentEmpty: !documentData, embeddedDatabases: [], defaultCells: draft.defaultCells,
+            createdAtMs: now, updatedAtMs: now,
+          };
+        });
+
+        owner.assertCurrent();
+        if (!portablePermission.current) throw new Error('Template import unavailable');
+        store.insertPortableBatch(additions);
+        toast.success(t('portableRowTemplates.imported', { count: additions.length }));
+      } catch (error) {
+        if (!mountedRef.current) return;
+        if (error instanceof PortableTemplateError) toast.error(t(`portableRowTemplates.${error.reason}`));
+        else toast.error(t('portableRowTemplates.failed'));
+      }
+    });
+  };
 
   const registerSource = useCallback(
     async (templateId: string) => {
@@ -700,6 +801,79 @@ export function DatabaseTemplateButton({
     [syncTemplateViewMetadata]
   );
 
+  const exportPortableTemplate = (template: DatabaseRowTemplate) => {
+    void runBusyAction('Failed to export database template', async () => {
+      try {
+        const owner = captureAtomicCreationOwner(workspaceId, assertWritable);
+        const view = await loadViewMeta?.(activeViewId, undefined, { authoritative: true });
+
+        owner.assertCurrent();
+        if (!portablePermission.current || !view || view.view_id !== activeViewId ||
+          (view.workspace_id && view.workspace_id !== workspaceId) || view.is_locked) {
+          throw new Error('Template export unavailable');
+        }
+        if (template.embeddedDatabases.length || template.icon || template.cover) {
+          throw new PortableTemplateError('unsupported');
+        }
+        const snapshot = decodeTemplateDocumentSnapshot(template.documentData);
+        let readBodyMarkdown = () => '';
+
+        // The stored Desktop snapshot is the source used when applying a
+        // snapshot-backed template. Do not substitute a cached orphan view.
+        if (snapshot) {
+          const { exportPortableSnapshot } = await import('@/application/database-yjs/template/portable-markdown-export');
+
+          readBodyMarkdown = () => exportPortableSnapshot(snapshot.encodedState);
+        } else {
+          if (!checkIfRowDocumentExists) throw new Error('Cannot verify the live template document');
+          const hasLiveDocument = await checkIfRowDocumentExists(template.docViewId);
+
+          owner.assertCurrent();
+          if (hasLiveDocument === true) {
+            const liveDoc = await loadRowDocument?.(template.docViewId);
+
+            if (!liveDoc) throw new PortableTemplateError('unsupported');
+            const { exportPortableMarkdown } = await import('@/application/database-yjs/template/portable-markdown-export');
+
+            readBodyMarkdown = () => exportPortableMarkdown(liveDoc);
+          } else if (hasLiveDocument !== false || !template.isDocumentEmpty) {
+            throw new PortableTemplateError('unsupported');
+          }
+        }
+        owner.assertCurrent();
+        const latestView = await loadViewMeta?.(activeViewId, undefined, { authoritative: true });
+
+        owner.assertCurrent();
+        const latest = store.read().templates.find(({ templateId }) => templateId === template.templateId);
+
+        if (!portablePermission.current || !latestView || latestView.view_id !== activeViewId ||
+          (latestView.workspace_id && latestView.workspace_id !== workspaceId) || latestView.is_locked ||
+          !latest || JSON.stringify(latest) !== JSON.stringify(template)) {
+          throw new Error('Template changed during export');
+        }
+        const contents = writePortableTemplatePackage(activeViewId, readPortableTargetFields(database), latest, readBodyMarkdown());
+        const revokeObjectUrl = URL.revokeObjectURL.bind(URL);
+        const objectUrl = URL.createObjectURL(new Blob([contents], { type: 'application/json;charset=utf-8' }));
+        const link = document.createElement('a');
+
+        link.href = objectUrl;
+        link.download = 'appflowy-database-templates.json';
+        try {
+          document.body.appendChild(link);
+          link.click();
+        } finally {
+          link.remove();
+          window.setTimeout(() => revokeObjectUrl(objectUrl), 1000);
+        }
+        toast.success(t('portableRowTemplates.exported'));
+      } catch (error) {
+        if (!mountedRef.current) return;
+        if (error instanceof PortableTemplateError) toast.error(t(`portableRowTemplates.${error.reason}`));
+        else toast.error(t('portableRowTemplates.exportFailed'));
+      }
+    });
+  };
+
   const activeTemplate = editing ? templates.find((template) => template.templateId === editing.templateId) : undefined;
 
   if (readOnly) return null;
@@ -711,7 +885,7 @@ export function DatabaseTemplateButton({
         className={
           iconVariant
             ? 'flex h-6 items-center overflow-hidden rounded-200 bg-dash-accent text-text-on-fill'
-            : `flex items-stretch ${small ? 'h-6' : 'h-7'}`
+            : `flex items-stretch overflow-hidden rounded-300 ${small ? 'h-6' : 'h-7'}`
         }
         data-parity-id={iconVariant ? 'dash-widget-tool-new' : undefined}
         data-testid='database-template-split-button'
@@ -741,7 +915,7 @@ export function DatabaseTemplateButton({
           </>
         ) : (
           <Button
-            className={`${small ? 'h-6' : 'h-7'} rounded-r-none px-1.5 text-xs font-normal leading-3`}
+            className={`${small ? 'h-6' : 'h-7'} rounded-none px-1.5 text-xs font-normal leading-3 focus-visible:ring-inset`}
             disabled={busy}
             loading={busy}
             onClick={() =>
@@ -764,7 +938,7 @@ export function DatabaseTemplateButton({
                   ? 'h-6 w-5 shrink-0 rounded-none bg-transparent p-0 text-text-on-fill hover:bg-fill-theme-thick-hover data-[state=open]:bg-fill-theme-thick-hover [&_svg]:h-4 [&_svg]:w-4'
                   : `relative ${
                       small ? 'h-6 w-6' : 'h-7 w-7'
-                    } rounded-l-none p-0 before:absolute before:left-0 before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-white/30`
+                    } rounded-none p-0 focus-visible:ring-inset before:absolute before:top-1/2 before:h-4 before:w-px before:-translate-y-1/2 before:bg-white/30 before:[inset-inline-start:0]`
               }
               disabled={busy}
               data-testid='database-template-menu-trigger'
@@ -908,6 +1082,14 @@ export function DatabaseTemplateButton({
                                 : t('grid.rowTemplate.setAsDefault', { defaultValue: 'Set as default' })}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator className='mx-0 my-0' />
+                            {canImportPortable && (
+                              <DropdownMenuItem
+                                onSelect={() => exportPortableTemplate(template)}
+                                data-testid={`database-template-export-native-${template.templateId}`}
+                              >
+                                {t('portableRowTemplates.export')}
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               variant='destructive'
                               onSelect={() => setPendingDelete(template)}
@@ -925,6 +1107,11 @@ export function DatabaseTemplateButton({
               </DragContext.Provider>
             )}
             <DropdownMenuSeparator className='mx-0 my-0 shrink-0' />
+            {canImportPortable && (
+              <DropdownMenuItem onSelect={choosePortablePackage} data-testid='database-template-import-native'>
+                {t('portableRowTemplates.import')}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               className='min-h-0 shrink-0 gap-1.5 px-3 py-2 text-sm leading-4 text-text-action [&_svg]:h-4 [&_svg]:w-4'
               onSelect={() => void runBusyAction('Failed to create database template', () => createTemplate())}
@@ -936,6 +1123,10 @@ export function DatabaseTemplateButton({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {canImportPortable && (
+        <input type='file' accept='.json,application/json' ref={portableInputRef} hidden
+          data-testid='database-template-import-native-file' onChange={importPortablePackage} />
+      )}
       {editing && activeTemplate ? (
         <DatabaseTemplateEditor
           editing={editing}

@@ -59,6 +59,21 @@ describe('RollupCell list navigation', () => {
     expect(onCellClick).not.toHaveBeenCalled();
   });
 
+  it('shows a numeric error instead of a blank placeholder for invalid related values', () => {
+    render(
+      <RollupCell
+        cell={createCell({ data: '', errorCode: 'invalid-number' })}
+        rowId='project-row'
+        fieldId='budget-rollup'
+        placeholder='No value'
+        wrap={false}
+      />
+    );
+
+    expect(screen.getByTestId('rollup-invalid-number').textContent).toContain('Invalid number');
+    expect(screen.queryByText('No value')).toBeNull();
+  });
+
   it('keeps legacy text-only list values readable without making them false links', () => {
     render(
       <RollupCell

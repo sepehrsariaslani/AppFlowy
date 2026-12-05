@@ -9,6 +9,7 @@ import { RowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
 import { useRowPeekNavigationGuard } from '@/components/database/row-peek/RowPeekNavigation';
 
 let mockReadOnly = false;
+let mockLanguage = 'en';
 let mockRows = [{ id: 'first' }, { id: 'second' }, { id: 'third' }];
 const mockNavigate = jest.fn();
 const mockCommit = jest.fn<Promise<boolean>, []>();
@@ -41,7 +42,7 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
   useDuplicateRowDispatch: () => mockDuplicateRow,
   useTrashAwareDeleteRowsDispatch: () => mockDeleteRows,
 }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: mockLanguage } }) }));
 jest.mock('@/components/database/row-peek/RowPeekDocumentActions', () => ({
   RowPeekDocumentActions: ({ children }: { children?: import('react').ReactNode }) => <>{children}</>,
 }));
@@ -93,6 +94,7 @@ async function chooseMode(mode: 'side' | 'center') {
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440, writable: true });
   mockReadOnly = false;
+  mockLanguage = 'en';
   mockRows = [{ id: 'first' }, { id: 'second' }, { id: 'third' }];
   jest.clearAllMocks();
   mockViewDoc = new Y.Doc();
@@ -204,6 +206,22 @@ it('resizes with the keyboard within the space remaining beside other panels', a
   expect(resizer.getAttribute('aria-valuenow')).toBe('560');
   expect(screen.getByTestId('database-side-peek').style.right).toBe('100px');
   expect(mockSaveWidth.mock.calls.map(([width]) => width)).toEqual([592, (1100 * 2) / 3, 560]);
+});
+
+it('opens the side peek on the left in RTL and resizes toward the page', async () => {
+  mockLanguage = 'fa';
+  render(<Fixture leftOffset={20} rightOffset={240} />);
+  await screen.findByRole('textbox', { name: 'Draft first' });
+  const peek = screen.getByTestId('database-side-peek');
+  const resizer = screen.getByRole('separator');
+
+  expect(peek.style.left).toBe('20px');
+  expect(peek.style.right).toBe('');
+  expect(resizer.className).toContain('-right-1');
+  fireEvent.keyDown(resizer, { key: 'ArrowRight' });
+  expect(resizer.getAttribute('aria-valuenow')).toBe('592');
+  fireEvent.keyDown(resizer, { key: 'ArrowLeft' });
+  expect(resizer.getAttribute('aria-valuenow')).toBe('560');
 });
 
 it('restores the preferred width and preserves it while neighboring panels constrain the available space', async () => {

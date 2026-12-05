@@ -1,4 +1,4 @@
-import { FieldType, RollupDisplayMode, SortCondition } from '@/application/database-yjs/database.type';
+import { CalculationType, FieldType, RollupDisplayMode, SortCondition } from '@/application/database-yjs/database.type';
 import {
   ConditionSortValue,
   getConditionSortValue,
@@ -7,6 +7,7 @@ import {
 import { parseRollupTypeOption } from '@/application/database-yjs/fields';
 import { FormulaFieldSchema, ReadFieldValueContext, readFormulaSchema } from '@/application/database-yjs/fields/formula';
 import { evaluateFormulaForRow, formulaPredicateFieldType } from '@/application/database-yjs/formula/filter';
+import type { RollupCellValue } from '@/application/database-yjs/rollup/cache';
 import { isNumericRollupField } from '@/application/database-yjs/rollup/utils';
 import { Row } from '@/application/database-yjs/selector';
 import { RowId, YDatabaseFields, YDatabaseSorts, YDoc, YjsDatabaseKey } from '@/application/types';
@@ -16,7 +17,7 @@ type SortableValue = ConditionSortValue;
 
 type SortOptions = {
   getRelationCellText?: (rowId: string, fieldId: string) => string;
-  getRollupCellValue?: (rowId: string, fieldId: string) => { value: string; rawNumeric?: number };
+  getRollupCellValue?: (rowId: string, fieldId: string) => RollupCellValue;
   getAttributionName?: (uid: string) => string | undefined;
   /** Member names, related titles and rollup results for formula sorts. */
   getFormulaContext?: (rowId: string) => ReadFieldValueContext;
@@ -62,7 +63,7 @@ export function sortBy(
   };
 
   // Prepare sort data, pre-calculate all values to avoid multiple calculations
-  const rollupNumericCache = new Map<string, boolean>();
+  const rollupSortTypeCache = new Map<string, 'date' | 'number' | 'display' | 'list'>();
   const formulaPredicateCache = new Map<string, FieldType>();
   // Formula sorts evaluate every row; read the schema once for the pass.
   let formulaSchema: FormulaFieldSchema[] | undefined;
@@ -114,22 +115,28 @@ export function sortBy(
         }
       }
 
-      const isRollupNumeric =
-        fieldType === FieldType.Rollup
-          ? rollupNumericCache.get(fieldId) ??
-            (() => {
-              const numeric = isNumericRollupField(field);
+      let rollupSortType = rollupSortTypeCache.get(fieldId);
 
-              rollupNumericCache.set(fieldId, numeric);
-              return numeric;
-            })()
-          : false;
+      if (fieldType === FieldType.Rollup && !rollupSortType) {
+        const rollupOption = parseRollupTypeOption(field);
+        const showAs = Number(rollupOption?.show_as ?? RollupDisplayMode.Calculated);
+        const isDate = [
+          CalculationType.DateEarliest, CalculationType.DateLatest, CalculationType.DateRange,
+        ].includes(Number(rollupOption?.calculation_type));
+
+        rollupSortType = showAs !== RollupDisplayMode.Calculated ? 'list' :
+          isDate ? 'date' : isNumericRollupField(field) ? 'number' : 'display';
+        rollupSortTypeCache.set(fieldId, rollupSortType);
+      }
 
       const rowId = row.id;
       const rowMeta = rowMetas[rowId];
       const snapshot = getRowConditionSnapshot(rowMeta);
 
-      const defaultData = defaultValueForSort(fieldType, Number(sort.get(YjsDatabaseKey.condition)), isRollupNumeric);
+      // The installed client's computed sorter treats a missing date as
+      // lower than any date (first ascending, last descending).
+      const defaultData = rollupSortType === 'date' ? -Infinity :
+        defaultValueForSort(fieldType, Number(sort.get(YjsDatabaseKey.condition)), rollupSortType === 'number');
 
       if (!snapshot) return defaultData;
 
@@ -160,17 +167,19 @@ export function sortBy(
         return relationText;
       }
 
-      if (fieldType === FieldType.Rollup && options?.getRollupCellValue) {
-        const rollupOption = parseRollupTypeOption(field);
-        const showAs = (rollupOption?.show_as ?? RollupDisplayMode.Calculated) as RollupDisplayMode;
+      if (fieldType === FieldType.Rollup && (options?.getRollupCellValue || rollupSortType === 'date')) {
+        if (rollupSortType === 'list') return defaultData;
+        const rollupValue = options?.getRollupCellValue?.(rowId, fieldId);
 
-        if (showAs !== RollupDisplayMode.Calculated) {
-          return defaultData;
+        if (rollupSortType === 'date') {
+          const start = rollupValue?.rawDate?.data;
+          const timestamp = typeof start === 'string' && start.trim() ? Number(start) : NaN;
+
+          // For ranges native sorts by the start, not the end or the
+          // human-readable duration. An epoch value of "0" is a real date.
+          return Number.isFinite(timestamp) ? timestamp : defaultData;
         }
-
-        const rollupValue = options.getRollupCellValue(rowId, fieldId);
-
-        if (isRollupNumeric) {
+        if (rollupSortType === 'number') {
           if (typeof rollupValue?.rawNumeric === 'number' && Number.isFinite(rollupValue.rawNumeric)) {
             return rollupValue.rawNumeric;
           }

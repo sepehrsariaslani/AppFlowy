@@ -8,6 +8,7 @@ import { ReactComponent as EditIcon } from '@/assets/icons/edit.svg';
 import AddNote from '@/components/quick-note/AddNote';
 import DeleteNoteModal from '@/components/quick-note/DeleteNoteModal';
 import { getSummary, getTitle, getUpdateTime } from '@/components/quick-note/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 function NoteList({
   list,
@@ -23,6 +24,7 @@ function NoteList({
   onScroll: (e: React.UIEvent<HTMLDivElement>) => void;
 }) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const renderTitle = useCallback(
     (note: QuickNote) => {
       return getTitle(note).trim() || t('menuAppHeader.defaultNewPageName');
@@ -62,7 +64,7 @@ function NoteList({
                     >
                       <div className={'w-full truncate font-medium'}>{renderTitle(note)}</div>
                       <div className={'flex w-full gap-2 font-normal'}>
-                        <span className={'text-text-primary'}>{getUpdateTime(note)}</span>
+                        <span className={'text-text-primary'}>{getUpdateTime(note, appLocale)}</span>
                         <span className={'flex-1 truncate text-text-secondary'}>
                           {getSummary(note) || t('quickNote.noAdditionalText')}
                         </span>

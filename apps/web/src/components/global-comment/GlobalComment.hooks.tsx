@@ -11,6 +11,8 @@ import { useCurrentUserWorkspaceAvatar } from '@/components/app/useWorkspaceMemb
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { stringAvatar } from '@/utils/color';
 import { isFlagEmoji } from '@/utils/emoji';
+import { useAppLocale } from '@/i18n/useAppLocale';
+import { formatDateForLocale } from '@/utils/time';
 
 type GlobalCommentContextType = {
   reload: () => Promise<void>;
@@ -229,6 +231,7 @@ export function getAvatar(comment: GlobalComment) {
 
 export function useCommentRender(comment: GlobalComment) {
   const { t } = useTranslation();
+  const appLocale = useAppLocale();
   const avatar = useMemo(() => {
     return getAvatar(comment);
   }, [comment]);
@@ -236,8 +239,8 @@ export function useCommentRender(comment: GlobalComment) {
   const timeFormat = useMemo(() => {
     const time = dayjs(comment.lastUpdatedAt);
 
-    return time.format('YYYY-MM-DD HH:mm:ss');
-  }, [comment.lastUpdatedAt]);
+    return formatDateForLocale(time.toDate(), 'YYYY-MM-DD HH:mm:ss', appLocale);
+  }, [appLocale, comment.lastUpdatedAt]);
 
   const time = useMemo(() => {
     if (!comment.lastUpdatedAt) return '';

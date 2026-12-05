@@ -13,7 +13,7 @@ import { ReactComponent as ReminderClockIcon } from '@/assets/icons/reminder_clo
 import { useToView } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { getDateFormat, getTimeFormat, renderDate } from '@/utils/time';
+import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 import { buildSecondary, formatTimestamp, humanizeType, pickText } from './helpers';
 import { Notification, NotificationTabType } from './types';
@@ -126,11 +126,11 @@ function ReminderContent({ notification }: { notification: Notification }) {
 
     const dateFormat = (currentUser?.metadata?.[MetadataKey.DateFormat] as DateFormat) ?? DateFormat.Local;
     const dateFmt = getDateFormat(dateFormat);
-    const dateStr = renderDate(String(scheduledAt), dateFmt, true);
+    const dateStr = renderDateInAppLocale(String(scheduledAt), dateFmt, true);
 
     if (includeTime) {
       const timeFmt = getTimeFormat();
-      const timeStr = renderDate(String(scheduledAt), timeFmt, true);
+      const timeStr = renderDateInAppLocale(String(scheduledAt), timeFmt, true);
 
       return `@${dateStr} ${timeStr}`;
     }

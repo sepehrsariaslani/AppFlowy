@@ -1,0 +1,206 @@
+name: Web Native Parity CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/src/application/database-yjs/relation/**'
+      - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/sort.ts'
+      - 'apps/web/src/application/database-yjs/filter.ts'
+      - 'apps/web/src/components/database/components/cell/rollup/**'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
+      - 'apps/web/src/components/database/components/cell/relation/**'
+      - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
+      - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
+      - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
+      - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/components/database/feed/FeedCard.tsx'
+      - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
+      - 'apps/web/src/components/database/feed/FeedMediaThumbnails.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCardProperties.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/Feed.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
+      - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
+      - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
+      - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
+      - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/CustomToolbar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/calendarNavigation.ts'
+      - 'apps/web/src/components/database/fullcalendar/utils/dayCellContent.tsx'
+      - 'apps/web/src/components/ui/jalali-calendar.ts'
+      - 'apps/web/src/components/ui/__tests__/jalali-calendar.test.ts'
+      - 'apps/web/src/components/database/timeline/TimelineBar.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineRow.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineNativeConflicts.tsx'
+      - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/scale/geometry.ts'
+      - 'apps/web/src/components/database/timeline/scale/presets.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/geometry.test.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-row/**'
+      - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
+      - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
+      - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
+      - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
+      - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
+      - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/native-subgroups.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-subgroups.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
+      - 'apps/web/src/application/database-yjs/template/**'
+      - 'apps/web/src/components/database/components/template/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - '.github/workflows/web_native_parity_ci.yaml'
+  pull_request:
+    paths:
+      - 'apps/web/src/application/database-yjs/relation/**'
+      - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/sort.ts'
+      - 'apps/web/src/application/database-yjs/filter.ts'
+      - 'apps/web/src/components/database/components/cell/rollup/**'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
+      - 'apps/web/src/components/database/components/cell/relation/**'
+      - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
+      - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
+      - 'apps/web/src/components/database/grid/**'
+      - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
+      - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/components/database/feed/FeedCard.tsx'
+      - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
+      - 'apps/web/src/components/database/feed/FeedMediaThumbnails.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCardProperties.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/Feed.test.tsx'
+      - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
+      - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
+      - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
+      - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
+      - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/CustomToolbar.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx'
+      - 'apps/web/src/components/database/fullcalendar/calendarNavigation.ts'
+      - 'apps/web/src/components/database/fullcalendar/utils/dayCellContent.tsx'
+      - 'apps/web/src/components/ui/jalali-calendar.ts'
+      - 'apps/web/src/components/ui/__tests__/jalali-calendar.test.ts'
+      - 'apps/web/src/components/database/timeline/TimelineBar.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineRow.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineArrows.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineNativeConflicts.tsx'
+      - 'apps/web/src/components/database/timeline/scale/dependencies.ts'
+      - 'apps/web/src/components/database/timeline/scale/geometry.ts'
+      - 'apps/web/src/components/database/timeline/scale/presets.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/geometry.test.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-row/**'
+      - 'apps/web/src/components/database/components/grid/grid-cell/GridRowCell.tsx'
+      - 'apps/web/src/components/database/components/grid/grid-cell/**/GridSubItemLeading*'
+      - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
+      - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
+      - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
+      - 'apps/web/src/components/database/components/database-row/DatabaseRowDependencies.tsx'
+      - 'apps/web/src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx'
+      - 'apps/web/src/application/database-yjs/native-sprint-plan.ts'
+      - 'apps/web/src/application/database-yjs/native-subgroups.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-subgroups.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/native-sprint-plan.test.ts'
+      - 'apps/web/src/application/database-yjs/template/**'
+      - 'apps/web/src/components/database/components/template/**'
+      - 'apps/web/package.json'
+      - 'apps/web/pnpm-lock.yaml'
+      - '.github/workflows/web_native_parity_ci.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-native-parity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relation-rollup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Resolve locked web dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check Relation, Rollup, native sub-items and filter structure
+        run: >-
+          pnpm exec jest --runInBand --no-coverage
+          src/application/database-yjs/__tests__/relation-count-membership.test.ts
+          src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
+          src/components/database/components/cell/rollup/RollupCell.test.tsx
+          src/application/database-yjs/__tests__/native-sub-items.test.ts
+          src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
+          src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
+          src/components/database/components/grid/grid-cell/__tests__/GridSubItemLeading.test.tsx
+          src/application/database-yjs/__tests__/advanced-filter-move.test.ts
+          src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
+          src/application/database-yjs/__tests__/native-task-dependencies.test.ts
+          src/application/database-yjs/__tests__/native-sprint-plan.test.ts
+          src/application/database-yjs/__tests__/native-subgroups.test.ts
+          src/components/database/grid/__tests__/GridSprintOverview.test.tsx
+          src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
+          src/components/database/timeline/__tests__/geometry.test.ts
+          src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/list/__tests__/List.test.tsx
+          src/components/database/feed/__tests__/Feed.test.tsx
+          src/components/database/feed/__tests__/FeedCardProperties.test.tsx
+          src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx
+          src/components/database/feed/__tests__/FeedCard.test.tsx
+          src/components/database/fullcalendar/__tests__/CustomToolbar.test.tsx
+          src/components/database/fullcalendar/__tests__/calendar-custom-ranges.test.tsx
+          src/components/ui/__tests__/jalali-calendar.test.ts
+          src/components/database/components/database-row/__tests__/DatabaseRowDependencies.test.tsx
+          src/application/database-yjs/template/__tests__/cell.test.ts
+          src/application/database-yjs/template/__tests__/portable-package.test.ts
+          src/application/database-yjs/template/__tests__/portable-markdown.test.ts
+          src/components/database/components/template/__tests__/DatabaseTemplateButton.test.tsx
