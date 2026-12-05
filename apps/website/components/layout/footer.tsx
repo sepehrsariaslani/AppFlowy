@@ -33,7 +33,7 @@ function Footer() {
   };
 
   return (
-    <div lang='fa' dir='rtl' className='appflowy-footer w-full overflow-hidden bg-white px-4 pb-4 sm:px-6 sm:pb-6'>
+    <footer lang='fa' dir='rtl' className='appflowy-footer w-full overflow-hidden bg-white px-4 pb-4 sm:px-6 sm:pb-6'>
       <div className='w-full rounded-[16px] bg-black p-10 pt-15 max-xl:px-[28px] max-lg:px-5 max-lg:pt-5 sm:rounded-[20px]'>
         <div className='flex items-start justify-between gap-[72px] max-xl:gap-[48px] max-lg:flex-col max-lg:gap-[40px]'>
           <div className={'logo shrink-0'}>
@@ -78,7 +78,7 @@ function Footer() {
           </div>
         </div>
       </div>
-    </div>
+    </footer>
   );
 }
 

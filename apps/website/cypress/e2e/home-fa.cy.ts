@@ -363,6 +363,23 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('skips repeated navigation to the main landmark on home and plans', () => {
+    for (const page of ['/', '/plans']) {
+      cy.viewport(390, 844);
+      cy.visit(page);
+      cy.get('.appflowy-app').find('a[href], button:not([disabled])').first()
+        .should('have.attr', 'href', '#hambaft-main-content')
+        .and('contain.text', 'رفتن به محتوای اصلی');
+      cy.get('.hambaft-skip-link').focus().should(($link) => {
+        expect($link[0].getBoundingClientRect().width).to.be.greaterThan(50);
+      }).click();
+      cy.location('hash').should('eq', '#hambaft-main-content');
+      cy.focused().should('have.attr', 'id', 'hambaft-main-content');
+      cy.get('main').should('have.length', 1);
+      cy.get('footer.appflowy-footer').should('have.length', 1);
+    }
+  });
+
   it('serves independent robots and sitemap without upstream URLs', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
     cy.request('/sitemap.xml').then(({ status, body }) => {

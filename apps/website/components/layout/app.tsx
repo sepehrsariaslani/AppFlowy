@@ -73,9 +73,12 @@ export default function App({
                     </div>
                   ) : (
                     <div className={`appflowy-app ${isPricingPage ? 'pricing-page-layout' : ''}`}>
+                      <a href='#hambaft-main-content' lang='fa' dir='rtl' className='hambaft-skip-link'>
+                        رفتن به محتوای اصلی
+                      </a>
                       <Header />
 
-                      <main>{children}</main>
+                      <main id='hambaft-main-content' tabIndex={-1} className='scroll-mt-24'>{children}</main>
                       {!isPricingPage && <Footer />}
                       {GA_MEASUREMENT_ID && process.env.NODE_ENV === 'production' && (
                         <>

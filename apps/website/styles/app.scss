@@ -6,6 +6,17 @@ body {
   @apply flex w-full flex-col overflow-hidden;
 }
 
+.hambaft-skip-link {
+  @apply sr-only;
+
+  &:focus {
+    @apply not-sr-only top-2 z-[1100] rounded-lg bg-night-blue px-4 py-3 text-sm font-semibold text-white outline outline-2 outline-offset-2 outline-night-blue;
+    position: fixed;
+    inset-inline-start: 0.5rem;
+    max-inline-size: calc(100vw - 1rem);
+  }
+}
+
 .appflowy-overlay {
   @apply fixed left-0 top-0 z-[1000] h-full w-full;
   @apply pointer-events-none;
