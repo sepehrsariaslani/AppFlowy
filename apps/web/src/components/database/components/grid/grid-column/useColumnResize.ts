@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useDatabaseContext } from '@/application/database-yjs';
 import { useResizeColumnWidthDispatch } from '@/application/database-yjs/dispatch';
@@ -6,105 +6,115 @@ import { RenderColumn } from '@/components/database/components/grid/grid-column'
 
 const MIN_COLUMN_WIDTH = 50;
 
-export function useColumnResize (
-  columns: RenderColumn[],
-) {
+type ResizeDrag = {
+  fieldId: string;
+  initialWidth: number;
+  currentDelta: number;
+  direction: 1 | -1;
+  header: HTMLElement | null;
+  originalWidth: string;
+  previewWidth: string | null;
+  previousCursor: string;
+  hadResizeClass: boolean;
+  removeListeners: () => void;
+};
+
+export function useColumnResize(columns: RenderColumn[]) {
   const [isResizing, setIsResizing] = useState(false);
-  const {
-    readOnly,
-  } = useDatabaseContext();
+  const { readOnly } = useDatabaseContext();
   const resizeColumn = useResizeColumnWidthDispatch();
-  const dragStateRef = useRef<{
-    fieldId: string;
-    initialWidth: number;
-    currentDelta: number;
-    direction: 1 | -1;
-    element: HTMLElement | null;
-  } | null>(null);
+  const dragStateRef = useRef<ResizeDrag | null>(null);
+  const readOnlyRef = useRef(readOnly);
+  const resizeColumnRef = useRef(resizeColumn);
 
-  const handleResizeMove = useCallback((e: MouseEvent) => {
-    const dragState = dragStateRef.current;
+  readOnlyRef.current = readOnly;
+  resizeColumnRef.current = resizeColumn;
 
-    if (!dragState) return;
+  const finishResize = useCallback((commit: boolean, updateState = true) => {
+    const drag = dragStateRef.current;
 
-    const { movementX } = e;
+    if (!drag) return;
+    dragStateRef.current = null;
+    drag.removeListeners();
+    document.body.style.cursor = drag.previousCursor;
+    if (!drag.hadResizeClass) document.body.classList.remove('resize-active');
+    drag.header?.classList.remove('resizing');
 
-    dragState.currentDelta += movementX * dragState.direction;
+    const canCommit = commit && !readOnlyRef.current;
 
-    const newWidth = Math.max(MIN_COLUMN_WIDTH, dragState.initialWidth + dragState.currentDelta);
-
-    const headerCell = dragState.element?.closest('[data-column-id]');
-
-    if (!headerCell) return;
-
-    (headerCell as HTMLElement).style.width = `${newWidth}px`;
-
-  }, []);
-
-  const handleResizeEnd = useCallback(() => {
-    const dragState = dragStateRef.current;
-
-    if (!dragState) return;
-
-    const finalWidth = Math.max(MIN_COLUMN_WIDTH, dragState.initialWidth + dragState.currentDelta);
-
-    resizeColumn(dragState.fieldId, finalWidth);
-    setIsResizing(false);
-
-    document.removeEventListener('mousemove', handleResizeMove);
-    document.removeEventListener('mouseup', handleResizeEnd);
-
-    document.body.style.cursor = '';
-    document.body.classList.remove('resize-active');
-
-    const headerCell = dragState.element?.closest('[data-column-id]');
-
-    if (headerCell) {
-      headerCell.classList.remove('resizing');
+    // Do not overwrite a width that another update has since placed on the cell.
+    if (!canCommit && drag.header && drag.previewWidth === drag.header.style.width) {
+      drag.header.style.width = drag.originalWidth;
     }
 
-    dragStateRef.current = null;
-  }, [handleResizeMove, resizeColumn]);
+    if (updateState) setIsResizing(false);
+
+    if (canCommit) {
+      resizeColumnRef.current(drag.fieldId, Math.max(MIN_COLUMN_WIDTH, drag.initialWidth + drag.currentDelta));
+    }
+  }, []);
+
+  // An access change or a removed grid must not leave the document in resize
+  // mode or write a stale width after editing becomes unavailable.
+  useEffect(() => {
+    if (readOnly) finishResize(false);
+  }, [readOnly, finishResize]);
+  useEffect(() => () => finishResize(false, false), [finishResize]);
 
   const handleResizeStart = useCallback((fieldId: string, element: HTMLElement) => {
-    if (readOnly) return;
+    if (readOnly || dragStateRef.current) return;
     const column = columns.find(col => col.fieldId === fieldId);
 
     if (!column) return;
+    const header = element.closest<HTMLElement>('[data-column-id]');
+    const onMove = (event: MouseEvent) => {
+      const drag = dragStateRef.current;
+
+      if (!drag) return;
+      drag.currentDelta += event.movementX * drag.direction;
+      if (drag.header) {
+        drag.previewWidth = `${Math.max(MIN_COLUMN_WIDTH, drag.initialWidth + drag.currentDelta)}px`;
+        drag.header.style.width = drag.previewWidth;
+      }
+    };
+
+    const onUp = () => finishResize(true);
+    const onBlur = () => finishResize(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') finishResize(false);
+    };
 
     dragStateRef.current = {
       fieldId,
       initialWidth: column.width,
       currentDelta: 0,
-      // A column grows towards the logical end of its own grid, including
-      // embedded LTR grids inside an RTL application. Keep the edge fixed
-      // for this gesture even if a locale change happens mid-drag.
       direction: window.getComputedStyle(element).direction === 'rtl' ? -1 : 1,
-      element,
+      header,
+      originalWidth: header?.style.width ?? '',
+      previewWidth: null,
+      previousCursor: document.body.style.cursor,
+      hadResizeClass: document.body.classList.contains('resize-active'),
+      removeListeners: () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('blur', onBlur);
+      },
     };
-
     setIsResizing(true);
-
-    document.addEventListener('mousemove', handleResizeMove);
-    document.addEventListener('mouseup', handleResizeEnd);
-
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('blur', onBlur);
     document.body.style.cursor = 'col-resize';
     document.body.classList.add('resize-active');
-
-    const headerCell = element.closest('[data-column-id]');
-
-    if (headerCell) {
-      headerCell.classList.add('resizing');
-    }
-  }, [columns, readOnly, handleResizeMove, handleResizeEnd]);
+    header?.classList.add('resizing');
+  }, [columns, readOnly, finishResize]);
 
   return {
     columns,
     isResizing,
     handleResizeStart,
-    getColumnById: useCallback(
-      (id: string) => columns.find(col => col.fieldId === id),
-      [columns],
-    ),
+    getColumnById: useCallback((id: string) => columns.find(col => col.fieldId === id), [columns]),
   };
 }

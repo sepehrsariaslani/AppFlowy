@@ -46,7 +46,7 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   const { dataSource, embeddedHeight, isDocumentBlock, paddingEnd } = useDatabaseContext();
   const isHistoryPreview = dataSource?.type === 'history';
 
-  const { parentRef, virtualizer, columnVirtualizer, getColumnWidth, scrollMarginTop, isReady, pinColumnHeader } =
+  const { parentRef, virtualizer, columnVirtualizer, getColumnWidth, scrollMarginTop, isReady, pinColumnHeader, isRtl } =
     useGridVirtualizer({
       data,
       columns,
@@ -124,23 +124,16 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   const handleScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
     const scrollLeft = e.currentTarget.scrollLeft;
 
-    stickyHeaderRef.current?.scroll({
-      left: scrollLeft,
-      behavior: 'auto',
-    });
-
-    bottomScrollbarRef.current?.scroll({
-      left: scrollLeft,
-      behavior: 'auto',
-    });
+    for (const element of [stickyHeaderRef.current, bottomScrollbarRef.current]) {
+      if (element && element.scrollLeft !== scrollLeft) element.scroll({ left: scrollLeft, behavior: 'auto' });
+    }
   }, []);
 
   const handleScrollLeft = useCallback(
     (scrollLeft: number) => {
-      parentRef.current?.scrollTo({
-        left: scrollLeft,
-        behavior: 'auto',
-      });
+      if (parentRef.current && parentRef.current.scrollLeft !== scrollLeft) {
+        parentRef.current.scrollTo({ left: scrollLeft, behavior: 'auto' });
+      }
     },
     [parentRef]
   );
@@ -197,13 +190,13 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
                   style={{
                     position: isPinnedHeader ? 'sticky' : 'absolute',
                     top: 0,
-                    left: isPinnedHeader ? undefined : 0,
+                    insetInlineStart: isPinnedHeader ? undefined : 0,
                     width: isPinnedHeader ? totalSize : undefined,
                     transform: isPinnedHeader
                       ? undefined
                       : `translateY(${row.start - virtualizer.options.scrollMargin}px)`,
                     display: 'flex',
-                    right: isPlaceholderRow ? 0 : undefined,
+                    insetInlineEnd: isPlaceholderRow ? 0 : undefined,
                     pointerEvents: isPlaceholderRow ? 'none' : undefined,
                     zIndex: isPinnedHeader ? 2 : rowData.type === RenderRowType.NewRow ? 1 : undefined,
                   }}
@@ -245,6 +238,7 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
           {!isDocumentBlock && (
             <DatabaseStickyTopOverlay>
               <GridStickyHeader
+                dir={isRtl ? 'rtl' : 'ltr'}
                 ref={stickyHeaderRef}
                 columns={columns}
                 rowData={STICKY_HEADER_ROW}
@@ -258,6 +252,8 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
 
           <DatabaseStickyBottomOverlay scrollElement={virtualizer.scrollElement}>
             <DatabaseStickyHorizontalScrollbar
+              direction={isRtl ? 'rtl' : 'ltr'}
+              syncWithoutMouse
               onScrollLeft={handleScrollLeft}
               ref={bottomScrollbarRef}
               totalSize={totalSize}

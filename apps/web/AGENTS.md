@@ -25,6 +25,12 @@ This is a regression checklist and record of user expectations, not a claim that
 - Existing Codex sessions may still have the old `--autoConnect` MCP process loaded. Do not call its browser tools until it has been restarted with the isolated configuration. Do not enumerate personal browser tabs to verify isolation.
 - These preferences apply across projects, including when a skill suggests reusing an existing Chrome session. If isolation cannot be established, report the blocker instead of accessing the user's browser.
 
+## Wide database grids and RTL scrolling (2026-12-05)
+
+- A wide grid must virtualize against its own effective direction: Chromium reports negative horizontal offsets for RTL. Pin the absolute rows to the logical start and give portal-hosted sticky controls the grid direction, including when a grid overrides the document direction.
+- The grid's bottom scrollbar must relay trackpad, wheel, touch and keyboard scrolls without requiring a mouse-down. Keep the existing board behavior unless its separate geometry has been verified. Guard synchronization against redundant scroll writes.
+- Cancel column resizing on Escape, window blur, unmount or loss of edit access, clean up listeners/cursor, restore only the unchanged preview, and never persist after access is revoked. Test actual scroll windows with wide RTL and LTR grids and both embedded and page layouts; Cloud and authenticated QA are separate.
+
 ## OAuth signup restriction messages (2026-11-17)
 
 - GoTrue wraps signup-whitelist hook rejections in `access_denied` with an empty `error_code`. Resolve the exact reviewed whitelist diagnostic through the shared error catalog; do not display a generic `Error -1` or infer whitelist rejection from every OAuth denial.

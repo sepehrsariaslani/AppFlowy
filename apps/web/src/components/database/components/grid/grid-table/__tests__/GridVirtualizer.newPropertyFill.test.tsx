@@ -506,3 +506,59 @@ test('a column being resized keeps its live width while the grid resizes; the fi
     data.destroy();
   }
 });
+
+test('a wide RTL grid renders the columns reached by a negative horizontal scroll', async () => {
+  gridWidth = 480;
+  const data = fixture({ columnCount: 40 });
+  const rendered = render(
+    <Providers context={data.context} grouping={data.grouping}>
+      <GridVirtualizer columns={data.columns} />
+    </Providers>
+  );
+
+  try {
+    await act(() => jest.runOnlyPendingTimers());
+    const scroller = gridScroller();
+
+    // jsdom does not inherit the direction from the dir attribute as a browser does.
+    await act(async () => {
+      scroller.style.direction = 'rtl';
+      scroller.dir = 'rtl';
+    });
+    expect(screen.getByText('field-0 row-1')).toBeInTheDocument();
+    act(() => {
+      scroller.scrollLeft = -3000;
+      fireEvent.scroll(scroller);
+    });
+    await waitFor(() => expect(screen.getByText('field-30 row-1')).toBeInTheDocument());
+    expect(screen.queryByText('field-0 row-1')).not.toBeInTheDocument();
+    expect(scroller.querySelector<HTMLElement>('[data-row-key]')?.style.insetInlineStart).toBe('0');
+  } finally {
+    rendered.unmount();
+    data.destroy();
+  }
+});
+
+test('the bottom scrollbar moves the grid without requiring a mouse drag', async () => {
+  gridWidth = 480;
+  const data = fixture({ columnCount: 20 });
+  const rendered = render(
+    <Providers context={data.context} grouping={data.grouping}>
+      <GridVirtualizer columns={data.columns} />
+    </Providers>
+  );
+
+  try {
+    await act(() => jest.runOnlyPendingTimers());
+    const scrollbar = document.querySelector<HTMLElement>('.grid-sticky-overlay .appflowy-visible-scrollbar')!;
+
+    act(() => {
+      scrollbar.scrollLeft = 700;
+      fireEvent.scroll(scrollbar);
+    });
+    expect(gridScroller().scrollLeft).toBe(700);
+  } finally {
+    rendered.unmount();
+    data.destroy();
+  }
+});

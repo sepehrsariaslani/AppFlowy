@@ -11,6 +11,7 @@ import {
   useGridOptions,
 } from '@/components/database/grid/useGridContext';
 import { getScrollParent } from '@/components/global-comment/utils';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { getPlatform } from '@/utils/platform';
 
 const MIN_HEIGHT = 36;
@@ -35,6 +36,24 @@ export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[];
     columnOverscan = DEFAULT_GRID_COLUMN_OVERSCAN,
   } = useGridOptions();
   const parentRef = useRef<HTMLDivElement | null>(null);
+  const locale = useAppLocale();
+  const [isRtl, setIsRtl] = useState(false);
+
+  // The actual grid can override the application's direction (for example in
+  // an embedded view). TanStack needs the browser's negative RTL scrollLeft.
+  useLayoutEffect(() => {
+    const element = parentRef.current;
+
+    if (!element) return;
+    const updateDirection = () => setIsRtl(window.getComputedStyle(element).direction === 'rtl');
+
+    updateDirection();
+    const observer = new MutationObserver(updateDirection);
+
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
+    observer.observe(element, { attributes: true, attributeFilter: ['dir'] });
+    return () => observer.disconnect();
+  }, [locale]);
   const parentOffsetRef = useRef<number | null>(null);
   const [parentOffset, setParentOffset] = useState(0);
   const rafIdRef = useRef<number>();
@@ -305,6 +324,7 @@ export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[];
   const getColumnKey = useCallback((index: number) => columns[index].fieldId || columns[index].type, [columns]);
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
+    isRtl,
     count: columns.length,
     getScrollElement: () => parentRef.current,
     estimateSize: getColumnWidth,
@@ -323,5 +343,6 @@ export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[];
     scrollMarginTop: parentOffset,
     isReady,
     pinColumnHeader,
+    isRtl,
   };
 }

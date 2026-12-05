@@ -2,6 +2,7 @@ import { act, fireEvent, render } from '@testing-library/react';
 
 import { ResizeHandle } from '../ResizeHandle';
 import { useColumnResize } from '../useColumnResize';
+
 import type { RenderColumn } from '../useRenderFields';
 
 const mockResize = jest.fn();
@@ -82,4 +83,52 @@ test('keeps the edge direction chosen at the start of the drag', () => {
   move(-25);
   fireEvent.mouseUp(document);
   expect(mockResize).toHaveBeenCalledWith('title', 125);
+});
+
+test.each(['blur', 'Escape'] as const)('cancels a resize on %s and restores the original width', (reason) => {
+  const { container } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+  const cell = container.querySelector<HTMLElement>('[data-column-id]')!;
+
+  cell.style.width = '100px';
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(-30);
+  expect(cell.style.width).toBe('130px');
+  if (reason === 'blur') fireEvent.blur(window);
+  else fireEvent.keyDown(document, { key: 'Escape' });
+  expect(cell.style.width).toBe('100px');
+  expect(document.body.classList.contains('resize-active')).toBe(false);
+  fireEvent.mouseUp(document);
+  expect(mockResize).not.toHaveBeenCalled();
+});
+
+test('removing the grid cancels the gesture and releases document listeners', () => {
+  const { container, unmount } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+
+  document.body.style.cursor = 'pointer';
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(-30);
+  unmount();
+  expect(document.body.style.cursor).toBe('pointer');
+  expect(document.body.classList.contains('resize-active')).toBe(false);
+  move(-50);
+  fireEvent.mouseUp(document);
+  expect(mockResize).not.toHaveBeenCalled();
+});
+
+test('losing edit access while dragging cancels instead of saving the width', () => {
+  const { container, rerender } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+  const cell = container.querySelector<HTMLElement>('[data-column-id]')!;
+
+  cell.style.width = '100px';
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(-30);
+  mockReadOnly = true;
+  rerender(<Fixture direction='rtl' />);
+  expect(cell.style.width).toBe('100px');
+  expect(document.body.classList.contains('resize-active')).toBe(false);
+  fireEvent.mouseUp(document);
+  expect(mockResize).not.toHaveBeenCalled();
 });
