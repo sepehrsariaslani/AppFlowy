@@ -6,6 +6,28 @@ import 'package:fixnum/fixnum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('date filter endpoint selector:', () {
+    test('uses the filter type for computed date properties', () {
+      final computedDateFilter = DateTimeFilter(
+        filterId: 'computed-date',
+        fieldId: 'formula-field',
+        fieldType: FieldType.DateTime,
+        condition: DateFilterConditionPB.DateStartsOn,
+        timestamp: DateTime(2026, 12, 3),
+      );
+      final createdTimeFilter = DateTimeFilter(
+        filterId: 'created-time',
+        fieldId: 'created-field',
+        fieldType: FieldType.CreatedTime,
+        condition: DateFilterConditionPB.DateStartsOn,
+        timestamp: DateTime(2026, 12, 3),
+      );
+
+      expect(computedDateFilter.supportsRangeEndpoints, isTrue);
+      expect(createdTimeFilter.supportsRangeEndpoints, isFalse);
+    });
+  });
+
   group('parsing filter entities:', () {
     FilterPB createFilterPB(
       FieldType fieldType,

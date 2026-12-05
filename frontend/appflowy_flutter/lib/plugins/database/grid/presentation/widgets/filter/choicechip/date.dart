@@ -101,7 +101,7 @@ class _DateFilterEditorState extends State<DateFilterEditor> {
       child: Row(
         children: [
           Expanded(
-            child: field.fieldType == FieldType.DateTime
+            child: filter.supportsRangeEndpoints
                 ? DateFilterIsStartList(
                     filter: filter,
                     popoverMutex: popoverMutex,

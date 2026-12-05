@@ -288,9 +288,12 @@ impl AppFlowyCollabBuilder {
     let object = object.clone();
     let collab_db = collab_db.clone();
     let device_id = self.workspace_integrate.device_id()?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let record_row_updates =
+      self.expects_cloud_plugin() && matches!(object.collab_type, CollabType::DatabaseRow);
     let collab = tokio::task::spawn_blocking(move || {
       let collab = CollabBuilder::new(object.uid, &object.object_id, data_source)
-        .with_device_id(device_id)
+        .with_device_id(device_id.clone())
         .build()?;
       let persistence_config = CollabPersistenceConfig::default();
       let db_plugin = RocksdbDiskPlugin::new_with_config(
@@ -298,9 +301,24 @@ impl AppFlowyCollabBuilder {
         object.workspace_id.clone(),
         object.object_id.to_string(),
         object.collab_type,
-        collab_db,
+        collab_db.clone(),
         persistence_config,
       );
+      #[cfg(not(target_arch = "wasm32"))]
+      if record_row_updates {
+        let pending_plugin = crate::pending_row_sync::PendingRowPersistencePlugin::new(
+          db_plugin,
+          collab_db,
+          object.uid,
+          Uuid::parse_str(&object.workspace_id)?,
+          Uuid::parse_str(&object.object_id)?,
+          device_id,
+        );
+        collab.add_plugin(Box::new(pending_plugin));
+      } else {
+        collab.add_plugin(Box::new(db_plugin));
+      }
+      #[cfg(target_arch = "wasm32")]
       collab.add_plugin(Box::new(db_plugin));
       Ok::<_, Error>(collab)
     })

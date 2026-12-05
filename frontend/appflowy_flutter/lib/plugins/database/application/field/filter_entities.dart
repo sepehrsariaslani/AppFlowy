@@ -559,6 +559,11 @@ final class DateTimeFilter extends DatabaseFilter {
   }
 
   final DateFilterConditionPB condition;
+
+  /// Formula dates use the DateTime filter type even though their backing
+  /// property is stored as RichText. The filter type, rather than the backing
+  /// field type, determines whether start/end conditions are available.
+  bool get supportsRangeEndpoints => fieldType == FieldType.DateTime;
   late final DateTime? timestamp;
   late final DateTime? start;
   late final DateTime? end;
