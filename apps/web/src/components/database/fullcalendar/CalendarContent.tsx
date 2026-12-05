@@ -93,6 +93,8 @@ interface CalendarContentData {
  * Props for CalendarContent component
  */
 interface CalendarContentProps {
+  initialDate?: Date;
+  onAnchorChange?: (date: Date) => void;
   onDataChange?: (data: CalendarContentData) => void;
   normalToolbarRef?: React.RefObject<HTMLDivElement>;
   onDragEnd?: () => void;
@@ -101,7 +103,7 @@ interface CalendarContentProps {
 /**
  * Inner calendar component that uses the popover context
  */
-export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: CalendarContentProps) {
+export function CalendarContent({ initialDate, onAnchorChange, onDataChange, normalToolbarRef, onDragEnd }: CalendarContentProps) {
   const appLocale = useAppLocale();
   const isPersianCalendar = usesPersianCalendar(appLocale);
   // State to track newly created events
@@ -380,9 +382,10 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
     (dateInfo: Parameters<typeof handleDatesSet>[0]) => {
       changeRange(JSON.stringify([dateInfo.view.type, dateInfo.startStr, dateInfo.endStr]));
       handleDatesSet(dateInfo, calendarApi);
+      if (onAnchorChange) onAnchorChange(dateInfo.view.calendar.getDate());
       updateDayMaxEventRows();
     },
-    [changeRange, handleDatesSet, calendarApi, updateDayMaxEventRows]
+    [changeRange, handleDatesSet, calendarApi, onAnchorChange, updateDayMaxEventRows]
   );
 
   // Memoized style object
@@ -551,6 +554,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
         >
           <FullCalendar
             initialView={calendarView}
+            initialDate={initialDate}
             views={calendarViews}
             viewDidMount={updateDayMaxEventRows}
             ref={calendarRef}

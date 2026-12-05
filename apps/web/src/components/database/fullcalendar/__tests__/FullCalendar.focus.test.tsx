@@ -4,9 +4,26 @@ import { useContext } from 'react';
 
 import { DatabaseContext } from '@/application/database-yjs/context';
 
+import { calendarAnchorKey, formatCalendarAnchor, parseCalendarAnchor } from '../calendarAnchor';
 import { Calendar } from '../FullCalendar';
 
-let mockViewport: { isDocumentBlock?: boolean; embeddedHeight?: number; variant?: string; activeViewId?: string; navigateToRow?: jest.Mock } = {};
+let mockViewport: {
+  isDocumentBlock?: boolean;
+  embeddedHeight?: number;
+  variant?: string;
+  activeViewId?: string;
+  workspaceId?: string;
+  dataSource?: { type: 'history' };
+  isDashboardWidget?: boolean;
+  navigateToRow?: jest.Mock;
+} = {};
+let mockAccount: string | undefined;
+
+jest.mock('@/components/main/app.hooks', () => ({
+  ...jest.requireActual('@/components/main/app.hooks'),
+  useAuthenticatedUserIdOptional: () => mockAccount,
+  useIsAuthenticatedOptional: () => Boolean(mockAccount),
+}));
 let mockNativeExtra: unknown = null;
 
 jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => mockViewport, useFieldsSelector: () => [] }));
@@ -19,11 +36,13 @@ jest.mock('../CalendarUnsupportedPage', () => ({ CalendarUnsupportedPage: () => 
 jest.mock('../StickyCalendarToolbar', () => ({ StickyCalendarToolbar: () => null }));
 jest.mock('../StickyWeekHeader', () => ({ StickyWeekHeader: () => null }));
 jest.mock('../CalendarContent', () => ({
-  CalendarContent: () => {
+  CalendarContent: ({ initialDate, onAnchorChange }: { initialDate?: Date; onAnchorChange?: (date: Date) => void }) => {
     const context = useContext(DatabaseContext);
 
     return (
       <div>
+        <output data-testid='restored-calendar-date'>{initialDate && formatCalendarAnchor(initialDate)}</output>
+        <button type='button' onClick={() => onAnchorChange?.(new Date(2028, 2, 20, 23))}>Browse another day</button>
         <button type='button' onClick={() => context?.navigateToRow?.('event-id')}>Open event page</button>
         <div data-testid='blank-calendar-cell'>Empty day</div>
         <input aria-label='Event title' />
@@ -47,7 +66,13 @@ jest.mock('../CalendarContent', () => ({
   },
 }));
 
-afterEach(() => { cleanup(); mockViewport = {}; mockNativeExtra = null; });
+afterEach(() => {
+  cleanup();
+  mockViewport = {};
+  mockNativeExtra = null;
+  mockAccount = undefined;
+  window.localStorage.clear();
+});
 
 it.each(['textbox', 'dialog'] as const)('focuses a calendar inside a containing %s without scrolling', (role) => {
   render(
@@ -122,4 +147,55 @@ it('uses the installed Calendar mode for event pages, but not for a published ca
   rerender(<Calendar />);
   fireEvent.click(screen.getByRole('button', { name: 'Open event page' }));
   expect(navigateToRow).toHaveBeenLastCalledWith('event-id');
+});
+
+it('restores a calendar’s own last civil date and never leaks it to another view or account', () => {
+  mockViewport = { workspaceId: 'ws', activeViewId: 'view-one' };
+  mockAccount = 'first-account';
+  const restored = () => screen.getByTestId('restored-calendar-date').textContent;
+  const browse = () => fireEvent.click(screen.getByRole('button', { name: 'Browse another day' }));
+  const { rerender, unmount } = render(<Calendar />);
+
+  expect(restored()).toBe('');
+  browse();
+  expect(window.localStorage.getItem(calendarAnchorKey('first-account', 'ws', 'view-one')!)).toBe('2028-03-20');
+
+  mockViewport = { ...mockViewport, activeViewId: 'view-two' };
+  rerender(<Calendar />);
+  expect(restored()).toBe('');
+
+  mockViewport = { ...mockViewport, activeViewId: 'view-one' };
+  mockAccount = 'second-account';
+  rerender(<Calendar />);
+  expect(restored()).toBe('');
+
+  mockAccount = 'first-account';
+  rerender(<Calendar />);
+  expect(restored()).toBe('2028-03-20');
+  unmount();
+  render(<Calendar />);
+  expect(restored()).toBe('2028-03-20');
+});
+
+it.each([{ variant: 'publish' }, { dataSource: { type: 'history' as const } }, { isDocumentBlock: true }, { isDashboardWidget: true }])(
+  'does not read or write a calendar date in non-standalone or historical context %j',
+  (mode) => {
+    mockAccount = 'owner';
+    mockViewport = { workspaceId: 'ws', activeViewId: 'private-view', ...mode };
+    const key = calendarAnchorKey('owner', 'ws', 'private-view')!;
+    window.localStorage.setItem(key, '2026-03-21');
+    render(<Calendar />);
+
+    expect(screen.getByTestId('restored-calendar-date').textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Browse another day' }));
+    expect(window.localStorage.getItem(key)).toBe('2026-03-21');
+  }
+);
+
+it('rejects invalid or ambiguous serialized dates without rolling over into another month', () => {
+  for (const invalid of ['2025-02-29', '2026-13-01', '2026-03-21T00:00:00Z', '1405-1-1']) {
+    expect(parseCalendarAnchor(invalid)).toBeUndefined();
+  }
+
+  expect(formatCalendarAnchor(parseCalendarAnchor('2028-02-29')!)).toBe('2028-02-29');
 });

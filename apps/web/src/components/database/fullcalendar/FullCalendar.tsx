@@ -6,11 +6,13 @@ import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/use
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { UIVariant } from '@/application/types';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
 import { Log } from '@/utils/log';
 import { getPlatform } from '@/utils/platform';
 
+import { calendarAnchorKey, readCalendarAnchor, rememberCalendarAnchor } from './calendarAnchor';
 import { CalendarContent } from './CalendarContent';
 import { CalendarEventPropertyProvider } from './event/CalendarEventPropertyPreview';
 import { CalendarUnsupportedPage } from './CalendarUnsupportedPage';
@@ -46,6 +48,21 @@ interface CalendarData {
  * Main Calendar component with separated toolbar and sticky header support
  */
 function Calendar() {
+  const accountId = useAuthenticatedUserIdOptional();
+  const authenticated = useIsAuthenticatedOptional();
+  const { activeViewId, workspaceId, variant, dataSource, isDocumentBlock, isDashboardWidget, templateEditingRowId } =
+    useDatabaseContext();
+  const canRemember = authenticated && variant !== UIVariant.Publish && dataSource?.type !== 'history' &&
+    !isDocumentBlock && !isDashboardWidget && !templateEditingRowId;
+  const anchorKey = canRemember ? calendarAnchorKey(accountId, workspaceId, activeViewId) : undefined;
+
+  // Switching accounts, spaces or views must not keep the previous FullCalendar instance.
+  return <CalendarSurface key={anchorKey ?? 'unremembered-calendar'} anchorKey={anchorKey} />;
+}
+
+function CalendarSurface({ anchorKey }: { anchorKey?: string }) {
+  const [initialDate] = useState(() => readCalendarAnchor(anchorKey));
+  const onAnchorChange = useCallback((date: Date) => rememberCalendarAnchor(anchorKey, date), [anchorKey]);
   const [calendarData, setCalendarData] = useState<CalendarData | null>(null);
   const normalToolbarRef = useRef<HTMLDivElement>(null);
 
@@ -173,6 +190,8 @@ function Calendar() {
       {/* Calendar content without toolbar */}
       <CalendarContent
         onDataChange={handleCalendarDataChange}
+        initialDate={initialDate}
+        onAnchorChange={anchorKey ? onAnchorChange : undefined}
         normalToolbarRef={normalToolbarRef}
         onDragEnd={handleDragEnd}
       />
