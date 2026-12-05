@@ -5,6 +5,7 @@ on:
     branches:
       - "main"
     paths:
+      - ".github/workflows/ios_ci.yaml"
       - ".github/workflows/mobile_ci.yaml"
       - "frontend/**"
       - "!frontend/appflowy_web_app/**"
@@ -13,6 +14,7 @@ on:
     branches:
       - "main"
     paths:
+      - ".github/workflows/ios_ci.yaml"
       - ".github/workflows/mobile_ci.yaml"
       - "frontend/**"
       - "!frontend/appflowy_web_app/**"
@@ -58,12 +60,19 @@ jobs:
         with:
           version: "0.37.15"
 
+      - name: Install and verify cargo-lipo
+        working-directory: frontend
+        run: |
+          # Keep the published lockfile: newer transitive backtrace releases need Rust >= 1.88.
+          cargo install cargo-lipo --version 3.3.1 --locked
+          cargo lipo --version
+        shell: bash
+
       - name: Install prerequisites
         working-directory: frontend
         run: |
           rustup target install aarch64-apple-ios-sim
           cargo install --force --locked duckscript_cli
-          cargo install cargo-lipo
           cargo make appflowy-flutter-deps-tools
         shell: bash
 
