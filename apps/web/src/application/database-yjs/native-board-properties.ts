@@ -2,6 +2,7 @@
 const NATIVE_CARD_SETTINGS_KEYS = {
   board: 'appflowy_board_view_settings',
   calendar: 'appflowy_calendar_view_settings',
+  gallery: 'appflowy_gallery_view_settings',
   timeline: 'appflowy_timeline_view_settings',
 } as const;
 

@@ -5,10 +5,11 @@ import { useTranslation } from 'react-i18next';
 
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import type { GalleryCardSize, YDoc } from '@/application/types';
+import { type GalleryCardSize, UIVariant, type YDoc } from '@/application/types';
 import { ReactComponent as GalleryIcon } from '@/assets/icons/gallery.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useLatest } from '@/components/_shared/hooks/useLatest';
@@ -175,9 +176,23 @@ export function Gallery() {
   }, [grouping.isGrouped, grouping.ready, matchingRows, visibleGroups]);
 
   usePublishRowOrders(navigationRows, true, { layout: 'gallery', query });
-  const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
-  const { extra, scope: subgroupScope } = useNativeViewExtra(grouping.isGrouped && dataSource?.type !== 'history');
-  const subgroup = readNativeSubgroupSettings(extra);
+  const { activeViewId, dataSource, isDocumentBlock, isDashboardWidget, onRendered,
+    paddingEnd, paddingStart, templateEditingRowId, variant } = useDatabaseContext();
+  const loadNativeSubgroups = grouping.isGrouped && dataSource?.type !== 'history';
+  const useNativeProperties = Boolean(activeViewId && rowOrders?.length) && dataSource?.type !== 'history' &&
+    !isDocumentBlock && !isDashboardWidget && !templateEditingRowId && variant !== UIVariant.Publish;
+  const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeProperties);
+  const cardFields = useMemo(() => {
+    const propertyIds = useNativeProperties ? readNativeCardPropertyIds(extra, 'gallery') : null;
+
+    // Search and navigation still use the full set of existing Gallery fields.
+    // Narrow the card display only and keep its established title fallback.
+    if (!propertyIds || !fields.length) return fields;
+    const primary = fields.find((field) => field.isPrimary) ?? fields[0];
+
+    return fields.filter((field) => field === primary || propertyIds.has(field.fieldId));
+  }, [extra, fields, useNativeProperties]);
+  const subgroup = loadNativeSubgroups ? readNativeSubgroupSettings(extra) : null;
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
   const subgroupModel = useMemo(() => {
@@ -362,7 +377,7 @@ export function Gallery() {
           cardSize={settings.cardSize}
           compactMode={compactMode}
           coverFieldId={settings.coverFieldId}
-          fields={fields}
+          fields={cardFields}
           fitImage={settings.fitImage}
           key={row.id}
           onDropRow={handleDropRow}
@@ -399,7 +414,7 @@ export function Gallery() {
             key={row.id}
             rowId={row.id}
             occurrenceId={sectionId ? JSON.stringify([group.id, sectionId, row.id]) : `${group.id}-${row.id}`}
-            fields={fields}
+            fields={cardFields}
             cardSize={settings.cardSize}
             compactMode={compactMode}
             cardPreview={settings.cardPreview}

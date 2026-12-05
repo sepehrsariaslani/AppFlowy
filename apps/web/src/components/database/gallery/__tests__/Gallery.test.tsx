@@ -13,7 +13,7 @@ import {
 import { FieldType } from '@/application/database-yjs/database.type';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import { GalleryCardPreview, GalleryCardSize, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { GalleryCardPreview, GalleryCardSize, UIVariant, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
 
@@ -386,6 +386,45 @@ describe('Gallery pagination lifecycle', () => {
       },
     });
   }
+
+  it('narrows only the native Gallery card fields and preserves search, grouping, and other surfaces', () => {
+    mockUseDatabaseGroupFieldIdSelector.mockReturnValue('status');
+    mockUseFieldsSelector.mockReturnValue([
+      { fieldId: 'title', isPrimary: true, visibility: 0 },
+      { fieldId: 'owner', visibility: 0 },
+      { fieldId: 'priority', visibility: 1 },
+      { fieldId: 'hidden', visibility: 2 },
+      { fieldId: 'status', visibility: 0 },
+    ] as ReturnType<typeof useFieldsSelector>);
+    const view = { activeViewId: 'gallery-view' } as ReturnType<typeof useDatabaseContext>;
+    const allowed = (ids: string[]) => ({
+      scope: 'gallery-view', extra: { appflowy_gallery_view_settings: { visible_property_ids: ids } },
+    });
+
+    mockUseDatabaseContext.mockReturnValue(view);
+    jest.mocked(useNativeViewExtra).mockReturnValue(allowed(['owner', 'hidden', 'status']));
+    const { rerender } = render(<Gallery />);
+
+    expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(true);
+    expect(screen.getByTestId('mock-gallery-card-row-0').dataset.fieldIds).toBe('title,owner');
+    expect(mockUseFeedSearch).toHaveBeenLastCalledWith(expect.objectContaining({
+      fields: expect.arrayContaining([expect.objectContaining({ fieldId: 'priority' })]),
+    }));
+
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 2) }]);
+    jest.mocked(useNativeViewExtra).mockReturnValue(allowed([]));
+    rerender(<Gallery />);
+    expect(screen.getByTestId('mock-gallery-card-task-0').dataset.fieldIds).toBe('title');
+
+    mockUseDatabaseContext.mockReturnValue({ ...view, variant: UIVariant.Publish });
+    rerender(<Gallery />);
+    expect(screen.getByTestId('mock-gallery-card-task-0').dataset.fieldIds).toBe('title,owner,priority');
+
+    mockUseDatabaseContext.mockReturnValue({ ...view, dataSource: { type: 'history', id: 'snapshot' } });
+    rerender(<Gallery />);
+    expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId('mock-gallery-card-task-0').dataset.fieldIds).toBe('title,owner,priority');
+  });
 
   it('updates subgroups from the live row doc and does not carry values across views', async () => {
     const fieldDoc = new Y.Doc();
