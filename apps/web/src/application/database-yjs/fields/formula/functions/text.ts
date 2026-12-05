@@ -1,10 +1,29 @@
 import { RE2JS } from 're2js';
 
+import { normalizeNumericInput } from '@/utils/persian-number';
+
 import { asList, asNumber, asText, asTextValueWithBudget } from '../coerce';
 import { FormulaError, SourcePosition } from '../errors';
 import { EvalContext, FormulaFunctionSpec, FormulaParam } from '../registry';
 import { joinText, repeatText, styleText, textWork, unstyleText } from '../styled-text';
 import { bool, EMPTY, FormulaValue, list, listOf, num, text } from '../values';
+
+// Localized and grouped values must be valid decimals before removing separators.
+const GROUPED_OR_LOCALIZED_DECIMAL = /^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+function parseNumericText(source: string): FormulaValue {
+  const cleaned = source.trim();
+  const normalized = normalizeNumericInput(cleaned.replace(/٬/g, ','));
+
+  if (!normalized || ((normalized !== cleaned || normalized.includes(',')) && !GROUPED_OR_LOCALIZED_DECIMAL.test(normalized))) {
+    return EMPTY;
+  }
+
+  // Keep the existing behavior for ungrouped ASCII strings.
+  const value = Number(normalized.replace(/,/g, ''));
+
+  return Number.isFinite(value) ? num(value) : EMPTY;
+}
 
 // style() and unstyle(): the text, then any number of Notion style names.
 const STYLE_PARAMS: FormulaParam[] = [
@@ -365,11 +384,12 @@ export const textFunctions: FormulaFunctionSpec[] = [
     description: 'Parses a number from text. Dates become their timestamp in milliseconds; true becomes 1.',
     examples: [
       { expression: 'toNumber("42")', result: '42' },
+      { expression: 'toNumber("۱٬۲۵۰٫۵")', result: '1250.5' },
       { expression: 'toNumber(true)', result: '1' },
     ],
     params: [{ name: 'value', type: 'any' }],
     returnType: 'number',
-    impl: ([value]) => {
+    impl: ([value], position, ctx) => {
       switch (value.type) {
         case 'number':
           return value;
@@ -377,12 +397,9 @@ export const textFunctions: FormulaFunctionSpec[] = [
           return num(value.value ? 1 : 0);
         case 'date':
           return num(value.value.start);
-        case 'text': {
-          const cleaned = value.value.replace(/,/g, '').trim();
-          const parsed = Number(cleaned);
-
-          return cleaned === '' || !Number.isFinite(parsed) ? EMPTY : num(parsed);
-        }
+        case 'text':
+          ctx.consumeWork(value.value.length, position);
+          return parseNumericText(value.value);
 
         default:
           return EMPTY;

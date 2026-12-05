@@ -8,6 +8,7 @@ import { bool, date, EMPTY, FormulaType, FormulaValue, list, num, text, typeToSt
 
 const props: Record<string, { type: FormulaType; value: FormulaValue }> = {
   Price: { type: 'number', value: num(12.5) },
+  ImportedBudget: { type: 'text', value: text('۱٬۲۵۰٫۵') },
   Qty: { type: 'number', value: num(4) },
   EmptyNumber: { type: 'number', value: EMPTY },
   Name: { type: 'text', value: text('Widget') },
@@ -324,6 +325,35 @@ describe('formula language: functions', () => {
     expect(run('toNumber(true)')).toEqual(num(1));
     expect(run('toNumber("abc")')).toEqual(EMPTY);
     expectError('test("a", "(")', /Invalid regular expression/);
+  });
+
+  it.each<[string, number]>([
+    ['۱٬۲۵۰٫۵', 1250.5],
+    ['  −١٢٣٫٤٥  ', -123.45],
+    ['۰', 0],
+    ['٫۵', 0.5],
+    ['+۱۲,۳۴۵٫۶e-1', 1234.56],
+    ['1,234,567.50', 1234567.5],
+    ['0x20', 32],
+  ])('converts imported number text %j to an actual number', (source, expected) => {
+    expect(run(`toNumber(${JSON.stringify(source)})`)).toEqual(num(expected));
+  });
+
+  it.each(['', '۱٬۲', '12,34', ',123', '1,,234', '۱٫۲٫۳', '۱۲ ریال', '۲e999', '۰x۲۰'])(
+    'does not invent a number for invalid input %j',
+    (source) => expect(run(`toNumber(${JSON.stringify(source)})`)).toEqual(EMPTY)
+  );
+
+  it('uses a Persian text property in project and budget arithmetic without changing its text', () => {
+    expect(run('prop("ImportedBudget").toNumber() * prop("Qty")')).toEqual(num(5002));
+    expect(run('prop("ImportedBudget")')).toEqual(text('۱٬۲۵۰٫۵'));
+    expect(run('toNumber(prop("Due"))')).toEqual(num(dayjs('2024-03-10T00:00:00').valueOf()));
+    expect(run('toNumber(false)')).toEqual(num(0));
+  });
+
+  it('charges large number text to the existing formula work budget', () => {
+    const ast = parseFormula('toNumber(prop("Large"))');
+    expect(() => evaluateFormula(ast, { getProp: () => text('۱'.repeat(100_000)) })).toThrow(/work limit/);
   });
 
   it.each<[string, number]>([
