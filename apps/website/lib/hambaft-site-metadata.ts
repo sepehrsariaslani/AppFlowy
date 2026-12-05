@@ -28,7 +28,7 @@ export const isMarketingPreview =
   process.env.VERCEL_ENV === 'preview' ||
   process.env.NODE_ENV !== 'production';
 
-type HambaftPath = '/' | '/plans';
+type HambaftPath = '/' | '/plans' | '/download';
 
 function hambaftCanonical(path: HambaftPath): string | undefined {
   return hambaftSiteOrigin ? new URL(path, hambaftSiteOrigin).href : undefined;

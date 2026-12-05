@@ -42,7 +42,7 @@ function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boo
         className='no-underline text-sm hover:text-[#6931E2]'
         onClick={() => onClick(EventName.homePageMorePlatformsLink)}
         href={'/download#across'}
-      >{persian ? 'نسخه‌های دیگر' : 'More platforms'}</Link>
+      >{persian ? 'نسخه‌های هم‌بافت' : 'More platforms'}</Link>
     </div>
   );
 }

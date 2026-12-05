@@ -43,6 +43,14 @@ remain `noindex` even with a configured address.
 The legacy publishing sitemap is not part of this metadata change; don't
 submit it as a Hambaft sitemap. Legacy pages keep their individual metadata.
 
+### Hambaft downloads
+
+The Persian `/download` page lists platform availability without offering
+unverified binaries. It uses only the configured Hambaft workspace address for
+browser entry. The separate link to AppFlowy explicitly opens AppFlowy’s official
+download page, not a Hambaft installer. Keep established platform fragment
+links so header, footer and shared help links remain usable.
+
 ### Hambaft plans and upstream Cloud pricing
 
 Hambaft’s Persian `/plans` page does not announce prices or enable checkout. It is

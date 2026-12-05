@@ -17,7 +17,7 @@ describe('Persian Hambaft home introduction', () => {
           .should('have.attr', 'href', workspaceHref);
         cy.contains(workspaceLabel).should('be.visible');
         cy.contains('قالب‌های آماده').should('have.attr', 'href', '/templates');
-        cy.contains('نسخه‌های دیگر').should('have.attr', 'href', '/download#across');
+        cy.contains('نسخه‌های هم‌بافت').should('have.attr', 'href', '/download#across');
       });
       cy.title().should('contain', 'Hambaft');
     });
@@ -91,7 +91,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
-    for (const path of ['/', '/plans']) {
+    for (const path of ['/', '/plans', '/download']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -116,6 +116,31 @@ describe('Persian Hambaft home introduction', () => {
         cy.get('head link[rel="canonical"], head meta[property="og:url"]').should('not.exist');
       }
     }
+  });
+
+  it('separates the real web entry from unpublished installers on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/download');
+    cy.get('[data-testid="hambaft-download"]').should(($page) => {
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      if (configuredUrl) {
+        cy.get('[data-testid="hambaft-download-web"]').should('have.attr', 'href', workspaceHref);
+      } else {
+        cy.get('[data-testid="hambaft-download-web-unavailable"]').should('be.visible');
+        cy.get('[data-testid="hambaft-download-web"]').should('not.exist');
+      }
+      cy.contains('a', 'رفتن به نسخه‌های موبایل').click();
+      cy.location('hash').should('eq', '#ios-and-android');
+      for (const id of ['macOS', 'Windows', 'Linux', 'ios', 'android']) {
+        cy.get('#' + id).contains('لینک نصب هم‌بافت هنوز در این سایت منتشر نشده است.').should('exist');
+      }
+      cy.get('[download], [href*="github.com/AppFlowy-IO/AppFlowy/releases"]').should('not.exist');
+      cy.get('[data-testid="hambaft-download-upstream"]').contains('a', 'صفحهٔ رسمی دانلود AppFlowy')
+        .should('have.attr', 'href', 'https://appflowy.com/download');
+    });
   });
 
   it('uses a Persian sample and guide instead of upstream endorsements and claims', () => {
