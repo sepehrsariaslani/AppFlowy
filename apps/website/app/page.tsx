@@ -12,7 +12,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { PricingCalculator } from '@/components/product/pricing-calculator';
 import DevInfoSection from '@/components/product/dev-info-section';
-import ShowcaseSection from '@/components/product/showcase-section';
+import HambaftCapabilities from '@/components/product/hambaft-capabilities';
 import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
 
 const title = 'هم‌بافت | Hambaft';
@@ -54,7 +54,7 @@ export default function Page() {
       <div className={'w-full bg-white pb-16 pt-24 max-md:py-5 max-md:pt-[60px]'}>
         <ScrollIcons />
       </div>
-      <ShowcaseSection />
+      <HambaftCapabilities />
       <DevInfoSection />
       <PlatformSection />
       <PricingCalculator />

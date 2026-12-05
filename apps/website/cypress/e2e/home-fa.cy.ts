@@ -38,4 +38,24 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'false');
     cy.get('#hambaft-mobile-menu').should('not.be.visible');
   });
+
+  it('explains verified product workflows in Persian and keeps the mobile examples usable', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('#hambaft-capabilities').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.get('article').should('have.length', 3);
+      cy.contains('دیدن قالب‌های آماده').should('have.attr', 'href', '/templates');
+      cy.get('[data-testid="hambaft-capability-projects"]').within(() => {
+        cy.contains('نمونهٔ نمایشی').should('exist');
+        cy.get('summary').click();
+        cy.get('details').should('have.attr', 'open');
+        cy.contains('تداخل زمان‌بندی').should('be.visible');
+      });
+    });
+    cy.get('#hambaft-capabilities').then(($section) => {
+      const element = $section[0];
+
+      expect(element.scrollWidth).to.be.lte(element.clientWidth);
+    });
+  });
 });
