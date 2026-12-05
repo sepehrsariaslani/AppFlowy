@@ -9,6 +9,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/application/calendar_month_memory.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard_policy.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_rename_policy.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_rename.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/tab_bar_view.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/tab_bar_header.dart'
@@ -30,6 +32,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/application/calendar_month_memory.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard_policy.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_rename_policy.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_rename.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/tab_bar_view.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/tab_bar_header.dart'
@@ -70,6 +74,7 @@ jobs:
           cp 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart' "$fixture/lib/plugins/database/application/row/"
           mkdir -p "$fixture/lib/plugins/database/tab_bar"
           cp 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_clipboard_policy.dart' "$fixture/lib/plugins/database/tab_bar/"
+          cp 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/database_view_rename_policy.dart' "$fixture/lib/plugins/database/tab_bar/"
           mkdir -p "$fixture/lib/plugins/database/calendar/application"
           cp 'frontend/appflowy_flutter/lib/plugins/database/calendar/application/calendar_month_memory.dart' "$fixture/lib/plugins/database/calendar/application/"
           cp 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart' "$fixture/tool/"

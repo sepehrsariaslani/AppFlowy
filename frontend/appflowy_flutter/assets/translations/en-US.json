@@ -4406,6 +4406,12 @@
     "colorByNone": "No color",
     "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
   },
+  "databaseViewRename": {
+    "title": "Rename this view",
+    "name": "View name",
+    "changed": "This view was renamed elsewhere. Reopen the rename dialog.",
+    "unavailable": "This view could not be renamed. Check access and whether it is locked."
+  },
   "databaseViewLink": {
     "copy": "Copy link to view"
   },

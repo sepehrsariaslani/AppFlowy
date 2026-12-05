@@ -30,9 +30,14 @@ import 'database_view_quick_actions.dart';
 /// [MobileDatabaseViewList] shows a list of all the views in the database and
 /// adds a button to create a new database view.
 class MobileDatabaseViewList extends StatelessWidget {
-  const MobileDatabaseViewList({super.key, this.onCopyViewLink});
+  const MobileDatabaseViewList({
+    super.key,
+    this.onCopyViewLink,
+    this.allowRenameSelectedView = false,
+  });
 
   final Future<void> Function(String viewId)? onCopyViewLink;
+  final bool allowRenameSelectedView;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +73,19 @@ class MobileDatabaseViewList extends StatelessWidget {
                       showTopBorder: index == 0,
                     ),
                   ),
+                  if (allowRenameSelectedView &&
+                      selected != null &&
+                      selected.viewId != tabs.parentView.id &&
+                      !selected.view.isLocked &&
+                      !state.view.isLocked &&
+                      context.watch<PageAccessLevelBloc?>()?.state.isEditable ==
+                          true)
+                    ListTile(
+                      key: const ValueKey('mobile-rename-database-view'),
+                      leading: const Icon(Icons.drive_file_rename_outline),
+                      title: Text('databaseViewRename.title'.tr()),
+                      onTap: () => Navigator.pop(context, selected.viewId),
+                    ),
                   if (onCopyViewLink != null && selected != null)
                     ListTile(
                       key: const ValueKey('mobile-copy-database-view-link'),

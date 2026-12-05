@@ -1,10 +1,73 @@
+import 'dart:async';
+
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_month_memory.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard_policy.dart';
+import 'package:appflowy/plugins/database/tab_bar/database_view_rename_policy.dart';
 
-void main() {
+Future<void> main() async {
+  await checkAsync('renames the original selected view once after authoritative reread', () async {
+    const original = (id: 'board', name: 'برد', locked: false);
+    final writes = <String>[];
+    final rename = DatabaseViewRename(
+      viewId: 'board',
+      stillCurrent: () => true,
+      readCurrent: () async => original,
+      writeName: (name) async {
+        writes.add(name);
+        return true;
+      },
+    );
+
+    expect(await rename.prepare(), original);
+    expect(await rename.save(original, '  برد فروشگاه  '), DatabaseViewRenameResult.saved);
+    expect(await rename.save(original, 'برد'), DatabaseViewRenameResult.unchanged);
+    expect(writes.join(), 'برد فروشگاه');
+  });
+
+  await checkAsync('does not write a remotely renamed or locked view', () async {
+    const original = (id: 'board', name: 'برد', locked: false);
+    DatabaseViewRenameSnapshot? latest = (id: 'board', name: 'نام هم‌تیمی', locked: false);
+    final rename = DatabaseViewRename(
+      viewId: 'board',
+      stillCurrent: () => true,
+      readCurrent: () async => latest,
+      writeName: (_) async => throw StateError('Unexpected write'),
+    );
+
+    expect(await rename.save(original, 'نام محلی'), DatabaseViewRenameResult.conflict);
+    latest = (id: 'board', name: 'برد', locked: true);
+    expect(await rename.save(original, 'نام محلی'), DatabaseViewRenameResult.unavailable);
+    latest = (id: 'another', name: 'برد', locked: false);
+    expect(await rename.prepare(), null);
+    latest = null;
+    expect(await rename.prepare(), null);
+  });
+
+  await checkAsync('switching tabs during an authoritative read prevents the old save', () async {
+    const original = (id: 'board', name: 'برد', locked: false);
+    final read = Completer<DatabaseViewRenameSnapshot?>();
+    var active = true;
+    var wrote = false;
+    final rename = DatabaseViewRename(
+      viewId: 'board',
+      stillCurrent: () => active,
+      readCurrent: () => read.future,
+      writeName: (_) async {
+        wrote = true;
+        return true;
+      },
+    );
+    final save = rename.save(original, 'نام دیگر');
+
+    active = false;
+    read.complete(original);
+    expect(await save, DatabaseViewRenameResult.unavailable);
+    expect(wrote, false);
+  });
+
   check('filters flat parents and children inside already visible rows without editing relationships', () {
     final tree = SubItemTree.empty().move('child', 'parent').move('grandchild', 'child');
     final rows = ['child', 'parent', 'other', 'grandchild'];
@@ -303,5 +366,10 @@ void expect(Object? actual, Object? expected) {
 
 void check(String description, void Function() verify) {
   verify();
+  print('PASS: $description');
+}
+
+Future<void> checkAsync(String description, Future<void> Function() verify) async {
+  await verify();
   print('PASS: $description');
 }

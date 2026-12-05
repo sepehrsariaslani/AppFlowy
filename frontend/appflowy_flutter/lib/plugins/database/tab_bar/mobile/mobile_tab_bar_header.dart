@@ -1,5 +1,6 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard.dart';
+import 'package:appflowy/plugins/database/tab_bar/database_view_rename.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom_sheet.dart';
@@ -167,6 +168,7 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
         }
 
         final canCopyLink = showDatabaseViewCopyLink(context);
+        final canRename = showDatabaseViewRename(context);
 
         return TextButton(
           style: ButtonStyle(
@@ -206,8 +208,8 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
               ),
             ],
           ),
-          onPressed: () {
-            showTransitionMobileBottomSheet(
+          onPressed: () async {
+            final renameId = await showTransitionMobileBottomSheet<String>(
               context,
               showDivider: false,
               builder: (_) {
@@ -223,6 +225,7 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
                       BlocProvider<PageAccessLevelBloc>.value(value: access),
                   ],
                   child: MobileDatabaseViewList(
+                    allowRenameSelectedView: canRename,
                     onCopyViewLink: canCopyLink
                         ? (id) => copyDatabaseViewLink(context, id)
                         : null,
@@ -230,6 +233,9 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
                 );
               },
             );
+            if (renameId != null && context.mounted) {
+              await renameSelectedDatabaseView(context, renameId);
+            }
           },
         );
       },
