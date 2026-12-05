@@ -48,6 +48,19 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// These settings are fetched independently; this suite models a settled List.
+jest.mock('@/application/database-yjs/list-view-settings', () => {
+  const { DEFAULT_LIST_VIEW_SETTINGS } = jest.requireActual<
+    typeof import('@/application/database-yjs/list-view-settings')
+  >('@/application/database-yjs/list-view-settings');
+
+  return { useListViewSettings: () => DEFAULT_LIST_VIEW_SETTINGS };
+});
+
+jest.mock('../useListDisplaySettings', () => ({
+  useListDisplaySettings: () => ({ showIcon: true, showCover: true }),
+}));
+
 jest.mock('../ListGroupingContext', () => ({
   ListGroupingProvider: ({ children }: { children: React.ReactNode }) => children,
   useListGrouping: () => grouping,
@@ -434,7 +447,7 @@ describe('List incremental rendering', () => {
     });
     jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
 
-    const { unmount } = render(<List />);
+    const { rerender, unmount } = render(<List />);
 
     expect(screen.queryByTestId('list-row-row-51')).toBeNull();
     expect(within(screen.getByTestId('list-subgroup-unknown')).getAllByTestId(/^list-row-row-/)).toHaveLength(50);
@@ -447,6 +460,17 @@ describe('List incremental rendering', () => {
     await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
     expect(within(screen.getByTestId('list-subgroup-unchecked')).getByTestId('list-row-row-51')).toBeTruthy();
     expect(screen.queryByTestId('list-subgroup-checked')).toBeNull();
+
+    // History must never show the live subgroup settings or its cell snapshot.
+    mockUseDatabaseContext.mockReturnValue({
+      ...context,
+      dataSource: { type: 'history', id: 'list-snapshot' },
+    } as ReturnType<typeof useDatabaseContext>);
+    rerender(<List />);
+    expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByTestId('list-subgroup-unknown')).toBeNull();
+    expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
+    expect(screen.getByTestId('list-row-row-51')).toBeTruthy();
 
     unmount();
     doc.destroy();
