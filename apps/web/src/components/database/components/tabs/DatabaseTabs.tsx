@@ -6,7 +6,7 @@ import { APP_EVENTS } from '@/application/constants';
 import { useDatabase, useDatabaseContext } from '@/application/database-yjs';
 import { useDuplicateDatabaseView, useUpdateDatabaseView } from '@/application/database-yjs/dispatch';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
-import { UIVariant, View, YjsDatabaseKey } from '@/application/types';
+import { DatabaseViewLayout, UIVariant, View, YjsDatabaseKey } from '@/application/types';
 import {
   getDatabaseIdFromExtra,
   isDatabaseContainer,
@@ -29,6 +29,12 @@ import { getErrorMessage } from '@/utils/errors';
 
 const TAB_BAR_CLASS_NAME =
   '-mb-[0.5px] flex items-center  text-text-primary flex-col  max-sm:!px-6 min-w-0 overflow-hidden';
+
+// A mobile copy should clone view configuration, never child dashboard widgets or published forms.
+const mobileCopyLayouts = new Set([
+  DatabaseViewLayout.Grid, DatabaseViewLayout.Board, DatabaseViewLayout.Calendar,
+  DatabaseViewLayout.List, DatabaseViewLayout.Gallery, DatabaseViewLayout.Timeline,
+]);
 
 interface MobileRenameAttempt {
   scope: object;
@@ -114,6 +120,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     const duplicateScopeRevisionRef = useRef(0);
     const mobileRenameEpoch = useRef(0);
     const mobileRenameOpening = useRef<MobileRenameAttempt | null>(null);
+    const mobileCopyOpening = useRef<MobileRenameAttempt | null>(null);
     const mobileRenameScope = useMemo(() => ({
       databasePageId, workspaceId: context.workspaceId, doc: context.databaseDoc, viewId: context.activeViewId,
     }), [databasePageId, context.workspaceId, context.databaseDoc, context.activeViewId]);
@@ -518,8 +525,9 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     );
 
     const duplicateDatabaseView = useCallback(
-      async (viewId: string) => {
-        if (readOnly || context.canWrite === false || !context.workspaceId || !views || duplicatingViewId) return;
+      async (viewId: string, mobile?: { sourceName: string; current: () => boolean }) => {
+        if (readOnly || context.canWrite === false || !context.workspaceId || !views || duplicatingViewId ||
+            (mobile && !mobile.current())) return;
 
         const duplicateScopeRevision = duplicateScopeRevisionRef.current;
         const isCurrentDuplicateScope = () =>
@@ -528,7 +536,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
 
         setMenuViewId(null);
 
-        const sourceName = viewNameById?.[viewId] ?? sourceView?.get(YjsDatabaseKey.name);
+        const sourceName = mobile?.sourceName ?? viewNameById?.[viewId] ?? sourceView?.get(YjsDatabaseKey.name);
         const copySuffix = t('menuAppHeader.pageNameSuffix');
         const duplicatedName = `${sourceName ? String(sourceName).trim() : 'View'} (${copySuffix})`;
 
@@ -538,12 +546,12 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
         try {
           const duplicatedViewId = await duplicateView(viewId, duplicatedName);
 
-          if (isCurrentDuplicateScope()) {
+          if (isCurrentDuplicateScope() && (!mobile || mobile.current())) {
             handleViewAdded(duplicatedViewId, viewId);
             toast.success(t('button.duplicateSuccessfully'));
           }
         } catch (error) {
-          if (isCurrentDuplicateScope()) {
+          if (isCurrentDuplicateScope() && (!mobile || mobile.current())) {
             toast.error(
               getErrorMessage(error, t('document.plugins.subPage.errors.failedDuplicatePage'))
             );
@@ -567,6 +575,37 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
         views,
       ]
     );
+
+    const supportsMobileCopy = (id?: string) => Boolean(id &&
+      mobileCopyLayouts.has(Number(views?.get(id)?.get(YjsDatabaseKey.layout)) as DatabaseViewLayout));
+
+    const duplicateMobileView = async (id: string) => {
+      if (!loadViewMeta || id !== mobileRenameScope.viewId || !supportsMobileCopy(id)) return;
+      const attempt: MobileRenameAttempt = {
+        scope: mobileRenameScope,
+        epoch: mobileRenameEpoch.current,
+        session: captureTokenSession(),
+      };
+      const current = () => stillCanRenameMobile(attempt) && supportsMobileCopy(id);
+      const pending = mobileCopyOpening.current;
+
+      if (!current() || (pending && stillCanRenameMobile(pending))) return;
+      mobileCopyOpening.current = attempt;
+      try {
+        const source = await readMobileViewForRename(id, mobileRenameScope.workspaceId,
+          current, (viewId) => loadViewMeta(viewId, undefined, { authoritative: true }));
+
+        if (source && current()) {
+          await duplicateDatabaseView(id, { sourceName: source.name, current });
+        } else if (current()) {
+          toast.error(t('databaseMobileDuplicate.unavailable'));
+        }
+      } catch {
+        if (current()) toast.error(t('databaseMobileDuplicate.unavailable'));
+      } finally {
+        if (mobileCopyOpening.current === attempt) mobileCopyOpening.current = null;
+      }
+    };
 
     return (
       <div
@@ -668,6 +707,10 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
                 onAfterViewAdded={onAfterViewAddedToDatabase}
                 onViewAdded={handleViewAdded}
                 onRenameView={canRenameOnMobile ? (id) => void openMobileRename(id) : undefined}
+                onDuplicateView={canRenameOnMobile && supportsMobileCopy(mobileRenameScope.viewId)
+                  ? (id) => void duplicateMobileView(id)
+                  : undefined}
+                duplicateDisabled={Boolean(duplicatingViewId)}
               />
             </div>
           ) : (

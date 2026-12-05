@@ -87,12 +87,14 @@ function renderPill({
   setSelectedViewId = jest.fn(),
   onViewAdded = jest.fn(),
   onRenameView,
+  onDuplicateView,
 }: {
   readOnly?: boolean;
   selectedViewId?: string;
   setSelectedViewId?: jest.Mock;
   onViewAdded?: jest.Mock;
   onRenameView?: jest.Mock;
+  onDuplicateView?: jest.Mock;
 } = {}) {
   const created = createViews();
 
@@ -101,6 +103,7 @@ function renderPill({
       databasePageId='view-grid'
       onViewAdded={onViewAdded}
       onRenameView={onRenameView}
+      onDuplicateView={onDuplicateView}
       readOnly={readOnly}
       selectedViewId={selectedViewId}
       setSelectedViewId={setSelectedViewId}
@@ -121,6 +124,27 @@ beforeEach(() => {
 });
 
 describe('MobileDatabaseViewPill', () => {
+  it('copies only the active view from the sheet without selecting another view', async () => {
+    const onDuplicateView = jest.fn();
+    const setSelectedViewId = jest.fn();
+    renderPill({ selectedViewId: 'view-board', onDuplicateView, setSelectedViewId });
+
+    fireEvent.click(pill());
+    const action = items().find((item) => item.getAttribute('data-item-id') === 'duplicate-current-view');
+
+    expect(action).toBeDefined();
+    fireEvent.click(action!);
+    expect(onDuplicateView).toHaveBeenCalledWith('view-board');
+    expect(setSelectedViewId).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('mobile-sheet')).toBeNull());
+  });
+
+  it('does not show the duplicate action in a read-only sheet', () => {
+    renderPill({ selectedViewId: 'view-board', readOnly: true, onDuplicateView: jest.fn() });
+    fireEvent.click(pill());
+    expect(items().some((item) => item.getAttribute('data-item-id') === 'duplicate-current-view')).toBe(false);
+  });
+
   it("shows the selected view's icon and name with a chevron, in the Flutter pill's box", () => {
     renderPill();
 

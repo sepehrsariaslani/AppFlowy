@@ -10,6 +10,7 @@ import { DatabaseViewLayout, ViewLayout, YDatabaseView, YjsDatabaseKey } from '@
 import { ReactComponent as ChevronDownIcon } from '@/assets/icons/alt_arrow_down.svg';
 import { ReactComponent as CheckIcon } from '@/assets/icons/check.svg';
 import { ReactComponent as LinkIcon } from '@/assets/icons/link.svg';
+import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
 import { ReactComponent as EditIcon } from '@/assets/icons/edit.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { DatabaseViewCreationHint, DatabaseViewProBadge } from '@/components/_shared/DatabaseViewCreationItem';
@@ -35,6 +36,8 @@ export interface MobileDatabaseViewPillProps {
   onAfterViewAdded?: () => void;
   onViewAdded?: (viewId: string) => void;
   onRenameView?: (viewId: string) => void;
+  onDuplicateView?: (viewId: string) => void;
+  duplicateDisabled?: boolean;
 }
 
 const NO_VIEW_SNAPSHOT = JSON.stringify([null, null]);
@@ -127,6 +130,8 @@ export function MobileDatabaseViewPill({
   onAfterViewAdded,
   onViewAdded,
   onRenameView,
+  onDuplicateView,
+  duplicateDisabled,
 }: MobileDatabaseViewPillProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -230,6 +235,18 @@ export function MobileDatabaseViewPill({
                 onSelect={() => {
                   handleOpenChange(false);
                   onRenameView(activeViewId);
+                }}
+              />
+            ) : null}
+            {!readOnly && onDuplicateView && views?.has(activeViewId) ? (
+              <MobileSheetItem
+                icon={<CopyIcon aria-hidden='true' />}
+                id='duplicate-current-view'
+                label={t('databaseMobileDuplicate.action')}
+                disabled={duplicateDisabled}
+                onSelect={() => {
+                  handleOpenChange(false);
+                  onDuplicateView(activeViewId);
                 }}
               />
             ) : null}

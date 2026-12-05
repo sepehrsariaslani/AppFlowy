@@ -7,6 +7,8 @@ import { DatabaseTabs } from '@/components/database/components/tabs/DatabaseTabs
 
 const mockUpdate = jest.fn();
 const mockUpdateYjs = jest.fn();
+const mockDuplicateView = jest.fn();
+const mockSelected = jest.fn();
 const mockLoad = jest.fn();
 const mockError = jest.fn();
 const mockDoc = new Y.Doc();
@@ -28,7 +30,7 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 jest.mock('@/application/database-yjs/dispatch', () => ({
   useUpdateDatabaseView: () => mockUpdateYjs,
-  useDuplicateDatabaseView: () => jest.fn(),
+  useDuplicateDatabaseView: () => mockDuplicateView,
 }));
 jest.mock('@/application/session/token', () => ({
   captureTokenSession: () => ({ userId: mockSessionUser }),
@@ -40,14 +42,18 @@ jest.mock('@/components/database/components/tabs/DatabaseViewTabs', () => ({ Dat
 jest.mock('@/components/database/components/tabs/DeleteViewConfirm', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/database/hooks', () => ({ useOpenDatabaseAsPage: () => ({}) }));
 jest.mock('@/components/database/components/tabs/MobileDatabaseViewPill', () => ({
-  MobileDatabaseViewPill: ({ onRenameView, selectedViewId }: {
+  MobileDatabaseViewPill: ({ onRenameView, onDuplicateView, selectedViewId }: {
     onRenameView?: (id: string) => void;
+    onDuplicateView?: (id: string) => void;
     selectedViewId: string;
-  }) => onRenameView ? (
-    <button type='button' onClick={() => onRenameView(selectedViewId)}>انتخاب تغییر نام</button>
-  ) : null,
+  }) => (
+    <>
+      {onRenameView && <button type='button' onClick={() => onRenameView(selectedViewId)}>انتخاب تغییر نام</button>}
+      {onDuplicateView && <button type='button' onClick={() => onDuplicateView(selectedViewId)}>تکثیر نما</button>}
+    </>
+  ),
 }));
-jest.mock('sonner', () => ({ toast: { error: (...args: unknown[]) => mockError(...args), warning: jest.fn() } }));
+jest.mock('sonner', () => ({ toast: { error: (...args: unknown[]) => mockError(...args), warning: jest.fn(), success: jest.fn() } }));
 
 const ids = ['board', 'schedule'];
 const oldBoard = 'برد تیم';
@@ -65,7 +71,7 @@ function meta(id: string, name: string, options: Partial<View> = {}): View {
 }
 
 function tree(selected = 'board') {
-  return <StrictMode><DatabaseTabs viewIds={ids} databasePageId='root' selectedViewId={selected} /></StrictMode>;
+  return <StrictMode><DatabaseTabs viewIds={ids} databasePageId='root' selectedViewId={selected} setSelectedViewId={mockSelected} /></StrictMode>;
 }
 
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'انتخاب تغییر نام' }));
@@ -137,4 +143,45 @@ it('does not overwrite a name that changed on the server while the dialog was op
   await waitFor(() => expect(mockError).toHaveBeenCalled());
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockUpdateYjs).not.toHaveBeenCalled();
+});
+
+it('copies a supported mobile view using its authoritative name', async () => {
+  const latest = 'برد جدید تیم';
+  mockLoad.mockImplementation(async (id: string) => id === 'board' ? meta(id, latest) : null);
+  mockDuplicateView.mockResolvedValue('copy-view');
+  render(tree());
+
+  fireEvent.click(screen.getByRole('button', { name: 'تکثیر نما' }));
+
+  await waitFor(() => expect(mockSelected).toHaveBeenCalledWith('copy-view'));
+  expect(mockDuplicateView).toHaveBeenCalledTimes(1);
+  expect(mockDuplicateView.mock.calls[0][0]).toBe('board');
+  expect(mockDuplicateView.mock.calls[0][1]).toContain(latest);
+  expect(mockLoad).toHaveBeenCalledWith('board', undefined, { authoritative: true });
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('does not duplicate a folder view that became locked', async () => {
+  mockLoad.mockImplementation(async (id: string) => id === 'board' ? meta(id, oldBoard, { is_locked: true }) : null);
+  render(tree());
+
+  fireEvent.click(screen.getByRole('button', { name: 'تکثیر نما' }));
+
+  await waitFor(() => expect(mockError).toHaveBeenCalled());
+  expect(mockDuplicateView).not.toHaveBeenCalled();
+  expect(mockSelected).not.toHaveBeenCalled();
+});
+
+it('does not switch the current tab when a previous mobile copy finishes', async () => {
+  let finish!: (id: string) => void;
+  mockDuplicateView.mockReturnValue(new Promise<string>((resolve) => { finish = resolve; }));
+  const view = render(tree());
+  fireEvent.click(screen.getByRole('button', { name: 'تکثیر نما' }));
+  await waitFor(() => expect(mockDuplicateView).toHaveBeenCalled());
+
+  mockContext.activeViewId = 'schedule';
+  view.rerender(tree('schedule'));
+  await act(async () => { finish('copy-view'); });
+
+  expect(mockSelected).not.toHaveBeenCalled();
 });

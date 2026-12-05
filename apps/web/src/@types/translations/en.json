@@ -1,4 +1,5 @@
 {
+  "databaseMobileDuplicate": {"action":"Duplicate this view","unavailable":"This view cannot be duplicated. Check access and whether it is locked."},
   "databaseMobileRename": {"action":"Rename this view","name":"New view name","unavailable":"This view cannot be renamed right now. Check access and whether the view is locked.","changed":"The view name changed. Close and reopen the rename dialog."},
   "rollupInvalidNumber": "Invalid number in related rows",
   "portableRowTemplates": {"import":"Import installed-app template JSON","imported":"Template package imported.","invalid":"This template file is invalid or too large.","unsupported":"This package contains an unsupported description, document format or property. Nothing was imported.","unmapped":"The package fields or options do not match this database. Nothing was imported.","failed":"Could not import the template package.","export":"Export installed-app JSON","exported":"Template download started.","exportFailed":"Could not export the template."},
