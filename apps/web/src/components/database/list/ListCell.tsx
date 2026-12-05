@@ -19,9 +19,9 @@ import { Cell } from '@/components/database/components/cell/Cell';
 import { SelectOptionColorMap, SelectOptionFgColorMap } from '@/components/database/components/cell/cell.const';
 import { cn } from '@/lib/utils';
 
-function ListCheckboxCell({ cell, fieldId, fieldName, rowId }: ListSpecialCellProps) {
+function ListCheckboxCell({ cell, fieldId, fieldName, rowId, disableEditing }: ListSpecialCellProps & { disableEditing?: boolean }) {
   const { t } = useTranslation();
-  const readOnly = useReadOnly();
+  const readOnly = useReadOnly() || Boolean(disableEditing);
   const updateCell = useUpdateCellDispatch(rowId, fieldId);
   const checked = getChecked(cell?.data as string | number | boolean | undefined);
   const stateLabel = checked ? t('button.checked') : t('button.unchecked');
@@ -221,6 +221,7 @@ export function ListCell({
   style,
   wrap = false,
   showPersonNames = false,
+  disableEditing = false,
 }: {
   cell?: DatabaseCell;
   field: Column;
@@ -229,10 +230,11 @@ export function ListCell({
   style: CSSProperties;
   wrap?: boolean;
   showPersonNames?: boolean;
+  disableEditing?: boolean;
 }) {
   switch (field.fieldType) {
     case FieldType.Checkbox:
-      return <ListCheckboxCell cell={cell} fieldId={field.fieldId} fieldName={field.fieldName} rowId={rowId} />;
+      return <ListCheckboxCell cell={cell} fieldId={field.fieldId} fieldName={field.fieldName} rowId={rowId} disableEditing={disableEditing} />;
     case FieldType.SingleSelect:
     case FieldType.MultiSelect:
       return <ListSelectOptionCell cell={cell} fieldId={field.fieldId} rowId={rowId} wrap={wrap} />;

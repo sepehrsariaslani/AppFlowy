@@ -3,17 +3,18 @@ import { useTranslation } from 'react-i18next';
 
 import { APP_EVENTS } from '@/application/constants';
 import { useDatabaseContext, useRowMetaSelector } from '@/application/database-yjs';
+import type { ListCardPreviewMode } from '@/application/database-yjs/list-view-settings';
 import { EventType, on } from '@/application/session/event';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import { getBlock, getChildrenArray, getPageId, getText } from '@/application/slate-yjs/utils/yjs';
 import { BlockType, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import type { GalleryBlockData, ImageBlockData, ToggleListBlockData, YDoc, YSharedRoot } from '@/application/types';
 import { useAuthenticatedImage } from '@/components/_shared/hooks/useAuthenticatedImage';
 import { HistoricalRowDocumentNotice } from '@/components/database/history/HistoricalRowDocumentNotice';
 import { cn } from '@/lib/utils';
 import { resolveFileUrl } from '@/utils/file-storage-url';
 
-import type { ListCardPreviewMode } from '@/application/database-yjs/list-view-settings';
-import type { GalleryBlockData, ImageBlockData, ToggleListBlockData, YDoc, YSharedRoot } from '@/application/types';
+
 import type { EventEmitter } from 'events';
 
 // Do not share authorization results across rows or sessions. Bound the number
@@ -32,6 +33,7 @@ function runPreviewRead(action: () => Promise<YDoc | null>): Promise<YDoc | null
         pendingReads.shift()?.();
       });
     };
+
     if (activeReads < MAX_PREVIEW_READS) run();
     else pendingReads.push(run);
   });
@@ -39,15 +41,18 @@ function runPreviewRead(action: () => Promise<YDoc | null>): Promise<YDoc | null
 
 // One permission listener per emitter rather than one listener per List row.
 const permissionListeners = new WeakMap<EventEmitter, { listeners: Set<() => void>; cleanup: () => void }>();
+
 function subscribePermissionChanges(emitter: EventEmitter | undefined, callback: () => void): () => void {
   if (!emitter) return () => undefined;
   let entry = permissionListeners.get(emitter);
+
   if (!entry) {
     const listeners = new Set<() => void>();
     const changed = () => {
       accessEpoch += 1;
       listeners.forEach((listener) => listener());
     };
+
     emitter.on(APP_EVENTS.PERMISSION_CHANGED, changed);
     emitter.on(APP_EVENTS.VIEW_ACCESS_REVOKED, changed);
     emitter.on(APP_EVENTS.VIEW_ACCESS_RESTORED, changed);
@@ -61,9 +66,11 @@ function subscribePermissionChanges(emitter: EventEmitter | undefined, callback:
     };
     permissionListeners.set(emitter, entry);
   }
+
   entry.listeners.add(callback);
   return () => {
     const current = permissionListeners.get(emitter);
+
     current?.listeners.delete(callback);
     if (current && current.listeners.size === 0) {
       current.cleanup();
@@ -74,16 +81,20 @@ function subscribePermissionChanges(emitter: EventEmitter | undefined, callback:
 
 const sessionListeners = new Set<() => void>();
 let stopSessionEvents: (() => void) | undefined;
+
 function subscribeSessionChanges(callback: () => void): () => void {
   if (!stopSessionEvents) {
     const changed = () => {
       accessEpoch += 1;
       sessionListeners.forEach((listener) => listener());
     };
+
     const cleanups = [on(EventType.SESSION_INVALID, changed), on(EventType.SESSION_EXPIRED, changed),
       on(EventType.SESSION_REFRESH, changed)];
+
     stopSessionEvents = () => cleanups.forEach((cleanup) => cleanup());
   }
+
   sessionListeners.add(callback);
   return () => {
     sessionListeners.delete(callback);
@@ -113,20 +124,25 @@ function readDocumentPreview(sharedRoot: YSharedRoot) {
 
   try {
     const pending = [getPageId(sharedRoot)];
+
     while (pending.length && visited.size < 120) {
       const blockId = pending.pop();
+
       if (!blockId || visited.has(blockId)) continue;
       visited.add(blockId);
       const block = getBlock(blockId, sharedRoot);
+
       if (!block) continue;
       const type = block.get(YjsEditorKey.block_type);
 
       if (!imageUrl && type === BlockType.ImageBlock) {
         const data = parseBlockData<ImageBlockData>(block.get(YjsEditorKey.block_data));
+
         if (typeof data?.url === 'string' && data.url.length <= 8192) imageUrl = data.url;
       } else if (!imageUrl && type === BlockType.GalleryBlock) {
         const data = parseBlockData<GalleryBlockData>(block.get(YjsEditorKey.block_data));
-        const images = Array.isArray(data?.images) ? data.images.slice(0, 120) : [];
+        const images = data && Array.isArray(data.images) ? data.images.slice(0, 120) : [];
+
         imageUrl = images.find((item) => typeof item?.url === 'string' && item.url.length > 0 && item.url.length <= 8192)?.url ?? null;
       }
 
@@ -134,13 +150,16 @@ function readDocumentPreview(sharedRoot: YSharedRoot) {
         const externalId = block.get(YjsEditorKey.block_external_id);
         const text = externalId ? getText(externalId, sharedRoot)?.toString() : '';
         const normalized = text?.replace(/\s+/g, ' ').trim();
+
         if (normalized) {
           const separator = snippets.length > 0 ? 1 : 0;
           const chars: string[] = [];
+
           for (const char of normalized) {
             if (chars.length >= remainingText - separator) break;
             chars.push(char);
           }
+
           if (chars.length) {
             snippets.push(chars.join(''));
             remainingText -= chars.length + separator;
@@ -154,6 +173,7 @@ function readDocumentPreview(sharedRoot: YSharedRoot) {
       const childrenId = block.get(YjsEditorKey.block_children);
       const children = childrenId ? getChildrenArray(childrenId, sharedRoot)?.toArray() ?? [] : [];
       const count = Math.min(children.length, 120 - visited.size);
+
       for (let i = count - 1; i >= 0; i -= 1) pending.push(children[i]);
     }
   } catch {
@@ -171,6 +191,7 @@ function useNearViewport(element: HTMLElement | null) {
       setNearViewport(false);
       return;
     }
+
     if (typeof IntersectionObserver === 'undefined') {
       setNearViewport(true);
       return;
@@ -231,8 +252,10 @@ export function ListRowPreview({ mode, rowId }: { mode: ListCardPreviewMode; row
       setFailedScope(null);
       setPermissionEpoch(accessEpoch);
     };
+
     const stopPermissions = subscribePermissionChanges(eventEmitter, invalidate);
     const stopSession = subscribeSessionChanges(invalidate);
+
     return () => { stopPermissions(); stopSession(); };
   }, [eventEmitter]);
 
@@ -260,6 +283,7 @@ export function ListRowPreview({ mode, rowId }: { mode: ListCardPreviewMode; row
     const update = () => {
       if (!doc || !current()) return;
       const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+
       setPreviewState({ scope, value: readDocumentPreview(root) });
       setFailedScope(null);
     };
@@ -269,10 +293,12 @@ export function ListRowPreview({ mode, rowId }: { mode: ListCardPreviewMode; row
         if (current()) setFailedScope(scope);
         return;
       }
+
       doc = loadedDoc;
       if (bindViewSync && scheduleDeferredCleanup) {
         retained = Boolean(bindViewSync(loadedDoc, { retain: true }));
       }
+
       update();
       loadedDoc.on('update', update);
     });

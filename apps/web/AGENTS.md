@@ -303,6 +303,10 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 - Place the Grid resize handle on inline-end and read the actual grid direction for pointer delta, not the application locale. Test both directions, embedded overrides, minimum width and stored width; the Timeline table currently has its own LTR axis.
 - Follow-up: read direction from the grid scroll container, including when a header descendant overrides text direction; the sticky header is portaled. Simulate an actual Yjs field-setting write in both directions. The configured local preview can be stale even while source tests pass.
 
+## List property editing (2026-12-05)
+
+- The List row's supported property editors must not trigger row navigation, including clicks from a portaled menu. Keep the edit and checkbox paths unavailable while read-only, without write permission, in history or before the row loads. Preserve the existing shared editor and history/sync paths; direct editing of other property types and real Cloud QA remain separate work.
+
 ## Form developer preview (2026-12-05)
 
 - Form authoring opens a lazy drag-and-drop dependency. When worktrees share `node_modules`, they must not share Vite's optimized cache: mixing the two module graphs can load separate React hook dispatchers and crash the form. Keep each real project root's cache isolated and verify the actual served dependency graph after restarting a preview server.

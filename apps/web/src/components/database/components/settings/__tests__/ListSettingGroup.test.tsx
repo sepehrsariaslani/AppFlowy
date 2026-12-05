@@ -58,6 +58,13 @@ jest.mock('@/components/database/list/ListGroupingContext', () => ({
   useListGrouping: () => mockGrouping,
 }));
 
+jest.mock('@/components/database/list/useListDisplaySettings', () => ({
+  useListDisplaySettings: () => ({
+    showIcon: true, showCover: true, editableIcon: true, editableCover: true,
+    setShowIcon: jest.fn(), setShowCover: jest.fn(),
+  }),
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: string) => fallback || key,

@@ -66,7 +66,7 @@ describe('ListRowPeekButton', () => {
 
     fireEvent.click(screen.getByTestId('list-row-peek-row-1'));
     expect(navigateToRow).toHaveBeenCalledTimes(1);
-    expect(navigateToRow).toHaveBeenCalledWith('row-1');
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, { openPagesIn: 'side_peek' });
     expect(onRowClick).not.toHaveBeenCalled();
   });
 

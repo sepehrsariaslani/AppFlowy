@@ -5166,6 +5166,9 @@
     }
   },
   "list": {
+    "editProperty": "Edit {{name}}",
+    "propertyFallback": "property",
+    "untitledProperty": "Untitled property",
     "showPageCovers": "Show page covers",
     "showPageIcons": "Show page icons",
     "menuName": "List",

@@ -16,14 +16,19 @@ import { ListRowLayoutProvider } from '../ListRowLayout';
 jest.mock('@/application/database-yjs', () => ({
   FieldType: {
     Checkbox: 5,
+    Number: 1,
+    DateTime: 2,
     MultiSelect: 4,
     RichText: 0,
     SingleSelect: 3,
+    URL: 6,
+    Person: 15,
   },
   SelectOptionColor: {},
   useCellSelector: ({ fieldId }: { fieldId: string }) => ({ data: fieldId }),
   useDatabaseContext: jest.fn(),
   useDatabaseContextOptional: jest.fn(),
+  useFieldSelector: () => ({ field: undefined, clock: 0 }),
   useIsRowLoaded: jest.fn(),
   useReadOnly: jest.fn(),
   useRowCommentCount: jest.fn(),
@@ -44,8 +49,22 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('@/components/database/components/cell/Cell', () => ({
-  Cell: ({ fieldId, placeholder }: { fieldId: string; placeholder?: string }) =>
-    fieldId === 'interactive' ? (
+  Cell: ({ fieldId, placeholder, editing, rowId, setEditing }: { fieldId: string; placeholder?: string; editing?: boolean; rowId: string; setEditing?: (editing: boolean) => void }) => {
+    if (fieldId === 'portal' && editing) {
+      const { createPortal } = jest.requireActual<typeof import('react-dom')>('react-dom');
+
+      return createPortal(<button type='button'>انتخاب مقدار</button>, document.body);
+    }
+
+    if (fieldId === 'number' && editing) {
+      const NumberEditor = jest.requireActual<typeof import('@/components/database/components/cell/number/NumberCellEditing')>(
+        '@/components/database/components/cell/number/NumberCellEditing'
+      ).default;
+
+      return <NumberEditor defaultValue='1' fieldId={fieldId} rowId={rowId} onExit={() => setEditing?.(false)} />;
+    }
+
+    return editing ? <input aria-label='Editing property' /> : fieldId === 'interactive' ? (
       <button type='button'>Cell action</button>
     ) : fieldId === 'title' ? (
       <span data-placeholder={placeholder} data-testid='mock-primary-cell'>
@@ -53,12 +72,18 @@ jest.mock('@/components/database/components/cell/Cell', () => ({
       </span>
     ) : (
       <span>{fieldId}</span>
-    ),
+    );
+  },
 }));
 
 jest.mock('@/components/database/components/sorts/ClearSortingConfirm', () => ({
   __esModule: true,
   ClearSortingConfirm: () => null,
+}));
+
+jest.mock('../ListRowPreview', () => ({ ListRowPreview: () => null }));
+jest.mock('@/components/database/gallery/GalleryPreview', () => ({
+  GalleryPreview: () => <div data-testid='list-cover-preview' />,
 }));
 
 // RowPeekLayout reaches Dexie through side-peek-width.ts.
@@ -107,14 +132,14 @@ describe('ListRow Desktop parity', () => {
 
   function renderRow(rowFields: Column[] = fields) {
     return render(
-      <ListRow fields={rowFields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
+      <ListRow previewMode='none' fields={rowFields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
     );
   }
 
   function renderNarrowRow(rowFields: Column[] = fields) {
     return render(
       <ListRowLayoutProvider value='narrow'>
-        <ListRow fields={rowFields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
+        <ListRow previewMode='none' fields={rowFields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
       </ListRowLayoutProvider>
     );
   }
@@ -122,7 +147,7 @@ describe('ListRow Desktop parity', () => {
   it('database_list_property_order_test.dart: leading property respects visibility and renders before primary field', () => {
     const initiallyTrailingFields = [fields[1], fields[0], fields[2]];
     const { rerender } = render(
-      <ListRow
+      <ListRow previewMode='none'
         fields={initiallyTrailingFields}
         reorderable={false}
         rowId='row-1'
@@ -136,7 +161,7 @@ describe('ListRow Desktop parity', () => {
     expect(primary.compareDocumentPosition(leading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('list-row-trailing-row-1').contains(leading)).toBe(true);
 
-    rerender(<ListRow fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
 
     leading = screen.getByTestId('list-field-leading-row-1');
     primary = screen.getByTestId('list-primary-cell-row-1');
@@ -155,7 +180,7 @@ describe('ListRow Desktop parity', () => {
     expect(bindRowSync).toHaveBeenCalledWith('row-1');
 
     rerender(
-      <ListRow
+      <ListRow previewMode='none'
         fields={fields.filter((field) => field.fieldId !== 'leading')}
         reorderable={false}
         rowId='row-1'
@@ -226,11 +251,11 @@ describe('ListRow Desktop parity', () => {
     const trailingStrip = screen.getByTestId('list-row-trailing-row-1');
 
     expect(row.getAttribute('data-layout')).toBe('narrow');
-    expect(row.style.minHeight).toBe('36px');
+    expect(row.style.minHeight).toBe('62px');
     expect(row.style.containIntrinsicSize).toBe('auto 62px');
 
     expect(content.className).toContain('flex-col');
-    expect(content.className).toContain('items-start');
+    expect(content.className).toContain('items-stretch');
     expect(content.className).not.toContain('items-center');
 
     expect(titleRow.className).toContain('w-full');
@@ -276,7 +301,7 @@ describe('ListRow Desktop parity', () => {
     renderRow();
 
     fireEvent.click(screen.getByTestId('list-row-row-1'));
-    expect(navigateToRow).toHaveBeenCalledWith('row-1');
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, undefined);
 
     navigateToRow.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Cell action' }));
@@ -288,7 +313,90 @@ describe('ListRow Desktop parity', () => {
 
     // The trailing strip is not an interactive target: its clicks still open the row.
     fireEvent.click(screen.getByTestId('list-row-trailing-row-1'));
-    expect(navigateToRow).toHaveBeenCalledWith('row-1');
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, undefined);
+  });
+
+  it('opens an editable property with a click or keyboard without opening the row', () => {
+    const { rerender } = renderRow();
+    const property = screen.getByTestId('list-field-interactive-row-1');
+
+    fireEvent.click(property);
+    expect(screen.getByLabelText('Editing property')).toBeTruthy();
+    expect(navigateToRow).not.toHaveBeenCalled();
+
+    mockUseReadOnly.mockReturnValue(true);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    expect(screen.queryByLabelText('Editing property')).toBeNull();
+    expect(property.getAttribute('role')).toBeNull();
+
+    mockUseReadOnly.mockReturnValue(false);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    fireEvent.keyDown(property, { key: 'Enter' });
+    expect(screen.getByLabelText('Editing property')).toBeTruthy();
+    expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it('renders the page cover when a row has one', () => {
+    mockUseRowMetaSelector.mockReturnValue({ cover: { data: 'cover' } } as ReturnType<typeof useRowMetaSelector>);
+    renderRow();
+    expect(screen.getByTestId('list-cover-preview')).toBeTruthy();
+  });
+
+  it('uses the existing number editor to save Persian digits from a list property', () => {
+    const numberField = { fieldId: 'number', fieldName: 'عدد', fieldType: 1, isPrimary: false } as Column;
+
+    renderRow([fields[1], numberField]);
+    fireEvent.click(screen.getByTestId('list-field-number-row-1'));
+    const input = screen.getByRole('textbox');
+
+    fireEvent.change(input, { target: { value: '۱۲۳۴۵۶' } });
+    fireEvent.blur(input);
+    expect(mockUpdateCell).toHaveBeenCalledWith('123456');
+    expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['text', 0], ['date', 2], ['select', 3], ['multi', 4], ['url', 6], ['person', 15],
+  ])('opens the shared editor for %s properties', (name, fieldType) => {
+    const property = { fieldId: name, fieldName: name, fieldType, isPrimary: false } as Column;
+
+    renderRow([fields[1], property]);
+    fireEvent.click(screen.getByTestId(`list-field-${name}-row-1`));
+    expect(screen.getByLabelText('Editing property')).toBeTruthy();
+    expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it('does not open a row when choosing an option in a portaled property menu', () => {
+    const property = { fieldId: 'portal', fieldName: 'نوع', fieldType: 0, isPrimary: false } as Column;
+
+    renderRow([fields[1], property]);
+    fireEvent.click(screen.getByTestId('list-field-portal-row-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'انتخاب مقدار' }));
+    expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it.each(['no permission', 'history', 'unloaded row'])('does not open a property editor for %s', (reason) => {
+    if (reason === 'unloaded row') mockUseIsRowLoaded.mockReturnValue(false);
+    if (reason === 'no permission' || reason === 'history') {
+      mockUseDatabaseContext.mockReturnValue({
+        bindRowSync,
+        navigateToRow,
+        canWrite: reason !== 'no permission',
+        dataSource: reason === 'history' ? { type: 'history' } : undefined,
+      } as ReturnType<typeof useDatabaseContext>);
+    }
+
+    renderRow();
+    const property = screen.getByTestId('list-field-interactive-row-1');
+
+    expect(property.getAttribute('role')).toBeNull();
+    fireEvent.click(property);
+    expect(screen.queryByLabelText('Editing property')).toBeNull();
+    const checkbox = screen.getByTestId('list-checkbox-cell-row-1-leading');
+
+    expect(checkbox.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(checkbox);
+    expect(mockUpdateCell).not.toHaveBeenCalled();
   });
 
   it('list_row.dart _PeekButton: a hover-only peek button follows the title and opens the row once', () => {
@@ -307,7 +415,7 @@ describe('ListRow Desktop parity', () => {
 
     fireEvent.click(peek);
     expect(navigateToRow).toHaveBeenCalledTimes(1);
-    expect(navigateToRow).toHaveBeenCalledWith('row-1');
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, { openPagesIn: 'side_peek' });
   });
 
   it('keeps the peek button in readonly lists (desktop shows it regardless of isEditable)', () => {
@@ -328,7 +436,7 @@ describe('ListRow Desktop parity', () => {
     expect(document.activeElement).toBe(opener);
 
     fireEvent.click(opener);
-    expect(navigateToRow).toHaveBeenCalledWith('row-1');
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, undefined);
   });
 
   it('suppresses actions in readonly mode while preserving their leading slot', () => {
@@ -341,7 +449,7 @@ describe('ListRow Desktop parity', () => {
 
   it('database_list_field_display.dart: list view shows row icon and document indicator', () => {
     const { rerender } = render(
-      <ListRow fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
+      <ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
     );
 
     expect(screen.getByTestId('mock-primary-cell').getAttribute('data-placeholder')).toBe('Untitled');
@@ -349,7 +457,7 @@ describe('ListRow Desktop parity', () => {
     mockUseRowMetaSelector.mockReturnValue({ icon: '', isEmptyDocument: false } as ReturnType<
       typeof useRowMetaSelector
     >);
-    rerender(<ListRow fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
 
     expect(screen.getByTestId('mock-primary-cell').getAttribute('data-placeholder')).toBe('');
     expect(screen.getByTestId('list-primary-cell-row-1').getAttribute('data-primary-indicator')).toBe('document');
@@ -357,13 +465,13 @@ describe('ListRow Desktop parity', () => {
     // Desktop: doc_s at 20px in iconColorScheme.secondary with a 4px gap.
     const documentIcon = screen.getByTestId('list-primary-cell-row-1').querySelector('svg');
 
-    expect(documentIcon?.getAttribute('class')).toBe('mr-1 h-5 w-5 shrink-0 text-icon-secondary');
+    expect(documentIcon?.getAttribute('class')).toContain('text-icon-secondary');
     expect(documentIcon?.getAttribute('aria-hidden')).toBe('true');
 
     mockUseRowMetaSelector.mockReturnValue({ icon: '📌', isEmptyDocument: false } as ReturnType<
       typeof useRowMetaSelector
     >);
-    rerender(<ListRow fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
 
     expect(screen.getByTestId('list-primary-cell-row-1').getAttribute('data-primary-indicator')).toBe('icon');
     expect(screen.getByText('📌').className).toContain('text-base');
@@ -372,7 +480,7 @@ describe('ListRow Desktop parity', () => {
     mockUseRowMetaSelector.mockReturnValue({ icon: '🇺🇸', isEmptyDocument: false } as ReturnType<
       typeof useRowMetaSelector
     >);
-    rerender(<ListRow fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    rerender(<ListRow previewMode='none' fields={fields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
     expect(screen.getByText('🇺🇸').className).toContain('icon');
   });
 

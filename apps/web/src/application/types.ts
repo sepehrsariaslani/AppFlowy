@@ -1042,6 +1042,8 @@ export interface YBlock extends Y.Map<unknown> {
   get(key: YjsEditorKey.block_children): ChildrenId;
 
   get(key: YjsEditorKey.block_external_id): ExternalId;
+
+  get(key: YjsEditorKey.block_external_type): string | undefined;
 }
 
 export interface YMeta extends Y.Map<unknown> {

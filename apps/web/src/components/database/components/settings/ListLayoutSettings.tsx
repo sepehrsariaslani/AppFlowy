@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { FieldType, FieldVisibility, useDatabaseContext, useFieldsSelector, useReadOnly } from '@/application/database-yjs';
+import { useViewOpenPagesIn } from '@/application/database-yjs/dispatch/open-pages-in';
 import {
   type ListCardPreviewMode,
   type ListRowDensity,
@@ -10,11 +11,9 @@ import {
   useListViewSettings,
   useUpdateListViewSettings,
 } from '@/application/database-yjs/list-view-settings';
-import { useViewOpenPagesIn } from '@/application/database-yjs/dispatch/open-pages-in';
 import { resolveOpenPagesIn } from '@/application/database-yjs/open-pages-in';
 import { DatabaseViewLayout } from '@/application/types';
 import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPointerGuard';
-import { Input } from '@/components/ui/input';
 import {
   DropdownMenuItem,
   DropdownMenuItemTick,
@@ -25,6 +24,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 
 const LIST_PROPERTY_VISIBILITIES = [
   FieldVisibility.AlwaysShown,
@@ -117,7 +117,7 @@ export function ListLayoutSettings() {
   const selectableProperties = fields.filter((field) => !field.isPrimary);
   const normalizedQuery = normalizePropertySearch(propertyQuery);
   const matchingProperties = normalizedQuery
-    ? selectableProperties.filter((field) => normalizePropertySearch(field.fieldName || t('grid.field.untitled')).includes(normalizedQuery))
+    ? selectableProperties.filter((field) => normalizePropertySearch(field.fieldName || t('list.untitledProperty')).includes(normalizedQuery))
     : selectableProperties;
   const selectedIds = settings.visiblePropertyIds ?? selectableProperties
     .filter((field) => field.visibility !== FieldVisibility.AlwaysHidden)
@@ -237,13 +237,14 @@ export function ListLayoutSettings() {
                 onSelect={(event) => {
                   event.preventDefault();
                   const next = new Set(selectedIds);
+
                   if (next.has(field.fieldId)) next.delete(field.fieldId);
                   else next.add(field.fieldId);
                   updateProperties([...next]);
                 }}
                 role='menuitemcheckbox'
               >
-                <span className='min-w-0 flex-1 truncate'>{field.fieldName || t('grid.field.untitled')}</span>
+                <span className='min-w-0 flex-1 truncate'>{field.fieldName || t('list.untitledProperty')}</span>
                 {selectedIdSet.has(field.fieldId) ? <DropdownMenuItemTick /> : null}
               </DropdownMenuItem>
             ))}
@@ -258,7 +259,7 @@ export function ListLayoutSettings() {
         options={[
           { label: t('list.settings.colorByNone', 'None'), value: '', testId: 'list-color-field-none' },
           ...colorProperties.map((field) => ({
-            label: field.fieldName || t('grid.field.untitled'),
+            label: field.fieldName || t('list.untitledProperty'),
             value: field.fieldId,
             testId: `list-color-field-${field.fieldId}`,
           })),

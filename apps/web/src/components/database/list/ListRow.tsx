@@ -1,4 +1,4 @@
-import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -13,14 +13,16 @@ import {
   useRowCommentCount,
   useRowMetaSelector,
 } from '@/application/database-yjs';
-import { boardColumnTint } from '@/application/database-yjs/board-column-color';
 import type { Column, Row } from '@/application/database-yjs';
-import { YjsDatabaseKey } from '@/application/types';
+import { boardColumnTint } from '@/application/database-yjs/board-column-color';
+import type { ListCardPreviewMode, ListPageOpenMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
+import { GalleryCardPreview, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/doc.svg';
 import { ReactComponent as CommentIcon } from '@/assets/icons/titlebar_comment.svg';
 import { Cell } from '@/components/database/components/cell/Cell';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
 import { type Edge, useRowDnd as useListRowDnd } from '@/components/database/components/drag-and-drop/useRowDnd';
+import { GalleryPreview } from '@/components/database/gallery/GalleryPreview';
 import { cn } from '@/lib/utils';
 import { isFlagEmoji } from '@/utils/emoji';
 
@@ -33,16 +35,20 @@ import {
 } from './list.utils';
 import { ListCell } from './ListCell';
 import { ListRowActions } from './ListRowActions';
-import { ListRowPreview } from './ListRowPreview';
 import { useListRowLayout, useListShowCoverValue, useListShowIconValue } from './ListRowLayout';
 import { ListRowPeekButton } from './ListRowPeekButton';
+import { ListRowPreview } from './ListRowPreview';
 import { useListHasSorts } from './ListSortState';
-import type { ListCardPreviewMode, ListPageOpenMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
+
 
 // Static, so the per-row re-renders skip it.
 const documentIndicatorIcon = <DocumentIcon aria-hidden='true' className='mr-1 rtl:mr-0 rtl:ml-1 h-5 w-5 shrink-0 text-icon-secondary' />;
 // Flutter row tint currently resolves the first nine select colours to theme tints.
 const LIST_ROW_TINT_COLORS = new Set<string>(Object.values(SelectOptionColor).slice(0, 9));
+const EDITABLE_LIST_PROPERTY_TYPES = new Set<FieldType>([
+  FieldType.RichText, FieldType.Number, FieldType.DateTime, FieldType.SingleSelect,
+  FieldType.MultiSelect, FieldType.URL, FieldType.Person,
+]);
 
 // Desktop desktopListCardCellStyleMap: caption.standard (12/18) in text-primary.
 const listCellStyle: CSSProperties = {
@@ -69,22 +75,56 @@ const listPrimaryCellStyle: CSSProperties = {
 
 function ListPropertyCell({ field, leading, rowId }: { field: Column; leading?: boolean; rowId: string }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
+  const { t } = useTranslation();
+  const readOnly = useReadOnly();
+  const { canWrite, dataSource } = useDatabaseContext();
+  const isLoaded = useIsRowLoaded(rowId);
+  const [editing, setEditing] = useState(false);
   const minWidth = leading ? getListLeadingFieldMinWidth(field.fieldType) : undefined;
-  const interactive = field.fieldType === FieldType.Checkbox;
+  const editable = !readOnly && canWrite !== false && dataSource?.type !== 'history' && isLoaded &&
+    field.fieldType !== undefined && EDITABLE_LIST_PROPERTY_TYPES.has(field.fieldType);
+  const interactive = field.fieldType === FieldType.Checkbox || editable;
+  const label = t('list.editProperty', { name: field.fieldName || t('list.propertyFallback') });
+
+  useEffect(() => {
+    if (!editable) setEditing(false);
+  }, [editable]);
 
   return (
     <div
       className={cn(
-        'list-property-cell flex h-5 min-w-0 items-center overflow-hidden text-xs leading-[18px] text-text-primary',
+        'list-property-cell flex min-h-5 min-w-0 items-center text-xs leading-[18px] text-text-primary',
+        !editing && 'h-5 overflow-hidden',
+        editable && 'cursor-pointer rounded-200 hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-fill-theme-thick',
         interactive ? 'pointer-events-auto' : 'pointer-events-none',
         // Desktop pads every trailing cell 12px on the left, the first one included.
         !leading && 'shrink-0 pl-3 rtl:pl-0 rtl:pr-3'
       )}
       data-field-id={field.fieldId}
+      data-list-interactive={editable ? 'true' : undefined}
       data-testid={`list-field-${field.fieldId}-${rowId}`}
-      style={{ minWidth }}
+      aria-label={editable ? label : undefined}
+      role={editable && !editing ? 'button' : undefined}
+      tabIndex={editable && !editing ? 0 : undefined}
+      onClick={editable ? (event) => {
+        // Menus are portaled, but React still bubbles their clicks through
+        // this row. Do not navigate when a property value is selected.
+        event.stopPropagation();
+        if (!editing) setEditing(true);
+      } : undefined}
+      onKeyDown={editable && !editing ? (event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          event.stopPropagation();
+          setEditing(true);
+        }
+      } : undefined}
+      style={{ minWidth: minWidth ?? (editable ? 20 : undefined) }}
     >
-      <ListCell cell={cell || undefined} field={field} rowId={rowId} style={listCellStyle} />
+      {editing && editable ? (
+        <Cell cell={cell || undefined} fieldId={field.fieldId} rowId={rowId} style={{ ...listCellStyle, overflow: 'visible', minWidth: 80 }} editing setEditing={setEditing} wrap={false} />
+      ) : <ListCell cell={cell || undefined} field={field} rowId={rowId} style={listCellStyle}
+        disableEditing={!isLoaded || canWrite === false || dataSource?.type === 'history'} />}
     </div>
   );
 }
@@ -365,6 +405,7 @@ function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
     const options = parseSelectOptionTypeOptions(field, fieldType).options ?? [];
     const optionsById = new Map(options.map((option) => [option.id, option] as const));
     const selectedOption = selectedIds.map((id) => optionsById.get(id)).find(Boolean);
+
     if (!selectedOption || !LIST_ROW_TINT_COLORS.has(selectedOption.color)) return undefined;
 
     const background = boardColumnTint(selectedOption.color)?.background;

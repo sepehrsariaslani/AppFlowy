@@ -9,7 +9,7 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
 }));
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, fallback?: string) => key === 'grid.row.loadingRows' ? 'Loading rows' : fallback || key }),
 }));
 
 const mockUseNewRowDispatch = useNewRowDispatch as jest.MockedFunction<typeof useNewRowDispatch>;
@@ -29,7 +29,7 @@ describe('List controls Flutter desktop geometry', () => {
     expect(initial.firstElementChild?.className).toContain('h-9');
 
     rerender(<ListLoadMoreIndicator />);
-    const incremental = screen.getByRole('status', { name: 'Loading more rows' });
+    const incremental = screen.getByRole('status', { name: 'Loading rows' });
 
     expect(incremental.className).toContain('h-14');
     expect(incremental.firstElementChild?.className).toContain('h-6');

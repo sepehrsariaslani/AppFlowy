@@ -491,6 +491,9 @@
     "editContact": "ویرایش مخاطب"
   },
   "list": {
+    "editProperty": "ویرایش {{name}}",
+    "propertyFallback": "ویژگی",
+    "untitledProperty": "ویژگی بدون عنوان",
     "menuName": "فهرست",
     "settings": {
       "name": "تنظیمات فهرست",
