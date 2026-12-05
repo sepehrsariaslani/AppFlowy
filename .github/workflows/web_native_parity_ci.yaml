@@ -25,6 +25,12 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
+      - 'apps/web/src/application/database-yjs/selector.ts'
+      - 'apps/web/src/application/types.ts'
+      - 'apps/web/src/components/database/components/settings/GalleryLayoutSettings.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx'
+      - 'apps/web/src/application/database-yjs/__tests__/gallery-selector.test.tsx'
       - 'apps/web/src/components/database/gallery/GalleryCard.tsx'
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
@@ -139,6 +145,12 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
+      - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
+      - 'apps/web/src/application/database-yjs/selector.ts'
+      - 'apps/web/src/application/types.ts'
+      - 'apps/web/src/components/database/components/settings/GalleryLayoutSettings.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx'
+      - 'apps/web/src/application/database-yjs/__tests__/gallery-selector.test.tsx'
       - 'apps/web/src/components/database/gallery/GalleryCard.tsx'
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
@@ -290,6 +302,8 @@ jobs:
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx
+          src/application/database-yjs/__tests__/gallery-selector.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
           src/application/database-yjs/__tests__/native-board-properties.test.ts
           src/components/database/components/board/group/__tests__/Columns.onscreen.test.tsx

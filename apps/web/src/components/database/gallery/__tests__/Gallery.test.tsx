@@ -390,6 +390,19 @@ describe('Gallery pagination lifecycle', () => {
     });
   }
 
+  it('sizes cards from native Gallery metadata only until the view saves a valid web size', () => {
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-view', extra: { appflowy_gallery_view_settings: { card_size: 'large' } },
+    });
+    const web = mockUseGalleryLayoutSettings();
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByTestId('gallery-grid').dataset.cardSize).toBe(String(GalleryCardSize.Large));
+    mockUseGalleryLayoutSettings.mockReturnValue({ ...web, storedCardSize: GalleryCardSize.Medium });
+    rerender(<Gallery />);
+    expect(screen.getByTestId('gallery-grid').dataset.cardSize).toBe(String(GalleryCardSize.Medium));
+  });
+
   it('opens both flat and grouped Gallery cards in the native mode unless web has its own preference', () => {
     const doc = new Y.Doc() as YDoc;
     const database = new Y.Map();

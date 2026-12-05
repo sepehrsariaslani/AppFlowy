@@ -7,6 +7,7 @@ import {
   useDatabaseGroupFieldIdSelector,
   useGalleryLayoutSettings,
 } from '@/application/database-yjs';
+import { resolveGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import {
   GalleryCardPreview,
   GalleryCardSize,
@@ -70,6 +71,23 @@ describe('Gallery selectors', () => {
       gallerySettings.set(YjsDatabaseKey.card_size, GalleryCardSize.Small);
     });
     expect(result.current.cardSize).toBe(GalleryCardSize.Small);
+  });
+
+  it('distinguishes the default card size from an explicitly saved Medium', () => {
+    const { context, gallerySettings } = createFixture();
+    gallerySettings.delete(YjsDatabaseKey.card_size);
+    const { result } = renderHook(() => useGalleryLayoutSettings(), {
+      wrapper: ({ children }) => <DatabaseContext.Provider value={context}>{children}</DatabaseContext.Provider>,
+    });
+    const native = { appflowy_gallery_view_settings: { card_size: 'large' } };
+
+    expect(result.current.storedCardSize).toBeUndefined();
+    expect(resolveGalleryCardSize(result.current, native)).toBe(GalleryCardSize.Large);
+    act(() => gallerySettings.set(YjsDatabaseKey.card_size, GalleryCardSize.Medium));
+    expect(result.current.storedCardSize).toBe(GalleryCardSize.Medium);
+    expect(resolveGalleryCardSize(result.current, native)).toBe(GalleryCardSize.Medium);
+    act(() => gallerySettings.set(YjsDatabaseKey.card_size, 'invalid'));
+    expect(resolveGalleryCardSize(result.current, native)).toBe(GalleryCardSize.Large);
   });
 
   it('tracks the preserved group field used to suppress Gallery properties', () => {
